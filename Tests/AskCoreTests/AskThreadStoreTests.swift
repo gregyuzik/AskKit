@@ -321,6 +321,43 @@ import Testing
         return file
     }
 
+    // MARK: - What came of a proposal, in the chats kept here
+
+    @Test func whatCameOfAProposalReachesTheChatsKeptHereThatReadWhole() async throws {
+        // New Chat keeps a chat the archive refused here, set aside beside the
+        // thread or as the thread itself. What came of its yes is written into
+        // each copy holding the turn that waits on it, but into none holding a
+        // row this build can't read: written back from what decoded, that copy
+        // would lose the row for good.
+        let (folder, url) = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let asked = Date(timeIntervalSince1970: 1_750_000_060)
+        let waiting = Entry(
+            question: "Can I lend Rumours?", text: "Yes.",
+            answer: AskAnswer(text: "Yes.", matches: [FakeRow("Rumours"), FakeRow("Tusk")]),
+            tier: .privateCloud, askedAt: asked, proposalOutcome: .performing
+        )
+        let encoded = try JSONEncoder().encode([entry("one"), waiting])
+        try encoded.write(to: url)
+        let aside = try setAside(encoded, in: folder)
+        // A copy whose second row a newer build wrote, its title under another key.
+        let written = try #require(String(bytes: encoded, encoding: .utf8))
+        try #require(written.contains(#""displayTitle":"Tusk""#))
+        let newerBytes = Data(written.replacingOccurrences(of: #""displayTitle":"Tusk""#, with: #""title":"Tusk""#).utf8)
+        let newer = try setAside(newerBytes, in: folder)
+        let store = AskThreadStore<FakeRow>(appDirectory: "unused", url: url)
+
+        #expect(await store.settleProposal(asked: "Can I lend Rumours?", at: asked, with: .confirmed("Lent.")))
+        for file in [url, aside] {
+            let (entries, dropped, droppedRows) = try AskThreadStore<FakeRow>.decodeEntries(from: Data(contentsOf: file))
+            #expect(dropped == 0 && droppedRows == 0)
+            #expect(entries.map(\.proposalOutcome) == [nil, .confirmed("Lent.")], "\(file.lastPathComponent)")
+        }
+        #expect(try Data(contentsOf: newer) == newerBytes, "a copy holding a row this build can't read was written back")
+        // Nothing else waits on it now, so a second outcome writes nothing.
+        #expect(await store.settleProposal(asked: "Can I lend Rumours?", at: asked, with: .failed(nil)) == false)
+    }
+
     // MARK: - Turns that don't decode
 
     @Test func aThreadNoneOfWhoseTurnsDecodeIsUnreadableAndNeverEmpty() async throws {
