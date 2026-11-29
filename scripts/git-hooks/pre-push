@@ -1,8 +1,8 @@
 #!/bin/sh
 # shellcheck disable=SC2034,SC2154
 #   GATE_NAME and GATE_OWN_PROJECTS are read by the step helpers PREPUSH_LIB
-#   sources, and gate_arm_ui, gate_locked_udid and gate_extra_udid are set by
-#   them: a library the linter can't follow.
+#   sources, and gate_locked_udid and gate_extra_udid are set by them: a
+#   library the linter can't follow.
 #
 # The push gate: what has to hold before a push leaves the machine. Its checks,
 # tests and builds are scripts/ci.sh's, the steps CI runs, so the two gates
@@ -47,9 +47,10 @@
 #      ci.sh build-ui-smoke  (the demo's UI tests, built for it, when 9 runs)
 #   8. ci.sh test-ios        (those tests on the seat, which the gate holds
 #                             from here)
-#   9. ci.sh ui-smoke        (the demo's UI tests on it, when the push changes
-#                             Sources/AskUI/ or Demo/: split over both iPhones
-#                             when the lib's try gets the other one too)
+#   9. ci.sh ui-smoke        (the demo's UI tests the push can affect, on it,
+#                             as `ci.sh ui-smoke-plan` works them out before
+#                             7: split over both iPhones when the lib's try
+#                             gets the other one too)
 # Steps 2 to 9 need PREPUSH_LIB. A cache may skip 3 to 9, never the checks. A
 # change to THIS file reaches no compiler, but it decides what passing means,
 # so a cache has to count it as a change to the tree. The release tag `api`
@@ -175,24 +176,6 @@ gate_step "ci.sh api"
 gate_logged --warnings "$derived" "ci.sh builds" ./scripts/ci.sh builds || gate_finish --failed
 gate_logged --warnings "$derived" "ci.sh demo" ./scripts/ci.sh demo || gate_finish --failed
 
-# The UI smoke suite (about 20 minutes on one seat, and the flakiest step
-# there is) only when the push changes the screen, a file under Sources/AskUI/
-# or Demo/ (its docs aside) that differs from where the branch left main, or
-# the script that runs the suite. With no merge base, or a change to this
-# gate, it runs.
-#
-# A tree that passes with the suite skipped is still recorded, so a later push
-# of the same tree skips the suite too, even where main has moved and its
-# screen now differs (a revert of a screen change, say). Such a tree's screen
-# is one main shipped, and recording only the runs that ran the suite would
-# rebuild every logic-only tree at every landing.
-gate_map() {
-  case "$1" in
-    Sources/AskUI/*|Demo/*|scripts/ci.sh|scripts/ui-smoke.sh) echo ui ;;
-  esac
-}
-gate_arms gate_map ui || gate_finish --failed
-
 # The iOS steps CI can't run, since its virtual Mac draws views too slowly for
 # the suites' deadlines, so this gate is where they run. Their tests are built
 # for the iPhone seat it picks before it locks one, so the seat (a simulator
@@ -202,7 +185,32 @@ sim=$(gate_sim "iPhone 18 Pro") || gate_finish --failed
 ASKKIT_SIM=$sim
 export ASKKIT_SIM
 gate_logged --warnings "$derived" "ci.sh build-ios-tests" ./scripts/ci.sh build-ios-tests || gate_finish --failed
-if [ "$gate_arm_ui" = 1 ]; then
+
+# The UI smoke suite, minutes of a simulator and the flakiest step there is,
+# runs the cases the branch can affect since it left main, less those that
+# passed before on the same inputs (scripts/ui-smoke-plan.py: a change to this
+# gate, a path it doesn't know or no merge base is every case). The store of
+# what passed is beside the lib's own record of the trees that did, and a run
+# that points that one elsewhere (PREPUSH_KEY_STORE) points this one there
+# too, so a pass it proves never stands for a real push.
+#
+# A tree that passes with cases left out is still recorded whole, so a later
+# push of the same tree runs none of them, even where main has moved and its
+# screen now differs (a revert of a screen change, say). Such a tree's screen
+# is one main shipped, and recording only the runs that ran the suite would
+# rebuild every logic-only tree at every landing.
+ui_base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null) || ui_base=
+case "${PREPUSH_KEY_STORE-}" in
+  '') ASKKIT_UI_STORE="$(git rev-parse --path-format=absolute --git-common-dir)/ui-smoke-passed" ;;
+  /*) ASKKIT_UI_STORE="$PREPUSH_KEY_STORE/ui-smoke-passed" ;;
+  *) ASKKIT_UI_STORE= ;;
+esac
+ASKKIT_UI_PLAN="$ASKKIT_CI_WORK/ui-smoke.plan"
+export ASKKIT_UI_STORE ASKKIT_UI_PLAN
+gate_step "ci.sh ui-smoke-plan"
+./scripts/ci.sh ui-smoke-plan "$ui_base" || gate_finish --failed
+ui_mode=$(sed -n 1p "$ASKKIT_UI_PLAN")
+if [ "$ui_mode" != none ]; then
   gate_logged --warnings "$derived" "ci.sh build-ui-smoke" ./scripts/ci.sh build-ui-smoke || gate_finish --failed
 fi
 
@@ -218,14 +226,17 @@ export ASKKIT_SIM ASKKIT_TESTS_BUILT
 
 gate_step "ci.sh test-ios"
 ./scripts/ci.sh test-ios || gate_finish --failed
-if [ "$gate_arm_ui" = 1 ]; then
+if [ "$ui_mode" != none ]; then
   # The other iPhone too, when the lib's try gets it (gate_sim_extra: its
   # lock free, a simulator slot for it, no gate queued and no hold waiting
   # for it, and never a wait, so it is one seat whenever anyone else wants
   # the second): ci.sh then splits the UI tests over the two. An installed
-  # lib without the try is one seat. gate_release_sim lets both go.
+  # lib without the try is one seat, and so is a plan of a few cases, which
+  # are over before a second seat has booted. gate_release_sim lets both go.
   ASKKIT_SIM_2=
-  if command -v gate_sim_extra >/dev/null 2>&1; then
+  if [ "$ui_mode" = only ] && [ "$(wc -l <"$ASKKIT_UI_PLAN")" -le 5 ]; then
+    echo "pre-push: one seat: the UI smoke plan has four cases at most" >&2
+  elif command -v gate_sim_extra >/dev/null 2>&1; then
     gate_step "simulator extra"
     gate_sim_extra
     ASKKIT_SIM_2=${gate_extra_udid:-}
@@ -234,7 +245,7 @@ if [ "$gate_arm_ui" = 1 ]; then
   gate_step "ci.sh ui-smoke"
   ./scripts/ci.sh ui-smoke || gate_finish --failed
 else
-  echo "pre-push: ui-smoke skipped: nothing under Sources/AskUI/ or Demo/, and no script that runs it, changed since main" >&2
+  echo "pre-push: ui-smoke skipped: its plan runs nothing" >&2
 fi
 gate_release_sim
 

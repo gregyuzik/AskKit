@@ -449,8 +449,7 @@ struct ContentView: View {
                 }
                 Tab(value: DemoTab.library) {
                     NavigationStack {
-                        Text(verbatim: "A second tab, so the bar has more than Ask in it.")
-                            .askDeemphasizedText()
+                        DemoLibrary(store: ask.store)
                             .navigationTitle(Text(verbatim: "Library"))
                     }
                 } label: {
@@ -642,6 +641,22 @@ enum DemoTab: Hashable {
 }
 
 #if os(iOS)
+/// The Library tab: a line for the bar to have something in it, and whether
+/// Ask, out of view behind the other tab, is still answering. A view of its
+/// own, so a turn's start and end redraw this line and not the tabs.
+struct DemoLibrary<Domain: AskDomain>: View {
+    let store: AskConversationStore<Domain>
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(verbatim: "A second tab, so the bar has more than Ask in it.")
+            Text(verbatim: store.isThinking ? DemoTurnWords.answering : DemoTurnWords.over)
+                .accessibilityIdentifier(DemoAccessibility.turn)
+        }
+        .askDeemphasizedText()
+    }
+}
+
 /// A host's own bottom accessory, on the Library tab, in the slot that holds
 /// the composer's face on Ask.
 struct DemoGlance: View {

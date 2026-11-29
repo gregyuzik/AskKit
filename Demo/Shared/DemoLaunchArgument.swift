@@ -270,6 +270,14 @@ nonisolated enum DemoDomainChoice: String, CaseIterable, Sendable {
     static let defaultsKey = "demo.domain"
 }
 
+/// What the demo's Library tab says of Ask's turn, which is out of view there:
+/// the UI tests' way to know an answer is over without waiting out the longest
+/// one could take.
+nonisolated enum DemoTurnWords {
+    static let answering = "Ask is answering"
+    static let over = "Ask is waiting for a question"
+}
+
 /// Identifiers the demo's own views carry — the ones outside `AskAccessibility`,
 /// which is AskUI's namespace and not the host's to add to.
 nonisolated enum DemoAccessibility {
@@ -280,6 +288,8 @@ nonisolated enum DemoAccessibility {
     static let spanCard = "demo.spanCard"
     /// The host's own accessory the demo puts in the slot on its Library tab.
     static let glance = "demo.glance"
+    /// Whether Ask is answering, on the demo's Library tab (`DemoTurnWords`).
+    static let turn = "demo.turn"
     /// The bar's menu that switches domains on iOS and iPadOS, and the
     /// toolbar's pop-up that does on the Mac (`DemoDomainSwitch`).
     static let domainMenu = "demo.domainMenu"
