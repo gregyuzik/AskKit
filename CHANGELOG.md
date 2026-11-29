@@ -19,14 +19,15 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   other engines' reads of the tiers, the mirror's refreshes and the failures its sessions note. The
   protocol's signature is as it was, and the API check can't see the change: a body that read
   `#isolation` found the seam there, and finds nil now.
-- **The store holds a tiered answer's follow-ups from an engine of a host's own as a chat read back
-  holds them.** A store built with `init(domain:engine:)` on an `AskAnswering` of a host's own showed a
-  tiered answer's follow-ups as the engine gave them, and a chat read back showed them held to a chip's
-  guard, so a relaunch changed the chips and the next save kept the change. The store now holds them as
-  it takes the answer in, and again when the tier arrives after it: without what the reply's structure
-  left after the question, `AskAnswer.maxFollowUps` at most, each one line of at most
-  `AskAnswer.maxFollowUpLength`, without repeats. The chips shown are the ones saved and read back.
-  `AskEngine`'s answers are already held so, and a turn with no tier keeps its follow-ups as given.
+- **A tiered answer's follow-ups from an engine of a host's own are held to a chip's guard.** A store
+  built with `init(domain:engine:)` on an `AskAnswering` of a host's own showed and saved a tiered
+  answer's follow-ups as the engine gave them. It now holds them as it takes the answer in, and again
+  when the tier arrives after it, as a chat is read back too: without what the reply's structure left
+  after the question, `AskAnswer.maxFollowUps` at most, each one line of at most
+  `AskAnswer.maxFollowUpLength`, without repeats. So the chips shown are the ones saved and read back. A
+  chat such an engine saved loses the chips past the guard as it is first read, and its next write
+  keeps that. `AskEngine`'s answers are already held so, and a turn with no tier keeps its follow-ups as
+  given.
 
 ### Fixed
 
