@@ -456,7 +456,8 @@ nonisolated public protocol AskDomain: Sendable {
     // MARK: Actions
 
     /// Carry out a proposal the reader confirmed, and return the line the card
-    /// shows once it is done ("Marked The Dispossessed as lent."), or nil for "That's done".
+    /// shows once it is done ("Marked The Dispossessed as lent."), or nil for
+    /// "That's done".
     ///
     /// **Called only from the reader's tap**, never from a tool: a proposing
     /// tool records an `AskProposal` and returns (`AskProposal` says how). Throw
@@ -520,9 +521,10 @@ nonisolated public protocol AskDomain: Sendable {
     /// device, and the first one sends `AskTurnEvent.refining`. The engine
     /// keeps the first answer's payload, proposal and grounding where the
     /// refined one has none, asks `basis(for:)` again unless it brings its
-    /// own, and cleans its follow-ups as it cleaned the first answer's. A pass that chooses between its follow-ups and the
-    /// first answer's, keeping those when its own clean to nothing, cleans its
-    /// own first with `AskAnswer.cleanedFollowUps(_:)`.
+    /// own, and cleans its follow-ups as it cleaned the first answer's. A pass
+    /// that chooses between its follow-ups and the first answer's, keeping
+    /// those when its own clean to nothing, cleans its own first with
+    /// `AskAnswer.cleanedFollowUps(_:)`.
     func refine(
         _ answer: AskAnswer<Row>,
         question: String,

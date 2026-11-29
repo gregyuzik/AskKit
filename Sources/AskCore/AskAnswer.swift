@@ -333,11 +333,11 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// its follow-ups, and a chip would show the asterisks and send them back.
     /// So each loses a leading heading or list marker as the prose does, then
     /// its inline Markdown, read as the screen reads the prose's: emphasis
-    /// and code lose their
-    /// marks and a link keeps only its label, while `snake_case` and `5 * 3`,
-    /// which aren't Markdown, stay. The length, the line, the word and the
-    /// duplicates are judged on the plain text, so `**Dune**?` and `Dune?` are
-    /// one chip, and markup alone (`****`) is none.
+    /// and code lose their marks and a link keeps only its label, while
+    /// `snake_case` and `5 * 3`, which aren't Markdown, stay. The length, the
+    /// line, the word and the duplicates are judged on the plain text, so
+    /// `**Dune**?` and `Dune?` are one chip, and markup alone (`****`) is
+    /// none.
     ///
     /// They are model output that becomes a prompt when tapped, so they go back
     /// in through `ask` and are fenced by `AskPrompt` like any other question.
@@ -356,12 +356,12 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// chip is cut at its first such token, and then at the first `]` or `}`
     /// that closes nothing it opened with only the reply's structure after
     /// it, and loses the separators and the quote the reply closed its field
-    /// with, where either cut (`withoutReplyResidue(_:)`). Both are read from the text's shape alone,
-    /// so they hold in every script, Thai's questions with no mark at their
-    /// end included (house rule 7): a chip opens what it closes, and goes on
-    /// past a bracket of its own. Cut from the text as written and again from
-    /// the plain text, as what draws nothing is, since an entity can spell
-    /// either. A chip with nothing left is none.
+    /// with, where either cut (`withoutReplyResidue(_:)`). Both are read from
+    /// the text's shape alone, so they hold in every script, Thai's questions
+    /// with no mark at their end included (house rule 7): a chip opens what it
+    /// closes, and goes on past a bracket of its own. Cut from the text as
+    /// written and again from the plain text, as what draws nothing is, since
+    /// an entity can spell either. A chip with nothing left is none.
     ///
     /// The engine cleans every model answer's follow-ups, a domain's `refine`
     /// pass's included. A deterministic answer's are the domain's, and lose
