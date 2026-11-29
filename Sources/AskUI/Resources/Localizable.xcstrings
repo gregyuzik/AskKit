@@ -1825,6 +1825,9 @@
         }
       }
     },
+    "Answers come from the on-device model." : {
+      "comment" : "Settings explanation under the Ask status line, when this build, this device or the app's language keeps Private Cloud Compute from answering: every answer comes from the Apple Intelligence model running on this device."
+    },
     "Ask again" : {
       "comment" : "Menu item that asks the same Ask question over, for a different answer; and the Mac menu item, in the File menu, that asks the newest question over.",
       "localizations" : {

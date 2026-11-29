@@ -115,12 +115,14 @@ import Testing
     }
 
     private func keepsWholeSpace(
+        keyboardRises: Bool = true,
         makingRoom: Bool = false,
         compactHeight: Bool = false,
         wouldMakeRoom: Bool = true,
         height: CGFloat
     ) -> Bool {
         AskFirstScreenArrangement.keepsWholeSpace(
+            keyboardRisesInWindow: keyboardRises,
             isMakingRoom: makingRoom,
             isCompactHeight: compactHeight,
             wouldMakeRoom: wouldMakeRoom,
@@ -160,6 +162,17 @@ import Testing
     /// Before the window's height has been measured, the whole space.
     @Test func anUnmeasuredWindowKeepsTheWholeSpace() {
         #expect(keepsWholeSpace(height: 0))
+    }
+
+    /// Where no keyboard rises inside the window, as on Apple Vision Pro, the
+    /// whole space has nothing to do, and 12 pt is all it keeps: whatever the
+    /// window, the text size or the screen, measured or not.
+    @Test func aWindowNoKeyboardRisesInKeepsLittleSpace() {
+        for height: CGFloat in [0, 486, 700, 1_000] {
+            for wouldMakeRoom in [false, true] {
+                #expect(!keepsWholeSpace(keyboardRises: false, wouldMakeRoom: wouldMakeRoom, height: height))
+            }
+        }
     }
 
     // MARK: Trimmed over a host's slot

@@ -173,17 +173,54 @@ public struct AskFirstScreen<Mark: View>: View {
             shortBelow: shortWindowHeight,
             isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
         ) else { return false }
-        switch phase {
-        case .ready:
-            return !starters.isEmpty
-        case .cannotServe:
-            return answersWithoutModel && !starters.isEmpty
-        case .nothingToAskAbout, .thread:
-            return false
-        }
+        return offersStarters
         #else
         false
         #endif
+    }
+
+    /// Whether the screen offers starters: the ready screen with any, and the
+    /// one that can't serve while its domain answers them without a model
+    /// (`AskDomain.answersWithoutModel`). The nothing-to-ask screen is a
+    /// mark, a sentence and at most a button.
+    private var offersStarters: Bool {
+        switch phase {
+        case .ready:
+            !starters.isEmpty
+        case .cannotServe:
+            answersWithoutModel && !starters.isEmpty
+        case .nothingToAskAbout, .thread:
+            false
+        }
+    }
+
+    /// The widest the copy gets stacked: a centered paragraph wider than this
+    /// reads as a wall.
+    private static var stackedWidth: CGFloat { 460 }
+
+    /// The widest the column gets: as wide as the thread's column side by
+    /// side, and on visionOS wherever it offers starters, and otherwise
+    /// `stackedWidth`. In the wide column the copy stays at `stackedWidth`
+    /// (`halves`), and the starters and the disclosure take the rest.
+    ///
+    /// **Side by side, because half of 460 would leave each side too narrow
+    /// for a starter.**
+    ///
+    /// **On visionOS, so the starters fill rows rather than a column.** Its
+    /// chips are at least 60 pt tall (`AskGrowth.touchTarget`) and its type is
+    /// larger, so in 460 pt each starter took a row of its own: in a host's
+    /// 900 × 700 window five starters ran the column past the window's foot.
+    /// At the reading width two share a row, which the composer under them
+    /// is as wide as. Side by side, as iOS lays out a short window, was the
+    /// other way, and fits worse there: each half is 320 pt, so the starters
+    /// still take a row each, and a bank of eight, `AskLayout.starterBank` on
+    /// visionOS, would stand taller than the window.
+    private var columnWidth: CGFloat {
+        if isSideBySide { return AskLayout.readingWidth }
+        #if os(visionOS)
+        if offersStarters { return AskLayout.readingWidth }
+        #endif
+        return Self.stackedWidth
     }
 
     /// Whether the mark and the headline stay while the ready screen makes room
@@ -347,9 +384,7 @@ public struct AskFirstScreen<Mark: View>: View {
                 EmptyView()
             }
         }
-        // Side by side, as wide as the thread's column: half of 460 would
-        // leave each side too narrow for a starter.
-        .frame(maxWidth: isSideBySide ? AskLayout.readingWidth : 460)
+        .frame(maxWidth: columnWidth)
         .multilineTextAlignment(.center)
         .padding(.horizontal, 24)
         .accessibilityElement(children: .contain)
@@ -410,8 +445,10 @@ public struct AskFirstScreen<Mark: View>: View {
             : AnyLayout(VStackLayout(spacing: split?.gap ?? spacing))
         return layout {
             if showsAbout, part != .ask {
+                // Stacked, never wider than a paragraph should be, in a
+                // column the starters may have widened (`columnWidth`).
                 VStack(spacing: spacing) { about() }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: isSideBySide ? .infinity : Self.stackedWidth)
                     .frame(minHeight: split?.above)
                     .transition(Self.makingRoom)
             }

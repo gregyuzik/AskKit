@@ -140,6 +140,75 @@ nonisolated public enum AskPrivateCloudState: Sendable, Equatable {
     }
 }
 
+/// Where `AskPrivateCloudCard` says answers come from, in the line under its
+/// status line: what the engine does in the state that line reports.
+///
+/// **It never says what the status line has just denied.** The engine's rule,
+/// Private Cloud Compute whenever it can serve and the on-device model when it
+/// can't, is true of a build, a device and a language in which the tier can
+/// serve. Under "Private Cloud Compute isn't enabled in this build", the
+/// card's line on every development build, it read as a claim the line above
+/// had just taken back. So where the tier never serves here, the line names
+/// the model that does, and where nothing can answer, it names none.
+///
+/// A value, as the state is, so tests that build no view can pin which line
+/// goes under which state (`AskAnswerSourceTests`).
+nonisolated enum AskAnswerSource: Equatable {
+    /// Private Cloud Compute whenever it can serve, and the on-device model
+    /// when it can't: wherever the tier can serve here, and before the mirror
+    /// has heard from its seam, since it holds of any build.
+    case privateCloudFirst
+    /// The on-device model: the tier never serves in this build, on this
+    /// device or in this language, and the on-device model is next.
+    case onDevice
+    /// No model can answer, and why, in AskCore's words, the first screen's
+    /// (`AskError.unavailableMessage(_:)`).
+    case noModel(AskUnavailability)
+
+    /// The line under `state`, or nil where it would say the status line's
+    /// own sentence again.
+    ///
+    /// - Parameters:
+    ///   - state: What the status line says, or nil while there is none.
+    ///   - nextTier: The tier the next question goes to, or nil when none
+    ///     can serve (`AskModelStatus.nextTier`).
+    ///   - unavailability: Why none can serve, or nil while one can
+    ///     (`AskModelStatus.unavailability`).
+    static func of(
+        state: AskPrivateCloudState?,
+        nextTier: AskTier?,
+        unavailability: AskUnavailability?
+    ) -> AskAnswerSource? {
+        guard let state else { return .privateCloudFirst }
+        if nextTier == nil, let unavailability {
+            // A tier that can't write the language is AskCore's own sentence
+            // on the status line already.
+            let line = AskAnswerSource.noModel(unavailability)
+            return line.text == state.message() ? nil : line
+        }
+        switch state {
+        case .notEntitled, .deviceNotEligible, .languageNotSupported:
+            return nextTier == .onDevice ? .onDevice : .privateCloudFirst
+        case .serving, .approachingLimit, .limitReached, .offline, .unavailable:
+            return .privateCloudFirst
+        }
+    }
+
+    /// The sentence, localized.
+    var text: String {
+        switch self {
+        case .privateCloudFirst:
+            String(localized: "Answers come from Apple's Private Cloud Compute whenever it can serve, and from the on-device model when it can't.", bundle: #bundle,
+                   comment: "Settings explanation under the Ask status line: which model answers a question, and when.")
+        case .onDevice:
+            String(localized: "Answers come from the on-device model.", bundle: #bundle,
+                   comment: "Settings explanation under the Ask status line, when this build, this device or the app's language keeps Private Cloud Compute from answering: every answer comes from the Apple Intelligence model running on this device.")
+        case .noModel(let why):
+            AskError.unavailableMessage(why)
+        }
+    }
+}
+
 /// The Settings → Ask card: where answers come from, and what to do when Apple
 /// has an option to offer.
 ///
@@ -160,7 +229,8 @@ nonisolated public enum AskPrivateCloudState: Sendable, Equatable {
 ///   mirror has heard from its seam (`AskPrivateCloudState.of(_:)`);
 /// - "Show options", once the day's quota is spent, where Apple offers a way
 ///   to ask for more;
-/// - a line on where answers come from;
+/// - a line on where answers come from, in agreement with the state
+///   (`AskAnswerSource`);
 /// - with diagnostics on, a row that runs the host's evaluation, where the
 ///   host passed `onRunEval`;
 /// - with diagnostics on, a row that shares the feedback attachments the
@@ -238,7 +308,10 @@ public struct AskPrivateCloudCard: View {
 
     public var body: some View {
         let showsDiagnostics = Self.showsDiagnostics(diagnosticsChoice)
-        VStack(alignment: .leading, spacing: 12) {
+        // A grid, so the status line and the line under it start their text
+        // at one edge: the dot and the glyph share a column as wide as the
+        // wider of them, at every text size. Every other row spans it.
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 12) {
             // No line at all until the mirror knows something, rather than a
             // claim it can't back (`AskPrivateCloudState.of(_:)`).
             if let state {
@@ -259,7 +332,11 @@ public struct AskPrivateCloudCard: View {
                 .tint(.primary)
                 .accessibilityIdentifier(AskAccessibility.privateCloudShowOptions)
             }
-            explanation
+            if let source = AskAnswerSource.of(
+                state: state, nextTier: status.nextTier, unavailability: status.unavailability
+            ) {
+                sourceLine(source)
+            }
             if showsDiagnostics, let onRunEval {
                 evalRow(onRunEval)
             }
@@ -290,15 +367,24 @@ public struct AskPrivateCloudCard: View {
         .accessibilityIdentifier(AskAccessibility.privateCloudShareFeedback)
     }
 
+    /// The state's dot and sentence.
+    ///
+    /// **The dot is a symbol in the sentence's font, not a fixed circle.** An
+    /// 8 pt `Circle` has no baseline, so its foot sat on the sentence's
+    /// baseline, below the line's middle, and it stayed 8 pt at every text
+    /// size: at accessibility-extra-large on Apple Vision Pro it was a speck
+    /// under a line of large type. A symbol stands on the baseline at the
+    /// height of the text it sits in, and grows with it.
     private func statusLine(_ state: AskPrivateCloudState) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Circle()
-                .fill(Self.dotColor(for: state))
-                .frame(width: 8, height: 8)
+        GridRow {
+            Image(systemName: "circlebadge.fill")
+                .font(.subheadline)
+                .foregroundStyle(Self.dotColor(for: state))
                 // The color is decoration: the sentence beside it already says
                 // everything the dot encodes, and a spoken "green circle" adds
                 // nothing but a word.
                 .accessibilityHidden(true)
+                .gridColumnAlignment(.center)
             Text(state.message(resetDate: status.resetDate))
                 .font(.subheadline)
                 .askDeemphasizedText()
@@ -314,17 +400,22 @@ public struct AskPrivateCloudCard: View {
         }
     }
 
-    /// The one sentence that says where answers come from, beside the glyph of
-    /// the system they come from.
-    private var explanation: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+    /// The one sentence that says where answers come from
+    /// (`AskAnswerSource`), beside the glyph of the system they come from.
+    ///
+    /// Each cell takes the de-emphasis of its own: a modifier on the row would
+    /// make it a view the grid spans across both columns.
+    private func sourceLine(_ source: AskAnswerSource) -> some View {
+        GridRow {
             Image(systemName: "apple.intelligence")
                 .font(.caption)
+                .askDeemphasizedText()
                 .accessibilityHidden(true)
-            Text("Answers come from Apple's Private Cloud Compute whenever it can serve, and from the on-device model when it can't.", bundle: #bundle, comment: "Settings explanation under the Ask status line: which model answers a question, and when.")
+                .gridColumnAlignment(.center)
+            Text(source.text)
                 .font(.caption)
+                .askDeemphasizedText()
         }
-        .askDeemphasizedText()
     }
 
     // MARK: - The evaluation row
