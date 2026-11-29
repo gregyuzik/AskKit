@@ -11,7 +11,9 @@ nonisolated public enum AskLayout {
     /// the thread fills the window: on an iPad Pro in portrait that is a
     /// thousand points of body text on one line, about double a comfortable
     /// measure, and it reads as a wall. A Mac window goes wider still. The
-    /// first screen's stacked column is capped too, at 460.
+    /// first screen's stacked column is capped too, at 460, but for its
+    /// starters on Apple Vision Pro, which take this width
+    /// (`AskFirstScreen.columnWidth`).
     ///
     /// The composer is capped with it. A send button a thousand points from
     /// the last word you read belongs to a different screen.
@@ -21,13 +23,14 @@ nonisolated public enum AskLayout {
     /// and 8 on the Mac and Apple Vision Pro. The store asks the domain for
     /// this many (the `window` of `AskDomain.starters(overview:window:)`).
     ///
-    /// **Three is a phone's number.** The first screen is capped at 460 pt and
-    /// centered, so three chips in a Mac window or on Apple Vision Pro are a
-    /// short column adrift in an empty one, and the screen reads as unfinished
-    /// rather than uncluttered: it is the first thing a reader sees. Eight
-    /// fills the same column without widening anything or moving the
-    /// composer, because `AskChipFlow` wraps: the bank grows downward into
-    /// space that was already blank.
+    /// **Three is a phone's number.** The first screen is a centered column,
+    /// 460 pt on the Mac and the reading width on Apple Vision Pro, so three
+    /// chips in a Mac window or on Apple Vision Pro are a short column adrift
+    /// in an empty one, and the screen reads as unfinished rather than
+    /// uncluttered: it is the first thing a reader sees. Eight fills the same
+    /// column without widening anything or moving the composer, because
+    /// `AskChipFlow` wraps: the bank grows downward into space that was
+    /// already blank.
     ///
     /// **Platform, not size class.** `.regular` is every iPad as well, and an
     /// iPad isn't what is sparse here: its window is close enough to a phone's
