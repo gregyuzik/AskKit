@@ -19,9 +19,9 @@ nonisolated enum AskFirstScreenArrangement {
     /// under it wanted about 510 pt below a 74 pt bar and had 412: the third
     /// starter ended 11 pt inside the composer's glass, and the disclosure sat
     /// behind it. At 704 × 608 it fit. So the demo's column wants about 580 pt
-    /// of window. The stacked column is never wider than 460 pt, so at regular
-    /// width its height is the copy's and the text size's, not the window
-    /// width's, and one height serves every width. A host's copy can run
+    /// of window. On iOS the stacked column is never wider than 460 pt, so at
+    /// regular width its height is the copy's and the text size's, not the
+    /// window width's, and one height serves every width. A host's copy can run
     /// longer than the demo's, and no host's column was measured here, in any
     /// language, so the line sits well above the demo's. Side by side a little
     /// early costs nothing at this width; stacked a little late puts a starter
@@ -213,13 +213,21 @@ nonisolated enum AskFirstScreenArrangement {
     /// its top, and after the keyboard's show and hide the scroll view kept
     /// its center, 17 pt higher than it opened. With 12 pt it comes to 475,
     /// and fits. The inner display is as short on its side, 669 pt.
+    ///
+    /// **Never where no keyboard rises inside the window**
+    /// (`keyboardRisesInWindow`). The whole space is there for the keyboard,
+    /// and Apple Vision Pro's keyboard floats outside the window, so it never
+    /// shortens the scroll view. At rest the space only pushed the column
+    /// past the window's foot: in a host's 900 × 700 window the stacked
+    /// column overflowed by most of its last starter.
     static func keepsWholeSpace(
+        keyboardRisesInWindow: Bool,
         isMakingRoom: Bool,
         isCompactHeight: Bool,
         wouldMakeRoom: Bool,
         windowHeight: CGFloat
     ) -> Bool {
-        guard !isMakingRoom, !isCompactHeight else { return false }
+        guard keyboardRisesInWindow, !isMakingRoom, !isCompactHeight else { return false }
         guard wouldMakeRoom, windowHeight > 0 else { return true }
         return windowHeight >= shortMakingRoomHeight
     }

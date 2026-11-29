@@ -171,6 +171,102 @@ import Testing
     }
 }
 
+/// The card's second line, where answers come from (`AskAnswerSource`): it
+/// never says Private Cloud Compute answers where the status line above it
+/// has just said it can't in this build, on this device or in this language,
+/// never names a model where none can answer, and never says the status
+/// line's own sentence twice.
+@Suite(.timeLimit(.minutes(1))) struct AskAnswerSourceTests {
+
+    private func source(
+        _ state: AskPrivateCloudState?,
+        next: AskTier? = .onDevice,
+        nothingServes why: AskUnavailability? = nil
+    ) -> AskAnswerSource? {
+        AskAnswerSource.of(state: state, nextTier: next, unavailability: why)
+    }
+
+    /// Wherever the tier can serve in this build, on this device and in this
+    /// language, the engine's rule: Private Cloud Compute whenever it can
+    /// serve, the on-device model when it can't. A spent quota, no network
+    /// and a tier not ready yet all lift.
+    @Test func aTierThatCanServeHereKeepsTheRule() {
+        #expect(source(.serving, next: .privateCloud) == .privateCloudFirst)
+        #expect(source(.approachingLimit, next: .privateCloud) == .privateCloudFirst)
+        #expect(source(.limitReached, next: .onDevice) == .privateCloudFirst)
+        #expect(source(.limitReached, next: .privateCloud) == .privateCloudFirst)
+        #expect(source(.offline) == .privateCloudFirst)
+        #expect(source(.unavailable) == .privateCloudFirst)
+    }
+
+    /// "Private Cloud Compute isn't enabled in this build", then "Answers come
+    /// from Apple's Private Cloud Compute whenever it can serve…" was the card
+    /// on every development build. Where the tier never serves here, the
+    /// line names the model that does.
+    @Test func aTierThatNeverServesHereNamesTheOnDeviceModel() {
+        for state: AskPrivateCloudState in [.notEntitled, .deviceNotEligible, .languageNotSupported] {
+            #expect(source(state, next: .onDevice) == .onDevice, "\(state)")
+        }
+    }
+
+    /// With nothing to answer, no model is named: the line says why, in
+    /// AskCore's words, the ones the first screen shows.
+    @Test func nothingServingSaysWhy() {
+        #expect(source(.notEntitled, next: nil, nothingServes: .appleIntelligenceOff) == .noModel(.appleIntelligenceOff))
+        #expect(source(.deviceNotEligible, next: nil, nothingServes: .deviceNotEligible) == .noModel(.deviceNotEligible))
+        #expect(source(.offline, next: nil, nothingServes: .modelNotReady) == .noModel(.modelNotReady))
+        #expect(
+            AskAnswerSource.noModel(.appleIntelligenceOff).text
+                == AskError.unavailableMessage(.appleIntelligenceOff)
+        )
+    }
+
+    /// Where the status line is already AskCore's sentence for why nothing
+    /// serves, the card says it once.
+    @Test func theStatusLinesOwnSentenceIsNotSaidTwice() {
+        #expect(source(.languageNotSupported, next: nil, nothingServes: .languageNotSupported) == nil)
+    }
+
+    /// Before the mirror has heard from its seam there is no status line, and
+    /// the line is the engine's rule, which holds of any build.
+    @Test func anUnheardMirrorKeepsTheRule() {
+        #expect(source(nil, next: nil) == .privateCloudFirst)
+    }
+
+    /// Every state, with every next tier or none, says something true and
+    /// never the tier the status line denied: no state that says the tier
+    /// can't serve here is followed by the rule that it serves when it can.
+    @Test func noStateIsContradictedUnderIt() {
+        let neverHere: [AskPrivateCloudState] = [.notEntitled, .deviceNotEligible, .languageNotSupported]
+        let states: [AskPrivateCloudState] = [
+            .serving, .approachingLimit, .limitReached, .notEntitled,
+            .deviceNotEligible, .offline, .languageNotSupported, .unavailable
+        ]
+        for state in states {
+            for next in AskTier.allCases {
+                let line = source(state, next: next)
+                if neverHere.contains(state), next == .onDevice {
+                    #expect(line == .onDevice, "\(state) over \(next)")
+                } else {
+                    #expect(line != nil, "\(state) over \(next)")
+                }
+            }
+            for why in AskUnavailability.allCases {
+                let line = source(state, next: nil, nothingServes: why)
+                #expect(line != .privateCloudFirst && line != .onDevice, "\(state), nothing serving: \(why)")
+            }
+        }
+    }
+
+    /// Each line reads as the sentence it was written as, from AskUI's
+    /// catalog or AskCore's. The English value has the typographic
+    /// apostrophe its key doesn't.
+    @Test func eachLineHasItsSentence() {
+        #expect(AskAnswerSource.privateCloudFirst.text.hasPrefix("Answers come from Apple\u{2019}s Private Cloud Compute"))
+        #expect(AskAnswerSource.onDevice.text == "Answers come from the on-device model.")
+    }
+}
+
 /// The evaluation row's run (`AskEvalRun`): one at a time, and over when the
 /// card goes, never when the row does.
 ///

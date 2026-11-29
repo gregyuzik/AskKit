@@ -443,22 +443,24 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// The banners scroll in half the height at the accessibility sizes,
     /// where they would otherwise take the thread's (`AskScreenBanners`).
     private var conversation: some View {
-        AskScreenBanners {
-            quotaBanner
-            unreadableThreadBanner
-        } content: {
-            content
-        }
-        // The root identifier goes here, on the thread, and not on the whole
-        // screen. One level out it swallows `ask.send`: the composer rides in a
-        // `safeAreaBar`, and an identifier on the view that owns the bar
-        // reaches the bar's contents and overwrites what they set for
-        // themselves. Measured on iOS 27, the send button reported `ask.root`,
-        // the identifier UI tests find the screen by, so every query for the
-        // button matched the screen instead. The thread's own rows kept their
-        // identifiers throughout, which hid it until a device was driven.
-        .accessibilityIdentifier(AskAccessibility.root)
-        .safeAreaBar(edge: .bottom) { composerBar }
+        withComposer(
+            AskScreenBanners {
+                quotaBanner
+                unreadableThreadBanner
+            } content: {
+                content
+            }
+            // The root identifier goes here, on the thread, and not on the
+            // whole screen. One level out it swallows `ask.send`: the composer
+            // rides in a `safeAreaBar`, or beside the thread on visionOS, and
+            // an identifier on the view that holds it reaches the composer's
+            // contents and overwrites what they set for themselves. Measured
+            // on iOS 27, the send button reported `ask.root`, the identifier
+            // UI tests find the screen by, so every query for the button
+            // matched the screen instead. The thread's own rows kept their
+            // identifiers throughout, which hid it until a device was driven.
+            .accessibilityIdentifier(AskAccessibility.root)
+        )
         #if os(iOS)
         // The window's height, from behind the screen rather than around it:
         // `AskWindowHeightReader` says why the window's and not a SwiftUI one.
@@ -487,6 +489,40 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             AskGlassGroup { jumpPill }
                 .animation(reduceMotion ? .none : AskStage.animation, value: showsJumpPill)
         }
+    }
+
+    /// The thread or the first screen with the composer under it: in the
+    /// screen's bottom bar, which they scroll under, or on visionOS below
+    /// them, so they end at the composer's top.
+    ///
+    /// **Below on visionOS, because nothing there hides what passes under a
+    /// bar.** iOS and the Mac draw an edge effect under one, and visionOS
+    /// can't: `scrollEdgeEffectStyle` is unavailable there, and the
+    /// composer's capsule is a faint tint on the window's glass
+    /// (`askGlass`). In the bar, on the Apple Vision Pro simulator in a
+    /// host's 900 × 700 window, the first screen's last starter and its
+    /// disclosure printed over the composer's placeholder, and at rest an
+    /// answer's tiles sat behind the capsule, legible through it. Below it,
+    /// the scroll view's frame ends at the composer's top, and so does what
+    /// it draws: a scroll view draws past its frame only into a safe area,
+    /// and there is none between the two. Recorded there at
+    /// accessibility-extra-large, the thread's text and the first screen's
+    /// starters stop at the capsule's top edge. A host's tile drawn on glass
+    /// of its own (`glassBackgroundEffect`) ran about 15 pt past it.
+    ///
+    /// Why not a fade over the bar, as the edge effect is: a mask would draw
+    /// the scroll view offscreen, glass and all, and would have to be told
+    /// where the bar is in a frame that may or may not reach under it.
+    @ViewBuilder
+    private func withComposer(_ conversation: some View) -> some View {
+        #if os(visionOS)
+        VStack(spacing: 0) {
+            conversation
+            composerBar
+        }
+        #else
+        conversation.safeAreaBar(edge: .bottom) { composerBar }
+        #endif
     }
 
     public var body: some View {
@@ -1281,8 +1317,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     }
 
     /// The space under the first screen's column, for the composer bar: the
-    /// bar's height and 24 pt more, 12 pt (`keepsWholeSpace` says when), or
-    /// none around a fold.
+    /// bar's height and 24 pt more, 12 pt (`keepsWholeSpace` says when, and
+    /// it is always 12 on visionOS, whose keyboard never rises in the
+    /// window), or none around a fold.
     ///
     /// **The whole space keeps the disclosure above the bar's glass.** With
     /// the keyboard up, a column that no longer fits keeps its center, which
@@ -1303,11 +1340,25 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     private var firstScreenSpaceUnder: CGFloat {
         if firstScreenFoldSplit != nil { return 0 }
         return AskFirstScreenArrangement.keepsWholeSpace(
+            keyboardRisesInWindow: Self.keyboardRisesInWindow,
             isMakingRoom: firstScreenIsMakingRoom,
             isCompactHeight: isCompactHeight,
             wouldMakeRoom: firstScreenWouldMakeRoom,
             windowHeight: windowHeight
         ) ? composerBarHeight + 24 : 12
+    }
+
+    /// Whether a keyboard rises inside this screen's window, shortening it:
+    /// everywhere but visionOS, whose keyboard floats outside the window.
+    /// Read where the first screen keeps space for one
+    /// (`firstScreenSpaceUnder`). The Mac's is a hardware keyboard too, but
+    /// its column was never measured without the space, so it keeps it.
+    private static var keyboardRisesInWindow: Bool {
+        #if os(visionOS)
+        false
+        #else
+        true
+        #endif
     }
 
     /// Whether the first screen on show has two halves to part around iPhone
@@ -2407,10 +2458,12 @@ extension View {
     /// designs.
     ///
     /// **Neither on visionOS**, where both modifiers are unavailable, as
-    /// `ToolbarItemVisibilityPriority.high` is, since a spatial window has no
-    /// bar for content to pass under; the tap on the content is what visionOS
-    /// has instead of the drag (`askDismissesKeyboardOnTap(_:)`). The push
-    /// gate's visionOS build fails on either left outside a platform gate.
+    /// `ToolbarItemVisibilityPriority.high` is. Its keyboard floats outside
+    /// the window, and the composer stands below the scroll view rather than
+    /// in a bar over it, so nothing passes under it (`withComposer(_:)`); the
+    /// tap on the content is what visionOS has instead of the drag
+    /// (`askDismissesKeyboardOnTap(_:)`). The push gate's visionOS build
+    /// fails on either left outside a platform gate.
     @ViewBuilder
     fileprivate func askScreenScrollChrome() -> some View {
         #if os(macOS)

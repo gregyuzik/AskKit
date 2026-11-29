@@ -77,6 +77,27 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   sRGB, duller where the plates are most saturated. It draws the card's platform line too, from
   `SOCIAL_PLATFORMS`, set as the card's other words are, so naming another platform is one edit. The
   line names iPadOS now, as README.md's features do.
+- **On Apple Vision Pro, nothing on the Ask screen shows through the composer.** The composer sat in
+  a bar over the thread and the first screen, and visionOS has nothing to hide what passes under a bar
+  (`scrollEdgeEffectStyle` is unavailable there), so the first screen's last starter and its
+  disclosure printed over the placeholder, and at rest an answer's tiles read through the composer.
+  On visionOS the composer now stands below them, and they end at its top. A host's tile drawn on glass
+  of its own (`glassBackgroundEffect`) was seen running about 15 pt past that edge.
+- **On Apple Vision Pro, the first screen fits its window.** It kept the composer's height and 24 pt
+  more under its column, room for a keyboard that rises inside the window, which visionOS's never
+  does; it keeps 12 pt there now. Its starters take the reading width, two or three to a row, while
+  the copy above them keeps 460 pt. In a 900 × 700 window five starters and the disclosure fit above
+  the composer, in English and in German.
+- **The settings card's line on where answers come from agrees with its status line.** Under "Private
+  Cloud Compute isn't enabled in this build", the card went on to say answers come from Private Cloud
+  Compute whenever it can serve. Where this build, this device or the app's language keeps the tier
+  out, it now says "Answers come from the on-device model.", in all 25 languages; where no model can
+  answer, it says why, in the first screen's words; and where that is the status line's own sentence,
+  it says nothing more.
+- **The settings card's two lines start at one edge, and its dot grows with the text.** The glyph
+  beside the second line was wider than the 8 pt dot beside the first, so their text started about
+  5 pt apart, and the dot stayed 8 pt at every text size, under the middle of the line. The two share
+  a column now, and the dot is a symbol in the line's own font.
 
 ## [0.7.3] - 2026-11-23
 
