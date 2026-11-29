@@ -1288,12 +1288,20 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     }
 
     /// Wait for the window to have turned onto its side, or upright again,
-    /// before reading a frame after a turn.
+    /// before reading a frame after a turn: its frame at rest in the new shape
+    /// (`restingFrame(of:_:where:)`).
     ///
     /// **Turned, not turning.** The settled readings return once two a beat
     /// apart agree, and two taken before the turn begins agree: they are the
     /// frames of the shape the phone is leaving. A run that measured this read
     /// the heading mid-turn and passed.
+    ///
+    /// **At rest in the new shape, not one reading of it.** Each read of the
+    /// window's `frame` asks the app afresh. Mid-turn on a Mac at a load
+    /// average of about 600, a wait that stopped at its first reading on the
+    /// side read the frame again for its assertion and found the window
+    /// upright, 30 ms later (a gate on 2026-11-29). Its width and height came
+    /// from two reads of their own as well.
     ///
     /// It fails where nothing turns the window. On iPhone Duo `XCUIDevice`
     /// changes the orientation the device reports and leaves both displays as
@@ -1302,15 +1310,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// the Duo as it is (`turn(_:onItsSide:)`).
     @MainActor
     private func waitForTurn(of app: XCUIApplication, onItsSide: Bool) {
-        let window = app.windows.firstMatch
-        let deadline = Date().addingTimeInterval(uiTimeout)
-        while (window.frame.width > window.frame.height) != onItsSide, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
-        }
-        XCTAssertEqual(
-            window.frame.width > window.frame.height, onItsSide,
-            onItsSide ? "The window turns onto its side." : "The window turns upright again."
-        )
+        _ = restingFrame(
+            of: app.windows.firstMatch, onItsSide ? "The window turns onto its side" : "The window turns upright again"
+        ) { ($0.width > $0.height) == onItsSide }
     }
 
     /// New Chat is dead until there is a chat to end.
