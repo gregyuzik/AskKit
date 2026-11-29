@@ -228,6 +228,44 @@ nonisolated enum AskOnDiskFormatFixtures {
     ]
     """#
 
+    /// Three turns as builds before the residue cut wrote them: a model's
+    /// answer with a follow-up the reply's structure ran into, as the
+    /// on-device model wrote one; a model's answer whose follow-ups the
+    /// engine's clean left holding text that reads as Markdown, as a code
+    /// span, an escape or an entity it took apart leaves; and a domain's own
+    /// answer, with no tier, whose follow-up keeps what the domain gave it.
+    static let followUpsAsSaved = #"""
+    [
+      {
+        "answer": {
+          "followUps": ["「どの本が一番古いですか？」]}<ctrl46>}", "Which is on vinyl?"],
+          "matches": [{"displayTitle": "Abbey Road", "id": "abbey-road"}],
+          "text": "Abbey Road."
+        },
+        "question": "Which of my records are from 1969?",
+        "text": "Abbey Road.",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {
+          "followUps": ["Which *rare* ones are R&amp;B?", "1. Which came out first?"],
+          "text": "Two of them."
+        },
+        "question": "How many of my records are rare?",
+        "text": "Two of them.",
+        "tier": "privateCloud"
+      },
+      {
+        "answer": {
+          "followUps": ["Show all records]}"],
+          "text": "You own 12 records."
+        },
+        "question": "How many records do I own?",
+        "text": "You own 12 records."
+      }
+    ]
+    """#
+
     /// Every `AskGrounding`, as an answer's `grounding` holds it.
     static let groundings = #"""
     ["tool call", "app retrieved", "follow-up", "none"]

@@ -31,7 +31,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// Up to two questions offered as the next thing to ask, cleaned to plain
     /// text (`cleanedFollowUps(_:)`), except a deterministic answer's, which
     /// are the domain's with only their duplicates dropped. Empty for a
-    /// truncated answer.
+    /// truncated answer. An answer on a tier that an engine of a host's own
+    /// gave is held to the same guard as AskUI's store takes it in and as a
+    /// thread reads it back (`keptOnAThread(answeredOn:)`).
     public let followUps: [String]
     /// What kind of question this was, normalized to the domain's vocabulary
     /// (`AskDomain.questionKinds`), or nil when there is none, as for a
@@ -347,6 +349,20 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// flags), from the text as written and again from the plain text, since
     /// an entity such as `&#x202E;` reads as the invisible it names.
     ///
+    /// **Without what the reply's structure left in it.** A model that loses
+    /// its place in the reply writes on past the question: the brackets that
+    /// close the reply's fields, then a control token from its vocabulary
+    /// (`「どの本が一番古いですか？」]}<ctrl46>}`, from the on-device model). So a
+    /// chip is cut at its first such token, and then at the first `]` or `}`
+    /// that closes nothing it opened with only the reply's structure after
+    /// it, and loses the separators and the quote the reply closed its field
+    /// with, where either cut (`withoutReplyResidue(_:)`). Both are read from the text's shape alone,
+    /// so they hold in every script, Thai's questions with no mark at their
+    /// end included (house rule 7): a chip opens what it closes, and goes on
+    /// past a bracket of its own. Cut from the text as written and again from
+    /// the plain text, as what draws nothing is, since an entity can spell
+    /// either. A chip with nothing left is none.
+    ///
     /// The engine cleans every model answer's follow-ups, a domain's `refine`
     /// pass's included. A deterministic answer's are the domain's, and lose
     /// only their duplicates. A domain that builds an
@@ -354,17 +370,58 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// the follow-ups the engine's way with this: to tell whether a revision's
     /// survive before it chooses between them and the first answer's.
     public static func cleanedFollowUps(_ raw: [String]) -> [String] {
-        var seen = Set<String>()
-        var picked: [String] = []
-        for candidate in raw {
+        picking(raw) { candidate in
             // Made visible before the Markdown is read, so a marker behind
             // an invisible still reads as one, and again after: the parse
             // turns an entity into the character it names, and `&#x202E;`
-            // names an invisible one.
-            let plain = AskPrompt.droppingInvisibles(
-                AskMarkdown.plainText(AskPrompt.tidy(AskPrompt.droppingInvisibles(candidate)))
-            )
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+            // names an invisible one. The reply's residue goes at both points
+            // too, for the same reason: none of it is Markdown, and
+            // `&lt;ctrl46&gt;` reads as a token.
+            let written = withoutReplyResidue(AskPrompt.droppingInvisibles(candidate))
+            return withoutReplyResidue(AskPrompt.droppingInvisibles(AskMarkdown.plainText(AskPrompt.tidy(written))))
+        }
+    }
+
+    /// A model's follow-ups as a build saved them, cleaned as a thread or a
+    /// filing is read back (`AskThreadEntry`), and as the store takes an
+    /// answer in (`keptOnAThread(answeredOn:)`): without what the reply's
+    /// structure left after a question, which builds before the cut saved
+    /// (`withoutReplyResidue(_:)`), and held to the same guard.
+    ///
+    /// **Cleaning again changes nothing.** Every build since 0.1.0 saved them
+    /// plain (`cleanedFollowUps(_:)`), so their Markdown isn't read again: a
+    /// chip whose code span, backslash escape or entity the first clean took
+    /// apart reads as Markdown a second time, and nothing on disk says which
+    /// build saved a chip, so a read would change such a chip from what the
+    /// reader was shown, and the next save would keep the change. The cut,
+    /// the invisibles and the guard leave a chip they kept as it was.
+    static func followUpsReadBack(_ saved: [String]) -> [String] {
+        picking(saved) { withoutReplyResidue(AskPrompt.droppingInvisibles($0)) }
+    }
+
+    /// This answer as a thread keeps it, answered on `tier`: a model's, which
+    /// has a tier, with its follow-ups held to `followUpsReadBack(_:)`, and a
+    /// domain's own, which has none, as the domain gave them
+    /// (`dedupedFollowUps(_:)`).
+    ///
+    /// **One rule for the chips shown, saved and read back.** A thread or a
+    /// filing reads its turns back through it (`AskThreadEntry`), and AskUI's
+    /// store takes each answer in through it, whichever of the answer and its
+    /// tier arrives first. So an engine of a host's own, whose follow-ups no
+    /// `AskEngine` cleaned, shows the chips a relaunch reads back. Cleaning
+    /// `AskEngine`'s again changes nothing.
+    package func keptOnAThread(answeredOn tier: AskTier?) -> AskAnswer<Row> {
+        tier == nil ? self : replacing(followUps: Self.followUpsReadBack(followUps))
+    }
+
+    /// `raw`, each `clean`ed and then trimmed, kept only as a chip with a word
+    /// in it on one line of at most `maxFollowUpLength`, without repeats, and
+    /// `maxFollowUps` at most.
+    private static func picking(_ raw: [String], cleaningEach clean: (String) -> String) -> [String] {
+        var seen = Set<String>()
+        var picked: [String] = []
+        for candidate in raw {
+            let plain = clean(candidate).trimmingCharacters(in: .whitespacesAndNewlines)
             // Without a letter or a digit it asks nothing: what is left of a
             // chip that was only markup, or only punctuation.
             guard plain.contains(where: { $0.isLetter || $0.isNumber }),
@@ -377,6 +434,81 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
             if picked.count == maxFollowUps { break }
         }
         return picked
+    }
+
+    /// `chip` without what followed its question once the model lost its place
+    /// in the reply (`cleanedFollowUps(_:)`), or as it is where nothing did:
+    ///
+    /// 1. Cut at its first control token, in either form a model's vocabulary
+    ///    writes one: `<ctrl46>`, `<|end|>`. Nothing a reader asks is spelled
+    ///    so, and what follows one is the model's, not the question.
+    /// 2. Then cut at the first `]` or `}` that closes no `[` or `{` before it
+    ///    in the chip and has nothing after it but more of the reply's
+    ///    structure: `]`, `}`, `"`, `,`, `:`, space, and a run in angle
+    ///    brackets, a token in a form step 1 doesn't know (`<end_of_turn>`).
+    ///    That is the reply's own fields closing. One the chip goes on past is
+    ///    the chip's, as in `(1969, 1975]?`.
+    /// 3. Then, where either cut, trimmed of what the cut left at its end: the
+    ///    space and the `,` or `:` between the reply's fields, and the `"`
+    ///    that closed the reply's field (`closesTheRepliesField(_:)`).
+    static func withoutReplyResidue(_ chip: String) -> String {
+        var kept = Substring(chip)
+        if let token = kept.firstRange(of: /<ctrl\d+>|<\|[^|<>\s]*\|>/) {
+            kept = kept[..<token.lowerBound]
+        }
+        var squares = 0
+        var braces = 0
+        scan: for index in kept.indices {
+            switch kept[index] {
+            case "[": squares += 1
+            case "{": braces += 1
+            case "]" where squares == 0, "}" where braces == 0:
+                guard kept[index...].replacing(/<[^<>\s]*>/, with: "").allSatisfy(isReplyStructure) else { continue scan }
+                kept = kept[..<index]
+                break scan
+            case "]": squares -= 1
+            case "}": braces -= 1
+            default: break
+            }
+        }
+        guard kept.endIndex != chip.endIndex else { return chip }
+        func trimSeparators() {
+            while let last = kept.last, last.isWhitespace || last == "," || last == ":" {
+                kept.removeLast()
+            }
+        }
+        trimSeparators()
+        if closesTheRepliesField(kept) {
+            kept.removeLast()
+            trimSeparators()
+        }
+        return String(kept)
+    }
+
+    /// What the reply's structure writes after a field it closes: brackets,
+    /// braces, the quotes and separators between its fields, and space.
+    private static func isReplyStructure(_ character: Character) -> Bool {
+        "]}\",:".contains(character) || character.isWhitespace
+    }
+
+    /// Whether the `"` that `chip`, cut where the reply's structure began,
+    /// ends with is the one that closed the reply's field: a quote the chip
+    /// left unpaired, or one straight after the mark that ends its question
+    /// in any script (`?`, `？`, `。`, `؟`: Unicode's sentence terminals).
+    /// One paired with an earlier quote and after a letter is the chip's own,
+    /// as in `Tell me about "Rumours"`, and an inch mark further in is never
+    /// the last character, as in `12" singles?"`.
+    ///
+    /// Given up: a chip that ends with its own quoted text, closed by a
+    /// sentence mark inside the quote (`Have you read "Is It Dune?"`, `Tell me
+    /// about "U.S."`), loses its closing quote when the reply's structure
+    /// followed it, since nothing in the text tells that quote from the
+    /// reply's.
+    private static func closesTheRepliesField(_ chip: Substring) -> Bool {
+        guard chip.last == "\"" else { return false }
+        let before = chip.dropLast().last
+        let endsAQuestion = before?.unicodeScalars.last?.properties.isSentenceTerminal == true
+        return endsAQuestion || chip.count(where: { $0 == "\"" }) % 2 == 1
     }
 
     /// A domain's own follow-ups, as given but for the empty and the

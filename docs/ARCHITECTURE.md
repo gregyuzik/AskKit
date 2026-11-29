@@ -181,11 +181,13 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    The answer records what grounded it: a tool call, the app's search, the thread's rows on a follow-up,
    or nothing (`AskAnswer.grounding`).
 9. **The answer.** The reply becomes an `AskAnswer`. Its prose loses headings and bullets, its question
-   kind is normalized to the domain's vocabulary, and its follow-ups are cleaned: made plain text (their
-   Markdown read as the prose's, what draws nothing dropped as from a link's question), since a chip
-   shows its text as it is and a tap asks it, then kept only as one line of at most 80 characters,
-   without repeats, two at most. Its tiles are rows the turn or the thread read: at most 24, none for a
-   count, a total or a yes-or-no, and otherwise chosen in this order:
+   kind is normalized to the domain's vocabulary, and its follow-ups are cleaned: cut where the reply's
+   structure ran into them (a control token such as `<ctrl46>`, or a `]` or `}` the chip never opened
+   with only that structure after it), made plain text (their Markdown read as the prose's, what draws
+   nothing dropped as from a link's question), since a chip shows its text as it is and a tap asks it,
+   then kept only as one line of at most 80 characters, without repeats, two at most. Its tiles are rows
+   the turn or the thread read: at most 24, none for a count, a total or a yes-or-no, and otherwise
+   chosen in this order:
    1. when the model says the answer is every match (`showsEveryMatch`), the rows this turn read, never
       for a follow-up that read nothing, which has no set to show whole;
    2. the rows the model's titles resolve to, in its order: exact, then the whole title before a name's
@@ -566,7 +568,21 @@ A domain whose `persistence` is `.thread` (the default) keeps the thread in
 - **Decoding.** Every entry decodes field by field with defaults, and a load salvages what it can entry
   by entry; a row that no longer decodes costs its answer that row, never the turn, and the read logs
   how many went. A row that won't encode, such as one holding a NaN, is left out of its answer on disk
-  in the same way, and the rest of the turn is written.
+  in the same way, and the rest of the turn is written. The thread's next save, a chat opened and filed
+  again, and a chat set aside put back with its filing write an answer without the rows that didn't
+  decode, as the screen shows it; only a proposal's late outcome leaves a filing holding such a row as
+  it is, and the card reads back with the outcome unknown.
+- **Follow-ups read back.** A model's follow-ups lose, as they are read, what the reply's structure
+  left after a question, which builds before the engine cut it (step 9 of
+  [the life of a turn](#2-the-life-of-a-turn)) saved, and are held to the same guard; the chat's next
+  write keeps them so. Their Markdown isn't read again: every build since 0.1.0 saved them plain, and a
+  chip whose escape, entity or code span that clean took apart would read as Markdown a second time and
+  change as it is read back (`AskAnswer.followUpsReadBack(_:)`). Chips a build before 0.1.0 saved with
+  their Markdown keep it. A domain's own answer, which has no tier, keeps its follow-ups as given. The
+  store holds a tiered answer's follow-ups the same way as it takes the answer in, and again when the
+  tier arrives after the answer (`AskAnswer.keptOnAThread(answeredOn:)`), so an engine of a host's own,
+  whose chips no `AskEngine` cleaned, shows the chips it saves and reads back; `AskEngine`'s are already
+  clean and don't change.
 - **Never written over.** The store writes back only the turns it was handed, so a thread read in part
   is first kept whole beside the thread as `ask-thread-original-<id>.json`, and a launch that reads all
   of it puts the rest back into its chat. If the original can't be kept, the thread is unreadable rather
@@ -587,9 +603,12 @@ New Chat files the finished turns into `AskThreadArchive`:
 - at most 50 chats, the oldest going first, never the chat just filed;
 - the chat files are the record, and every read of the index adds any chat file it doesn't name;
 - a filing it can't read whole is never replaced: the chat is filed beside it;
-- New Chat and an open file the chat on screen in one write, which takes a provisional filing's place.
+- New Chat and an open file the chat on screen in one write, which takes a provisional filing's place; an
+  open files it again, each filing replacing the last, while the reader marks it meanwhile (a verdict,
+  a card's answer).
 
-The History button lists these chats, opens one, and deletes one or all.
+The History button lists these chats, opens one, and deletes one or all. A chat deleted while it opens
+opens nothing, and the chat on screen stays as it was.
 
 **One chat in two places is joined.** A New Chat whose clear failed, or an open cut short, leaves the
 chat in both the thread and a filing. A thread read at launch or again is joined with a filing of the
@@ -606,8 +625,11 @@ thread, and the filing goes once that write took and every one of its turns deco
   as the chat's last copy and nothing is written over it until it can be, so an unfiled chat also
   blocks opening an earlier one, and the turns asked meanwhile go into a provisional filing, as beside a
   thread that couldn't be read. A chat it can write nowhere waits in memory to be filed.
-- Opening an earlier chat does nothing if filing the one on screen fails, and the opened chat comes off
-  the archive's list only once it is written as the thread and every one of its turns decoded.
+- Opening an earlier chat does nothing if filing the one on screen fails, and the list says the chat
+  couldn't open, as it does for one that won't read or has gone. The opened chat comes off the
+  archive's list only once it is written as the thread and every one of its turns decoded. A filing
+  again that fails after one took leaves that one, and the chat on screen is in two places until it is
+  filed next.
 - A save the disk refuses is tried again as protected data comes back and as the screen does.
 - Delete All Chats outranks that rule: what the reader deletes is deleted. What the disk won't delete
   is owed and tried again, and a New Chat deletes it too; a chat whose file won't go stays off the
@@ -655,13 +677,15 @@ tiers.) A standalone turn has no card to confirm on, so a domain leaves proposin
 
 A proposal is carried out at most once for each yes. The yes is saved with the turn
 (`AskProposalOutcome.performing`), and `perform` is called only once that write lands. A yes the disk
-refuses, or whose chat ends before it is saved (New Chat, Delete All Chats or an earlier chat opening at
-that moment), isn't carried out: the card says it couldn't be done, as for a failed perform, and on the
+refuses, or whose chat ends before it is saved (New Chat or Delete All Chats at that moment), isn't
+carried out (an earlier chat opening files the chat on screen again until its filing holds the yes, so it
+refuses none): the card says it couldn't be done, as for a failed perform, and on the
 newest turn offers the action again. Under `.perLaunch` nothing is saved first, since no relaunch reads
 the thread back. `perform` runs off the main actor and nothing waits for it, so New Chat and an earlier
 chat opening go ahead while it runs, even if it never returns. Its outcome is written onto the turn
 wherever that is when it returns: on screen, in its chat opened again (whose card shows it under way
-until then), or in an ended chat's filing. A turn is known there by its question and when it was asked,
+until then), in an ended chat's filing, or in the copy New Chat kept of a chat the archive refused, set
+aside beside the thread or held in its place. A turn is known there by its question and when it was asked,
 as a join knows one, since one read back gets a new identity. A card read back with its yes still out and
 nothing in the process carrying it out, as after an app quit, takes no tap and draws the proposal alone,
 since its outcome is unknown and confirmed again it could be done twice. So does one whose outcome this
@@ -706,7 +730,10 @@ place, or a `.perLaunch` domain's next launch.
 alive over the same thread is logged as a fault. It turns engine events into `AskTurn`s, owns the draft,
 and persists, restores and archives the thread.
 - **Re-asking.** Try Again re-asks only the newest failed turn, leaving the draft alone, and isn't
-  offered while a question waits to be asked, which is newer though it has no turn yet. A turn that
+  offered while a question waits to be asked, which is newer though it has no turn yet, or while the
+  chat changes (the queue under Order, Stop's word to the engine included): asked again then, the
+  question would wait with its turn already off the thread, and a second Stop could leave it in neither
+  the thread nor the composer. So after a Stop, Try Again comes once the engine has heard it. A turn that
   failed before drawing anything gives its place to the re-ask; one that drew prose keeps it, with the
   re-ask below. Ask again asks the question as a new turn over the thread as it stands. Another pick
   rerolls a pick: its origin, `.reroll`, is asked as `AskTurnMode.reroll`, as is a host's
@@ -720,7 +747,10 @@ and persists, restores and archives the thread.
 - **Order.** New Chat, Delete All Chats, an earlier chat opening and Stop's word to the engine go through
   one queue; a question asked meanwhile waits for the last of them, since asked at once it could land
   before the engine's `stop()` or `reset()`, or on the chat being replaced. One still waiting when an
-  earlier chat opens is asked on that chat.
+  earlier chat opens is asked on that chat. New Chat empties the composer at the tap; an earlier chat
+  opening empties it as the chat lands, after its reads, and only if nothing has written to the draft
+  or the photo since the tap: a question Stop gave back meanwhile, or one typed or prefilled, is newer
+  than the chat chosen, and stays.
 - **The warm session.** The store warms the engine only once the reader's own question begins, on the
   draft's empty-to-non-empty edge: typed, or put back by Edit & Resend or by a Stop before it was asked.
   A prefill isn't that edge, since a link can come from anywhere, but the reader's first edit of it is.
@@ -1032,8 +1062,10 @@ what it left as it is.
     takes away the prose VoiceOver was on gives it to the returning wait row, which hands it on at the
     new attempt's first word.
   - Opening an earlier chat moves no focus: beside the fold the reader stays on the row they tapped, now
-    the open chat, and from the sheet the focus goes back to the History button. Either way VoiceOver
-    hears "Opening “…”" with the chat's title.
+    the open chat, and from the sheet, which closes once the chat is on screen, the focus goes back to
+    the History button. Either way VoiceOver hears "Opening “…”" with the chat's title as the row is
+    tapped. A chat that doesn't open leaves the sheet up, or the pane's mark where it was, under an
+    alert, which VoiceOver reads: "Couldn't open “…”".
   - Edit & Resend sends it to the field, as does a tap on the face in a host's slot, held until the
     composer comes up over the face, which is then hidden from VoiceOver.
   - After the reader's yes or not now, the card moves it to its outcome line once that line is in the

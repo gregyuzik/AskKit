@@ -108,7 +108,6 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
         let container = try decoder.container(keyedBy: CodingKeys.self)
         question = try container.decode(String.self, forKey: .question)
         text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
-        answer = try container.decodeIfPresent(AskAnswer<Row>.self, forKey: .answer)
         failureMessage = try container.decodeIfPresent(String.self, forKey: .failureMessage)
         // `try?` and not `try`: a case written by a newer build is a stale
         // line, which `failureMessage` still holds, never a lost turn.
@@ -118,6 +117,15 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
         // `try?`, as for `failure`: a tier a newer build answered on costs the
         // caption and the turn's place in a recap, never the turn.
         tier = try? container.decodeIfPresent(AskTier.self, forKey: .tier)
+        // A model's follow-ups without what the reply's structure left after
+        // a question, which builds before the engine cut it saved, so the
+        // chips under a chat's last turn would show it and send it back, and
+        // held to a chip's guard, as the store holds them as they arrive
+        // (`AskAnswer.keptOnAThread(answeredOn:)`). Only a model's, which has
+        // a tier: a domain's own answer keeps its follow-ups as the domain
+        // gave them.
+        answer = try container.decodeIfPresent(AskAnswer<Row>.self, forKey: .answer)?
+            .keptOnAThread(answeredOn: tier)
         askedAt = try container.decodeIfPresent(Date.self, forKey: .askedAt)
         summarizedBefore = try container.decodeIfPresent(Bool.self, forKey: .summarizedBefore) ?? false
         // `try?`, as for `failure`: a verdict a newer build wrote is a lost
@@ -655,6 +663,49 @@ public actor AskThreadStore<Row: AskRow> {
         return moveAside(url, unread: false)
     }
 
+    /// Write what came of a proposal into the turn waiting on it, asked
+    /// `question` at `askedAt` (`AskThreadEntry.settlingProposal`), in the
+    /// chats New Chat could only keep here when the archive refused them:
+    /// those set aside beside the thread for a later launch to file, and the
+    /// thread itself, which holds such a chat while New Chat can't move it,
+    /// and until its writes have. Says whether one took it.
+    ///
+    /// The thread is read whatever the caller holds of it, since New Chat
+    /// lets go of what holds the place at the tap and moves it only once the
+    /// writes before its own have run. A chat on screen holds the turn only
+    /// where it was read back in it, and then shows this same outcome; and
+    /// only that turn, asked then and still waiting, takes it, so nothing
+    /// else is written.
+    ///
+    /// Missed there, the chat a later launch files from that copy reads back
+    /// with what came of the yes unknown (`AskProposalPhase.outcomeUnknown`),
+    /// as one still does whose write the disk refuses here. Only a file every
+    /// turn and row of which decodes is written: written back from what
+    /// decoded, it would lose the rest, which it keeps for a build that reads
+    /// them.
+    @discardableResult
+    package func settleProposal(asked question: String, at askedAt: Date, with outcome: AskProposalOutcome) -> Bool {
+        var files = setAsideFiles()
+        if let url { files.append(url) }
+        var settledAny = false
+        for file in files {
+            guard let data = try? AskStoredFile.contents(of: file),
+                  case let (entries, 0, 0)? = try? Self.decodeEntries(from: data),
+                  let settled = AskThreadEntry.settlingProposal(asked: question, at: askedAt, with: outcome, in: entries)
+            else { continue }
+            do {
+                try write(Self.encodeEntries(settled, logger: logger), to: file)
+                settledAny = true
+            } catch {
+                logger.error("""
+                    a proposal's outcome could not be written to a chat kept beside the thread: \
+                    \(AskStoredFile.tag(for: error), privacy: .public)
+                    """)
+            }
+        }
+        return settledAny
+    }
+
     /// Put every file waiting beside the thread that now reads whole where it
     /// belongs, and say how many were.
     ///
@@ -664,7 +715,10 @@ public actor AskThreadStore<Row: AskRow> {
     ///   lost, or beside that filing where this build can't read it whole, as
     ///   New Chat files a chat beside one. Read only in part, what reads is
     ///   filed and the file is kept whole as an original, for a build that
-    ///   reads the rest.
+    ///   reads the rest. A row left out of an answer costs that row, as the
+    ///   thread's next save costs one (`load()`): kept for it, the file could
+    ///   never give it back, since a join keeps the filing's copy of a turn
+    ///   both hold (`AskThreadEntry.merging`).
     /// - An original goes back into its own chat: the thread, when the thread
     ///   is that chat, or else the earlier chat that is. When neither is, the
     ///   reader deleted that chat or the cap trimmed it, and the original goes
@@ -752,7 +806,9 @@ public actor AskThreadStore<Row: AskRow> {
             return .notWritten
         }
         // A thread that doesn't read whole is left alone: written back with
-        // these turns, it would lose its own that didn't decode.
+        // these turns, it would lose its own that didn't decode. One whose
+        // rows alone didn't all decode is written without them, as its next
+        // save writes it once it is read (`load()`).
         guard case let (thread, dropped, _)? = try? Self.decodeEntries(from: data), dropped == 0 else { return .notWritten }
         guard let summary = AskThreadSummary.of(thread, id: UUID(), fallbackDate: .distantPast),
               summary.isSameChat(as: turns) else { return .notThisChat }

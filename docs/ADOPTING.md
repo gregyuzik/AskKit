@@ -200,7 +200,11 @@ hold every other call to the seam. The seam logs a generation it presumes wedged
 **The store.** `AskConversationStore` holds the turns, the turn in flight and the draft. Make one for the
 life of the app, outside any view: a Mac `NavigationSplitView` rebuilds its detail on every sidebar
 change, so a store owned by a view would lose the thread, and a turn in flight with it. Making the store
-reads nothing; the screen reads the saved thread as it appears.
+reads nothing; the screen reads the saved thread as it appears. A store on an engine of your own
+(`AskAnswering`) reads a turn that names a tier as a model's: it shows at most two of its answer's
+follow-ups, each one line of at most 80 characters, without repeats or what a reply's structure left
+after the question, as a chat read back shows them. A turn that names none keeps its follow-ups as
+given.
 
 **The screen.** `AskScreen` sets no title of its own: show it in a `NavigationStack` titled with
 `store.brand.title`, where its toolbar's New Chat, History (for a domain that keeps its thread) and tier

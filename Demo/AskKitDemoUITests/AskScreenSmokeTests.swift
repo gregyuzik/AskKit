@@ -1722,7 +1722,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         if chats.isPane {
             XCTAssertTrue(chats.list.exists, "Beside the fold the pane stays when a chat is chosen.")
         } else {
-            XCTAssertTrue(chats.list.waitForNonExistence(timeout: uiTimeout), "The list goes when a chat is chosen.")
+            // The sheet closes once the chat is on screen, after the archive
+            // has filed what New Chat ended and read the chosen chat, so it
+            // waits as work does, not as motion: on a Mac at a load of about
+            // 900 the open took past `uiTimeout`, and the chat did open.
+            XCTAssertTrue(chats.list.waitForNonExistence(timeout: turnTimeout), "The list goes once the chosen chat opens.")
         }
         XCTAssertTrue(questions.firstMatch.waitForExistence(timeout: uiTimeout), "The chosen chat is the thread again.")
     }

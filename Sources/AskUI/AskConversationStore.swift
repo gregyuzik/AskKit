@@ -41,7 +41,13 @@ import UIKit
 ///   - `.restarted` throws away the attempt on screen, and the store clears
 ///     its prose and the rows it read.
 ///   - `.answer` settles the turn. A later one replaces it
-///     (`AskTurn.revision`).
+///     (`AskTurn.revision`). On a turn with a tier, a model's, whichever of
+///     the two came first, its follow-ups are held as the thread reads them
+///     back: without what the reply's structure left after a question, then
+///     `AskAnswer.maxFollowUps` at most, each one line of at most
+///     `AskAnswer.maxFollowUpLength`, without repeats. So the chips shown are
+///     the ones saved and read back. `AskEngine`'s already are; a turn with
+///     no tier keeps its follow-ups as the engine gave them.
 /// - The stream finishes after `.answer`, or ends by throwing:
 ///   - an `AskError`, which the turn shows as its failure, with the coaching
 ///     under a refused or ungrounded one;
@@ -270,6 +276,7 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// (`prewarm()`); a prefill alone warms nothing.
     public var draft: String = "" {
         didSet {
+            composerRevision &+= 1
             // A draft emptied is a new question, whatever the reader goes on to
             // type: the scope a host left with it goes too.
             if draft.isEmpty { draftScope = nil }
@@ -298,6 +305,14 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// The scope `prefill(_:scope:send:)` left with the draft, for the question
     /// the reader sends from it, edited or not, but not once emptied.
     @ObservationIgnored private var draftScope: String?
+    /// Bumped by every write to the draft or the photo waiting with it, so an
+    /// earlier chat opening can tell whether anything has reached the
+    /// composer since the reader's tap, and empty it only if nothing has
+    /// (`open`): a question Stop gave back meanwhile, or one typed or
+    /// prefilled, is newer than the chat they chose. A count, not the
+    /// composer's contents at the tap, since the question Stop gives back
+    /// can be the very words the composer held then.
+    @ObservationIgnored private var composerRevision = 0
     /// Bumped every time the thread is emptied, by New Chat or Delete All, so
     /// the composer can take focus the instant a new chat opens: the composer
     /// of the screen that emptied it, or every screen's where the host did. A
@@ -522,7 +537,13 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// (`stop(byReader:)`): the engine's `stop()` cancels whatever it is
     /// asking when it lands, so a question asked in the same tick has to
     /// reach the engine after it, as one asked after New Chat does.
-    @ObservationIgnored private var changingChat: Task<Void, Never>?
+    @ObservationIgnored private var changingChat: Task<Void, Never>? {
+        didSet { isChangingChat = changingChat != nil }
+    }
+    /// Whether a chat change is under way, Stop's word to the engine included
+    /// (`changingChat`): observed, where `changingChat` isn't, so Try Again
+    /// hides while `retry(_:)` refuses it.
+    private(set) var isChangingChat = false
     /// How many chat changes have been queued, so the last can tell it is the
     /// last and clear `changingChat`.
     @ObservationIgnored private var chatChangesQueued = 0
@@ -542,6 +563,12 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// when some of its turns didn't decode, since the filing is then their
     /// only copy (`open`).
     @ObservationIgnored private var openedChatID: UUID?
+    /// The chat the reader's last request to open one chose. Deleted from the
+    /// list while it opens, it is the request no longer, and the open gives
+    /// way (`deleteThread`): it would bring the chat just deleted back as the
+    /// thread. Only that chat's delete: another deleted beside it leaves the
+    /// open as it was.
+    @ObservationIgnored private var openingChatID: UUID?
     /// The filing that keeps the turns asked while the thread's place is held
     /// (`heldThread`), by a thread that couldn't be read or a chat New Chat
     /// couldn't file and that won't move aside, which the list leaves out
@@ -552,6 +579,15 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// the filing is awaited and cleared as the chat ends, never set after
     /// an await (`fileBesideTheHeldThread`).
     @ObservationIgnored private var heldTurnsFiling: UUID?
+    /// The filing an earlier chat opening has made of the chat still on
+    /// screen, while it files that chat again or has yet to put the chosen
+    /// one in its place (`open`), which the list leaves out meanwhile: read
+    /// between two filings, the list would name the chat on screen twice,
+    /// as that chat and as its filing, in the History sheet that waits for
+    /// the open. Cleared as the open ends, however it ends: one that gives
+    /// way or is refused after a filing took leaves the chat in two places,
+    /// and the next read lists the filing beside the chat on screen.
+    @ObservationIgnored private var filingOfTheChatOnScreen: UUID?
     /// The chats New Chat has ended whose filing hasn't landed, each listed
     /// as the archive will list it once filed: on the list from the tap
     /// (`endThread(filing:)`) whatever a read finds, until `endingWrites`
@@ -728,7 +764,9 @@ public final class AskConversationStore<Domain: AskDomain> {
     // MARK: - Asking
 
     /// The photo waiting in the composer for the reader's next question.
-    public private(set) var pendingPhoto: AskPendingPhoto?
+    public private(set) var pendingPhoto: AskPendingPhoto? {
+        didSet { composerRevision &+= 1 }
+    }
 
     /// Ask a question, as a new turn at the foot of the thread. Everything the
     /// turn does arrives as events; the store only writes them onto the turn.
@@ -945,7 +983,8 @@ public final class AskConversationStore<Domain: AskDomain> {
             // with a question asked after it waiting for its turn. That
             // question has no turn yet, so this is still the last one, and
             // going on would stop the store thinking for it and drop the task
-            // Stop cancels it by.
+            // Stop cancels it by. Whatever let it go has saved this turn and
+            // forgotten its reveal (`settleTurnInFlight`).
             guard !Task.isCancelled else { return }
             // Only if this is still the thread's last turn. A backstop: what
             // replaces the last turn cancels this task first, and the checks
@@ -964,11 +1003,15 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// sleep until every chunk has settled
     /// (`AskArrivals.timeUntilSettled(_:at:)`), then 0.05 s more, and clear.
     ///
-    /// **A view can't do this for itself.** `AskStreamingText` runs a
-    /// `TimelineView` while a turn has chunks, and a timeline re-evaluates its
-    /// own body rather than the view that built it, so nothing would ever tell
-    /// the view to stop. Left alone, every finished turn on the thread costs a
-    /// frame's work per frame for the life of the screen.
+    /// **What clearing them buys.** While a turn has chunks, `AskStreamingText`
+    /// draws its prose the reveal's way: the stamped text, a slice and a
+    /// `Text` for each chunk, built again on every evaluation of the row's
+    /// body, painted through `AskRevealRenderer` in a `TimelineView`. The
+    /// timeline pauses itself once every chunk has settled, so the cost isn't
+    /// per frame, but only clearing the chunks gives the row back a plain
+    /// `Text`, with no renderer and no clock, as a turn read back from disk
+    /// has. Left alone, every finished turn on the thread draws the long way
+    /// for the life of the screen.
     ///
     /// **The wait is read from the chunks, not a constant.** Clearing the stamps
     /// paints every run opaque, and a chunk sweeps for as long as it is long
@@ -1019,13 +1062,25 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// the chat changing, Stop's word on its way to the engine): it is newer
     /// though it has no turn yet, and asking again would cancel it.
     ///
+    /// **Nor while the chat changes, with nothing waiting**: an earlier chat
+    /// opening, or Stop's word on its way to the engine (`isChangingChat`).
+    /// The question asked again would wait for the change, its turn already
+    /// off the thread: a thread of that one turn would leave for a first
+    /// screen, and a second Stop puts a waiting question back only into an
+    /// empty draft, so with one begun there the question would be in
+    /// neither. Try Again hides meanwhile
+    /// (`AskTurn.offersRetry(isNewest:whileThinking:whileTheChatChanges:)`),
+    /// so after a Stop it comes back once the engine has heard it.
+    ///
     /// Try Again, Ask again and Another pick carry the turn's photo and scope,
     /// and send the photo again while this process has its pixels. A turn
     /// read back from disk has neither its pixels nor its scope, so its
     /// question goes on the words alone, and the thread says so under it when
     /// a photo went with it.
     public func retry(_ turn: Turn) {
-        guard !questionWaits, let last = turns.last, last.id == turn.id, last.failure != nil else { return }
+        guard !questionWaits, !isChangingChat, let last = turns.last, last.id == turn.id, last.failure != nil else {
+            return
+        }
         if !last.hasContent { turns.removeLast() }
         start(turn.question, origin: turn.origin, photo: turn.photo, image: turn.photoImage, scope: turn.scope)
     }
@@ -1070,6 +1125,14 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// tap already was the reader choosing to ask, and never for a link, which
     /// can come from anywhere.
     ///
+    /// **Sent only where the composer would send it.** On the first screen of
+    /// a device that can't serve, whose composer is disabled
+    /// (`AskStage.Phase.cannotServe`, for a domain that can't answer without
+    /// a model), `send: true` leaves the question in the composer unsent, as
+    /// without it: asked, it would fail as that screen's reason, in that
+    /// screen's place, and left there it is ready once something can serve.
+    /// A host's own `ask(_:origin:)` is its call, and goes on to the engine.
+    ///
     /// Clamped like any question, and an empty one does nothing. A draft the
     /// reader was halfway through is replaced: the entry point is the newer
     /// intent. A question left in the composer warms no session until the
@@ -1086,7 +1149,7 @@ public final class AskConversationStore<Domain: AskDomain> {
     public func prefill(_ question: String, scope: String? = nil, send: Bool = false) {
         let clamped = AskPrompt.clampQuestion(question)
         guard !clamped.isEmpty else { return }
-        if send {
+        if send, !composerIsDisabled {
             ask(clamped, origin: .prefilled, scope: scope)
         } else {
             isPrefilling = true
@@ -1286,9 +1349,11 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// once that write has landed, so a chat that ends, or an app that quits,
     /// while it works never offers the action again. A yes the disk refused
     /// is never carried out, and nor is one whose chat ended before it was
-    /// saved (New Chat, Delete All Chats or an earlier chat opening in the
-    /// same moment): the card says it couldn't be done (`.failed(nil)`), as
-    /// a perform that failed does. The task holds the store until the domain
+    /// saved (New Chat or Delete All Chats in the same moment): the card says
+    /// it couldn't be done (`.failed(nil)`), as a perform that failed does.
+    /// An earlier chat opening refuses none: it files the chat on screen
+    /// again until its filing holds the yes, so the yes's save runs before
+    /// the chat leaves the screen. The task holds the store until the domain
     /// returns, and what came of it is written onto the turn wherever it is
     /// by then: on screen, read back in a chat opened again, or in the filing
     /// of a chat that has ended. Nothing waits for the domain: New Chat and
@@ -1348,10 +1413,12 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// the write has returned: only then is the domain asked.
     ///
     /// **A chat that ended before the write ran, or while it ran, is a
-    /// refusal.** The chat's own writes (New Chat's, Delete All Chats', an
-    /// earlier chat opening's) file or delete it from then on, and an
-    /// earlier chat opening may have filed it before the yes was given, so
-    /// nothing here can say the yes is on disk.
+    /// refusal.** New Chat's or Delete All Chats' own writes file or delete
+    /// it from then on, so nothing here can say the yes is on disk. An
+    /// earlier chat opening ends the chat only once its filing holds what the
+    /// reader marked, this yes included, and a save queued behind a filing
+    /// runs before the next one (`open`), so for an open the check is a
+    /// backstop.
     private func saveTheYes() -> Task<Bool, Never> {
         let ends = threadEnds
         return queueWrite { store in
@@ -1453,21 +1520,28 @@ public final class AskConversationStore<Domain: AskDomain> {
         // Its chat ended while the domain worked (New Chat, or an earlier chat
         // opened in its place), filed with the turn waiting on this. Queued
         // after the writes that filed it. Delete All Chats leaves nothing to
-        // write it into, which is what the reader asked for.
+        // write it into, which is what the reader asked for, but a copy it
+        // couldn't delete yet, which takes it and goes when its owed delete
+        // does (`retryOwedWrites`).
         guard leftTheScreen, keepsThread else { return }
         await queueWrite { await $0.writeLateOutcome(outcome, for: diskTurn) }.value
     }
 
     /// Write what came of a proposal into the copies of its chat kept off
-    /// screen: its filing, and a chat waiting in memory to be filed
-    /// (`filingsOwed`). A chat New Chat could only set aside or hold in the
-    /// thread's place keeps the yes as it was written, and reads back on a
-    /// later launch with what came of it unknown. In the write queue.
+    /// screen: its filing, a chat waiting in memory to be filed
+    /// (`filingsOwed`), and a chat New Chat could only set aside beside the
+    /// thread or hold in its place (`HeldThread.unfiled`) when the archive
+    /// refused it, which a later launch reads back. The thread's place is
+    /// read whatever `heldThread` says: a New Chat tapped while this waits in
+    /// the write queue clears it at the tap, and moves what it held only
+    /// once this has run (`AskThreadStore.settleProposal`).
     private func writeLateOutcome(_ outcome: AskProposalOutcome, for diskTurn: DiskTurn) async {
+        await whileWritingALateOutcome?()
         filingsOwed = filingsOwed.map { chat in
             AskThreadEntry.settlingProposal(asked: diskTurn.question, at: diskTurn.askedAt, with: outcome, in: chat) ?? chat
         }
         await archive.settleProposal(asked: diskTurn.question, at: diskTurn.askedAt, with: outcome)
+        await thread.settleProposal(asked: diskTurn.question, at: diskTurn.askedAt, with: outcome)
     }
 
     private func recordProposalOutcome(_ id: UUID, _ outcome: AskProposalOutcome) {
@@ -1507,9 +1581,7 @@ public final class AskConversationStore<Domain: AskDomain> {
         update(id) { turn in
             switch event {
             case .tier(let tier):
-                turn.tier = tier
-                // With the tier, every time: a hand-down moves both.
-                turn.answerSawPhoto = turn.photoImage != nil && tier.readsPhotos
+                turn.runs(on: tier)
             case .activity(let activity):
                 turn.activity = activity
             case .activityEnded:
@@ -1538,8 +1610,7 @@ public final class AskConversationStore<Domain: AskDomain> {
                     turn.write("", at: now)
                     turn.rowsRead = []
                 }
-                turn.tier = tier
-                turn.answerSawPhoto = turn.photoImage != nil && tier.readsPhotos
+                turn.runs(on: tier)
                 turn.activity = .restarted(tier)
             case .summarized:
                 turn.summarizedBefore = true
@@ -1692,6 +1763,9 @@ public final class AskConversationStore<Domain: AskDomain> {
         // saved thread couldn't be read: it is the reader's, and it read fine.
         let outgoing = filing && offersHistory ? turns.filter(\.isComplete).map(\.entry) : []
         let filedBeside = heldTurnsFiling
+        // Filed already by an earlier chat opening that this ends, between
+        // two of its filings, and left off the list while it files.
+        let filedByAnOpen = filingOfTheChatOnScreen
         turns = []
         threadEnds &+= 1
         readFailed = false
@@ -1699,11 +1773,12 @@ public final class AskConversationStore<Domain: AskDomain> {
         heldThread = nil
         openedChatID = nil
         heldTurnsFiling = nil
+        filingOfTheChatOnScreen = nil
         forgetFeedbackAttachments()
         guard keepsThread else { return }
         if filing {
             let anew = UUID()
-            let listed = listTheChatEnded(outgoing, filedBeside: filedBeside, anew: anew)
+            let listed = listTheChatEnded(outgoing, filedBeside: filedBeside, filedByAnOpen: filedByAnOpen, anew: anew)
             queueWrite { await $0.endingWrites(filing: outgoing, anew: anew, listed: listed, held: held) }
         } else {
             history = []
@@ -1724,11 +1799,13 @@ public final class AskConversationStore<Domain: AskDomain> {
     ///
     /// Listed until its filing has an answer (`filingsUnderWay`), so a read
     /// that lands first, the pane's or the history button's, keeps it.
-    private func listTheChatEnded(_ outgoing: [AskThreadEntry<Row>], filedBeside: UUID?, anew: UUID) -> UUID? {
+    private func listTheChatEnded(
+        _ outgoing: [AskThreadEntry<Row>], filedBeside: UUID?, filedByAnOpen: UUID?, anew: UUID
+    ) -> UUID? {
         // The id the archive files it under (`fileTheChatOnScreen`): a
-        // filing of the chat, then the turns filed beside a held thread,
-        // then the one it is given.
-        let id = history.first { $0.isSameChat(as: outgoing) }?.id ?? filedBeside ?? anew
+        // filing of the chat, listed or the one an open made, then the turns
+        // filed beside a held thread, then the one it is given.
+        let id = history.first { $0.isSameChat(as: outgoing) }?.id ?? filedByAnOpen ?? filedBeside ?? anew
         let kept = Array(outgoing.suffix(AskThreadStore<Row>.maxPersistedTurns))
         guard let summary = AskThreadSummary.of(kept, id: id, fallbackDate: .now) else { return nil }
         filingsUnderWay.removeAll { $0.summary.id == id }
@@ -1973,22 +2050,28 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// which is then a turn to save.
     @discardableResult
     private func settleTurnInFlight(byReader: Bool) -> Bool {
+        // A task still out while the store has stopped thinking is a turn that
+        // failed and is reading what the engine keeps before it saves itself
+        // and forgets its reveal (`begin`): a failure stops the store thinking
+        // in the update that writes it, so Try Again shows at once. Let go in
+        // that hop, the task does neither, so this does both, as for a turn
+        // whose answer landed before its stream ended.
+        let failedInTheHop = task != nil && !isThinking
         task?.cancel()
         task = nil
         waitingQuestion = nil
-        guard isThinking else { return false }
+        guard isThinking || failedInTheHop else { return false }
         isThinking = false
         guard let last = turns.last else { return false }
         // The overtaken turn's reveal chunks have to be forgotten by whoever
-        // settles it, an answered one included: its own task returns on
-        // cancellation, and the answer can land a moment before the stream
-        // ends. Left behind, the settled turn keeps rendering
-        // `TimelineView(.animation(paused: false))` for the life of the screen,
-        // its renderer drawing every run of an answer long since drawn, frame
-        // after frame, which is the cost this mechanism exists to prevent.
+        // settles it, an answered or a failed one included: its own task
+        // returns on cancellation, and the answer or the failure can land a
+        // moment before the stream ends. Left behind, the settled turn draws
+        // through the reveal's renderer for the life of the screen
+        // (`forgetChunksOnceSettled`).
         defer { forgetChunksOnceSettled(last.id) }
-        // A turn to save either way, one whose answer landed before its stream
-        // ended included: the task that would have saved it returns on the
+        // A turn to save either way, one that ended before its stream did
+        // included: the task that would have saved it returns on the
         // cancellation.
         if !last.isComplete { markStopped(last.id, byReader: byReader) }
         return true
@@ -2579,6 +2662,25 @@ public final class AskConversationStore<Domain: AskDomain> {
         await persisting?.value
     }
 
+    /// Awaited as an earlier chat opening files the chat on screen, before
+    /// the archive writes it (`open`). For tests: a slow disk leaves the
+    /// reader that window to tap in, and nothing else holds the archive
+    /// still. Nil, and skipped, everywhere else.
+    @ObservationIgnored var whileFilingTheChatOnScreen: (@MainActor () async -> Void)?
+
+    /// Awaited once the archive has written that filing, before the open
+    /// hears of it (`open`). For tests, as `whileFilingTheChatOnScreen` is: a
+    /// request made then finds the chat filed and still on screen. Nil, and
+    /// skipped, everywhere else.
+    @ObservationIgnored var afterFilingTheChatOnScreen: (@MainActor () async -> Void)?
+
+    /// Awaited as what came of a proposal is written into the copies of its
+    /// chat kept off screen, before any of them is (`writeLateOutcome`). For
+    /// tests, as `whileFilingTheChatOnScreen` is: a New Chat tapped in that
+    /// window changes what holds the thread's place before its own writes
+    /// move it. Nil, and skipped, everywhere else.
+    @ObservationIgnored var whileWritingALateOutcome: (@MainActor () async -> Void)?
+
     // MARK: - Earlier chats
 
     /// Whether this domain keeps chats to go back to. A per-launch domain
@@ -2601,7 +2703,8 @@ public final class AskConversationStore<Domain: AskDomain> {
     }
 
     /// Read the list of earlier chats again. The earlier chat on screen is
-    /// left out of it while it is there, and so is a chat deleted whose
+    /// left out of it while it is there, and so are a filing an earlier chat
+    /// opening has made of the chat still on screen and a chat deleted whose
     /// removal hasn't landed; a chat New Chat ended whose filing hasn't is on
     /// it.
     public func loadHistory() async {
@@ -2619,7 +2722,8 @@ public final class AskConversationStore<Domain: AskDomain> {
         let summaries = await archive.summaries()
         settle()
         history = withFilingsUnderWay(summaries.filter {
-            $0.id != openedChatID && $0.id != heldTurnsFiling && !removalsUnderWay.contains($0.id)
+            $0.id != openedChatID && $0.id != heldTurnsFiling && $0.id != filingOfTheChatOnScreen
+                && !removalsUnderWay.contains($0.id)
         })
     }
 
@@ -2629,10 +2733,12 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// filed first, so nothing the reader leaves is discarded to open another:
     /// a chat that can't be filed stays on screen, and nothing opens. The
     /// chosen chat becomes the thread and comes off the list, the composer
-    /// empties, and the engine is handed the chat's tail the way a relaunch
-    /// hands one, so the next question starts its session with a recap. A
-    /// filing of the chat on screen itself, which an interrupted write can
-    /// leave, joins the screen's turns instead, and the chat goes on.
+    /// empties unless anything has reached it since the tap (a question Stop
+    /// gave back, one typed or prefilled while the chat opened), and the
+    /// engine is handed the chat's tail the way a relaunch hands one, so the
+    /// next question starts its session with a recap. A filing of the chat on
+    /// screen itself, which an interrupted write can leave, joins the
+    /// screen's turns instead, and the chat goes on.
     ///
     /// A chat gone from disk leaves the list. One that won't read stays on it
     /// untouched, and nothing opens. Nothing opens either while the thread's
@@ -2644,38 +2750,83 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// for while it reads or files, so the reader's last tap wins and two
     /// opens never file the same chat over the one between them.
     public func openThread(_ summary: AskThreadSummary) async {
-        guard offersHistory else { return }
+        await openThread(summary) { _ in }
+    }
+
+    /// `openThread(_:)`, telling the list the chat was chosen from what came
+    /// of it (`AskChatOpenOutcome`) as soon as that is known, once: before the
+    /// engine is handed the chat and before the warm, either of which can
+    /// take as long as a turn's deadline, which a list waiting on the word
+    /// shouldn't.
+    func openThread(_ summary: AskThreadSummary, reporting report: @escaping @MainActor (AskChatOpenOutcome) -> Void) async {
+        guard offersHistory else {
+            report(.refused)
+            return
+        }
         chatRequests &+= 1
         let request = chatRequests
+        openingChatID = summary.id
+        // The composer as the tap left it, which the open empties only if
+        // nothing has written to it by the time the chat lands.
+        let composerAtTheTap = composerRevision
         await queueChatChange { store in
             // After the saved thread is read. Before it, the chat on screen is
             // still empty, so the thread on disk would be written over without
             // being filed, and the read landing afterwards would replace the
             // chat opened.
             await store.restoration().value
-            await store.open(summary, request: request)
+            await store.open(summary, request: request, composerAtTheTap: composerAtTheTap, reporting: report)
         }.value
-        // The reset took the warm, and the composer is empty, so this warms
-        // nothing until the reader types; a chat that rejoined its own filing
-        // kept both, and warms as a return to the app would. Last, so the chat
-        // is on screen before anything could wait on a session being built.
+        // The reset took the warm. With the composer emptied this warms
+        // nothing until the reader types; a question that reached it during
+        // the open, or a chat that rejoined its own filing and kept both,
+        // warms as a return to the app would. Last, so the chat is on screen
+        // before anything could wait on a session being built.
         await rewarm()
     }
 
     /// `openThread`'s change: the chat on screen filed, then the screen, then
-    /// the disk, then the engine.
-    private func open(_ summary: AskThreadSummary, request: Int) async {
+    /// the disk, then the engine. `composerAtTheTap` is `composerRevision` as
+    /// the reader chose the chat. Tells `report` what came of it, once, as
+    /// soon as that is known: at each way out, and once the chat is on
+    /// screen, before the engine.
+    private func open(
+        _ summary: AskThreadSummary, request: Int, composerAtTheTap: Int,
+        reporting report: @MainActor (AskChatOpenOutcome) -> Void
+    ) async {
         // Read once the writes before it have run: New Chat's run on the write
         // queue, not this one, and may still be about to hold the place for a
         // chat they couldn't file or move (`endingWrites`).
         await persisting?.value
-        guard heldThread == nil else { return }
+        // Still the reader's last request: nothing asked for since, and the
+        // chat not deleted from the list meanwhile (`openingChatID`).
+        func isLive() -> Bool { request == chatRequests && openingChatID == summary.id }
+        // Refused, unless the reader has asked for something else since,
+        // which then says what came of it: two lines over one list, or one
+        // over a sheet New Chat or another chat closed.
+        func refusal() -> AskChatOpenOutcome { isLive() ? .refused : .gaveWay }
+        // Chosen again once it is on screen: a second tap on its row, landing
+        // after the first opened it. Its filing goes once it is written as
+        // the thread, so read now it would look gone.
+        if summary.id == openedChatID {
+            report(isLive() ? .opened : .gaveWay)
+            return
+        }
+        guard heldThread == nil else {
+            report(refusal())
+            return
+        }
         let read = await archive.entries(for: summary.id)
-        // The reader asked for something else while it read.
-        guard request == chatRequests else { return }
+        // The reader asked for something else while it read, or deleted it.
+        guard isLive() else {
+            report(.gaveWay)
+            return
+        }
         guard case .thread(let onDisk, let dropped) = read, !onDisk.isEmpty else {
             if case .empty = read { await archive.remove(summary.id) }
+            // Said over a list that no longer has a chat gone from disk.
             await loadHistory()
+            report(refusal())
             return
         }
         // A question waiting to be asked waits on, to be asked on this chat,
@@ -2686,29 +2837,97 @@ public final class AskConversationStore<Domain: AskDomain> {
         let outgoing = turns.filter(\.isComplete).map(\.entry)
         if AskThreadSummary.of(onDisk, id: summary.id, fallbackDate: .distantPast)?.isSameChat(as: outgoing) == true {
             rejoin(onDisk, filed: summary.id, dropped: dropped)
+            report(.opened)
             return
         }
         // Filed before anything leaves the screen, and awaited: unfiled (a
         // locked device, a full disk), the chat on screen stays there, since
         // opening the other would write over its last copy.
+        //
+        // **Filed again while it changes under the filing.** The chat stays on
+        // screen while the archive writes it, and a thumb, a hand-off, a
+        // decline or a yes tapped then, or a perform's outcome landing, changes
+        // a turn the filing has already taken. That change's own save is
+        // queued behind the filing and runs once the chat has ended, so it
+        // writes nothing (`persist()`): lost from the filing, the chat would
+        // read back with no thumb, or offer its card again. So the chat is
+        // filed until what the reader marked on it is as filed, each filing
+        // replacing the one before it as the same chat's. No turn can join or
+        // leave meanwhile: a question asked waits for this change, and Try
+        // Again waits for it too (`retry`). Compared by those marks alone, not
+        // as whole entries, which compare the host's rows: one holding a NaN
+        // is unequal to itself, so whether two readings agreed, and the loop
+        // ended, would rest on their sharing the arrays' storage.
+        //
+        // The last filing is listed as the chosen chat goes on screen, below.
         var filing: AskThreadSummary?
         if !outgoing.isEmpty {
-            // Turns filed beside a thread that couldn't be read, and read since,
-            // are in this filing, which takes their filing's place.
-            filing = await queueWrite { [archive] _ in
-                await archive.fileTheChatOnScreen(outgoing, at: .now, sparing: summary.id)
-            }.value
-            guard filing != nil else {
-                Logger(subsystem: brand.logSubsystem, category: "ask")
-                    .error("the chat on screen could not be filed, so an earlier chat did not open")
-                // The chat stays, with the turn this stopped: saved as Stop
-                // saves one, since its own task returned without a save.
-                if settled { persist() }
-                return
+            // Off the list from its first filing until the open ends here.
+            defer { filingOfTheChatOnScreen = nil }
+            var toFile = outgoing
+            var marked = turns.filter(\.isComplete).map(ReadersMarks.init)
+            let ends = threadEnds
+            // Given way, with the chat still on screen, as when its chat was
+            // deleted: the turn this stopped is saved, as Stop saves one,
+            // since its own task returned without a save.
+            func giveWay() {
+                if settled, threadEnds == ends { persist() }
+                report(.gaveWay)
             }
-            // Filed, and still the reader's last request: anything asked for
-            // meanwhile files this chat again, which replaces this filing.
-            guard request == chatRequests else { return }
+            while true {
+                // Turns filed beside a thread that couldn't be read, and read
+                // since, are in this filing, which takes their filing's place.
+                // Given way to before the write, it files nothing: what took
+                // its place files the chat itself, or, for its chat deleted,
+                // leaves the chat on screen as it was, kept nowhere else yet.
+                let attempt: FilingAttempt = await queueWrite { [archive, toFile] store in
+                    await store.whileFilingTheChatOnScreen?()
+                    guard request == store.chatRequests, store.openingChatID == summary.id else { return .gaveWay }
+                    let filed = await archive.fileTheChatOnScreen(toFile, at: .now, sparing: summary.id)
+                    await store.afterFilingTheChatOnScreen?()
+                    return filed.map(FilingAttempt.filed) ?? .refused
+                }.value
+                switch attempt {
+                case .gaveWay:
+                    giveWay()
+                    return
+                case .refused:
+                    // Refused again after a filing that took, the chat is in
+                    // two places, on screen and in that filing, until it is
+                    // filed next, which replaces that filing.
+                    Logger(subsystem: brand.logSubsystem, category: "ask").error("""
+                        the chat on screen could not be filed\(filing == nil ? "" : " again", privacy: .public), \
+                        so an earlier chat did not open
+                        """)
+                    // The chat stays, with the turn this stopped: saved as Stop
+                    // saves one, since its own task returned without a save.
+                    if settled { persist() }
+                    report(refusal())
+                    return
+                case .filed(let filed):
+                    filing = filed
+                }
+                // Filed, and still the reader's last request: anything asked
+                // for meanwhile files this chat again, which replaces this
+                // filing. Its chat deleted as the archive wrote, the filing
+                // stays, listed beside the chat on screen until New Chat
+                // files that chat over it.
+                guard isLive() else {
+                    giveWay()
+                    return
+                }
+                // Off the list while the open goes on, and only then: what
+                // took its place may list the chat under this filing's id,
+                // as New Chat lists the chat it ends (`listTheChatEnded`).
+                // A read that landed as the write did lists it already.
+                filingOfTheChatOnScreen = filing?.id
+                history.removeAll { $0.id == filing?.id }
+                let onScreen = turns.filter(\.isComplete)
+                let marks = onScreen.map(ReadersMarks.init)
+                if marks == marked { break }
+                toFile = onScreen.map(\.entry)
+                marked = marks
+            }
         }
 
         // With what came of a proposal whose perform returned after the chat
@@ -2719,11 +2938,21 @@ public final class AskConversationStore<Domain: AskDomain> {
         turns = entries.map(readBack)
         threadEnds &+= 1
         // Filed with the chat just now, if any: that filing is the reader's.
-        // With nothing on screen to file, it is an ordinary one from here on,
-        // as its turns are on screen no more (`endProvisional`, below).
+        // A backstop for one still provisional with nothing on screen to file,
+        // which nothing reaches now that Try Again waits for the open: it is
+        // an ordinary one from here on, as its turns are on screen no more
+        // (`endProvisional`, below).
         heldTurnsFiling = nil
-        draft = ""
-        pendingPhoto = nil
+        // Emptied as New Chat empties it, but here, after the reads, rather
+        // than at the tap: an open that gives way or gives up leaves the
+        // draft. So only what the tap left goes. Anything written since is
+        // newer than the chat chosen: a question asked meanwhile, which waits
+        // for the open and which Stop gives back with its scope and photo, or
+        // words typed or prefilled while the chat opened.
+        if composerRevision == composerAtTheTap {
+            draft = ""
+            pendingPhoto = nil
+        }
         declinedStarters = []
         declinedFollowUps = []
         lastTerminalTurn = nil
@@ -2757,6 +2986,7 @@ public final class AskConversationStore<Domain: AskDomain> {
             }
             await store.loadHistory()
         }
+        report(.opened)
 
         // The engine after the screen, and a question asked of the chat now
         // showing waits for all of it (`start`): its turn stopped, its session
@@ -2766,6 +2996,32 @@ public final class AskConversationStore<Domain: AskDomain> {
         let tail = Self.recapTail(from: entries, domain: domain)
         if !tail.isEmpty { await engine.resume(from: tail) }
         await readKeptConversation()
+    }
+
+    /// What the reader can still change on a chat that an earlier chat
+    /// opening is filing (`open`): each ended turn's verdict, and what its
+    /// card says came of its proposal.
+    private struct ReadersMarks: Equatable {
+        let turn: UUID
+        let feedback: AskFeedback.Sentiment?
+        let proposalOutcome: AskProposalOutcome?
+
+        init(_ turn: Turn) {
+            self.turn = turn.id
+            feedback = turn.feedback
+            proposalOutcome = turn.proposalOutcome
+        }
+    }
+
+    /// What came of one filing of the chat on screen as an earlier chat
+    /// opens (`open`).
+    private enum FilingAttempt: Sendable {
+        /// Given way to before the write, which filed nothing.
+        case gaveWay
+        /// Refused by the archive: a locked device, a full disk.
+        case refused
+        /// Filed, as the archive lists it.
+        case filed(AskThreadSummary)
     }
 
     /// A filing read back: its turns, and how many didn't decode.
@@ -2863,8 +3119,13 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// then, whatever a read finds: the chat may be one New Chat listed as it
     /// ended (`listTheChatEnded`), and removed ahead of its filing, it would
     /// come back with it.
+    ///
+    /// The chat the reader's last request opens, deleted while it opens, opens
+    /// nothing: the open gives way (`openingChatID`), and the chat on screen
+    /// stays as it was.
     public func deleteThread(_ summary: AskThreadSummary) async {
         guard offersHistory else { return }
+        if openingChatID == summary.id { openingChatID = nil }
         history.removeAll { $0.id == summary.id }
         filingsUnderWay.removeAll { $0.summary.id == summary.id }
         removalsUnderWay.insert(summary.id)
@@ -2964,7 +3225,8 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// without a model. A domain that can keeps it live, since its own data
     /// can still route a typed question. A thread with turns never disables
     /// it, a turn in flight included. The composer and its face in the slot
-    /// both read this.
+    /// both read this, and so does `prefill(_:scope:send:)`, which sends only
+    /// where the composer would.
     var composerIsDisabled: Bool {
         if case .cannotServe = stage.phase {
             return !domain.answersWithoutModel
@@ -3159,6 +3421,27 @@ nonisolated struct AskStoreCensus: Sendable {
         let count = alive[place, default: 0] - 1
         alive[place] = count > 0 ? count : nil
     }
+}
+
+/// What came of the reader's choice of an earlier chat
+/// (`AskConversationStore.openThread(_:reporting:)`), for the list it was
+/// chosen from: the sheet closes on a chat that opened, and says why nothing
+/// opened on one that didn't (house rule 8), rather than close on the tap and
+/// leave the reader on the chat they meant to leave.
+nonisolated enum AskChatOpenOutcome: Equatable, Sendable {
+    /// The chat is on screen: opened, or joined with the chat on screen,
+    /// whose own filing it was.
+    case opened
+    /// A request made after it took its place: New Chat, Delete All Chats or
+    /// another chat, from the same list, the menu, another window or the
+    /// host, or the chat itself deleted from the list as it opened. The list
+    /// says nothing of this one: a later request from it says what came of
+    /// that, and a deleted chat's row is gone.
+    case gaveWay
+    /// Nothing opened, and nothing took its place: the chat won't read or
+    /// has gone from disk, the chat on screen couldn't be filed first, or the
+    /// thread's place holds what is nowhere else.
+    case refused
 }
 
 #endif

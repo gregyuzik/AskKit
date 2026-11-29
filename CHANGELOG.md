@@ -19,6 +19,15 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   other engines' reads of the tiers, the mirror's refreshes and the failures its sessions note. The
   protocol's signature is as it was, and the API check can't see the change: a body that read
   `#isolation` found the seam there, and finds nil now.
+- **A tiered answer's follow-ups from an engine of a host's own are held to a chip's guard.** A store
+  built with `init(domain:engine:)` on an `AskAnswering` of a host's own showed and saved a tiered
+  answer's follow-ups as the engine gave them. It now holds them as it takes the answer in, and again
+  when the tier arrives after it, as a chat is read back too: without what the reply's structure left
+  after the question, `AskAnswer.maxFollowUps` at most, each one line of at most
+  `AskAnswer.maxFollowUpLength`, without repeats. So the chips shown are the ones saved and read back. A
+  chat such an engine saved loses the chips past the guard as it is first read, and its next write
+  keeps that. `AskEngine`'s answers are already held so, and a turn with no tier keeps its follow-ups as
+  given.
 
 ### Fixed
 
@@ -77,6 +86,77 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   sRGB, duller where the plates are most saturated. It draws the card's platform line too, from
   `SOCIAL_PLATFORMS`, set as the card's other words are, so naming another platform is one edit. The
   line names iPadOS now, as README.md's features do.
+- **Try Again waits for the chat to change, so the question it asks again stays on the thread.**
+  Tapped while Stop's word was still on its way to the engine, or while an earlier chat was being read
+  and filed, Try Again took the failed turn off the thread and left its question waiting. A thread of
+  that one turn went back to a first screen, and a second Stop with something typed in the composer
+  put the question back nowhere. `AskConversationStore.retry(_:)` now does nothing until the change is
+  done, and the thread hides Try Again meanwhile, so after a Stop before the first word it appears a
+  moment after the line that says the reader stopped the answer.
+- **Opening an earlier chat keeps what reached the composer while it opened.** The open emptied the
+  draft and the photo as the chat landed, after reading the chat and filing the one on screen. A
+  question asked meanwhile waits for the open, and Stop gives it back to the composer with its scope
+  and photo, so the open then erased it, and anything typed or prefilled while the chat opened went the
+  same way. The open now empties the composer only if nothing has written to the draft or the photo
+  since the reader chose the chat.
+- **A failed turn that a question or Stop overtakes as its stream ends is saved, and drawn as plain
+  text once its reveal has settled.** A failure stops the store thinking at once, so Try Again shows
+  with it, and the turn then reads what the engine keeps before it saves itself and drops its reveal
+  stamps. A question asked or Stop tapped in that hop let the turn go before either, and did neither
+  itself. The failed turn's prose kept drawing through the reveal's renderer, rebuilt on each redraw of
+  its row, rather than as plain text, and after a question the turn wasn't saved until the next one
+  ended, so an app quit meanwhile lost it.
+- **A thumb, a hand-off or an answer to a card given while an earlier chat opens is kept with the
+  chat it ends.** The open files the chat on screen before it leaves, and the chat stays there while
+  the archive writes it. A verdict, a hand-off, a Not now or a yes given then, or a perform's outcome
+  landing then, was saved only once the chat had ended, which saves nothing, so the filed chat read
+  back without it: no thumb, or a card offering its action again. A yes given then was refused as its
+  chat ended and never carried out, and its card, opened again, asked as though nothing had been said.
+  The open now files the chat again until the filing holds what the reader marked on it.
+- **A prefill sent on the first screen of a device that can't serve waits in the composer.**
+  `prefill(_:scope:send: true)` asked the question at once, though that screen's composer is disabled,
+  and the turn failed for the reason the screen gave, in the screen's place. It now leaves the
+  question in the composer unsent, as `send: false` does, ready once something can serve. A domain
+  that answers without a model keeps its composer live there, and sends as before. A host's own
+  `ask(_:origin:)` is unchanged.
+- **History says when a chat it lists won't open.** The sheet closed on the tap, and VoiceOver heard
+  "Opening" with the chat's title, so a chat that then didn't open, because its file wouldn't read or had
+  gone, the chat on screen couldn't be filed first, or the thread's place held a chat that is nowhere
+  else, left the reader on the chat they meant to leave with nothing said. The sheet now closes once the
+  chat is on screen, and stays up over one that didn't open, under an alert that says so, which
+  VoiceOver reads, unless something asked for since took the open's place; the pane beside iPhone
+  Duo's fold shows the same alert. The line is new, in all 25
+  languages.
+- **What came of a yes reaches a chat New Chat could only set aside or keep in the thread's place.**
+  When the archive refused the chat New Chat ended while a perform was still out, its outcome was
+  written into the filings and the chats waiting in memory to be filed, but not into the copy set aside
+  beside the thread for the next launch to file, nor into the thread where the chat had to stay. That
+  copy kept the yes as it was saved, so the chat read back on a later launch with what came of it
+  unknown, its card drawn with no action. It is written there too now, where that copy reads whole and
+  the disk takes the write.
+- **A follow-up loses what the reply's structure left after its question.** A model that lost its place
+  in the reply wrote on past a follow-up, as the on-device model did with
+  `「どの本が一番古いですか？」]}<ctrl46>}`, and the chip drew the brackets and the control token, and a tap
+  sent them. `AskAnswer.cleanedFollowUps(_:)` now cuts a chip at its first control token (`<ctrl46>`,
+  `<|end|>`), then at the first `]` or `}` that closes nothing the chip opened and has only the reply's
+  structure after it (brackets, quotes, separators, space, and a token in another form such as
+  `<end_of_turn>`), trims the separators and the quote the reply closed its field with, and drops a chip
+  with nothing left. A bracket the chip opens, or goes on past, stays. It reads the text's shape alone,
+  so it holds in every script. A model's follow-ups saved by earlier builds lose the same residue as a
+  chat is read back, and are then saved without it. They are held to a chip's guard as they are read
+  too, which changes none that `AskEngine` saved, since it saved them within it; an engine of a host's
+  own has its chips held as they arrive (Changed, above). A domain's own answer, which has no tier,
+  keeps its follow-ups as the domain gave them.
+- **What came of a yes no longer costs its chat's filing a row this build can't read.** A row a newer
+  build wrote, or one a host's row type has outgrown, reads back left out of its answer, and writing
+  what came of a yes into the chat's filing wrote the filing back without it. Such a filing is now left
+  as it is, and its card reads back with what came of the yes unknown, taking no tap. The thread's own
+  next save, a chat opened and filed again, and a chat set aside put back with its filing still write
+  the answer without the row, as the screen shows it.
+- **A chat deleted from History while it opens opens nothing.** The sheet stays up while a chat opens
+  (above), so its row could be swiped away meanwhile, and the open went on with what it had read: the
+  chat just deleted came back as the thread. The open now gives way to its chat's delete, and the chat
+  on screen stays as it was. A chat deleted beside it changes nothing.
 - **On Apple Vision Pro, nothing on the Ask screen shows through the composer.** The composer sat in
   a bar over the thread and the first screen, and visionOS has nothing to hide what passes under a bar
   (`scrollEdgeEffectStyle` is unavailable there), so the first screen's last starter and its

@@ -55,6 +55,85 @@ import Testing
         #expect(Answer.cleanedFollowUps(["", "   ", "ok?"]) == ["ok?"])
     }
 
+    // MARK: - Follow-ups the reply's structure ran into
+
+    /// Chips the reply's structure ran into, and what the chip keeps of each,
+    /// or nil for none. The first is from the on-device model, as the chip
+    /// showed it and a tap would have sent it.
+    nonisolated static let residue: [(chip: String, kept: String?)] = [
+        // The reply's closing brackets and a control token after the
+        // question, in Japanese; in Russian after the quote that closed the
+        // reply's field; in Thai, whose question ends with no mark.
+        ("「どの本が一番古いですか？」]}<ctrl46>}", "「どの本が一番古いですか？」"),
+        ("Какая книга самая старая?\"]}<ctrl46>", "Какая книга самая старая?"),
+        ("เล่มไหนเก่าที่สุด\"]}", "เล่มไหนเก่าที่สุด"),
+        // A token in the other form a vocabulary writes, before and after
+        // the reply's quote and separator, and one in neither form after the
+        // reply's brackets.
+        ("Which is oldest?<|end|>\"}", "Which is oldest?"),
+        ("Which is oldest?\"<|end|>", "Which is oldest?"),
+        ("Which is oldest?\",<ctrl46>", "Which is oldest?"),
+        ("Which is oldest?\"]}<end_of_turn>", "Which is oldest?"),
+        // The quote the reply closed its field with goes, the chip's own
+        // stays: an inch mark, and a title the chip quotes.
+        ("Do I own any 12\" singles?\"]}", "Do I own any 12\" singles?"),
+        ("Tell me about \"Rumours\"]}<ctrl46>}", "Tell me about \"Rumours\""),
+        // A sentence terminal in another script before the reply's quote,
+        // with the chip's own inch mark before it.
+        ("12\"のレコードはありますか？\"]}", "12\"のレコードはありますか？"),
+        ("هل لدي أسطوانات 12\" ؟\"]}", "هل لدي أسطوانات 12\" ؟"),
+        // Nothing but the reply's structure is no chip.
+        ("]}<ctrl46>}", nil),
+        ("\"]}", nil),
+        ("<ctrl12>Which?", nil),
+        // Brackets a chip opens and closes, one it goes on past, and a `<`
+        // that starts no token, stay.
+        ("Which of [Rumours] is {signed}?", "Which of [Rumours] is {signed}?"),
+        ("Is 5 < 6 > 4?", "Is 5 < 6 > 4?"),
+        ("Which notes mention `}`?", "Which notes mention }?"),
+        ("Which came out in (1969, 1975]?", "Which came out in (1969, 1975]?")
+    ]
+
+    @Test(arguments: residue)
+    func aChipLosesWhatTheReplysStructureLeftAfterIt(chip: String, kept: String?) {
+        let cleaned = Answer.cleanedFollowUps([chip])
+        #expect(cleaned == (kept.map { [$0] } ?? []))
+        // Cleaned again, as a refine pass's are, and read back with its chat,
+        // it is as it was.
+        #expect(Answer.cleanedFollowUps(cleaned) == cleaned)
+        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
+    }
+
+    @Test(arguments: residue)
+    func aChipSavedBeforeTheCutLosesTheResidueAsItIsReadBack(chip: String, kept: String?) {
+        // As builds before the cut saved it: plain, residue and all.
+        let saved = AskPrompt.droppingInvisibles(AskMarkdown.plainText(AskPrompt.tidy(chip)))
+        let read = Answer.followUpsReadBack([saved])
+        #expect(read == Answer.cleanedFollowUps([chip]), "read back, it isn't what the engine makes of it now")
+        #expect(Answer.followUpsReadBack(read) == read, "reading it back again changes it")
+    }
+
+    @Test func aTokenSpelledAsEntitiesGoesAsWellAndCleaningAgainChangesNothing() {
+        // The Markdown read turns entities into what they name, so a token or
+        // a bracket spelled as one is cut from the plain text: left there, it
+        // would be cut by the next clean.
+        let cleaned = Answer.cleanedFollowUps(["Which is oldest?&lt;ctrl46&gt;", "Which is newest?&#93;&#125;"])
+        #expect(cleaned == ["Which is oldest?", "Which is newest?"])
+        #expect(Answer.cleanedFollowUps(cleaned) == cleaned)
+        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
+    }
+
+    @Test func aChipReadBackKeepsTheTextItsCleanTookOutOfMarkdown() {
+        // An escape, an entity and a code span the engine's clean took apart
+        // leave text that reads as Markdown again. Read back, it isn't read
+        // so: cleaned again, the chip would change from what the reader was
+        // shown, and the next save would keep the change.
+        let cleaned = Answer.cleanedFollowUps(["Which \\*rare\\* ones are R&amp;amp;B?", "`1. Which came out first?`"])
+        #expect(cleaned == ["Which *rare* ones are R&amp;B?", "1. Which came out first?"])
+        #expect(Answer.cleanedFollowUps(cleaned) != cleaned, "the engine's clean reads it again")
+        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
+    }
+
     // MARK: - Follow-ups as plain text
 
     @Test func followUpsLoseTheBoldTheModelWritesIntoThem() {
