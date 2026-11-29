@@ -496,20 +496,23 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// them, so they end at the composer's top.
     ///
     /// **Below on visionOS, because nothing there hides what passes under a
-    /// bar.** iOS and the Mac draw an edge effect under a bar (or a toolbar's
-    /// glass over it), and visionOS has neither: `scrollEdgeEffectStyle` is
-    /// unavailable there. In the bar, on the Apple Vision Pro simulator in a
+    /// bar.** iOS and the Mac draw an edge effect under one, and visionOS
+    /// can't: `scrollEdgeEffectStyle` is unavailable there, and the
+    /// composer's capsule is a faint tint on the window's glass
+    /// (`askGlass`). In the bar, on the Apple Vision Pro simulator in a
     /// host's 900 × 700 window, the first screen's last starter and its
     /// disclosure printed over the composer's placeholder, and at rest an
-    /// answer's tiles sat behind the composer's glass, legible through it.
-    /// Below it, the scroll view's frame ends at the composer's top, and so
-    /// does what it draws: a scroll view draws past its frame only into a
-    /// safe area, and there is none between the two.
+    /// answer's tiles sat behind the capsule, legible through it. Below it,
+    /// the scroll view's frame ends at the composer's top, and so does what
+    /// it draws: a scroll view draws past its frame only into a safe area,
+    /// and there is none between the two. Recorded there at
+    /// accessibility-extra-large, the thread's text and the first screen's
+    /// starters stop at the capsule's top edge. A host's tile drawn on glass
+    /// of its own (`glassBackgroundEffect`) ran about 15 pt past it.
     ///
-    /// Why not a fade over the bar, as the edge effect is: a mask composites
-    /// the scroll view offscreen, the starters' and the tiles' glass with it,
-    /// and has to be told where the bar is in a frame that may or may not
-    /// reach under it.
+    /// Why not a fade over the bar, as the edge effect is: a mask would draw
+    /// the scroll view offscreen, glass and all, and would have to be told
+    /// where the bar is in a frame that may or may not reach under it.
     @ViewBuilder
     private func withComposer(_ conversation: some View) -> some View {
         #if os(visionOS)

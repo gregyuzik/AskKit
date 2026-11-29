@@ -310,7 +310,10 @@ public struct AskPrivateCloudCard: View {
         let showsDiagnostics = Self.showsDiagnostics(diagnosticsChoice)
         // A grid, so the status line and the line under it start their text
         // at one edge: the dot and the glyph share a column as wide as the
-        // wider of them, at every text size. Every other row spans it.
+        // wider of them, at every text size. Every other row spans it. The
+        // text takes the width the card has to spare: without that, the grid
+        // shared it out between the two columns, and on the Apple Vision Pro
+        // simulator the glyphs' column grew to about 240 pt.
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 8, verticalSpacing: 12) {
             // No line at all until the mirror knows something, rather than a
             // claim it can't back (`AskPrivateCloudState.of(_:)`).
@@ -388,6 +391,8 @@ public struct AskPrivateCloudCard: View {
             Text(state.message(resetDate: status.resetDate))
                 .font(.subheadline)
                 .askDeemphasizedText()
+                // The grid's spare width goes here (`body`).
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -415,6 +420,8 @@ public struct AskPrivateCloudCard: View {
             Text(source.text)
                 .font(.caption)
                 .askDeemphasizedText()
+                // The grid's spare width goes here (`body`).
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

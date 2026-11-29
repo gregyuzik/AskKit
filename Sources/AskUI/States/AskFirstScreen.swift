@@ -209,12 +209,14 @@ public struct AskFirstScreen<Mark: View>: View {
     /// **On visionOS, so the starters fill rows rather than a column.** Its
     /// chips are at least 60 pt tall (`AskGrowth.touchTarget`) and its type is
     /// larger, so in 460 pt each starter took a row of its own: in a host's
-    /// 900 × 700 window five starters ran the column past the window's foot.
-    /// At the reading width two share a row, which the composer under them
-    /// is as wide as. Side by side, as iOS lays out a short window, was the
+    /// 900 × 700 window, on the Apple Vision Pro simulator, five starters ran
+    /// the column past the window's foot. At the reading width, which the
+    /// composer under them is as wide as, they took three rows in English and
+    /// two in German, and the column and its disclosure fit above the
+    /// composer in both. Side by side, as iOS lays out a short window, was the
     /// other way, and fits worse there: each half is 320 pt, so the starters
     /// still take a row each, and a bank of eight, `AskLayout.starterBank` on
-    /// visionOS, would stand taller than the window.
+    /// visionOS, would want about 550 pt for its chips alone.
     private var columnWidth: CGFloat {
         if isSideBySide { return AskLayout.readingWidth }
         #if os(visionOS)

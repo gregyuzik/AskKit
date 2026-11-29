@@ -771,9 +771,13 @@ side over a host's slot, the column drops its sentence and offers two starters
 (`AskFirstScreenArrangement.trimsOverSlot`).
 
 On visionOS every target, the starters' chips included, is at least 60 pt tall (`AskGrowth.touchTarget`)
-and the column is always stacked, so in the default 1280 × 720 window the demo's six starters end the
-column under the composer and it scrolls, as a host's full bank of eight did before the chips grew. Side
-by side there in a short window, as on iOS, would need measuring at that window first.
+and the column is always stacked. Its starters take the reading width while its copy keeps 460 pt
+(`AskFirstScreen.columnWidth`), and it keeps 12 pt under it, since no keyboard rises in the window
+(`AskFirstScreenArrangement.keepsWholeSpace`). In a host's 900 × 700 window five starters take three rows
+in English and two in German, and the column fits above the composer; at 460 pt, with the bar's height
+kept under it, the last starter sat behind the composer. At the accessibility sizes the column scrolls,
+and ends at the composer's top. Side by side, as on iOS, each half would be 320 pt, the starters still
+one to a row.
 
 ### The thread, the reveal and the waves
 
