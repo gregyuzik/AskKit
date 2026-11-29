@@ -14,6 +14,24 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Fixed
 
+- **README.md's sample search narrows only on a title or an author.** It matched a book that shared
+  any word of two letters or more with the search, so a question's "the" or "le" narrowed it to one
+  title: "How many of the books do I own?" read *The Dispossessed* alone, and the answer counted one
+  book, and "Quel est le livre le plus ancien ?" read Le Guin. A book now matches only when its title
+  and author hold every such word, so a question that names neither reads the whole shelf under the
+  "No book matched" note. The trade: "books by Le Guin" reads the whole shelf too, which still lists
+  the author. The tool's description asks for a title or an author, as its `@Guide` already did,
+  rather than any words from the question. A search copied from the sample takes the same change: a
+  book matches when `asked.isSubset(of:)` its words, in place of `!isDisjoint(with: asked)`, and an
+  empty `asked` matches none.
+- **Scripts.** `scripts/make-demo-icon.py` draws the icon on `docs/images/social-preview-card.png`, the
+  card without it, and writes `docs/images/social-preview.png` from that, so a run no longer depends on
+  the one before. It drew over the last run's card, so each run's icon went over the one before it, and
+  their edges showed through. It also converts the icon from `ictool`'s Display P3 to the card's sRGB
+  before drawing it, so the card's plates have the README icon's colors: they were P3 values read as
+  sRGB, duller where the plates are most saturated. It draws the card's platform line too, from
+  `SOCIAL_PLATFORMS`, set as the card's other words are, so naming another platform is one edit. The
+  line names iPadOS now, as README.md's features do.
 - **Try Again waits for the chat to change, so the question it asks again stays on the thread.**
   Tapped while Stop's word was still on its way to the engine, or while an earlier chat was being read
   and filed, Try Again took the failed turn off the thread and left its question waiting. A thread of
