@@ -12,22 +12,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
-## [0.7.3] - 2026-11-23
-
-Six fixes and one change, and no change to the API. A reader at the foot of a thread stays there as
-the phone turns, chats opened or ended beside iPhone Duo's fold move no row, leaving the app with
-follow-ups on screen no longer faults, and the "Hide a Suggestion" tip waits for a second visit.
-
 ### Changed
 
-- **The "Hide a Suggestion" tip waits for the reader's second visit to Ask.** It came up over the
-  first screen the first time Ask was opened, before the reader had read the screen or met a
-  suggestion to turn down. A visit begins as an Ask screen appears with none up: opening Ask's tab, or
-  the app on it. A screen a host builds again as its layout changes, one coming back from under an
-  item a host pushed over it (`askItemIsPushed`) and a second window's screen are the same visit going
-  on. TipKit counts the visits in the host's store, so they are forgotten with the tips
-  (`Tips.resetDatastore()`), and a reader who has already been to Ask starts from none: their next
-  visit is the first. The other two tips are as they were.
 - **`AppleModelSeam.withGeneration(onDevice:_:)` runs its body on no actor.** It ran on the seam's, so
   an engine's work on each snapshot of a generation held every other caller of the seam through it:
   other engines' reads of the tiers, the mirror's refreshes and the failures its sessions note. The
@@ -72,6 +58,23 @@ follow-ups on screen no longer faults, and the "Hide a Suggestion" tip waits for
   state.** `AppleModelSeam` read the spent quota before the probe, which can take 3 s on its first
   read, and the cooldown after it, so a quota failure another turn noted in between was missed: the turn
   reading the state spent a request learning it again, and was handed down.
+
+## [0.7.3] - 2026-11-23
+
+Six fixes and one change, and no change to the API. A reader at the foot of a thread stays there as
+the phone turns, chats opened or ended beside iPhone Duo's fold move no row, leaving the app with
+follow-ups on screen no longer faults, and the "Hide a Suggestion" tip waits for a second visit.
+
+### Changed
+
+- **The "Hide a Suggestion" tip waits for the reader's second visit to Ask.** It came up over the
+  first screen the first time Ask was opened, before the reader had read the screen or met a
+  suggestion to turn down. A visit begins as an Ask screen appears with none up: opening Ask's tab, or
+  the app on it. A screen a host builds again as its layout changes, one coming back from under an
+  item a host pushed over it (`askItemIsPushed`) and a second window's screen are the same visit going
+  on. TipKit counts the visits in the host's store, so they are forgotten with the tips
+  (`Tips.resetDatastore()`), and a reader who has already been to Ask starts from none: their next
+  visit is the first. The other two tips are as they were.
 
 ### Fixed
 
