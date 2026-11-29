@@ -29,7 +29,9 @@
   `nonisolated(nonsending) @Sendable` body, not a plain `@Sendable` one. Under
   `NonisolatedNonsendingByDefault` the two are the same type, but a host without the feature sees two
   types. A conformance that copies the requirement conforms under either posture, where one spelled
-  plain `@Sendable` would match only under the feature.
+  plain `@Sendable` would match only under the feature. An actor that calls such a body from its own
+  isolation runs it there, so `AppleModelSeam.withGeneration` hands it to a `@concurrent` static
+  function: on the seam, an engine's per-snapshot work held every other caller (#107).
 - **`@concurrent`.** Code written assuming a `nonisolated async` function runs on the global executor
   compiles here, then runs on the main actor. Tool bodies and file I/O are the usual cases, and each
   needs `@concurrent`.

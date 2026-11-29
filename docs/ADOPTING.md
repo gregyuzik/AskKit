@@ -192,7 +192,9 @@ entitlements file holds the Private Cloud Compute entitlement, `.undeclared` oth
 A host that already routes its own model calls can bridge its router to `AskModelSeam` instead, wrapping
 each session in `AppleAskSession`, so Ask and its other features share one cooldown and one generation
 gate. That gate is the process's one, where the seam's on-device generations wait: run your own through
-`AskGenerationGate.run`, which waits there too. The seam logs a generation it presumes wedged under its
+`AskGenerationGate.run`, which waits there too. A bridge that is an actor runs `withGeneration`'s body off
+itself, as `AppleModelSeam` does: the engine's work on each snapshot runs in it, and on the actor it would
+hold every other call to the seam. The seam logs a generation it presumes wedged under its
 `logSubsystem:`; pass your brand's, so its lines sit with the engine's.
 
 **The store.** `AskConversationStore` holds the turns, the turn in flight and the draft. Make one for the

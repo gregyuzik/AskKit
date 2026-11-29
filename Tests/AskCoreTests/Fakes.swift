@@ -65,6 +65,14 @@ nonisolated final class CollectorBridge: @unchecked Sendable {
         await collector.noteToolFinished()
     }
 
+    /// A tool call that begins and never returns: the host's tool, slow
+    /// enough to use up the turn's deadline. Only its start is reported.
+    func openAToolCallThatNeverReturns(reporting activity: AskActivity = .searching(scope: "records")) async {
+        guard let collector = collector.withLock({ $0 }) else { return }
+        await collector.noteToolCall(activity)
+        try? await Task.sleep(for: .seconds(600))
+    }
+
     /// What a tool also knew this turn, recorded where a real tool records it.
     func recordPayload(_ payload: Data) async {
         guard let collector = collector.withLock({ $0 }) else { return }
@@ -192,6 +200,9 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         /// notice cancellation, which is the kind a turn has to stop from its
         /// own side.
         var holdsAfterSnapshots = false
+        /// Opens a tool call at the generation's start that never returns,
+        /// and sends nothing: a slow host tool using up the deadline.
+        var toolNeverReturns = false
         /// Tool calls the transcript will report after this generation.
         var toolCallsAfter = 0
         /// What the scripted tool call tells the collector it is doing. Not
@@ -344,6 +355,11 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
                     }
                 }
                 for activity in script.relayReports { await bridge.reportThroughRelay(activity) }
+                if script.toolNeverReturns {
+                    await bridge.openAToolCallThatNeverReturns(reporting: script.toolActivity)
+                    continuation.finish()
+                    return
+                }
                 if let delay = script.delay { try? await Task.sleep(for: delay) }
                 // Before the first snapshot is out, so the read it holds is
                 // the one the engine makes as it judges that snapshot.
@@ -610,6 +626,9 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
     let transportFailures = Mutex<[AskTier]>([])
     let refreshes = Mutex(0)
     let generationsGated = Mutex(0)
+    /// Signalled as each generation's body ends, by returning or throwing,
+    /// one the deadline let go of included (`awaitAGenerationsEnd()`).
+    private let generationEnds = DispatchSemaphore(value: 0)
     /// `makeSession` returns nil for these tiers.
     let refusesSession = Mutex<Set<AskTier>>([])
     /// `makeSession` throws for these tiers: a session build that fails as
@@ -694,9 +713,20 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
         onDevice: Bool,
         _ body: @Sendable () async throws -> T
     ) async throws -> T {
+        defer { generationEnds.signal() }
         if onDevice { generationsGated.withLock { $0 += 1 } }
         guard onDevice, let gate else { return try await body() }
         return try await AskGenerationGate.run(gate: gate) { try await body() }
+    }
+
+    /// Wait, blocking the caller's thread, until a generation's body has
+    /// ended, and say whether one did before `testWaitDeadline`, which only a
+    /// failing test waits out. For a hook the engine runs synchronously on its
+    /// own actor, so the snapshot loop the deadline let go of, which needs
+    /// nothing of that actor, runs out while the turn is held there, rather
+    /// than for a guessed time.
+    func awaitAGenerationsEnd() -> Bool {
+        generationEnds.wait(timeout: .now() + .seconds(Int(testWaitDeadline.components.seconds))) == .success
     }
 
     func refreshStatus() async {
@@ -796,6 +826,9 @@ nonisolated struct FakeDomain: AskDomain {
     /// the way a pass that looks at photos of the rows it named does, rather
     /// than only reordering what it has.
     var refineAsksTheModel = false
+    /// Whether the model the refine pass asks calls a tool, which reports
+    /// to the collector the turn's tools report to.
+    var refineCallsATool = false
     /// Identity of every session `refine` was handed — so a test can say
     /// it got the one the turn streamed on and not a fresh one. A class,
     /// because `Mutex` is non-Copyable and this domain is a struct.
@@ -856,6 +889,9 @@ nonisolated struct FakeDomain: AskDomain {
     /// Run inside `referent(from:)`, which the engine calls on its own actor
     /// once a turn's answer is out.
     let referentHook = TestHook()
+    /// Run inside `basis(for:)`, which the engine calls on its own actor as
+    /// it builds an answer with tiles, before the answer is out.
+    let basisHook = TestHook()
 
     func overview() async -> AskOverview {
         overviewReads.record()
@@ -923,7 +959,10 @@ nonisolated struct FakeDomain: AskDomain {
         return deterministic
     }
 
-    func basis(for answer: AskAnswer<FakeRow>) -> String? { basisText }
+    func basis(for answer: AskAnswer<FakeRow>) -> String? {
+        basisHook.run()
+        return basisText
+    }
 
     var rerollableKinds: Set<AskQuestionKind> { rerollKinds }
 
@@ -940,6 +979,7 @@ nonisolated struct FakeDomain: AskDomain {
             _ = try? await session.session.respond(
                 AskReply.self, images: [], prompt: "Revise.", temperature: 0.4, reasoningLevel: nil
             )
+            if refineCallsATool { await bridge.recordAToolCall() }
         }
         if let refinementDelay { try await Task.sleep(for: refinementDelay) }
         if refinementThrows { throw AskError.couldNotAnswer }
