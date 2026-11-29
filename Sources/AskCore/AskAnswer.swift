@@ -389,9 +389,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// plain (`cleanedFollowUps(_:)`), so their Markdown isn't read again: a
     /// chip whose code span, backslash escape or entity the first clean took
     /// apart reads as Markdown a second time, and nothing on disk says which
-    /// build saved a chip, so each read would rewrite such chips the next save
-    /// keeps. The cut, the invisibles and the guard leave a chip they kept as
-    /// it was.
+    /// build saved a chip, so a read would change such a chip from what the
+    /// reader was shown, and the next save would keep the change. The cut,
+    /// the invisibles and the guard leave a chip they kept as it was.
     static func followUpsReadBack(_ saved: [String]) -> [String] {
         picking(saved) { withoutReplyResidue(AskPrompt.droppingInvisibles($0)) }
     }

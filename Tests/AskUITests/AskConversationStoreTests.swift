@@ -4849,6 +4849,58 @@ import Testing
         #expect(await archive.entries(for: filedOnce.id).entries.map(\.feedback) == [.positive])
     }
 
+    /// New Chat tapped as the archive writes an open's second filing lists
+    /// the chat under that filing's id. The filing lands, and the open, given
+    /// way to, leaves the list as New Chat put it: taking its filing off the
+    /// list there, it took New Chat's row until New Chat's own read.
+    @Test func newChatAsAnOpenFilesTheChatAgainKeepsTheRowItLists() async throws {
+        let threadURL = temporaryLocation("askkit-open-refiling-new-chat").appendingPathExtension("json")
+        let archiveDirectory = temporaryLocation("askkit-open-refiling-new-chat")
+        defer {
+            try? FileManager.default.removeItem(at: threadURL)
+            try? FileManager.default.removeItem(at: archiveDirectory)
+        }
+        let asker = ScriptedAsker(.init(events: [.tier(.privateCloud), .answer(.of("Abbey Road."))]))
+        let (store, archive) = keepingStore(asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let earlier = try #require(await archive.archive([earlierEntry("Which records do I own?", at: 1_000_000)]))
+        await store.restoreIfNeeded()
+        store.ask("Anything from 1969?")
+        await settle(store)
+        await store.flushPersistence()
+        await store.loadHistory()
+        let answered = try #require(store.turns.last)
+
+        let filing = Park()
+        filing.parks.withLock { $0 = true }
+        store.whileFilingTheChatOnScreen = { await filing.wait() }
+        let written = Park()
+        written.parks.withLock { $0 = true }
+        store.afterFilingTheChatOnScreen = { await written.wait() }
+        let opening = Task { await store.openThread(earlier) }
+        await filing.isParked()
+        store.rate(answered, .positive)
+        filing.release()
+        // The first filing is written without the thumb, so the open files
+        // the chat again, and the second filing is written too.
+        await written.isParked()
+        written.release()
+        written.parks.withLock { $0 = true }
+        await written.isParked()
+        let filedOnce = try #require(await archive.summaries().first { $0.title == "Anything from 1969?" })
+
+        store.startOver()
+        #expect(store.history.map(\.id) == [filedOnce.id, earlier.id])
+        let drawn = ObservationLog { store.history.map(\.id) }
+        written.release()
+        await opening.value
+        await store.flushPersistence()
+        #expect(store.history.map(\.id) == [filedOnce.id, earlier.id])
+        for ids in drawn.values {
+            #expect(ids == [filedOnce.id, earlier.id], "the row New Chat listed left the list")
+        }
+        #expect(await archive.entries(for: filedOnce.id).entries.map(\.feedback) == [.positive])
+    }
+
     @Test func aYesGivenWhileAnEarlierChatOpensIsCarriedOutOnceAndFiledWithWhatCameOfIt() async throws {
         // The filing took the turn before the yes, and the yes's save ran
         // once the chat had ended: refused, it was never carried out, and the

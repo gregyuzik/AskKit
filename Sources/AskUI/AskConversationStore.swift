@@ -2665,6 +2665,12 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// still. Nil, and skipped, everywhere else.
     @ObservationIgnored var whileFilingTheChatOnScreen: (@MainActor () async -> Void)?
 
+    /// Awaited once the archive has written that filing, before the open
+    /// hears of it (`open`). For tests, as `whileFilingTheChatOnScreen` is: a
+    /// request made then finds the chat filed and still on screen. Nil, and
+    /// skipped, everywhere else.
+    @ObservationIgnored var afterFilingTheChatOnScreen: (@MainActor () async -> Void)?
+
     /// Awaited as what came of a proposal is written into the copies of its
     /// chat kept off screen, before any of them is (`writeLateOutcome`). For
     /// tests, as `whileFilingTheChatOnScreen` is: a New Chat tapped in that
@@ -2694,7 +2700,8 @@ public final class AskConversationStore<Domain: AskDomain> {
     }
 
     /// Read the list of earlier chats again. The earlier chat on screen is
-    /// left out of it while it is there, and so is a chat deleted whose
+    /// left out of it while it is there, and so are a filing an earlier chat
+    /// opening has made of the chat still on screen and a chat deleted whose
     /// removal hasn't landed; a chat New Chat ended whose filing hasn't is on
     /// it.
     public func loadHistory() async {
@@ -2873,8 +2880,9 @@ public final class AskConversationStore<Domain: AskDomain> {
                 let attempt: FilingAttempt = await queueWrite { [archive, toFile] store in
                     await store.whileFilingTheChatOnScreen?()
                     guard request == store.chatRequests, store.openingChatID == summary.id else { return .gaveWay }
-                    return await archive.fileTheChatOnScreen(toFile, at: .now, sparing: summary.id).map(FilingAttempt.filed)
-                        ?? .refused
+                    let filed = await archive.fileTheChatOnScreen(toFile, at: .now, sparing: summary.id)
+                    await store.afterFilingTheChatOnScreen?()
+                    return filed.map(FilingAttempt.filed) ?? .refused
                 }.value
                 switch attempt {
                 case .gaveWay:
@@ -2895,9 +2903,6 @@ public final class AskConversationStore<Domain: AskDomain> {
                     return
                 case .filed(let filed):
                     filing = filed
-                    filingOfTheChatOnScreen = filed.id
-                    // A read that landed as the write did lists it already.
-                    history.removeAll { $0.id == filed.id }
                 }
                 // Filed, and still the reader's last request: anything asked
                 // for meanwhile files this chat again, which replaces this
@@ -2908,6 +2913,12 @@ public final class AskConversationStore<Domain: AskDomain> {
                     giveWay()
                     return
                 }
+                // Off the list while the open goes on, and only then: what
+                // took its place may list the chat under this filing's id,
+                // as New Chat lists the chat it ends (`listTheChatEnded`).
+                // A read that landed as the write did lists it already.
+                filingOfTheChatOnScreen = filing?.id
+                history.removeAll { $0.id == filing?.id }
                 let onScreen = turns.filter(\.isComplete)
                 let marks = onScreen.map(ReadersMarks.init)
                 if marks == marked { break }

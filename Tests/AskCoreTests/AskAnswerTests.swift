@@ -126,8 +126,8 @@ import Testing
     @Test func aChipReadBackKeepsTheTextItsCleanTookOutOfMarkdown() {
         // An escape, an entity and a code span the engine's clean took apart
         // leave text that reads as Markdown again. Read back, it isn't read
-        // so: cleaned on every read, the chip would lose a layer each launch
-        // and the next save would keep it.
+        // so: cleaned again, the chip would change from what the reader was
+        // shown, and the next save would keep the change.
         let cleaned = Answer.cleanedFollowUps(["Which \\*rare\\* ones are R&amp;amp;B?", "`1. Which came out first?`"])
         #expect(cleaned == ["Which *rare* ones are R&amp;B?", "1. Which came out first?"])
         #expect(Answer.cleanedFollowUps(cleaned) != cleaned, "the engine's clean reads it again")
