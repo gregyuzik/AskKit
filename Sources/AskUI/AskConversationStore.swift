@@ -41,7 +41,13 @@ import UIKit
 ///   - `.restarted` throws away the attempt on screen, and the store clears
 ///     its prose and the rows it read.
 ///   - `.answer` settles the turn. A later one replaces it
-///     (`AskTurn.revision`).
+///     (`AskTurn.revision`). On a turn with a tier, a model's, whichever of
+///     the two came first, its follow-ups are held as the thread reads them
+///     back: without what the reply's structure left after a question, then
+///     `AskAnswer.maxFollowUps` at most, each one line of at most
+///     `AskAnswer.maxFollowUpLength`, without repeats. So the chips shown are
+///     the ones saved and read back. `AskEngine`'s already are; a turn with
+///     no tier keeps its follow-ups as the engine gave them.
 /// - The stream finishes after `.answer`, or ends by throwing:
 ///   - an `AskError`, which the turn shows as its failure, with the coaching
 ///     under a refused or ungrounded one;
@@ -1575,9 +1581,7 @@ public final class AskConversationStore<Domain: AskDomain> {
         update(id) { turn in
             switch event {
             case .tier(let tier):
-                turn.tier = tier
-                // With the tier, every time: a hand-down moves both.
-                turn.answerSawPhoto = turn.photoImage != nil && tier.readsPhotos
+                turn.runs(on: tier)
             case .activity(let activity):
                 turn.activity = activity
             case .activityEnded:
@@ -1606,8 +1610,7 @@ public final class AskConversationStore<Domain: AskDomain> {
                     turn.write("", at: now)
                     turn.rowsRead = []
                 }
-                turn.tier = tier
-                turn.answerSawPhoto = turn.photoImage != nil && tier.readsPhotos
+                turn.runs(on: tier)
                 turn.activity = .restarted(tier)
             case .summarized:
                 turn.summarizedBefore = true

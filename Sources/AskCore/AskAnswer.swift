@@ -31,7 +31,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// Up to two questions offered as the next thing to ask, cleaned to plain
     /// text (`cleanedFollowUps(_:)`), except a deterministic answer's, which
     /// are the domain's with only their duplicates dropped. Empty for a
-    /// truncated answer.
+    /// truncated answer. An answer on a tier that an engine of a host's own
+    /// gave is held to the same guard as AskUI's store takes it in and as a
+    /// thread reads it back (`keptOnAThread(answeredOn:)`).
     public let followUps: [String]
     /// What kind of question this was, normalized to the domain's vocabulary
     /// (`AskDomain.questionKinds`), or nil when there is none, as for a
@@ -381,7 +383,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     }
 
     /// A model's follow-ups as a build saved them, cleaned as a thread or a
-    /// filing is read back (`AskThreadEntry`): without what the reply's
+    /// filing is read back (`AskThreadEntry`), and as the store takes an
+    /// answer in (`keptOnAThread(answeredOn:)`): without what the reply's
     /// structure left after a question, which builds before the cut saved
     /// (`withoutReplyResidue(_:)`), and held to the same guard.
     ///
@@ -394,6 +397,21 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// the invisibles and the guard leave a chip they kept as it was.
     static func followUpsReadBack(_ saved: [String]) -> [String] {
         picking(saved) { withoutReplyResidue(AskPrompt.droppingInvisibles($0)) }
+    }
+
+    /// This answer as a thread keeps it, answered on `tier`: a model's, which
+    /// has a tier, with its follow-ups held to `followUpsReadBack(_:)`, and a
+    /// domain's own, which has none, as the domain gave them
+    /// (`dedupedFollowUps(_:)`).
+    ///
+    /// **One rule for the chips shown, saved and read back.** A thread or a
+    /// filing reads its turns back through it (`AskThreadEntry`), and AskUI's
+    /// store takes each answer in through it, whichever of the answer and its
+    /// tier arrives first. So an engine of a host's own, whose follow-ups no
+    /// `AskEngine` cleaned, shows the chips a relaunch reads back. Cleaning
+    /// `AskEngine`'s again changes nothing.
+    package func keptOnAThread(answeredOn tier: AskTier?) -> AskAnswer<Row> {
+        tier == nil ? self : replacing(followUps: Self.followUpsReadBack(followUps))
     }
 
     /// `raw`, each `clean`ed and then trimmed, kept only as a chip with a word

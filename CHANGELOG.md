@@ -19,6 +19,14 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   other engines' reads of the tiers, the mirror's refreshes and the failures its sessions note. The
   protocol's signature is as it was, and the API check can't see the change: a body that read
   `#isolation` found the seam there, and finds nil now.
+- **The store holds a tiered answer's follow-ups from an engine of a host's own as a chat read back
+  holds them.** A store built with `init(domain:engine:)` on an `AskAnswering` of a host's own showed a
+  tiered answer's follow-ups as the engine gave them, and a chat read back showed them held to a chip's
+  guard, so a relaunch changed the chips and the next save kept the change. The store now holds them as
+  it takes the answer in, and again when the tier arrives after it: without what the reply's structure
+  left after the question, `AskAnswer.maxFollowUps` at most, each one line of at most
+  `AskAnswer.maxFollowUpLength`, without repeats. The chips shown are the ones saved and read back.
+  `AskEngine`'s answers are already held so, and a turn with no tier keeps its follow-ups as given.
 
 ### Fixed
 
@@ -134,8 +142,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   `<end_of_turn>`), trims the separators and the quote the reply closed its field with, and drops a chip
   with nothing left. A bracket the chip opens, or goes on past, stays. It reads the text's shape alone,
   so it holds in every script. A model's follow-ups saved by earlier builds lose the same residue as a
-  chat is read back, and are then saved without it; nothing else in them changes as they are read. A
-  domain's own answer, which has no tier, keeps its follow-ups as the domain gave them.
+  chat is read back, and are then saved without it. They are held to a chip's guard as they are read
+  too, which changes none that `AskEngine` saved, since it saved them within it; an engine of a host's
+  own has its chips held as they arrive (Changed, above). A domain's own answer, which has no tier,
+  keeps its follow-ups as the domain gave them.
 - **What came of a yes no longer costs its chat's filing a row this build can't read.** A row a newer
   build wrote, or one a host's row type has outgrown, reads back left out of its answer, and writing
   what came of a yes into the chat's filing wrote the filing back without it. Such a filing is now left

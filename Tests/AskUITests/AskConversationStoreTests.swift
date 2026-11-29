@@ -965,6 +965,44 @@ import Testing
         #expect(store.followUps.map(\.text) == ["Which is oldest?"])
     }
 
+    /// An engine of a host's own that answers on a tier hands the store a
+    /// model's follow-ups that no `AskEngine` cleaned: here a chip too long,
+    /// one the reply's structure ran on past, a repeat of it and a third. A
+    /// chat read back holds a tiered answer's chips to a chip's guard, so the
+    /// store holds them to it as they arrive, and whichever of the answer and
+    /// the tier comes first, the chips on screen are the ones saved and read
+    /// back.
+    @Test(arguments: [true, false])
+    func aHostEnginesTieredFollowUpsAreTheSameLiveAndReadBack(tierFirst: Bool) async throws {
+        let url = temporaryLocation("askkit-host-follow-ups").appendingPathExtension("json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var domain = UIDomain()
+        domain.persistenceMode = .thread
+        let answer = AskAnswer<UIRow>.of("An answer.", followUps: [
+            String(repeating: "Which of these is the oldest? ", count: 3),
+            "Which is oldest?\"]}",
+            "which is oldest?",
+            "Any on vinyl?",
+            "Which is newest?"
+        ])
+        let events: [AskTurnEvent<UIRow>] = tierFirst
+            ? [.tier(.onDevice), .answer(answer)]
+            : [.answer(answer), .tier(.onDevice)]
+        let store = makeStore(domain: domain, asker: ScriptedAsker(.init(events: events)), threadURL: url)
+        store.ask("q")
+        await settle(store)
+        let held = ["Which is oldest?", "Any on vinyl?"]
+        #expect(store.turns.last?.answer?.followUps == held)
+        #expect(store.followUps.map(\.text) == held)
+        await store.flushPersistence()
+
+        let reopened = makeStore(domain: domain, asker: ScriptedAsker(), threadURL: url)
+        await reopened.restoreIfNeeded()
+        #expect(reopened.turns.last?.tier == .onDevice)
+        #expect(reopened.turns.last?.answer?.followUps == held)
+        #expect(reopened.followUps.map(\.text) == held)
+    }
+
     @Test func aNewChatReadsThatNoConversationIsKept() async {
         let asker = ScriptedAsker(.init(events: [.answer(.of("An answer.", followUps: ["Which is oldest?"]))]))
         let store = makeStore(asker: asker)
