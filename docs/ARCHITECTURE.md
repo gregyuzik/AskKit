@@ -555,13 +555,18 @@ A domain whose `persistence` is `.thread` (the default) keeps the thread in
   didn't keeps every other copy of what it was writing.
 - **Decoding.** Every entry decodes field by field with defaults, and a load salvages what it can entry
   by entry; a row that no longer decodes costs its answer that row, never the turn, and the read logs
-  how many went. The thread's next save, a chat opened and filed again, and a chat set aside put back
-  with its filing write that answer without the row, as the screen shows it; only a proposal's late
-  outcome leaves a filing holding such a row as it is, and the card reads back with the outcome unknown.
-  A row that won't encode, such as one holding a NaN, is left out of its answer on disk
-  in the same way, and the rest of the turn is written. A model's follow-ups are made plain again as
-  they are read, as the engine makes them as it answers, since builds from before 0.1.0 saved them as
-  the model wrote them; a domain's own answer, which has no tier, keeps its follow-ups as given.
+  how many went. A row that won't encode, such as one holding a NaN, is left out of its answer on disk
+  in the same way, and the rest of the turn is written. The thread's next save, a chat opened and filed
+  again, and a chat set aside put back with its filing write an answer without the rows that didn't
+  decode, as the screen shows it; only a proposal's late outcome leaves a filing holding such a row as
+  it is, and the card reads back with the outcome unknown.
+- **Follow-ups read back.** A model's follow-ups lose, as they are read, what the reply's structure
+  left after a question, which builds before the engine cut it (step 9 of
+  [the life of a turn](#2-the-life-of-a-turn)) saved, and are held to the same guard; the chat's next
+  write keeps them so. Their Markdown isn't read again: every build since 0.1.0 saved them plain, and a
+  chip whose escape, entity or code span that clean took apart would read as Markdown a second time and
+  change on every read (`AskAnswer.followUpsReadBack(_:)`). A domain's own answer, which has no tier,
+  keeps its follow-ups as given.
 - **Never written over.** The store writes back only the turns it was handed, so a thread read in part
   is first kept whole beside the thread as `ask-thread-original-<id>.json`, and a launch that reads all
   of it puts the rest back into its chat. If the original can't be kept, the thread is unreadable rather

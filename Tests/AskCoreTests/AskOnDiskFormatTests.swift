@@ -382,15 +382,28 @@ import Testing
         #expect(Set(groundings) == Set(AskGrounding.allCases))
     }
 
-    /// A model's follow-ups a build saved before it made them plain read back
-    /// plain, as the engine makes them now, so the chips under a chat's last
-    /// turn don't offer its asterisks or send them back. A domain's own
-    /// answer has no tier, and its follow-up reads back as the domain gave it.
-    @Test func aModelsFollowUpsSavedWithTheirMarkdownReadBackPlain() throws {
-        let data = Data(AskOnDiskFormatFixtures.markedUpFollowUps.utf8)
+    /// A model's follow-ups a build saved before the residue cut read back
+    /// without what the reply's structure left after a question, so the
+    /// chips under a chat's last turn don't draw it or send it back. Their
+    /// Markdown isn't read again: a clean chip holding text that reads as
+    /// Markdown reads back as it was saved. Read, written and read again, as
+    /// a launch and a save do, every chip is as the first read left it. A
+    /// domain's own answer has no tier, and its follow-up reads back as the
+    /// domain gave it.
+    @Test func aModelsFollowUpsReadBackWithoutTheRepliesResidueAndThenAsTheyWere() throws {
+        let data = Data(AskOnDiskFormatFixtures.followUpsAsSaved.utf8)
         let (entries, dropped, _) = try AskThreadStore<Row>.decodeEntries(from: data)
         #expect(dropped == 0)
-        #expect(entries.map { $0.answer?.followUps } == [["Which is on vinyl?", "And from 1970?"], ["Show **all** records"]])
+        let read = [
+            ["「どの本が一番古いですか？」", "Which is on vinyl?"],
+            ["Which *rare* ones are R&amp;B?", "1. Which came out first?"],
+            ["Show all records]}"]
+        ]
+        #expect(entries.map { $0.answer?.followUps ?? [] } == read)
+        let written = try JSONEncoder().encode(entries)
+        let (again, _, _) = try AskThreadStore<Row>.decodeEntries(from: written)
+        #expect(again.map { $0.answer?.followUps ?? [] } == read)
+        #expect(again == entries)
         // Plain already, they read back as they were written.
         let (current, _, _) = try AskThreadStore<Row>.decodeEntries(from: Data(AskOnDiskFormatFixtures.thread.utf8))
         #expect(current == (try thread()))

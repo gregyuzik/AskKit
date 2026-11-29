@@ -98,17 +98,40 @@ import Testing
     func aChipLosesWhatTheReplysStructureLeftAfterIt(chip: String, kept: String?) {
         let cleaned = Answer.cleanedFollowUps([chip])
         #expect(cleaned == (kept.map { [$0] } ?? []))
-        // Cleaned again as its chat is read back, it is as it was.
+        // Cleaned again, as a refine pass's are, and read back with its chat,
+        // it is as it was.
         #expect(Answer.cleanedFollowUps(cleaned) == cleaned)
+        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
+    }
+
+    @Test(arguments: residue)
+    func aChipSavedBeforeTheCutLosesTheResidueAsItIsReadBack(chip: String, kept: String?) {
+        // As builds before the cut saved it: plain, residue and all.
+        let saved = AskPrompt.droppingInvisibles(AskMarkdown.plainText(AskPrompt.tidy(chip)))
+        let read = Answer.followUpsReadBack([saved])
+        #expect(read == Answer.cleanedFollowUps([chip]), "read back, it isn't what the engine makes of it now")
+        #expect(Answer.followUpsReadBack(read) == read, "reading it back again changes it")
     }
 
     @Test func aTokenSpelledAsEntitiesGoesAsWellAndCleaningAgainChangesNothing() {
         // The Markdown read turns entities into what they name, so a token or
         // a bracket spelled as one is cut from the plain text: left there, it
-        // would be cut by the next clean, as the chat is read back.
+        // would be cut by the next clean.
         let cleaned = Answer.cleanedFollowUps(["Which is oldest?&lt;ctrl46&gt;", "Which is newest?&#93;&#125;"])
         #expect(cleaned == ["Which is oldest?", "Which is newest?"])
         #expect(Answer.cleanedFollowUps(cleaned) == cleaned)
+        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
+    }
+
+    @Test func aChipReadBackKeepsTheTextItsCleanTookOutOfMarkdown() {
+        // An escape, an entity and a code span the engine's clean took apart
+        // leave text that reads as Markdown again. Read back, it isn't read
+        // so: cleaned on every read, the chip would lose a layer each launch
+        // and the next save would keep it.
+        let cleaned = Answer.cleanedFollowUps(["Which \\*rare\\* ones are R&amp;amp;B?", "`1. Which came out first?`"])
+        #expect(cleaned == ["Which *rare* ones are R&amp;B?", "1. Which came out first?"])
+        #expect(Answer.cleanedFollowUps(cleaned) != cleaned, "the engine's clean reads it again")
+        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
     }
 
     // MARK: - Follow-ups as plain text

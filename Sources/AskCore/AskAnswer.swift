@@ -368,9 +368,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// the follow-ups the engine's way with this: to tell whether a revision's
     /// survive before it chooses between them and the first answer's.
     public static func cleanedFollowUps(_ raw: [String]) -> [String] {
-        var seen = Set<String>()
-        var picked: [String] = []
-        for candidate in raw {
+        picking(raw) { candidate in
             // Made visible before the Markdown is read, so a marker behind
             // an invisible still reads as one, and again after: the parse
             // turns an entity into the character it names, and `&#x202E;`
@@ -378,10 +376,34 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
             // too, for the same reason: none of it is Markdown, and
             // `&lt;ctrl46&gt;` reads as a token.
             let written = withoutReplyResidue(AskPrompt.droppingInvisibles(candidate))
-            let plain = withoutReplyResidue(
-                AskPrompt.droppingInvisibles(AskMarkdown.plainText(AskPrompt.tidy(written)))
-            )
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+            return withoutReplyResidue(AskPrompt.droppingInvisibles(AskMarkdown.plainText(AskPrompt.tidy(written))))
+        }
+    }
+
+    /// A model's follow-ups as a build saved them, cleaned as a thread or a
+    /// filing is read back (`AskThreadEntry`): without what the reply's
+    /// structure left after a question, which builds before the cut saved
+    /// (`withoutReplyResidue(_:)`), and held to the same guard.
+    ///
+    /// **Cleaning again changes nothing.** Every build since 0.1.0 saved them
+    /// plain (`cleanedFollowUps(_:)`), so their Markdown isn't read again: a
+    /// chip whose code span, backslash escape or entity the first clean took
+    /// apart reads as Markdown a second time, and nothing on disk says which
+    /// build saved a chip, so each read would rewrite such chips the next save
+    /// keeps. The cut, the invisibles and the guard leave a chip they kept as
+    /// it was.
+    static func followUpsReadBack(_ saved: [String]) -> [String] {
+        picking(saved) { withoutReplyResidue(AskPrompt.droppingInvisibles($0)) }
+    }
+
+    /// `raw`, each `clean`ed and then trimmed, kept only as a chip with a word
+    /// in it on one line of at most `maxFollowUpLength`, without repeats, and
+    /// `maxFollowUps` at most.
+    private static func picking(_ raw: [String], cleaningEach clean: (String) -> String) -> [String] {
+        var seen = Set<String>()
+        var picked: [String] = []
+        for candidate in raw {
+            let plain = clean(candidate).trimmingCharacters(in: .whitespacesAndNewlines)
             // Without a letter or a digit it asks nothing: what is left of a
             // chip that was only markup, or only punctuation.
             guard plain.contains(where: { $0.isLetter || $0.isNumber }),

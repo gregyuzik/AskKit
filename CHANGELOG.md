@@ -62,11 +62,6 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   copy kept the yes as it was saved, so the chat read back on a later launch with what came of it
   unknown, its card drawn with no action. It is written there too now, where that copy reads whole and
   the disk takes the write.
-- **A model's follow-ups saved before 0.1.0 read back plain.** Builds from before 0.1.0 saved a model's
-  follow-ups as the model wrote them, so the chips under such a chat's last turn could show Markdown,
-  asterisks and all, and send it back as the question. A model's follow-ups are now cleaned as they are
-  read back, as the engine cleans them as it answers. A domain's own answer, which has no tier, keeps
-  its follow-ups as the domain gave them.
 - **A follow-up loses what the reply's structure left after its question.** A model that lost its place
   in the reply wrote on past a follow-up, as the on-device model did with
   `「どの本が一番古いですか？」]}<ctrl46>}`, and the chip drew the brackets and the control token, and a tap
@@ -75,7 +70,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   structure after it (brackets, quotes, separators, space, and a token in another form such as
   `<end_of_turn>`), trims the separators and the quote the reply closed its field with, and drops a chip
   with nothing left. A bracket the chip opens, or goes on past, stays. It reads the text's shape alone,
-  so it holds in every script, and it cleans the follow-ups read back from disk as well.
+  so it holds in every script. A model's follow-ups saved by earlier builds lose the same residue as a
+  chat is read back, and are then saved without it; nothing else in them changes as they are read. A
+  domain's own answer, which has no tier, keeps its follow-ups as the domain gave them.
 - **What came of a yes no longer costs its chat's filing a row this build can't read.** A row a newer
   build wrote, or one a host's row type has outgrown, reads back left out of its answer, and writing
   what came of a yes into the chat's filing wrote the filing back without it. Such a filing is now left
@@ -86,6 +83,7 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   (above), so its row could be swiped away meanwhile, and the open went on with what it had read: the
   chat just deleted came back as the thread. The open now gives way to its chat's delete, and the chat
   on screen stays as it was. A chat deleted beside it changes nothing.
+
 ## [0.7.3] - 2026-11-23
 
 Six fixes and one change, and no change to the API. A reader at the foot of a thread stays there as
