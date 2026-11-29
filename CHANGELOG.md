@@ -12,17 +12,6 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
-### Changed
-
-- **The "Hide a Suggestion" tip waits for the reader's second visit to Ask.** It came up over the
-  first screen the first time Ask was opened, before the reader had read the screen or met a
-  suggestion to turn down. A visit begins as an Ask screen appears with none up: opening Ask's tab, or
-  the app on it. A screen a host builds again as its layout changes, one coming back from under an
-  item a host pushed over it (`askItemIsPushed`) and a second window's screen are the same visit going
-  on. TipKit counts the visits in the host's store, so they are forgotten with the tips
-  (`Tips.resetDatastore()`), and a reader who has already been to Ask starts from none: their next
-  visit is the first. The other two tips are as they were.
-
 ### Fixed
 
 - **Try Again waits for the chat to change, so the question it asks again stays on the thread.**
@@ -97,6 +86,66 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   (above), so its row could be swiped away meanwhile, and the open went on with what it had read: the
   chat just deleted came back as the thread. The open now gives way to its chat's delete, and the chat
   on screen stays as it was. A chat deleted beside it changes nothing.
+## [0.7.3] - 2026-11-23
+
+Six fixes and one change, and no change to the API. A reader at the foot of a thread stays there as
+the phone turns, chats opened or ended beside iPhone Duo's fold move no row, leaving the app with
+follow-ups on screen no longer faults, and the "Hide a Suggestion" tip waits for a second visit.
+
+### Changed
+
+- **The "Hide a Suggestion" tip waits for the reader's second visit to Ask.** It came up over the
+  first screen the first time Ask was opened, before the reader had read the screen or met a
+  suggestion to turn down. A visit begins as an Ask screen appears with none up: opening Ask's tab, or
+  the app on it. A screen a host builds again as its layout changes, one coming back from under an
+  item a host pushed over it (`askItemIsPushed`) and a second window's screen are the same visit going
+  on. TipKit counts the visits in the host's store, so they are forgotten with the tips
+  (`Tips.resetDatastore()`), and a reader who has already been to Ask starts from none: their next
+  visit is the first. The other two tips are as they were.
+
+### Fixed
+
+- **A reader at the foot of a thread stays there as the phone turns, when the bottom inset rises
+  first.** Whether to keep the reader at the foot was decided from the last layout before the width
+  changed. On one simulator, as the phone began to turn with no keyboard on screen, the composer
+  rose a portrait keyboard's height over a thread that hadn't moved. That layout put the reader
+  about 300 pt from the foot, so the turn kept nothing, and on its side the newest answer was under
+  the composer. A change in the bottom inset alone no longer counts as the reader leaving the foot.
+  The same goes for a keyboard that's really up: a reader at the foot under it is still at the foot
+  when the phone turns.
+- **A reader at the foot of a thread stays there as the phone turns, on a busy device too.** Keeping
+  them there rested on a half-second after the width changed. On a busy device, the turn's later
+  layout passes and the screen's own scroll to the foot can land after that half-second, and the
+  newest answer came to rest under the composer. A resize that keeps the reader at the foot now goes
+  on until the thread is seen at rest there, however late that comes, and for at least the
+  half-second. And the screen no longer scrolls again to a foot the thread has already reached:
+  turned upright, that scroll had put the thread 52 pt short of its foot for a moment.
+- **An earlier chat opened beside a fold no longer minimizes the navigation bar.** On a busy device,
+  a phone turned on its side could report the bars' shorter inset seconds after it turned, and the
+  screen took that for the bar minimizing. So it didn't hold the bar open for the scroll that takes a
+  chat to its end, and that scroll minimized it, moving the pane of chats up under the reader's finger.
+  The screen now takes a fall in the inset for the bar minimizing only after the reader's own scroll
+  down the thread, or when the space between the bars grows by as much. Any other fall is the open bar
+  at a new size.
+- **Opening an earlier chat beside iPhone Duo's fold moves the mark and no row, all the way through.**
+  `AskConversationStore` filed the chat on screen, put the chosen one there, and listed the chat it had
+  filed only once the open's writes had landed and the list was read again. Until then the rows the
+  pane of chats was given held the chosen chat alone, in the top row, and then both chats in their
+  places again, for as long as those writes took. The list now changes with the screen, to what that read finds.
+- **Leaving the app with follow-ups on screen no longer faults in SwiftUI.** The thread is
+  `.privacySensitive()`, and as the scene goes inactive SwiftUI builds a redacted copy of it beside
+  the original. The copy's chips claimed the same matched-geometry ids as the originals, so the first
+  Home press after launch logged "Multiple inserted views in matched geometry group" once for each
+  follow-up, and a question still in flight would have done the same. The copy now stays out of the
+  chip-to-question morph, which runs as before on the thread the reader sees.
+- **New Chat lists the chat it ends in the same change that empties the screen.**
+  `AskConversationStore` listed the chat New Chat ended only once its filing had landed and the list
+  was read again. Until then the chat was on neither the screen nor the list, so beside iPhone Duo's
+  fold the pane of chats dropped its row and drew it again a moment later, moving every row below it.
+  The chat now goes on the list as it leaves the screen, in its place by date and under the id the
+  archive files it under, so a tap on its row opens it. It stays there whatever a read of the list
+  finds until the filing has an answer, and a chat that couldn't be filed leaves the list then. A
+  chat deleted before its filing lands is removed once it has, rather than coming back with it.
 
 ## [0.7.2] - 2026-11-09
 
@@ -945,7 +994,8 @@ device, and Private Cloud Compute, which is optional, needs Apple's managed enti
   reminders. A launch argument sets up each state of the screen, and `-askScriptedAnswer` answers
   without a model.
 
-[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.7.2...HEAD
+[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.7.3...HEAD
+[0.7.3]: https://github.com/gregyuzik/AskKit/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/gregyuzik/AskKit/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/gregyuzik/AskKit/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/gregyuzik/AskKit/compare/v0.6.0...v0.7.0

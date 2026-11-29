@@ -697,18 +697,12 @@ import Synchronization
         AskSharedRead(label: "test read", bound: bound, failureMemory: memory, now: { clock.now })
     }
 
-    /// Spin until `condition` holds, or give up. Bounded, and it yields.
-    private func spin(_ what: String, until condition: @Sendable () async -> Bool) async throws {
-        for _ in 0..<4_000 {
-            if await condition() { return }
-            await Task.yield()
-            try await Task.sleep(for: .milliseconds(1))
-        }
-        Issue.record("timed out waiting for \(what)")
-    }
+    /// A read bound no test outlives, for a test of sharing rather than of
+    /// the bound, which a loaded run's steps could otherwise outlast.
+    private static let boundPastTheTimeLimit: Duration = .seconds(3_600)
 
     @Test func overlappingReadsShareOneRun() async throws {
-        let reads = reads()
+        let reads = reads(bound: Self.boundPastTheTimeLimit)
         let probe = Probe()
         let first = Task { await reads.value(for: "he") { await probe.held(true) } }
         try await spin("the first run") { probe.count == 1 }
@@ -764,7 +758,7 @@ import Synchronization
         #expect(runs.withLock { $0 } == 2)
     }
 
-    @Test func aStalledReadIsAbandonedAtItsBound() async {
+    @Test(.racesTheClock) func aStalledReadIsAbandonedAtItsBound() async {
         // A stalled network can't hold the turn that asked: the read gives up
         // at its bound, reads as no answer, and is remembered like a throw.
         let reads = reads(bound: .milliseconds(50))
@@ -784,7 +778,7 @@ import Synchronization
     @Test func aCancelledCallerStopsWaitingAndTheReadGoesOn() async throws {
         // A view torn down mid-refresh cancels its caller, not the read the
         // next caller is waiting on.
-        let reads = reads()
+        let reads = reads(bound: Self.boundPastTheTimeLimit)
         let probe = Probe()
         let cancelled = Task { await reads.value(for: "he") { await probe.held(true) } }
         try await spin("the first caller waiting") { await reads.waiting(for: "he") == 1 }

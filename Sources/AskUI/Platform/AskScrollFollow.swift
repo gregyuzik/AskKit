@@ -95,13 +95,23 @@ final class AskScrollFollow {
     /// animated scroll on the screen takes.
     static let jumpGlideWindow: TimeInterval = 0.5
 
-    /// How long after the thread's width last changed its steps are still the
-    /// resize's own, and a reader who was at the foot is kept there
-    /// (`geometryChanged(_:at:)`). `jumpGlideWindow`'s half-second: a phone
-    /// turned on its side was traced reaching its final layout inside a quarter of one, and a
-    /// scroll that reports no hold goes unread for this long after the window
-    /// stops moving. On the Mac, where no scroll phase is read at all, that
-    /// includes the wheel.
+    /// The least time after the thread's width last changed that its steps are
+    /// still the resize's own, and a reader who was at the foot is kept there
+    /// (`isResizeUnderWay(at:)`). `jumpGlideWindow`'s half-second: a phone
+    /// turned on its side was traced reaching its final layout inside a
+    /// quarter of one.
+    ///
+    /// **A floor, not the length of a resize.** One that holds the reader at
+    /// the foot goes on past it until a sample leaves the thread at rest there
+    /// (`resizeAnswered`), however late its samples come. The window covers the
+    /// one step no sample can tell from the reader's: the offset alone moving
+    /// up from rest at the foot, with no scroll phase, which off iOS is also
+    /// the wheel. Inside the window it is the resize's, and asked for again;
+    /// after it, the reader's. Traced once, turned upright on an iPhone 18 Pro
+    /// simulator, after the screen's scroll for a request the thread had
+    /// already answered: 52 pt above the foot, before the bars' new inset. The
+    /// screen no longer makes that scroll (`keepsFootThroughResize(at:)`), and
+    /// the window is there for a step like it from anywhere else.
     static let resizeWindow: TimeInterval = 0.5
 
     /// Whether the last turn's end is close enough that following it is what
@@ -228,15 +238,65 @@ final class AskScrollFollow {
     @ObservationIgnored private var resizedAt: TimeInterval?
 
     /// Whether the resize under way keeps the reader at the foot, which
-    /// `resized(to:at:)` decides once as it begins.
+    /// `resized(to:at:)` decides once as it begins. Let go by a hand on the
+    /// thread, by the thread's own jump, and once the resize is answered and
+    /// past `resizeWindow` (`geometryChanged(_:at:)`); never by the clock
+    /// alone.
     @ObservationIgnored private var resizeKeepsFoot = false
 
-    /// The thread's top inset in the last sample, and the tallest it has been
-    /// since the thread last took a new width (`barLooksMinimized`). Ignored by
-    /// observation for `lastGeometry`'s reason: read when the screen scrolls,
-    /// never drawn from.
+    /// How far the content's foot was below the bottom edge where the reader
+    /// last left the thread, which a resize decides whether to keep the foot
+    /// from (`resized(to:at:)`): each sample's own distance, except that a
+    /// sample in which only the space between the bars changed height
+    /// (`AskThreadGeometry.onlyTheContainerHeightChanged(from:)`) can bring
+    /// it nearer the foot and never take it further away.
+    ///
+    /// **A bottom inset moves the foot without moving the reader.** A
+    /// keyboard rising over a settled thread leaves the offset where it was,
+    /// 294 pt of the thread under it (`aKeyboardIsNotAResize`), and so did
+    /// the composer raised a portrait keyboard's height, with no keyboard on
+    /// screen, as an iPhone 18 Pro simulator began to turn on its side in
+    /// two push gates' runs of the demo. Read off that sample, the reader at
+    /// the foot was 283 pt from the last turn's end, the resize kept nothing,
+    /// and on its side the newest answer was under the composer.
+    ///
+    /// **Nearer, though, because the inset going hands the space back.**
+    /// Traced on the demo, a keyboard leaving took the space between the bars
+    /// from 376 to 670 pt in one sample with the offset unchanged, and the
+    /// content's foot from 291 pt below the bottom edge to 3 pt above it.
+    /// Carried over, the 291 would have had a turn that began then leave the
+    /// reader where the scroll view put them. Ignored by observation for
+    /// `lastGeometry`'s reason.
+    @ObservationIgnored private var footDistanceAsLeft: CGFloat = 0
+
+    /// Whether the last sample left the thread at rest at its foot, or had no
+    /// foot to keep: the last turn's end in view and the content's end not
+    /// past the bottom edge, or a thread that fits. What answers a resize
+    /// that keeps the foot (`isResizeUnderWay(at:)`).
+    ///
+    /// **At rest, not only in view.** Turned on its side, the thread first
+    /// reported the rotation's own width with the content's end 229 pt above
+    /// the bottom edge, the rows still at their estimates, and then the last
+    /// turn's end 484 pt below it. The first frame has that end in view and
+    /// answers nothing.
+    @ObservationIgnored private var resizeAnswered = true
+
+    /// The thread's top inset in the last sample, and the open bar's
+    /// (`barLooksMinimized`). Ignored by observation for `lastGeometry`'s
+    /// reason: read when the screen scrolls, never drawn from.
     @ObservationIgnored private var insetTop: CGFloat = 0
-    @ObservationIgnored private var tallestInsetTop: CGFloat = 0
+    @ObservationIgnored private var openBarInsetTop: CGFloat = 0
+
+    /// Whether a fall in the inset from the open bar's is the bar minimizing
+    /// (`barLooksMinimized`): set by the reader's step down the thread with
+    /// the bar open, or by a fall the space between the bars takes up, and
+    /// cleared by any other sample of the open bar.
+    @ObservationIgnored private var fallIsTheBars = false
+
+    /// How much the space between the bars grew in the last sample, if it left
+    /// the inset as it was: a step of the collapse can bring the inset's fall
+    /// in the next one (`barLooksMinimized`).
+    @ObservationIgnored private var spaceGrowthBeforeFall: CGFloat = 0
 
     /// The space the thread's content lays out in, which its question bubbles
     /// report where they are in (`questionPlaced(_:of:)`). The content's own,
@@ -328,14 +388,44 @@ final class AskScrollFollow {
         scrollPhase == .animating && jumpedAt.map { now - $0 < Self.jumpGlideWindow } ?? false
     }
 
-    /// Whether the thread is inside `resizeWindow` of its width changing, with
-    /// no hand on it (`geometryChanged(_:at:)`).
+    /// Whether the thread is inside `resizeWindow` of its width changing
+    /// (`resized(to:at:)`). The bar's inset reads this alone
+    /// (`insetTopChanged(_:at:)`).
+    private func isWithinResizeWindow(at now: TimeInterval) -> Bool {
+        resizedAt.map { now - $0 < Self.resizeWindow } ?? false
+    }
+
+    /// Whether a resize is under way at `now`: inside `resizeWindow` of the
+    /// thread's width changing, or, for one that keeps the reader at the
+    /// foot, until a sample has left the thread at rest there
+    /// (`resizeAnswered`). What sets the resize's steps aside, what its
+    /// requests are issued and answered on, and what groups its widths into
+    /// one decision (`resized(to:at:)`).
+    ///
+    /// **An event ends it, not the clock**, because a loaded device keeps the
+    /// order of a resize's samples and not their pace. The traced turns are
+    /// over inside a quarter of a second; held to the window alone, a turn's
+    /// later samples, come late, would find it closed, so the scroll view's
+    /// step would read as the reader's, and a row measured at the new width,
+    /// or the screen's task asking again, would go unanswered. A push gate's
+    /// run of the demo's testAThreadAtItsFootStaysThereOnItsSide, at a load
+    /// average of about 20 on 12 cores, left the newest answer under the
+    /// composer on its side, and was put down to that. The same failure came
+    /// back with this in place, at the same spot in two gates' runs, from a
+    /// bottom inset that rose as the turn began (`footDistanceAsLeft`), so
+    /// which of the two that first run was isn't known.
+    private func isResizeUnderWay(at now: TimeInterval) -> Bool {
+        isWithinResizeWindow(at: now) || (resizeKeepsFoot && !resizeAnswered)
+    }
+
+    /// Whether a resize is under way at `now` with no hand on the thread
+    /// (`geometryChanged(_:at:)`).
     private func isResizing(at now: TimeInterval) -> Bool {
-        !isReaderScrolling && resizedAt.map { now - $0 < Self.resizeWindow } ?? false
+        !isReaderScrolling && isResizeUnderWay(at: now)
     }
 
     /// Whether the navigation bar looks minimized: the thread's top inset is
-    /// shorter than the tallest it has been at this width.
+    /// shorter than the open bar's.
     ///
     /// **A minimizing bar takes its height out of the inset**, as SDK 27's
     /// automatic safe-area adjustment does: beside a fold on an iPhone 18 Pro
@@ -346,22 +436,77 @@ final class AskScrollFollow {
     /// scroll down under `.onScrollDown` can't open it and `.never` would
     /// (`AskNavigationBarMinimization`).
     ///
-    /// **The tallest is the inset as it is through a resize**, and the tallest
-    /// since outside one: a phone turned on its side reports the bars' new,
-    /// shorter inset a few milliseconds after its new width. Where the safe
-    /// area doesn't follow the bar, the inset never shrinks and the bar always
-    /// looks open.
-    var barLooksMinimized: Bool { insetTop < tallestInsetTop - 1 }
+    /// **The inset falls for the bar only after the reader's scroll down the
+    /// thread, or into the space between the bars.** The reader's is the one
+    /// scroll the screen doesn't hold the bar open through, and a collapsing
+    /// bar gives its height to that space, so a sample that carries a whole
+    /// step of the collapse shows the space growing by what the inset lost:
+    /// measured beside a fold, 54 pt each. Any other fall is the open bar at a
+    /// new size, and the inset it falls to is the open bar's from then on. A
+    /// resize starts the bar over at the inset it reports, and a rise is the
+    /// bar opening.
+    ///
+    /// **No clock says which inset belongs to a resize.** A phone turned on
+    /// its side reports the bars' shorter inset a few milliseconds after its
+    /// new width, or, on a loaded device, with whatever sample comes next.
+    /// Traced on an iPhone 18 Pro simulator at a load average of about 720 on
+    /// 12 cores, the 78 pt on its side came 9.8 s after the turn, as an
+    /// earlier chat opened from the pane beside a fold. Read against the
+    /// upright 116 pt, the tallest since the turn, the bar looked minimized,
+    /// the screen didn't hold it open for the scroll that took the chat to its
+    /// foot, and that scroll minimized it, moving the pane of chats up 54 pt.
+    /// A new thread's first sample, with no inset at all, is another fall
+    /// that isn't the bar's.
+    ///
+    /// **A scroll down is the top of the space between the bars moving down
+    /// the content** (`AskThreadGeometry.visibleTop`) while the reader scrolls,
+    /// a hand on the thread or its momentum, and not the offset alone: the
+    /// safe area moves the offset with the inset, so the content shows from
+    /// where it did, and the bar collapsing leaves the offset where it was.
+    ///
+    /// **A step of the collapse can come in two samples**, about 3 ms apart:
+    /// the space first, then the inset with nothing else changed. Traced on
+    /// the turned phone, every step of the bar minimizing under the screen's
+    /// own scroll came that way. So a fall with nothing else changed counts
+    /// the space's growth in the sample before, if that one left the inset as
+    /// it was; a late inset moves the offset with it, and never counts so. The
+    /// last step of the reader's swipe upright left the space as it was, and
+    /// the reader's scroll down reads that one.
+    ///
+    /// **What it can't tell.** A late inset that arrives with the reader's
+    /// scroll down, or with the space between the bars growing as much for
+    /// another reason, reads as the bar minimizing, though nothing minimized
+    /// it. And a collapse whose first step leaves the space as it was, under a
+    /// scroll that isn't the reader's, reads as the open bar at a new size,
+    /// which the screen's next scroll of its own opens. Off iOS the reading
+    /// moves nothing: there is no bar to hold open
+    /// (`AskScreen.scrollThreadItself(_:)`).
+    var barLooksMinimized: Bool { insetTop < openBarInsetTop - 1 }
 
     /// Whether a resize under way is keeping the reader at the foot now
     /// (`keepsFootThroughResize(at:)`).
     var keepsFootThroughResize: Bool { keepsFootThroughResize(at: Date.timeIntervalSinceReferenceDate) }
 
-    /// Whether a resize under way at `now` is keeping the reader at the foot:
-    /// what every `footRequests` is issued on, and what `AskScreen` asks again
-    /// before it answers one. Its task also runs each time the thread appears,
-    /// with whatever count the last resize left, and that is no resize at all.
+    /// Whether a resize under way at `now` is keeping the reader at the foot,
+    /// and the last sample left them short of it: what `AskScreen` asks again
+    /// before it answers a `footRequests`, however long after the request its
+    /// task runs. Its task also runs each time the thread appears, with
+    /// whatever count the last resize left, and that is no resize at all
+    /// unless one is still waiting to be answered.
+    ///
+    /// **A request the thread has already answered is not answered again.**
+    /// Turned upright on an iPhone 18 Pro simulator, a request's task ran just
+    /// after the sample that showed the thread at rest at its foot, and the
+    /// sample after the screen's scroll, 6 ms later, had it 52 pt above the
+    /// foot, to be asked for again. With the task doing nothing there, the same turn went
+    /// from rest at the foot to rest at the foot through the bars' new inset.
     func keepsFootThroughResize(at now: TimeInterval) -> Bool {
+        holdsFoot(at: now) && !resizeAnswered
+    }
+
+    /// Whether a resize under way at `now` is keeping the reader at the foot:
+    /// what every `footRequests` is issued on (`geometryChanged(_:at:)`).
+    private func holdsFoot(at now: TimeInterval) -> Bool {
         resizeKeepsFoot && isResizing(at: now)
     }
 
@@ -370,19 +515,23 @@ final class AskScrollFollow {
     /// sample is compared with the last one, which it reads.
     ///
     /// **Whether to keep the foot is decided once, as the resize begins**, from
-    /// the sample before it, and each width change after that only extends the
-    /// window. A phone turned on its side reports a width of its own on the
-    /// way (402 → 340 → 750 on an iPhone 18 Pro, 16 ms apart), with the rows
-    /// still at their estimates for it, and a decision read off that frame
-    /// would drop a reader who was at the foot or catch one who wasn't.
+    /// the sample before it, and each width change while it is under way only
+    /// extends it (`isResizeUnderWay(at:)`). A phone turned on its side reports
+    /// a width of its own on the way (402 → 340 → 750 on an iPhone 18 Pro, 16
+    /// ms apart), with the rows still at their estimates for it, and a
+    /// decision read off that frame would drop a reader who was at the foot or
+    /// catch one who wasn't.
     ///
     /// **From the distance, not `isAtFoot`**, which is latched. A reader who
     /// opened something in place in a settled last turn has the flag and not
     /// the foot, and a resize must not carry them away from what they opened.
+    /// The distance as the reader left it (`footDistanceAsLeft`), so a bottom
+    /// inset that rose under a thread at its foot, as the turn began or before
+    /// it, doesn't count as the reader having gone.
     private func resized(to geometry: AskThreadGeometry, at now: TimeInterval) {
         guard let lastGeometry, geometry.containerWidth != lastGeometry.containerWidth else { return }
-        if !(resizedAt.map { now - $0 < Self.resizeWindow } ?? false) {
-            resizeKeepsFoot = lastGeometry.distanceFromContentFoot - Self.restingTrailingSpace <= Self.followWithin
+        if !isResizeUnderWay(at: now) {
+            resizeKeepsFoot = footDistanceAsLeft - Self.restingTrailingSpace <= Self.followWithin
         }
         resizedAt = now
     }
@@ -428,8 +577,18 @@ final class AskScrollFollow {
         // `readerScrolledUp(from:)`, and a reader at the foot of a settled
         // thread came out of the turn 645 pt above it, behind the pill. A hand
         // on the thread is still the reader's, resize or not.
+        //
+        // **A resize answered and past its window lets the reader go first**,
+        // before this sample can be read as one of its steps or ask for the
+        // foot. Read after the request below, a card the reader opens in place
+        // a minute later would have its first sample answer nothing and its
+        // second ask for the foot.
+        if resizeKeepsFoot, resizeAnswered, !isWithinResizeWindow(at: now) { resizeKeepsFoot = false }
         resized(to: geometry, at: now)
-        insetTopChanged(geometry.insetTop, at: now)
+        footDistanceAsLeft = lastGeometry.map(geometry.onlyTheContainerHeightChanged(from:)) == true
+            ? min(footDistanceAsLeft, geometry.distanceFromContentFoot)
+            : geometry.distanceFromContentFoot
+        insetTopChanged(geometry, at: now)
         let scrolledUp = !isJumpGliding(at: now)
             && !isResizing(at: now)
             && (lastGeometry.map(geometry.readerScrolledUp(from:)) ?? false)
@@ -472,18 +631,20 @@ final class AskScrollFollow {
         if far != isFar { isFar = far }
         // **A reader at the foot as a resize begins is at the foot when it
         // ends.** The scroll view keeps an offset, not a foot, and the rows are
-        // measured at their new width over the next quarter-second: turned on
-        // its side, the content went 1540 → 1765 → 1771 pt after the width had
-        // changed. So every sample inside the window that leaves the last
-        // turn's end below the bottom edge asks again, and the last one asked
-        // lands.
+        // measured at their new width after the width has changed: turned on
+        // its side, the content went 1540 → 1765 → 1771 pt. So every sample of
+        // the resize that leaves the last turn's end below the bottom edge asks
+        // again, and the last one asked lands.
         //
         // Not through `jumped(at:)`, which would make the rewrapped turn's
         // growth the thread's own and send the animated follow after the same
         // foot: two motions for one resize.
-        if keepsFootThroughResize(at: now), atFoot, scrollable, distance > 0 {
+        if holdsFoot(at: now), atFoot, scrollable, distance > 0 {
             footRequests += 1
         }
+        // Set last: the request above, and the step set aside before it, read
+        // whether the sample before this one answered the resize.
+        resizeAnswered = !scrollable || (distance <= 0 && geometry.distanceFromContentFoot >= -1)
         newestQuestionMoved()
     }
 
@@ -505,13 +666,33 @@ final class AskScrollFollow {
         if inView != questionInView { questionInView = inView }
     }
 
-    /// Keeps the top inset, and the tallest it has been, from every geometry
-    /// sample (`barLooksMinimized`). Called after `resized(to:at:)`, which
-    /// stamps the resize this reads.
-    private func insetTopChanged(_ inset: CGFloat, at now: TimeInterval) {
-        let resizing = resizedAt.map { now - $0 < Self.resizeWindow } ?? false
-        tallestInsetTop = resizing || lastGeometry == nil ? inset : max(tallestInsetTop, inset)
+    /// Keeps the top inset, and the open bar's, from every geometry sample
+    /// (`barLooksMinimized`). Called after `resized(to:at:)`, which stamps the
+    /// resize this reads, and before the sample becomes `lastGeometry`.
+    private func insetTopChanged(_ geometry: AskThreadGeometry, at now: TimeInterval) {
+        let inset = geometry.insetTop
         insetTop = inset
+        guard let lastGeometry, !isWithinResizeWindow(at: now) else {
+            openBarInsetTop = inset
+            fallIsTheBars = false
+            spaceGrowthBeforeFall = 0
+            return
+        }
+        let scrolledDown = isReaderScrolling && geometry.visibleTop > lastGeometry.visibleTop
+        let fall = lastGeometry.insetTop - inset
+        let growth = geometry.containerHeight - lastGeometry.containerHeight
+        let insetAlone = abs(growth) <= 1 && geometry.offset == lastGeometry.offset
+        let spaceTookFall = fall > 1 && growth + (insetAlone ? spaceGrowthBeforeFall : 0) >= fall - 1
+        spaceGrowthBeforeFall = abs(fall) <= 1 ? growth : 0
+        if inset >= openBarInsetTop - 1 {
+            // Open: a fall next is the bar's after a step down, or into the space.
+            openBarInsetTop = max(openBarInsetTop, inset)
+            fallIsTheBars = scrolledDown
+        } else if scrolledDown || spaceTookFall || fallIsTheBars {
+            fallIsTheBars = true
+        } else {
+            openBarInsetTop = inset
+        }
     }
 
     /// How long the check after the follow waits before it looks: twice the
@@ -704,8 +885,11 @@ final class AskScrollFollow {
     /// Either way the thread is on its way to its foot, measuring the rows it
     /// builds on the way there, so their growth is its own for
     /// `ownGrowthWindow`, and the steps its glide takes are its own for
-    /// `jumpGlideWindow`.
+    /// `jumpGlideWindow`. A resize keeping the foot lets go: the glide is
+    /// taking the thread there, and the resize's instant scrolls would cut it
+    /// short.
     func jumped(at now: TimeInterval = Date.timeIntervalSinceReferenceDate) {
+        resizeKeepsFoot = false
         isAtFoot = true
         isFar = false
         hasUnseenGrowth = false

@@ -61,9 +61,16 @@ nonisolated struct AskThreadGeometry: Equatable {
     /// `containerHeight` tall. Content under a bar's glass is drawn but
     /// covered, and a tip pointing at it would point at the bar.
     func shows(top: CGFloat, bottom: CGFloat) -> Bool {
-        let visibleTop = offset + insetTop
-        return top >= visibleTop - 1 && bottom <= visibleTop + containerHeight + 1
+        top >= visibleTop - 1 && bottom <= visibleTop + containerHeight + 1
     }
+
+    /// Where in the content the space between the bars starts, just under the
+    /// navigation bar. A scroll down the thread moves it down the content. A
+    /// safe area that changes moves the offset with the inset and leaves it
+    /// where it was, and a bar collapsing over the thread leaves the offset
+    /// and moves it up by what the bar gave up
+    /// (`AskScrollFollow.barLooksMinimized`).
+    var visibleTop: CGFloat { offset + insetTop }
 
     /// Whether the reader moved the thread away from where it was, as opposed
     /// to the thread growing away from the reader.
@@ -102,6 +109,20 @@ nonisolated struct AskThreadGeometry: Equatable {
               insetTop == previous.insetTop
         else { return false }
         return offset < previous.offset
+    }
+
+    /// Whether the space between the bars changed height and nothing else did:
+    /// a bottom inset rising or setting under a thread that stayed where it
+    /// was, such as a keyboard or the composer growing. The reader is where
+    /// they were, however far the foot went under the inset
+    /// (`AskScrollFollow.footDistanceAsLeft`). A rotation or a window resize
+    /// changes the width with it, and the safe area moving the offset with
+    /// the inset changes the offset.
+    func onlyTheContainerHeightChanged(from previous: AskThreadGeometry) -> Bool {
+        contentHeight == previous.contentHeight
+            && offset == previous.offset
+            && insetTop == previous.insetTop
+            && containerWidth == previous.containerWidth
     }
 }
 

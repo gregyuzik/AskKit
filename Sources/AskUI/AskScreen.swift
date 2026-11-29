@@ -260,7 +260,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// A fold a host asked the screen to arrange itself around on a device
     /// with none (`askSimulatedFold(_:)`): read in place of the device's own.
     @Environment(\.askSimulatedFold) private var simulatedFold
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
+    /// A host's UI test drawing the screen at rest (`askDrawsAtRest(_:)`).
+    @Environment(\.askDrawsAtRest) private var drawsAtRest
+    /// Whether the screen moves nothing of its own: under Reduce Motion, where
+    /// it already moves nothing (its fades ride an animation of `.none`), and
+    /// under `askDrawsAtRest`, which takes that answer without the system's.
+    private var reduceMotion: Bool { systemReducesMotion || drawsAtRest }
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Whether the host rests the composer in its tab bar's slot
@@ -1485,6 +1491,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// the thread, which `.onScrollDown` never answers by opening the bar, and
     /// `.never` would open it: measured on an iPhone 18 Pro simulator, a bar
     /// the reader's scroll had minimized opened as the pill's jump began.
+    /// Whether the reader's scroll minimized it is the follow's reading
+    /// (`AskScrollFollow.barLooksMinimized`); one wrong the other way leaves
+    /// the hold off, and the scroll minimizes the bar.
     private func scrollThreadItself(_ scroll: () -> Void) {
         if !follow.barLooksMinimized { threadScrollsItself = true }
         ownThreadScrolls += 1
@@ -1679,6 +1688,15 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // A hook a host can act on. Without it, a host that wants to redact
             // the thread (backgrounding, screen sharing, an app lock) has
             // nothing to reach for and has to blur the whole screen.
+            //
+            // **SwiftUI acts on it too, by drawing the thread twice.** As the
+            // scene goes inactive it keeps the thread as it was and builds a
+            // redacted copy beside it, with `.privacy` in the copy's
+            // `redactionReasons` (2026-11-23). Anything handed down by value
+            // from above this line is shared by both copies, which is how
+            // `chipMorph` came to have two sources for every chip
+            // (`AskChipMorph.joinsTheMorph(under:)`); state a view below makes
+            // for itself is the copy's own.
             .privacySensitive()
             .askDismissesKeyboardOnTap { putKeyboardAway() }
             // The content's own space, the one `onScrollGeometryChange`'s
