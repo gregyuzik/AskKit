@@ -443,7 +443,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // reader is still at the foot.
         element(Ids.jumpToLatest, in: app).tap()
         let send = app.buttons[Ids.send]
-        XCTAssertLessThanOrEqual(settledNewestAnswer(in: app).maxY, send.frame.minY, "The pill takes the reader to the foot.")
+        waitForTheFoot("The pill takes the reader to the foot, the newest answer above the composer", in: app) {
+            newestAnswerFrame(in: app)
+        }
         let newestBank = banks.allElementsBoundByIndex
             .filter { $0.isHittable }
             .max { $0.frame.minY < $1.frame.minY }
@@ -514,15 +516,12 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // answering is followed as any stream is.
         XCTAssertEqual(send.label, "Write a question", "The answer was over by the time the reader came back.")
 
-        // Once any glide the return starts has landed: the newest answer, and
-        // the lowest of everything the thread shows, above the composer.
-        RunLoop.current.run(until: Date().addingTimeInterval(2))
-        XCTAssertLessThanOrEqual(settledNewestAnswer(in: app).maxY, send.frame.minY, "Back from the other tab, the newest answer is in view,")
-        let parts = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier IN %@", [Ids.answer, Ids.results, Ids.evidence, Ids.basis, Ids.followUps, Ids.retry]
-        ))
-        let foot = parts.allElementsBoundByIndex.map(\.frame.maxY).max() ?? .infinity
-        XCTAssertLessThanOrEqual(foot, send.frame.minY, "all of it above the composer,")
+        // Where the glide the return starts lands: the lowest of everything
+        // the thread shows, the newest answer among it, above the composer.
+        let parts: Set = [Ids.answer, Ids.results, Ids.evidence, Ids.basis, Ids.followUps, Ids.retry]
+        waitForTheFoot("Back from the other tab, the newest answer and all of it are above the composer", in: app) {
+            lowestFrame(of: parts, in: app)
+        }
         XCTAssertFalse(element(Ids.jumpToLatest, in: app).exists, "and nothing offers the way back to where the reader is.")
     }
 
@@ -649,16 +648,61 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// Where the newest answer in the tree comes to rest
     /// (`restingReadings(_:reading:where:)`), taken once a wait for the event
     /// its motion follows has ended.
+    @MainActor
+    private func settledNewestAnswer(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> CGRect {
+        restingReadings("The newest answer", reading: { [newestAnswerFrame(in: app)] }, file: file, line: line)[0]
+    }
+
+    /// The newest answer's frame in the tree, or `.null` with none.
     ///
     /// The last `ask.answer` rather than one at an index, because the thread
     /// is lazy: on its side it keeps two answers of five, so an index taken
     /// upright names nothing once the phone has turned.
     @MainActor
-    private func settledNewestAnswer(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) -> CGRect {
-        let answers = app.descendants(matching: .any).matching(identifier: Ids.answer)
-        return restingReadings(
-            "The newest answer", reading: { [answers.allElementsBoundByIndex.last?.frame ?? .null] }, file: file, line: line
-        )[0]
+    private func newestAnswerFrame(in app: XCUIApplication) -> CGRect {
+        app.descendants(matching: .any).matching(identifier: Ids.answer).allElementsBoundByIndex.last?.frame ?? .null
+    }
+
+    /// Where a glide to the thread's foot lands, the pill's or the one a
+    /// return starts: `lowest` at rest with its foot above the composer's top
+    /// (`restingReadings(_:reading:where:)`).
+    ///
+    /// **Waited for there, not for a fixed time and then agreement.** Two
+    /// readings that agree are also what an app too busy to draw between them
+    /// gives, before the glide has started or partway down it. Read two
+    /// seconds after the return, with agreement alone, a gate on a Mac at a
+    /// load average of 500 to 900 had the newest answer at rest 407 pt under
+    /// the composer, and the re-run passed (AskKit #130's gate, 2026-11-29). A
+    /// thread that does come to rest short of its foot still fails, once
+    /// `uiTimeout` is up.
+    @MainActor
+    private func waitForTheFoot(
+        _ what: String, in app: XCUIApplication, lowest: () -> CGRect,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let send = app.buttons[Ids.send]
+        _ = restingReadings(
+            what, reading: { [lowest(), send.frame] }, where: { $0[0].maxY <= $0[1].minY }, file: file, line: line
+        )
+    }
+
+    /// The lowest frame, by its foot, of the elements in `app` whose
+    /// identifier is one of `identifiers`, or `.null` with none.
+    ///
+    /// **From one snapshot of the app**, because each element a query lists
+    /// is a round trip of its own when its frame is read, and a wait that
+    /// reads a thread's every part again each beat would make one per part,
+    /// each as slow as the busy Mac it is waiting out.
+    @MainActor
+    private func lowestFrame(of identifiers: Set<String>, in app: XCUIApplication) -> CGRect {
+        guard let tree = try? app.snapshot() else { return .null }
+        var lowest = CGRect.null
+        var unread: [any XCUIElementSnapshot] = [tree]
+        while let node = unread.popLast() {
+            if identifiers.contains(node.identifier), lowest.isNull || node.frame.maxY > lowest.maxY { lowest = node.frame }
+            unread.append(contentsOf: node.children)
+        }
+        return lowest
     }
 
     // MARK: The composer in a tab bar's slot
