@@ -12,8 +12,53 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Changed
+
+- **`AppleModelSeam.withGeneration(onDevice:_:)` runs its body on no actor.** It ran on the seam's, so
+  an engine's work on each snapshot of a generation held every other caller of the seam through it:
+  other engines' reads of the tiers, the mirror's refreshes and the failures its sessions note. The
+  protocol's signature is as it was, and the API check can't see the change: a body that read
+  `#isolation` found the seam there, and finds nil now.
+
 ### Fixed
 
+- **A Private Cloud Compute that says nothing until the deadline cools the tier.** A generation there
+  that the turn's deadline gave up on having sent no snapshot and no tool call, as on a connection half
+  open that never throws a timeout of its own, failed the turn as `AskError.couldNotAnswer` and cooled
+  nothing, so the next question, Try Again's included, went back to it and could wait the whole deadline
+  again. One asked with half the deadline or more left now cools the tier as a transport failure does
+  (`AskModelSeam.noteTransportFailure(on:)`), and the turn still fails as the deadline does, with no
+  time left to hand it down. One asked with less, after a slow `AskDomain` hook or a rollover, cools
+  nothing; nor does a slow host tool that uses up the deadline, which reported its call through
+  `withToolCall` or the relay, nor a grounded retry's re-ask. Whether Foundation Models ever leaves a
+  stream silent that long isn't known; this is a defence.
+- **A tool that cancels itself after the first words stops the turn rather than failing it.** A tool
+  that threw a `CancellationError` of its own, from a timeout of its own or a task it cancelled, reached
+  the engine inside the session's `ToolCallError` and failed the turn as `AskError.stopped`, so the
+  prose already drawn stood with no answer, under "Couldn't answer that just now", and was left out of
+  the next question's recap. It now ends as a stop from below does: the stream throws
+  `CancellationError`, `AskConversationStore` keeps the prose as a truncated answer, and the exchange
+  joins the conversation's tail, and `AskEngine.answerOnce(_:)` throws `AskError.couldNotAnswer`, as it
+  does for any stop that isn't its caller's. With nothing drawn it fails as `.stopped`, as before.
+- **A truncated answer keeps every word the reader saw.** At the deadline, the snapshot loop the
+  deadline had let go of could still send a partial while the truncated answer was being built, longer
+  than the answer that followed it, since a cancelled reader of an `AsyncThrowingStream` is still handed
+  what it buffered: words appeared and then went. The turn now lets nothing more out before it takes the
+  answer's text.
+- **A tool the refine pass calls leaves the turn refining.** Its call and its finish reached the turn's
+  stream, and the finish set `AskTurn.activity` to nil for the rest of the pass, which only a host that
+  draws the activity after the prose would see. The pass's tools now report nothing.
+- **A session the seam couldn't build for a tier it called servable fails retryably.** It failed as
+  `AskError.modelUnavailable(.unknown)`, with no Try Again, though `AppleModelSeam` reads the on-device
+  model's availability again as it builds, so a change between its two reads, which passes, failed the
+  same way. It now fails as `AskError.couldNotAnswer`, and the mirror is read again beside the turn.
+  Under a host's `AskInferenceHold`, which reads the on-device model as servable and builds nothing, a
+  question asked anyway now fails this way too, with a Try Again that fails the same way until the host
+  lets go.
+- **A quota or a cooldown noted while Private Cloud Compute's locale probe runs is in the tier's
+  state.** `AppleModelSeam` read the spent quota before the probe, which can take 3 s on its first
+  read, and the cooldown after it, so a quota failure another turn noted in between was missed: the turn
+  reading the state spent a request learning it again, and was handed down.
 - **README.md's sample search narrows only on a title or an author.** It matched a book that shared
   any word of two letters or more with the search, so a question's "the" or "le" narrowed it to one
   title: "How many of the books do I own?" read *The Dispossessed* alone, and the answer counted one
