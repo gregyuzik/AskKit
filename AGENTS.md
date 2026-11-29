@@ -95,13 +95,20 @@ Deeper notes: `.claude/references/`.
   - `scripts/ci.sh test-ios` and `scripts/ci.sh ui-smoke [TEST]` run in the push gate when it has
     `PREPUSH_LIB` (the maintainers'), never in CI, whose virtual Mac draws views too slowly for the
     suites' deadlines. The gate builds their tests first (`build-ios-tests`, `build-ui-smoke`), then
-    holds an iPhone seat while they run, and runs `ui-smoke` (about 20 minutes on one seat) only when
-    the push changes a file under `Sources/AskUI/` or `Demo/`, a script that runs it, or the gate.
+    holds an iPhone seat while they run. Of `ui-smoke` it runs the cases `scripts/ui-smoke-plan.py`
+    plans (`ci.sh ui-smoke-plan`): every one for a change to the screen (`Sources/AskUI/`, `Demo/`), to
+    the gate, or to a path the plan doesn't know; only those that reach what changed, for a change to
+    the suite's own file; none for comments, other languages' strings, docs, the package's tests or
+    AskCore; and never one that passed before on the same inputs. Its header has the rules, and its
+    `self_test()` a fixture for each: a rule you add gets one.
     Before `ui-smoke` the gate tries for the other iPhone too (the lib's `gate_sim_extra`, which never
-    waits: one seat whenever a gate is queued or anyone else wants it); with it, `ui-smoke` splits the
-    suite in two halves by the last run's per-test times and runs them at once, one a seat
+    waits: one seat whenever a gate is queued or anyone else wants it); with it, `ui-smoke` splits what
+    it runs in two halves by the cases' recorded times and runs them at once, one a seat
     (`ASKKIT_SIM_2`). Never `-parallel-testing-worker-count`: it clones the simulator. Run alone,
     each builds its tests first. Without `PREPUSH_LIB`, CONTRIBUTING.md says when to run them yourself.
+  - A UI test waits with `appears(within:)`, `goes(within:)` and `comesTrue(within:)`, never XCTest's
+    `waitForExistence` or a predicate expectation, which first look a second in. `comesTrue`'s comment
+    says what that second used to settle.
   - A test that passes only while work beats a deadline on the wall clock takes `.racesTheClock`
     (`AskEngineTests.swift`). It is skipped while the load average is past two a core, and
     `ci.sh test` says how many were.

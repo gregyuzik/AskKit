@@ -36,7 +36,7 @@ steps:
 | `scripts/ci.sh demo` | The demo's three apps and its UI-test bundle. |
 | `scripts/ci.sh all` | `checks`, `test`, `api`, `builds` and `demo`: the default, what CI runs, and what the push gate runs without `PREPUSH_LIB`. With it, the gate adds the iOS steps below. |
 | `scripts/ci.sh test-ios` | The package's tests on an iPhone 18 Pro simulator, failing under 1,687 passes: lower than `test`'s floor, since some of AskUI's tests compile for the Mac alone and a skipped test doesn't count here. It builds them first, as `scripts/ci.sh build-ios-tests` does alone. Not in CI; the maintainers' push gate runs it. |
-| `scripts/ci.sh ui-smoke [TEST]` | The demo's UI tests on that simulator, or only `TEST`, such as `AskScreenSmokeTests/<test>`; `scripts/ui-smoke.sh` runs the same. It builds them first, as `scripts/ci.sh build-ui-smoke` does alone. Not in CI; the maintainers' push gate runs it when a push changes `Sources/AskUI/`, `Demo/` or the scripts that run it. |
+| `scripts/ci.sh ui-smoke [TEST]` | The demo's UI tests on that simulator, or only `TEST`, such as `AskScreenSmokeTests/<test>`; `scripts/ui-smoke.sh` runs the same. It builds them first, as `scripts/ci.sh build-ui-smoke` does alone. Not in CI; the maintainers' push gate runs the cases a push can affect, as `scripts/ci.sh ui-smoke-plan COMMIT` works them out (`scripts/ui-smoke-plan.py`). |
 
 While you work, `swift test` and `swiftlint lint` are the quick ones. No test asks a real model: the
 engine and the store run against scripted sessions. Any warning that names a file under `Sources/`,
@@ -46,8 +46,8 @@ failing step names its log.
 
 Three runs stay out of CI. Run `test-ios` after a change to an `os(iOS)` leg (a hosted runner draws views
 too slowly for the suite's deadlines) and `ui-smoke` after a change to the screen (CI builds it without
-running it; it takes about 12 minutes); a push gate with `PREPUSH_LIB` runs both for you, `ui-smoke`
-when the push changes `Sources/AskUI/` or `Demo/`. `scripts/soft-deprecation-check.sh` stays local: it lists the soft-deprecated
+running it; it takes about TIME minutes); a push gate with `PREPUSH_LIB` runs both for you, of
+`ui-smoke` the cases the push can affect. `scripts/soft-deprecation-check.sh` stays local: it lists the soft-deprecated
 SDK APIs AskKit calls, since the compiler never warns about them (its first run extracts about 4 GB of
 symbol graphs).
 

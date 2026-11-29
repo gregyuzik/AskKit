@@ -255,28 +255,27 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
     // MARK: The first screen
 
+    /// The first screen as it opens, read and not touched: three starters, the
+    /// tier caption, and New Chat, which is dead until there is a chat to end.
+    ///
+    /// The caption is the bar's subtitle, applied even before a tier resolves,
+    /// so the bar never changes height mid-turn. With no Private Cloud Compute
+    /// entitlement, the demo can only ever answer on the device. Matched with
+    /// `CONTAINS` rather than on the exact string: the caption is the tier's
+    /// name alone (`AskTierCaption` says why), but a subtitle is one node among
+    /// several the bar composes, so containment is what survives the bar
+    /// rearranging itself. "Private Cloud Compute" and "On device" are the two
+    /// values, and the first is `shouldTranslate: false`.
+    ///
+    /// One test, one launch: the three read the same screen and change nothing.
     @MainActor
-    func testTheFirstScreenOffersThreeStarters() throws {
+    func testTheFirstScreenOpensOnThreeStartersTheModelsNameAndNoChatToEnd() throws {
         let app = try launch()
         let starters = element(Ids.starters, in: app)
         XCTAssertTrue(starters.appears(within: uiTimeout))
         XCTAssertTrue(
             Self.comesTrue(within: uiTimeout) { starters.buttons.count == 3 }, "The first screen offers exactly three starters."
         )
-    }
-
-    /// The subtitle is applied even before a tier resolves, so the bar never
-    /// changes height mid-turn. With no Private Cloud Compute entitlement, the
-    /// demo can only ever answer on the device.
-    ///
-    /// Matched with `CONTAINS` rather than on the exact string. The caption is
-    /// the tier's name alone (`AskTierCaption` says why), but a subtitle is one
-    /// node among several the bar composes, so containment is what survives
-    /// the bar rearranging itself. "Private Cloud Compute" and "On device" are
-    /// the two values, and the first is `shouldTranslate: false`.
-    @MainActor
-    func testTheTierCaptionNamesTheOnDeviceModel() throws {
-        let app = try launch()
         let caption = app.staticTexts.containing(
             NSPredicate(format: "label CONTAINS[c] %@", "On device")
         ).firstMatch
@@ -284,6 +283,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             caption.appears(within: uiTimeout),
             "The demo has no Private Cloud Compute entitlement."
         )
+        XCTAssertFalse(app.buttons[Ids.clear].isEnabled, "There is no chat to end.")
     }
 
     /// A host usually puts Ask in a tab. On an iPad at regular width the tab
@@ -424,7 +424,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             wait(send, label: "Write a question")
         }
         let pill = element(Ids.jumpToLatest, in: app)
-        _ = settledNewestAnswer(in: app)
+        waitForTheFoot("The follow takes the newest answer above the composer", in: app) { newestAnswerFrame(in: app) }
 
         // Upright again even when an assertion below stops the test, for the
         // reason `testTheFirstScreenFitsAPhoneOnItsSide` gives.
@@ -1349,14 +1349,6 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         ) { ($0.width > $0.height) == onItsSide }
     }
 
-    /// New Chat is dead until there is a chat to end.
-    @MainActor
-    func testNewChatIsDisabledOnAnEmptyThread() throws {
-        let app = try launch()
-        XCTAssertTrue(element(Ids.starters, in: app).appears(within: uiTimeout))
-        XCTAssertFalse(app.buttons[Ids.clear].isEnabled)
-    }
-
     /// A grounded answer shows the rows it stood on, and a tile opens the thing
     /// it names — the whole point of `AskItemOpenAction`, and the one test that
     /// checks the opened row is the one the tile named.
@@ -1921,11 +1913,13 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // The bubble's label says whose words they are; the words are its value.
         let shown = questions.matching(NSPredicate(format: "value CONTAINS %@", earlierQuestion)).firstMatch
         XCTAssertTrue(shown.appears(within: uiTimeout), "The chat is the thread beside the list,")
-        // A check that the row stayed, so no place to wait for: read once the
-        // chosen chat is on screen, which any move of the row's would follow
-        // (the list filing the chat, the bar minimizing over the thread), and
-        // agreement is the rest.
-        XCTAssertEqual(restingFrame(of: open, "The opened chat's row").minY, place, accuracy: 1, "and, opened, it is marked where it was.")
+        // A check that the row stayed, so no place to wait for: read for a
+        // moment from when the chosen chat is on screen, which any move of the
+        // row's would follow (the list filing the chat, the bar minimizing over
+        // the thread).
+        XCTAssertFalse(
+            Self.comesTrue(within: moment) { abs(open.frame.minY - place) > 1 }, "and, opened, it is marked where it was."
+        )
         XCTAssertTrue(pane.exists, "The pane stays.")
     }
 
@@ -1934,11 +1928,13 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// opened from the pane, and Delete All Chats.
     ///
     /// It takes the device as it finds it, and skips wherever a question asked
-    /// leaves no pane of chats: every device but the Duo open on its side.
+    /// leaves no pane of chats: every device but the Duo open on its side. A
+    /// phone with no fold skips before it launches anything.
     /// Nothing turns or opens the Duo from a test, so set the pose first. The
     /// stand-in fold's two tests above pin the arrangement on a phone.
     @MainActor
     func testAroundTheDuosOwnFoldThePanesTakeTheReadersTouch() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .phone && !runsOnIPhoneDuo, "Needs iPhone Duo's own fold.")
         continueAfterFailure = false
         let app = XCUIApplication()
         // A domain that keeps its chats, starting from none.
@@ -2004,7 +2000,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let shown = questions.matching(NSPredicate(format: "value CONTAINS %@", earlierQuestion)).firstMatch
         XCTAssertTrue(shown.appears(within: uiTimeout), "The chat is the thread beside the list,")
         // As beside the stand-in fold: read once the chosen chat is on screen.
-        XCTAssertEqual(restingFrame(of: open, "The opened chat's row").minY, place, accuracy: 1, "and, opened, it is marked where it was.")
+        XCTAssertFalse(
+            Self.comesTrue(within: moment) { abs(open.frame.minY - place) > 1 }, "and, opened, it is marked where it was."
+        )
 
         app.buttons[Ids.historyDeleteAll].tap()
         // The dialog's own button, not the pane's that opened it, and the
@@ -2143,6 +2141,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // query by type that stopped finding it would empty this list, unmask
         // the capsules' false positives, and fail the audit on a change that
         // broke nothing.
+        let starters = element(Ids.starters, in: app)
+        let canServe = if case .available = SystemLanguageModel.default.availability { true } else { false }
+        if canServe { XCTAssertTrue(starters.appears(within: uiTimeout)) }
         let chipRows = chipRowFrames(in: app)
 
         try app.performAccessibilityAudit(for: .contrast) { issue in

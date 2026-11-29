@@ -146,7 +146,7 @@ class Suite:
         pieces, piece, declared = [], [], False
         for line in code_lines("\n".join(lines[opens[0] + 1:closes[0]])):
             indent = len(line) - len(line.lstrip())
-            if line.lstrip().startswith("#") or indent < 4:
+            if re.match(r"#(if|elseif|else|endif)\b", line.lstrip()) or indent < 4:
                 raise Unsure("a line of the class's it can't place: " + line.strip())
             if indent == 4 and declared and not re.match(r"[})\]]", line.lstrip()):
                 pieces.append(piece)
@@ -282,7 +282,10 @@ def environment(sim):
 
 
 def keys(sim):
-    """Each case's key: everything a pass of it stands on."""
+    """Each case's key: everything a pass of it stands on, as HEAD has it, so
+    only where HEAD is what's on disk to build."""
+    if git("status", "--porcelain", "--", "Sources", "Demo", "Package.swift", "scripts"):
+        raise Unsure("the working tree isn't HEAD")
     suite = Suite(git("show", "HEAD:" + SUITE).decode("utf-8"))
     common = inputs() + "\n" + environment(sim) + "\n"
     return {
@@ -434,15 +437,16 @@ def main(arguments):
         return 1 if missing else 0
     if command == "record" and arguments and store:
         ran = results([b for b in arguments if os.path.isdir(b)])
-        proven, times, case_keys = kept(store, "passed.json"), kept(store, "times.json"), keys(sim)
+        passed = {case: seconds for case, (result, seconds) in ran.items() if result == "Passed"}
+        keep(store, "times.json", {**kept(store, "times.json"), **{c: round(s, 1) for c, s in passed.items()}})
+        try:
+            case_keys = keys(sim)
+        except Unsure as error:
+            say("no pass is kept:", error)
+            return 0
         now = int(time.time())
-        for case, (result, seconds) in ran.items():
-            if result == "Passed" and case in case_keys:
-                proven[case_keys[case]] = now
-                times[case] = round(seconds, 1)
-        newest = sorted(proven.items(), key=lambda item: -item[1])[:2000]
-        keep(store, "passed.json", dict(newest))
-        keep(store, "times.json", times)
+        proven = {**kept(store, "passed.json"), **{case_keys[c]: now for c in passed if c in case_keys}}
+        keep(store, "passed.json", dict(sorted(proven.items(), key=lambda item: -item[1])[:2000]))
         return 0
     print(__doc__, file=sys.stderr)
     return 2
@@ -505,6 +509,7 @@ def self_test():
             ("another step the suite's calls", "  say\n", "  say\n  step_test\n", None)):
         expect("ci.sh, " + what, verdict("scripts/ci.sh", ci, ci.replace(before, after))[0], wanted)
     calls = ci.replace("  say\n", "  say\n  step_test\n")
+    expect("ci.sh, a function that doesn't end", verdict("scripts/ci.sh", ci, ci.replace("  say\n}\n", "  say\n"))[0], None)
     expect("ci.sh, a step the suite's calls", verdict("scripts/ci.sh", calls, calls.replace("  test\n", "  tests\n"))[0], None)
 
     suite = '''import XCTest
@@ -584,6 +589,7 @@ private extension XCUIElement {
             ("an override", "    func testC", "    override func setUp() {}\n\n    func testC"),
             ("an initializer", "    func testC", "    init() {}\n\n    func testC"),
             ("a condition", "    func testC", "    #if os(iOS)\n    func testC"),
+            ("a condition in a helper", "        app.tap()\n", "        #if os(iOS)\n        app.tap()\n        #endif\n"),
             ("a multi-line string", '"one "', '"""\n        one\n        """'),
             ("a second class", "private extension", "final class Other: XCTestCase {}\nprivate extension"),
             ("a class of another name", "class AskScreenSmokeTests", "class Others")):
@@ -599,6 +605,7 @@ private extension XCUIElement {
     expect("none", make_plan({"a", "b"}, set(), set()), ("none", []))
     expect("no merge base", armed("")[0], None)
     expect("a split", split(["a", "b", "c", "d"], {"a": 9.0, "b": 4.0, "c": 3.0, "d": 2.0})[0], ["a"])
+    expect("a split, the longest first", split(["a", "b", "c"], {"a": 1.0, "b": 1.0, "c": 2.0})[0], ["c"])
     expect("a split with no times", len(split(["a", "b", "c", "d"], {})[0]), 2)
     return failures
 
