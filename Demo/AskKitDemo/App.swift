@@ -3,8 +3,10 @@ import SwiftUI
 import TipKit
 
 import AskCore
-// SPI for `askSimulatedFold(_:)` alone: the stand-in fold `-askFold` and the
-// previews arrange the screen around. A host imports AskUI plainly.
+// SPI for `askSimulatedFold(_:)` and `askDrawsAtRest(_:)` alone: the stand-in
+// fold `-askFold` and the previews arrange the screen around, and the screen
+// drawn at rest for the UI tests' audits (`-askDrawsAtRest`). A host imports
+// AskUI plainly.
 @_spi(AskKitInternal) import AskUI
 
 /// A host for AskUI with no app's data and no Private Cloud Compute entitlement
@@ -66,6 +68,12 @@ struct AskKitDemoApp: App {
             // A fold the simulator doesn't have, when the launch asks for
             // one, so the screen's arrangement around it can be seen.
             .askSimulatedFold(simulatedFold)
+            // Every answer drawn at rest when the launch asks for it, for an
+            // audit that reads the pixels.
+            .askDrawsAtRest(CommandLine.arguments.contains(DemoLaunchArgument.drawsAtRest))
+            // Light or dark when the launch asks for one, and the device's
+            // appearance otherwise.
+            .preferredColorScheme(launchColorScheme)
             #if os(macOS)
             // An Ask link goes to a window already open: without this the
             // Mac opens a new window for every link. Every window shows
@@ -97,6 +105,16 @@ struct AskKitDemoApp: App {
         case "upright": .upright()
         case "uprightBent": .upright(bend: 24)
         default: nil
+        }
+    }
+
+    /// `DemoLaunchArgument.appearance`: the color scheme to draw in, or nil
+    /// for the device's own.
+    private var launchColorScheme: ColorScheme? {
+        switch DemoLaunchArgument.value(after: DemoLaunchArgument.appearance).flatMap(DemoAppearance.init(rawValue:)) {
+        case .light: .light
+        case .dark: .dark
+        case nil: nil
         }
     }
 }

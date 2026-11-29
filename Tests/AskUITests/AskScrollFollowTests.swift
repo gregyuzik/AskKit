@@ -916,21 +916,23 @@ import Testing
         #expect(follow.footRequests == landed)
     }
 
-    @Test func theSameStepAfterTheResizeIsTheReaders() {
-        // Only the resize's own steps are set aside. Past `resizeWindow` the
-        // traced step clears the flag as any drag does, and at 408pt from the
-        // last turn's end it is far enough to earn the pill.
+    @Test func theSameStepAfterTheResizeLandsIsTheReaders() {
+        // Only the resize's own steps are set aside. Once a sample has left
+        // the thread at rest at its foot and `resizeWindow` has passed, the
+        // traced step clears the flag as any drag does, and the thread is
+        // left where it went.
         let follow = AskScrollFollow()
         let now: TimeInterval = 100
         follow.geometryChanged(Self.upright, at: now)
         follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 871), at: now + 0.01)
-        let asked = follow.footRequests
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 1174), at: now + 0.02)
+        let landed = follow.footRequests
 
-        let later = now + 0.01 + AskScrollFollow.resizeWindow + 0.1
-        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 754), at: later)
+        let later = now + 0.01 + Self.lateBy
+        #expect(!follow.keepsFootThroughResize(at: later))
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 1057), at: later)
         #expect(!follow.isAtFoot)
-        #expect(follow.showsJumpPill)
-        #expect(follow.footRequests == asked)
+        #expect(follow.footRequests == landed)
     }
 
     @Test func aHandOnTheThreadMidResizeIsTheReaders() {
@@ -1005,28 +1007,433 @@ import Testing
         #expect(follow.footRequests == 0)
     }
 
+    @Test func aKeyboardsHeightAsThePhoneTurnsIsNoStepFromTheFoot() {
+        // **Recorded in two push gates' runs of the demo's
+        // testAThreadAtItsFootStaysThereOnItsSide on an iPhone 18 Pro
+        // simulator**, with no keyboard on screen: as the turn began, the
+        // composer rose about 295 pt, a portrait keyboard's height, over a
+        // thread that hadn't moved, and stayed up through the rotation.
+        // Decided from that sample, the reader was that far from the foot,
+        // nothing was asked for, and on its side the newest answer was under
+        // the composer.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.upright, at: now)
+        follow.geometryChanged(Self.traced(width: 402, container: 376, content: 1657, offset: 871), at: now + 0.001)
+
+        follow.geometryChanged(Self.traced(width: 340, container: 428, content: 1480, offset: 871), at: now + 0.002)
+        follow.geometryChanged(Self.traced(width: 340, container: 428, content: 2205, offset: 871), at: now + 0.008)
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 871), at: now + 0.023)
+        let beforeTheStep = follow.footRequests
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 754), at: now + 0.028)
+        #expect(follow.isAtFoot)
+        #expect(!follow.showsJumpPill)
+        #expect(follow.footRequests > beforeTheStep)
+
+        let landed = follow.footRequests
+        follow.geometryChanged(
+            Self.traced(width: 750, container: 250, content: 1771, offset: 1443, inset: 78), at: now + 0.24
+        )
+        #expect(follow.footRequests == landed)
+        #expect(!follow.keepsFootThroughResize(at: now + 0.24 + Self.lateBy))
+    }
+
+    @Test func aReaderAtTheFootUnderAKeyboardIsAtTheFootOnItsSide() {
+        // A keyboard that is up takes the same 294 pt and moves nothing
+        // (`aKeyboardIsNotAResize`), so the reader at the foot as it rose is
+        // still there when the phone turns under it.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.upright, at: now)
+        follow.geometryChanged(Self.traced(width: 402, container: 376, content: 1657, offset: 871), at: now + 1)
+
+        follow.geometryChanged(Self.traced(width: 750, container: 60, content: 1540, offset: 871), at: now + 10)
+        #expect(follow.isAtFoot)
+        #expect(follow.footRequests > 0)
+    }
+
+    @Test func aKeyboardLeavingBringsTheFootBackIntoView() {
+        // Traced on the demo as a question was sent: the thread 291 pt short
+        // of its foot under the keyboard, then the keyboard gone in one
+        // sample, the offset unchanged and the content's end 3 pt above the
+        // bottom edge. The inset going brings the reader to the foot, so a
+        // turn that begins there keeps them at it.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.traced(width: 402, container: 376, content: 805, offset: 22), at: now)
+        follow.geometryChanged(Self.traced(width: 402, container: 670, content: 805, offset: 22), at: now + 0.02)
+
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 940, offset: 22), at: now + 0.03)
+        #expect(follow.isAtFoot)
+        #expect(follow.footRequests > 0)
+    }
+
+    @Test func aReaderWhoScrolledUpUnderAKeyboardIsLeftWhereTheyWere() {
+        // Only a change of the container's height alone carries the foot
+        // over: a reader who scrolls up the thread with the keyboard up has
+        // left it, and the turn leaves them where they went.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.upright, at: now)
+        follow.geometryChanged(Self.traced(width: 402, container: 376, content: 1657, offset: 871), at: now + 1)
+        follow.scrollPhaseChanged(.interacting)
+        follow.geometryChanged(Self.traced(width: 402, container: 376, content: 1657, offset: 371), at: now + 2)
+        follow.scrollPhaseChanged(.idle)
+        #expect(!follow.isAtFoot)
+
+        follow.geometryChanged(Self.traced(width: 750, container: 60, content: 1540, offset: 371), at: now + 10)
+        follow.geometryChanged(Self.traced(width: 750, container: 60, content: 1540, offset: 254), at: now + 10.005)
+        #expect(!follow.isAtFoot)
+        #expect(follow.footRequests == 0)
+    }
+
     @Test func aResizesRequestsLapseWithIt() {
         // `AskScreen` answers `footRequests` from a task that also runs each
         // time the thread appears, with whatever count the last resize left,
-        // so it asks this first: no once the window has passed, and no once a
-        // hand is on the thread.
+        // so it asks this first: no once the thread has come to rest at its
+        // foot, and no once a hand is on the thread or the thread's own jump
+        // is taking it there.
+        let now: TimeInterval = 100
+        let past = now + 0.01 + Self.lateBy
+        func turned() -> AskScrollFollow {
+            let follow = AskScrollFollow()
+            follow.geometryChanged(Self.upright, at: now)
+            follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 871), at: now + 0.01)
+            #expect(follow.footRequests > 0)
+            #expect(follow.keepsFootThroughResize(at: now + 0.02))
+            return follow
+        }
+
+        let landed = turned()
+        landed.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 1174), at: now + 0.03)
+        #expect(!landed.keepsFootThroughResize(at: now + 0.04))
+        #expect(!landed.keepsFootThroughResize(at: past))
+
+        let held = turned()
+        held.scrollPhaseChanged(.interacting)
+        #expect(!held.keepsFootThroughResize(at: now + 0.02))
+        held.scrollPhaseChanged(.idle)
+        #expect(!held.keepsFootThroughResize(at: past))
+
+        let jumped = turned()
+        jumped.jumped(at: now + 0.02)
+        #expect(!jumped.keepsFootThroughResize(at: now + 0.03))
+    }
+
+    @Test func aPhoneTurnedUprightAgainKeepsTheReaderAtTheFoot() {
+        // **Traced on the demo's thread on an iPhone 18 Pro simulator**, turned
+        // upright from its side with the reader at the foot. The thread came
+        // to rest at its foot and then, after the screen's scroll for a
+        // request it had already answered, 52 pt above it with nothing else
+        // changed, before the bars' inset came back. Inside `resizeWindow`
+        // that step is still the resize's, and asked for again.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        let third: CGFloat = 1.0 / 3
+        follow.geometryChanged(
+            Self.traced(width: 750, container: 250, content: 943, offset: 614 + third, inset: 78), at: now
+        )
+
+        follow.geometryChanged(
+            Self.traced(width: 874, container: 232, content: 943, offset: 614 + third, inset: 78), at: now + 1.6
+        )
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 670, content: 908, offset: 614 + third, inset: 78), at: now + 1.609
+        )
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 670, content: 1013, offset: 212 + third, inset: 78), at: now + 1.616
+        )
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 670, content: 1013, offset: 264 + third, inset: 78), at: now + 1.619
+        )
+        let beforeTheStep = follow.footRequests
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 670, content: 1013, offset: 212 + third, inset: 78), at: now + 1.624
+        )
+        follow.geometryChanged(Self.traced(width: 402, container: 670, content: 1013, offset: 174 + third), at: now + 1.625)
+        #expect(follow.isAtFoot)
+        #expect(!follow.showsJumpPill)
+        #expect(follow.footRequests == beforeTheStep + 2)
+
+        let landed = follow.footRequests
+        follow.geometryChanged(Self.traced(width: 402, container: 670, content: 1013, offset: 226 + third), at: now + 1.63)
+        #expect(follow.footRequests == landed)
+        #expect(!follow.keepsFootThroughResize(at: now + 1.63 + Self.lateBy))
+    }
+
+    // MARK: - A resize on a loaded device
+
+    /// The traced turn's samples come in the same order on a loaded device,
+    /// further apart: a push gate's run of the demo's
+    /// testAThreadAtItsFootStaysThereOnItsSide, with a load average of about
+    /// 20 on 12 cores, left the newest answer under the composer on its side.
+    /// Nothing in these four has answered the resize yet, so each is still
+    /// its own, however late it comes.
+    private static let lateBy = AskScrollFollow.resizeWindow + 0.1
+
+    @Test func theScrollViewsStepAfterTheNewWidthIsTheResizesHoweverLate() {
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.upright, at: now)
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 871), at: now + 0.023)
+        let beforeTheStep = follow.footRequests
+
+        let late = now + 0.023 + Self.lateBy
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 754), at: late)
+        #expect(follow.isAtFoot)
+        #expect(!follow.showsJumpPill)
+        #expect(follow.footRequests > beforeTheStep)
+        #expect(follow.keepsFootThroughResize(at: late))
+    }
+
+    @Test func rowsMeasuredAtTheNewWidthAreAskedForHoweverLate() {
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.upright, at: now)
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 871), at: now + 0.023)
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 754), at: now + 0.028)
+        let beforeTheRows = follow.footRequests
+
+        let late = now + 0.028 + Self.lateBy
+        follow.geometryChanged(
+            Self.traced(width: 750, container: 250, content: 1765, offset: 792, inset: 78), at: late
+        )
+        follow.geometryChanged(
+            Self.traced(width: 750, container: 250, content: 1771, offset: 792, inset: 78), at: late + 1
+        )
+        #expect(follow.isAtFoot)
+        #expect(!follow.showsJumpPill)
+        #expect(follow.footRequests == beforeTheRows + 2)
+        #expect(follow.keepsFootThroughResize(at: late + 1))
+    }
+
+    @Test func aRequestTheScreenAnswersLateIsStillTheResizes() {
+        // `AskScreen` answers from a task, which asks again as it runs: on a
+        // loaded device that can be long after the sample that asked.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.upright, at: now)
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 871), at: now + 0.023)
+        #expect(follow.footRequests > 0)
+        #expect(follow.keepsFootThroughResize(at: now + 0.023 + Self.lateBy))
+    }
+
+    @Test func theTurnsSecondWidthIsTheSameResizeHoweverLate() {
+        // The rotation's own width first, the content's end 229pt above the
+        // bottom edge, then the rows at their estimates for it, the last
+        // turn's end 484pt below it. The first frame has the end in view and
+        // isn't at rest there, so it answers nothing; and decided again from
+        // the second when the phone's width on its side comes, the resize
+        // would let the reader go.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.upright, at: now)
+        follow.geometryChanged(Self.traced(width: 340, container: 722, content: 1480, offset: 871), at: now + 0.001)
+
+        let late = now + 0.001 + Self.lateBy
+        let beforeTheRows = follow.footRequests
+        follow.geometryChanged(Self.traced(width: 340, container: 722, content: 2205, offset: 871), at: late)
+        #expect(follow.footRequests == beforeTheRows + 1)
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 871), at: late + 0.007)
+        #expect(follow.isAtFoot)
+        #expect(follow.footRequests == beforeTheRows + 2)
+        #expect(follow.keepsFootThroughResize(at: late + 0.007))
+    }
+
+    @Test func whatTheReaderDoesAfterTheResizeLandsAsksForNothing() {
+        // Once the thread has come to rest at its foot and `resizeWindow` has
+        // passed, the resize is over: a card the reader opens in place in the
+        // settled last turn grows where it stands, and a keyboard rises over
+        // the thread, on their second samples as on their first.
+        let now: TimeInterval = 100
+        func landed() -> AskScrollFollow {
+            let follow = AskScrollFollow()
+            follow.geometryChanged(Self.upright, at: now)
+            follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 871), at: now + 0.01)
+            follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 1174), at: now + 0.02)
+            return follow
+        }
+
+        let card = landed()
+        let beforeTheCard = card.footRequests
+        card.geometryChanged(Self.traced(width: 750, container: 250, content: 1740, offset: 1174), at: now + 60)
+        card.geometryChanged(Self.traced(width: 750, container: 250, content: 1940, offset: 1174), at: now + 60.02)
+        #expect(card.footRequests == beforeTheCard)
+        #expect(!card.keepsFootThroughResize(at: now + 60.02))
+
+        let keyboard = landed()
+        let beforeTheKeyboard = keyboard.footRequests
+        keyboard.geometryChanged(Self.traced(width: 750, container: 150, content: 1540, offset: 1174), at: now + 60)
+        keyboard.geometryChanged(Self.traced(width: 750, container: 60, content: 1540, offset: 1174), at: now + 60.02)
+        #expect(keyboard.footRequests == beforeTheKeyboard)
+    }
+
+    @Test func aStepBackAfterALateLandingIsTheReaders() {
+        // **What the window still decides**, and the cost of an event that
+        // can't. The upright turn's samples, with the thread first at rest at
+        // its foot past `resizeWindow`: a step back up after that comes after
+        // the resize is over. Nothing tells it from a reader's scroll that
+        // reports no phase, so it is read as one, inside the follow boundary,
+        // and the thread rests 41pt short of its foot. The traced step came
+        // from a scroll the screen no longer makes
+        // (`aRequestTheThreadHasAnsweredIsNotAnsweredAgain`).
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        let third: CGFloat = 1.0 / 3
+        follow.geometryChanged(
+            Self.traced(width: 750, container: 250, content: 943, offset: 614 + third, inset: 78), at: now
+        )
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 670, content: 1013, offset: 212 + third, inset: 78), at: now + 1
+        )
+        let late = now + 1 + Self.lateBy
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 670, content: 1013, offset: 264 + third, inset: 78), at: late
+        )
+        let landed = follow.footRequests
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 670, content: 1013, offset: 212 + third, inset: 78), at: late + 0.005
+        )
+        follow.geometryChanged(Self.traced(width: 402, container: 670, content: 1013, offset: 174 + third), at: late + 0.006)
+        #expect(follow.footRequests == landed)
+        #expect(follow.isAtFoot)
+    }
+
+    @Test func aRequestTheThreadHasAnsweredIsNotAnsweredAgain() {
+        // The upright turn again, as it went once the screen stopped
+        // answering such a request: at rest at the foot when the request's
+        // task asks, at rest there again in the next sample, and through the
+        // bars' new inset, with nothing asked for after the first rest.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        let third: CGFloat = 1.0 / 3
+        follow.geometryChanged(
+            Self.traced(width: 750, container: 250, content: 943, offset: 614 + third, inset: 78), at: now
+        )
+        follow.geometryChanged(
+            Self.traced(width: 874, container: 232, content: 943, offset: 614 + third, inset: 78), at: now + 1.6
+        )
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 670, content: 888, offset: 614 + third, inset: 78), at: now + 1.608
+        )
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 670, content: 1013, offset: 212 + third, inset: 78), at: now + 1.615
+        )
+        #expect(follow.keepsFootThroughResize(at: now + 1.615))
+
+        let rested = follow.footRequests
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 670, content: 1013, offset: 264 + third, inset: 78), at: now + 1.617
+        )
+        #expect(!follow.keepsFootThroughResize(at: now + 1.617))
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 670, content: 1013, offset: 264 + third, inset: 78), at: now + 1.62
+        )
+        follow.geometryChanged(Self.traced(width: 402, container: 670, content: 1013, offset: 226 + third), at: now + 1.622)
+        #expect(follow.footRequests == rested)
+        #expect(!follow.keepsFootThroughResize(at: now + 1.622))
+        #expect(follow.isAtFoot)
+    }
+
+    @Test func aResizeThatNeverLandsKeepsTheFootUntilTheReaderTakesHold() {
+        // **The cost of no clock**: a request the screen never lands keeps the
+        // resize under way, so what grows the thread next, a minute on, is
+        // still taken to the foot. Only a hand on the thread lets it go, and
+        // off iOS no hand is read.
         let follow = AskScrollFollow()
         let now: TimeInterval = 100
         follow.geometryChanged(Self.upright, at: now)
         follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 871), at: now + 0.01)
-        #expect(follow.footRequests > 0)
-        #expect(follow.keepsFootThroughResize(at: now + 0.02))
-        #expect(!follow.keepsFootThroughResize(at: now + 0.01 + AskScrollFollow.resizeWindow + 0.1))
+        #expect(follow.keepsFootThroughResize(at: now + 60))
+
+        let beforeTheCard = follow.footRequests
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1940, offset: 871), at: now + 60)
+        #expect(follow.footRequests == beforeTheCard + 1)
 
         follow.scrollPhaseChanged(.interacting)
-        #expect(!follow.keepsFootThroughResize(at: now + 0.02))
+        follow.scrollPhaseChanged(.idle)
+        #expect(!follow.keepsFootThroughResize(at: now + 60.1))
     }
 
     // MARK: - The navigation bar
 
-    @Test func theBarLooksOpenUntilTheInsetShrinks() {
+    @Test func theReadersScrollDownMinimizesTheBar() {
+        // Traced on the demo on an iPhone 18 Pro simulator: the reader's swipe
+        // down a thread in tabs. The phase came first, then the offset alone,
+        // then the navigation bar and the tab bar collapsing as the thread
+        // went on down, the bar taking 54 pt out of the inset.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.traced(width: 402, container: 621, content: 1013, offset: -116), at: now)
+        follow.scrollPhaseChanged(.interacting)
+        follow.geometryChanged(Self.traced(width: 402, container: 621, content: 1013, offset: -100), at: now + 0.017)
+        follow.geometryChanged(Self.traced(width: 402, container: 638.5, content: 1013, offset: -82.5), at: now + 0.035)
+        #expect(!follow.barLooksMinimized)
+
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 657, content: 1013, offset: -64, inset: 98.5), at: now + 0.052
+        )
+        #expect(follow.barLooksMinimized)
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 675, content: 1013, offset: -45, inset: 80), at: now + 0.206
+        )
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 675, content: 1013, offset: 60, inset: 62), at: now + 0.227
+        )
+        follow.scrollPhaseChanged(.decelerating)
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 675, content: 1013, offset: 84.5, inset: 62), at: now + 0.35
+        )
+        follow.scrollPhaseChanged(.idle)
+        #expect(follow.barLooksMinimized)
+
+        // Up the thread again: the bar opens, and is open.
+        follow.scrollPhaseChanged(.interacting)
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 640, content: 1013, offset: 40, inset: 98), at: now + 3
+        )
+        #expect(follow.barLooksMinimized)
+        follow.geometryChanged(Self.traced(width: 402, container: 621, content: 1013, offset: 0), at: now + 3.1)
+        #expect(!follow.barLooksMinimized)
+    }
+
+    @Test func aCollapseSampledAfterTheHandHasGoneIsStillTheReaders() {
+        // The scroll down sampled, the hand gone, and only then the bar's
+        // collapse, as a loaded simulator can deliver it.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.traced(width: 402, container: 621, content: 1013, offset: -116), at: now)
+        follow.scrollPhaseChanged(.interacting)
+        follow.geometryChanged(Self.traced(width: 402, container: 621, content: 1013, offset: -40), at: now + 0.05)
+        follow.scrollPhaseChanged(.idle)
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 675, content: 1013, offset: -40, inset: 62), at: now + 0.4
+        )
+        #expect(follow.barLooksMinimized)
+    }
+
+    @Test func aCollapseSplitAcrossTwoSamplesIsStillTheBars() {
+        // As traced on the turned phone: each step of the collapse came as the
+        // space between the bars growing, then, 3 ms later, the inset falling
+        // with nothing else changed. Here it comes after the hand has gone.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.traced(width: 402, container: 621, content: 1013, offset: -116), at: now)
+        follow.scrollPhaseChanged(.interacting)
+        follow.geometryChanged(Self.traced(width: 402, container: 621, content: 1013, offset: -40), at: now + 0.05)
+        follow.scrollPhaseChanged(.idle)
+        follow.geometryChanged(Self.traced(width: 402, container: 675, content: 1013, offset: -40), at: now + 0.4)
+        #expect(!follow.barLooksMinimized)
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 675, content: 1013, offset: -40, inset: 62), at: now + 0.403
+        )
+        #expect(follow.barLooksMinimized)
+    }
+
+    @Test func theBarLooksOpenUntilItGivesTheSpaceBetweenTheBarsItsHeight() {
         // Measured beside a fold on an iPhone 18 Pro simulator: the bar
-        // minimizing took 54 pt out of the inset.
+        // minimizing took 54 pt out of the inset, and the space between the
+        // bars grew by as much, in one sample with no scroll phase read.
         let follow = AskScrollFollow()
         let now: TimeInterval = 100
         follow.geometryChanged(Self.upright, at: now)
@@ -1057,6 +1464,75 @@ import Testing
             Self.traced(width: 750, container: 300, content: 1765, offset: 820, inset: 30), at: now + 5
         )
         #expect(follow.barLooksMinimized)
+    }
+
+    @Test func theBarsInsetOnItsSideSampledLongAfterTheTurnIsTheOpenBar() {
+        // **Seconds late, not milliseconds.** Traced in a failing run of the
+        // demo's testBesideAFoldTheChatsStayOnScreenWithTheOpenOneMarked on an
+        // iPhone 18 Pro simulator, with a load average of about 720 on 12
+        // cores: turned on its side, the thread reported every width at the
+        // upright bars' 116 pt, and their 78 pt on its side came only with the
+        // next sample, 9.8 s later, as an earlier chat opened from the pane.
+        // Read as the bar minimizing, it kept the screen from holding the bar
+        // open for the scroll that took the chat to its foot, and that scroll
+        // minimized it, moving the pane of chats up 54 pt.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.traced(width: 402, container: 376, content: 369, offset: -116), at: now)
+        follow.geometryChanged(Self.traced(width: 340, container: 414, content: 327, offset: -116), at: now + 0.029)
+        follow.geometryChanged(Self.traced(width: 340, container: 414, content: 389, offset: -116), at: now + 0.034)
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 345, offset: -116), at: now + 0.04)
+        follow.geometryChanged(Self.traced(width: 374.5, container: 250, content: 345, offset: -116), at: now + 0.137)
+        // The screen's own scroll to the foot.
+        follow.geometryChanged(Self.traced(width: 374.5, container: 250, content: 369, offset: 252.5), at: now + 0.162)
+        follow.geometryChanged(Self.traced(width: 374.5, container: 250, content: 369, offset: 2.5), at: now + 0.169)
+        #expect(!follow.barLooksMinimized)
+
+        follow.geometryChanged(
+            Self.traced(width: 374.5, container: 250, content: 433, offset: 40.5, inset: 78), at: now + 9.98
+        )
+        #expect(!follow.barLooksMinimized)
+
+        // From there, the reader's scroll down minimizes it as it does upright.
+        follow.scrollPhaseChanged(.interacting)
+        follow.geometryChanged(
+            Self.traced(width: 374.5, container: 250, content: 433, offset: 60, inset: 78), at: now + 12
+        )
+        follow.geometryChanged(
+            Self.traced(width: 374.5, container: 304, content: 433, offset: 104.5, inset: 24), at: now + 12.2
+        )
+        #expect(follow.barLooksMinimized)
+    }
+
+    @Test func aFallInTheInsetDuringAScrollUpIsTheOpenBar() {
+        // The same late inset, had it come with the first sample of the
+        // reader's scroll up the thread: the safe area moves the offset with
+        // the inset, so the content shows from where it did, less the reader's
+        // own step up. Only a scroll down minimizes the bar.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.traced(width: 374.5, container: 250, content: 369, offset: 2.5), at: now)
+        follow.scrollPhaseChanged(.interacting)
+        follow.geometryChanged(
+            Self.traced(width: 374.5, container: 250, content: 369, offset: 30.5, inset: 78), at: now + 5
+        )
+        #expect(!follow.barLooksMinimized)
+    }
+
+    @Test func aThreadsFirstSamplesLeaveTheBarOpen() {
+        // Traced on the demo as the first question of a new chat built its
+        // thread: one sample with no inset at all, and the bars' inset again
+        // 9 ms later. A question's scroll asked for in between would have
+        // left the bar to minimize under it.
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.traced(width: 402, container: 670, content: 20, offset: -116), at: now)
+        follow.geometryChanged(
+            Self.traced(width: 402, container: 376, content: 161, offset: 0, inset: 0), at: now + 6
+        )
+        #expect(!follow.barLooksMinimized)
+        follow.geometryChanged(Self.traced(width: 402, container: 376, content: 161, offset: -116), at: now + 6.009)
+        #expect(!follow.barLooksMinimized)
     }
 
     @Test func aThreadThatFitsEitherWayAsksForNothing() {

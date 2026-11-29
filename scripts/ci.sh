@@ -5,24 +5,28 @@
 # gates can't drift apart.
 #
 # usage: scripts/ci.sh [step]
-#   checks        shellcheck, actionlint and zizmor, swiftlint, the strings'
-#                 lookups and count keys, README's samples against
-#                 ReadmeDomain.swift and ReadmeAssistantDomain.swift, and the
-#                 project file's
-#   test          `swift test`, cold, with a minimum pass count and a warning check
-#   api           the public API against the newest release tag, less the
-#                 breaks .github/api-breakage-allowlist.txt lists
-#   test-ios      the package's tests on an iPhone 18 Pro simulator
-#   ui-smoke [T]  the demo's UI tests on an iPhone 18 Pro simulator, or only
-#                 test T, such as AskScreenSmokeTests/<test>
-#   build DEST    the package for one xcodebuild destination
-#   builds        the package for all eight destinations
-#   destinations  those eight, one per line: CI's build matrix and
-#                 scripts/soft-deprecation-check.sh read them
-#   demo          the demo's three apps and its UI-test bundle
-#   all           checks, test, api, builds and demo: the default, what CI runs
-#                 (one job each), and what the push gate runs with no
-#                 PREPUSH_LIB. With one it adds test-ios and ui-smoke.
+#   checks           shellcheck, actionlint and zizmor, swiftlint, the
+#                    strings' lookups and count keys, README's samples against
+#                    ReadmeDomain.swift and ReadmeAssistantDomain.swift, and
+#                    the project file's
+#   test             `swift test`, cold, with a minimum pass count and a
+#                    warning check
+#   api              the public API against the newest release tag, less the
+#                    breaks .github/api-breakage-allowlist.txt lists
+#   build-ios-tests  the package's tests, built for an iPhone 18 Pro simulator
+#   test-ios         those tests, run on it
+#   build-ui-smoke   the demo's UI tests, built for an iPhone 18 Pro simulator
+#   ui-smoke [T]     those tests, run on it (split over it and $ASKKIT_SIM_2
+#                    when that is set), or only test T, such as
+#                    AskScreenSmokeTests/<test>
+#   build DEST       the package for one xcodebuild destination
+#   builds           the package for all eight destinations
+#   destinations     those eight, one per line: CI's build matrix and
+#                    scripts/soft-deprecation-check.sh read them
+#   demo             the demo's three apps and its UI-test bundle
+#   all              checks, test, api, builds and demo: the default, what CI
+#                    runs (one job each), and what the push gate runs with no
+#                    PREPUSH_LIB. With one it adds the iOS steps above.
 #
 # Needs Xcode 27.2 or later and Python 3, plus
 # `brew install swiftlint shellcheck actionlint zizmor`.
@@ -31,8 +35,14 @@
 # default $RUNNER_TEMP/askkit-ci on CI and ${TMPDIR}askkit-ci elsewhere. A step
 # that fails names the log to read.
 #
-# test-ios and ui-smoke test on the simulator whose UDID is in $ASKKIT_SIM, the
-# seat the push gate holds for them, or else on one named iPhone 18 Pro.
+# The iOS steps build and test for the simulator whose UDID is in $ASKKIT_SIM,
+# the seat the push gate holds for them, or else for one named iPhone 18 Pro.
+# With a second iPhone's UDID in $ASKKIT_SIM_2 (the gate's, when the lib's try
+# for the other iPhone got it), ui-smoke splits the whole suite over the two.
+# test-ios and ui-smoke run their build step first, so a run by hand never
+# tests what an earlier build left, unless ASKKIT_TESTS_BUILT=1 says it just
+# ran: the push gate runs the build steps before it locks the seat, so nothing
+# compiles while it holds one.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -138,9 +148,12 @@ logged() { # log command...
 #
 # The compiler reports a warning only for a file it compiles, so an incremental
 # build shows the warnings of the files that changed, not of the tree. CI's
-# builds are cold. The push gate's keep their DerivedData between pushes, so
-# there a warning in an untouched file stays hidden until something recompiles
-# it.
+# builds are cold. The push gate's keep their DerivedData between pushes, so it
+# counts these steps' output for warnings too, and a run that printed one
+# leaves that DerivedData marked: the next run starts it empty, and the warning
+# shows again until it is fixed. A warning only this matcher sees (the
+# manifest's, by package identity) still fails the step, but leaves the
+# DerivedData unmarked.
 package_identity=$(basename "$(pwd -P)" | tr '[:upper:]' '[:lower:]')
 warnings_in() { # log
   { grep -E 'warning: ' "$1" || true; } | awk -v package="warning: '$package_identity': " '
@@ -270,6 +283,19 @@ project_files() {
 # macOS under the floor, the tests are built and their warnings scanned but not
 # run, and the job says so in a warning. The push gate runs them. Anywhere else
 # an old macOS fails as it always did.
+#
+# The tests the test targets' runs report, summed, must reach the floor. The
+# count is of tests run, a skipped one included, so it is the count of what
+# compiled in: 1,790 when the floor was set, on main as of #118 (AskCoreTests
+# 915, AskUITests 768, AskCrossPostureTests 104, AskReadmeApproachableTests 3).
+# The 35 between them leave room for a deliberate deletion, and fail a run that
+# lost more: a big file's over-tight `#if` (AskConversationStoreTests holds
+# 242, AskEngineTests 240, AskPromptTests 77), all of AskCrossPostureTests
+# (1,686 would run), or the platform line every AskUI test file opens with,
+# edited across them. A file of 35 tests or fewer can still go unnoticed, and
+# so can all of AskReadmeApproachableTests. Raise the floor as the suite grows,
+# or the widening gap lets more of the suite go missing unnoticed.
+SWIFT_TEST_FLOOR=1755
 step_test() {
   local scratch="$work/coldtest" log="$logs/swift-test.log" ran skipped floor host
   rm -rf "$scratch"
@@ -293,21 +319,9 @@ step_test() {
     { grep -E 'recorded an issue|error:' "$log" || true; } | head -20 >&2
     exit 1
   fi
-  # The tests the test targets' runs report, summed, must reach 1,640. The
-  # count is of tests run, a skipped one included, so it is the count of what
-  # compiled in: 1,675 when the minimum was set, on main as of #50
-  # (AskCoreTests 844, AskUITests 724, AskCrossPostureTests 104,
-  # AskReadmeApproachableTests 3). The 35 between them leave room for a
-  # deliberate deletion, and fail a run that lost more: a big file's
-  # over-tight `#if` (AskConversationStoreTests holds 236, AskEngineTests
-  # 228, AskPromptTests 63), all of AskCrossPostureTests (1,571 would run),
-  # or the platform line every AskUI test file opens with, edited across
-  # them. A file of 35 tests or fewer can still go unnoticed, and so can all
-  # of AskReadmeApproachableTests. Raise the minimum as the suite grows, or
-  # the widening gap lets more of the suite go missing unnoticed.
   ran=$(sed -nE 's/.*Test run with ([0-9]+) tests.*/\1/p' "$log" | awk '{ s += $1 } END { print s + 0 }')
-  if [ "$ran" -lt 1640 ]; then
-    say "only $ran tests ran (minimum 1,640), so part of the suite likely didn't compile in — $log"
+  if [ "$ran" -lt "$SWIFT_TEST_FLOOR" ]; then
+    say "only $ran tests ran (floor $SWIFT_TEST_FLOOR), so part of the suite likely didn't compile in — $log"
     exit 1
   fi
   # The tests that race the wall clock stand down while the Mac is under load
@@ -393,52 +407,88 @@ passes_in() { # result-bundle
     python3 -I -c 'import json, sys; print(int(json.load(sys.stdin).get("passedTests", 0)))' 2>/dev/null
 }
 
+# The simulator the iOS steps build and test for: the one in $ASKKIT_SIM, or
+# else one named iPhone 18 Pro.
+ios_sim() {
+  if [ -n "${ASKKIT_SIM:-}" ]; then
+    printf '%s\n' "$ASKKIT_SIM"
+  else
+    simulator "iPhone 18 Pro"
+  fi
+}
+
 # The package's tests on the iOS simulator, where every `os(iOS)` leg that
-# `swift test` on the Mac never compiles runs. The push gate runs it on the
+# `swift test` on the Mac never compiles runs. The push gate runs them on the
 # seat it holds (a simulator holds one test run at a time); CI doesn't, since
 # its virtual Mac draws views too slowly for the suite's deadlines.
 #
-# The minimum is lower than `step_test`'s, and counts tests passed, read from the
+# build-ios-tests builds them (build-for-testing) for that simulator and scans
+# the build for warnings, and test-ios runs what it built
+# (test-without-building), so the push gate builds them before it takes the
+# seat and holds the seat only while they run. Run alone, test-ios builds them
+# first (ASKKIT_TESTS_BUILT, in the header).
+#
+# The floor is lower than `step_test`'s, and counts tests passed, read from the
 # result bundle, since `-quiet` keeps the per-test lines out of the log. The
 # simulator compiles fewer of AskUITests' tests than the Mac does, since some
-# compile for the Mac alone. A run on main as of #48 passed 1,619 where the
-# Mac ran 1,675, and #49 and #50 added no test. The twelve tests that race
-# the wall clock count as skipped, not passed, while the Mac is under load, so
-# 1,580 leaves 39 for a deliberate deletion, 27 with all twelve skipped, and
-# fails a run that lost AskConversationStoreTests (236 here too) or
-# AskEngineTests (228). Raise it with `step_test`'s.
+# compile for the Mac alone: on main as of #118, 1,744 ran where the Mac ran
+# 1,790. The eighteen tests that race the wall clock count as skipped, not
+# passed, while the Mac is under load, and that run, under load, skipped all
+# eighteen and passed 1,726. So 1,687 leaves 39 for a deliberate deletion with
+# all eighteen skipped, 57 with none, and fails a run that lost
+# AskConversationStoreTests (242 here too) or AskEngineTests (240). Raise it
+# with `step_test`'s.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
+IOS_TEST_FLOOR=1687
+step_build_ios_tests() { # simulator
+  local log="$logs/build-ios-tests.log"
+  say "AskKit-Package tests, built for iPhone 18 Pro ($1)"
+  if ! logged "$log" xcodebuild build-for-testing -scheme AskKit-Package -destination "id=$1" \
+      -derivedDataPath "$derived" -quiet EXCLUDED_ARCHS=x86_64; then
+    say "the iOS tests didn't build — $log"
+    { grep -E 'error:' "$log" || true; } | head -20 >&2
+    exit 1
+  fi
+  no_warnings "$log" "building the iOS tests" || exit 1
+}
+
 step_test_ios() {
   local sim log="$logs/test-ios.log" results="$work/test-ios.xcresult" passes
-  sim=${ASKKIT_SIM:-$(simulator "iPhone 18 Pro")}
+  sim=$(ios_sim)
+  [ "${ASKKIT_TESTS_BUILT:-}" = 1 ] || step_build_ios_tests "$sim"
   rm -rf "$results"
   say "AskKit-Package tests on iPhone 18 Pro ($sim)"
-  if ! logged "$log" xcodebuild test -scheme AskKit-Package -destination "id=$sim" \
-      -derivedDataPath "$derived" -resultBundlePath "$results" -collect-test-diagnostics never \
-      -quiet EXCLUDED_ARCHS=x86_64; then
+  if ! logged "$log" xcodebuild test-without-building -scheme AskKit-Package -destination "id=$sim" \
+      -derivedDataPath "$derived" -resultBundlePath "$results" -collect-test-diagnostics never -quiet; then
     say "the iOS tests failed — $log"
     { grep -E 'recorded an issue|error:' "$log" || true; } | head -20 >&2
     exit 1
   fi
   passes=$(passes_in "$results") || fail "couldn't count the tests that passed in $results"
-  if [ "$passes" -lt 1580 ]; then
-    say "only $passes tests passed on iOS (minimum 1,580), so part of the suite likely didn't compile in — $results"
+  if [ "$passes" -lt "$IOS_TEST_FLOOR" ]; then
+    say "only $passes tests passed on iOS (floor $IOS_TEST_FLOOR), so part of the suite likely didn't compile in — $results"
     exit 1
   fi
   say "$passes tests passed on iOS"
-  no_warnings "$log" "testing on iOS" || exit 1
 }
 
 # The demo's UI smoke suite on the iOS simulator, which scripts/ui-smoke.sh
 # runs. CI builds the bundle and doesn't run it, and the push gate runs it only
-# for a push that changes the screen (Sources/AskUI/ or Demo/): a simulator UI
-# test, about 12 minutes, would be the flakiest part of a gate every change
-# passes. `-project` is spelled out because from the repo root xcodebuild
-# otherwise resolves against `Package.swift`, which has no such scheme. Its
-# DerivedData and settings are `demo_build`'s, so it starts from what `demo`
-# built rather than from a cold DerivedData of Xcode's own.
+# for a push that changes the screen (Sources/AskUI/ or Demo/) or the scripts
+# that run it: a simulator UI test, about 20 minutes on one seat, would be the
+# flakiest part of a gate every change passes. `-project` is spelled out because from
+# the repo root xcodebuild otherwise resolves against `Package.swift`, which
+# has no such scheme. Its DerivedData and settings are `demo_build`'s, so it
+# starts from what `demo` built rather than from a cold DerivedData of Xcode's
+# own.
+#
+# build-ui-smoke and ui-smoke split it as build-ios-tests and test-ios split
+# the package's tests: the build, for the simulator, with its warnings scanned,
+# then the run, which builds nothing and collects no test diagnostics (a
+# failure otherwise spends up to ten minutes collecting the simulator's, with
+# the seat held). Run alone, ui-smoke builds first.
 #
 # An argument names one test, `AskScreenSmokeTests/<test>`.
 #
@@ -447,17 +497,38 @@ step_test_ios() {
 # So the run counts only with a test passed, read from the result bundle as
 # `test-ios` reads its count. Under `-only-testing` nothing outside TEST runs,
 # so with TEST that pass is TEST's.
+step_build_ui_smoke() { # simulator
+  local log="$logs/build-ui-smoke.log"
+  say "AskKitDemoUITests, built for iPhone 18 Pro ($1)"
+  if ! logged "$log" xcodebuild build-for-testing -project Demo/AskKitDemo.xcodeproj -scheme AskKitDemoUITests \
+      -destination "platform=iOS Simulator,id=$1" -derivedDataPath "$derived" -quiet \
+      CODE_SIGNING_ALLOWED=NO EXCLUDED_ARCHS=x86_64; then
+    say "the UI smoke suite didn't build — $log"
+    { grep -E 'error:' "$log" || true; } | head -20 >&2
+    exit 1
+  fi
+  no_warnings "$log" "building the UI smoke suite" || exit 1
+}
+
 step_ui_smoke() { # [test]
   local sim log="$logs/ui-smoke.log" results="$work/ui-smoke.xcresult" only=() passes
-  sim=${ASKKIT_SIM:-$(simulator "iPhone 18 Pro")}
+  sim=$(ios_sim)
+  [ "${ASKKIT_TESTS_BUILT:-}" = 1 ] || step_build_ui_smoke "$sim"
+  if [ -z "${1:-}" ] && [ -n "${ASKKIT_SIM_2:-}" ] && [ "$ASKKIT_SIM_2" != "$sim" ]; then
+    if ui_smoke_plan; then
+      ui_smoke_two "$sim" "$ASKKIT_SIM_2"
+      return 0
+    fi
+    say "the UI smoke suite runs on one seat, $sim"
+  fi
   [ -z "${1:-}" ] || only=("-only-testing:AskKitDemoUITests/$1")
   # xcodebuild refuses a result bundle path that already exists.
   rm -rf "$results"
   say "AskKitDemoUITests on iPhone 18 Pro ($sim) — $log"
-  if ! logged "$log" xcodebuild test -project Demo/AskKitDemo.xcodeproj -scheme AskKitDemoUITests \
-      -destination "platform=iOS Simulator,id=$sim" -derivedDataPath "$derived" \
-      -resultBundlePath "$results" ${only[@]+"${only[@]}"} \
-      CODE_SIGNING_ALLOWED=NO EXCLUDED_ARCHS=x86_64; then
+  if ! logged "$log" xcodebuild test-without-building -project Demo/AskKitDemo.xcodeproj \
+      -scheme AskKitDemoUITests -destination "platform=iOS Simulator,id=$sim" \
+      -derivedDataPath "$derived" -resultBundlePath "$results" -collect-test-diagnostics never \
+      ${only[@]+"${only[@]}"}; then
     say "the UI smoke suite failed — $log"
     { grep -E 'error:|Test Case .* failed|XCTAssert' "$log" || true; } | head -20 >&2
     exit 1
@@ -469,6 +540,161 @@ step_ui_smoke() { # [test]
   fi
   [ "$passes" -gt 0 ] || fail "no UI test passed: every one skipped, or none ran — $results"
   say "UI tests passed: $passes"
+}
+
+# ui-smoke on two seats: the push gate's iPhone and, in $ASKKIT_SIM_2, the
+# other iPhone, when the lib's try got it (prepush-lib.sh's gate_sim_extra;
+# a simulator is never cloned, so `-parallel-testing-worker-count` is out).
+# The suite splits into two halves of about the same time, by each test's
+# duration in the last run's result bundles (ui-smoke.xcresult, or the two
+# halves', the newest bundle's time counting), a test with no time taking the
+# mean, and by count with no bundle to read. Half one is the tests the source
+# names (Demo/AskKitDemoUITests/*.swift, `func test…()` in an XCTestCase
+# class) that the split gave it, `-only-testing`; half two is the whole suite
+# less those, `-skip-testing`, so whatever the source parse misses still
+# runs, on seat two. Both run at once, test-without-building against the
+# .xctestrun build-ui-smoke wrote, so neither reads the project or writes the
+# DerivedData the other uses; each has its own log and result bundle. The run
+# counts as ui-smoke does: no test failed in either half, and a test passed.
+# A TERM or INT stops both runs before it exits, so the gate never lets a seat
+# go under a live run.
+#
+# ui_smoke_plan finds the .xctestrun (the one for this SDK; none, or more
+# than one, is one seat) and the split, in ui_xctestrun and ui_half_one;
+# without either it says why and fails, and ui-smoke runs on one seat.
+ui_smoke_plan() {
+  local sdk found
+  ui_xctestrun=
+  ui_half_one=
+  if ! sdk=$(xcrun --sdk iphonesimulator --show-sdk-version 2>/dev/null) || [ -z "$sdk" ]; then
+    say "can't read the simulator SDK's version, so can't find the UI tests' .xctestrun"
+    return 1
+  fi
+  found=$(find "$derived/Build/Products" -maxdepth 1 -name "AskKitDemoUITests_*iphonesimulator${sdk}*.xctestrun" 2>/dev/null) || found=
+  if [ -z "$found" ] || [ "$(printf '%s\n' "$found" | wc -l | tr -d ' ')" != 1 ]; then
+    say "no single .xctestrun for the UI tests on iphonesimulator$sdk in $derived/Build/Products: ${found:-none}"
+    return 1
+  fi
+  ui_xctestrun=$found
+  if ! ui_half_one=$(ui_smoke_split Demo/AskKitDemoUITests "$work/ui-smoke.xcresult" "$work/ui-smoke-1.xcresult" "$work/ui-smoke-2.xcresult") \
+      || [ -z "$ui_half_one" ]; then
+    say "couldn't split the UI tests in two"
+    return 1
+  fi
+}
+
+# Prints half one's tests, `Class/test` a line, from the sources in $1 and
+# the result bundles after it (those that read), and says on stderr how the
+# halves came out.
+ui_smoke_split() { # sources bundle...
+  python3 -I - "$@" <<'PY'
+import glob, json, os, re, subprocess, sys
+src, bundles = sys.argv[1], sys.argv[2:]
+tests = []
+for path in sorted(glob.glob(os.path.join(src, "*.swift"))):
+    cls = None
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            m = re.match(r"\s*(?:@\w+\s+)*(?:[a-z]+\s+)*class\s+(\w+)\s*:\s*XCTestCase\b", line)
+            if m:
+                cls = m.group(1)
+                continue
+            m = re.match(r"\s*(?:@\w+\s+)*(?:[a-z]+\s+)*func\s+(test\w*)\s*\(\s*\)", line)
+            if m and cls:
+                tests.append(cls + "/" + m.group(1))
+tests = sorted(set(tests))
+if len(tests) < 2:
+    sys.exit(1)
+times = {}
+def walk(node):
+    if node.get("nodeType") == "Test Case":
+        ident = re.sub(r"\(\)$", "", node.get("nodeIdentifier") or "")
+        secs = node.get("durationInSeconds")
+        if ident and isinstance(secs, (int, float)) and secs > 0:
+            times[ident] = float(secs)
+    for child in node.get("children") or []:
+        walk(child)
+for bundle in sorted((b for b in bundles if os.path.isdir(b)), key=os.path.getmtime):
+    try:
+        out = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "tests", "--path", bundle, "--compact"],
+                             capture_output=True, text=True, timeout=120)
+        if out.returncode == 0:
+            for node in json.loads(out.stdout).get("testNodes") or []:
+                walk(node)
+    except (OSError, ValueError, AttributeError, subprocess.TimeoutExpired):
+        pass
+known = [times[t] for t in tests if t in times]
+mean = sum(known) / len(known) if known else 1.0
+weight = {t: times.get(t, mean) for t in tests}
+halves = ([], [])
+load = [0.0, 0.0]
+for t in sorted(tests, key=lambda t: (-weight[t], t)):
+    i = 0 if load[0] <= load[1] else 1
+    halves[i].append(t)
+    load[i] += weight[t]
+if known:
+    how = "by the last run's times (%d of %d tests timed)" % (len(known), len(tests))
+    print("ci: the UI smoke suite in two halves %s: %d tests, about %d s, on seat one; %d, about %d s, and any the source parse missed, on seat two"
+          % (how, len(halves[0]), load[0], len(halves[1]), load[1]), file=sys.stderr)
+else:
+    print("ci: the UI smoke suite in two halves by count, with no result bundle to time them: %d tests on seat one; %d, and any the source parse missed, on seat two"
+          % (len(halves[0]), len(halves[1])), file=sys.stderr)
+print("\n".join(sorted(halves[0])))
+PY
+}
+
+# Runs the two halves, one a seat, and waits for both.
+ui_smoke_two() { # seat-one seat-two
+  local n p t rc1=0 rc2=0 passes=0
+  local -a one=() skip=()
+  while IFS= read -r t; do
+    one+=("-only-testing:AskKitDemoUITests/$t")
+    skip+=("-skip-testing:AskKitDemoUITests/$t")
+  done <<< "$ui_half_one"
+  # xcodebuild refuses a result bundle path that already exists.
+  rm -rf "$work/ui-smoke-1.xcresult" "$work/ui-smoke-2.xcresult"
+  say "AskKitDemoUITests on two iPhone 18 Pro seats, $1 and $2 — $logs/ui-smoke-1.log, $logs/ui-smoke-2.log"
+  ui_runs=()
+  trap 'ui_smoke_stop; exit 143' TERM
+  trap 'ui_smoke_stop; exit 130' INT
+  xcodebuild test-without-building -xctestrun "$ui_xctestrun" -destination "platform=iOS Simulator,id=$1" \
+    -resultBundlePath "$work/ui-smoke-1.xcresult" -collect-test-diagnostics never \
+    "${one[@]}" >"$logs/ui-smoke-1.log" 2>&1 &
+  ui_runs+=("$!")
+  xcodebuild test-without-building -xctestrun "$ui_xctestrun" -destination "platform=iOS Simulator,id=$2" \
+    -resultBundlePath "$work/ui-smoke-2.xcresult" -collect-test-diagnostics never \
+    "${skip[@]}" >"$logs/ui-smoke-2.log" 2>&1 &
+  ui_runs+=("$!")
+  wait "${ui_runs[0]}" || rc1=$?
+  wait "${ui_runs[1]}" || rc2=$?
+  ui_runs=()
+  trap - TERM INT
+  for n in 1 2; do grep -E 'Test Case .* (passed|failed)' "$logs/ui-smoke-$n.log" || true; done
+  if [ "$rc1" != 0 ] || [ "$rc2" != 0 ]; then
+    [ "$rc1" = 0 ] || ui_smoke_failed 1 "$rc1"
+    [ "$rc2" = 0 ] || ui_smoke_failed 2 "$rc2"
+    exit 1
+  fi
+  for n in 1 2; do
+    p=$(passes_in "$work/ui-smoke-$n.xcresult") || fail "couldn't count the tests that passed in $work/ui-smoke-$n.xcresult"
+    passes=$((passes + p))
+  done
+  [ "$passes" -gt 0 ] || fail "no UI test passed: every one skipped, or none ran — $work/ui-smoke-1.xcresult, $work/ui-smoke-2.xcresult"
+  say "UI tests passed: $passes, over two seats"
+}
+
+ui_smoke_failed() { # seat exit
+  say "the UI smoke suite failed on seat $1 (exit $2) — $logs/ui-smoke-$1.log"
+  { grep -E 'error:|Test Case .* failed|XCTAssert' "$logs/ui-smoke-$1.log" || true; } | head -20 >&2
+}
+
+# Stops the runs ui_smoke_two started that are still going, and waits for
+# them, so no test run outlives this script on a seat the gate lets go.
+ui_smoke_stop() {
+  local p
+  for p in "${ui_runs[@]+"${ui_runs[@]}"}"; do kill -TERM "$p" 2>/dev/null || true; done
+  for p in "${ui_runs[@]+"${ui_runs[@]}"}"; do wait "$p" 2>/dev/null || true; done
+  ui_runs=()
 }
 
 # EXCLUDED_ARCHS on the command line, because `AskKit-Package` is SwiftPM's
@@ -533,7 +759,7 @@ demo_build() { # scheme destination
 # `scripts/ci.sh test ios` fails instead of running the Mac's tests.
 step=${1:-all}
 case "$step" in
-  checks|test|api|test-ios|builds|demo|all)
+  checks|test|api|build-ios-tests|test-ios|build-ui-smoke|builds|demo|all)
     [ "$#" -le 1 ] || fail "usage: scripts/ci.sh $step" ;;
   ui-smoke)
     [ "$#" -le 2 ] || fail "usage: scripts/ci.sh ui-smoke [TEST]" ;;
@@ -544,7 +770,9 @@ case "$step" in
   checks) step_checks ;;
   test) step_test ;;
   api) step_api ;;
+  build-ios-tests) sim=$(ios_sim); step_build_ios_tests "$sim" ;;
   test-ios) step_test_ios ;;
+  build-ui-smoke) sim=$(ios_sim); step_build_ui_smoke "$sim" ;;
   ui-smoke) step_ui_smoke "${2:-}" ;;
   build) step_build "$2" || exit 1 ;;
   builds) step_builds ;;
