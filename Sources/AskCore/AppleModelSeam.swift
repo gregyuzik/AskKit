@@ -622,8 +622,9 @@ public actor AppleModelSeam: AskModelSeam {
     /// A session on `tier`, wrapped in `AppleAskSession`, with a planner on the
     /// same model for the grounded retry. Nil when Private Cloud Compute may
     /// not be reached (undeclared, proved absent or parked), the on-device
-    /// model isn't available, or the host holds inference. On device, an answer is capped at 1,024 tokens
-    /// and a plan at 256 (`AppleAskSession.onDeviceAnswerCap` and
+    /// model isn't available, or the host holds inference. On device, an
+    /// answer is capped at 1,024 tokens and a plan at 256
+    /// (`AppleAskSession.onDeviceAnswerCap` and
     /// `onDevicePlanCap`, which say what reaching each does); Private Cloud
     /// Compute's sessions have no cap.
     public func makeSession(

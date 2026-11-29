@@ -12,7 +12,8 @@ public import Foundation
 ///
 /// Each tier reports its own reason (`AskTierState.unavailability`). When
 /// nothing can serve, the reader is told the on-device tier's, unless a tier
-/// that is up doesn't speak the app's language, which is then the reason. So `notEntitled` and `offline`, which `AppleModelSeam` reports only for
+/// that is up doesn't speak the app's language, which is then the reason. So
+/// `notEntitled` and `offline`, which `AppleModelSeam` reports only for
 /// Private Cloud Compute, reach the reader through the settings card
 /// (`AskModelStatus.privateCloudUnavailability`).
 ///
