@@ -595,7 +595,7 @@ thread, and the filing goes once that write took and every one of its turns deco
   blocks opening an earlier one, and the turns asked meanwhile go into a provisional filing, as beside a
   thread that couldn't be read. A chat it can write nowhere waits in memory to be filed.
 - Opening an earlier chat does nothing if filing the one on screen fails, and the opened chat comes off
-  the list only once it is written as the thread and every one of its turns decoded.
+  the archive's list only once it is written as the thread and every one of its turns decoded.
 - A save the disk refuses is tried again as protected data comes back and as the screen does.
 - Delete All Chats outranks that rule: what the reader deletes is deleted. What the disk won't delete
   is owed and tried again, and a New Chat deletes it too; a chat whose file won't go stays off the
@@ -841,7 +841,12 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
 - **Resizes.** A resize (a turned phone, a dragged window, iPhone Duo moving between its displays) is
   never the reader's doing, so a reader at the foot when one starts is there when it ends. A turned
   phone can report an offset that reads as a drag; taken for one, it left a reader 645 pt above the
-  foot.
+  foot. A resize that keeps the reader at the foot lasts until a sample shows the thread at rest
+  there, and for at least half a second after the width last changed. A busy device keeps the order
+  of a turn's layout passes but not their pace, so it is that event, not the clock, that ends the
+  resize. The half-second covers a step back up from rest at the foot, which no sample can tell from
+  the reader's scroll. A hand on the thread, or the thread's own jump, ends the resize sooner, and a
+  request the thread has already answered by the time the screen gets to it is left alone.
 - **Coming back.** The thread coming back into view, from a pushed item or another tab, is no new
   question: a reader is where they left it, and only one the follow was taking down a streaming answer
   is taken to its end.
@@ -954,7 +959,10 @@ thread does the same, except on the Mac.
   shortens, History goes while the reader types (`AskHistoryItem`).
 - **The navigation bar** minimizes on iOS only as the reader scrolls down: never while Done shows or an
   item is pushed (`askItemIsPushed`), nor for a scroll the screen makes itself, whose offset can't say
-  whose scroll moved it (`AskNavigationBarMinimization`).
+  whose scroll moved it (`AskNavigationBarMinimization`). A bar the reader's scroll down minimized stays
+  so through the screen's own scroll; the screen reads it from a fall in the top inset after that scroll,
+  or one the space between the bars takes up, and no other, since a turned phone's inset can arrive
+  seconds late (`AskScrollFollow.barLooksMinimized`).
 - **The quota banner** over the thread says when Private Cloud Compute has spent its daily quota and when
   it resets, in the settings card's words: a reset later today as its time, one on a later day as its day
   and time, one already past not at all. "Show options" opens Apple's route to a higher limit, where

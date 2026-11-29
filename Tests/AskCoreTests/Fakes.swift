@@ -4,6 +4,7 @@ import CoreGraphics
 import Foundation
 import FoundationModels
 import Synchronization
+import Testing
 
 @_spi(AskKitInternal) @testable import AskCore
 
@@ -232,7 +233,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// Generations let go before they finished: the turn that asked for one
     /// was stopped.
     let generationsCancelled = Mutex(0)
-    private let heldGeneration = Mutex<CheckedContinuation<Void, Never>?>(nil)
+    private let heldGeneration = TestPark()
     /// Where a scripted tool call records its rows.
     let bridge: CollectorBridge
     /// The transcript's tool-call count, which grows when a generation runs —
@@ -359,9 +360,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
                     await Task.yield()
                 }
                 if script.holdsAfterSnapshots {
-                    await withCheckedContinuation { held in
-                        self.heldGeneration.withLock { $0 = held }
-                    }
+                    await self.heldGeneration.wait()
                 }
                 if script.hangsAfterSnapshots {
                     try? await Task.sleep(for: .seconds(600))
@@ -381,18 +380,15 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         }
     }
 
-    /// Returns once a held generation is waiting, or once `yieldUntil` gives
-    /// up.
-    func generationIsHeld() async {
-        await yieldUntil { heldGeneration.withLock { $0 != nil } }
+    /// Returns once a held generation is waiting, however long a loaded run
+    /// takes to start it (`spin`).
+    func generationIsHeld() async throws {
+        try await spin("the generation to be held") { [heldGeneration] in heldGeneration.isWaiting }
     }
 
-    /// Let a held generation finish.
+    /// Let a held generation finish, or the next one go on unheld.
     func releaseGeneration() {
-        heldGeneration.withLock { held in
-            held?.resume()
-            held = nil
-        }
+        heldGeneration.letGo()
     }
 
     /// What the refinement pass was shown, so a test can assert it reached
@@ -458,26 +454,22 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// Holds `prewarm` until `releasePrewarm()`, so a test can ask a question
     /// while a warm is still being made.
     let holdsPrewarm = Mutex(false)
-    private let heldPrewarm = Mutex<CheckedContinuation<Void, Never>?>(nil)
+    private let heldPrewarm = TestPark()
 
     func prewarm(promptPrefix: String) async {
         prewarmCalls.withLock { $0.append(promptPrefix) }
         guard holdsPrewarm.withLock({ $0 }) else { return }
-        await withCheckedContinuation { continuation in
-            heldPrewarm.withLock { $0 = continuation }
-        }
+        await heldPrewarm.wait()
     }
 
     /// Returns once a held prewarm is waiting, or once `yieldUntil` gives up.
     func prewarmIsHeld() async {
-        await yieldUntil { heldPrewarm.withLock { $0 != nil } }
+        await yieldUntil { heldPrewarm.isWaiting }
     }
 
+    /// Let a held prewarm finish, or the next one go on unheld.
     func releasePrewarm() {
-        heldPrewarm.withLock { held in
-            held?.resume()
-            held = nil
-        }
+        heldPrewarm.letGo()
     }
 
     func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data? {
@@ -1083,7 +1075,9 @@ func record(_ stream: AsyncThrowingStream<AskTurnEvent<FakeRow>, any Error>) asy
 // MARK: - Waiting
 
 /// How long `yieldUntil` waits before it gives up. Long, because only a failing
-/// test ever waits it out.
+/// test is meant to wait it out. A loaded run outlasted it while a generation
+/// was still starting, so the waits for a generation to start or be let go
+/// are `spin`s instead.
 nonisolated let testWaitDeadline: Duration = .seconds(15)
 
 /// A clock a test moves by hand: the engine ages its warm session by it.
@@ -1097,8 +1091,8 @@ nonisolated final class TestClock: Sendable {
     }
 }
 
-/// Yield until `condition` holds — a generation has started, a warm is
-/// being held — or give up. The caller still asserts: this only stops waiting.
+/// Yield until `condition` holds — a warm is being held, a park has its
+/// waiter — or give up. The caller still asserts: this only stops waiting.
 ///
 /// **Yielding, not sleeping,** because the test acts the moment the condition
 /// holds. **Bounded and cancellable,** because a bare
@@ -1109,6 +1103,30 @@ nonisolated func yieldUntil(_ condition: () -> Bool) async {
     let deadline = ContinuousClock().now + testWaitDeadline
     while !condition(), !Task.isCancelled, ContinuousClock().now < deadline {
         await Task.yield()
+    }
+}
+
+/// Wait until `condition` holds, polling a millisecond apart so a wait holds
+/// no core: a generation has started, a stopped one has been let go.
+///
+/// **No bound of its own.** A count of rounds or a deadline is a guess at how
+/// long the work takes, and a loaded run outlasts it while the work is still
+/// coming. A test that goes on past a wait that gave up tests something else:
+/// `aReaderLettingTheStreamGoStopsTheTurn`, on a gate at a load average in the
+/// hundreds, cancelled a turn whose generation hadn't started, then waited out
+/// a second bound for a count that could no longer come, and ran past its
+/// suite's time limit. That limit is the safety net: it cancels the test,
+/// which ends the poll's sleep, and the throw stops the test there, under the
+/// name of what it waited for.
+nonisolated func spin(_ what: String, until condition: @Sendable () async -> Bool) async throws {
+    while !(await condition()) {
+        await Task.yield()
+        do {
+            try await Task.sleep(for: .milliseconds(1))
+        } catch {
+            Issue.record("stopped waiting for \(what)")
+            throw error
+        }
     }
 }
 
