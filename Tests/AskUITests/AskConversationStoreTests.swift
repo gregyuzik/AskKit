@@ -4164,9 +4164,16 @@ import Testing
         let reports = OpenReports(store)
         let opening = Task { await store.openThread(opened, reporting: reports.note) }
         await filing.isParked()
-        await store.deleteThread(deletesTheOneOpening ? opened : beside)
+        // The delete takes its row off the list at the tap, and its removal
+        // waits behind the parked filing (`deleteThread`), so it is awaited
+        // once the filing goes on.
+        let deleted = deletesTheOneOpening ? opened : beside
+        let deleting = Task { await store.deleteThread(deleted) }
+        await yieldUntil { !store.history.contains { $0.id == deleted.id } }
+        try #require(!store.history.contains { $0.id == deleted.id })
         filing.release()
         await opening.value
+        await deleting.value
         await store.flushPersistence()
         await store.loadHistory()
 
@@ -4733,6 +4740,113 @@ import Testing
         let reopened = try #require(store.turns.last)
         #expect(reopened.feedback == .positive)
         #expect(store.proposalPhase(for: reopened) == .handedOff("Opened in Add"))
+    }
+
+    /// **Filed again, and still one row a chat in its place.** A thumb
+    /// tapped while an open files the chat on screen files it again
+    /// (`open`), and a read of the list that lands between the two filings
+    /// finds the first in the archive. Listed then, the chat would be in the
+    /// History sheet twice, as the chat on screen and as its filing, while
+    /// the sheet waits for the open. The rows hold throughout, and the list
+    /// the open puts up is the one the archive reads back.
+    @Test func aChatFiledAgainAsAnEarlierChatOpensIsListedOnceInItsPlace() async throws {
+        let threadURL = temporaryLocation("askkit-open-refiled-rows").appendingPathExtension("json")
+        let archiveDirectory = temporaryLocation("askkit-open-refiled-rows")
+        defer {
+            try? FileManager.default.removeItem(at: threadURL)
+            try? FileManager.default.removeItem(at: archiveDirectory)
+        }
+        let asker = ScriptedAsker(.init(events: [.tier(.privateCloud), .answer(.of("Abbey Road."))]))
+        let (store, archive) = keepingStore(asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let oldest = try #require(await archive.archive([earlierEntry("Which records do I own?", at: 1_000_000)]))
+        _ = try #require(await archive.archive([earlierEntry("Anything by Fleetwood Mac?", at: 2_000_000)]))
+        await store.restoreIfNeeded()
+        store.ask("Anything from 1969?")
+        await settle(store)
+        await store.flushPersistence()
+        await store.loadHistory()
+        let answered = try #require(store.turns.last)
+        let rows = { AskChatsPaneRows.rows(current: store.currentSummary, history: store.history) }
+        let before = rows()
+        #expect(before.map(\.summary.title) == ["Anything from 1969?", "Anything by Fleetwood Mac?", "Which records do I own?"])
+
+        let filing = Park()
+        filing.parks.withLock { $0 = true }
+        store.whileFilingTheChatOnScreen = { await filing.wait() }
+        let drawn = ObservationLog { rows().map(\.id) }
+        let opening = Task { await store.openThread(oldest) }
+        await filing.isParked()
+        store.rate(answered, .positive)
+        // The first filing goes on without the thumb, and the second parks.
+        filing.release()
+        filing.parks.withLock { $0 = true }
+        await filing.isParked()
+        try #require(await archive.summaries().contains { $0.title == "Anything from 1969?" })
+        // A read of the list between the two, as the pane's or the History
+        // button's: the sheet lists the chat on screen and every chat here.
+        await store.loadHistory()
+        #expect(store.currentSummary?.title == "Anything from 1969?")
+        #expect(store.history.map(\.title) == ["Anything by Fleetwood Mac?", "Which records do I own?"])
+        #expect(rows().map(\.id) == before.map(\.id))
+        filing.release()
+        await opening.value
+        await store.flushPersistence()
+
+        let after = rows()
+        #expect(after.map(\.id) == before.map(\.id), "a row moved")
+        #expect(after.map(\.isOpen) == [false, false, true], "the mark moved to the chat opened")
+        #expect(drawn.heard > 0)
+        for ids in drawn.values {
+            #expect(ids == before.map(\.id), "No row moved, nor left the list, while the chat opened.")
+        }
+        let shown = store.history.map(\.id)
+        await store.loadHistory()
+        #expect(store.history.map(\.id) == shown, "the list the open put up is the one the archive reads back")
+        let ended = try #require(store.history.first { $0.title == "Anything from 1969?" })
+        #expect(await archive.entries(for: ended.id).entries.map(\.feedback) == [.positive])
+    }
+
+    /// New Chat tapped between an open's two filings ends the chat the open
+    /// filed once, which the list leaves out while it files: listed under
+    /// another id, its row would open nothing until the read after New
+    /// Chat's filing, which the archive files over the open's.
+    @Test func newChatBetweenAnOpensTwoFilingsListsTheChatUnderItsFiling() async throws {
+        let threadURL = temporaryLocation("askkit-open-refiled-new-chat").appendingPathExtension("json")
+        let archiveDirectory = temporaryLocation("askkit-open-refiled-new-chat")
+        defer {
+            try? FileManager.default.removeItem(at: threadURL)
+            try? FileManager.default.removeItem(at: archiveDirectory)
+        }
+        let asker = ScriptedAsker(.init(events: [.tier(.privateCloud), .answer(.of("Abbey Road."))]))
+        let (store, archive) = keepingStore(asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let earlier = try #require(await archive.archive([earlierEntry("Which records do I own?", at: 1_000_000)]))
+        await store.restoreIfNeeded()
+        store.ask("Anything from 1969?")
+        await settle(store)
+        await store.flushPersistence()
+        await store.loadHistory()
+        let answered = try #require(store.turns.last)
+
+        let filing = Park()
+        filing.parks.withLock { $0 = true }
+        store.whileFilingTheChatOnScreen = { await filing.wait() }
+        let opening = Task { await store.openThread(earlier) }
+        await filing.isParked()
+        store.rate(answered, .positive)
+        filing.release()
+        filing.parks.withLock { $0 = true }
+        await filing.isParked()
+        let filedOnce = try #require(await archive.summaries().first { $0.title == "Anything from 1969?" })
+
+        store.startOver()
+        #expect(store.history.map(\.id) == [filedOnce.id, earlier.id])
+        filing.release()
+        await opening.value
+        await store.flushPersistence()
+        #expect(store.turns.isEmpty)
+        #expect(store.history.map(\.id) == [filedOnce.id, earlier.id])
+        #expect(await archive.summaries().map(\.id) == [filedOnce.id, earlier.id])
+        #expect(await archive.entries(for: filedOnce.id).entries.map(\.feedback) == [.positive])
     }
 
     @Test func aYesGivenWhileAnEarlierChatOpensIsCarriedOutOnceAndFiledWithWhatCameOfIt() async throws {

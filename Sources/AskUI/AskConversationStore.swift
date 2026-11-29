@@ -573,6 +573,15 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// the filing is awaited and cleared as the chat ends, never set after
     /// an await (`fileBesideTheHeldThread`).
     @ObservationIgnored private var heldTurnsFiling: UUID?
+    /// The filing an earlier chat opening has made of the chat still on
+    /// screen, while it files that chat again or has yet to put the chosen
+    /// one in its place (`open`), which the list leaves out meanwhile: read
+    /// between two filings, the list would name the chat on screen twice,
+    /// as that chat and as its filing, in the History sheet that waits for
+    /// the open. Cleared as the open ends, however it ends: one that gives
+    /// way or is refused after a filing took leaves the chat in two places,
+    /// and the next read lists the filing beside the chat on screen.
+    @ObservationIgnored private var filingOfTheChatOnScreen: UUID?
     /// The chats New Chat has ended whose filing hasn't landed, each listed
     /// as the archive will list it once filed: on the list from the tap
     /// (`endThread(filing:)`) whatever a read finds, until `endingWrites`
@@ -1751,6 +1760,9 @@ public final class AskConversationStore<Domain: AskDomain> {
         // saved thread couldn't be read: it is the reader's, and it read fine.
         let outgoing = filing && offersHistory ? turns.filter(\.isComplete).map(\.entry) : []
         let filedBeside = heldTurnsFiling
+        // Filed already by an earlier chat opening that this ends, between
+        // two of its filings, and left off the list while it files.
+        let filedByAnOpen = filingOfTheChatOnScreen
         turns = []
         threadEnds &+= 1
         readFailed = false
@@ -1758,11 +1770,12 @@ public final class AskConversationStore<Domain: AskDomain> {
         heldThread = nil
         openedChatID = nil
         heldTurnsFiling = nil
+        filingOfTheChatOnScreen = nil
         forgetFeedbackAttachments()
         guard keepsThread else { return }
         if filing {
             let anew = UUID()
-            let listed = listTheChatEnded(outgoing, filedBeside: filedBeside, anew: anew)
+            let listed = listTheChatEnded(outgoing, filedBeside: filedBeside, filedByAnOpen: filedByAnOpen, anew: anew)
             queueWrite { await $0.endingWrites(filing: outgoing, anew: anew, listed: listed, held: held) }
         } else {
             history = []
@@ -1783,11 +1796,13 @@ public final class AskConversationStore<Domain: AskDomain> {
     ///
     /// Listed until its filing has an answer (`filingsUnderWay`), so a read
     /// that lands first, the pane's or the history button's, keeps it.
-    private func listTheChatEnded(_ outgoing: [AskThreadEntry<Row>], filedBeside: UUID?, anew: UUID) -> UUID? {
+    private func listTheChatEnded(
+        _ outgoing: [AskThreadEntry<Row>], filedBeside: UUID?, filedByAnOpen: UUID?, anew: UUID
+    ) -> UUID? {
         // The id the archive files it under (`fileTheChatOnScreen`): a
-        // filing of the chat, then the turns filed beside a held thread,
-        // then the one it is given.
-        let id = history.first { $0.isSameChat(as: outgoing) }?.id ?? filedBeside ?? anew
+        // filing of the chat, listed or the one an open made, then the turns
+        // filed beside a held thread, then the one it is given.
+        let id = history.first { $0.isSameChat(as: outgoing) }?.id ?? filedByAnOpen ?? filedBeside ?? anew
         let kept = Array(outgoing.suffix(AskThreadStore<Row>.maxPersistedTurns))
         guard let summary = AskThreadSummary.of(kept, id: id, fallbackDate: .now) else { return nil }
         filingsUnderWay.removeAll { $0.summary.id == id }
@@ -2697,7 +2712,8 @@ public final class AskConversationStore<Domain: AskDomain> {
         let summaries = await archive.summaries()
         settle()
         history = withFilingsUnderWay(summaries.filter {
-            $0.id != openedChatID && $0.id != heldTurnsFiling && !removalsUnderWay.contains($0.id)
+            $0.id != openedChatID && $0.id != heldTurnsFiling && $0.id != filingOfTheChatOnScreen
+                && !removalsUnderWay.contains($0.id)
         })
     }
 
@@ -2836,6 +2852,8 @@ public final class AskConversationStore<Domain: AskDomain> {
         // The last filing is listed as the chosen chat goes on screen, below.
         var filing: AskThreadSummary?
         if !outgoing.isEmpty {
+            // Off the list from its first filing until the open ends here.
+            defer { filingOfTheChatOnScreen = nil }
             var toFile = outgoing
             var marked = turns.filter(\.isComplete).map(ReadersMarks.init)
             let ends = threadEnds
@@ -2877,6 +2895,9 @@ public final class AskConversationStore<Domain: AskDomain> {
                     return
                 case .filed(let filed):
                     filing = filed
+                    filingOfTheChatOnScreen = filed.id
+                    // A read that landed as the write did lists it already.
+                    history.removeAll { $0.id == filed.id }
                 }
                 // Filed, and still the reader's last request: anything asked
                 // for meanwhile files this chat again, which replaces this
