@@ -259,9 +259,10 @@ import Testing
     }
 
     /// Each line reads as the sentence it was written as, from AskUI's
-    /// catalog or AskCore's.
+    /// catalog or AskCore's. The English value has the typographic
+    /// apostrophe its key doesn't.
     @Test func eachLineHasItsSentence() {
-        #expect(AskAnswerSource.privateCloudFirst.text.hasPrefix("Answers come from Apple's Private Cloud Compute"))
+        #expect(AskAnswerSource.privateCloudFirst.text.hasPrefix("Answers come from Apple\u{2019}s Private Cloud Compute"))
         #expect(AskAnswerSource.onDevice.text == "Answers come from the on-device model.")
     }
 }

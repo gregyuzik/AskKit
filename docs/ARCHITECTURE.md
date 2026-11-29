@@ -857,15 +857,16 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
 
 ### The composer and the keyboard
 
-`AskComposer` sits in the screen's bottom bar (`safeAreaBar(edge: .bottom)`): a glass capsule tinted with
-the host's accent, one to four lines tall with the draft. The host's hint takes one line, ending in an
-ellipsis if too long, so an empty field is one line tall; VoiceOver reads the hint whole. The hint sits
-where the draft's first line will be (`AskComposerHintLayout`): on the field's first baseline if it
-reports one, as the Mac's does, or else, as for UIKit's empty field on iOS and visionOS, where a typed
-line's baseline would be: the field's top on iOS, 2 pt down it on visionOS. As the capsule grows its
-corners keep their one-line radius, centred on the circles at the bottom of the row, so the circles
-stay as far inside the edge at four lines as at one: a four-line capsule with ends 57 pt round ran them
-out over its rim.
+`AskComposer` sits in the screen's bottom bar (`safeAreaBar(edge: .bottom)`), or on visionOS, which has
+no edge effect to hide what passes under a bar, below the thread (`AskScreen.withComposer(_:)`): a glass
+capsule tinted with the host's accent, one to four lines tall with the draft. The host's hint takes one
+line, ending in an ellipsis if too long, so an empty field is one line tall; VoiceOver reads the hint
+whole. The hint sits where the draft's first line will be (`AskComposerHintLayout`): on the field's first
+baseline if it reports one, as the Mac's does, or else, as for UIKit's empty field on iOS and visionOS,
+where a typed line's baseline would be: the field's top on iOS, 2 pt down it on visionOS. As the capsule
+grows its corners keep their one-line radius, centred on the circles at the bottom of the row, so the
+circles stay as far inside the edge at four lines as at one: a four-line capsule with ends 57 pt round
+ran them out over its rim.
 
 **Keys.** The software keyboard's Return inserts a newline, and the arrow sends. A hardware Return sends
 and Shift-Return inserts a newline; with nothing to send or a turn in flight a Return types nothing, and
@@ -970,7 +971,10 @@ thread does the same, except on the Mac.
   chat's, take at most half the screen's height and scroll in it (`AskScreenBanners`).
 - **`AskPrivateCloudCard`**, a settings card made from the store alone, says where answers come from and
   why, with no toggle. Derived from the mirror, never probed itself, it says nothing about the tier until
-  the mirror has heard from its seam: an unpublished mirror reads as a tier serving.
+  the mirror has heard from its seam: an unpublished mirror reads as a tier serving. Its line on where
+  answers come from agrees with its status line (`AskAnswerSource`): the engine's rule where the tier can
+  serve, the on-device model where this build, device or language keeps the tier out, and why nothing
+  answers where nothing can.
 
 ### Tips
 
