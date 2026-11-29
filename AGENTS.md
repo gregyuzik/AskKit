@@ -69,14 +69,7 @@ Deeper notes: `.claude/references/`.
   maintainers' merge) refuses an uncommitted or untracked file a step reads, and an ignored one
   under `Sources/`, `Tests/`, a folder of `Demo/` or at `Package.swift`, which SwiftPM or Xcode would
   compile into the tree it proves. Without it the gate runs `ci.sh all` on the checkout as it is.
-  - The maintainers' full gate runs in their local Buildbot, whose `buildbot/gate` status main
-    requires: `~/.claude/scripts/ship-pr.sh` pushes light, arms auto-merge and waits for the
-    `askkit-gate` build and GitHub's merge. `~/.claude/scripts/buildbot-status.sh` shows what
-    Buildbot runs and queues. A failed build prints its URL, `why:` (the failed step's last line) and
-    `~/.claude/scripts/buildbot-log.sh askkit-gate <n>` (`--step "full gate" --all` for the whole
-    gate); its evidence is in `~/.buildbot/artifacts/askkit-gate/<n>/`. A `credentials` failure
-    prints its fix as `why:`: run it, then re-run `ship-pr.sh`; otherwise push the fix and re-run it.
-    Buildbot down: `ship-pr.sh --local-gate "<why>"` (`~/.claude/references/buildbot.md`).
+  - main also requires `buildbot/gate`, the maintainers' full gate, which a maintainer runs.
   - `scripts/ci.sh checks` runs the cheap ones by hand: shellcheck, actionlint and zizmor (offline,
     over `.github/`; ignore a finding inline with its reason, as the setup action does), `swiftlint
     lint --strict` (`trailing_comma` is on, `Package.swift` included), `scripts/check-strings.py`, the

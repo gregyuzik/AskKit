@@ -130,8 +130,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// field empty, which is how every turn leaves it, a tap only takes the
     /// reader to the field, and it is Write a question.
     @MainActor
-    private func wait(_ element: XCUIElement, label: String, within timeout: TimeInterval? = nil) {
-        let named = Self.comesTrue(within: timeout ?? uiTimeout) { element.exists && element.label == label }
+    private func wait(_ element: XCUIElement, label: String) {
+        let named = Self.comesTrue(within: uiTimeout) { element.exists && element.label == label }
         XCTAssertTrue(named, "\(element) never read \u{201C}\(label)\u{201D}.")
     }
 
@@ -148,8 +148,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// wait can land mid-motion. Wait for what the assertion needs instead:
     /// `wait(_:hittable:_:)`, `restingFrames(of:_:where:)`, or `goes(within:)`
     /// for what leaves as something else arrives. And where nothing should
-    /// come, give it `moment` to come: a single reading of `exists` says only
-    /// that it isn't there yet.
+    /// come, or something should stay, give it `moment`: a single reading says
+    /// only that it isn't there yet, or hasn't gone yet (`aMomentOn(_:)`).
     @MainActor
     fileprivate static func comesTrue(within timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
@@ -158,6 +158,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
         return true
+    }
+
+    /// Whether `condition` is true a moment from now: for what an event has to
+    /// leave as it was, which is as it was too in the instant the event lands.
+    @MainActor
+    private func aMomentOn(_ condition: () -> Bool) -> Bool {
+        RunLoop.current.run(until: Date().addingTimeInterval(moment))
+        return condition()
     }
 
     // MARK: What a test assumes of the device
@@ -310,7 +318,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         field.tap()
         XCTAssertTrue(app.buttons[Ids.done].appears(within: uiTimeout))
         wait(app.buttons[Ids.done], hittable: true, "Done joins the bar,")
-        wait(caption, hittable: true, "and leaves the caption in view.")
+        XCTAssertTrue(aMomentOn { caption.isHittable }, "and leaves the caption in view.")
     }
 
     // MARK: A turn
@@ -535,9 +543,12 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertEqual(send.label, "Cancel", "The reader goes while the question is being answered.")
         tab("Library", in: app).tap()
         XCTAssertTrue(send.goes(within: uiTimeout), "The thread goes with its tab.")
-        // The turn's own end, whichever way it went, read off the tab the
-        // reader is on: the demo's deadline ends it at 45 s at the latest.
-        wait(element(DemoAccessibility.turn, in: app), label: DemoTurnWords.over, within: turnTimeout)
+        // Past the demo's turn deadline (`DemoDomain.turnDeadline`, 45 s), so
+        // the turn has ended whichever way it went, and long since. Not the
+        // turn's own end, though the host can tell the test of it: back the
+        // moment it came, the reader was at the end in three runs of three
+        // with the follow doing nothing, where 47 s failed three of three.
+        RunLoop.current.run(until: Date().addingTimeInterval(47))
         tab("Ask", in: app).tap()
         XCTAssertTrue(send.appears(within: uiTimeout))
         // Over before the return, or the run proves nothing: a turn still
@@ -674,7 +685,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         done.tap()
         XCTAssertTrue(app.keyboards.firstMatch.goes(within: uiTimeout))
         XCTAssertTrue(newChat.appears(within: uiTimeout))
-        wait(newChat, hittable: true, "Done leaves the bar open.")
+        XCTAssertTrue(aMomentOn { newChat.isHittable }, "Done leaves the bar open.")
     }
 
     /// Where the newest answer in the tree comes to rest
@@ -1158,7 +1169,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             "Done puts the keyboard away."
         )
         XCTAssertTrue(done.goes(within: uiTimeout))
-        XCTAssertEqual(field.value as? String, "a draft", "and it keeps the draft.")
+        XCTAssertTrue(aMomentOn { field.value as? String == "a draft" }, "and it keeps the draft.")
     }
 
     /// On a phone, whose bars run along the top, History stays in the bar
@@ -1185,7 +1196,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout))
         XCTAssertTrue(app.buttons[Ids.done].appears(within: uiTimeout), "Done came with the keyboard.")
-        XCTAssertTrue(history.exists, "With the bar along the top, typing leaves History where it was.")
+        XCTAssertTrue(aMomentOn { history.exists }, "With the bar along the top, typing leaves History where it was.")
     }
 
     /// The first screen is back where it was once the keyboard has gone —
@@ -2248,6 +2259,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout), "The answer came.")
             XCTAssertTrue(element(Ids.results, in: app).appears(within: uiTimeout), "With its tiles.")
             XCTAssertTrue(element(Ids.evidence, in: app).appears(within: uiTimeout), "And its evidence line.")
+            XCTAssertTrue(app.buttons[Ids.feedbackPositive].appears(within: uiTimeout), "And its thumbs.")
         case .failureWithTryAgain:
             app = launch(with: [
                 DemoLaunchArgument.holdTurn, DemoLaunchArgument.appearance, appearance.rawValue, DemoLaunchArgument.drawsAtRest
@@ -2260,6 +2272,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             XCTAssertTrue(app.buttons[Ids.retry].appears(within: uiTimeout), "Try Again is offered.")
         }
         XCTAssertTrue(element(Ids.question, in: app).exists, "The question is on the thread.")
+        // The turn over, so the audit reads all of what it leaves on screen.
+        wait(app.buttons[Ids.send], label: "Write a question")
         // Nothing to wait for: launched drawn at rest
         // (`DemoLaunchArgument.drawsAtRest`), what the answer brings is at full
         // from its first frame, so the audit reads the contrast a reader is
@@ -2329,6 +2343,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
         XCTAssertTrue(app.buttons[Ids.proposalConfirm].appears(within: uiTimeout), "The answer offers to do it.")
         XCTAssertTrue(app.buttons[Ids.proposalDecline].appears(within: uiTimeout), "And offers not to.")
+        wait(app.buttons[Ids.send], label: "Write a question")
         // At full already, though it is the last of the answer's waves: drawn
         // at rest, as `auditTheThread`'s are.
 
