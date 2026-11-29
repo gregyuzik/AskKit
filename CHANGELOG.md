@@ -38,7 +38,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   prose already drawn stood with no answer, under "Couldn't answer that just now", and was left out of
   the next question's recap. It now ends as a stop from below does: the stream throws
   `CancellationError`, `AskConversationStore` keeps the prose as a truncated answer, and the exchange
-  joins the conversation's tail. With nothing drawn it fails as `.stopped`, as before.
+  joins the conversation's tail, and `AskEngine.answerOnce(_:)` throws `AskError.couldNotAnswer`, as it
+  does for any stop that isn't its caller's. With nothing drawn it fails as `.stopped`, as before.
 - **A truncated answer keeps every word the reader saw.** At the deadline, the snapshot loop the
   deadline had let go of could still send a partial while the truncated answer was being built, longer
   than the answer that followed it, since a cancelled reader of an `AsyncThrowingStream` is still handed
