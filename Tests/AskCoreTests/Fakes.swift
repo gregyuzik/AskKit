@@ -626,6 +626,9 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
     let transportFailures = Mutex<[AskTier]>([])
     let refreshes = Mutex(0)
     let generationsGated = Mutex(0)
+    /// Signalled as each generation's body ends, by returning or throwing,
+    /// one the deadline let go of included (`awaitAGenerationsEnd()`).
+    private let generationEnds = DispatchSemaphore(value: 0)
     /// `makeSession` returns nil for these tiers.
     let refusesSession = Mutex<Set<AskTier>>([])
     /// `makeSession` throws for these tiers: a session build that fails as
@@ -710,9 +713,20 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
         onDevice: Bool,
         _ body: @Sendable () async throws -> T
     ) async throws -> T {
+        defer { generationEnds.signal() }
         if onDevice { generationsGated.withLock { $0 += 1 } }
         guard onDevice, let gate else { return try await body() }
         return try await AskGenerationGate.run(gate: gate) { try await body() }
+    }
+
+    /// Wait, blocking the caller's thread, until a generation's body has
+    /// ended, and say whether one did before `testWaitDeadline`, which only a
+    /// failing test waits out. For a hook the engine runs synchronously on its
+    /// own actor, so the snapshot loop the deadline let go of, which needs
+    /// nothing of that actor, runs out while the turn is held there, rather
+    /// than for a guessed time.
+    func awaitAGenerationsEnd() -> Bool {
+        generationEnds.wait(timeout: .now() + .seconds(Int(testWaitDeadline.components.seconds))) == .success
     }
 
     func refreshStatus() async {

@@ -405,8 +405,8 @@ public actor AskEngine<Domain: AskDomain> {
     /// flight before it starts. A cancellation from below, the session's or
     /// the seam's, ends it the same way, and so does a tool's own once prose
     /// is drawn; a tool's own before any fails as `AskError.stopped`. So a
-    /// caller that catches only `AskError` misses a stop. A reader that lets the stream go stops the turn too, and
-    /// hears nothing more.
+    /// caller that catches only `AskError` misses a stop. A reader that lets
+    /// the stream go stops the turn too, and hears nothing more.
     ///
     /// **The question is asked as the reader saw it**: what a reader can't
     /// see, such as tag characters and bidi controls, is dropped, and what is
@@ -916,6 +916,42 @@ public actor AskEngine<Domain: AskDomain> {
     /// setting its own `AskDomain.turnDeadline` can read what a restart needs
     /// left of it.
     public nonisolated static var restartFloor: Duration { .seconds(10) }
+
+    /// Whether a generation on `tier` that the deadline gave up on, asked at
+    /// `askedAt` if it was asked at all, cools the tier for its silence, as a
+    /// transport failure does (`AskSilentGeneration`).
+    ///
+    /// A connection half open, that never throws a timeout of its own, holds
+    /// every question after it the whole deadline too, Try Again's included,
+    /// so it cools as an outage does, though the turn still fails as the
+    /// deadline does: no time is left to hand it down. Told apart from the
+    /// host using up the deadline by what the tier did and what it was given:
+    /// - **Private Cloud Compute**, the one tier with a transport.
+    /// - **Not `heard` from**: no snapshot and no tool call, as a slow host
+    ///   tool reports its call (`withToolCall`, or the relay).
+    /// - **Asked with at least half the turn's deadline left**, past the 20 s
+    ///   its first word was measured at under the default 45 s. One asked
+    ///   with less, after a slow `AskDomain` hook or a rollover, may be slow
+    ///   to its first word rather than gone.
+    /// - **Not a grounded retry's re-ask** (`retried`), which the tier answered
+    ///   the turn's first ask before, with the app's search between. A
+    ///   rollover's re-ask is judged as any ask: silent through most of the
+    ///   deadline, it is the half-open connection this is for.
+    ///
+    /// The deadline and the ask are both read on `ContinuousClock`, which
+    /// counts on while the app is suspended, so a turn that outlived a
+    /// suspension after its ask reads as silent, and can cool the tier once.
+    nonisolated static func silenceCools(
+        tier: AskTier,
+        retried: Bool,
+        heard: Bool,
+        askedAt: ContinuousClock.Instant?,
+        started: ContinuousClock.Instant,
+        deadline: ContinuousClock.Instant
+    ) -> Bool {
+        guard tier == .privateCloud, !retried, !heard, let askedAt else { return false }
+        return deadline - askedAt >= (deadline - started) / 2
+    }
 
     /// A failed attempt's error as the reader may be shown it: an `AskError` as
     /// it is, and anything else triaged, with its tag logged. The tag, never
@@ -1705,31 +1741,16 @@ public actor AskEngine<Domain: AskDomain> {
             guard isKept, !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 log.discard(AskDiscard(tier: tier, reason: .deadlineWithNothingToKeep, text: partial))
                 logTurn(stats)
-                // **A Private Cloud Compute that said nothing cools.** A
-                // connection half open, that never throws a timeout of its
-                // own, holds every question after it the whole deadline too,
-                // Try Again's included, so it cools as an outage does, though
-                // the turn still fails as the deadline does: no time is left
-                // to hand it down. Told apart from the host using up the
-                // deadline by what the tier did and what it was given: it was
-                // asked with at least half the turn's deadline left, past the
-                // 20 s its first word was measured at under the default 45 s,
-                // and sent no snapshot and no tool call, a slow host tool
-                // reporting its call (`withToolCall`, or the relay). The
-                // snapshots are counted again here, after the shut: the loop
-                // the deadline let go of may have had one since. Not a grounded
-                // retry's re-ask, which the tier answered the turn's first ask
-                // before, with the app's search between. A rollover's re-ask
-                // is judged as any ask: asked with little left it is not
-                // cooled, and silent through most of the deadline it is the
-                // half-open connection this is for. The deadline and the ask
-                // are both read on `ContinuousClock`, which counts on while
-                // the app is suspended, so a turn that outlived a suspension
-                // after its ask reads as silent, and can cool the tier once.
-                let given = askedAt.withLock { $0 }.map { deadline - $0 }
+                // **A Private Cloud Compute that said nothing cools**
+                // (`silenceCools`). Its snapshots are counted again here,
+                // after the shut: the loop the deadline let go of may have had
+                // one since.
                 let heard = measuring.withLock { $0.snapshots } > 0 || calls > 0
                     || firstTool.withLock { $0 } != nil
-                if isPCC, !retried, !heard, let given, given >= (deadline - started) / 2 {
+                if Self.silenceCools(
+                    tier: tier, retried: retried, heard: heard,
+                    askedAt: askedAt.withLock { $0 }, started: started, deadline: deadline
+                ) {
                     log.routing("\(tier.rawValue) said nothing before the deadline — noting a transport failure")
                     throw AskSilentGeneration(tier: tier)
                 }
@@ -2156,11 +2177,10 @@ nonisolated private final class AskAnswerOutlet<Row: AskRow>: Sendable {
     }
 }
 
-/// A generation the deadline gave up on having heard nothing from its tier:
-/// asked with at least half the turn's deadline left, it sent no snapshot and
-/// no tool call (`AskEngine.stream`). Only
-/// `AskEngine.turn` sees it, which fails the turn as `AskError.couldNotAnswer`,
-/// the deadline's error, and notes a transport failure on `tier`.
+/// A generation the deadline gave up on having heard nothing from its tier,
+/// one that cools it (`AskEngine.silenceCools`). Only `AskEngine.turn` sees
+/// it, which fails the turn as `AskError.couldNotAnswer`, the deadline's
+/// error, and notes a transport failure on `tier`.
 nonisolated private struct AskSilentGeneration: Error {
     let tier: AskTier
 }

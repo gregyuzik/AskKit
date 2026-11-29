@@ -1068,24 +1068,34 @@ extension Trait where Self == ConditionTrait {
     /// hold every question after it the whole deadline, Try Again's
     /// included (#100).
     ///
-    /// A second's deadline, so the generation has begun well inside its
-    /// first half: what this pins is a deadline expiring on a stream that was
-    /// asked with most of it left.
+    /// A follow-up, so the thread it leaves is pinned too: the session the
+    /// deadline abandoned isn't continued, and the next question starts a
+    /// fresh one with the recap, as after any failed follow-up. A second's
+    /// deadline, so the generation has begun well inside its first half: what
+    /// this pins is a deadline expiring on a stream that was asked with most
+    /// of it left. `silenceCools` pins where the half falls.
     @Test(.racesTheClock) func aPrivateCloudStreamThatSaysNothingUntilTheDeadlineCoolsTheTier() async {
         var domain = FakeDomain()
         domain.deadline = .seconds(1)
         let (engine, seam, log) = makeEngine(domain: domain)
         let session = seam.session(for: .privateCloud)
-        session.script(FakeSession.Script(hangs: true))
-        let recording = await record(engine.ask("q"))
-        #expect(recording.askError == .couldNotAnswer)
-        #expect(recording.restarts.isEmpty)
-        #expect(session.prompts.withLock { $0 }.count == 1)
+        session.scripts([grounded("First."), FakeSession.Script(hangs: true)])
+        session.script(grounded("Third."))
+        _ = await record(engine.ask("first"))
+        let silent = await record(engine.ask("second"))
+        #expect(silent.askError == .couldNotAnswer)
+        #expect(silent.restarts.isEmpty)
+        #expect(session.prompts.withLock { $0 }.count == 2)
         await eventually { seam.transportFailures.withLock { $0 } == [.privateCloud] }
         #expect(seam.transportFailures.withLock { $0 } == [.privateCloud])
         #expect(log.routings.withLock { $0 }.contains(
             "privateCloud said nothing before the deadline — noting a transport failure"
         ))
+
+        let third = await record(engine.ask("third"))
+        #expect(third.answer?.text == "Third.")
+        #expect(third.summarizedCount == 1)
+        #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == true)
     }
 
     /// A slow host tool that uses up the deadline cools nothing: the tier
@@ -1122,29 +1132,32 @@ extension Trait where Self == ConditionTrait {
         #expect(seam.transportFailures.withLock { $0 }.isEmpty)
     }
 
-    /// Nor does a tier asked with less than half the deadline left: a host's
-    /// hook ahead of the ask took the rest, and a tier given that little may
-    /// be slow to its first word rather than gone. The overview is let go of
-    /// 650 ms into a second's deadline, so the ask, which this checks was
-    /// made, leaves the tier at most 350 ms.
-    @Test(.racesTheClock) func aTierAskedWithLittleOfTheDeadlineLeftDoesNotCool() async {
-        var domain = FakeDomain()
-        domain.deadline = .seconds(1)
-        domain.overviewHold.arm()
-        let hold = domain.overviewHold
-        let (engine, seam, _) = makeEngine(domain: domain)
-        let session = seam.session(for: .privateCloud)
-        session.script(FakeSession.Script(hangs: true))
-        let release = Task {
-            try? await Task.sleep(for: .milliseconds(650))
-            hold.release()
+    /// Only a Private Cloud Compute asked with half the turn's deadline or
+    /// more left, and heard from not at all on the turn's first ask, cools for
+    /// its silence. One asked with less, after a host's hook ahead of the ask
+    /// took the rest, may be slow to its first word rather than gone. Read off
+    /// instants rather than the wall clock, so the half is pinned to the
+    /// nanosecond at any load.
+    @Test func silenceCoolsOnlyPrivateCloudComputeAskedWithHalfTheDeadlineLeft() {
+        let started = ContinuousClock().now
+        let deadline = started + .seconds(45)
+        func cools(
+            _ tier: AskTier = .privateCloud, retried: Bool = false, heard: Bool = false,
+            askedAfter elapsed: Duration?
+        ) -> Bool {
+            AskEngine<FakeDomain>.silenceCools(
+                tier: tier, retried: retried, heard: heard,
+                askedAt: elapsed.map { started + $0 }, started: started, deadline: deadline
+            )
         }
-        let recording = await record(engine.ask("q"))
-        await release.value
-        #expect(recording.askError == .couldNotAnswer)
-        #expect(session.prompts.withLock { $0 }.count == 1, "the tier was asked")
-        await eventually { seam.refreshes.withLock { $0 } >= 1 }
-        #expect(seam.transportFailures.withLock { $0 }.isEmpty)
+        #expect(cools(askedAfter: .zero))
+        #expect(cools(askedAfter: .milliseconds(22_500)), "exactly half left")
+        #expect(!cools(askedAfter: .milliseconds(22_500) + .nanoseconds(1)), "just under half left")
+        #expect(!cools(askedAfter: .seconds(44)))
+        #expect(!cools(askedAfter: nil), "never asked")
+        #expect(!cools(heard: true, askedAfter: .zero))
+        #expect(!cools(retried: true, askedAfter: .zero))
+        #expect(!cools(.onDevice, askedAfter: .zero))
     }
 
     /// Nor does the on-device model, which has no transport to cool.
@@ -2317,6 +2330,7 @@ extension Trait where Self == ConditionTrait {
         #expect(await !engine.hasKeptConversation)
     }
 
+    #if !os(watchOS)
     /// A tool that stops itself, as one with a timeout of its own or one
     /// awaiting a task it cancelled does, once the turn has drawn prose, stops
     /// the turn as a stop from below does: `AskError.stopped` is a turn
@@ -2356,6 +2370,7 @@ extension Trait where Self == ConditionTrait {
         #expect(failed.askError?.isRetryable == true)
         #expect(await !engine.hasKeptConversation)
     }
+    #endif
 
     @Test func aFreshSessionThatFailsLeavesTheThreadsRecapForTryAgain() async {
         // A thread at its turn ceiling gives up its session to start a fresh
@@ -4253,8 +4268,8 @@ extension Trait where Self == ConditionTrait {
         // The deadline abandons the snapshot loop rather than waiting for it,
         // and a loop caught between two hops can wake after the truncated
         // answer is out. The hook holds the turn on the engine's actor once
-        // the answer is given, so the loop, let go there, has time to say
-        // more. It must say nothing.
+        // the answer is given, until the loop, let go there, has run out.
+        // It must have said nothing.
         var domain = FakeDomain()
         domain.deadline = .milliseconds(120)
         let (engine, seam, _) = makeEngine(domain: domain)
@@ -4264,12 +4279,14 @@ extension Trait where Self == ConditionTrait {
             hangsAfterSnapshots: true, toolCallsAfter: 1, holdsCountReadMidStream: true
         ))
         let countRead = session.countRead
+        let ended = Mutex(false)
         domain.referentHook.set {
             countRead.release()
-            Thread.sleep(forTimeInterval: 0.2)
+            ended.withLock { $0 = seam.awaitAGenerationsEnd() }
         }
         let recording = await record(engine.ask("q"))
         #expect(recording.answer?.isTruncated == true)
+        #expect(ended.withLock { $0 }, "the generation the deadline let go of never ended")
         #expect(recording.afterAnswer.isEmpty, "the stream spoke after its answer: \(recording.afterAnswer)")
     }
 
@@ -4277,7 +4294,7 @@ extension Trait where Self == ConditionTrait {
     /// stream it reads holds elements is still handed them, though the stream
     /// has heard of the cancellation. So a snapshot loop the deadline let go
     /// of goes on to the snapshots its session buffered.
-    @Test func aCancelledReaderIsStillHandedWhatTheStreamHadBuffered() async {
+    @Test func aCancelledReaderIsStillHandedWhatTheStreamHadBuffered() async throws {
         let (stream, continuation) = AsyncThrowingStream<Int, any Error>.makeStream()
         let cancelled = Mutex(false)
         continuation.onTermination = { termination in
@@ -4294,7 +4311,7 @@ extension Trait where Self == ConditionTrait {
             let second = (try? await elements.next()) ?? nil
             return [first, second]
         }
-        await hold.isReached()
+        try await spin("the reader to reach the hold") { hold.waiters > 0 }
         reader.cancel()
         hold.release()
         let read = await reader.value
@@ -4307,7 +4324,7 @@ extension Trait where Self == ConditionTrait {
     /// to the snapshots its session buffered, as a cancelled reader is still
     /// handed them (above). The hook holds the turn in the domain's basis
     /// line, after the answer's text was taken and before the answer is out,
-    /// and lets the loop go there (#107).
+    /// and lets the loop go there, until it has run out (#107).
     @Test(.racesTheClock) func aTruncatedAnswerTakesBackNothingTheReaderSaw() async throws {
         var domain = FakeDomain()
         domain.deadline = .milliseconds(300)
@@ -4322,13 +4339,15 @@ extension Trait where Self == ConditionTrait {
             hangsAfterSnapshots: true, toolCallsAfter: 1, holdsCountReadMidStream: true
         ))
         let countRead = session.countRead
+        let ended = Mutex(false)
         domain.basisHook.set {
             countRead.release()
-            Thread.sleep(forTimeInterval: 0.2)
+            ended.withLock { $0 = seam.awaitAGenerationsEnd() }
         }
         let recording = await record(engine.ask("q"))
         let answer = try #require(recording.answer)
         #expect(answer.isTruncated)
+        #expect(ended.withLock { $0 }, "the generation the deadline let go of never ended")
         for partial in recording.partials {
             #expect(answer.text.hasPrefix(partial), "drawn, then taken back: \(partial)")
         }
