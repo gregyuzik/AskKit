@@ -43,6 +43,10 @@
 # tests what an earlier build left, unless ASKKIT_TESTS_BUILT=1 says it just
 # ran: the push gate runs the build steps before it locks the seat, so nothing
 # compiles while it holds one.
+#
+# `test` and `test-ios`, once every check of theirs has passed, write how many
+# tests passed to the file $GATE_CHECK_PASSED names, when it names one: the
+# push gate's, for its record of the run. Any other run writes none.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -294,10 +298,12 @@ project_files() {
 # (1,686 would run), or the platform line every AskUI test file opens with,
 # edited across them. A file of 35 tests or fewer can still go unnoticed, and
 # so can all of AskReadmeApproachableTests. Raise the floor as the suite grows,
-# or the widening gap lets more of the suite go missing unnoticed.
+# or the widening gap lets more of the suite go missing unnoticed. The push
+# gate's record holds the tests that passed to it too, so keep it under what
+# passes with every test that races the clock skipped.
 SWIFT_TEST_FLOOR=1755
 step_test() {
-  local scratch="$work/coldtest" log="$logs/swift-test.log" ran skipped floor host
+  local scratch="$work/coldtest" log="$logs/swift-test.log" ran skipped left floor host
   rm -rf "$scratch"
   floor=$(sed -nE 's/.*\.macOS\("([0-9.]+)"\).*/\1/p' Package.swift | head -n 1)
   host=$(sw_vers -productVersion)
@@ -334,6 +340,10 @@ step_test() {
     say "$ran tests run, $skipped of them skipped: they race the wall clock, and the Mac is under load"
   fi
   no_warnings "$log" "from swift test" || exit 1
+  # The run passed, so every test it counts passed, less the skipped, whatever
+  # they skipped for.
+  left=$(grep -cE ' Test .* skipped(\.|: )' "$log" || true)
+  tests_passed "$((ran - left))"
 }
 
 # The public API of AskCore and AskUI against the newest release, so a change to
@@ -407,6 +417,12 @@ passes_in() { # result-bundle
     python3 -I -c 'import json, sys; print(int(json.load(sys.stdin).get("passedTests", 0)))' 2>/dev/null
 }
 
+# The count of a test step that passed, for the push gate's record (the header):
+# its last line, so a step that fails writes none.
+tests_passed() { # count
+  [ -z "${GATE_CHECK_PASSED:-}" ] || printf '%s\n' "$1" >"$GATE_CHECK_PASSED"
+}
+
 # The simulator the iOS steps build and test for: the one in $ASKKIT_SIM, or
 # else one named iPhone 18 Pro.
 ios_sim() {
@@ -472,6 +488,7 @@ step_test_ios() {
     exit 1
   fi
   say "$passes tests passed on iOS"
+  tests_passed "$passes"
 }
 
 # The demo's UI smoke suite on the iOS simulator, which scripts/ui-smoke.sh

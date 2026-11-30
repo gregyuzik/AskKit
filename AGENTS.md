@@ -65,10 +65,12 @@ Deeper notes: `.claude/references/`.
   them, with a warning. It runs `scripts/ci.sh`'s steps one job each, and `scripts/git-hooks/pre-push`
   runs them in order, with `gate_catalogs` (Strings, above) after `checks`; both scripts stay mode
   `100755`, since a hook dispatcher skips a non-executable hook silently. With `PREPUSH_LIB` a plain
-  push is light (`checks` and `gate_catalogs` only, refusing nothing), and a full one (the
-  maintainers' merge) refuses an uncommitted or untracked file a step reads, and an ignored one
-  under `Sources/`, `Tests/`, a folder of `Demo/` or at `Package.swift`, which SwiftPM or Xcode would
-  compile into the tree it proves. Without it the gate runs `ci.sh all` on the checkout as it is.
+  push is light (`checks`, the lib's own shellcheck, swiftlint and project-file checks, and
+  `gate_catalogs`, refusing nothing), and a full one (the maintainers' merge) refuses an uncommitted
+  or untracked file a step reads, and an ignored one under `Sources/`, `Tests/`, a folder of `Demo/`
+  or at `Package.swift`, which SwiftPM or Xcode would compile into the tree it proves, then builds
+  and tests a checkout of HEAD the lib keeps. Without it the gate runs `ci.sh all` on the checkout as
+  it is.
   - main also requires `buildbot/gate`, the maintainers' full gate, which a maintainer runs.
   - `scripts/ci.sh checks` runs the cheap ones by hand: shellcheck, actionlint and zizmor (offline,
     over `.github/`; ignore a finding inline with its reason, as the setup action does), `swiftlint
