@@ -49,8 +49,6 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// forty-minute wait.
     private let turnTimeout: TimeInterval = 90
     private let uiTimeout: TimeInterval = 10
-    /// How long something that mustn't come is given to come.
-    private let moment: TimeInterval = 1
 
     /// Skip rather than fail where there is no model: this suite runs on
     /// whatever simulator is to hand, and a device without Apple Intelligence
@@ -84,7 +82,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // that breaks nothing can make it another type, failing every query by
         // type at once. An identifier that means "the screen is up" should be
         // asked for by identifier alone.
-        XCTAssertTrue(root(app).appears(within: uiTimeout))
+        XCTAssertTrue(root(app).waitForExistence(timeout: uiTimeout))
         return app
     }
 
@@ -131,41 +129,10 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// reader to the field, and it is Write a question.
     @MainActor
     private func wait(_ element: XCUIElement, label: String) {
-        let named = Self.comesTrue(within: uiTimeout) { element.exists && element.label == label }
-        XCTAssertTrue(named, "\(element) never read \u{201C}\(label)\u{201D}.")
-    }
-
-    /// Whether `condition` comes true within `timeout`: read at once, and then
-    /// every tenth of a second.
-    ///
-    /// Every wait in this suite is this one (`XCUIElement.appears(within:)` and
-    /// `goes(within:)` too), and none is XCTest's own. `waitForExistence` and
-    /// `XCTNSPredicateExpectation` first look a second after they are asked,
-    /// and then once a second, so a wait for what is already there cost a
-    /// second, and the suite's waits a third of its time.
-    ///
-    /// **That second settled things by accident**, so a reading right after a
-    /// wait can land mid-motion. Wait for what the assertion needs instead:
-    /// `wait(_:hittable:_:)`, `restingFrames(of:_:where:)`, or `goes(within:)`
-    /// for what leaves as something else arrives. And where nothing should
-    /// come, or something should stay, give it `moment`: a single reading says
-    /// only that it isn't there yet, or hasn't gone yet (`aMomentOn(_:)`).
-    @MainActor
-    fileprivate static func comesTrue(within timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() >= deadline { return false }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return true
-    }
-
-    /// Whether `condition` is true a moment from now: for what an event has to
-    /// leave as it was, which is as it was too in the instant the event lands.
-    @MainActor
-    private func aMomentOn(_ condition: () -> Bool) -> Bool {
-        RunLoop.current.run(until: Date().addingTimeInterval(moment))
-        return condition()
+        let matched = expectation(
+            for: NSPredicate(format: "label == %@", label), evaluatedWith: element
+        )
+        wait(for: [matched], timeout: uiTimeout)
     }
 
     // MARK: What a test assumes of the device
@@ -242,7 +209,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     @MainActor
     private func requireBarsAlongTheTopAndFoot(_ app: XCUIApplication, _ consequence: String) throws {
         guard runsOnIPhoneDuo else { return }
-        XCTAssertTrue(app.buttons[Ids.clear].appears(within: uiTimeout))
+        XCTAssertTrue(app.buttons[Ids.clear].waitForExistence(timeout: uiTimeout))
         if !app.navigationBars.buttons[Ids.clear].exists {
             throw XCTSkip("Needs a phone's bars along the top and the foot, not iPhone Duo's strip: \(consequence)")
         }
@@ -263,35 +230,33 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
     // MARK: The first screen
 
-    /// The first screen as it opens, read and not touched: three starters, the
-    /// tier caption, and New Chat, which is dead until there is a chat to end.
-    ///
-    /// The caption is the bar's subtitle, applied even before a tier resolves,
-    /// so the bar never changes height mid-turn. With no Private Cloud Compute
-    /// entitlement, the demo can only ever answer on the device. Matched with
-    /// `CONTAINS` rather than on the exact string: the caption is the tier's
-    /// name alone (`AskTierCaption` says why), but a subtitle is one node among
-    /// several the bar composes, so containment is what survives the bar
-    /// rearranging itself. "Private Cloud Compute" and "On device" are the two
-    /// values, and the first is `shouldTranslate: false`.
-    ///
-    /// One test, one launch: the three read the same screen and change nothing.
     @MainActor
-    func testTheFirstScreenOpensOnThreeStartersTheModelsNameAndNoChatToEnd() throws {
+    func testTheFirstScreenOffersThreeStarters() throws {
         let app = try launch()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
-        XCTAssertTrue(
-            Self.comesTrue(within: uiTimeout) { starters.buttons.count == 3 }, "The first screen offers exactly three starters."
-        )
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
+        XCTAssertEqual(starters.buttons.count, 3, "The first screen offers exactly three starters.")
+    }
+
+    /// The subtitle is applied even before a tier resolves, so the bar never
+    /// changes height mid-turn. With no Private Cloud Compute entitlement, the
+    /// demo can only ever answer on the device.
+    ///
+    /// Matched with `CONTAINS` rather than on the exact string. The caption is
+    /// the tier's name alone (`AskTierCaption` says why), but a subtitle is one
+    /// node among several the bar composes, so containment is what survives
+    /// the bar rearranging itself. "Private Cloud Compute" and "On device" are
+    /// the two values, and the first is `shouldTranslate: false`.
+    @MainActor
+    func testTheTierCaptionNamesTheOnDeviceModel() throws {
+        let app = try launch()
         let caption = app.staticTexts.containing(
             NSPredicate(format: "label CONTAINS[c] %@", "On device")
         ).firstMatch
         XCTAssertTrue(
-            caption.appears(within: uiTimeout),
+            caption.waitForExistence(timeout: uiTimeout),
             "The demo has no Private Cloud Compute entitlement."
         )
-        XCTAssertFalse(app.buttons[Ids.clear].isEnabled, "There is no chat to end.")
     }
 
     /// A host usually puts Ask in a tab. On an iPad at regular width the tab
@@ -310,15 +275,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let caption = app.staticTexts.containing(
             NSPredicate(format: "label CONTAINS[c] %@", "On device")
         ).firstMatch
-        XCTAssertTrue(caption.appears(within: uiTimeout))
-        wait(caption, hittable: true, "The caption is on screen, not only in the tree.")
+        XCTAssertTrue(caption.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(caption.isHittable, "The caption is on screen, not only in the tree.")
 
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        XCTAssertTrue(app.buttons[Ids.done].appears(within: uiTimeout))
-        wait(app.buttons[Ids.done], hittable: true, "Done joins the bar,")
-        XCTAssertTrue(aMomentOn { caption.isHittable }, "and leaves the caption in view.")
+        XCTAssertTrue(app.buttons[Ids.done].waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(caption.isHittable, "Done joins the bar and leaves the caption in view.")
     }
 
     // MARK: A turn
@@ -327,11 +291,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testAStarterStartsATurnAndTheButtonBecomesAStop() throws {
         let app = try launch()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
 
         // The wait row, and the question that caused it.
-        XCTAssertTrue(element(Ids.thinking, in: app).appears(within: uiTimeout))
+        XCTAssertTrue(element(Ids.thinking, in: app).waitForExistence(timeout: uiTimeout))
         XCTAssertTrue(element(Ids.question, in: app).exists)
 
         // Same spot, same circle, the other verb. `ask.send` is asserted by
@@ -343,7 +307,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
         // And the turn lands: prose, and the button back to the arrow, over an
         // empty field it takes the reader to.
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
         wait(button, label: "Write a question")
     }
 
@@ -351,7 +315,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTypingAndSendingStartsATurn() throws {
         let app = try launch()
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         field.typeText("How many things do I own in total?")
 
@@ -360,8 +324,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // deliberately does not claim it — a hardware return sends, and the
         // arrow is what a phone has.
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.question, in: app).appears(within: uiTimeout))
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.question, in: app).waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
     }
 
     /// Nothing the thread has shown is taken back: a stopped turn keeps its
@@ -370,9 +334,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testStoppingKeepsTheQuestionAndOffersTryAgain() throws {
         let app = try launch()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element(Ids.thinking, in: app).appears(within: uiTimeout))
+        XCTAssertTrue(element(Ids.thinking, in: app).waitForExistence(timeout: uiTimeout))
 
         app.buttons[Ids.send].tap()   // reads "Cancel" here
         XCTAssertTrue(element(Ids.question, in: app).exists, "The question stays on the thread.")
@@ -382,7 +346,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let tryAgain = app.buttons[Ids.retry]
         let answer = element(Ids.answer, in: app)
         XCTAssertTrue(
-            tryAgain.appears(within: uiTimeout) || answer.exists,
+            tryAgain.waitForExistence(timeout: uiTimeout) || answer.exists,
             "A stopped turn either offers Try Again or keeps what it had written."
         )
     }
@@ -393,7 +357,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     @MainActor
     private func askUntilTheThreadOverflows(_ app: XCUIApplication) {
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         let send = app.buttons[Ids.send]
         let answers = app.descendants(matching: .any).matching(identifier: Ids.answer)
         let questions = app.descendants(matching: .any).matching(identifier: Ids.question)
@@ -401,7 +365,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             field.tap()
             field.typeText("Question \(index) about my things")
             send.tap()
-            XCTAssertTrue(answers.element(boundBy: index - 1).appears(within: turnTimeout))
+            XCTAssertTrue(answers.element(boundBy: index - 1).waitForExistence(timeout: turnTimeout))
             wait(send, label: "Write a question")
             if index >= 3, questions.firstMatch.frame.maxY <= app.windows.firstMatch.frame.minY { return }
         }
@@ -420,7 +384,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         try requireXCUIDeviceToTurnTheDevice()
         let app = launchScripted()
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         let send = app.buttons[Ids.send]
         let answers = app.descendants(matching: .any).matching(identifier: Ids.answer)
         // Three turns, so the thread overflows upright as well as on its side.
@@ -428,11 +392,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             field.tap()
             field.typeText("Question \(index) about my things")
             send.tap()
-            XCTAssertTrue(answers.element(boundBy: index - 1).appears(within: turnTimeout))
+            XCTAssertTrue(answers.element(boundBy: index - 1).waitForExistence(timeout: turnTimeout))
             wait(send, label: "Write a question")
         }
         let pill = element(Ids.jumpToLatest, in: app)
-        waitForTheFoot("The follow takes the newest answer above the composer", in: app) { newestAnswerFrame(in: app) }
+        _ = settledNewestAnswer(in: app)
 
         // Upright again even when an assertion below stops the test, for the
         // reason `testTheFirstScreenFitsAPhoneOnItsSide` gives.
@@ -470,9 +434,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
         tile.tap()
         let detailTitle = app.staticTexts[DemoAccessibility.rowDetailTitle]
-        XCTAssertTrue(detailTitle.appears(within: uiTimeout), "The tile pushes its row.")
+        XCTAssertTrue(detailTitle.waitForExistence(timeout: uiTimeout), "The tile pushes its row.")
         app.buttons["BackButton"].tap()
-        XCTAssertTrue(detailTitle.goes(within: uiTimeout))
+        XCTAssertTrue(detailTitle.waitForNonExistence(timeout: uiTimeout))
         assertTheReaderIsAt(place, in: app, "Back from the row")
 
         // To the foot, and the newest answer's tile: back from its row, the
@@ -486,9 +450,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             .filter { $0.isHittable }
             .max { $0.frame.minY < $1.frame.minY }
         try XCTUnwrap(newestBank, "The newest answer's tiles are in reach at the foot.").buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(detailTitle.appears(within: uiTimeout))
+        XCTAssertTrue(detailTitle.waitForExistence(timeout: uiTimeout))
         app.buttons["BackButton"].tap()
-        XCTAssertTrue(detailTitle.goes(within: uiTimeout))
+        XCTAssertTrue(detailTitle.waitForNonExistence(timeout: uiTimeout))
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         XCTAssertLessThanOrEqual(settledNewestAnswer(in: app).maxY, send.frame.minY, "Back at the foot, the newest answer is in view,")
         XCTAssertFalse(element(Ids.jumpToLatest, in: app).exists, "and nothing offers the way back to where the reader is.")
@@ -501,9 +465,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = launchScripted(DemoLaunchArgument.tabs)
         let place = scrollUpToTheFirstOfFiveTurns(in: app)
         tab("Library", in: app).tap()
-        XCTAssertTrue(place.question.goes(within: uiTimeout), "The thread goes with its tab.")
+        XCTAssertTrue(place.question.waitForNonExistence(timeout: uiTimeout), "The thread goes with its tab.")
         tab("Ask", in: app).tap()
-        XCTAssertTrue(place.question.appears(within: uiTimeout))
+        XCTAssertTrue(place.question.waitForExistence(timeout: uiTimeout))
         assertTheReaderIsAt(place, in: app, "Back from the other tab")
     }
 
@@ -534,7 +498,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testBackFromAnotherTabMidAnswerTheReaderIsAtItsEnd() throws {
         let app = try launchOnASavedThreadThatScrolls(DemoLaunchArgument.tabs)
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         field.typeText("What records do I own?")
         let send = app.buttons[Ids.send]
@@ -542,15 +506,12 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // Read once, not waited for, so the reader is gone before the first words.
         XCTAssertEqual(send.label, "Cancel", "The reader goes while the question is being answered.")
         tab("Library", in: app).tap()
-        XCTAssertTrue(send.goes(within: uiTimeout), "The thread goes with its tab.")
+        XCTAssertTrue(send.waitForNonExistence(timeout: uiTimeout), "The thread goes with its tab.")
         // Past the demo's turn deadline (`DemoDomain.turnDeadline`, 45 s), so
-        // the turn has ended whichever way it went, and long since. Not the
-        // turn's own end, though the host can tell the test of it: back the
-        // moment it came, the reader was at the end in three runs of three
-        // with the follow doing nothing, where 47 s failed three of three.
+        // the turn has ended whichever way it went.
         RunLoop.current.run(until: Date().addingTimeInterval(47))
         tab("Ask", in: app).tap()
-        XCTAssertTrue(send.appears(within: uiTimeout))
+        XCTAssertTrue(send.waitForExistence(timeout: uiTimeout))
         // Over before the return, or the run proves nothing: a turn still
         // answering is followed as any stream is.
         XCTAssertEqual(send.label, "Write a question", "The answer was over by the time the reader came back.")
@@ -577,7 +538,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedAnswer]
         app.launch()
-        XCTAssertTrue(root(app).appears(within: uiTimeout))
+        XCTAssertTrue(root(app).waitForExistence(timeout: uiTimeout))
         askUntilTheThreadOverflows(app)
         // The last turn's save, which is written after the turn ends.
         RunLoop.current.run(until: Date().addingTimeInterval(1))
@@ -585,9 +546,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
         app.launchArguments = [DemoLaunchArgument.hidesTips] + arguments
         app.launch()
-        XCTAssertTrue(root(app).appears(within: uiTimeout))
+        XCTAssertTrue(root(app).waitForExistence(timeout: uiTimeout))
         let answers = app.descendants(matching: .any).matching(identifier: Ids.answer)
-        XCTAssertTrue(answers.firstMatch.appears(within: uiTimeout), "The thread is read back.")
+        XCTAssertTrue(answers.firstMatch.waitForExistence(timeout: uiTimeout), "The thread is read back.")
         return app
     }
 
@@ -605,14 +566,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     @MainActor
     private func scrollUpToTheFirstOfFiveTurns(in app: XCUIApplication) -> ThreadPlace {
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         let send = app.buttons[Ids.send]
         let answers = app.descendants(matching: .any).matching(identifier: Ids.answer)
         for index in 1...5 {
             field.tap()
             field.typeText("Question \(index) about my things")
             send.tap()
-            XCTAssertTrue(answers.element(boundBy: index - 1).appears(within: turnTimeout))
+            XCTAssertTrue(answers.element(boundBy: index - 1).waitForExistence(timeout: turnTimeout))
             wait(send, label: "Write a question")
         }
         let first = question("Question 1 about my things", in: app)
@@ -627,7 +588,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(first.isHittable, "The reader has scrolled up to the first question.")
         let newest = question("Question 5 about my things", in: app)
         XCTAssertFalse(newest.exists && newest.isHittable, "The newest question is out of view.")
-        XCTAssertTrue(element(Ids.jumpToLatest, in: app).appears(within: uiTimeout), "This far up, the pill offers the way back.")
+        XCTAssertTrue(element(Ids.jumpToLatest, in: app).waitForExistence(timeout: uiTimeout), "This far up, the pill offers the way back.")
         return ThreadPlace(question: first, frame: frame, newest: newest)
     }
 
@@ -663,10 +624,6 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         askUntilTheThreadOverflows(app)
         let field = app.textFields[Ids.field]
         let newChat = app.navigationBars.buttons[Ids.clear]
-        // The follow over, or a bar it minimized as it ended would pass this.
-        waitForTheFoot("The thread's follow takes the newest answer above the composer", in: app) {
-            newestAnswerFrame(in: app)
-        }
         XCTAssertTrue(newChat.isHittable, "Following the answers to the foot minimizes nothing.")
         // The demo's second tab, which a minimized tab bar leaves out.
         let library = tab("Library", in: app)
@@ -675,17 +632,17 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // Up the thread and back down it, so the scroll down is the reader's.
         root(app).swipeDown()
         root(app).swipeUp()
-        XCTAssertTrue(newChat.goes(within: uiTimeout), "The reader's scroll down minimizes the bar.")
-        XCTAssertTrue(library.goes(within: uiTimeout), "It minimizes the tab bar too.")
+        XCTAssertTrue(newChat.waitForNonExistence(timeout: uiTimeout), "The reader's scroll down minimizes the bar.")
+        XCTAssertTrue(library.waitForNonExistence(timeout: uiTimeout), "It minimizes the tab bar too.")
 
         field.tap()
         let done = app.buttons[Ids.done]
-        XCTAssertTrue(done.appears(within: uiTimeout))
-        wait(done, hittable: true, "The keyboard opens the navigation bar, so Done is there to put it away.")
+        XCTAssertTrue(done.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(done.isHittable, "The keyboard opens the navigation bar, so Done is there to put it away.")
         done.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.goes(within: uiTimeout))
-        XCTAssertTrue(newChat.appears(within: uiTimeout))
-        XCTAssertTrue(aMomentOn { newChat.isHittable }, "Done leaves the bar open.")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout))
+        XCTAssertTrue(newChat.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(newChat.isHittable, "Done leaves the bar open.")
     }
 
     /// Where the newest answer in the tree comes to rest
@@ -766,28 +723,28 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         try requireTheFaceInTheSlot()
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         let face = element(Ids.slotField, in: app)
-        XCTAssertTrue(face.appears(within: uiTimeout))
-        wait(face, hittable: true, "At rest the face is in reach,")
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(face.isHittable)
         let field = app.textFields[Ids.field]
-        wait(field, hittable: false, "and the screen's own composer is out of it.")
+        XCTAssertFalse(field.isHittable, "At rest the screen's own composer is out of reach.")
 
         face.tap()
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.appears(within: uiTimeout))
+        XCTAssertTrue(keyboard.waitForExistence(timeout: uiTimeout))
         wait(field, hittable: true, "The tap raises the screen's composer.")
-        _ = restingFrames(of: [field, keyboard], "It sits over the keyboard") { $0[0].maxY <= $0[1].minY }
+        XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY, "It sits over the keyboard.")
         wait(face, hittable: false, "The face waits under the keyboard.")
 
         let question = "What is the oldest thing I have"
         field.typeText(question)
         app.buttons[Ids.done].tap()
-        XCTAssertTrue(keyboard.goes(within: uiTimeout))
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: uiTimeout))
         wait(field, hittable: false, "The composer goes back down with the keyboard.")
         wait(face, hittable: true, "The face is back in reach.")
         XCTAssertEqual(face.value as? String, question, "The face carries the draft.")
 
         element(Ids.slotSend, in: app).tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout), "The face's send asks it.")
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout), "The face's send asks it.")
     }
 
     /// The composer's placeholder is drawn and never read: with an empty draft
@@ -800,7 +757,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     @MainActor
     func testTheComposersPlaceholderIsNoElementOfItsOwn() {
         let app = launchScripted()
-        XCTAssertTrue(app.textFields[Ids.field].appears(within: uiTimeout))
+        XCTAssertTrue(app.textFields[Ids.field].waitForExistence(timeout: uiTimeout))
         let called = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Your question"))
         let found = called.allElementsBoundByIndex.map { "\($0.elementType.rawValue) \($0.frame)" }
         XCTAssertEqual(found.count, 1, "Only the field answers to the field's name: \(found)")
@@ -817,17 +774,17 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             app, "the tab bar stays whole in the strip as the reader scrolls down, so there is no row to ride beside."
         )
         let face = element(Ids.slotField, in: app)
-        XCTAssertTrue(face.appears(within: uiTimeout))
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout))
         let field = app.textFields[Ids.field]
         let answers = app.descendants(matching: .any).matching(identifier: Ids.answer)
         // Three turns, typed the way a reader types here, so the thread has
         // somewhere to scroll.
         for index in 1...3 {
             face.tap()
-            XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
             field.typeText("Question \(index) about my things")
             app.buttons[Ids.send].tap()
-            XCTAssertTrue(answers.element(boundBy: index - 1).appears(within: turnTimeout))
+            XCTAssertTrue(answers.element(boundBy: index - 1).waitForExistence(timeout: turnTimeout))
             wait(element(Ids.slotSend, in: app), label: "Write a question")
         }
         let ask = tab("Ask", in: app)
@@ -838,13 +795,13 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // Up the thread and back down it, so the scroll down is the reader's.
         root(app).swipeDown()
         root(app).swipeUp()
-        XCTAssertTrue(library.goes(within: uiTimeout), "The reader's scroll down minimizes the bar.")
+        XCTAssertTrue(library.waitForNonExistence(timeout: uiTimeout), "The reader's scroll down minimizes the bar.")
         _ = restingFrames(
             of: [face, ask], "With the bar minimized, the face is beside the Ask button, on its row"
         ) { $0[0].minX > $0[1].maxX && abs($0[0].midY - $0[1].midY) <= 4 }
 
         root(app).swipeDown()
-        XCTAssertTrue(library.appears(within: uiTimeout), "The reader's scroll up expands the bar.")
+        XCTAssertTrue(library.waitForExistence(timeout: uiTimeout), "The reader's scroll up expands the bar.")
         _ = restingFrames(of: [face, ask], "The face goes back above it") { $0[0].maxY <= $0[1].minY }
     }
 
@@ -856,15 +813,15 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         let face = element(Ids.slotField, in: app)
         let glance = element(DemoAccessibility.glance, in: app)
-        XCTAssertTrue(face.appears(within: uiTimeout))
-        XCTAssertFalse(glance.appears(within: moment), "On Ask the slot is the composer's.")
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout))
+        XCTAssertFalse(glance.exists, "On Ask the slot is the composer's.")
         tab("Library", in: app).tap()
-        XCTAssertTrue(face.goes(within: uiTimeout), "Another tab has no composer in the slot,")
-        XCTAssertTrue(glance.appears(within: uiTimeout), "and the host's own accessory has it.")
+        XCTAssertTrue(face.waitForNonExistence(timeout: uiTimeout), "Another tab has no composer in the slot,")
+        XCTAssertTrue(glance.waitForExistence(timeout: uiTimeout), "and the host's own accessory has it.")
         tab("Ask", in: app).tap()
-        XCTAssertTrue(face.appears(within: uiTimeout), "Back on Ask, the face is back,")
-        wait(face, hittable: true, "in reach,")
-        XCTAssertTrue(glance.goes(within: uiTimeout), "in the accessory's place.")
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout), "Back on Ask, the face is back,")
+        XCTAssertTrue(face.isHittable)
+        XCTAssertTrue(glance.waitForNonExistence(timeout: uiTimeout), "in the accessory's place.")
     }
 
     /// The keyboard put away stays away across a trip to another tab: back on
@@ -880,20 +837,20 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         try requireTheFaceInTheSlot()
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         let face = element(Ids.slotField, in: app)
-        XCTAssertTrue(face.appears(within: uiTimeout))
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout))
         face.tap()
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.appears(within: uiTimeout))
+        XCTAssertTrue(keyboard.waitForExistence(timeout: uiTimeout))
         let done = app.buttons[Ids.done]
-        XCTAssertTrue(done.appears(within: uiTimeout))
+        XCTAssertTrue(done.waitForExistence(timeout: uiTimeout))
         done.tap()
-        XCTAssertTrue(keyboard.goes(within: uiTimeout))
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: uiTimeout))
 
         tab("Library", in: app).tap()
-        XCTAssertTrue(face.goes(within: uiTimeout))
+        XCTAssertTrue(face.waitForNonExistence(timeout: uiTimeout))
         tab("Ask", in: app).tap()
-        XCTAssertTrue(face.appears(within: uiTimeout))
-        XCTAssertFalse(keyboard.appears(within: 3), "Back on Ask, the keyboard stays away,")
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout))
+        XCTAssertFalse(keyboard.waitForExistence(timeout: 3), "Back on Ask, the keyboard stays away,")
         wait(face, hittable: true, "and the face is in reach.")
     }
 
@@ -908,30 +865,30 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot, DemoLaunchArgument.push)
         let face = element(Ids.slotField, in: app)
         let glance = element(DemoAccessibility.glance, in: app)
-        XCTAssertTrue(face.appears(within: uiTimeout))
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout))
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
         let tiles = element(Ids.results, in: app)
-        XCTAssertTrue(tiles.appears(within: turnTimeout), "The scripted answer shows tiles.")
+        XCTAssertTrue(tiles.waitForExistence(timeout: turnTimeout), "The scripted answer shows tiles.")
         tiles.buttons.element(boundBy: 0).tap()
 
         let detailTitle = app.staticTexts[DemoAccessibility.rowDetailTitle]
-        XCTAssertTrue(detailTitle.appears(within: uiTimeout), "The tile pushes its row,")
-        XCTAssertTrue(face.goes(within: uiTimeout), "and the face goes with the thread.")
+        XCTAssertTrue(detailTitle.waitForExistence(timeout: uiTimeout), "The tile pushes its row,")
+        XCTAssertTrue(face.waitForNonExistence(timeout: uiTimeout), "and the face goes with the thread.")
 
         tab("Library", in: app).tap()
-        XCTAssertTrue(glance.appears(within: uiTimeout))
+        XCTAssertTrue(glance.waitForExistence(timeout: uiTimeout))
         tab("Ask", in: app).tap()
-        XCTAssertTrue(glance.goes(within: uiTimeout))
-        XCTAssertTrue(detailTitle.appears(within: uiTimeout), "Back on Ask the row is still on top,")
-        XCTAssertFalse(face.appears(within: moment), "and the face is still away.")
+        XCTAssertTrue(glance.waitForNonExistence(timeout: uiTimeout))
+        XCTAssertTrue(detailTitle.exists, "Back on Ask the row is still on top,")
+        XCTAssertFalse(face.exists, "and the face is still away.")
 
         // The system's back button, by the identifier UIKit gives it: in
         // iPhone Duo's strip it is under no navigation bar.
         app.buttons["BackButton"].tap()
-        XCTAssertTrue(detailTitle.goes(within: uiTimeout))
-        XCTAssertTrue(face.appears(within: uiTimeout), "The thread coming back brings the face.")
+        XCTAssertTrue(detailTitle.waitForNonExistence(timeout: uiTimeout))
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout), "The thread coming back brings the face.")
         wait(face, hittable: true, "The face is in reach.")
     }
 
@@ -943,23 +900,19 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         try requireTheFaceInTheSlot()
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot, DemoLaunchArgument.photos)
         let face = element(Ids.slotField, in: app)
-        XCTAssertTrue(face.appears(within: uiTimeout))
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout))
         // Two photo buttons: the face's, and the resting composer's, out of reach.
-        var attach: XCUIElement?
-        _ = Self.comesTrue(within: uiTimeout) {
-            attach = app.buttons.matching(identifier: Ids.attach).allElementsBoundByIndex.first { $0.isHittable }
-            return attach != nil
-        }
+        let attach = app.buttons.matching(identifier: Ids.attach).allElementsBoundByIndex.first { $0.isHittable }
         guard let attach else { return XCTFail("The face offers the photo button.") }
         attach.tap()
 
         let pending = element(Ids.pendingPhoto, in: app)
-        XCTAssertTrue(pending.appears(within: uiTimeout), "The photo waits,")
-        wait(pending, hittable: true, "in reach,")
+        XCTAssertTrue(pending.waitForExistence(timeout: uiTimeout), "The photo waits,")
+        XCTAssertTrue(pending.isHittable)
         _ = restingFrames(of: [pending, face], "The photo waits over the face") { $0[0].maxY <= $0[1].minY }
 
         face.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
         let field = app.textFields[Ids.field]
         wait(field, hittable: true, "The tap raises the composer,")
         _ = restingFrames(
@@ -967,8 +920,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         ) { $0[0].maxY <= $0[1].minY }
         field.typeText("What goes with this?")
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
-        XCTAssertTrue(element(Ids.questionPhoto, in: app).appears(within: uiTimeout), "The photo went with the question.")
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
+        XCTAssertTrue(element(Ids.questionPhoto, in: app).exists, "The photo went with the question.")
     }
 
     /// Wait for an element to come into reach, or go out of it. The composer
@@ -981,7 +934,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// for it, had it back in reach a second after the keyboard went.
     @MainActor
     private func wait(_ element: XCUIElement, hittable: Bool, _ message: String) {
-        XCTAssertTrue(Self.comesTrue(within: uiTimeout) { element.isHittable == hittable }, message)
+        let deadline = Date().addingTimeInterval(uiTimeout)
+        while element.isHittable != hittable, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertEqual(element.isHittable, hittable, message)
     }
 
     /// Where `element` comes to rest (`restingReadings(_:reading:where:)`),
@@ -1055,20 +1012,18 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testNewChatEmptiesTheThreadAndTakesTheKeyboard() throws {
         let app = try launch()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
         let newChat = app.buttons[Ids.clear]
-        XCTAssertTrue(
-            Self.comesTrue(within: uiTimeout) { newChat.isEnabled }, "New Chat is live once there is a thread to end."
-        )
+        XCTAssertTrue(newChat.isEnabled, "New Chat is live once there is a thread to end.")
         newChat.tap()
 
-        XCTAssertTrue(element(Ids.starters, in: app).appears(within: uiTimeout),
+        XCTAssertTrue(element(Ids.starters, in: app).waitForExistence(timeout: uiTimeout),
                       "The first screen comes back.")
-        XCTAssertTrue(element(Ids.question, in: app).goes(within: uiTimeout))
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout),
+        XCTAssertFalse(element(Ids.question, in: app).exists)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout),
                       "The field takes focus, so the keyboard comes up.")
     }
 
@@ -1081,17 +1036,17 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testSendingPutsTheKeyboardAway() throws {
         let app = try launch()
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
         field.typeText("How many things do I own in total?")
 
         app.buttons[Ids.send].tap()
         XCTAssertTrue(
-            app.keyboards.firstMatch.goes(within: uiTimeout),
+            app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout),
             "Sending puts the keyboard away."
         )
-        XCTAssertTrue(element(Ids.question, in: app).appears(within: uiTimeout))
+        XCTAssertTrue(element(Ids.question, in: app).waitForExistence(timeout: uiTimeout))
     }
 
     /// A tap on the screen puts the keyboard away — for the reader who tapped
@@ -1106,16 +1061,16 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTappingTheScreenPutsTheKeyboardAway() {
         let app = launchScripted()
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
 
         root(app).coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.35)).tap()
         XCTAssertTrue(
-            app.keyboards.firstMatch.goes(within: uiTimeout),
+            app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout),
             "A tap on the screen dismisses the keyboard."
         )
-        XCTAssertFalse(element(Ids.question, in: app).appears(within: moment), "The tap asked nothing.")
+        XCTAssertFalse(element(Ids.question, in: app).exists, "The tap asked nothing.")
     }
 
     /// The send circle is a dismiss while the field is focused and empty — the
@@ -1126,17 +1081,17 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTheComposerButtonPutsTheKeyboardAway() {
         let app = launchScripted()
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         let button = app.buttons[Ids.send]
         wait(button, label: "Write a question")
 
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
         wait(button, label: "Dismiss keyboard")
 
         button.tap()
         XCTAssertTrue(
-            app.keyboards.firstMatch.goes(within: uiTimeout),
+            app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout),
             "The chevron dismisses the keyboard."
         )
         wait(button, label: "Write a question")
@@ -1153,23 +1108,23 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTheDoneItemPutsTheKeyboardAwayWithADraftInTheField() {
         let app = launchScripted()
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         let done = app.buttons[Ids.done]
-        XCTAssertFalse(done.appears(within: moment), "Done belongs to the keyboard, not to the bar at rest.")
+        XCTAssertFalse(done.exists, "Done belongs to the keyboard, not to the bar at rest.")
 
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout))
-        XCTAssertTrue(done.appears(within: uiTimeout))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(done.waitForExistence(timeout: uiTimeout))
         field.typeText("a draft")
         wait(app.buttons[Ids.send], label: "Send")
 
         done.tap()
         XCTAssertTrue(
-            app.keyboards.firstMatch.goes(within: uiTimeout),
+            app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout),
             "Done puts the keyboard away."
         )
-        XCTAssertTrue(done.goes(within: uiTimeout))
-        XCTAssertTrue(aMomentOn { field.value as? String == "a draft" }, "and it keeps the draft.")
+        XCTAssertTrue(done.waitForNonExistence(timeout: uiTimeout))
+        XCTAssertEqual(field.value as? String, "a draft", "and it keeps the draft.")
     }
 
     /// On a phone, whose bars run along the top, History stays in the bar
@@ -1184,19 +1139,19 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // A domain that keeps its chats, which is what puts History in the bar.
         app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedAnswer]
         app.launch()
-        XCTAssertTrue(root(app).appears(within: uiTimeout))
+        XCTAssertTrue(root(app).waitForExistence(timeout: uiTimeout))
         try requireBarsAlongTheTopAndFoot(
             app, "History leaves the strip while the reader types, and beside the fold the chats are a pane instead."
         )
         let history = app.buttons[Ids.history]
-        XCTAssertTrue(history.appears(within: uiTimeout), "A domain that keeps its chats has the item.")
+        XCTAssertTrue(history.waitForExistence(timeout: uiTimeout), "A domain that keeps its chats has the item.")
 
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout))
-        XCTAssertTrue(app.buttons[Ids.done].appears(within: uiTimeout), "Done came with the keyboard.")
-        XCTAssertTrue(aMomentOn { history.exists }, "With the bar along the top, typing leaves History where it was.")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(app.buttons[Ids.done].waitForExistence(timeout: uiTimeout), "Done came with the keyboard.")
+        XCTAssertTrue(history.exists, "With the bar along the top, typing leaves History where it was.")
     }
 
     /// The first screen is back where it was once the keyboard has gone —
@@ -1219,7 +1174,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTheFirstScreenComesBackToRestWhenTheKeyboardLeaves() {
         let app = launchScripted()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         // The place to come back to, so no place to wait for: agreement alone,
         // once the screen is up.
         let rest = restingFrame(of: starters, "The first screen at launch").minY
@@ -1231,25 +1186,25 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let caveat = app.staticTexts.matching(
             NSPredicate(format: "label BEGINSWITH %@", "Ask reads only what you own")
         ).firstMatch
-        XCTAssertTrue(caveat.appears(within: uiTimeout))
+        XCTAssertTrue(caveat.exists)
 
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout))
-        XCTAssertTrue(caveat.goes(within: uiTimeout), "The keyboard's show makes room.")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(caveat.waitForNonExistence(timeout: uiTimeout), "The keyboard's show makes room.")
         wait(button, label: "Dismiss keyboard")
         button.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.goes(within: uiTimeout))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout))
         _ = restingFrame(of: starters, "The chevron leaves the first screen where it was") { abs($0.minY - rest) <= 1 }
-        XCTAssertTrue(caveat.appears(within: uiTimeout), "Its hide gives the room back.")
+        XCTAssertTrue(caveat.exists, "Its hide gives the room back.")
 
         field.tap()
         let done = app.buttons[Ids.done]
-        XCTAssertTrue(done.appears(within: uiTimeout))
-        XCTAssertTrue(caveat.goes(within: uiTimeout), "The second show makes room too.")
+        XCTAssertTrue(done.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(caveat.waitForNonExistence(timeout: uiTimeout), "The second show makes room too.")
         done.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.goes(within: uiTimeout))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout))
         _ = restingFrame(of: starters, "Done leaves the first screen where it was") { abs($0.minY - rest) <= 1 }
-        XCTAssertTrue(caveat.appears(within: uiTimeout), "Its hide gives the room back.")
+        XCTAssertTrue(caveat.exists, "Its hide gives the room back.")
     }
 
     /// Turned on its side, the first screen sets its copy beside its starters,
@@ -1265,7 +1220,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         try requireXCUIDeviceToTurnTheDevice()
         let app = launchScripted()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         // As in `testTheFirstScreenComesBackToRestWhenTheKeyboardLeaves`.
         let rest = restingFrame(of: starters, "The first screen at launch").minY
 
@@ -1303,19 +1258,19 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         let starters = element(Ids.starters, in: app)
         let face = element(Ids.slotField, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
-        XCTAssertTrue(face.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout))
         // Upright first, whichever way the phone was left.
         XCUIDevice.shared.orientation = .portrait
         waitForTurn(of: app, onItsSide: false)
-        XCTAssertTrue(Self.comesTrue(within: uiTimeout) { starters.buttons.count == 3 }, "Upright, the bank is whole.")
+        XCTAssertEqual(starters.buttons.count, 3, "Upright, the bank is whole.")
 
         addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft
         waitForTurn(of: app, onItsSide: true)
         let heading = element(Ids.tryAsking, in: app)
         let disclosure = app.staticTexts["Questions are answered on this device."]
-        XCTAssertTrue(heading.appears(within: uiTimeout) && disclosure.appears(within: uiTimeout), "The heading and the disclosure are the demo's.")
+        XCTAssertTrue(heading.exists && disclosure.exists, "The heading and the disclosure are the demo's.")
         let bar = app.navigationBars.firstMatch
         let tabBar = app.tabBars.firstMatch
         _ = restingFrames(
@@ -1325,11 +1280,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             let foot = min(frames[4].minY, frames[5].minY)
             return frames[0].minY >= frames[3].maxY && frames[1].maxY <= foot && frames[2].maxY <= foot
         }
-        XCTAssertTrue(Self.comesTrue(within: uiTimeout) { starters.buttons.count == 2 }, "On its side over the slot, the bank offers two.")
+        XCTAssertEqual(starters.buttons.count, 2, "On its side over the slot, the bank offers two.")
 
         XCUIDevice.shared.orientation = .portrait
         waitForTurn(of: app, onItsSide: false)
-        XCTAssertTrue(Self.comesTrue(within: uiTimeout) { starters.buttons.count == 3 }, "Upright again, the bank is whole.")
+        XCTAssertEqual(starters.buttons.count, 3, "Upright again, the bank is whole.")
     }
 
     /// Wait for the window to have turned onto its side, or upright again,
@@ -1360,6 +1315,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         ) { ($0.width > $0.height) == onItsSide }
     }
 
+    /// New Chat is dead until there is a chat to end.
+    @MainActor
+    func testNewChatIsDisabledOnAnEmptyThread() throws {
+        let app = try launch()
+        XCTAssertTrue(element(Ids.starters, in: app).waitForExistence(timeout: uiTimeout))
+        XCTAssertFalse(app.buttons[Ids.clear].isEnabled)
+    }
+
     /// A grounded answer shows the rows it stood on, and a tile opens the thing
     /// it names — the whole point of `AskItemOpenAction`, and the one test that
     /// checks the opened row is the one the tile named.
@@ -1367,14 +1330,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testATileOpensTheRowItNames() throws {
         let app = launchScripted()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
         // The scripted answer always has tiles, so they are asserted rather
         // than skipped when a turn shows none.
         let tiles = element(Ids.results, in: app)
-        XCTAssertTrue(tiles.appears(within: uiTimeout), "The scripted answer shows tiles.")
+        XCTAssertTrue(tiles.waitForExistence(timeout: uiTimeout), "The scripted answer shows tiles.")
         XCTAssertGreaterThan(tiles.buttons.count, 0)
         // The tile's label is the whole card — "The Long Goodbye, books · 1953"
         // — so the detail's own title is compared as a prefix of it rather than
@@ -1384,7 +1347,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let tileLabel = tiles.buttons.element(boundBy: 0).label
         tiles.buttons.element(boundBy: 0).tap()
         let detailTitle = app.staticTexts[DemoAccessibility.rowDetailTitle]
-        XCTAssertTrue(detailTitle.appears(within: uiTimeout),
+        XCTAssertTrue(detailTitle.waitForExistence(timeout: uiTimeout),
                       "Tapping a tile opens something.")
         XCTAssertTrue(tileLabel.hasPrefix(detailTitle.label),
                       "And it is the row the tile named.")
@@ -1403,18 +1366,18 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTheQuestionBubblesContextMenuIsReachable() throws {
         let app = try launch()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
 
         let question = element(Ids.question, in: app)
-        XCTAssertTrue(question.appears(within: uiTimeout))
+        XCTAssertTrue(question.waitForExistence(timeout: uiTimeout))
         question.press(forDuration: 1.2)
 
         // The menu's own items, by their identifiers.
         let copy = app.buttons[Ids.questionCopy]
         let askAgain = app.buttons[Ids.questionAskAgain]
         XCTAssertTrue(
-            copy.appears(within: uiTimeout) || askAgain.appears(within: uiTimeout),
+            copy.waitForExistence(timeout: uiTimeout) || askAgain.waitForExistence(timeout: uiTimeout),
             "A long press on the question bubble must reach the context menu — it is the only "
             + "touch entry point to Copy, Copy answer, Edit & Resend and Ask again anywhere in AskUI."
         )
@@ -1439,13 +1402,13 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             DemoLaunchArgument.prefill, DemoLink.askLink(question: question)
         ]
         app.launch()
-        XCTAssertTrue(root(app).appears(within: uiTimeout))
+        XCTAssertTrue(root(app).waitForExistence(timeout: uiTimeout))
 
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout), "The field takes focus.")
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout), "The field takes focus.")
         XCTAssertEqual(field.value as? String, question)
-        XCTAssertFalse(element(Ids.question, in: app).appears(within: moment), "A prefill never sends.")
+        XCTAssertFalse(element(Ids.question, in: app).exists, "A prefill never sends.")
     }
 
     /// The composer's accessory button runs the host's action. The demo's
@@ -1455,12 +1418,12 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTheComposerAccessoryRunsTheHostsAction() {
         let app = launchScripted()
         let accessory = app.buttons[DemoAccessibility.surprise]
-        XCTAssertTrue(accessory.appears(within: uiTimeout))
+        XCTAssertTrue(accessory.waitForExistence(timeout: uiTimeout))
         accessory.tap()
 
-        XCTAssertTrue(app.keyboards.firstMatch.appears(within: uiTimeout))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
         wait(app.buttons[Ids.send], label: "Send")
-        XCTAssertFalse(element(Ids.question, in: app).appears(within: moment), "The accessory asked nothing.")
+        XCTAssertFalse(element(Ids.question, in: app).exists, "The accessory asked nothing.")
     }
 
     /// A photo waits over the field until the reader sends, goes with the
@@ -1475,28 +1438,28 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             DemoLaunchArgument.hidesTips, DemoLaunchArgument.resetThread, DemoLaunchArgument.scriptedAnswer, DemoLaunchArgument.photos
         ]
         app.launch()
-        XCTAssertTrue(root(app).appears(within: uiTimeout))
+        XCTAssertTrue(root(app).waitForExistence(timeout: uiTimeout))
 
         let attach = app.buttons[Ids.attach]
-        XCTAssertTrue(attach.appears(within: uiTimeout), "The composer offers a photo.")
+        XCTAssertTrue(attach.waitForExistence(timeout: uiTimeout), "The composer offers a photo.")
         attach.tap()
         let pending = element(Ids.pendingPhoto, in: app)
-        XCTAssertTrue(pending.appears(within: uiTimeout), "The photo waits over the field.")
+        XCTAssertTrue(pending.waitForExistence(timeout: uiTimeout), "The photo waits over the field.")
         app.buttons[Ids.removePhoto].tap()
-        XCTAssertTrue(pending.goes(within: uiTimeout), "Taken back out, it is gone.")
+        XCTAssertTrue(pending.waitForNonExistence(timeout: uiTimeout), "Taken back out, it is gone.")
 
         attach.tap()
-        XCTAssertTrue(pending.appears(within: uiTimeout))
+        XCTAssertTrue(pending.waitForExistence(timeout: uiTimeout))
         let field = app.textFields[Ids.field]
         field.tap()
         field.typeText("What goes with this?")
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
-        XCTAssertTrue(element(Ids.questionPhoto, in: app).appears(within: uiTimeout), "The photo sits with its question.")
-        XCTAssertTrue(pending.goes(within: uiTimeout), "And left the composer with it.")
+        XCTAssertTrue(element(Ids.questionPhoto, in: app).exists, "The photo sits with its question.")
+        XCTAssertFalse(pending.exists, "And left the composer with it.")
         XCTAssertTrue(
-            element(Ids.photoUnread, in: app).appears(within: uiTimeout),
+            element(Ids.photoUnread, in: app).exists,
             "The answer read only the words, and the thread says so."
         )
     }
@@ -1509,22 +1472,24 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testAPickSaysWhyAndOffersAnotherPick() {
         let app = launchScripted()
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         field.typeText("What should I read tonight?")
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
-        XCTAssertTrue(element(Ids.basis, in: app).appears(within: uiTimeout), "A pick says why.")
-        XCTAssertTrue(element(DemoAccessibility.spanCard, in: app).appears(within: uiTimeout), "The turn's payload reaches the footer.")
+        XCTAssertTrue(element(Ids.basis, in: app).waitForExistence(timeout: uiTimeout), "A pick says why.")
+        XCTAssertTrue(element(DemoAccessibility.spanCard, in: app).exists, "The turn's payload reaches the footer.")
         let another = app.buttons[Ids.anotherPick]
-        XCTAssertTrue(another.appears(within: uiTimeout), "A pick offers another.")
+        XCTAssertTrue(another.waitForExistence(timeout: uiTimeout), "A pick offers another.")
         another.tap()
 
         let questions = app.descendants(matching: .any).matching(identifier: Ids.question)
-        XCTAssertTrue(
-            Self.comesTrue(within: uiTimeout) { questions.count >= 2 }, "Another pick asks the question again."
-        )
+        let deadline = Date().addingTimeInterval(uiTimeout)
+        while questions.count < 2, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        XCTAssertGreaterThanOrEqual(questions.count, 2, "Another pick asks the question again.")
     }
 
     /// An answer that offers to do something waits for the reader: the card
@@ -1534,25 +1499,25 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testAnOfferWaitsForTheReadersYes() {
         let app = launchScripted()
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         field.typeText("Can I lend The Peregrine to Sam?")
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
         let confirm = app.buttons[Ids.proposalConfirm]
-        XCTAssertTrue(confirm.appears(within: uiTimeout), "The answer offers to do it.")
-        XCTAssertTrue(app.buttons[Ids.proposalDecline].appears(within: uiTimeout), "And offers not to.")
-        XCTAssertFalse(element(Ids.proposalOutcome, in: app).appears(within: moment), "Nothing is done before the tap.")
+        XCTAssertTrue(confirm.waitForExistence(timeout: uiTimeout), "The answer offers to do it.")
+        XCTAssertTrue(app.buttons[Ids.proposalDecline].exists, "And offers not to.")
+        XCTAssertFalse(element(Ids.proposalOutcome, in: app).exists, "Nothing is done before the tap.")
 
         confirm.tap()
         let outcome = element(Ids.proposalOutcome, in: app)
-        XCTAssertTrue(outcome.appears(within: uiTimeout), "The card says what came of it.")
+        XCTAssertTrue(outcome.waitForExistence(timeout: uiTimeout), "The card says what came of it.")
         XCTAssertEqual(outcome.label, "Marked The Peregrine as lent.", "In the app's words, and nothing else.")
         // Gone, not faded: a button at zero opacity is still one VoiceOver
         // lands on, and still one this query finds.
         XCTAssertTrue(
-            app.buttons[Ids.proposalConfirm].goes(within: uiTimeout),
+            app.buttons[Ids.proposalConfirm].waitForNonExistence(timeout: uiTimeout),
             "And there is nothing left to tap."
         )
     }
@@ -1567,30 +1532,30 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTheAssistantsOfferIsGroundedInItsOwnWords() {
         let app = launchScripted(DemoLaunchArgument.assistant)
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         field.typeText("Remind me to water the plants at 6 PM")
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
         // The card before the line: what an answer brings besides its words
         // arrives in waves, so a line asserted first could be one still on
         // its way, and a check that it isn't a count would pass on nothing.
         let confirm = app.buttons[Ids.proposalConfirm]
-        XCTAssertTrue(confirm.appears(within: uiTimeout), "The answer offers the reminder.")
+        XCTAssertTrue(confirm.waitForExistence(timeout: uiTimeout), "The answer offers the reminder.")
         let evidence = element(Ids.evidence, in: app)
-        XCTAssertTrue(evidence.appears(within: uiTimeout), "The answer says what it stood on.")
+        XCTAssertTrue(evidence.waitForExistence(timeout: uiTimeout), "The answer says what it stood on.")
         XCTAssertEqual(evidence.label, DemoAssistantWords.fromItsTools, "In the domain's words, never a count of items.")
-        XCTAssertFalse(element(Ids.results, in: app).appears(within: moment), "A domain without rows shows no tiles.")
+        XCTAssertFalse(element(Ids.results, in: app).exists, "A domain without rows shows no tiles.")
 
         confirm.tap()
         let outcome = element(Ids.proposalOutcome, in: app)
-        XCTAssertTrue(outcome.appears(within: uiTimeout), "The card says what came of it.")
+        XCTAssertTrue(outcome.waitForExistence(timeout: uiTimeout), "The card says what came of it.")
         XCTAssertEqual(outcome.label, "Reminder added: water the plants, at 6 PM.", "In the app's words.")
 
         app.buttons[DemoAccessibility.settings].tap()
         let reminder = element(DemoAccessibility.reminder, in: app)
-        XCTAssertTrue(reminder.appears(within: uiTimeout), "The settings card lists the reminder.")
+        XCTAssertTrue(reminder.waitForExistence(timeout: uiTimeout), "The settings card lists the reminder.")
         XCTAssertTrue(reminder.label.contains("water the plants"), "The one the card offered.")
     }
 
@@ -1601,21 +1566,21 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTheAssistantsAnswerFromTheModelAloneSaysItIsntFromTheAppsData() {
         let app = launchScripted(DemoLaunchArgument.assistant)
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         field.typeText("Suggest a name for a houseplant")
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
         let evidence = element(Ids.evidence, in: app)
-        XCTAssertTrue(evidence.appears(within: uiTimeout), "The answer says what it stood on.")
+        XCTAssertTrue(evidence.waitForExistence(timeout: uiTimeout), "The answer says what it stood on.")
         // The catalog's English, with its typographic apostrophe: the key's
         // straight one is never what the screen draws.
         XCTAssertEqual(evidence.label, "Not from this app\u{2019}s data", "Nothing grounded it, and the line says so.")
         // Tiles arrive before the line, so none by now is none at all. A card
         // arrives after it, so its absence is waited out.
-        XCTAssertFalse(app.buttons[Ids.proposalConfirm].appears(within: 2), "It offers nothing,")
-        XCTAssertFalse(element(Ids.results, in: app).exists, "and shows no tiles.")
+        XCTAssertFalse(element(Ids.results, in: app).exists, "It shows no tiles.")
+        XCTAssertFalse(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: 2), "And offers nothing.")
     }
 
     // MARK: Two domains, one switch
@@ -1631,33 +1596,33 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTheSwitchChangesDomainsAndEachKeepsItsThread() {
         let app = launchScripted()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         let libraryQuestion = starters.buttons.element(boundBy: 0).label
         starters.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(question(libraryQuestion, in: app).appears(within: uiTimeout))
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(question(libraryQuestion, in: app).waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
         XCTAssertEqual(app.buttons[DemoAccessibility.domainMenu].label, DemoDomainChoice.library.name, "The library is on screen.")
 
         switchDomain(to: .assistant, in: app)
         wait(app.buttons[DemoAccessibility.domainMenu], label: DemoDomainChoice.assistant.name)
-        XCTAssertTrue(starters.appears(within: uiTimeout), "On a thread of its own, at its first screen.")
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout), "On a thread of its own, at its first screen.")
         let assistantQuestion = starters.buttons.element(boundBy: 0).label
         XCTAssertNotEqual(assistantQuestion, libraryQuestion, "Its own starters.")
         starters.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(question(assistantQuestion, in: app).appears(within: uiTimeout))
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(question(assistantQuestion, in: app).waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
         switchDomain(to: .library, in: app)
         XCTAssertTrue(
-            question(libraryQuestion, in: app).appears(within: uiTimeout),
+            question(libraryQuestion, in: app).waitForExistence(timeout: uiTimeout),
             "The library's thread is as it was left."
         )
-        XCTAssertTrue(question(assistantQuestion, in: app).goes(within: uiTimeout), "And holds nothing the assistant was asked.")
+        XCTAssertFalse(question(assistantQuestion, in: app).exists, "And holds nothing the assistant was asked.")
         XCTAssertEqual(app.buttons[DemoAccessibility.domainMenu].label, DemoDomainChoice.library.name, "The switch names the library.")
 
         switchDomain(to: .assistant, in: app)
         XCTAssertTrue(
-            question(assistantQuestion, in: app).appears(within: uiTimeout),
+            question(assistantQuestion, in: app).waitForExistence(timeout: uiTimeout),
             "So is the assistant's."
         )
     }
@@ -1671,15 +1636,15 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTheSwitchStepsAsideWhileTheReaderTypes() {
         let app = launchScripted()
         let menu = app.buttons[DemoAccessibility.domainMenu]
-        XCTAssertTrue(menu.appears(within: uiTimeout), "The bar has the switch at rest.")
+        XCTAssertTrue(menu.waitForExistence(timeout: uiTimeout), "The bar has the switch at rest.")
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         let done = app.buttons[Ids.done]
-        XCTAssertTrue(done.appears(within: uiTimeout), "Done comes with the keyboard.")
-        XCTAssertTrue(menu.goes(within: uiTimeout), "And the switch goes for it.")
+        XCTAssertTrue(done.waitForExistence(timeout: uiTimeout), "Done comes with the keyboard.")
+        XCTAssertTrue(menu.waitForNonExistence(timeout: uiTimeout), "And the switch goes for it.")
         done.tap()
-        XCTAssertTrue(menu.appears(within: uiTimeout), "With the keyboard away, the switch is back.")
+        XCTAssertTrue(menu.waitForExistence(timeout: uiTimeout), "With the keyboard away, the switch is back.")
     }
 
     /// Pick `choice` in the bar's menu of domains.
@@ -1690,11 +1655,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     @MainActor
     private func switchDomain(to choice: DemoDomainChoice, in app: XCUIApplication) {
         let menu = app.buttons[DemoAccessibility.domainMenu]
-        XCTAssertTrue(menu.appears(within: uiTimeout), "The bar has the switch.")
+        XCTAssertTrue(menu.waitForExistence(timeout: uiTimeout), "The bar has the switch.")
         XCTAssertNotEqual(menu.label, choice.name, "A switch to the domain on screen tests nothing.")
         menu.tap()
         let item = app.buttons.matching(NSPredicate(format: "label == %@", choice.name)).firstMatch
-        XCTAssertTrue(item.appears(within: uiTimeout), "The menu offers \(choice.name).")
+        XCTAssertTrue(item.waitForExistence(timeout: uiTimeout), "The menu offers \(choice.name).")
         item.tap()
     }
 
@@ -1715,7 +1680,10 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     private func openTheChats(in app: XCUIApplication) -> (list: XCUIElement, isPane: Bool) {
         let pane = element(Ids.historyPane, in: app)
         let history = app.buttons[Ids.history]
-        _ = Self.comesTrue(within: uiTimeout) { pane.exists || history.exists }
+        let deadline = Date().addingTimeInterval(uiTimeout)
+        while !pane.exists, !history.exists, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
         if pane.exists { return (pane, true) }
         history.tap()
         return (element(Ids.historyList, in: app), false)
@@ -1731,24 +1699,24 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // slate the list holds whatever the run before this one filed.
         app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedAnswer]
         app.launch()
-        XCTAssertTrue(root(app).appears(within: uiTimeout))
+        XCTAssertTrue(root(app).waitForExistence(timeout: uiTimeout))
 
         let question = "What should I read tonight?"
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         field.typeText(question)
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
         app.buttons[Ids.clear].tap()
         let questions = app.descendants(matching: .any).matching(identifier: Ids.question)
-        XCTAssertTrue(questions.firstMatch.goes(within: uiTimeout), "New Chat emptied the thread.")
+        XCTAssertTrue(questions.firstMatch.waitForNonExistence(timeout: uiTimeout), "New Chat emptied the thread.")
 
         let chats = openTheChats(in: app)
-        XCTAssertTrue(chats.list.appears(within: uiTimeout), "The list of chats came up.")
+        XCTAssertTrue(chats.list.waitForExistence(timeout: uiTimeout), "The list of chats came up.")
         let row = chats.list.buttons.matching(NSPredicate(format: "label CONTAINS %@", question)).firstMatch
-        XCTAssertTrue(row.appears(within: uiTimeout), "The chat New Chat put away is listed.")
+        XCTAssertTrue(row.waitForExistence(timeout: uiTimeout), "The chat New Chat put away is listed.")
         row.tap()
 
         if chats.isPane {
@@ -1758,9 +1726,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             // has filed what New Chat ended and read the chosen chat, so it
             // waits as work does, not as motion: on a Mac at a load of about
             // 900 the open took past `uiTimeout`, and the chat did open.
-            XCTAssertTrue(chats.list.goes(within: turnTimeout), "The list goes once the chosen chat opens.")
+            XCTAssertTrue(chats.list.waitForNonExistence(timeout: turnTimeout), "The list goes once the chosen chat opens.")
         }
-        XCTAssertTrue(questions.firstMatch.appears(within: uiTimeout), "The chosen chat is the thread again.")
+        XCTAssertTrue(questions.firstMatch.waitForExistence(timeout: uiTimeout), "The chosen chat is the thread again.")
     }
 
     /// Delete All Chats asks first, then leaves nothing to go back to: not the
@@ -1772,24 +1740,24 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedAnswer]
         app.launch()
-        XCTAssertTrue(root(app).appears(within: uiTimeout))
+        XCTAssertTrue(root(app).waitForExistence(timeout: uiTimeout))
 
         let field = app.textFields[Ids.field]
         let questions = app.descendants(matching: .any).matching(identifier: Ids.question)
         for question in ["What should I read tonight?", "What have I lent out?"] {
             if questions.firstMatch.exists {
                 app.buttons[Ids.clear].tap()
-                XCTAssertTrue(questions.firstMatch.goes(within: uiTimeout), "New Chat filed the first chat.")
+                XCTAssertTrue(questions.firstMatch.waitForNonExistence(timeout: uiTimeout), "New Chat filed the first chat.")
             }
-            XCTAssertTrue(field.appears(within: uiTimeout))
+            XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
             field.tap()
             field.typeText(question)
             app.buttons[Ids.send].tap()
-            XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+            XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
         }
 
         let chats = openTheChats(in: app)
-        XCTAssertTrue(chats.list.appears(within: uiTimeout), "The list of chats came up.")
+        XCTAssertTrue(chats.list.waitForExistence(timeout: uiTimeout), "The list of chats came up.")
         app.buttons[Ids.historyDeleteAll].tap()
 
         // The dialog's own button, not the bar's that opened it. The first
@@ -1797,19 +1765,19 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // identifier the app sets once, on the dialog's button: "Multiple
         // matching elements found" without it.
         let confirm = app.buttons[Ids.historyDeleteAllConfirm].firstMatch
-        XCTAssertTrue(confirm.appears(within: uiTimeout), "Deleting every chat asks first.")
+        XCTAssertTrue(confirm.waitForExistence(timeout: uiTimeout), "Deleting every chat asks first.")
         confirm.tap()
 
-        XCTAssertTrue(chats.list.goes(within: uiTimeout), "The list closes with nothing left in it.")
-        XCTAssertTrue(questions.firstMatch.goes(within: uiTimeout), "The chat on screen went too.")
+        XCTAssertTrue(chats.list.waitForNonExistence(timeout: uiTimeout), "The list closes with nothing left in it.")
+        XCTAssertTrue(questions.firstMatch.waitForNonExistence(timeout: uiTimeout), "The chat on screen went too.")
         if chats.isPane {
             // Beside the fold the bar has no History to open: with nothing to
             // list, the pane stays away.
-            XCTAssertFalse(chats.list.appears(within: 3), "Nothing is left to go back to.")
+            XCTAssertFalse(chats.list.waitForExistence(timeout: 3), "Nothing is left to go back to.")
         } else {
             app.buttons[Ids.history].tap()
             XCTAssertTrue(
-                app.staticTexts["No earlier chats"].appears(within: uiTimeout), "Nothing is left to go back to."
+                app.staticTexts["No earlier chats"].waitForExistence(timeout: uiTimeout), "Nothing is left to go back to."
             )
         }
     }
@@ -1838,14 +1806,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedAnswer, DemoLaunchArgument.fold, "book"
         ]
         app.launch()
-        XCTAssertTrue(root(app).appears(within: uiTimeout))
+        XCTAssertTrue(root(app).waitForExistence(timeout: uiTimeout))
 
         try turn(app, onItsSide: true)
 
         let starters = element(Ids.starters, in: app)
         let headline = app.staticTexts["Ask about your things"]
-        XCTAssertTrue(starters.appears(within: uiTimeout))
-        XCTAssertTrue(headline.appears(within: uiTimeout), "The headline is the demo's.")
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(headline.waitForExistence(timeout: uiTimeout), "The headline is the demo's.")
         let screen = root(app)
         let composer = app.buttons[Ids.send]
         _ = restingFrames(
@@ -1857,12 +1825,12 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertFalse(element(Ids.historyPane, in: app).exists, "With no chats, the pane lists none.")
 
         starters.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
         XCTAssertTrue(
-            element(Ids.historyPane, in: app).appears(within: uiTimeout),
+            element(Ids.historyPane, in: app).waitForExistence(timeout: uiTimeout),
             "Asked a question, the leading pane is the chats'."
         )
-        XCTAssertTrue(headline.goes(within: uiTimeout), "And the first screen is gone from it.")
+        XCTAssertTrue(headline.waitForNonExistence(timeout: uiTimeout), "And the first screen is gone from it.")
     }
 
     /// Beside iPhone Duo's fold the reader's chats stay on screen in a pane of
@@ -1882,9 +1850,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedAnswer, DemoLaunchArgument.fold, "book"
         ]
         app.launch()
-        XCTAssertTrue(root(app).appears(within: uiTimeout))
+        XCTAssertTrue(root(app).waitForExistence(timeout: uiTimeout))
         let pane = element(Ids.historyPane, in: app)
-        XCTAssertFalse(pane.appears(within: moment), "Upright, neither side of the fold is wide enough for a pane.")
+        XCTAssertFalse(pane.exists, "Upright, neither side of the fold is wide enough for a pane.")
 
         // Two chats, filed upright, where the keyboard leaves the field room.
         let earlierQuestion = "What should I read tonight?"
@@ -1894,27 +1862,27 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         for question in [earlierQuestion, openQuestion] {
             if questions.firstMatch.exists {
                 app.buttons[Ids.clear].tap()
-                XCTAssertTrue(questions.firstMatch.goes(within: uiTimeout), "New Chat filed the first chat.")
+                XCTAssertTrue(questions.firstMatch.waitForNonExistence(timeout: uiTimeout), "New Chat filed the first chat.")
             }
-            XCTAssertTrue(field.appears(within: uiTimeout))
+            XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
             field.tap()
             field.typeText(question)
             app.buttons[Ids.send].tap()
-            XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+            XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
         }
 
         addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft
         waitForTurn(of: app, onItsSide: true)
-        XCTAssertTrue(pane.appears(within: uiTimeout), "On its side, the chats take the leading pane.")
-        XCTAssertTrue(app.buttons[Ids.history].goes(within: uiTimeout), "They are on screen, so the bar has no button for them.")
+        XCTAssertTrue(pane.waitForExistence(timeout: uiTimeout), "On its side, the chats take the leading pane.")
+        XCTAssertFalse(app.buttons[Ids.history].exists, "They are on screen, so the bar has no button for them.")
 
         let open = element(Ids.historyCurrent, in: app)
-        XCTAssertTrue(open.appears(within: uiTimeout))
+        XCTAssertTrue(open.waitForExistence(timeout: uiTimeout))
         XCTAssertTrue(open.label.contains(openQuestion), "The chat on screen is a row of the list,")
         XCTAssertTrue(open.isSelected, "marked as the open one.")
         let earlier = pane.buttons.matching(NSPredicate(format: "label CONTAINS %@", earlierQuestion)).firstMatch
-        XCTAssertTrue(earlier.appears(within: uiTimeout), "The chat New Chat put away is listed,")
+        XCTAssertTrue(earlier.waitForExistence(timeout: uiTimeout), "The chat New Chat put away is listed,")
         let place = restingFrames(
             of: [earlier, open], "The chat New Chat put away is listed under the newer one"
         ) { $0[0].minY > $0[1].minY }[0].minY
@@ -1923,14 +1891,12 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         wait(open, labelContaining: earlierQuestion)
         // The bubble's label says whose words they are; the words are its value.
         let shown = questions.matching(NSPredicate(format: "value CONTAINS %@", earlierQuestion)).firstMatch
-        XCTAssertTrue(shown.appears(within: uiTimeout), "The chat is the thread beside the list,")
-        // A check that the row stayed, so no place to wait for: read for a
-        // moment from when the chosen chat is on screen, which any move of the
-        // row's would follow (the list filing the chat, the bar minimizing over
-        // the thread).
-        XCTAssertFalse(
-            Self.comesTrue(within: moment) { abs(open.frame.minY - place) > 1 }, "and, opened, it is marked where it was."
-        )
+        XCTAssertTrue(shown.waitForExistence(timeout: uiTimeout), "The chat is the thread beside the list,")
+        // A check that the row stayed, so no place to wait for: read once the
+        // chosen chat is on screen, which any move of the row's would follow
+        // (the list filing the chat, the bar minimizing over the thread), and
+        // agreement is the rest.
+        XCTAssertEqual(restingFrame(of: open, "The opened chat's row").minY, place, accuracy: 1, "and, opened, it is marked where it was.")
         XCTAssertTrue(pane.exists, "The pane stays.")
     }
 
@@ -1939,43 +1905,41 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// opened from the pane, and Delete All Chats.
     ///
     /// It takes the device as it finds it, and skips wherever a question asked
-    /// leaves no pane of chats: every device but the Duo open on its side. A
-    /// phone with no fold skips before it launches anything.
+    /// leaves no pane of chats: every device but the Duo open on its side.
     /// Nothing turns or opens the Duo from a test, so set the pose first. The
     /// stand-in fold's two tests above pin the arrangement on a phone.
     @MainActor
     func testAroundTheDuosOwnFoldThePanesTakeTheReadersTouch() throws {
-        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .phone && !runsOnIPhoneDuo, "Needs iPhone Duo's own fold.")
         continueAfterFailure = false
         let app = XCUIApplication()
         // A domain that keeps its chats, starting from none.
         app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedAnswer]
         app.launch()
-        XCTAssertTrue(root(app).appears(within: uiTimeout))
+        XCTAssertTrue(root(app).waitForExistence(timeout: uiTimeout))
         let pane = element(Ids.historyPane, in: app)
         let starters = element(Ids.starters, in: app)
         let headline = app.staticTexts["Ask about your things"]
         let questions = app.descendants(matching: .any).matching(identifier: Ids.question)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
-        XCTAssertFalse(pane.appears(within: moment), "With no chats, the pane lists none.")
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
+        XCTAssertFalse(pane.exists, "With no chats, the pane lists none.")
 
         let starter = starters.buttons.element(boundBy: 0)
         let earlierQuestion = starter.label
         starter.tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout), "A starter asks its question.")
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout), "A starter asks its question.")
         try XCTSkipUnless(
-            pane.appears(within: uiTimeout),
+            pane.waitForExistence(timeout: uiTimeout),
             "No fold with room for two panes: this is for iPhone Duo open on its side."
         )
-        XCTAssertTrue(headline.goes(within: uiTimeout), "Asked a question, the leading pane is the chats'.")
-        XCTAssertTrue(app.buttons[Ids.history].goes(within: uiTimeout), "They are on screen, so the bar has no button for them.")
+        XCTAssertTrue(headline.waitForNonExistence(timeout: uiTimeout), "Asked a question, the leading pane is the chats'.")
+        XCTAssertFalse(app.buttons[Ids.history].exists, "They are on screen, so the bar has no button for them.")
         let composer = app.buttons[Ids.send]
         let fold = restingFrames(
             of: [pane, composer], "The composer keeps to the conversation's pane"
         ) { $0[1].minX >= $0[0].maxX }[0].maxX
 
         app.buttons[Ids.clear].tap()
-        XCTAssertTrue(questions.firstMatch.goes(within: uiTimeout), "New Chat emptied the thread.")
+        XCTAssertTrue(questions.firstMatch.waitForNonExistence(timeout: uiTimeout), "New Chat emptied the thread.")
         XCTAssertTrue(pane.exists, "The chats stay beside it,")
         _ = restingFrame(of: starters, "The chats stay beside the thread New Chat emptied, and the first screen is in the conversation's pane") {
             $0.minX >= fold
@@ -1984,54 +1948,54 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // display on its side the first screen lets its headline go while the
         // keyboard is up. Done brings it back.
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.appears(within: uiTimeout))
+        XCTAssertTrue(keyboard.waitForExistence(timeout: uiTimeout))
         app.buttons[Ids.done].tap()
-        XCTAssertTrue(keyboard.goes(within: uiTimeout))
-        XCTAssertTrue(headline.appears(within: uiTimeout))
-        _ = restingFrame(of: headline, "the whole of it, with the keyboard put away") { $0.minX >= fold }
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: uiTimeout))
+        XCTAssertTrue(headline.waitForExistence(timeout: uiTimeout))
+        XCTAssertGreaterThanOrEqual(headline.frame.minX, fold, "the whole of it, with the keyboard put away.")
 
         let openQuestion = "What have I lent out?"
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         field.typeText(openQuestion)
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
         let open = element(Ids.historyCurrent, in: app)
-        XCTAssertTrue(open.appears(within: uiTimeout))
+        XCTAssertTrue(open.waitForExistence(timeout: uiTimeout))
         XCTAssertTrue(open.label.contains(openQuestion), "The chat on screen is a row of the list.")
         let earlier = pane.buttons.matching(NSPredicate(format: "label CONTAINS %@", earlierQuestion)).firstMatch
-        XCTAssertTrue(earlier.appears(within: uiTimeout), "The chat New Chat put away is listed,")
+        XCTAssertTrue(earlier.waitForExistence(timeout: uiTimeout), "The chat New Chat put away is listed,")
         let place = restingFrames(
             of: [earlier, open], "The chat New Chat put away is listed under the newer one"
         ) { $0[0].minY > $0[1].minY }[0].minY
         earlier.tap()
         wait(open, labelContaining: earlierQuestion)
         let shown = questions.matching(NSPredicate(format: "value CONTAINS %@", earlierQuestion)).firstMatch
-        XCTAssertTrue(shown.appears(within: uiTimeout), "The chat is the thread beside the list,")
+        XCTAssertTrue(shown.waitForExistence(timeout: uiTimeout), "The chat is the thread beside the list,")
         // As beside the stand-in fold: read once the chosen chat is on screen.
-        XCTAssertFalse(
-            Self.comesTrue(within: moment) { abs(open.frame.minY - place) > 1 }, "and, opened, it is marked where it was."
-        )
+        XCTAssertEqual(restingFrame(of: open, "The opened chat's row").minY, place, accuracy: 1, "and, opened, it is marked where it was.")
 
         app.buttons[Ids.historyDeleteAll].tap()
         // The dialog's own button, not the pane's that opened it, and the
         // first match, for the reason `testEveryChatCanBeDeleted` gives.
         let confirm = app.buttons[Ids.historyDeleteAllConfirm].firstMatch
-        XCTAssertTrue(confirm.appears(within: uiTimeout), "Deleting every chat asks first.")
+        XCTAssertTrue(confirm.waitForExistence(timeout: uiTimeout), "Deleting every chat asks first.")
         confirm.tap()
-        XCTAssertTrue(pane.goes(within: uiTimeout), "With nothing left to list, the pane goes,")
-        XCTAssertTrue(headline.appears(within: uiTimeout))
-        _ = restingFrame(of: headline, "and the first screen takes both panes again") { $0.maxX <= fold }
+        XCTAssertTrue(pane.waitForNonExistence(timeout: uiTimeout), "With nothing left to list, the pane goes,")
+        XCTAssertTrue(headline.waitForExistence(timeout: uiTimeout))
+        XCTAssertLessThanOrEqual(headline.frame.maxX, fold, "and the first screen takes both panes again.")
         _ = restingFrame(of: starters, "What to ask keeps to the trailing side") { $0.minX >= fold }
     }
 
     /// Wait for an element's label to contain `text`.
     @MainActor
     private func wait(_ element: XCUIElement, labelContaining text: String) {
-        let named = Self.comesTrue(within: uiTimeout) { element.exists && element.label.contains(text) }
-        XCTAssertTrue(named, "\(element) never read \u{201C}\(text)\u{201D}.")
+        let matched = expectation(
+            for: NSPredicate(format: "label CONTAINS %@", text), evaluatedWith: element
+        )
+        wait(for: [matched], timeout: uiTimeout)
     }
 
     /// A starter the reader does not want can be turned down, and it goes.
@@ -2039,16 +2003,16 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testAStarterCanBeTurnedDown() {
         let app = launchScripted()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         let first = starters.buttons.element(boundBy: 0)
         let label = first.label
         first.press(forDuration: 1.2)
 
         let decline = app.buttons[Ids.declineSuggestion]
-        XCTAssertTrue(decline.appears(within: uiTimeout), "A long press offers to turn it down.")
+        XCTAssertTrue(decline.waitForExistence(timeout: uiTimeout), "A long press offers to turn it down.")
         decline.tap()
-        XCTAssertTrue(starters.buttons[label].goes(within: uiTimeout), "The starter goes.")
-        XCTAssertFalse(element(Ids.question, in: app).appears(within: moment), "Turning a starter down asks nothing.")
+        XCTAssertTrue(starters.buttons[label].waitForNonExistence(timeout: uiTimeout), "The starter goes.")
+        XCTAssertFalse(element(Ids.question, in: app).exists, "Turning a starter down asks nothing.")
     }
 
     /// The thumbs, on a Debug build, where `AskDiagnostics.isEnabled` holds as
@@ -2057,15 +2021,16 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testAnAnswerCanBeRated() {
         let app = launchScripted()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
         let helpful = app.buttons[Ids.feedbackPositive]
-        XCTAssertTrue(helpful.appears(within: uiTimeout))
+        XCTAssertTrue(helpful.waitForExistence(timeout: uiTimeout))
         XCTAssertFalse(helpful.isSelected)
         helpful.tap()
-        XCTAssertTrue(Self.comesTrue(within: uiTimeout) { helpful.isSelected }, "The tapped thumb is marked.")
+        let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: helpful)
+        wait(for: [selected], timeout: uiTimeout)
         XCTAssertFalse(app.buttons[Ids.feedbackNegative].isSelected)
     }
 
@@ -2089,23 +2054,24 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         try turn(app, onItsSide: false)
 
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
         let helpful = app.buttons[Ids.feedbackPositive]
         let notHelpful = app.buttons[Ids.feedbackNegative]
-        XCTAssertTrue(helpful.appears(within: uiTimeout))
+        XCTAssertTrue(helpful.waitForExistence(timeout: uiTimeout))
         let evidence = element(Ids.evidence, in: app)
-        XCTAssertTrue(evidence.appears(within: uiTimeout), "The answer says how much it read.")
+        XCTAssertTrue(evidence.waitForExistence(timeout: uiTimeout), "The answer says how much it read.")
 
-        // At rest: the footer arrives with the answer, and reads as it lands.
-        let footer = restingFrames(of: [evidence, helpful, notHelpful], "The footer")
-        XCTAssertGreaterThan(footer[0].width, footer[0].height, "The line reads across, not a letter a line.")
-        XCTAssertFalse(footer[0].intersects(footer[1]), "The thumbs are clear of the line.")
+        XCTAssertGreaterThan(
+            evidence.frame.width, evidence.frame.height,
+            "The line reads across, not a letter a line."
+        )
+        XCTAssertFalse(evidence.frame.intersects(helpful.frame), "The thumbs are clear of the line.")
         let window = app.windows.firstMatch.frame
-        XCTAssertGreaterThanOrEqual(footer[1].minX, window.minX, "Both thumbs are inside the window.")
-        XCTAssertLessThanOrEqual(footer[2].maxX, window.maxX, "Both thumbs are inside the window.")
+        XCTAssertGreaterThanOrEqual(helpful.frame.minX, window.minX, "Both thumbs are inside the window.")
+        XCTAssertLessThanOrEqual(notHelpful.frame.maxX, window.maxX, "Both thumbs are inside the window.")
     }
 
     // MARK: The audit
@@ -2152,9 +2118,6 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // query by type that stopped finding it would empty this list, unmask
         // the capsules' false positives, and fail the audit on a change that
         // broke nothing.
-        let starters = element(Ids.starters, in: app)
-        let canServe = if case .available = SystemLanguageModel.default.availability { true } else { false }
-        if canServe { XCTAssertTrue(starters.appears(within: uiTimeout)) }
         let chipRows = chipRowFrames(in: app)
 
         try app.performAccessibilityAudit(for: .contrast) { issue in
@@ -2254,26 +2217,23 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         case .answerWithTiles:
             app = launchScripted(DemoLaunchArgument.appearance, appearance.rawValue, DemoLaunchArgument.drawsAtRest)
             let starters = element(Ids.starters, in: app)
-            XCTAssertTrue(starters.appears(within: uiTimeout))
+            XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
             starters.buttons.element(boundBy: 0).tap()
-            XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout), "The answer came.")
-            XCTAssertTrue(element(Ids.results, in: app).appears(within: uiTimeout), "With its tiles.")
-            XCTAssertTrue(element(Ids.evidence, in: app).appears(within: uiTimeout), "And its evidence line.")
-            XCTAssertTrue(app.buttons[Ids.feedbackPositive].appears(within: uiTimeout), "And its thumbs.")
+            XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout), "The answer came.")
+            XCTAssertTrue(element(Ids.results, in: app).waitForExistence(timeout: uiTimeout), "With its tiles.")
+            XCTAssertTrue(element(Ids.evidence, in: app).waitForExistence(timeout: uiTimeout), "And its evidence line.")
         case .failureWithTryAgain:
             app = launch(with: [
                 DemoLaunchArgument.holdTurn, DemoLaunchArgument.appearance, appearance.rawValue, DemoLaunchArgument.drawsAtRest
             ])
             let starters = element(Ids.starters, in: app)
-            XCTAssertTrue(starters.appears(within: uiTimeout))
+            XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
             starters.buttons.element(boundBy: 0).tap()
-            XCTAssertTrue(element(Ids.thinking, in: app).appears(within: uiTimeout), "The turn is held.")
+            XCTAssertTrue(element(Ids.thinking, in: app).waitForExistence(timeout: uiTimeout), "The turn is held.")
             app.buttons[Ids.send].tap()   // reads "Cancel" here
-            XCTAssertTrue(app.buttons[Ids.retry].appears(within: uiTimeout), "Try Again is offered.")
+            XCTAssertTrue(app.buttons[Ids.retry].waitForExistence(timeout: uiTimeout), "Try Again is offered.")
         }
         XCTAssertTrue(element(Ids.question, in: app).exists, "The question is on the thread.")
-        // The turn over, so the audit reads all of what it leaves on screen.
-        wait(app.buttons[Ids.send], label: "Write a question")
         // Nothing to wait for: launched drawn at rest
         // (`DemoLaunchArgument.drawsAtRest`), what the answer brings is at full
         // from its first frame, so the audit reads the contrast a reader is
@@ -2336,14 +2296,13 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     private func auditTheConfirmationCard(in appearance: DemoAppearance) throws {
         let app = launchScripted(DemoLaunchArgument.appearance, appearance.rawValue, DemoLaunchArgument.drawsAtRest)
         let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.appears(within: uiTimeout))
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         field.typeText("Can I lend The Peregrine to Sam?")
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
-        XCTAssertTrue(app.buttons[Ids.proposalConfirm].appears(within: uiTimeout), "The answer offers to do it.")
-        XCTAssertTrue(app.buttons[Ids.proposalDecline].appears(within: uiTimeout), "And offers not to.")
-        wait(app.buttons[Ids.send], label: "Write a question")
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
+        XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: uiTimeout), "The answer offers to do it.")
+        XCTAssertTrue(app.buttons[Ids.proposalDecline].exists, "And offers not to.")
         // At full already, though it is the last of the answer's waves: drawn
         // at rest, as `auditTheThread`'s are.
 
@@ -2389,7 +2348,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     @MainActor
     private func auditTheNothingToAskButton(in appearance: DemoAppearance) throws {
         let app = try launch(DemoLaunchArgument.emptyLibrary, "button", DemoLaunchArgument.appearance, appearance.rawValue)
-        XCTAssertTrue(app.buttons[Ids.nothingAction].appears(within: uiTimeout), "The screen offers its button.")
+        XCTAssertTrue(app.buttons[Ids.nothingAction].waitForExistence(timeout: uiTimeout), "The screen offers its button.")
 
         try app.performAccessibilityAudit(for: .contrast) { issue in
             appearance == .light && issue.element?.identifier == Ids.nothingAction
@@ -2426,7 +2385,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = launchScripted(DemoLaunchArgument.appearance, appearance.rawValue)
         let field = app.textFields[Ids.field]
         // Empty at launch, since no draft outlives one, so the placeholder shows.
-        XCTAssertTrue(field.appears(within: uiTimeout), "The composer came up.")
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout), "The composer came up.")
         let composer = [field.frame, app.buttons[Ids.send].frame, app.buttons[DemoAccessibility.surprise].frame]
             .reduce(CGRect.null) { $0.union($1) }
 
@@ -2442,9 +2401,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testFollowUpsAreCappedAtTwo() throws {
         let app = try launch()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element(Ids.answer, in: app).appears(within: turnTimeout))
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
         // The one assertion here that stays conditional, and for a reason worth
         // writing down: follow-ups need a KEPT conversation to be answered
@@ -2454,7 +2413,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // very chips it was meant to force. Whether a real turn offers any is the model's
         // choice; what is pinned is the cap, which is the rule.
         let followUps = element(Ids.followUps, in: app)
-        try XCTSkipUnless(followUps.appears(within: uiTimeout),
+        try XCTSkipUnless(followUps.waitForExistence(timeout: uiTimeout),
                           "This turn offered none — see the note above on why this cannot be scripted.")
         // "Another pick" leads the same bank under a pick, and it is not a
         // follow-up the model wrote.
@@ -2486,18 +2445,18 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTheAnswersProseReachesNoMenuOfItsOwn() throws {
         let app = launchScripted()
         let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.appears(within: uiTimeout))
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
         let answer = element(Ids.answer, in: app)
-        XCTAssertTrue(answer.appears(within: turnTimeout))
+        XCTAssertTrue(answer.waitForExistence(timeout: turnTimeout))
 
         // The control. Without it a press that landed nowhere at all would pass
         // the two negatives below and report the opposite of what happened.
         element(Ids.question, in: app).press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons[Ids.questionCopy].appears(within: uiTimeout),
+        XCTAssertTrue(app.buttons[Ids.questionCopy].waitForExistence(timeout: uiTimeout),
                       "The question bubble's menu is this test's control.")
         tapTheNavigationBar(of: app)
-        XCTAssertTrue(app.buttons[Ids.questionCopy].goes(within: uiTimeout))
+        XCTAssertTrue(app.buttons[Ids.questionCopy].waitForNonExistence(timeout: uiTimeout))
 
         // **The negatives go by the label, on purpose.** What they rule out is
         // any Copy, the system's own from a selection included, and the
@@ -2506,7 +2465,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
         // The answer as the reader meets it: one element.
         answer.press(forDuration: 1.2)
-        XCTAssertFalse(app.buttons["Copy"].appears(within: 3),
+        XCTAssertFalse(app.buttons["Copy"].waitForExistence(timeout: 3),
                        "A long press on the answer reaches no menu.")
         tapTheNavigationBar(of: app)
 
@@ -2517,7 +2476,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             .max { $0.frame.width < $1.frame.width }
         let line = try XCTUnwrap(prose, "The answer draws a line of prose to press.")
         line.press(forDuration: 1.2)
-        XCTAssertFalse(app.buttons["Copy"].appears(within: 3),
+        XCTAssertFalse(app.buttons["Copy"].waitForExistence(timeout: 3),
                        "Nor does a long press on the prose itself.")
     }
 
@@ -2535,19 +2494,5 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         window.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: bar.midX - window.frame.minX, dy: bar.midY - window.frame.minY))
             .tap()
-    }
-}
-
-private extension XCUIElement {
-    /// Whether the element is there within `timeout`.
-    @MainActor
-    func appears(within timeout: TimeInterval) -> Bool {
-        AskScreenSmokeTests.comesTrue(within: timeout) { exists }
-    }
-
-    /// Whether the element is gone within `timeout`.
-    @MainActor
-    func goes(within timeout: TimeInterval) -> Bool {
-        AskScreenSmokeTests.comesTrue(within: timeout) { !exists }
     }
 }

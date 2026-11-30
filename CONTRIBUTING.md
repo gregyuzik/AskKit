@@ -46,7 +46,7 @@ failing step names its log.
 
 Three runs stay out of CI. Run `test-ios` after a change to an `os(iOS)` leg (a hosted runner draws views
 too slowly for the suite's deadlines) and `ui-smoke` after a change to the screen (CI builds it without
-running it; it takes about TIME minutes); a push gate with `PREPUSH_LIB` runs both for you, of
+running it; it takes about 20 minutes); a push gate with `PREPUSH_LIB` runs both for you, of
 `ui-smoke` the cases the push can affect. `scripts/soft-deprecation-check.sh` stays local: it lists the soft-deprecated
 SDK APIs AskKit calls, since the compiler never warns about them (its first run extracts about 4 GB of
 symbol graphs).

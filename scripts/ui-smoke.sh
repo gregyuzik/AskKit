@@ -3,7 +3,7 @@
 #
 # CI builds this bundle and never runs it. The push gate, given PREPUSH_LIB,
 # runs the cases a push can affect (scripts/ui-smoke-plan.py): all of them
-# take about TIME minutes and are the flakiest step there is. This script runs
+# take about 20 minutes and are the flakiest step there is. This script runs
 # it by hand. It is `scripts/ci.sh ui-smoke`, which finds the simulator the way
 # `test-ios` does, builds the suite for it and runs it, and keeps the logs, the
 # result bundle and DerivedData under $ASKKIT_CI_WORK with the other steps'.
