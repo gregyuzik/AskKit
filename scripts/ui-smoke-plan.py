@@ -297,9 +297,10 @@ def keys(sim):
 def kept(store, name):
     try:
         with open(os.path.join(store, name), encoding="utf-8") as file:
-            return json.load(file)
+            value = json.load(file)
     except (OSError, ValueError):
         return {}
+    return value if isinstance(value, dict) else {}
 
 
 def keep(store, name, value):
