@@ -8,7 +8,9 @@
 # tests and builds are scripts/ci.sh's, the steps CI runs, so the two gates
 # can't drift apart. One check is the gate's alone: the String Catalogs graded
 # against the standard the maintainers' apps share (`gate_catalogs`, below),
-# whose checker CI can't reach.
+# whose checker CI can't reach. Three of ci.sh's checks (shellcheck, swiftlint
+# and the project file's) run a second time through the library's helpers, the
+# same checks the maintainers' other repositories run. CI runs ci.sh's alone.
 #
 # In a clone: `git config core.hooksPath scripts/git-hooks`. It needs the tools
 # scripts/ci.sh lists, and it runs `ci.sh all` on every push. Git ignores a
@@ -38,7 +40,10 @@
 #   1. ci.sh checks          (shellcheck, actionlint and zizmor, swiftlint, the
 #                             strings' lookups and count keys, the README
 #                             sample's, the project file's)
-#   2. gate_catalogs         (the String Catalogs against the shared standard)
+#   2. gate_shellcheck, gate_swiftlint, gate_check_xcproj
+#                            (three of step 1's checks, by the library's
+#                             helpers)
+#      gate_catalogs         (the String Catalogs against the shared standard)
 #   3. ci.sh test            (`swift test`, cold, with a minimum count)
 #   4. ci.sh api             (the public API against the newest release tag)
 #   5. ci.sh builds          (the package for eight destinations)
@@ -155,6 +160,11 @@ derived="$ASKKIT_CI_WORK/derived"
 
 gate_step "ci.sh checks"
 ./scripts/ci.sh checks || exit 1
+# CI has no library, so ci.sh keeps these three checks of its own.
+gate_shellcheck || exit 1
+gate_step swiftlint
+gate_swiftlint || exit 1
+gate_check_xcproj || exit 1
 gate_catalogs || exit 1
 
 # Only the steps whose inputs are in the key are skipped. The checks above have
