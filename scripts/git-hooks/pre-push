@@ -68,7 +68,8 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 # gating anything. Anything UNKNOWN still falls through to a full run.
 #
 # A function because the library reads it, to key a tree by what a compiler
-# can reach and to tell which steps a branch's diff needs (gate_arms, below).
+# can reach. (Which UI smoke cases a branch's diff needs is
+# scripts/ui-smoke-plan.py's to say, which has a list of its own.)
 # The refusal of uncommitted changes asks a wider question, and answers it
 # with `gate_reads`.
 #
@@ -187,12 +188,10 @@ export ASKKIT_SIM
 gate_logged --warnings "$derived" "ci.sh build-ios-tests" ./scripts/ci.sh build-ios-tests || gate_finish --failed
 
 # The UI smoke suite, minutes of a simulator and the flakiest step there is,
-# runs the cases the branch can affect since it left main, less those that
-# passed before on the same inputs (scripts/ui-smoke-plan.py: a change to this
-# gate, a path it doesn't know or no merge base is every case). The store of
-# what passed is beside the lib's own record of the trees that did, and a run
-# that points that one elsewhere (PREPUSH_KEY_STORE) points this one there
-# too, so a pass it proves never stands for a real push.
+# runs the cases the branch can affect since it left main
+# (scripts/ui-smoke-plan.py: a change to this gate, a path it doesn't know or no
+# merge base is every case). Their times are kept in the repository's git
+# directory, so each half of a run on two seats takes about as long.
 #
 # A tree that passes with cases left out is still recorded whole, so a later
 # push of the same tree runs none of them, even where main has moved and its
@@ -200,13 +199,9 @@ gate_logged --warnings "$derived" "ci.sh build-ios-tests" ./scripts/ci.sh build-
 # is one main shipped, and recording only the runs that ran the suite would
 # rebuild every logic-only tree at every landing.
 ui_base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null) || ui_base=
-case "${PREPUSH_KEY_STORE-}" in
-  '') ASKKIT_UI_STORE="$(git rev-parse --path-format=absolute --git-common-dir)/ui-smoke-passed" ;;
-  /*) ASKKIT_UI_STORE="$PREPUSH_KEY_STORE/ui-smoke-passed" ;;
-  *) ASKKIT_UI_STORE= ;;
-esac
+ASKKIT_UI_TIMES="$(git rev-parse --path-format=absolute --git-common-dir)/askkit-ui-smoke/times.json"
 ASKKIT_UI_PLAN="$ASKKIT_CI_WORK/ui-smoke.plan"
-export ASKKIT_UI_STORE ASKKIT_UI_PLAN
+export ASKKIT_UI_TIMES ASKKIT_UI_PLAN
 gate_step "ci.sh ui-smoke-plan"
 ./scripts/ci.sh ui-smoke-plan "$ui_base" || gate_finish --failed
 ui_mode=$(sed -n 1p "$ASKKIT_UI_PLAN")

@@ -92,8 +92,8 @@ Deeper notes: `.claude/references/`.
     `scripts/ui-smoke-plan.py` plans (`ci.sh ui-smoke-plan`): every one for a change to the screen
     (`Sources/AskUI/`, `Demo/`), to the gate, or to a path the plan doesn't know; only those that reach
     what changed, for a change to the suite's own file; none for comments, other languages' strings,
-    docs, the package's tests or AskCore; and never one that passed before on the same inputs. The
-    script's header has the rules, and its `self_test()` a fixture for each: a rule you add gets one.
+    docs, the package's tests or AskCore. The script's header has the rules, and its `self_test()` a
+    fixture for each: a rule you add gets one.
     Before `ui-smoke` the gate tries for the other iPhone too (the lib's `gate_sim_extra`, which never
     waits: one seat whenever a gate is queued or anyone else wants it); with it, `ui-smoke` splits what
     it runs in two halves by the cases' recorded times and runs them at once, one a seat

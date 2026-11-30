@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Which of the demo's UI smoke cases a push has to run, for `scripts/ci.sh`.
 
-    ui-smoke-plan.py plan --base REV --sim UDID [--store DIR]
-        the plan, on stdout: a line `all`, `only` or `none`, then a case a
-        line, `Class/test`. `all` runs the suite but the cases listed, so
-        whatever this script's parse of the sources missed still runs;
-        `only` runs the cases listed, and `none` nothing. Why, on stderr.
-    ui-smoke-plan.py split PLAN [--store DIR]
+    ui-smoke-plan.py plan --base REV
+        the plan, on stdout: a line `all`, `only` or `none`, then, under
+        `only`, the cases that run, `Class/test` a line. `all` names none, so
+        whatever this script's parse of the sources missed still runs. Why, on
+        stderr.
+    ui-smoke-plan.py split PLAN [--times FILE]
         half of what PLAN runs, by the cases' recorded times, for a second seat
     ui-smoke-plan.py check PLAN BUNDLE...
         whether every case PLAN runs is in the result bundles, passed or skipped
-    ui-smoke-plan.py record --sim UDID --store DIR BUNDLE...
-        keeps which cases passed, under what they ran on, and each one's time
+    ui-smoke-plan.py record --times FILE BUNDLE...
+        keeps the time of each case that passed
 
 **A case runs unless it can't have been changed.** The diff is the branch's,
 from REV (where it left main) to HEAD, and each path in it decides alone:
@@ -30,23 +30,15 @@ from REV (where it left main) to HEAD, and each path in it decides alone:
   anything this script can't read for certain: no REV, a file that doesn't
   parse, an override or an initializer, a member every case reaches.
 
-**A case that passed on the same inputs isn't run again**, with a `--store`:
-its own text and what it reaches, everything the app and the suite are built
-from (`inputs()`, AskCore included), the Xcode and the simulator's runtime and
-model. A gate that fails on one case runs that one when it is next asked about
-the same screen. A skip is never kept: it proved nothing.
-
 `self_test()` runs first on every invocation, this file being its own test
 target. Silent when it passes; when it does not, the plan is `all`'s to make,
 so it fails, and `scripts/ci.sh checks` runs it too.
 """
-import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
-import time
 
 SUITE = "Demo/AskKitDemoUITests/AskScreenSmokeTests.swift"
 CLASS = "AskScreenSmokeTests"
@@ -61,9 +53,6 @@ OTHER_STEPS = {
     "step_checks", "workflows", "project_files", "step_test", "step_api", "step_build_ios_tests",
     "step_test_ios", "step_build", "step_builds", "step_demo", "demo_build",
 }
-# What can't change what a case runs on, though it is no doc: for `inputs()`,
-# where AskCore counts.
-KEPT_BY_AN_INPUT = re.compile(r"Sources/AskCore/")
 
 
 class Unsure(Exception):
@@ -258,56 +247,20 @@ def armed(base):
     return cases, why
 
 
-def inputs():
-    """Every file HEAD builds the app and the suite from, or runs the suite
-    with, but the suite's own, which counts case by case."""
-    kept = []
-    for entry in git("ls-tree", "-r", "-z", "HEAD").decode("utf-8").split("\0"):
-        path = entry.partition("\t")[2]
-        if path and path != SUITE and (KEPT_BY_AN_INPUT.match(path) or not HARMLESS.match(path)):
-            kept.append(entry)
-    return "\n".join(kept)
-
-
-def environment(sim):
-    """The Xcode, and the simulator's model and runtime: what else a pass stands on."""
-    def out(*command):
-        return subprocess.run(command, capture_output=True, check=True, timeout=120).stdout.decode()
-    runtimes = {r["identifier"]: r["buildversion"] for r in json.loads(out("xcrun", "simctl", "list", "runtimes", "-j"))["runtimes"]}
-    for runtime, devices in json.loads(out("xcrun", "simctl", "list", "devices", "-j"))["devices"].items():
-        for device in devices:
-            if device["udid"] == sim:
-                return "\n".join([out("xcodebuild", "-version"), runtimes[runtime], device["deviceTypeIdentifier"]])
-    raise Unsure("no simulator " + sim)
-
-
-def keys(sim):
-    """Each case's key: everything a pass of it stands on, as HEAD has it, so
-    only where HEAD is what's on disk to build."""
-    if git("status", "--porcelain", "--", "Sources", "Demo", "Package.swift", "scripts"):
-        raise Unsure("the working tree isn't HEAD")
-    suite = Suite(git("show", "HEAD:" + SUITE).decode("utf-8"))
-    common = inputs() + "\n" + environment(sim) + "\n"
-    return {
-        "%s/%s" % (CLASS, case): hashlib.sha256((common + suite.text(case)).encode()).hexdigest()
-        for case in suite.cases
-    }
-
-
-def kept(store, name):
+def kept_times(path):
+    """The cases' times a run before this one kept; none where none read."""
     try:
-        with open(os.path.join(store, name), encoding="utf-8") as file:
-            value = json.load(file)
+        with open(path, encoding="utf-8") as file:
+            times = json.load(file)
     except (OSError, ValueError):
         return {}
-    return value if isinstance(value, dict) else {}
+    return times if isinstance(times, dict) else {}
 
 
-def keep(store, name, value):
-    os.makedirs(store, exist_ok=True)
-    path = os.path.join(store, name)
+def keep_times(path, times):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     with open("%s.%d" % (path, os.getpid()), "w", encoding="utf-8") as file:
-        json.dump(value, file)
+        json.dump(times, file)
     os.replace(file.name, path)
 
 
@@ -330,14 +283,16 @@ def results(bundles):
     return found
 
 
-def make_plan(every, cases, passed):
-    """(mode, the cases it lists) from the suite's cases, those the diff can
-    affect (None: every one) and those that passed on the same inputs."""
+def every_case():
+    with open(SUITE, encoding="utf-8") as file:
+        return {"%s/%s" % (CLASS, case) for case in Suite(file.read()).cases}
+
+
+def make_plan(cases):
+    """(mode, the cases it lists) from those the diff can affect (None: every one)."""
     if cases is None:
-        done = sorted(every & passed)
-        return ("none", []) if every and len(done) == len(every) else ("all", done)
-    run = sorted((cases & every) - passed)
-    return ("only", run) if run else ("none", [])
+        return "all", []
+    return ("only", sorted("%s/%s" % (CLASS, case) for case in cases)) if cases else ("none", [])
 
 
 def read_plan(path):
@@ -351,11 +306,7 @@ def read_plan(path):
 def planned(plan):
     """The cases a plan runs, as far as the parse of the sources knows them."""
     mode, listed = plan
-    if mode == "only":
-        return sorted(listed)
-    with open(SUITE, encoding="utf-8") as file:
-        every = {"%s/%s" % (CLASS, case) for case in Suite(file.read()).cases}
-    return sorted(every - set(listed)) if mode == "all" else []
+    return sorted(every_case()) if mode == "all" else sorted(listed)
 
 
 def split(cases, times):
@@ -392,7 +343,7 @@ def main(arguments):
             print("  - " + failure, file=sys.stderr)
         return 1
     command = arguments.pop(0) if arguments else ""
-    base, sim, store = (option(arguments, "--" + name) for name in ("base", "sim", "store"))
+    base, times = option(arguments, "--base"), option(arguments, "--times")
     if command == "self-test" and not arguments:
         return 0
     if command == "plan" and not arguments:
@@ -402,52 +353,35 @@ def main(arguments):
             cases, why = None, [str(error)]
         for reason in why:
             say(reason)
-        passed, every = set(), set()
-        try:
-            case_keys = keys(sim) if store or cases is not None else {}
-            every = set(case_keys)
-            if store:
-                proven = kept(store, "passed.json")
-                passed = {case for case, key in case_keys.items() if key in proven}
-        except (Unsure, ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
-            say("every case runs: what a pass stands on can't be read:", error)
-            cases = None
-        if cases is not None:
-            cases = {"%s/%s" % (CLASS, case) for case in cases}
-        mode, listed = make_plan(every, cases, passed)
-        if passed:
-            say("%d of %d cases passed before on these inputs" % (len(passed), len(every)))
-        say({"all": "every case" + (" but %d" % len(listed) if listed else ""),
-             "only": "%d of %d cases" % (len(listed), len(every)), "none": "no case has to run"}[mode])
+        mode, listed = make_plan(cases)
+        say({"all": "every case", "only": "%d cases" % len(listed), "none": "no case has to run"}[mode])
         print("\n".join([mode] + listed))
         return 0
     if command == "split" and len(arguments) == 1:
         cases = planned(read_plan(arguments[0]))
         if len(cases) < 2:
             return 1
-        half, load, known = split(cases, kept(store, "times.json") if store else {})
+        half, load, known = split(cases, kept_times(times) if times else {})
         say("in two halves, %d of %d cases timed: %d cases, about %d s, on seat one, and %d, about %d s, on seat two"
             % (known, len(cases), len(half), load[0], len(cases) - len(half), load[1]))
         print("\n".join(half))
         return 0
     if command == "check" and len(arguments) >= 2:
         ran = results(arguments[1:])
-        missing = [c for c in planned(read_plan(arguments[0])) if ran.get(c, ("", 0))[0] not in ("Passed", "Skipped")]
+        plan = read_plan(arguments[0])
+        try:
+            run = planned(plan)
+        except Unsure as error:
+            say("the suite's cases can't be read, so any that passed counts:", error)
+            return 0 if any(result == "Passed" for result, _ in ran.values()) else 1
+        missing = [c for c in run if ran.get(c, ("", 0))[0] not in ("Passed", "Skipped")]
         for case in missing:
             say("%s has to run and %s" % (case, "didn't pass: " + str(ran[case][0]) if case in ran else "didn't"))
         return 1 if missing else 0
-    if command == "record" and arguments and store:
+    if command == "record" and arguments and times:
         ran = results([b for b in arguments if os.path.isdir(b)])
-        passed = {case: seconds for case, (result, seconds) in ran.items() if result == "Passed"}
-        keep(store, "times.json", {**kept(store, "times.json"), **{c: round(s, 1) for c, s in passed.items()}})
-        try:
-            case_keys = keys(sim)
-        except Unsure as error:
-            say("no pass is kept:", error)
-            return 0
-        now = int(time.time())
-        proven = {**kept(store, "passed.json"), **{case_keys[c]: now for c in passed if c in case_keys}}
-        keep(store, "passed.json", dict(sorted(proven.items(), key=lambda item: -item[1])[:2000]))
+        passed = {case: round(seconds, 1) for case, (result, seconds) in ran.items() if result == "Passed"}
+        keep_times(times, {**kept_times(times), **passed})
         return 0
     print(__doc__, file=sys.stderr)
     return 2
@@ -597,13 +531,9 @@ private extension XCUIElement {
         expect("the suite, " + what, hits(before, after), None)
     unsure("a suite that doesn't end", Suite, suite.replace("\n}\n", "\n"))
 
-    expect("every case", make_plan({"a", "b"}, None, set()), ("all", []))
-    expect("every case but one that passed", make_plan({"a", "b"}, None, {"a"}), ("all", ["a"]))
-    expect("every case passed", make_plan({"a", "b"}, None, {"a", "b"}), ("none", []))
-    expect("every case, none parsed", make_plan(set(), None, set()), ("all", []))
-    expect("some", make_plan({"a", "b"}, {"b"}, set()), ("only", ["b"]))
-    expect("some, passed", make_plan({"a", "b"}, {"b"}, {"b"}), ("none", []))
-    expect("none", make_plan({"a", "b"}, set(), set()), ("none", []))
+    expect("every case", make_plan(None), ("all", []))
+    expect("some", make_plan({"testB", "testA"}), ("only", ["%s/testA" % CLASS, "%s/testB" % CLASS]))
+    expect("none", make_plan(set()), ("none", []))
     expect("no merge base", armed("")[0], None)
     expect("a split", split(["a", "b", "c", "d"], {"a": 9.0, "b": 4.0, "c": 3.0, "d": 2.0})[0], ["a"])
     expect("a split, the longest first", split(["a", "b", "c"], {"a": 1.0, "b": 1.0, "c": 2.0})[0], ["c"])
