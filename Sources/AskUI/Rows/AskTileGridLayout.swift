@@ -38,18 +38,21 @@ nonisolated public struct AskTileColumns: Equatable, Sendable {
     /// The count comes from the minimum alone, never from how many tiles there
     /// are: seven tiles in a width that holds eight columns leave the eighth
     /// empty rather than growing into it. A width too narrow for one column at
-    /// the minimum gets one column as wide as the width. An unbounded width
-    /// holds every tile in one row at the maximum, which is the honest answer
-    /// to a probe asking how wide the bank could be.
+    /// the minimum gets one column as wide as the width.
     ///
-    /// **With no maximum either, the row is at the minimum**, the one finite
-    /// width the columns name: an unbounded `maximum` is `GridItem.adaptive`'s
-    /// default. At the maximum, the first tile's x would be `0 × ∞`, which is
-    /// NaN, and the bank would hand its parent a width that isn't a number:
-    /// the non-finite geometry `AskChipFlow.sizeThatFits` refuses to hand up.
-    /// Placed at the width that row comes to, the bank lays out the same row.
+    /// **An unbounded width holds every tile in one row at the minimum**, the
+    /// one row the bank lays out again when it is placed at the width that row
+    /// comes to. A bounded width's count comes from the minimum alone, so a
+    /// row at the maximum, placed at its own width, could hold a column more
+    /// than it has tiles and share the width among them all: four of
+    /// `AskLayout.tileColumns(for:)`'s tiles at 100 pt answered 424 pt and were
+    /// laid out at 78.4 pt, under heights measured at 100. The minimum is also
+    /// the one finite width columns with no maximum name (an unbounded
+    /// `maximum` is `GridItem.adaptive`'s default), where a row at the maximum
+    /// would put its first tile at `0 × ∞`, which is NaN: the non-finite
+    /// geometry `AskChipFlow.sizeThatFits` refuses to hand up.
     public func fit(in width: CGFloat) -> (count: Int, width: CGFloat) {
-        guard width.isFinite else { return (.max, maximum.isFinite ? maximum : minimum) }
+        guard width.isFinite else { return (.max, minimum) }
         let pitch = minimum + spacing
         // A hair of tolerance, so a width that holds its last column exactly is
         // not lost to the division's rounding.
