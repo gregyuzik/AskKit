@@ -2459,63 +2459,56 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertLessThanOrEqual(written.count, 2)
     }
 
-    /// The answer's prose reaches no menu of its own — which is why "Copy
-    /// answer" hangs off the question bubble.
+    /// The answer's prose selects with the system's own menu, and the
+    /// question's menu still holds Copy answer.
     ///
-    /// `AskAnswerProse` asks for `.textSelection(.enabled)`, and on iOS 27 that
-    /// is system selection rather than a callout menu. The obvious reading is
-    /// that a long press on an answer hands the reader the system's own Copy,
-    /// which would make that menu item a duplicate and the "menu lives on the
-    /// question and nowhere else" rule worth reopening.
+    /// `AskAnswerProse` asks for `.textSelection(.enabled)`, and on iOS a long
+    /// press on it selects a word and raises the system's edit menu, with Copy,
+    /// Look Up and Translate for that word or a range the reader drags out.
+    /// The prose has no menu of AskKit's: Copy answer, which copies the whole
+    /// answer in one tap, is on the question's (`AskQuestionBubble`).
     ///
-    /// Driven, it does not: pressed as one element and pressed again on its
-    /// widest line of prose, the answer brings up nothing at all, while the
-    /// same press on the question bubble in the same run brings up Copy and
-    /// Ask again. By then the prose is a plain `Text` with no renderer
-    /// (`AskStreamingText`), and why the press selects nothing isn't known;
-    /// only the outcome is.
-    ///
-    /// So "Copy answer" is the only way an answer's words leave the screen. If
-    /// this test starts failing, selection has begun winning and both that item
-    /// and the rule above are worth revisiting — which is the whole reason it
-    /// asserts a negative.
+    /// **Found by the menu's own element type.** The edit menu's Copy is a
+    /// `menuItem` holding a `staticText`, both labelled "Copy", and no
+    /// `button`. This test once asserted the opposite through
+    /// `app.buttons["Copy"]`, which can't find that item, so it passed while
+    /// the press was selecting a word under it. `app.menuItems["Copy"]` finds
+    /// the one item; `descendants(matching: .any)["Copy"]` finds two for it,
+    /// the item and its text, and isn't tied to the edit menu. The question's
+    /// own Copy is a button with an identifier of AskKit's, and the control
+    /// below checks that the query doesn't reach it.
     @MainActor
-    func testTheAnswersProseReachesNoMenuOfItsOwn() throws {
+    func testAnAnswersProseSelectsWithTheSystemsMenu() {
         let app = launchScripted()
         let starters = element(Ids.starters, in: app)
         XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
         let answer = element(Ids.answer, in: app)
         XCTAssertTrue(answer.waitForExistence(timeout: turnTimeout))
+        // The label, on purpose: the system's Copy carries no identifier of
+        // AskKit's. This suite runs in English.
+        let systemCopy = app.menuItems["Copy"]
 
-        // The control. Without it a press that landed nowhere at all would pass
-        // the two negatives below and report the opposite of what happened.
+        // The control: the question's menu, which a press on the answer must
+        // not be what brings up, and which the system's query can't mistake
+        // for its own.
         element(Ids.question, in: app).press(forDuration: 1.2)
         XCTAssertTrue(app.buttons[Ids.questionCopy].waitForExistence(timeout: uiTimeout),
-                      "The question bubble's menu is this test's control.")
+                      "A long press on the question brings up its menu.")
+        XCTAssertTrue(app.buttons[Ids.questionCopyAnswer].exists, "Copy answer is in it.")
+        XCTAssertTrue(app.buttons[Ids.questionAskAgain].exists, "And Ask again.")
+        XCTAssertFalse(systemCopy.exists, "The question's Copy is AskKit's button, not the system's menu item.")
         tapTheNavigationBar(of: app)
         XCTAssertTrue(app.buttons[Ids.questionCopy].waitForNonExistence(timeout: uiTimeout))
 
-        // **The negatives go by the label, on purpose.** What they rule out is
-        // any Copy, the system's own from a selection included, and the
-        // system's carries no identifier of AskKit's. They read English, the
-        // language this suite runs in.
-
-        // The answer as the reader meets it: one element.
+        // The answer as the reader meets it: `ask.answer` is the prose itself.
         answer.press(forDuration: 1.2)
-        XCTAssertFalse(app.buttons["Copy"].waitForExistence(timeout: 3),
-                       "A long press on the answer reaches no menu.")
+        XCTAssertTrue(systemCopy.waitForExistence(timeout: uiTimeout),
+                      "A long press on the answer's prose selects it and raises the system's Copy.")
+        XCTAssertFalse(app.buttons[Ids.questionCopy].exists, "And not the question's menu.")
         tapTheNavigationBar(of: app)
-
-        // And its prose directly, in case the one element was what swallowed
-        // the press: the widest static text inside the answer's frame.
-        let prose = app.staticTexts.allElementsBoundByIndex
-            .filter { answer.frame.contains($0.frame.origin) && $0.frame.width > 100 }
-            .max { $0.frame.width < $1.frame.width }
-        let line = try XCTUnwrap(prose, "The answer draws a line of prose to press.")
-        line.press(forDuration: 1.2)
-        XCTAssertFalse(app.buttons["Copy"].waitForExistence(timeout: 3),
-                       "Nor does a long press on the prose itself.")
+        XCTAssertTrue(systemCopy.waitForNonExistence(timeout: uiTimeout),
+                      "A tap elsewhere puts the system's menu away.")
     }
 
     /// A tap that does nothing but put away what a long press brought up: in

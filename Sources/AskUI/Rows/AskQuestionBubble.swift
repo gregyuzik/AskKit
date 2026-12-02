@@ -13,12 +13,12 @@ public import SwiftUI
 /// **The turn's long-press menu lives here and nowhere else.** Its actions
 /// (Copy, Copy answer, Edit & Resend, Ask again) hang off the thing that is
 /// unambiguously the reader's: their question. The answer's prose has no menu
-/// of its own, and on iOS a long press on it reaches neither a menu nor a
-/// selection (`AskAnswerProse`), so "Copy answer" here is how a reader takes an
-/// answer's words. VoiceOver reaches the same four as the bubble's actions,
-/// and Copy answer as an action of the prose's as well. On the Mac the menu
-/// bar holds them for the newest turn, for a reader with only a keyboard
-/// (`AskCommands`).
+/// of AskKit's: a long press on it selects a word with the system's own Copy,
+/// Look Up and Translate (`AskAnswerProse`), and "Copy answer" here copies the
+/// whole answer in one tap. VoiceOver reaches the same four as the bubble's
+/// actions, and Copy answer as an action of the prose's as well. On the Mac
+/// the menu bar holds them for the newest turn, for a reader with only a
+/// keyboard (`AskCommands`).
 ///
 /// **A photo the question went with sits above it**, trailing like the words:
 /// the pixels while this process has them, the host's thumbnail for a thread
@@ -151,10 +151,10 @@ struct AskQuestionBubble: View {
                     // prose yet (waiting for its first word, stopped before
                     // it, failed outright) has nothing to put on the
                     // clipboard, and an item that copies an empty string is
-                    // worse than no item. On iOS a long press on the answer's
-                    // own prose reaches no selection (`AskAnswerProse`), so
-                    // without this item the one thing a reader most wants to
-                    // keep would be the one thing they couldn't take.
+                    // worse than no item. The answer's own prose selects a
+                    // word or a range with the system's menu
+                    // (`AskAnswerProse`); this item copies the whole answer in
+                    // one tap.
                     if let onCopyAnswer {
                         Button {
                             onCopyAnswer()

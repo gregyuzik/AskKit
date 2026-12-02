@@ -84,18 +84,14 @@ struct AskAnswerProse: View {
         )
         .font(.body)
         .lineSpacing(3)
-        // **Asked for on every platform, and inert on iOS.** Measured by the
-        // demo's `testTheAnswersProseReachesNoMenuOfItsOwn` on an iOS
-        // simulator: a long press on a finished answer reaches no selection
-        // and no menu, on the combined element or on the prose itself, while
-        // the same press on the question bubble brings up its menu. The prose
-        // pressed there is a plain `Text` with no renderer, and why the press
-        // selects nothing isn't known. macOS and visionOS haven't been
-        // measured. It stays because the ask is right: if selection starts
-        // working, the answer becomes selectable without anyone having to
-        // notice. Until then `AskQuestionBubble`'s "Copy answer" is how a
-        // touch takes the answer's words, and VoiceOver has it here too
-        // (below).
+        // **Selectable, with the system's own menu.** On iOS a long press on
+        // the prose selects a word and raises the system's Copy, Look Up and
+        // Translate, for that word or a range the reader drags out: the
+        // demo's `testAnAnswersProseSelectsWithTheSystemsMenu`, on an iPhone
+        // simulator. macOS and visionOS haven't been driven. The prose has
+        // no menu of AskKit's: Copy answer, which copies the whole answer in
+        // one tap, is on the question's (`AskQuestionBubble`), and VoiceOver
+        // has it here too (below).
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
