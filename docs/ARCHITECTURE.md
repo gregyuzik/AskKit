@@ -1027,7 +1027,7 @@ keyboard a tap gave it (`AskKeyboard`).
 ### Tips
 
 Three tips point at what the screen keeps behind a long press, a shortcut menu or a swipe
-(`AskTips.swift`): the menu on a question, on iOS a touch's only way to Copy answer; "Don't suggest this"
+(`AskTips.swift`): the menu on a question, whose Copy answer copies a whole answer in one tap; "Don't suggest this"
 on a starter; and deleting one chat. AskKit never calls `Tips.configure`, so a host that configures
 TipKit gets them beside its own, and one that doesn't sees none. One shows at a time, the first that
 applies (`AskTips.group`), and only while its surface is on screen with nothing over it: `AskScreen`
@@ -1112,8 +1112,10 @@ what it left as it is.
   pixels, and what it lets through, is in `AskScreenSmokeTests.swift`.
 - **Copying.** The question's Copy and Copy answer, from its menu or the Mac's menu bar, stay on the
   device, since either can quote the reader's data: `.localOnly` on iOS and visionOS, expiring after
-  120 s, and `prepareForNewContents(with: .currentHostOnly)` on the Mac, with no expiry. Text selected
-  and copied with the system's Copy goes wherever any copy goes.
+  120 s, and `prepareForNewContents(with: .currentHostOnly)` on the Mac, with no expiry. An answer's
+  prose is selectable: on iOS a long press selects a word and raises the system's Copy, Look Up and
+  Translate, for it or a range the reader drags out (`AskAnswerProse`). Text selected and copied with
+  the system's Copy goes wherever any copy goes.
 
 ### Platforms and sizes
 

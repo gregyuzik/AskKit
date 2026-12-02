@@ -7,8 +7,9 @@ import TipKit
 /// The tips that point out what the Ask screen keeps behind a long press, a
 /// shortcut menu or a swipe: the menu on a question, "Don't suggest this" on a
 /// starter, and deleting one chat. Nothing on screen says any of the three is
-/// there, and on iOS the question's menu is the only way a touch reaches Copy
-/// answer (`AskQuestionBubble`).
+/// there, and the question's menu holds Copy answer, which copies a whole
+/// answer in one tap, where the prose itself selects a word or a range with
+/// the system's menu (`AskQuestionBubble`, `AskAnswerProse`).
 ///
 /// **The host's TipKit, never AskKit's.** AskKit never calls
 /// `Tips.configure`: a host that configures TipKit gets these beside its own,
