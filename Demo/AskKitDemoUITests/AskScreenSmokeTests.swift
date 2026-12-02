@@ -1127,6 +1127,44 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertEqual(field.value as? String, "a draft", "and it keeps the draft.")
     }
 
+    /// A field of the host's own in the thread keeps the keyboard a tap gives
+    /// it, from a focused composer too, and through a tap on the prose after:
+    /// the screen's ways out put away the composer's keyboard alone
+    /// (`AskKeyboard`). The field is the demo's, first in the answer's footer
+    /// (`DemoLaunchArgument.hostField`), where it stands above the composer
+    /// with the keyboard up.
+    ///
+    /// **Asserted as never going, not as there.** The screen's tap resigned
+    /// the field on a later turn of the main queue, 80 to 120 ms after the tap
+    /// that focused it, so the keyboard was up as the tap returned either way.
+    /// The composer's circle reading "Write a question" says the composer lost
+    /// focus, and the typing says who has it.
+    @MainActor
+    func testAHostsFieldInTheThreadKeepsTheKeyboard() {
+        let app = launchScripted(DemoLaunchArgument.hostField)
+        let starters = element(Ids.starters, in: app)
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
+        starters.buttons.element(boundBy: 0).tap()
+        let answer = element(Ids.answer, in: app)
+        XCTAssertTrue(answer.waitForExistence(timeout: turnTimeout))
+        let note = element(DemoAccessibility.hostField, in: app)
+        XCTAssertTrue(note.waitForExistence(timeout: uiTimeout))
+
+        app.textFields[Ids.field].tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: uiTimeout))
+        wait(app.buttons[Ids.send], label: "Dismiss keyboard")
+
+        note.tap()
+        wait(app.buttons[Ids.send], label: "Write a question")
+        XCTAssertFalse(keyboard.waitForNonExistence(timeout: 3), "The host's field keeps the keyboard it took from the composer,")
+
+        answer.tap()
+        XCTAssertFalse(keyboard.waitForNonExistence(timeout: 3), "and a tap on the prose leaves it there.")
+        note.typeText("kept")
+        XCTAssertEqual(note.value as? String, "kept", "The keyboard is the host's field's.")
+    }
+
     /// On a phone, whose bars run along the top, History stays in the bar
     /// while the reader types. It leaves only iPhone Duo's strip at the side,
     /// where the keyboard's predictive bar covers the strip's last item

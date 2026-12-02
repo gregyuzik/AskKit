@@ -9,11 +9,11 @@ import Foundation
 /// else entirely. In the project, it's in the Compile Sources of the three app
 /// targets and the UI-test target.
 ///
-/// Each one but `holdTurn`, `assistant`, `hidesTips`, `appearance` and
-/// `drawsAtRest` is also in the Run arguments of the three app schemes
-/// (`AskKitDemo_iOS`, `_macOS` and `_visionOS`), off, so it can be ticked in
-/// Xcode's scheme editor; those five are passed at launch, or added to a scheme
-/// by hand. A new one goes into all three, added there in Xcode.
+/// Each one but `holdTurn`, `assistant`, `hidesTips`, `appearance`,
+/// `drawsAtRest` and `hostField` is also in the Run arguments of the three app
+/// schemes (`AskKitDemo_iOS`, `_macOS` and `_visionOS`), off, so it can be
+/// ticked in Xcode's scheme editor; those six are passed at launch, or added to
+/// a scheme by hand. A new one goes into all three, added there in Xcode.
 nonisolated enum DemoLaunchArgument {
     /// Start with an empty thread: `AskPersistence.perLaunch` instead of
     /// `.thread`, so nothing is restored and nothing is saved. In either
@@ -184,6 +184,15 @@ nonisolated enum DemoLaunchArgument {
     /// Not in the schemes' Run arguments: pass it at launch.
     static let drawsAtRest = "-askDrawsAtRest"
 
+    /// Put a text field of the host's own first in every answer's footer, above
+    /// the payload card: a field the reader types into inside the thread, as a
+    /// host's note on an answer would be. The screen's tap and its other ways
+    /// of putting the keyboard away take the composer's keyboard alone, so
+    /// this field keeps what a tap gives it (`AskKeyboard`).
+    ///
+    /// Not in the schemes' Run arguments: pass it at launch.
+    static let hostField = "-askHostField"
+
     /// On the Mac, in a Debug build: write the window to a PNG at the path
     /// after this flag, then quit (`DemoWindowCapture`). How the README's Mac
     /// images are made. A script launches the demo as its own child and hands
@@ -278,6 +287,9 @@ nonisolated enum DemoAccessibility {
     static let surprise = "demo.surprise"
     /// The card the demo draws from a turn's payload.
     static let spanCard = "demo.spanCard"
+    /// The host's own field in an answer's footer
+    /// (`DemoLaunchArgument.hostField`).
+    static let hostField = "demo.hostField"
     /// The host's own accessory the demo puts in the slot on its Library tab.
     static let glance = "demo.glance"
     /// The bar's menu that switches domains on iOS and iPadOS, and the

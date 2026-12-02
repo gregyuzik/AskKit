@@ -512,7 +512,10 @@ struct ContentView: View {
             )
             .mark { DemoMark(isLit: $0) }
             .tiles { DemoTiles(rows: $0) }
-            .answerFooter { DemoSpanCard(turn: $0) }
+            .answerFooter { turn in
+                if Self.hostsField { DemoHostField() }
+                DemoSpanCard(turn: turn)
+            }
             .navigationTitle(ask.store.brand.title)
             #if !os(macOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -574,6 +577,11 @@ struct ContentView: View {
     /// `DemoLaunchArgument.slot`.
     private var restsInSlot: Bool {
         CommandLine.arguments.contains(DemoLaunchArgument.slot)
+    }
+
+    /// `DemoLaunchArgument.hostField`.
+    private static var hostsField: Bool {
+        CommandLine.arguments.contains(DemoLaunchArgument.hostField)
     }
 
     /// `DemoLaunchArgument.photos`: the composer's accessory button is the

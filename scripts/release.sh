@@ -15,8 +15,9 @@
 # attestation of it.
 #
 # It tags origin/main as fetched, whatever is checked out here, once:
-# - CHANGELOG.md there has a `## [VERSION] - YYYY-MM-DD` section, which becomes
-#   the release notes, a link for it, and an Unreleased link from the new tag;
+# - CHANGELOG.md there has one `## [VERSION] - YYYY-MM-DD` section, which
+#   becomes the release notes, a link for it, and an Unreleased link from the
+#   new tag;
 # - SECURITY.md there lists VERSION's minor as supported;
 # - the tag exists neither here nor on origin;
 # - `CI passed` has passed on that commit. A push that changed only docs runs
@@ -65,7 +66,10 @@ case "$status" in
   *) fail "git ls-remote couldn't list origin's tags (exit $status)" ;;
 esac
 
-# The section's heading, matched whole, with the version's dots taken literally.
+# The section's heading, matched whole, with the version's dots taken literally,
+# and only once: with two, `heading` would hold both lines, the awk below
+# would match neither, and `awk -v` given a value with a newline in it exits 2,
+# ending the script with no word of why.
 #
 # A reader that stops early, `grep -q` at its match or the awk below at the
 # next heading, takes its input from a here-string, never from a pipe: under
@@ -79,6 +83,9 @@ heading=$(printf '%s\n' "$changelog" |
   grep -E "^## \[${version//./\\.}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" || true)
 [ -n "$heading" ] ||
   fail "CHANGELOG.md on origin/main has no '## [$version] - YYYY-MM-DD' section: move Unreleased's entries under one, in a pull request"
+case $heading in
+  *$'\n'*) fail "CHANGELOG.md on origin/main has the '## [$version]' heading $(grep -c . <<<"$heading") times: keep one section, in a pull request" ;;
+esac
 grep -qF "[$version]: https://github.com/$repo/" <<<"$changelog" ||
   fail "CHANGELOG.md has no link for [$version] at its foot"
 grep -qF "[Unreleased]: https://github.com/$repo/compare/$tag...HEAD" <<<"$changelog" ||

@@ -859,12 +859,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // sight for a tenth of a second until the keyboard uncovered it.
             // Put away from the next turn of the main queue, it rode the
             // keyboard down, as it did under a question typed and sent from the
-            // thread. Only while the composer has focus, because the resign
-            // takes whatever field has focus in this screen's window: a turn
-            // started while a host's field there is being typed into must not
-            // take that field's keyboard.
+            // thread. A turn started while a host's field is being typed into
+            // leaves that field its keyboard: `putKeyboardAway()` acts only
+            // while the composer has focus.
             #if os(iOS) || os(visionOS)
-            if thinking, isComposerFocused { putKeyboardAway() }
+            if thinking { putKeyboardAway() }
             #endif
         }
         .onChange(of: isComposerFocused) { _, focused in
@@ -1869,12 +1868,21 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         isComposerFocused = false
     }
 
-    /// Puts this screen's keyboard away (`AskKeyboard.putAway`): a turn
+    /// Puts the composer's keyboard away (`AskKeyboard.putAway`): a turn
     /// starting, Done, or a tap on the thread or the first screen. On iOS in
     /// this screen's own window (`screenWindow`), so a put-away in one window
     /// never resigns a field in another. The composer's chevron goes there
     /// too, handed the window in the environment (`askScreenWindow`).
+    ///
+    /// **Only while the composer has focus.** The resign takes whatever field
+    /// is first responder in the window, and a host's field keeps the keyboard
+    /// the reader gave it: one beside the screen, such as a search field in a
+    /// sidebar, and one in the thread's own content, such as an answer's
+    /// footer, whose tap reaches the screen's tap too. `AskKeyboard` checks
+    /// again as it resigns, for a tap that moves focus from the composer to
+    /// such a field.
     private func putKeyboardAway() {
+        guard isComposerFocused else { return }
         #if os(iOS)
         AskKeyboard.putAway($isComposerFocused, in: screenWindow)
         #else
@@ -2423,7 +2431,10 @@ extension View {
     ///
     /// The keyboard goes through `AskKeyboard`, as it does for the chevron and
     /// Done, and not through the binding: `putAway` is the screen's
-    /// `putKeyboardAway()`.
+    /// `putKeyboardAway()`, which puts away the composer's keyboard and no
+    /// other. So a tap that focuses a host's field in the content, such as
+    /// one in an answer's footer, leaves it the keyboard, as does a tap on the
+    /// prose while one has it.
     @ViewBuilder
     fileprivate func askDismissesKeyboardOnTap(_ putAway: @escaping @MainActor () -> Void) -> some View {
         #if os(iOS) || os(visionOS)

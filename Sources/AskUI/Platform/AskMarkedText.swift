@@ -46,8 +46,8 @@ enum AskMarkedText {
     }
 
     /// The first responder in `view`'s tree, depth first: a window has one
-    /// at most.
-    private static func firstResponder(in view: UIView) -> UIView? {
+    /// at most. `AskKeyboard.putAway(_:in:)` asks it too.
+    static func firstResponder(in view: UIView) -> UIView? {
         if view.isFirstResponder { return view }
         for subview in view.subviews {
             if let found = firstResponder(in: subview) { return found }
