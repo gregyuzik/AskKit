@@ -31,6 +31,15 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Fixed
 
+- **A bank of tiles asked how wide it could be lays out, at that width, the row it answered with.**
+  Asked with an unbounded width, in a `.fixedSize()`, a horizontal `ScrollView` or a `ViewThatFits`, an
+  `AskTileGrid` answered with every tile in one row at its columns' maximum. Placed at that width, it
+  counted its columns from the minimum, as any bounded width does, and where that row held a column more
+  than it had tiles it shared the width among them all: four tiles in `AskLayout.tileColumns(for:)`'s
+  columns answered 424 pt and were laid out at 78.4 pt, under heights measured at 100. Such a bank now
+  answers with its row at the minimum, which it lays out again when placed there, and
+  `AskTileColumns.fit(in:)` answers an unbounded width at the minimum too. AskKit's own screen never
+  offers a bank an unbounded width.
 - **A tap on the Ask screen puts away the composer's keyboard and no other.** On iOS, a tap on the
   thread or the first screen resigned whatever field held the keyboard in the screen's window, so a field
   of the host's own lost it: one beside the screen, such as a search field in an iPad sidebar, as the

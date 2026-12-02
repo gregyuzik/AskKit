@@ -1,5 +1,6 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
+import AskCore
 import SwiftUI
 import Testing
 @testable import AskUI
@@ -132,7 +133,7 @@ struct AskTileGridTests {
     }
 
     /// No tiles is no bank. An unbounded width — a probe asking how wide the
-    /// bank could be — is every tile in one row at the maximum.
+    /// bank could be — is every tile in one row at the minimum.
     @Test func anEmptyBankAndAnUnboundedOne() {
         let columns = AskTileColumns.adaptive(minimum: 76, maximum: 100)
         let empty = AskTileArrangement(count: 0, in: 366, columns: columns, rowSpacing: 8) { _, _ in 50 }
@@ -141,8 +142,8 @@ struct AskTileGridTests {
         #expect(empty.height == 0)
 
         let unbounded = AskTileArrangement(count: 3, in: .infinity, columns: columns, rowSpacing: 8) { _, _ in 50 }
-        #expect(unbounded.frames.map(\.minX) == [0, 108, 216])
-        #expect(unbounded.width == 316)
+        #expect(unbounded.frames.map(\.minX) == [0, 84, 168])
+        #expect(unbounded.width == 244)
         #expect(unbounded.height == 50)
 
         let none = AskTileArrangement(count: 0, in: .infinity, columns: columns, rowSpacing: 8) { _, _ in 50 }
@@ -180,6 +181,47 @@ struct AskTileGridTests {
         #expect(none.frames.isEmpty)
         #expect(none.width == 0)
         #expect(none.height == 0)
+    }
+
+    /// **Placed at the width it answered an unbounded probe with, a bank lays
+    /// out the row it answered with** (a host's `.fixedSize()` proposes, then
+    /// places). At the maximum it didn't wherever that row held a column more
+    /// than it had tiles: four of AskKit's own tiles answered 424 pt and were
+    /// laid out in five columns' share, 78.4 pt each, under heights measured at
+    /// 100 (#107). Every count a bank can have, in every shape AskKit gives it,
+    /// a host's with a low minimum and one with no round numbers.
+    @Test func anUnboundedBankPlacedAtItsOwnWidthIsTheSameRow() {
+        var shapes: [AskTileColumns] = [
+            AskDefaultTileText.columns(isAccessibilitySize: false),
+            AskDefaultTileText.columns(isAccessibilitySize: true),
+            .adaptive(minimum: 70, maximum: 100),
+            .adaptive(minimum: 70.3, maximum: 103.7, spacing: 9.1)
+        ]
+        let maxTiles = AskAnswer<UIRow>.maxTiles
+        for count in 1...maxTiles {
+            for aspect: CGFloat in [1, 0.7, 0.5] {
+                shapes.append(AskLayout.tileColumns(for: count, tallestAspect: aspect))
+            }
+        }
+        for columns in shapes {
+            for count in 1...maxTiles {
+                let unbounded = AskTileArrangement(count: count, in: .infinity, columns: columns, rowSpacing: 8) { _, _ in 50 }
+                var asked: Set<CGFloat> = []
+                let placed = AskTileArrangement(count: count, in: unbounded.width, columns: columns, rowSpacing: 8) { _, cellWidth in
+                    asked.insert(cellWidth)
+                    return 50
+                }
+                #expect(placed.frames.count == unbounded.frames.count, "\(count) tiles in \(columns)")
+                #expect(placed.height == unbounded.height, "\(count) tiles in \(columns)")
+                var apart: CGFloat = 0
+                for (mine, theirs) in zip(placed.frames, unbounded.frames) {
+                    apart = max(apart, abs(mine.minX - theirs.minX), abs(mine.width - theirs.width))
+                    apart = max(apart, abs(mine.minY - theirs.minY))
+                }
+                #expect(apart < 1e-9, "\(count) tiles in \(columns)")
+                #expect(asked.allSatisfy { abs($0 - columns.minimum) < 1e-9 }, "\(count) tiles in \(columns)")
+            }
+        }
     }
 
     /// A width with room in it is shared as before, however wide a column may
