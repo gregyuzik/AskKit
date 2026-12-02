@@ -99,3 +99,19 @@ struct DemoTiles: View {
         row.year.formatted(.number.grouping(.never))
     }
 }
+
+/// A field of the host's own in an answer's footer
+/// (`DemoLaunchArgument.hostField`): something the reader types into inside
+/// the thread, which keeps the keyboard a tap gives it, from a focused
+/// composer too, and through a tap on the prose after.
+struct DemoHostField: View {
+    @State private var note = ""
+
+    var body: some View {
+        TextField(text: $note) {
+            Text(verbatim: "A note on this answer")
+        }
+        .textFieldStyle(.roundedBorder)
+        .accessibilityIdentifier(DemoAccessibility.hostField)
+    }
+}

@@ -990,7 +990,9 @@ put the reader in the composer of the one window they are in; every window shows
 
 **Done.** On iOS, a Done button (the `keyboard.chevron.compact.down` symbol, labelled "Done") leads the
 navigation bar while the field is focused, so a reader can put the keyboard away mid-draft. Tapping the
-thread does the same, except on the Mac.
+thread does the same, except on the Mac. Each puts away the composer's keyboard and no other: a field of
+the host's own, beside the screen or in the thread's content such as an answer's footer, keeps the
+keyboard a tap gave it (`AskKeyboard`).
 
 ### The toolbar
 

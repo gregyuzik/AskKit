@@ -5,9 +5,9 @@ import SwiftUI
 import UIKit
 #endif
 
-/// How the screen puts the keyboard away (the composer's chevron, the bar's
-/// Done, a tap on the screen and a turn starting), and how the first screen
-/// makes room for it, in `change(_:to:duration:curve:in:)`.
+/// How the screen puts the composer's keyboard away (the composer's chevron,
+/// the bar's Done, a tap on the screen and a turn starting), and how the first
+/// screen makes room for it, in `change(_:to:duration:curve:in:)`.
 ///
 /// **On iOS, through UIKit on the next turn of the main queue, not by writing
 /// the focus binding.** Written in place, the binding can put the keyboard
@@ -51,6 +51,23 @@ import UIKit
 /// in front. Read from UIKit's documented behavior, not seen on a device. The
 /// composer's chevron is handed the window too (`askScreenWindow`).
 ///
+/// **Only while the composer still has the keyboard, checked as it resigns.**
+/// Every caller means the composer's keyboard, and the screen calls only while
+/// the composer has focus (`AskScreen.putKeyboardAway()`), but
+/// `endEditing(true)` resigns whatever field is first responder on the later
+/// turn. A tap that moves focus from the composer to a host's field in the
+/// thread, such as one in an answer's footer, reaches the screen's tap first:
+/// logged on the iOS 27.2 simulator, the put-away was asked with the composer
+/// focused, the composer ended editing and the host's field began within
+/// 50 ms, and the resign, 80 to 120 ms after the tap, found the host's field
+/// first responder and took its keyboard. So the resign goes ahead only while
+/// the binding still says the composer has focus and the first responder the
+/// call found still is one. Both, because neither is enough alone: the
+/// binding lags the responder, still reading true as the host's field began
+/// editing, though false by the resign; and a field that took focus before
+/// the screen's tap ran would be the responder the call found. With no first
+/// responder at the call, the binding decides alone.
+///
 /// **Where there is no window, the binding is written on that same turn**:
 /// a composer a host draws outside `AskScreen`, and a screen whose probe
 /// hasn't joined a window yet, where no keyboard can have come up. That is
@@ -69,8 +86,11 @@ import UIKit
 enum AskKeyboard {
     #if os(iOS)
     static func putAway(_ isFocused: FocusState<Bool>.Binding, in screenWindow: AskScreenWindow?) {
+        let responder = screenWindow?.window.flatMap(AskMarkedText.firstResponder(in:))
         Task {
+            guard isFocused.wrappedValue else { return }
             if let window = screenWindow?.window {
+                if let responder, !responder.isFirstResponder { return }
                 window.endEditing(true)
             } else {
                 isFocused.wrappedValue = false

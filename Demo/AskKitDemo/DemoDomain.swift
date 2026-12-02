@@ -118,11 +118,13 @@ nonisolated enum DemoSearch {
 
     /// The words of a string as the search compares them: split wherever
     /// there is neither a letter nor a digit, so "...And" is "and", and
-    /// compared as `localizedStandardContains` does, ignoring case, accents
-    /// and width in the reader's locale.
+    /// folded ignoring case, accents and width in no locale's rules, as the
+    /// README's sample folds. The rows are English, and a reader's locale
+    /// would fold them by its own: under Turkish, "I" lowers to a dotless
+    /// "ı", so "isle" would miss Fair Isle Vest.
     private static func words(_ text: String) -> [String] {
         text.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-            .map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current) }
+            .map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil) }
     }
 
     /// The same word, or the same with an "s" on, so "record" finds the

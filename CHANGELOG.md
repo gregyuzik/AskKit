@@ -31,6 +31,20 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Fixed
 
+- **A tap on the Ask screen puts away the composer's keyboard and no other.** On iOS, a tap on the
+  thread or the first screen resigned whatever field held the keyboard in the screen's window, so a field
+  of the host's own lost it: one beside the screen, such as a search field in an iPad sidebar, as the
+  reader tapped the thread, and one in the thread's content, such as a `TextField` in an
+  `answerFooter`, on the turn after the tap that focused it, so it could never keep the keyboard. A tap
+  now puts the keyboard away only while the composer has focus, and every way out (the tap, Done, the
+  composer's chevron and a turn starting) resigns only while the composer still has the keyboard as the
+  resign runs, so a tap that moves the reader from the composer to a host's field in the thread leaves
+  that field its keyboard.
+- **The demo's search folds its words by no locale's rules.** It folded the rows and the query in the
+  reader's locale, so under Turkish "Isle" folded to "ısle", with a dotless ı, and "isle" missed Fair Isle
+  Vest. It passes `locale: nil` now, as README.md's sample does.
+- **`scripts/release.sh` says when CHANGELOG.md has the version's heading more than once.** It ended
+  with awk's "newline in string" and status 2, and no `release:` line saying why.
 - **A Private Cloud Compute that says nothing until the deadline cools the tier.** A generation there
   that the turn's deadline gave up on having sent no snapshot and no tool call, as on a connection half
   open that never throws a timeout of its own, failed the turn as `AskError.couldNotAnswer` and cooled
