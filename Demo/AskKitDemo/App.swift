@@ -634,11 +634,15 @@ final class DemoRoutes: AskItemRouter {
     /// hashable value and a row is only identifiable.
     var pushedRowID: String?
 
+    /// A tile, or a name the answer's prose links, opens its row. An id
+    /// whose row has gone, as one a chat saved before can name, opens
+    /// nothing: pushed, it would be an empty page.
     func open(_ id: String) {
+        guard let row = DemoRow.all.first(where: { $0.id == id }) else { return }
         if CommandLine.arguments.contains(DemoLaunchArgument.push) {
-            pushedRowID = id
+            pushedRowID = row.id
         } else {
-            openedRow = DemoRow.all.first { $0.id == id }
+            openedRow = row
         }
     }
 }

@@ -156,6 +156,10 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     /// Who takes VoiceOver's focus from the wait row or the prose that had it
     /// as it went, until they have (`AskWaitRowHandoff`).
     @State private var waitRowHandoff: AskWaitRowHandoff?
+    /// How the host opens a row: what a link in the prose opens with, as a
+    /// tile does. Read here, not compared: an environment value reaches the
+    /// row whatever its comparison says.
+    @Environment(\.askItemOpener) private var opener
 
     /// The values, and nothing else. The callbacks are left out because
     /// closures can't be compared, and `domain` because it is the store's `let`.
@@ -293,6 +297,22 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
         } ?? 0
     }
 
+    /// The rows the prose names, for it to draw as links and open through
+    /// the host's opener, or none when there is no opener, or one wired for
+    /// another id type, which the tiles log (`AskOpenerMismatch`): with
+    /// nowhere to go, the prose draws as it would with no rows named.
+    private var proseLinks: AskAnswerProse.Links? {
+        guard !turn.links.isEmpty, let opener, opener.opens(Row.ID.self) else { return nil }
+        let links = turn.links
+        return AskAnswerProse.Links(
+            spans: links.map { ($0.characters, $0.row.displayTitle) },
+            open: { index in
+                guard links.indices.contains(index) else { return }
+                opener.open(links[index].row.id)
+            }
+        )
+    }
+
     @ViewBuilder
     private var answerBody: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -326,7 +346,8 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                     takesFocus: waitRowHandoff == .prose,
                     onFocusTaken: { waitRowHandoff = nil },
                     onStop: onStop,
-                    onCopy: onCopyAnswer
+                    onCopy: onCopyAnswer,
+                    links: proseLinks
                 )
             }
             // Tiles below the prose: the sentence is the answer, the tiles are

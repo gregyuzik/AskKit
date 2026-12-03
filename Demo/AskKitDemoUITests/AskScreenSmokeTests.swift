@@ -1391,6 +1391,46 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
                       "And it is the row the tile named.")
     }
 
+    /// A row the answer names in its prose opens, as its tile does: the
+    /// scripted answer names its two tiles' books, and the first name is
+    /// drawn as a link (`AskProseLinks`). A long press on it selects its
+    /// words with the system's menu and opens nothing; a tap opens the row
+    /// the tile opens.
+    @MainActor
+    func testARowTheProseNamesOpensAsItsTileDoes() throws {
+        let app = launchScripted()
+        let starters = element(Ids.starters, in: app)
+        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
+        starters.buttons.element(boundBy: 0).tap()
+        let answer = element(Ids.answer, in: app)
+        XCTAssertTrue(answer.waitForExistence(timeout: turnTimeout))
+        let tiles = element(Ids.results, in: app)
+        XCTAssertTrue(tiles.waitForExistence(timeout: uiTimeout), "The scripted answer shows tiles.")
+        // "The Long Goodbye, books, 1953": the title leads the tile's label.
+        let tileLabel = tiles.buttons.element(boundBy: 0).label
+
+        // The link is the system's, inside the prose's text, labelled with
+        // the words it covers.
+        let link = answer.links.firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: uiTimeout), "The answer's prose links the rows it names.")
+        XCTAssertTrue(tileLabel.hasPrefix(link.label), "The first name linked is the first tile's row.")
+        let detailTitle = app.staticTexts[DemoAccessibility.rowDetailTitle]
+
+        // A long press selects, as it does anywhere in the prose, and opens
+        // nothing. The label, on purpose: the system's Copy carries no
+        // identifier of AskKit's. This suite runs in English.
+        link.press(forDuration: 1.2)
+        XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: uiTimeout),
+                      "A long press on a link selects its words with the system's menu.")
+        XCTAssertFalse(detailTitle.exists, "And opens nothing.")
+        tapTheNavigationBar(of: app)
+        XCTAssertTrue(app.menuItems["Copy"].waitForNonExistence(timeout: uiTimeout))
+
+        link.tap()
+        XCTAssertTrue(detailTitle.waitForExistence(timeout: uiTimeout), "A tap on the link opens something.")
+        XCTAssertTrue(tileLabel.hasPrefix(detailTitle.label), "And it is the row the tile opens.")
+    }
+
     /// Copy, Copy answer, Edit & Resend and Ask again reach a reader's touch
     /// through the question bubble's menu and nowhere else in AskUI (VoiceOver
     /// has them as the bubble's actions too), and the question's tip tells the
