@@ -27,8 +27,10 @@ nonisolated struct StreamMeasurements: Sendable {
 nonisolated public enum AskGrounding: String, Sendable, Equatable, CaseIterable, Codable {
     /// The model called a tool.
     case toolCall = "tool call"
-    /// The app searched for the model: the grounded retry, in this turn or
-    /// earlier in the conversation the turn continues.
+    /// The app searched for the model: the grounded retry, or a turn on the
+    /// on-device model that searched first because it answers in a language
+    /// other than English, in this turn or earlier in the conversation the
+    /// turn continues.
     case appRetrieved = "app retrieved"
     /// A follow-up with no tool call of its own, grounded by what the thread
     /// has read, such as prose that names a row an earlier turn read.

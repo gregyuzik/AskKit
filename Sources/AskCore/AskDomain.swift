@@ -334,7 +334,9 @@ nonisolated public protocol AskDomain: Sendable {
     // MARK: The grounded retry
     //
     // Only a domain whose `grounding` is `.retrieval` has one: under the other
-    // policies these two are never asked.
+    // policies these two are never asked. Its search also answers a fresh
+    // on-device turn that searches first, as one whose answer's language
+    // isn't English does (`AskModelSeam.answerLanguage(for:)`).
 
     /// How to choose search arguments, for the planner session that has no
     /// tools. Short around the argument rules: everything about writing an

@@ -84,7 +84,8 @@ public actor AskEngine<Domain: AskDomain> {
         tier: AskTier,
         box: AskSessionBox,
         collector: AskCollector<Row>,
-        relay: AskActivityRelay
+        relay: AskActivityRelay,
+        answerLanguage: String?
     )?
     private var inFlight: (id: Int, task: Task<Void, any Error>)?
     /// The newest question to wait for, or hold, the thread's one turn: each
@@ -274,7 +275,7 @@ public actor AskEngine<Domain: AskDomain> {
         guard let tier = askServableTiers(from: states).first else { return }
         let collector = AskCollector<Row>()
         let relay = AskActivityRelay()
-        let made: AskSessionBox?
+        let made: BuiltSession?
         do {
             made = try await makeSession(
                 tier: tier, collector: collector, relay: relay, isConversation: true, deadline: deadline
@@ -287,7 +288,8 @@ public actor AskEngine<Domain: AskDomain> {
             log.routing("prewarm could not make a \(tier.rawValue) session: \(AskTriage.tag(for: error))")
             return
         }
-        guard let box = made else { return }
+        guard let made else { return }
+        let box = made.box
         // The session's own warm, inside the same deadline: a host session
         // whose `prewarm` never returns would leave this warm forever being
         // made. One given up on is no warm to hand the next question, which
@@ -308,7 +310,7 @@ public actor AskEngine<Domain: AskDomain> {
         // And still wanted: the last screen gone while this was being made
         // found no warm to let go, and this one, kept, would outlive them all.
         guard warmIsWanted, conversation == nil, inFlight == nil else { return }
-        warm = (now, tier, box, collector, relay)
+        warm = (now, tier, box, collector, relay, made.answerLanguage)
     }
 
     /// Whether a warm session is waiting. Test-facing, like
@@ -327,11 +329,11 @@ public actor AskEngine<Domain: AskDomain> {
 
     private func takeWarm(
         for tier: AskTier
-    ) -> (box: AskSessionBox, collector: AskCollector<Row>, relay: AskActivityRelay)? {
+    ) -> (box: AskSessionBox, collector: AskCollector<Row>, relay: AskActivityRelay, answerLanguage: String?)? {
         guard let warm else { return nil }
         self.warm = nil
         guard warm.tier == tier, clock() - warm.startedAt < Self.warmMaxAge else { return nil }
-        return (warm.box, warm.collector, warm.relay)
+        return (warm.box, warm.collector, warm.relay, warm.answerLanguage)
     }
 
     // MARK: - Lifecycle
@@ -1076,11 +1078,13 @@ public actor AskEngine<Domain: AskDomain> {
         let collector: AskCollector<Row>
         let relay: AskActivityRelay
         let box: AskSessionBox
+        let answerLanguage: String?
         if mode.joinsThread, isCurrent(chat), let warmed = takeWarm(for: tier) {
             // The warm session's tools hold the warm session's relay. Minting a
             // new one here would leave every tool reporting into an object
             // nobody listens to.
             (box, collector, relay) = (warmed.box, warmed.collector, warmed.relay)
+            answerLanguage = warmed.answerLanguage
         } else {
             let fresh = AskCollector<Row>()
             let freshRelay = AskActivityRelay()
@@ -1102,7 +1106,8 @@ public actor AskEngine<Domain: AskDomain> {
                 log.routing("\(tier.rawValue) reported servable and made no session")
                 throw AskError.couldNotAnswer
             }
-            (box, collector, relay) = (made, fresh, freshRelay)
+            (box, collector, relay) = (made.box, fresh, freshRelay)
+            answerLanguage = made.answerLanguage
         }
         // **The box's tier is the one the turn runs on.** A host's seam may
         // answer a request for one tier with a session on another, and the
@@ -1149,57 +1154,103 @@ public actor AskEngine<Domain: AskDomain> {
         var appRetrieved = false
         var answer: AskAnswer<Row>
         var abandoned: Bool
-        // Said once the recap is in a prompt about to be sent, and not as it
-        // is built: the session, the overview or the domain's lines can fail
-        // the attempt first, and a turn whose recap no model saw would draw
-        // the hairline saying the chat was summarized, and keep it on disk.
-        // Ahead of the stream, so ahead of its first words; the grounded
-        // retry re-asks on this session, whose transcript has the recap.
-        if wasSummarized { continuation.yield(.summarized) }
-        do {
-            (answer, abandoned) = try await stream(
-                question: question, prompt: prompt, images: sentPhotos,
-                box: box, collector: collector, relay: relay,
-                isFollowUp: false, appRetrieved: false,
-                temperature: Self.temperature(for: mode),
-                started: started, deadline: deadline, drawn: drawn, continuation: continuation
-            )
-        } catch let error as AskError where error == .ungrounded && grounding == .retrieval {
-            // The grounded retry: the model would not search, so the app
-            // searches for it and re-asks with the rows fenced as data.
-            //
-            // A domain that retrieves alone has it. Under `.toolCall` the
-            // ungrounded answer fails the turn as it stands, with no planner
-            // and no second generation; under `.notRequired` the stream never
-            // throws it.
-            //
-            // Two generations, and the first cannot be skipped while there is
-            // something to plan: a tool is an offer, a response schema is the
-            // shape of the reply, so the plan step asks for the domain's
-            // search arguments as structured output and the model has no move
-            // that returns nothing. A domain with no arguments has nothing to
-            // plan, and `plannedPrompt` asks no planner.
-            log.routing("\(served.rawValue) answered without retrieving — searching for it")
-            drawn.restart()
-            continuation.yield(.restarted(served))
+        // **Searching first, where naming the answer's language holds the
+        // first attempt's tool call down.** Measured on the on-device model
+        // (#114): told to answer in German, the first attempt called the tool
+        // in 5 of 20 turns, and in Japanese in none of 10, where an English
+        // turn called it every time. That held for the question asked in
+        // English under the same sentences, and for every place and wording
+        // of the language sentence tried, so the instructions can't fix it,
+        // and without the sentence the answer comes in English. So such a
+        // turn would generate a whole answer only to discard it, about 3 s
+        // of an 8 s turn, before the grounded retry. It goes straight to the
+        // retry's search instead: the planner, the domain's search, and one
+        // answer from the rows.
+        //
+        // Only where the retry would have been: a fresh session, under
+        // `.retrieval`, with a search to plan (with `AskNoSearchArguments`
+        // the default search fails the turn, where a first attempt that
+        // calls a tool can answer). Only on device: Private Cloud Compute
+        // can't be measured from a process outside a signed app.
+        let searchesFirst = grounding == .retrieval
+            && Domain.SearchArguments.self != AskNoSearchArguments.self
+            && served == .onDevice
+            && !(answerLanguage ?? "").isEmpty
+        if searchesFirst {
+            log.routing("\(served.rawValue) answers in \(answerLanguage ?? "") — searching first")
             appRetrieved = true
-            let retryPrompt = try await plannedPrompt(
-                question: question, domainLines: domainLines, tier: served,
+            // The session has seen nothing yet, so the answer's prompt
+            // carries everything the first attempt's would have, the recap,
+            // the steer and the photo lines, ahead of the rows.
+            let searchedPrompt = try await plannedPrompt(
+                question: question, domainLines: domainLines, askLines: lines, tier: served,
                 isConversation: mode.joinsThread,
                 box: box, collector: collector, relay: relay,
                 deadline: deadline, continuation: continuation
             )
-            // No photo this time. This generation runs on the session whose
-            // transcript took the photo with the first, so it is not sent
-            // twice; whether the model reads it back from there is measured on
-            // a device, not here.
+            // Once the prompt that carries the recap exists: a search that
+            // fails first would leave a hairline for a recap no model saw.
+            if wasSummarized { continuation.yield(.summarized) }
             (answer, abandoned) = try await stream(
-                question: question, prompt: retryPrompt, images: [],
+                question: question, prompt: searchedPrompt, images: sentPhotos,
                 box: box, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: true,
                 temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
-                started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
+                started: started, deadline: deadline, drawn: drawn, continuation: continuation
             )
+        } else {
+            // Said once the recap is in a prompt about to be sent, and not as it
+            // is built: the session, the overview or the domain's lines can fail
+            // the attempt first, and a turn whose recap no model saw would draw
+            // the hairline saying the chat was summarized, and keep it on disk.
+            // Ahead of the stream, so ahead of its first words; the grounded
+            // retry re-asks on this session, whose transcript has the recap.
+            if wasSummarized { continuation.yield(.summarized) }
+            do {
+                (answer, abandoned) = try await stream(
+                    question: question, prompt: prompt, images: sentPhotos,
+                    box: box, collector: collector, relay: relay,
+                    isFollowUp: false, appRetrieved: false,
+                    temperature: Self.temperature(for: mode),
+                    started: started, deadline: deadline, drawn: drawn, continuation: continuation
+                )
+            } catch let error as AskError where error == .ungrounded && grounding == .retrieval {
+                // The grounded retry: the model would not search, so the app
+                // searches for it and re-asks with the rows fenced as data.
+                //
+                // A domain that retrieves alone has it. Under `.toolCall` the
+                // ungrounded answer fails the turn as it stands, with no planner
+                // and no second generation; under `.notRequired` the stream never
+                // throws it.
+                //
+                // Two generations, and the first cannot be skipped while there is
+                // something to plan: a tool is an offer, a response schema is the
+                // shape of the reply, so the plan step asks for the domain's
+                // search arguments as structured output and the model has no move
+                // that returns nothing. A domain with no arguments has nothing to
+                // plan, and `plannedPrompt` asks no planner.
+                log.routing("\(served.rawValue) answered without retrieving — searching for it")
+                drawn.restart()
+                continuation.yield(.restarted(served))
+                appRetrieved = true
+                let retryPrompt = try await plannedPrompt(
+                    question: question, domainLines: domainLines, askLines: domainLines, tier: served,
+                    isConversation: mode.joinsThread,
+                    box: box, collector: collector, relay: relay,
+                    deadline: deadline, continuation: continuation
+                )
+                // No photo this time. This generation runs on the session whose
+                // transcript took the photo with the first, so it is not sent
+                // twice; whether the model reads it back from there is measured on
+                // a device, not here.
+                (answer, abandoned) = try await stream(
+                    question: question, prompt: retryPrompt, images: [],
+                    box: box, collector: collector, relay: relay,
+                    isFollowUp: false, appRetrieved: true,
+                    temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
+                    started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
+                )
+            }
         }
 
         if mode.joinsThread, isCurrent(chat) {
@@ -1222,8 +1273,9 @@ public actor AskEngine<Domain: AskDomain> {
         }
     }
 
-    /// The prompt for the second half of a grounded retry: the planner picks
-    /// the search arguments, or none is asked when the domain's are
+    /// The prompt for the second half of a grounded retry, or for the one
+    /// answer of a turn that searches first: the planner picks the search
+    /// arguments, or none is asked when the domain's are
     /// `AskNoSearchArguments`, the app runs the search through the domain's
     /// own code path, and the rows go into the prompt as data. Inside what is
     /// left of the turn's deadline, with the wait row hearing the search the
@@ -1232,8 +1284,12 @@ public actor AskEngine<Domain: AskDomain> {
     /// `domainLines` are the attempt's own `promptLines`, and its scope's line
     /// when it has one, before the recap, the steer and the photo lines were
     /// added to its first prompt: the planner is a session of its own that
-    /// wants none of those, and the re-ask runs on the session whose
-    /// transcript already holds them.
+    /// wants none of those.
+    ///
+    /// `askLines` are what the answer's prompt carries ahead of the rows:
+    /// `domainLines` again for the re-ask, which runs on the session whose
+    /// transcript already holds the rest, and the first prompt's whole lines
+    /// for a turn that searches first, on a session that has seen nothing.
     ///
     /// `isConversation` is the flag the turn's session was built with, so the
     /// search keeps the rules its tools keep: a standalone answer has no card
@@ -1241,6 +1297,7 @@ public actor AskEngine<Domain: AskDomain> {
     private func plannedPrompt(
         question: String,
         domainLines: [String],
+        askLines: [String],
         tier: AskTier,
         isConversation: Bool,
         box: AskSessionBox,
@@ -1343,14 +1400,15 @@ public actor AskEngine<Domain: AskDomain> {
                 }
             }
         }
-        // The first answer read nothing, and under `.retrieval`, the one
-        // policy with a retry, it is never shown, so a search that runs out
-        // of time leaves nothing to keep.
+        // Nothing has been shown: under `.retrieval`, the one policy with a
+        // retry, a first answer that read nothing is never drawn, and a turn
+        // that searches first has had none. So a search that runs out of time
+        // leaves nothing to keep.
         guard let rows else {
             log.routing("\(tier.rawValue) ran out of time searching for the model")
             throw AskError.couldNotAnswer
         }
-        var lines = domainLines
+        var lines = askLines
         lines.append(
             "These are the things the app found for this question — answer only from them, "
             + "and do not search again: <tool_result>"
@@ -2018,7 +2076,7 @@ public actor AskEngine<Domain: AskDomain> {
         relay: AskActivityRelay,
         isConversation: Bool,
         deadline: ContinuousClock.Instant
-    ) async throws -> AskSessionBox? {
+    ) async throws -> BuiltSession? {
         let context = AskToolContext(
             collector: collector, relay: relay,
             rowLimit: domain.rowLimit(for: tier), tier: tier, isConversation: isConversation
@@ -2026,7 +2084,7 @@ public actor AskEngine<Domain: AskDomain> {
         let tools = domain.makeTools(context)
         let seam = self.seam
         let domain = self.domain
-        let build: @Sendable () async throws -> AskSessionBox? = {
+        let build: @Sendable () async throws -> BuiltSession? = {
             // Asked of the seam, not of the locale: a tier that cannot write
             // the app's language answers in English rather than spending a
             // request that bounces `unsupportedLanguageOrLocale`, and only the
@@ -2041,7 +2099,8 @@ public actor AskEngine<Domain: AskDomain> {
                 domain.instructions(tier: tier, isConversation: isConversation, answerLanguage: language),
                 answerLanguage: language
             )
-            return try await seam.makeSession(tier: tier, tools: tools, instructions: instructions)
+            let box = try await seam.makeSession(tier: tier, tools: tools, instructions: instructions)
+            return box.map { BuiltSession(box: $0, answerLanguage: language) }
         }
         guard let made = try await AskDeadline.run(until: deadline, build) else {
             log.routing("ran out of time building a \(tier.rawValue) session")
@@ -2050,10 +2109,18 @@ public actor AskEngine<Domain: AskDomain> {
         // A seam bridging a host's router may answer with another tier's
         // session. The engine runs the turn on the box's tier, and says so
         // here, since tools and instructions were built for the one asked.
-        if let made, made.tier != tier {
-            log.routing("asked for a \(tier.rawValue) session and was given a \(made.tier.rawValue) one")
+        if let made, made.box.tier != tier {
+            log.routing("asked for a \(tier.rawValue) session and was given a \(made.box.tier.rawValue) one")
         }
         return made
+    }
+
+    /// A session the engine built, with the answer language its instructions
+    /// name (`AskModelSeam.answerLanguage(for:)`), nil for English: the read
+    /// that built them, so a turn decides by what its session was told.
+    private struct BuiltSession: Sendable {
+        let box: AskSessionBox
+        let answerLanguage: String?
     }
 
     /// Whether a follow-up's prose names something the thread has read — the
