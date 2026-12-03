@@ -344,8 +344,12 @@ import AppKit
     }
 
     private func layout(_ attributed: AttributedString, width: CGFloat) -> [CGRect] {
+        layout(Text(attributed), width: width)
+    }
+
+    private func layout(_ text: Text, width: CGFloat) -> [CGRect] {
         let glyphs = Glyphs()
-        let host = Text(attributed)
+        let host = text
             .font(.body)
             .lineSpacing(3)
             .textRenderer(Recording(glyphs: glyphs))
@@ -372,8 +376,15 @@ import AppKit
         let plain = layout(parsed, width: 220)
         #expect(!plain.isEmpty)
         for underlined in [false, true] {
-            let linked = layout(AskProseLinks.drawn(parsed, links: [span], color: .red, underlined: underlined), width: 220)
-            #expect(linked == plain, "underlined: \(underlined)")
+            let drawn = AskProseLinks.drawn(parsed, links: [span], color: .red, underlined: underlined)
+            #expect(layout(drawn, width: 220) == plain, "underlined: \(underlined)")
+            // And as it streams: stamped in two chunks that part inside the
+            // link, as a link landing mid-sweep is.
+            let chunks = [
+                AskRevealChunk(length: span.lowerBound + 2, arrival: 1000),
+                AskRevealChunk(length: parsed.characters.count - span.lowerBound - 2, arrival: 1000.1)
+            ]
+            #expect(layout(AskReveal.text(drawn, chunks: chunks), width: 220) == plain, "streaming, underlined: \(underlined)")
         }
     }
 }

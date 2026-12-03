@@ -22,8 +22,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   in the text as drawn: the longer title wins, a title cut short counts, a short title only as a word,
   and a title two rows share links to the one the tiles chose, or to neither. While the answer streams,
   a name links once it and its row are both in, as a change of color that moves no word, and nothing
-  linked is unlinked. A restored chat links again from the rows saved with each answer. VoiceOver has
-  each link as an action on the answer, "Open “…”" in all 25 languages, and in its links rotor. An
+  linked is unlinked. A restored chat links again from the rows saved with each answer. Each link is an
+  action on the answer, "Open “…”" in all 25 languages, and an entry in VoiceOver's links rotor, not yet
+  heard under VoiceOver. An
   opener can be asked for a row deleted since its chat was saved, as a tile already could: the demo's
   opens nothing for one.
 

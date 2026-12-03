@@ -129,6 +129,8 @@ struct AskAnswerProse: View {
         // and a long press on one selects its words, with the system's menu
         // and no preview of the token: the demo's
         // `testARowTheProseNamesOpensAsItsTileDoes`, on an iPhone simulator.
+        // While a link's words are the selection, a tap on them goes to the
+        // selection; a tap on plain prose clears it.
         .environment(\.openURL, OpenURLAction { url in
             guard let links, let index = AskProseLinks.index(of: url), links.spans.indices.contains(index) else {
                 return .discarded
@@ -168,6 +170,10 @@ struct AskAnswerProse: View {
             // so the links inside the text are reached through it. Not while
             // it is written, when its value is empty and it is marked as
             // updating: the actions arrive with the words, as the value does.
+            // XCUITest finds each link inside the prose's text on an iPhone
+            // simulator; neither these actions nor the rotor have been heard
+            // under VoiceOver, which no simulator runs. With no links, the
+            // rotor lists none, as the prose has none to list.
             if let links, isComplete {
                 ForEach(links.spans.indices, id: \.self) { index in
                     Button {

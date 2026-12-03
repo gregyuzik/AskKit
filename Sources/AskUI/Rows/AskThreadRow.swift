@@ -157,8 +157,9 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     /// as it went, until they have (`AskWaitRowHandoff`).
     @State private var waitRowHandoff: AskWaitRowHandoff?
     /// How the host opens a row: what a link in the prose opens with, as a
-    /// tile does. Read here, not compared: an environment value reaches the
-    /// row whatever its comparison says.
+    /// tile does. Left out of the comparison: it is the host's one router
+    /// for the screen's life (`AskItemOpenAction`), which the tiles read
+    /// from the environment too.
     @Environment(\.askItemOpener) private var opener
 
     /// The values, and nothing else. The callbacks are left out because

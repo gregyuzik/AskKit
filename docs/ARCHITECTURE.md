@@ -884,10 +884,13 @@ answer lands, against its `matches`, and a restored turn links again from them. 
 color over the laid-out text, never of layout (house rule 4), and nothing linked is unlinked (house
 rule 5): the turn keeps each link while the words under it stand. The scan is the mention scan the
 engine runs, about a millisecond a snapshot for a 1,500-character answer against 40 rows, measured on
-an M4 Pro Mac in a release build. Once the answer is complete, VoiceOver has each link as an action on
-the prose and in its links rotor; XCUITest sees each as a link inside the prose's text. A tap opens a
-link with the prose selectable; a long press selects its words, and a tap on words already selected
-acts on the selection, as anywhere in selectable text.
+an M4 Pro Mac in a release build. Once the answer is complete, each link is an action on the prose and
+an entry in VoiceOver's links rotor (not yet heard under VoiceOver, which no simulator runs); XCUITest
+sees each as a link inside the prose's text. A tap opens a link with the prose selectable, and a long
+press selects its words with the system's menu. While a link's words are the selection, a tap on them
+goes to the selection and opens nothing, as does a tap on a selection handle; a tap on plain prose
+clears the selection, and a tap on the empty thread or a drag of it doesn't. Seen on an iPhone
+simulator.
 
 **Waves.** Once the answer lands, what it brings besides words arrives in waves: the tiles, then the
 lines and cards beneath them, then the follow-ups when the stream ends. Each piece comes up out of the
