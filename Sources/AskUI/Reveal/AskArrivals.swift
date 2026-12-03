@@ -93,17 +93,10 @@ nonisolated enum AskArrivals {
     /// longest sweep there is, so no chunk of any length is still drawing, and
     /// a beat past that.
     ///
-    /// **Not each chunk's own `settle(forLength:)`, on purpose.** The renderer
-    /// measures a chunk's sweep in glyphs (`drawSweeping` counts the slices of
-    /// the runs that carry its stamp), while `length` counts characters, and
-    /// the two counts part in languages AskKit ships: a Thai character can
-    /// draw as a base glyph and the glyphs of its marks, and an Arabic
-    /// ligature draws two characters as one glyph. A chunk that draws more
-    /// glyphs than it has characters, as Thai can, sweeps for longer than its
-    /// length says, and merging on the length would cut the end of that sweep
-    /// short, which is the pop in reverse. The ceiling holds whatever the
-    /// shaping does, and all it costs is a chunk kept a few hundred
-    /// milliseconds longer than it had to be.
+    /// **One age for every chunk, not each chunk's own `settle(forLength:)`.**
+    /// Past the longest sweep there is, no chunk of any length is still
+    /// drawing, so the merge holds every stamp to one number, and all it costs
+    /// is a chunk kept a few hundred milliseconds longer than it had to be.
     ///
     /// **The beat is for a frame drawn behind the clock.** A snapshot is
     /// stamped with the store's clock as it lands, and the `TimelineView` the

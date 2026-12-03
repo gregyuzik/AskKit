@@ -10,6 +10,9 @@ public import SwiftUI
 /// works (`AskReveal.text(_:chunks:)`).
 nonisolated struct AskArrivalStamp: TextAttribute, Hashable, Sendable {
     let arrival: TimeInterval
+    /// The characters of the chunk it stamps (`AskRevealChunk.length`): what
+    /// its sweep spans, the count the clock times it by.
+    let length: Int
 }
 
 /// How a streamed Ask answer draws in: every run of text fades up over a quarter
@@ -147,8 +150,18 @@ nonisolated struct AskRevealRenderer: TextRenderer {
     /// chunk that fits on one line: a chunk wrapping four lines is four runs,
     /// and a delay counted from each run's own start restarts the sweep on
     /// every one of them, four lines rippling in parallel, which is the block
-    /// again. So the chunk's length is counted first, across the layout, and a
-    /// slice's delay comes from its place in the whole chunk.
+    /// again. So the chunk's characters are gathered first, across the layout,
+    /// and a slice's delay comes from its place in the whole chunk.
+    ///
+    /// **The sweep spans the chunk's characters, as the stamp counts them, not
+    /// its glyphs.** The clock that stops the `TimelineView` drawing this
+    /// (`AskArrivals.isRevealing`) times a chunk by its characters, and the
+    /// two counts part in languages AskKit ships: Thai draws a tone mark or a
+    /// vowel above its consonant as glyphs of their own, so a sweep spread
+    /// over the glyphs was still drawing when the clock stopped, and the end
+    /// of the chunk waited part-drawn until the turn ended and it snapped to
+    /// full. Timed by the same count, the sweep ends where the clock says it
+    /// does in every script.
     ///
     /// **A slice's place is that of the characters it draws, not its place in
     /// the layout.** A right-to-left run holds its slices left to right, the
@@ -178,7 +191,7 @@ nonisolated struct AskRevealRenderer: TextRenderer {
                     continue
                 }
                 let chunk = chunks[stamp] ?? AskSweptChunk()
-                let span = AskArrivals.stagger(forLength: max(chunk.length, run.count))
+                let span = AskArrivals.stagger(forLength: stamp.length)
                 let age = now - stamp.arrival
                 // Settled (including everything on screen once the answer is
                 // finished) draws whole, one call, no slicing.
@@ -253,8 +266,10 @@ nonisolated struct AskRevealRenderer: TextRenderer {
 }
 
 /// A chunk's share of one frame's layout, read before any of it is drawn:
-/// how many slices it has, for the length of its sweep, and the characters it
-/// spans, for where each slice falls in it (`AskRevealRenderer.drawSweeping`).
+/// how many slices it has, which tells a chunk of one glyph that has nothing
+/// to sweep, and the characters it spans, for where each slice falls in it
+/// (`AskRevealRenderer.drawSweeping`). How long the sweep takes is the
+/// stamp's to say.
 nonisolated struct AskSweptChunk {
     /// The slices of every run the chunk has in the layout.
     private(set) var length = 0
@@ -323,7 +338,11 @@ nonisolated enum AskReveal {
             let end = characters.index(start, offsetBy: chunk.length, limitedBy: characters.endIndex)
                 ?? characters.endIndex
             let piece = Text(AttributedString(attributed[start..<end]))
-            pieces.append(chunk.isSettled ? piece : piece.customAttribute(AskArrivalStamp(arrival: chunk.arrival)))
+            pieces.append(
+                chunk.isSettled
+                    ? piece
+                    : piece.customAttribute(AskArrivalStamp(arrival: chunk.arrival, length: chunk.length))
+            )
             start = end
         }
         if start < characters.endIndex {
