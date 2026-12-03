@@ -119,8 +119,11 @@ fi
 # compiler (so this Xcode's SDKs) is reused; an older one is dropped and
 # re-extracted.
 compiler=$(xcrun swift --version 2>&1 | grep -o 'Apple Swift version [^)]*)' || true)
+# Fed by a process substitution, not a pipe: under pipefail, `grep -q` leaving
+# at its first match can end `head` with SIGPIPE, which would fail the pipe and
+# re-extract a current cache.
 written_by_this_compiler() { # graph file
-  [ -n "$compiler" ] && [ -f "$1" ] && head -c 400 "$1" | grep -qF "$compiler"
+  [ -n "$compiler" ] && [ -f "$1" ] && grep -qF "$compiler" < <(head -c 400 "$1")
 }
 if [ -d "$sg" ] && [ -f "$sg/ios/Swift.symbols.json" ] &&
     ! written_by_this_compiler "$sg/ios/Swift.symbols.json"; then
