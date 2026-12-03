@@ -1183,7 +1183,7 @@ public actor AskEngine<Domain: AskDomain> {
             // carries everything the first attempt's would have, the recap,
             // the steer and the photo lines, ahead of the rows.
             let searchedPrompt = try await plannedPrompt(
-                question: question, domainLines: domainLines, askLines: lines, tier: served,
+                question: question, domainLines: domainLines, askLines: lines, searchedFirst: true, tier: served,
                 isConversation: mode.joinsThread,
                 box: box, collector: collector, relay: relay,
                 deadline: deadline, continuation: continuation
@@ -1234,7 +1234,8 @@ public actor AskEngine<Domain: AskDomain> {
                 continuation.yield(.restarted(served))
                 appRetrieved = true
                 let retryPrompt = try await plannedPrompt(
-                    question: question, domainLines: domainLines, askLines: domainLines, tier: served,
+                    question: question, domainLines: domainLines, askLines: domainLines, searchedFirst: false,
+                    tier: served,
                     isConversation: mode.joinsThread,
                     box: box, collector: collector, relay: relay,
                     deadline: deadline, continuation: continuation
@@ -1298,6 +1299,7 @@ public actor AskEngine<Domain: AskDomain> {
         question: String,
         domainLines: [String],
         askLines: [String],
+        searchedFirst: Bool,
         tier: AskTier,
         isConversation: Bool,
         box: AskSessionBox,
@@ -1411,6 +1413,12 @@ public actor AskEngine<Domain: AskDomain> {
         var lines = askLines
         lines.append(
             "These are the things the app found for this question — answer only from them, "
+            // **Asked for in sentences when the search came first.** With no
+            // answer of its own earlier in the session to go by, the on-device
+            // model copied the rows' lines into its answer in 4 of 80 turns in
+            // other languages (#114), and the re-ask, which follows the
+            // answer it discarded, in none.
+            + (searchedFirst ? "in sentences of your own rather than copying their lines, " : "")
             + "and do not search again: <tool_result>"
             // Both, and in this order: `sanitizeForFence` drops what a reader
             // can't see and the controls, turns each straight double quote
