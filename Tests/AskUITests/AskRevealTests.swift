@@ -667,6 +667,28 @@ import SwiftUI
         #expect(abs(atItsOwn - done) < 0.001, "and it must be finished by its own settle, not held past it")
     }
 
+    /// **The sweep ends where the clock says it does, in a script that draws
+    /// more glyphs than it has characters.** This Thai sentence is 38
+    /// characters and shapes to 62 glyphs, a tone mark or a vowel above or
+    /// below its consonant drawn as glyphs of their own. The clock
+    /// (`AskArrivals.settle(forLength:)`) counts characters, and once it says a
+    /// chunk is settled its `TimelineView` stops. A sweep spread over the
+    /// glyphs would still be drawing then, and its last words would wait
+    /// part-drawn in a lull, then snap to full as the turn ends.
+    @Test func aThaiChunkIsFinishedByTheSettleItsCharactersEarn() throws {
+        let arrival: TimeInterval = 1000
+        let attributed = AskArrivals.parse("พี่น้องที่นี่ชื่นชอบเสื้อกันหนาวสีน้ำตาลที่ปู่ทอให้เมื่อปีก่อน")
+        let length = attributed.characters.count
+        let text = AskReveal.text(attributed, chunks: [AskRevealChunk(length: length, arrival: arrival)])
+
+        let done = try #require(sweeping(text, at: arrival + 5)?.first)
+        let midway = try #require(sweeping(text, at: arrival + AskArrivals.settle(forLength: length) / 2)?.first)
+        #expect(midway - done > 0.001, "a chunk caught mid-sweep must still be drawing, or nothing here is measured")
+
+        let atItsOwn = try #require(sweeping(text, at: arrival + AskArrivals.settle(forLength: length) + 0.01)?.first)
+        #expect(abs(atItsOwn - done) < 0.001, "it must be fully drawn by the settle its characters earn, which is when the clock stops")
+    }
+
     /// **One sweep across the chunk, not one per line.** A chunk is one
     /// `customAttribute` and a line is one run, so a delay counted inside the
     /// run restarts on every line the chunk wraps to — the lines rippling in

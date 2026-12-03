@@ -31,6 +31,11 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Fixed
 
+- **In Thai, an answer's words finish drawing in as they arrive.** A chunk's sweep was spread over the
+  glyphs it draws, and its clock counted its characters, so where a tone mark or a vowel above its
+  consonant draws as glyphs of its own, the clock stopped first. The end of the chunk then waited
+  part-drawn through a lull in the stream, and snapped to full as the turn ended. The sweep now spans
+  the chunk's characters, the count its clock keeps, in every script.
 - **A bank of tiles asked how wide it could be lays out, at that width, the row it answered with.**
   Asked with an unbounded width, in a `.fixedSize()`, a horizontal `ScrollView` or a `ViewThatFits`, an
   `AskTileGrid` answered with every tile in one row at its columns' maximum. Placed at that width, it
