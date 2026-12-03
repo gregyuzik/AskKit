@@ -174,6 +174,14 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      with the rows fenced in `<tool_result>` as data. `AskNoSearchArguments` has nothing to fill in, so no
      planner is asked and the search runs with no arguments. The conversation counts as retrieved by the
      app from then on. An ungrounded follow-up on a kept conversation fails with coaching.
+
+     **On the on-device model, a fresh session that answers in a language other than English searches
+     first**, when the domain has a search to plan: the planner, the search and one answer from the rows,
+     with no first attempt and no `.restarted`. Measured there, any sentence naming the answer's
+     language, wherever it stood and however it was worded, held the first attempt's tool call down: 5
+     times in 20 in German and never in Japanese, where English called the tool every time (#114). So
+     that first answer was almost always written only to be discarded. Private Cloud Compute, which
+     can't be measured from a process outside a signed app, keeps its first attempt.
    - **`.toolCall`**: the same without the retry, so an ungrounded answer fails with coaching at once,
      on a fresh session as on a kept conversation.
    - **`.notRequired`**: it is kept, so no turn fails as ungrounded.
@@ -1200,8 +1208,9 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    names a row the thread has read. What becomes of a turn that isn't is the domain's grounding policy,
    one for its life (`AskDomain.grounding`):
    - **`.retrieval`**, the default: prose shows only once the turn is grounded. An ungrounded answer on a
-     fresh session gets the grounded retry; an ungrounded follow-up on a kept conversation fails, with
-     coaching.
+     fresh session gets the grounded retry, and a fresh on-device session answering in another language
+     searches first ([step 8](#2-the-life-of-a-turn)); an ungrounded follow-up on a kept conversation
+     fails, with coaching.
    - **`.toolCall`**: the same without the retry, so an ungrounded answer on a fresh session fails at
      once, with coaching.
    - **`.notRequired`**: prose draws from the first token, and every answer is kept, recording in
@@ -1406,7 +1415,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
 - **grounded**: a turn whose model called a tool, whose app searched for it, or, on a follow-up, that
   read rows or whose prose names a row the thread has read. One test under every grounding policy.
 - **grounded retry**: the app searching for a model whose answer on a fresh session read nothing, then
-  asking again with the rows fenced as data (§2, step 8). Only under `.retrieval`.
+  asking again with the rows fenced as data (§2, step 8). Only under `.retrieval`. A fresh on-device
+  session answering in another language runs its search first, with no answer to discard.
 - **grounding policy**: which answers the engine keeps, by what grounded them (`AskGroundingPolicy`):
   `.retrieval`, `.toolCall` or `.notRequired`, one per domain for its life (house rule 2).
 - **hand-down**: a turn moved once from Private Cloud Compute to the on-device model after an outage,

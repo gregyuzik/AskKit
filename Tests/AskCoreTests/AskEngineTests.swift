@@ -2953,6 +2953,137 @@ extension Trait where Self == ConditionTrait {
         #expect(seam.refreshes.withLock { $0 } > 0)
     }
 
+    // MARK: - Searching first
+
+    /// The on-device model only, with the seam naming a language other than
+    /// English: the turn that searches first.
+    private func makeEngineAnsweringIn(
+        _ language: String?, domain: FakeDomain = FakeDomain()
+    ) -> (AskEngine<FakeDomain>, FakeSeam, FakeLogSink) {
+        let (engine, seam, log) = makeEngine(domain: domain, states: [
+            .down(.privateCloud, .notEntitled), .serving(.onDevice)
+        ])
+        seam.language.withLock { $0 = language }
+        return (engine, seam, log)
+    }
+
+    /// **A fresh on-device turn answering in another language searches
+    /// first** (#114): the planner, the domain's search and one answer from
+    /// the rows, with no first attempt to discard and nothing restarted.
+    @Test func aFreshOnDeviceTurnInAnotherLanguageSearchesFirst() async throws {
+        let (engine, seam, log) = makeEngineAnsweringIn("German")
+        let session = seam.session(for: .onDevice)
+        session.script(FakeSession.Script(snapshots: [.answering("Du besitzt sechs.")], toolCallsAfter: 0))
+        let recording = await record(engine.ask("Welche Schallplatten habe ich?"))
+        #expect(recording.error == nil)
+        #expect(recording.restarts.isEmpty)
+        #expect(session.planCalls.withLock { $0 } == 1)
+        let prompts = session.prompts.withLock { $0 }
+        #expect(prompts.count == 1)
+        let prompt = try #require(prompts.first)
+        #expect(prompt.hasPrefix("PREFIX\n"), "the prompt opens with what a warm session caches (house rule 6)")
+        #expect(prompt.contains("<tool_result>") && prompt.contains("Abbey Road"))
+        #expect(recording.answer?.text == "Du besitzt sechs.")
+        #expect(recording.answer?.grounding == .appRetrieved)
+        #expect(recording.answer?.matches.count == FakeRow.six.count)
+        #expect(log.discards.withLock { $0 }.isEmpty)
+        #expect(log.routings.withLock { $0 }.contains { $0.contains("searching first") })
+        #expect(log.turns.withLock { $0 }.allSatisfy { !$0.retried }, "searching first is not a retry")
+    }
+
+    @Test func inEnglishTheFirstAttemptRunsAsItDid() async {
+        let (engine, seam, log) = makeEngineAnsweringIn(nil)
+        let session = seam.session(for: .onDevice)
+        session.script(FakeSession.Script(snapshots: [.answering("Invented.")], toolCallsAfter: 0))
+        let recording = await record(engine.ask("q"))
+        #expect(recording.restarts == [.onDevice])
+        #expect(session.prompts.withLock { $0 }.count == 2)
+        #expect(!log.routings.withLock { $0 }.contains { $0.contains("searching first") })
+    }
+
+    /// Private Cloud Compute can't be measured from a process outside a
+    /// signed app, so its first attempt runs as it did, in any language.
+    @Test func onPrivateCloudComputeTheFirstAttemptRunsInAnyLanguage() async {
+        let (engine, seam, _) = makeEngine()
+        seam.language.withLock { $0 = "German" }
+        let session = seam.session(for: .privateCloud)
+        session.script(FakeSession.Script(snapshots: [.answering("Invented.")], toolCallsAfter: 0))
+        let recording = await record(engine.ask("q"))
+        #expect(recording.restarts == [.privateCloud])
+        #expect(session.prompts.withLock { $0 }.count == 2)
+    }
+
+    @Test func underToolCallATurnInAnotherLanguageAsksItsFirstAttempt() async {
+        var domain = FakeDomain()
+        domain.grounding = .toolCall
+        let (engine, seam, _) = makeEngineAnsweringIn("German", domain: domain)
+        let session = seam.session(for: .onDevice)
+        session.script(grounded("Antwort."))
+        let recording = await record(engine.ask("q"))
+        #expect(recording.answer?.grounding == .toolCall)
+        #expect(session.planCalls.withLock { $0 } == 0)
+        #expect(session.prompts.withLock { $0 }.count == 1)
+    }
+
+    /// With no search to plan, the default search fails the turn, where a
+    /// first attempt that calls a tool can answer.
+    @Test func aDomainWithNoSearchArgumentsAsksItsFirstAttemptInAnyLanguage() async {
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+        seam.language.withLock { $0 = "German" }
+        let engine = AskEngine(domain: RowlessDomain(), seam: seam, log: FakeLogSink())
+        let session = seam.session(for: .onDevice)
+        session.script(FakeSession.Script(snapshots: [.answering("Es ist 14:05.")], toolCallsAfter: 1))
+        let (events, error) = await Self.drain(engine.ask("Wie spät ist es?"))
+        #expect(error == nil)
+        #expect(events.contains(.partial("Es ist 14:05.")))
+        #expect(session.planCalls.withLock { $0 } == 0)
+        #expect(session.prompts.withLock { $0 }.count == 1)
+    }
+
+    /// The language a warm session's instructions were built with decides,
+    /// not a read at the turn: the turn runs on what its session was told.
+    @Test func aWarmSessionSearchesFirstByTheLanguageItWasBuiltWith() async {
+        let (engine, seam, _) = makeEngineAnsweringIn("Japanese")
+        await engine.prewarm()
+        seam.language.withLock { $0 = nil }
+        let session = seam.session(for: .onDevice)
+        session.script(FakeSession.Script(snapshots: [.answering("六枚あります。")], toolCallsAfter: 0))
+        let recording = await record(engine.ask("q"))
+        #expect(recording.restarts.isEmpty)
+        #expect(session.planCalls.withLock { $0 } == 1)
+        #expect(session.prompts.withLock { $0 }.count == 1)
+        #expect(session.prewarmCalls.withLock { $0 }.count == 1)
+    }
+
+    /// The session has seen nothing, so the one prompt carries the recap
+    /// ahead of the rows, and the hairline is said once that prompt exists.
+    @Test func aTurnThatSearchesFirstCarriesTheRecapAheadOfTheRows() async throws {
+        let (engine, seam, _) = makeEngineAnsweringIn("German")
+        await engine.resume(from: [AskThreadTail(question: "first", answer: "First.", rowTitles: ["Rumours"])])
+        let session = seam.session(for: .onDevice)
+        session.script(FakeSession.Script(snapshots: [.answering("Zweite.")], toolCallsAfter: 0))
+        let recording = await record(engine.ask("second"))
+        #expect(recording.summarizedCount == 1)
+        let prompt = try #require(session.prompts.withLock { $0 }.first)
+        let recap = try #require(prompt.range(of: "Earlier in this conversation."))
+        let rows = try #require(prompt.range(of: "<tool_result>"))
+        #expect(recap.lowerBound < rows.lowerBound)
+    }
+
+    /// A search that fails before the prompt exists draws no hairline for a
+    /// recap no model saw.
+    @Test func aSearchThatFailsFirstSaysNothingWasSummarized() async {
+        var domain = FakeDomain()
+        domain.searchError = URLError(.notConnectedToInternet)
+        let (engine, seam, _) = makeEngineAnsweringIn("German", domain: domain)
+        await engine.resume(from: [AskThreadTail(question: "first", answer: "First.", rowTitles: ["Rumours"])])
+        seam.session(for: .onDevice).script(FakeSession.Script(snapshots: [.answering("Zweite.")], toolCallsAfter: 0))
+        let recording = await record(engine.ask("second"))
+        #expect(recording.error != nil)
+        #expect(recording.summarizedCount == 0)
+        #expect(seam.session(for: .onDevice).prompts.withLock { $0 }.isEmpty)
+    }
+
     // MARK: - Prewarm
 
     @Test func aWarmSessionIsConsumedByTheFirstTurn() async {
