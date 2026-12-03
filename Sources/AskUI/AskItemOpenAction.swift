@@ -44,8 +44,9 @@ public import SwiftUI
 ///   finger. `AskTileGrid` hands each of its tiles an id of its own for that;
 ///   record the tapped one before opening the row.
 /// - **An opening with no picture pushes plainly.** A row opened from text,
-///   such as one listed in the evidence disclosure, names no source, and its
-///   destination arrives by a plain push.
+///   such as one listed in the evidence disclosure or a name the answer's
+///   prose links, names no source, and its destination arrives by a plain
+///   push.
 /// - **Say while something is pushed.** Set `askItemIsPushed` on the screen
 ///   from the state the push reads. The screen holds its navigation bar open
 ///   while it's true, because a page pushed under the minimized bar hangs the
@@ -132,8 +133,11 @@ public protocol AskItemRouter: AnyObject, Sendable {
     /// Opens the row with `id`: push its page, open its window or show it in
     /// a sheet, as the host does.
     ///
-    /// - Parameter id: The id of the row a tile, or a row the evidence
-    ///   disclosure lists, stands for.
+    /// - Parameter id: The id of the row a tile, a row the evidence
+    ///   disclosure lists, or a name the answer's prose links (`AskScreen`
+    ///   draws those only with an opener) stands for. It can be a row the
+    ///   host has since deleted, named by a chat saved before: open nothing
+    ///   for it, rather than an empty page.
     func open(_ id: RowID)
 }
 
@@ -142,7 +146,9 @@ extension EnvironmentValues {
     /// **Nil means there is nowhere to go**, and a tile stays inert rather
     /// than pretending: a host that never wires this gets an inert grid, not a
     /// tap that does nothing. AskUI's default tiles read it, and so does the
-    /// `open` that `AskScreen.tiles(_:)` hands a builder.
+    /// `open` that `AskScreen.tiles(_:)` hands a builder. With it, the names
+    /// an answer's prose gives the rows it read are links that open them too,
+    /// drawn in the screen's accent; without it, the prose has no links.
     @Entry public var askItemOpener: AskItemOpenAction?
 }
 

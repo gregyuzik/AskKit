@@ -882,7 +882,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// ellipsis (`cutTitleFloor`): the first place it is named. The range
     /// indexes the text with its punctuation made plain (`plainPunctuation`),
     /// not the original; callers use it only to order mentions, never to
-    /// slice the original.
+    /// slice the original. A place to slice is `mentionSpans`'s, in the
+    /// text's own characters.
     static func mention(of title: String, in text: String) -> Range<String.Index>? {
         let haystack = plainPunctuation(text)
         return places(of: title, inPlain: haystack, cuts: cutMarks(inPlain: haystack)).first?.range

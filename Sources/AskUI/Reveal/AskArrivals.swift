@@ -205,9 +205,11 @@ nonisolated enum AskArrivals {
     /// arrives as a tap target inside trusted app chrome with the destination
     /// hidden behind the label. It doesn't take an injection to reach: a bare
     /// URL the model copies out of a row title is auto-linked by the same
-    /// parser. Nothing in AskUI installs an `openURL` handler to vet the
-    /// destination, and a restored thread is parsed again from its stored text,
-    /// so the tap target would outlive the turn.
+    /// parser. A restored thread is parsed again from its stored text, so the
+    /// tap target would outlive the turn. The prose's only links are added
+    /// after this, by AskKit, where it names a row the turn read
+    /// (`AskProseLinks`), and the prose's own `openURL` action opens those and
+    /// nothing else.
     ///
     /// `.imageURL` goes with it: same author, same trust, and it would fetch on
     /// sight rather than on a tap.

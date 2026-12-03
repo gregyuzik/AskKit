@@ -518,7 +518,11 @@ wrapper's included.
 The domain's `promptLines(question:overview:)` and `refine` get the reader's question clamped, not
 redacted, so a line quoting it is the host's to clamp. The rendered answer loses every link and image
 URL the markdown parse produced: the model writes a link's label and its destination, so a link would
-be a hidden tap target inside trusted app chrome.
+be a hidden tap target inside trusted app chrome. The links the prose then draws are AskKit's
+(`AskProseLinks`): each covers a name of a row the turn read, found in the rendered text by
+`AskAnswer.mentioned`'s rules, and its destination is a token, an index into the turn's links, that
+the prose's own `openURL` action takes back to the row's id for `askItemOpener` and that opens nothing
+anywhere else.
 
 **The answer's language.** The engine opens every session's instructions with Apple's sentences for the
 person's locale and the answer's language, then a blank line and the domain's own words
@@ -868,6 +872,23 @@ chunk settles after 0.33 s, up to 0.75 s for a long one, and chunks older than 0
 1,584-character answer in 317 snapshots ended at 285 chunks. The reveal only paints, never holding text
 back; under Reduce Motion it is a flat fade.
 
+**Names that open their rows.** Where the prose names a row the turn read, the first place it names
+each one is a link in the screen's accent, underlined under Button Shapes, that opens the row through
+`askItemOpener` as its tile does; with no opener the prose has none. Which words name which row is
+`AskAnswer.mentioned`'s reading, run over the rendered text, after the Markdown's marks and the
+taken-over bold's are gone (`AskAnswer.mentionSpans(in:among:whileWriting:)`): the longer title wins,
+a title cut short counts, a short title only as a word, and a title two rows share links to the one
+the tiles chose, or to neither. While the turn streams, a name links against the rows read so far, and
+only once the text has run past it far enough that no title read could still grow around it; once the
+answer lands, against its `matches`, and a restored turn links again from them. A link is a change of
+color over the laid-out text, never of layout (house rule 4), and nothing linked is unlinked (house
+rule 5): the turn keeps each link while the words under it stand. The scan is the mention scan the
+engine runs, about a millisecond a snapshot for a 1,500-character answer against 40 rows, measured on
+an M4 Pro Mac in a release build. Once the answer is complete, VoiceOver has each link as an action on
+the prose and in its links rotor; XCUITest sees each as a link inside the prose's text. A tap opens a
+link with the prose selectable; a long press selects its words, and a tap on words already selected
+acts on the selection, as anywhere in selectable text.
+
 **Waves.** Once the answer lands, what it brings besides words arrives in waves: the tiles, then the
 lines and cards beneath them, then the follow-ups when the stream ends. Each piece comes up out of the
 same blur 50 ms after the one before, without moving a frame, the last starting within 600 ms
@@ -1204,7 +1225,9 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    clamped, redacted, neutered and fenced. The engine fences, redacts and neuters the rows the grounded
    retry searches; a host's tools clamp and neuter theirs, field by field through `AskPrompt.clamp`, in
    no fence of their own. The answer is stripped of links before it is rendered
-   ([Prompts and fences](#prompts-and-fences)).
+   ([Prompts and fences](#prompts-and-fences)). The prose's only links are AskKit's: where it names a
+   row the turn read, a token of AskKit's own that opens that row through the host's opener, so
+   nothing the model wrote becomes a destination.
 
    *Why:* long instructions drown the one that matters, such as to search first, and text the host didn't
    write must never be able to speak as the host.

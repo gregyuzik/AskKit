@@ -1393,9 +1393,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
     /// A row the answer names in its prose opens, as its tile does: the
     /// scripted answer names its two tiles' books, and the first name is
-    /// drawn as a link (`AskProseLinks`). A long press on it selects its
-    /// words with the system's menu and opens nothing; a tap opens the row
-    /// the tile opens.
+    /// drawn as a link (`AskProseLinks`). A tap opens the row the tile
+    /// opens; a long press on it selects its words with the system's menu
+    /// and opens nothing.
     @MainActor
     func testARowTheProseNamesOpensAsItsTileDoes() throws {
         let app = launchScripted()
@@ -1414,7 +1414,15 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let link = answer.links.firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: uiTimeout), "The answer's prose links the rows it names.")
         XCTAssertTrue(tileLabel.hasPrefix(link.label), "The first name linked is the first tile's row.")
+
+        link.tap()
         let detailTitle = app.staticTexts[DemoAccessibility.rowDetailTitle]
+        XCTAssertTrue(detailTitle.waitForExistence(timeout: uiTimeout), "A tap on the link opens something.")
+        XCTAssertTrue(tileLabel.hasPrefix(detailTitle.label), "And it is the row the tile opens.")
+        // The sheet's close button, the system's own and its only one: by
+        // label, as below, since this suite runs in English.
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(detailTitle.waitForNonExistence(timeout: uiTimeout), "The sheet closes.")
 
         // A long press selects, as it does anywhere in the prose, and opens
         // nothing. The label, on purpose: the system's Copy carries no
@@ -1423,12 +1431,6 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: uiTimeout),
                       "A long press on a link selects its words with the system's menu.")
         XCTAssertFalse(detailTitle.exists, "And opens nothing.")
-        tapTheNavigationBar(of: app)
-        XCTAssertTrue(app.menuItems["Copy"].waitForNonExistence(timeout: uiTimeout))
-
-        link.tap()
-        XCTAssertTrue(detailTitle.waitForExistence(timeout: uiTimeout), "A tap on the link opens something.")
-        XCTAssertTrue(tileLabel.hasPrefix(detailTitle.label), "And it is the row the tile opens.")
     }
 
     /// Copy, Copy answer, Edit & Resend and Ask again reach a reader's touch
