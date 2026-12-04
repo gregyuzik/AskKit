@@ -27,7 +27,25 @@
 # per-platform symbol-graph cache (kept, ~4 GB), which the first run extracts
 # in a few minutes; logs/ holds the build logs.
 #
-# Reading the report: .claude/references/soft-deprecations.md.
+# Reading the report: a row is `## symbol  [sites]  usr`, then a `deprecated
+# <platform> <version>` line for each platform and the sites as path:line:col.
+# - A version above 27 is soft; a real version is hard, and the build already
+#   warns about those.
+# - A row deprecated on one platform matters only where that code compiles, so
+#   check its `#if`: `contextMenu(menuItems:)` is deprecated on watchOS alone,
+#   where AskUI never builds.
+# - A site at an attribute's column is a macro expansion (`@Generable`,
+#   `#expect`), which you can't change.
+#
+# Replacing URL's soft-deprecated members:
+# - The old `.path` and `.host` percent-decode, so use `path(percentEncoded:
+#   false)`. The old `.path` also drops a trailing slash that
+#   `path(percentEncoded:)` keeps.
+# - `appendingPathComponent` stats the disk to decide on a trailing slash, while
+#   `appending(path:)` infers it from the string, so pass `directoryHint:
+#   .isDirectory` for folders.
+# - `AskPersistedLocationTests` pins every path the store, the archive and the
+#   feedback attachments write.
 set -euo pipefail
 
 repo=$(cd "$(dirname "$0")/.." && pwd -P)

@@ -8,7 +8,7 @@ measurements, is in the doc comments of `AskTips.swift`, `AskScreen.swift`'s tip
 ## The walk
 
 The placements were walked on 2026-10-31 on the iPhone 18 Pro, iPad mini (A17 Pro), iPhone Duo and Apple
-Vision Pro simulators (27.2) and on macOS 27.2. Beside what the comments hold:
+Vision Pro simulators and on the Mac. Beside what the comments hold:
 
 - The starter's tip stands above "Try asking", its arrow on the heading, on every device and in every Duo
   pose: on the outer display on its side, in a tabletop below the fold, in a book on the thread's side of
@@ -21,7 +21,7 @@ Vision Pro simulators (27.2) and on macOS 27.2. Beside what the comments hold:
 ## The second visit
 
 The starter's tip waits for the reader's second visit to Ask (`AskVisits`), walked on 2026-11-13 on the
-iPhone 18 Pro and iPhone Duo simulators (27.2) with the demo under `-askTabs`:
+iPhone 18 Pro and iPhone Duo simulators with the demo under `-askTabs`:
 
 - A fresh install shows no starter tip on the first screen. Another tab and back, three seconds apart,
   brings it; so does the next launch, on its first screen. TipKit's log names the rule:
