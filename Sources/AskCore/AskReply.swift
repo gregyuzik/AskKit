@@ -166,7 +166,10 @@ nonisolated public struct AskReplySnapshot: Sendable, Equatable {
     /// cap. The engine keeps a reply that reached it before its follow-ups as
     /// a truncated answer (`AskAnswer.isTruncated`), as it keeps one the
     /// turn's deadline cut, and one that reached it in its follow-ups as a
-    /// finished answer with the follow-ups the model finished.
+    /// finished answer with the follow-ups the model finished. That reading
+    /// assumes the follow-ups come last, as `AskReply` and `AskProseReply`
+    /// declare them and the model writes them: a session of a host's own that
+    /// sets this streams its replies in that order too.
     ///
     /// False unless a session sets it, so a host's own session that never does
     /// streams as it did before; one whose model can tell sets it on the last

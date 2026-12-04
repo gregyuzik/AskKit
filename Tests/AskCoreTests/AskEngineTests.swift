@@ -1306,7 +1306,9 @@ extension Trait where Self == ConditionTrait {
         var domain = FakeDomain()
         domain.basisText = "The one you played least."
         let (engine, session, _) = makeOnDeviceEngine(domain: domain)
-        func capped(_ followUps: [String]?, kind: AskQuestionKind = .pick, tiles: [String] = ["Rumours"]) -> FakeSession.Script {
+        func capped(
+            _ followUps: [String]?, kind: AskQuestionKind = .pick, tiles: [String] = ["Rumours"]
+        ) -> FakeSession.Script {
             FakeSession.Script(
                 snapshots: [.answering(
                     "Play **Rumours**.", kind: kind, tiles: tiles, followUps: followUps, reachedTokenCap: true
@@ -1385,25 +1387,31 @@ extension Trait where Self == ConditionTrait {
     /// answer shows the same prose (`AskPrompt.finishedText`), not as a
     /// truncated one's partials drew it: the model closed this one with a
     /// comma, as it closes the field it loses its place in, and the comma
-    /// goes, as it goes from a finished answer (#150).
+    /// goes, as it goes from a finished answer (#150). A `」` the prose ends
+    /// with and never opened, which a partial holds back in case it closed
+    /// the field, stays, as it stays at the end of a finished answer.
     @Test func aReplyCappedInItsFollowUpsShowsItsProseAsAFinishedOneDoes() async throws {
-        let prose = "**本**は1970年代のものです。これらの本は図書館にあります。,"
-        let (engine, session, _) = makeOnDeviceEngine()
-        session.scripts([
-            FakeSession.Script(
-                snapshots: [.answering(prose, followUps: ["1970年代の他の本は何ですか？", "他には"], reachedTokenCap: true)],
-                toolCallsAfter: 1
-            ),
-            FakeSession.Script(
-                snapshots: [.answering(prose, followUps: ["1970年代の他の本は何ですか？", "他には？"])], toolCallsAfter: 1
-            )
-        ])
-        let salvaged = try #require(await record(engine.ask("q", mode: .standalone)).answer)
-        let finished = try #require(await record(engine.ask("q", mode: .standalone)).answer)
-        #expect(!salvaged.isTruncated)
-        #expect(salvaged.text == finished.text)
-        #expect(salvaged.text == "**本**は1970年代のものです。これらの本は図書館にあります。")
-        #expect(salvaged.followUps == ["1970年代の他の本は何ですか？"])
+        for (prose, shown) in [
+            ("**本**は1970年代のものです。これらの本は図書館にあります。,", "**本**は1970年代のものです。これらの本は図書館にあります。"),
+            ("彼は言った。もっと知りたいですか？」", "彼は言った。もっと知りたいですか？」")
+        ] {
+            let (engine, session, _) = makeOnDeviceEngine()
+            session.scripts([
+                FakeSession.Script(
+                    snapshots: [.answering(prose, followUps: ["他の本は何ですか？", "他には"], reachedTokenCap: true)],
+                    toolCallsAfter: 1
+                ),
+                FakeSession.Script(
+                    snapshots: [.answering(prose, followUps: ["他の本は何ですか？", "他には？"])], toolCallsAfter: 1
+                )
+            ])
+            let salvaged = try #require(await record(engine.ask("q", mode: .standalone)).answer)
+            let finished = try #require(await record(engine.ask("q", mode: .standalone)).answer)
+            #expect(!salvaged.isTruncated)
+            #expect(salvaged.text == finished.text)
+            #expect(salvaged.text == shown)
+            #expect(salvaged.followUps == ["他の本は何ですか？"])
+        }
     }
 
     /// A capped answer is the answer: the domain's refine pass revises a

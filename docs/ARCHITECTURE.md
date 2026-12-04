@@ -455,8 +455,10 @@ The on-device numbers are measured. Before any tool runs, a session's fixed cost
 Three turns ended at 4,272, 5,061 and 5,908 tokens, with replies of 130 to 300 tokens, under the cap.
 A turn starts at 5,163 tokens at most (85% of the window less the reserve), so one whose reply runs to
 the 1,024-token cap still ends inside the window: its prompt and tool results take about 1,420 of the
-reserve, and 5,163 + 1,420 + 1,024 is 7,607. The same turn takes under 6% of Private Cloud Compute's
-window.
+reserve, and 5,163 + 1,420 + 1,024 is 7,607. So does a fresh session whose first reply and grounded
+re-ask both run to the cap, as a Japanese runaway's re-ask does (#145): the fixed cost about 3,560, a
+recap of up to about 400, the first reply 1,024, the app's rows about 1,200 and the re-ask 1,024 come to
+about 7,200. The same turn takes under 6% of Private Cloud Compute's window.
 
 **Why the newest response's usage.** The session's own counter is a running total, each request's input
 being the whole transcript so far. Measured on device, four short turns read 70, 160, 270 and 400 input
