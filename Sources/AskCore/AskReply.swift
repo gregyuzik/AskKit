@@ -163,10 +163,11 @@ nonisolated public struct AskReplySnapshot: Sendable, Equatable {
     /// **The SDK stops a response at its cap without throwing, and SDK 27
     /// gives no finish reason.** `AppleAskSession` sets this once the
     /// response's output count, which every snapshot carries, reaches its
-    /// cap. The engine keeps a reply that reached it before its follow-ups as
-    /// a truncated answer (`AskAnswer.isTruncated`), as it keeps one the
-    /// turn's deadline cut, and one that reached it in its follow-ups as a
-    /// finished answer with the follow-ups the model finished. That reading
+    /// cap. The engine keeps a reply that reached it in its prose as a
+    /// truncated answer (`AskAnswer.isTruncated`), as it keeps one the turn's
+    /// deadline cut, unless its last text shows the model ended the field,
+    /// and one that reached it in its follow-ups as a finished answer with the
+    /// follow-ups the model finished. That reading
     /// assumes the follow-ups come last, as `AskReply` and `AskProseReply`
     /// declare them and the model writes them: a session of a host's own that
     /// sets this streams its replies in that order too.

@@ -178,6 +178,24 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      as do a trailing space and a dangling emphasis marker, and the cut runs again on what that trim
      leaves (`three, **` draws `three`). So the drawn prose only ever grows (house rule 5), and a
      truncated or stopped answer, the last partial drawn, ends before the structure.
+   - **On device a runaway is stopped where it shows** (`AskRunaway`), not left to spend the rest of
+     the answer cap, about 20 s (#145, #151). A runaway that cycles keeps sending snapshots with the
+     reply's structure in the field the model is writing. The engine lets the generation go at the
+     first one whose structure nothing the model writes next can undo: in the answer while no later
+     field has begun, a mark that closes nothing before a `}` or `]` that closes nothing, a control
+     token, or a fence whose line has ended (`AskReplyResidue.decidedCut(in:)`); in the last
+     follow-up, step 9's chip cut by what a streaming chip can't take back. A key decides nothing
+     there, since the model has written one into prose it then went on from, and nor does what a
+     partial holds back: 26 finished Japanese answers ended `」,` and went on to their kind, tiles and
+     follow-ups. A runaway that stalls sends nothing after a mid-sentence snapshot until the cap, so
+     only a clock sees it, and the engine watches one only in a generation the turn won't keep: an
+     ungrounded answer on a fresh session, under a policy that discards it. No snapshot for 3 s once
+     its prose began (`AskRunaway.stall`; no finished reply went past 0.6 s) stops it, and the grounded
+     retry runs at once. A kept answer that stalls runs on to the cap, whose last snapshot carries the
+     rest of the sentence. Letting the stream go cancels the generation, and the session rolls the
+     stopped exchange, prompt, tool calls and all, back out of its transcript: so the stopped turn's
+     tool calls are counted as the stop fires, the grounded retry's re-ask carries the recap, steer and
+     photo its first prompt did, and the next question starts a fresh session with the recap.
 8. **The grounding verdict.** Every policy judges grounded by that test; the domain's `grounding` decides
    what becomes of a stream that ends ungrounded:
    - **`.retrieval`**, the default. A fresh session gets the grounded retry: the stream reports
@@ -198,9 +216,10 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    the cut parted from its partner, as it did while it streamed), and a reply with no prose before that
    structure fails as an empty one. Then it loses headings and bullets, its question
    kind is normalized to the domain's vocabulary, and its follow-ups are cleaned: cut where the reply's
-   structure ran into them (a control token such as `<ctrl46>`, or a `]` or `}` the chip never opened
-   with only that structure after it, a Markdown code fence such as `` ```json `` included, or with a
-   control token written bare such as `ctrl46` straight after it), made plain
+   structure ran into them (a control token such as `<ctrl46>`, or a `]` or `}` the chip never opened:
+   straight after a corner bracket it never opened either (`ですか？」]}`), with a control token
+   written bare such as `ctrl46` or a Markdown code fence's backticks straight after it, whatever
+   follows those, or with only that structure after it, a fence such as `` ```json `` included), made plain
    text (their Markdown read as the prose's, what draws nothing dropped as from a link's question),
    since a chip shows its text as it is and a tap asks it, then kept only as one line of at most 80
    characters, without repeats, two at most. Its tiles are rows the turn or the thread read: at most 24,
@@ -219,12 +238,17 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    A reply that stopped at its token cap (1,024 tokens on device; Private Cloud Compute's sessions have
    none) is one the SDK ends as though it had finished, with no error and no reason, so the session marks
    its last snapshot from the response's output count (`AskReplySnapshot.reachedTokenCap`). Judged as any
-   answer is, its routing line tagged `answerCap`, it is then kept one of two ways, and no refine pass
-   runs on it. Cut before its follow-ups, it is truncated by the deadline's rule (step 10). Cut in them,
-   after its prose, kind and tiles were finished, it is a finished answer, with every follow-up before
-   the last and the last only where the model closed it and wrote the reply's structure after it
-   (`AskAnswer.followUpsFinishedBeforeTheCap`), as an on-device runaway does (#145). On device the cap
-   is reached by runaways, never by long prose ([Tiers and the seam](#tiers-and-the-seam)). A plan or a
+   answer is, its routing line tagged `answerCap`, it is kept as a runaway stopped where it showed (step
+   7) is, and no refine pass runs on either. Cut or stopped in its prose, it is a finished answer where
+   the model closed the field and wrote the reply's structure after it
+   (`AskReplyResidue.showsTheFieldEnded`), with no kind, tiles or follow-ups, which it never began, and
+   truncated by the deadline's rule (step 10) only where nothing says the field ended. Cut or stopped in
+   its follow-ups, after its prose, kind and tiles were finished, it is a finished answer, with every
+   follow-up before the last and the last only where the model closed it and wrote the reply's structure
+   after it (`AskAnswer.followUpsFinishedBeforeTheCap`), as an on-device runaway does (#145). Either way
+   the runaway is on the session, or, stopped, rolled back out of it with the turn, so the next question
+   starts a fresh session with the recap. On device the cap is reached by runaways, never by long prose
+   ([Tiers and the seam](#tiers-and-the-seam)). A plan or a
    refine pass's response that reaches its cap throws instead, since cut inside its last field either
    can decode as a finished one: the plan fails the turn (`planCap`), and the refine pass keeps the first
    answer (`answerCap`).
@@ -242,8 +266,8 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
     ([Triage](#triage)), and a Private Cloud Compute outage is handed down once ([The
     hand-down](#the-hand-down)). If the deadline passes with prose the policy keeps on screen, that prose
     becomes the answer, flagged as truncated, with the model's tiles and basis line only if the model had
-    begun its follow-ups, its last field; a reply that stopped at its token cap before its follow-ups is
-    kept the same way (step 9). Otherwise the turn fails. A stop from below once prose is drawn, as a tool's own
+    begun its follow-ups, its last field; a reply that stopped at its token cap in its prose, with nothing
+    to say the model ended it, is kept the same way (step 9). Otherwise the turn fails. A stop from below once prose is drawn, as a tool's own
     cancellation is, ends the turn as a stop, which keeps that prose as its answer.
 11. **Reveal and persistence.** The store applies each event to its `AskTurn`; the screen draws the prose
     in as it arrives (the reveal), then the answer's other pieces in waves. On `AskTurnEvent.restarted`
@@ -301,7 +325,9 @@ main actor, with on-device replies capped at 1,024 tokens and the grounded retry
 on-device turns in five languages, the longest finished reply was 311 tokens, and every reply that
 reached the cap had lost its place in the reply: asked in Japanese, the model closed a string with
 `」` instead of `"`, wrote the reply's `]}` and its end-of-turn token as text, and spent the rest of the
-cap, about 20 s, on tokens the reader never saw. A lower cap would shorten that (#151), but the measured
+cap, about 20 s, on tokens the reader never saw. The engine now stops those where they show (step 7 of
+[the life of a turn](#2-the-life-of-a-turn)), except a kept answer that stalls. A lower cap would bound
+that one too (#151), but the measured
 replies had the demo's short English titles, and a legitimate one can be far longer: counted with the
 on-device tokenizer, three sentences naming two 60-character titles each, eight tiles of such titles and
 two 80-character follow-ups come to about 880 tokens in kanji or Traditional Chinese, and the 24 tiles
@@ -425,7 +451,9 @@ only titles. "Another pick" adds a steer naming the rows the last answer chose (
 again") and runs at temperature 0.8 rather than 0.4.
 
 **The recap.** A kept conversation ends when it rolls over, when a turn on it fails, is stopped, is
-abandoned by the deadline or is handed down, and on relaunch. The next question starts a fresh session
+abandoned by the deadline or is handed down, when a reply on it reaches its token cap or a runaway on it is
+stopped ([step 7](#2-the-life-of-a-turn): the runaway is on the session, or rolled back out of it with the
+turn the reader saw), and on relaunch. The next question starts a fresh session
 that opens with a **recap**: "Already discussed:" with up to twelve titles, newest first, including
 exchanges too old to quote, then the last exchanges, fenced as `<previous_question>` and
 `<previous_answer>`:
@@ -1502,6 +1530,9 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   `AskArrivals`).
 - **rollover**: a kept conversation replaced by a fresh session with a recap, at its turn limit or a full
   window.
+- **runaway**: an on-device generation that has lost its place in the reply: it closes a field with `」`
+  or `,` where the reply closes it with `"`, then writes the reply's structure on as text until the answer
+  cap, unless the engine stops it where it shows (`AskRunaway`).
 - **seam**: `AskModelSeam`, the one owner of the process's model facts. `AppleModelSeam` implements it on
   Foundation Models.
 - **settle**: a turn settles when it ends, with an answer, a failure or a stop; a chunk, once drawn

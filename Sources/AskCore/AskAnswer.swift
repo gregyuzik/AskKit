@@ -28,15 +28,17 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// resolve to a row, the rows the prose names. Empty for a count, a total
     /// or a yes-or-no. A truncated answer keeps the model's choice only when
     /// the deadline cut it once its follow-ups had begun, and a stopped one
-    /// keeps none; a reply its token cap cut there isn't truncated, and keeps
-    /// it as a finished one does. A deterministic answer's, and a refine
+    /// keeps none; a reply its token cap cut there, or an on-device runaway
+    /// stopped there (`AskRunaway`), isn't truncated, and keeps it as a
+    /// finished one does. A deterministic answer's, and a refine
     /// pass's, are the domain's. Whoever chose them, the engine hands out at
     /// most `maxTiles`.
     public let tiles: [Row]
     /// Up to two questions offered as the next thing to ask, cleaned to plain
     /// text (`cleanedFollowUps(_:)`), except a deterministic answer's, which
     /// are the domain's with only their duplicates dropped. Empty for a
-    /// truncated answer. A reply its token cap cut in its follow-ups keeps
+    /// truncated answer, and for one whose runaway the cap cut, or the engine
+    /// stopped, in its prose. A reply cut or stopped in its follow-ups keeps
     /// the ones the model finished (`isTruncated`). An answer on a tier that
     /// an engine of a host's own
     /// gave is held to the same guard as AskUI's store takes it in and as a
@@ -50,8 +52,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     public let questionKind: AskQuestionKind?
     /// The answer ended part-way: the turn's deadline cut the stream, the
     /// model's reply reached its token cap (`AskReplySnapshot.reachedTokenCap`)
-    /// before its follow-ups, which the SDK ends as though it had finished,
-    /// or the reader stopped a turn that had already written something
+    /// in its prose with nothing to say the model had ended it, which the SDK
+    /// ends as though it had finished, or the reader stopped a turn that had
+    /// already written something
     /// (`AskThreadEntry.stopped` tells a stop from the other two). `text` is
     /// as far as it got, kept by the rule a finished answer is kept by:
     /// grounded, unless the domain's policy keeps answers nothing grounded
@@ -61,12 +64,16 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// basis line; cut sooner, by either, or stopped by the reader, it has no
     /// tiles.
     ///
-    /// **A reply the cap cut in its follow-ups isn't truncated.** Its prose,
-    /// kind and tiles were finished before the cap, so it is kept as a
-    /// finished answer, with the follow-ups the model finished
-    /// (`followUpsFinishedBeforeTheCap(_:)`) and no refine pass. On device
-    /// that is where about a third of the runaways that reach the cap happen
-    /// (#145).
+    /// **A runaway's answer isn't truncated where the model ended it.** On
+    /// device the model takes a field for finished, closes it with `」` or
+    /// `,`, and writes the reply's structure on as text (#145). Cut by the
+    /// cap, or stopped by the engine where its structure shows
+    /// (`AskRunaway`), in its follow-ups, its prose, kind and tiles were
+    /// finished, so it is kept as a finished answer, with the follow-ups the
+    /// model finished (`followUpsFinishedBeforeTheCap(_:)`). In its prose,
+    /// where that structure follows the prose, the prose is whole, and it is
+    /// a finished answer with no kind, tiles or follow-ups, which the model
+    /// never began. Neither gets a refine pass.
     public let isTruncated: Bool
     /// The domain's factual sentence about why the answer chose what it shows
     /// (`AskDomain.basis(for:)`), never sentiment, never a percentage. Asked

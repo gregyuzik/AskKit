@@ -356,8 +356,12 @@ nonisolated package enum AskContinuation {
     /// The longest on-device answer, in tokens: a guard against a runaway, not
     /// a length rule. The SDK stops a response at the cap without throwing,
     /// which on a runaway is better than the overflow it would otherwise
-    /// reach. A streamed answer that reaches it is kept, truncated unless the
-    /// cap came in its follow-ups (`AskReplySnapshot.reachedTokenCap`).
+    /// reach. A streamed answer that reaches it is kept
+    /// (`AskReplySnapshot.reachedTokenCap`): finished where its last text
+    /// shows the model ended the field it was writing, truncated where the
+    /// cap cut its prose with nothing to say so. The engine stops most
+    /// runaways before the cap, where they show (`AskRunaway`), so it now
+    /// ends only one that stalls in an answer the turn keeps.
     ///
     /// **It is reached by runaways, never by long prose.** In vultyr's eval,
     /// 8 of 20 on-device follow-ups in one arm ran to it, taking 30–36 s
@@ -372,7 +376,8 @@ nonisolated package enum AskContinuation {
     /// on tokens the reader never saw. The longest finished reply was 311
     /// tokens.
     ///
-    /// **Why not lower, though a runaway's time falls with it (#151).** A
+    /// **Why not lower, though a stalled runaway's time falls with it
+    /// (#151).** A
     /// legitimate reply can be far longer than any measured, which had the
     /// demo's short English titles. Counted with the on-device tokenizer, a
     /// reply of three sentences naming two 60-character titles each, with

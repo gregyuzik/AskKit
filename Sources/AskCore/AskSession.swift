@@ -51,8 +51,15 @@ nonisolated public protocol AskSession: Sendable {
     ///
     /// A generation that stops at a token cap, which the SDK ends without an
     /// error, says so on its last snapshot (`AskReplySnapshot.reachedTokenCap`),
-    /// and the engine keeps what it wrote, truncated unless the cap came in
-    /// the follow-ups. Unsaid, the cut-off reply reads as a finished one.
+    /// and the engine keeps what it wrote, truncated only where the cap cut
+    /// the prose with nothing to say the field ended. Unsaid, the cut-off
+    /// reply reads as a finished one.
+    ///
+    /// Letting go of the stream ends the generation behind it: the engine
+    /// lets go of a turn that is stopped, and of an on-device runaway where
+    /// it shows (`AskRunaway`), and starts the next question on a fresh
+    /// session, since the on-device session rolls a stopped exchange back out
+    /// of its transcript.
     func stream(
         prompt: String,
         temperature: Double,

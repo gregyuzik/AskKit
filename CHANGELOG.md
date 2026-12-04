@@ -30,6 +30,11 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Changed
 
+- **After an answer the token cap cut, or a runaway the engine stopped, the next question starts a
+  fresh session with the recap.** The runaway is on the session, and the next request on it ran away
+  too 24 times in 28 in #145's runs; a stopped one is rolled back out of the session's transcript, the
+  turn the reader saw with it. The stream reports `.summarized`, as after a turn the deadline
+  abandoned.
 - **`AppleModelSeam.withGeneration(onDevice:_:)` runs its body on no actor.** It ran on the seam's, so
   an engine's work on each snapshot of a generation held every other caller of the seam through it:
   other engines' reads of the tiers, the mirror's refreshes and the failures its sessions note. The
@@ -47,6 +52,29 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Fixed
 
+- **On device a runaway is stopped where it shows, not left to run to the token cap.** A runaway, the
+  model losing its place in the reply and writing the reply's structure on as text, spent the rest of
+  the 1,024-token answer cap, about 20 s, on tokens the reader never sees (#145, #151). The engine now
+  lets the generation go at the first snapshot whose structure nothing the model writes next can undo:
+  in the answer, a mark that closes nothing before a `}` or `]` that closes nothing, a control token or
+  a fence whose line has ended; in the last follow-up, the chip cut a finished reply's chips get. What
+  it keeps is what the finished reply would have kept: a finished answer, not `AskAnswer.isTruncated`,
+  with the kind, tiles and chips the model had finished, and no refine pass. A runaway that stalls,
+  sending nothing until the cap, is stopped after 3 s of silence where the turn would throw its answer
+  away anyway (an ungrounded answer on a fresh session under `.retrieval` or `.toolCall`), and the
+  grounded retry runs at once; a kept answer that stalls still runs on to the cap, whose last snapshot
+  carries the rest of its sentence. Private Cloud Compute, with no cap, is never stopped.
+- **An answer the token cap cut after the model ended its prose is finished.** Capped in its prose, an
+  answer whose last text shows the model closed the field and wrote the reply's structure after it
+  (`」, `, or a key on a line of its own) is whole, and is now kept as a finished answer with no kind,
+  tiles or chips, which the model never began, rather than "Answer cut short". One the cap cut
+  mid-sentence is truncated as before.
+- **A follow-up the model closed with `」]}` keeps its question whatever it wrote after the brackets**
+  (#158). A chip such as `どの本が一番古いですか？」]}``` ``` 質問の種類は…` lost its tail only where
+  everything after the brackets was the reply's structure, so more than one code fence, or prose,
+  after them kept it whole, past the length guard, and the chip was dropped. A `]` or `}` that closes
+  nothing is now the reply's straight after a corner bracket the chip never opened, or with a control
+  token or a fence's backticks after it, whatever follows them.
 - **A reply the token cap cut in its follow-ups keeps its finished answer.** On device the 1,024-token
   answer cap is reached only by runaways: the model writes its reply, loses its place in it, and spends
   the rest of the cap, about 20 s, on tokens the reader never sees (#145). About a third of them happen
