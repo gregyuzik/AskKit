@@ -1157,7 +1157,8 @@ public actor AskEngine<Domain: AskDomain> {
         // the attempt first, and a turn whose recap no model saw would draw
         // the hairline saying the chat was summarized, and keep it on disk.
         // Ahead of the stream, so ahead of its first words; the grounded
-        // retry re-asks on this session, whose transcript has the recap.
+        // retry re-asks on this session, whose transcript has the recap, or
+        // on a fresh one with the recap in its prompt.
         if wasSummarized { continuation.yield(.summarized) }
         do {
             (answer, spent) = try await stream(
