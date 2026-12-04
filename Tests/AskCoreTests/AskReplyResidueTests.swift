@@ -312,20 +312,26 @@ import Testing
         (closedWithACorner, "どの本が最も人気があるか知りたいですか？"),
         ("どの本が最も人気があるか知りたいですか？」}", "どの本が最も人気があるか知りたいですか？"),
         (narratedFollowUps, "次の質問は、「どれが古い？」と、「どれが新しい？」です。"),
-        (keyOnALine, "これらは特定の用途に使われる可能性があります。"),
         ("これです。<ctrl46>", "これです。"),
-        ("Two of them, \"questionKind\": \"count\"", "Two of them"),
+        ("これです。」\n```json\n{", "これです。"),
         ("Which is oldest?\"}", "Which is oldest?"),
         // #145's cycling runaway, from its first `}` on.
         ("全部で8冊です。}ctrl46}ctrl46}ctrl46}", "全部で8冊です。")
     ]
 
     /// Partials that end in what could still be the prose's own, or the
-    /// reply's: a mark, a separator or a token half-written, or a code span
-    /// still open. Held back from the reader, and never a reason to stop.
-    /// The first three end 26 finished Japanese answers in #145's runs that
-    /// went on to their kind, tiles and two follow-ups.
+    /// reply's: a key, a mark, a separator or a token half-written, or a code
+    /// span still open. Never a reason to stop. `」`, `」, ` and `}` end 26
+    /// finished Japanese answers in #145's runs that went on to their kind,
+    /// tiles and two follow-ups.
     nonisolated static let undecided: [String] = [
+        // A key the model wrote into its prose: twice in #145's pilot it
+        // went on from one to the reply's real kind, tiles and follow-ups.
+        keyOnALine,
+        "Two of them, \"questionKind\": \"count\"",
+        "これです。」{\"questionKind\": ",
+        // A fence whose line may yet take a backtick.
+        "これです。」```json",
         "知りたいですか？」",
         closedThenSeparated,
         "これです。}",
@@ -386,7 +392,7 @@ import Testing
     /// whole, held-back endings included, since nothing more is coming. Prose
     /// the cap cut mid-sentence says nothing of the kind.
     @Test func aCappedFieldShowsItEndedOnlyWhereTheStructureFollowsItsProse() {
-        for text in Self.decided.map(\.text) + [Self.closedThenSeparated, "これらの道具は彼が所有するもののひとつです。,"] {
+        for text in Self.decided.map(\.text) + [Self.keyOnALine, Self.closedThenSeparated, "これらの道具は彼が所有するもののひとつです。,"] {
             #expect(AskReplyResidue.showsTheFieldEnded(text), "\"\(text)\"")
         }
         for text in ["The incident is titled ", "知りたいですか？」", "彼が持っている本のすべてがリスト", "The single is 7\""] + Self.kept {

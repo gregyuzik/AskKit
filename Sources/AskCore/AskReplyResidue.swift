@@ -128,11 +128,15 @@ nonisolated enum AskReplyResidue {
 
     /// Where a partial answer's prose shows the reply's structure past all
     /// doubt, or nil where it doesn't: a cut `prose(_:finished:)` makes in
-    /// it, decided by structure the text holds whole, so that whatever the
-    /// stream writes next, the finished answer is cut there too. What a
-    /// partial holds back (a trailing `」`, `"` or `,`, a key half-written,
-    /// a code span still open) decides nothing yet. `AskRunaway` stops a
-    /// generation on it: the model has lost its place in the reply.
+    /// it, decided by structure the text holds whole and only a runaway
+    /// writes (a `}` or `]` that closes nothing, a control token, a fence
+    /// whose line has ended), so that whatever the stream writes next, the
+    /// finished answer is cut there too. What a partial holds back (a
+    /// trailing `」`, `"` or `,`, a key half-written, a code span still open)
+    /// decides nothing yet, and nor does a key, which the model has written
+    /// into prose it then went on from (`decidesTheRunaway(_:)`).
+    /// `AskRunaway` stops a generation on it: the model has lost its place
+    /// in the reply.
     static func decidedCut(in text: String) -> String.Index? {
         firstCut(in: Substring(text), .decided)
     }
@@ -152,9 +156,10 @@ nonisolated enum AskReplyResidue {
         case partial
         /// A finished field's: its end is the prose's.
         case finished
-        /// A partial's, for a cut that nothing after it can undo: what could
-        /// still be structure isn't cut, and nothing after a code span still
-        /// open is read.
+        /// A partial's, for a cut that nothing after it can undo, made only
+        /// by structure a runaway writes (`decidesTheRunaway(_:)`): what
+        /// could still be structure isn't cut, and nothing after a code span
+        /// still open is read.
         case decided
     }
 
@@ -243,14 +248,29 @@ nonisolated enum AskReplyResidue {
             }
         }
         if after.first == "}" || after.first == "]" { return true }
+        guard reading != .decided else { return decidesTheRunaway(after) }
         if after.first == "{" { return decides(opensAKey(after.dropFirst()), reading) }
-        // A fence is its backticks and the rest of their line with no
-        // backtick in it, so one whose line runs to a partial's end may yet
-        // take one and be text: it decides nothing until its line ends.
-        if reading == .decided, case .whole(let end) = fence(after), end == after.endIndex { return false }
         for match in [bracketedToken(after), bareToken(after), angleRun(after), fence(after), key(after)] where match != .none {
             return decides(match, reading)
         }
+        return false
+    }
+
+    /// Whether `after`, past a mark that closes nothing of the prose, is
+    /// structure only a runaway writes there, whatever follows it: a control
+    /// token, or a fence whose line has ended. A fence is its backticks and
+    /// the rest of their line with no backtick in it, so one whose line runs
+    /// to a partial's end may yet take one and be text.
+    ///
+    /// Not a key, a `{` or a run in angle brackets: on device the model
+    /// wrote `\n\nquestionKind:` into a finished answer's prose and then the
+    /// reply's real kind, tiles and follow-ups (#145's pilot, 2 of 962
+    /// finished Japanese replies), so one decides nothing while the stream
+    /// may go on.
+    private static func decidesTheRunaway(_ after: Substring) -> Bool {
+        if case .whole = bracketedToken(after) { return true }
+        if case .whole = bareToken(after) { return true }
+        if case .whole(let end) = fence(after) { return end < after.endIndex }
         return false
     }
 
@@ -261,7 +281,8 @@ nonisolated enum AskReplyResidue {
     private static func separatesTheField(_ rest: Substring, _ reading: Reading) -> Bool {
         let after = pastTheSeparators(rest).rest
         guard !after.isEmpty else { return reading != .decided }
-        for match in [bracketedToken(after), bareToken(after), key(after)] where match != .none {
+        let matches = reading == .decided ? [bracketedToken(after), bareToken(after)] : [bracketedToken(after), bareToken(after), key(after)]
+        for match in matches where match != .none {
             return decides(match, reading)
         }
         return false
@@ -272,7 +293,8 @@ nonisolated enum AskReplyResidue {
     /// only with the words after it.
     private static func opensWithAKey(_ line: Substring, _ reading: Reading) -> Bool {
         let after = line.drop { $0.isWhitespace || $0 == "\"" }
-        guard !after.isEmpty else { return reading == .partial }
+        // A key decides no runaway (`decidesTheRunaway(_:)`).
+        guard !after.isEmpty, reading != .decided else { return reading == .partial }
         return decides(key(after), reading)
     }
 
