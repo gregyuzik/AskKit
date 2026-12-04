@@ -356,7 +356,10 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// rewritten, so what the session has cached ahead of them stands.
     ///
     /// **The engine asks `prompt` again**, since the SDK has no generation
-    /// that continues a transcript without a prompt of its own (TBD).
+    /// that continues a transcript without a prompt of its own. Of the three
+    /// shapes tried on the on-device model (#114), this one copied the rows
+    /// into the answer least; the model then often calls the tool itself as
+    /// well.
     public func transcribeSearch(prompt: String, toolName: String, arguments: GeneratedContent, output: String) async {
         let id = UUID().uuidString
         let entries: [Transcript.Entry] = [

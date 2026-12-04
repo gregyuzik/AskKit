@@ -1172,7 +1172,10 @@ public actor AskEngine<Domain: AskDomain> {
         // came back copied line for line as the answer: in all 4 turns of a
         // Japanese question whose search fell back to a whole shelf, where
         // the retry, whose session holds the discarded answer, copied in
-        // none (TBD).
+        // none. In the transcript that question copied in none of 10 turns
+        // in five languages, but other questions still did, in 5 of 200,
+        // against none on the first attempt's path, and the change did not
+        // meet its rule for landing (#114).
         //
         // Only where the retry would have been: a fresh session, under
         // `.retrieval`, with a search to plan (with `AskNoSearchArguments`

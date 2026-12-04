@@ -185,7 +185,9 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      times in 20 in German and never in Japanese, where English called the tool every time (#114). So
      that first answer was almost always written only to be discarded. In the transcript, not fenced
      into the prompt: on a session holding no answer of the model's own, rows fenced into the prompt
-     came back copied line for line as the answer. TBD. Private Cloud Compute, which can't be measured
+     came back copied line for line as the answer. (Not landed: measured against the first attempt's
+     path, it was faster in every language, but copied rows in 5 of 200 turns against none, #114.)
+     Private Cloud Compute, which can't be measured
      from a process outside a signed app, keeps its first attempt, as does a session of a host's own
      that takes no search.
    - **`.toolCall`**: the same without the retry, so an ungrounded answer fails with coaching at once,
