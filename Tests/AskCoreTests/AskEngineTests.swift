@@ -1216,57 +1216,138 @@ extension Trait where Self == ConditionTrait {
         #expect(!finishingLog.routings.withLock { $0 }.contains { $0.contains("token cap") })
     }
 
-    /// The model chooses its tiles before it writes its follow-ups, so a cap
-    /// that stopped it once they had begun keeps the finished tile list and
-    /// its basis line, as the deadline does, and drops the unfinished
-    /// follow-ups. Stopped sooner, it keeps no tiles; a kind that shows none
-    /// shows none however far the model got.
-    @Test func aCappedAnswerKeepsItsTilesOnlyOnceItsFollowUpsHadBegun() async throws {
+    /// **A reply the cap cut in its follow-ups has a finished answer.** The
+    /// model writes them last, after its prose, its kind and its tiles, so the
+    /// answer is kept whole and not truncated, with its tiles, their basis
+    /// line and its kind. Every follow-up before the last is finished, since
+    /// the model went on past it. The last is kept only where the model closed
+    /// it and wrote the reply's structure after it, which is where a Japanese
+    /// runaway starts (#145): the follow-ups here are two it recorded. One
+    /// the cap cut part-way goes. Cut before its follow-ups, the answer is
+    /// truncated and keeps no tiles and no kind; a kind that shows none shows
+    /// none however far the model got.
+    @Test func aReplyCappedInItsFollowUpsKeepsItsFinishedAnswer() async throws {
         var domain = FakeDomain()
         domain.basisText = "The one you played least."
         let (engine, session, _) = makeOnDeviceEngine(domain: domain)
-        session.scripts([
-            FakeSession.Script(
-                snapshots: [.answering("Play Rumours", tiles: ["Rumours"], followUps: ["Which of"], reachedTokenCap: true)],
-                toolCallsAfter: 1
-            ),
-            FakeSession.Script(
-                snapshots: [.answering("Play Rumours", tiles: ["Rumours"], reachedTokenCap: true)], toolCallsAfter: 1
-            ),
+        func capped(_ followUps: [String]?, kind: AskQuestionKind = .pick, tiles: [String] = ["Rumours"]) -> FakeSession.Script {
             FakeSession.Script(
                 snapshots: [.answering(
-                    "Yes, two of them", kind: AskQuestionKind.yesNo, tiles: ["Rumours"], followUps: ["Which"],
-                    reachedTokenCap: true
+                    "Play **Rumours**.", kind: kind, tiles: tiles, followUps: followUps, reachedTokenCap: true
                 )],
                 toolCallsAfter: 1
             )
+        }
+        session.scripts([
+            capped(["他にどの**本**が古いですか？", "どの**本**が一番古いですか？」]}```json{"]),
+            capped(["他にどの道具がありますか？", "どの道具が一番新しいですか？」]}ctrl46```jsonctrl46{"]),
+            capped(["Which is older?", "And th"]),
+            capped(["Which of"]),
+            capped([]),
+            capped(nil),
+            capped(["Which", "Who？」]}<ctrl46>"], kind: .yesNo)
         ])
-        let begun = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
-        #expect(begun.isTruncated)
-        #expect(begun.tiles.map(\.displayTitle) == ["Rumours"])
-        #expect(begun.basis == "The one you played least.")
-        #expect(begun.followUps.isEmpty)
+        let closed = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
+        #expect(!closed.isTruncated)
+        #expect(closed.text == "Play **Rumours**.")
+        #expect(closed.questionKind == AskQuestionKind.pick)
+        #expect(closed.tiles.map(\.displayTitle) == ["Rumours"])
+        #expect(closed.basis == "The one you played least.")
+        #expect(closed.followUps == ["他にどの本が古いですか？", "どの本が一番古いですか？"])
+        let bare = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
+        #expect(!bare.isTruncated)
+        #expect(bare.followUps == ["他にどの道具がありますか？", "どの道具が一番新しいですか？"])
+        let cutInTheSecond = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
+        #expect(!cutInTheSecond.isTruncated)
+        #expect(cutInTheSecond.tiles.map(\.displayTitle) == ["Rumours"])
+        #expect(cutInTheSecond.followUps == ["Which is older?"])
+        let cutInTheFirst = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
+        #expect(!cutInTheFirst.isTruncated)
+        #expect(cutInTheFirst.tiles.map(\.displayTitle) == ["Rumours"])
+        #expect(cutInTheFirst.questionKind == AskQuestionKind.pick)
+        #expect(cutInTheFirst.followUps.isEmpty)
+        let opened = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
+        #expect(!opened.isTruncated)
+        #expect(opened.tiles.map(\.displayTitle) == ["Rumours"])
+        #expect(opened.followUps.isEmpty)
         let sooner = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
         #expect(sooner.isTruncated)
         #expect(sooner.tiles.isEmpty)
         #expect(sooner.basis == nil)
+        #expect(sooner.questionKind == nil)
         let yesNo = try #require(await record(engine.ask("do I have two?", mode: .standalone)).answer)
-        #expect(yesNo.isTruncated)
+        #expect(!yesNo.isTruncated)
+        #expect(yesNo.questionKind == AskQuestionKind.yesNo)
         #expect(yesNo.tiles.isEmpty)
+        #expect(yesNo.followUps == ["Which", "Who？"])
+    }
+
+    /// Under `.prose` a reply the cap cut in its follow-ups keeps its whole
+    /// answer and the follow-ups it finished too, its kind `other` and no
+    /// tiles, as a finished prose answer has.
+    @Test func underProseAReplyCappedInItsFollowUpsKeepsItsFinishedAnswer() async throws {
+        var domain = FakeDomain()
+        domain.replyShape = .prose
+        let (engine, session, _) = makeOnDeviceEngine(domain: domain)
+        session.script(FakeSession.Script(
+            snapshots: [.answering(
+                "Play **Rumours**.", followUps: ["Which is older?", "どれが一番古いですか？」]}<ctrl46>"],
+                reachedTokenCap: true
+            )],
+            toolCallsAfter: 1
+        ))
+        let answer = try #require(await record(engine.ask("what should I play?")).answer)
+        #expect(session.shapes.withLock { $0 } == [.prose])
+        #expect(!answer.isTruncated)
+        #expect(answer.text == "Play **Rumours**.")
+        #expect(answer.questionKind == AskQuestionKind.other)
+        #expect(answer.tiles.isEmpty)
+        #expect(answer.followUps == ["Which is older?", "どれが一番古いですか？"])
+    }
+
+    /// A reply the cap cut in its follow-ups shows its prose as a finished
+    /// answer shows the same prose, whatever is at its end: the model closed
+    /// this one with a comma, as it closes the field it loses its place in.
+    @Test func aReplyCappedInItsFollowUpsShowsItsProseAsAFinishedOneDoes() async throws {
+        let prose = "**本**は1970年代のものです。これらの本は図書館にあります。,"
+        let (engine, session, _) = makeOnDeviceEngine()
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(prose, followUps: ["1970年代の他の本は何ですか？", "他には"], reachedTokenCap: true)],
+                toolCallsAfter: 1
+            ),
+            FakeSession.Script(
+                snapshots: [.answering(prose, followUps: ["1970年代の他の本は何ですか？", "他には？"])], toolCallsAfter: 1
+            )
+        ])
+        let salvaged = try #require(await record(engine.ask("q", mode: .standalone)).answer)
+        let finished = try #require(await record(engine.ask("q", mode: .standalone)).answer)
+        #expect(!salvaged.isTruncated)
+        #expect(salvaged.text == finished.text)
+        #expect(salvaged.followUps == ["1970年代の他の本は何ですか？"])
     }
 
     /// A capped answer is the answer: the domain's refine pass revises a
-    /// finished one, and isn't asked.
+    /// finished one, and isn't asked, whether the cap cut the prose or the
+    /// follow-ups after it. Its pass would run on the session the runaway is
+    /// in, and a pass that reaches the cap only keeps the first answer.
     @Test func aCappedAnswerIsNotRefined() async throws {
         var domain = FakeDomain()
         domain.refinement = AskAnswer(text: "Refined.")
         let (engine, session, _) = makeOnDeviceEngine(domain: domain)
-        session.script(FakeSession.Script(
-            snapshots: [.answering("As far as it got", reachedTokenCap: true)], toolCallsAfter: 1
-        ))
-        let answer = try #require(await record(engine.ask("q")).answer)
+        session.scripts([
+            FakeSession.Script(snapshots: [.answering("As far as it got", reachedTokenCap: true)], toolCallsAfter: 1),
+            FakeSession.Script(
+                snapshots: [.answering("All of it.", followUps: ["Which?", "And th"], reachedTokenCap: true)],
+                toolCallsAfter: 1
+            )
+        ])
+        let answer = try #require(await record(engine.ask("q", mode: .standalone)).answer)
         #expect(answer.text == "As far as it got")
         #expect(answer.isTruncated)
+        let finished = try #require(await record(engine.ask("q", mode: .standalone)).answer)
+        #expect(finished.text == "All of it.")
+        #expect(!finished.isTruncated)
         #expect(domain.refinedOn.recorded.isEmpty)
     }
 

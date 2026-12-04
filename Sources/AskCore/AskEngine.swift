@@ -1701,15 +1701,17 @@ public actor AskEngine<Domain: AskDomain> {
             )
         }
 
-        // An answer cut part-way, by the ceiling or the token cap, from the
-        // last snapshot it reached, its prose `partial`. A stream the policy
-        // keeps that had written something is worth more truncated than
-        // erased: grounded, it is the reader's own data, correctly, just
-        // unfinished (house rule 5). It keeps its tiles once the model has
-        // begun its follow-ups, which it writes after them, so the list is
-        // finished, and explains them with the basis line as any answer with
-        // tiles is. Before that the list may be cut short, and none is kept.
-        // The follow-ups themselves are unfinished, and go. The proposal
+        // An answer cut part-way, by the ceiling, or by the token cap before
+        // its follow-ups, from the last snapshot it reached, its prose
+        // `partial`. A stream the policy keeps that had written something is
+        // worth more truncated than erased: grounded, it is the reader's own
+        // data, correctly, just unfinished (house rule 5). The ceiling keeps
+        // its tiles once the model has begun its follow-ups, which it writes
+        // after them, so the list is finished, and explains them with the
+        // basis line as any answer with tiles is. Before that the list may be
+        // cut short, and none is kept. The follow-ups themselves are
+        // unfinished, and go. (The cap keeps a reply it cut in its follow-ups
+        // as a finished one, below.) The proposal
         // stays: the cut took the prose, not the tool that proposed, and
         // nothing is done until the reader confirms.
         func truncated(_ snapshot: AskReplySnapshot, text partial: String) async -> AskAnswer<Row> {
@@ -1772,6 +1774,14 @@ public actor AskEngine<Domain: AskDomain> {
         // judged as any answer is: one with no prose fails, and one the policy
         // doesn't keep is ungrounded, so an answer on a fresh session under
         // `.retrieval` still gets the grounded retry.
+        //
+        // **On device the cap is reached by a runaway, not by long prose.**
+        // The reply is written, then the model loses its place in it: asked
+        // in Japanese, it closes a string with 「」's `」` (or a comma) where
+        // the reply closes it with `"`, writes the reply's `]}` and its own
+        // end-of-turn token as text, and spends the rest of the cap on tokens
+        // no snapshot shows (#145). It does so in the answer, which the cap
+        // then cuts, or in the last follow-up, after a finished answer.
         if outcome.reachedTokenCap {
             log.routing("\(tier.rawValue) stopped at its token cap: \(AskTriage.tag(for: AskTokenCapReached.answerCap))")
         }
@@ -1788,12 +1798,12 @@ public actor AskEngine<Domain: AskDomain> {
             throw AskError.ungrounded
         }
 
-        // A capped answer the policy keeps is truncated by the ceiling's
-        // rules, and it is the answer: no refine pass revises it. Not
-        // abandoned, since its generation has returned, so the conversation
-        // goes on from it as from a finished one, and the rollover reads what
-        // it cost.
-        if outcome.reachedTokenCap {
+        // A capped answer the policy keeps that the cap cut before its
+        // follow-ups is truncated by the ceiling's rules, and it is the
+        // answer: no refine pass revises it. Not abandoned, since its
+        // generation has returned, so the conversation goes on from it as from
+        // a finished one, and the rollover reads what it cost.
+        if outcome.reachedTokenCap, outcome.followUps == nil {
             let partial = AskPrompt.partialText(raw)
             stats.characters = partial.count
             logTurn(stats)
@@ -1810,15 +1820,30 @@ public actor AskEngine<Domain: AskDomain> {
         stats.characters = text.count
         logTurn(stats)
 
+        // **A reply the cap cut in its follow-ups has a finished answer.** The
+        // model writes them last, so its prose, its kind and its tiles were
+        // done before the cap, and the answer is kept whole, not truncated,
+        // with the follow-ups it finished (`followUpsFinishedBeforeTheCap`).
+        let followUps = outcome.reachedTokenCap
+            ? AskAnswer<Row>.followUpsFinishedBeforeTheCap(outcome.followUps ?? [])
+            : outcome.followUps ?? []
         var answer = AskAnswer<Row>(
             text: text, matches: rows, tiles: tiles,
-            followUps: AskAnswer<Row>.cleanedFollowUps(outcome.followUps ?? []),
+            followUps: AskAnswer<Row>.cleanedFollowUps(followUps),
             questionKind: kind,
             encodedPayload: await collector.turnPayload,
             proposal: await collector.turnProposal,
             grounding: stats.grounding
         )
         answer = answer.replacing(basis: basis(for: answer))
+
+        // Not refined, as a truncated one isn't: the pass would run on the
+        // session the runaway is in, and one that reaches the cap only keeps
+        // this answer, after spending the time a runaway takes.
+        if outcome.reachedTokenCap {
+            outlet.answer(answer)
+            return (answer, false)
+        }
 
         // A second pass the domain may want, such as a look at photos of the
         // rows the answer chose. A failure keeps the first answer, which is

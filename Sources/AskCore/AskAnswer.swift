@@ -404,6 +404,24 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         picking(saved) { withoutReplyResidue(AskPrompt.droppingInvisibles($0)) }
     }
 
+    /// The follow-ups of a reply its token cap cut once they had begun
+    /// (`AskReplySnapshot.reachedTokenCap`), as far as the model finished
+    /// them, before `cleanedFollowUps(_:)` cleans them: every one before the
+    /// last, since the model went on past it, and the last only where the
+    /// model closed it and wrote the reply's structure after it
+    /// (`withoutReplyResidue(_:)` cuts it), as an on-device runaway does
+    /// (`どれが一番古いですか？」]}```json{`, #145). A last one with nothing
+    /// after it is the one the cap cut part-way, or one nothing shows was
+    /// finished, and goes.
+    ///
+    /// Read from the text's shape alone, as the cut is, so it holds in every
+    /// script (house rule 7).
+    static func followUpsFinishedBeforeTheCap(_ raw: [String]) -> [String] {
+        guard let last = raw.last else { return [] }
+        let written = AskPrompt.droppingInvisibles(last)
+        return withoutReplyResidue(written) == written ? Array(raw.dropLast()) : raw
+    }
+
     /// This answer as a thread keeps it, answered on `tier`: a model's, which
     /// has a tier, with its follow-ups held to `followUpsReadBack(_:)`, and a
     /// domain's own, which has none, as the domain gave them
