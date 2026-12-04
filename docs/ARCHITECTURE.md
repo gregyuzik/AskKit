@@ -183,7 +183,8 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
 9. **The answer.** The reply becomes an `AskAnswer`. Its prose loses headings and bullets, its question
    kind is normalized to the domain's vocabulary, and its follow-ups are cleaned: cut where the reply's
    structure ran into them (a control token such as `<ctrl46>`, or a `]` or `}` the chip never opened
-   with only that structure after it, a Markdown code fence such as `` ```json `` included), made plain
+   with only that structure after it, a Markdown code fence such as `` ```json `` included, or with a
+   control token written bare such as `ctrl46` straight after it), made plain
    text (their Markdown read as the prose's, what draws nothing dropped as from a link's question),
    since a chip shows its text as it is and a tap asks it, then kept only as one line of at most 80
    characters, without repeats, two at most. Its tiles are rows the turn or the thread read: at most 24,

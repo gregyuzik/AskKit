@@ -356,8 +356,11 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// Markdown code fence (`「どの本が一番古いですか？」]}```」`). So a chip is
     /// cut at its first such token, and then at the first `]` or `}` that
     /// closes nothing it opened with only the reply's structure after it, a
-    /// fence included, and loses the separators and the quote the reply
-    /// closed its field with, where either cut (`withoutReplyResidue(_:)`).
+    /// fence included, or with a token written bare straight after it
+    /// (`]}ctrl46`), whatever follows that. Where either cut, it loses the
+    /// separators, the quote the reply closed its field with and a corner
+    /// bracket the model closed it with instead, as in `ですか？」]}`
+    /// (`withoutReplyResidue(_:)`).
     /// Both are read from the text's shape alone, so they hold in every
     /// script, Thai's questions with no mark at their end included (house
     /// rule 7): a chip opens what it closes, goes on past a bracket of its
@@ -449,12 +452,19 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///    structure: `]`, `}`, `"`, `,`, `:`, space, a run in angle brackets,
     ///    a token in a form step 1 doesn't know (`<end_of_turn>`), and a
     ///    Markdown code fence (`isReplyResidue(_:)`). That is the reply's own
-    ///    fields closing. One the chip goes on past is the chip's, as in
-    ///    `(1969, 1975]?`, and so is one inside a code span the chip closes,
-    ///    as in `` `]` ``, which Markdown reads as text.
+    ///    fields closing. So is such a bracket that runs, past the brackets
+    ///    after it, into a control token written bare (`]}ctrl46`,
+    ///    `runsIntoABareToken(_:)`), whatever follows the token. One the chip
+    ///    goes on past is the chip's, as in `(1969, 1975]?`, and so is one
+    ///    inside a code span the chip closes, as in `` `]` ``, which Markdown
+    ///    reads as text.
     /// 3. Then, where either cut, trimmed of what the cut left at its end: the
-    ///    space and the `,` or `:` between the reply's fields, and the `"`
-    ///    that closed the reply's field (`closesTheRepliesField(_:)`).
+    ///    space and the `,` or `:` between the reply's fields, the `"` that
+    ///    closed the reply's field (`closesTheRepliesField(_:)`), and a corner
+    ///    bracket that closed it in the quote's place
+    ///    (`closesACornerItNeverOpened(_:)`). A chip neither cut keeps
+    ///    them, as `…ですか？」` does: with nothing after it, nothing says that
+    ///    the reply's field closed there.
     static func withoutReplyResidue(_ chip: String) -> String {
         var kept = Substring(chip)
         if let token = kept.firstRange(of: /<ctrl\d+>|<\|[^|<>\s]*\|>/) {
@@ -475,7 +485,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
             case "[": squares += 1
             case "{": braces += 1
             case "]" where squares == 0, "}" where braces == 0:
-                if isReplyResidue(kept[index...]) {
+                if isReplyResidue(kept[index...]) || runsIntoABareToken(kept[index...]) {
                     kept = kept[..<index]
                     break scan
                 }
@@ -496,7 +506,23 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
             kept.removeLast()
             trimSeparators()
         }
+        if closesACornerItNeverOpened(kept) {
+            kept.removeLast()
+            trimSeparators()
+        }
         return String(kept)
+    }
+
+    /// Whether `tail`, from a `]` or `}` that closes nothing its chip opened,
+    /// runs, past the brackets straight after it, into a control token
+    /// written bare: `ctrl` and its number, as the on-device model writes one
+    /// without its angle brackets (`]}ctrl46`). What follows one is the
+    /// model's, as after a token in brackets, so what it wrote on past the
+    /// reply needn't be the reply's structure: more text, or more tokens. Only
+    /// there is `ctrl` a token: anywhere else, after a bracket the chip
+    /// opened included, it is the chip's text.
+    private static func runsIntoABareToken(_ tail: Substring) -> Bool {
+        tail.drop { $0 == "]" || $0 == "}" }.prefixMatch(of: /ctrl\d/) != nil
     }
 
     /// Whether `tail`, from a `]` or `}` that closes nothing its chip opened,
@@ -555,6 +581,31 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         let before = chip.dropLast().last
         let endsAQuestion = before?.unicodeScalars.last?.properties.isSentenceTerminal == true
         return endsAQuestion || chip.count(where: { $0 == "\"" }) % 2 == 1
+    }
+
+    /// Whether the corner bracket that `chip`, cut where the reply's structure
+    /// began, ends with closes nothing the chip opened, and so closed the
+    /// reply's field: a `」` or `』` with no `「` or `『` before it still open
+    /// for it, as the on-device model writes one where the field's `"`
+    /// belongs (`ですか？」]}`). One that closes a quote the chip opened is the
+    /// chip's, as in `「どの本が一番古いですか？」`, an inner `『…』` included.
+    ///
+    /// Only the corner brackets, whose openers are marks of their own: other
+    /// quotes' closing marks open a quote too, somewhere (German's `»…«` opens
+    /// with `»`, its `„…“` closes with English's opening `“`), so pairing
+    /// can't tell a closing one from an opening one.
+    private static func closesACornerItNeverOpened(_ chip: Substring) -> Bool {
+        let openers: [Character: Character] = ["」": "「", "』": "『"]
+        guard let closer = chip.last, let opener = openers[closer] else { return false }
+        var open = 0
+        for character in chip.dropLast() {
+            if character == opener {
+                open += 1
+            } else if character == closer, open > 0 {
+                open -= 1
+            }
+        }
+        return open == 0
     }
 
     /// A domain's own follow-ups, as given but for the empty and the
