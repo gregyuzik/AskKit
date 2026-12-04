@@ -1779,9 +1779,9 @@ public actor AskEngine<Domain: AskDomain> {
         let raw = outcome.answer ?? ""
         // The prose without what the reply's structure left after it: a
         // capped answer's as its partials drew it, and a finished one's where
-        // the model wrote that structure out (`AskReplyResidue`). A field that
-        // held only that structure held no answer.
-        let prose = outcome.reachedTokenCap ? AskPrompt.partialText(raw) : AskReplyResidue.prose(raw, finished: true)
+        // the model wrote that structure out (`AskPrompt.finishedText`). A
+        // field that held only that structure held no answer.
+        let prose = outcome.reachedTokenCap ? AskPrompt.partialText(raw) : AskPrompt.finishedText(raw)
         guard !prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             log.discard(AskDiscard(tier: tier, reason: .empty, text: ""))
             logTurn(stats)

@@ -69,7 +69,26 @@ import Testing
         "Type `」}` to close it.",
         "Press `}` twice, then `,` once.",
         "You own **Abbey Road** and **Rumours**.",
-        "1,024 records, 12 shelves."
+        "1,024 records, 12 shelves.",
+        // A quote the prose opens, after space or at its start, is its own,
+        // whatever it quotes.
+        "Two notes mention \"<div>\": Layout and Header.",
+        "Press \"]\" to skip.",
+        "The field is named \"tiles\": it holds the rows.",
+        "\"}\" closes it."
+    ]
+
+    /// Texts whose partials could be drawn and then taken back, if what holds
+    /// a mark back read a space, a line or a code span the stream hadn't
+    /// finished yet.
+    nonisolated static let streamedEdges: [String] = [
+        "The single is 7\" wide.",
+        "Two records.\n\nquestions remain.",
+        "Your oldest is \"Rumours\".",
+        "Para.\nquestion \nmore.",
+        "Two records \n\nquestionKind: \"count\"",
+        "A 」}",
+        "A`B。」}ctrl46```json"
     ]
 
     @Test func theKeysAreTheReplySchemasFieldsAfterItsAnswer() {
@@ -118,8 +137,7 @@ import Testing
     /// `AskPromptTests.partialsArePrefixMonotone` compares them: an emphasis
     /// marker is held back until its partner arrives.
     @Test func partialsOfTheRepliesStructureArePrefixMonotone() {
-        let texts = Self.residue.map(\.text) + Self.kept + ["The single is 7\" wide.", "Two records.\n\nquestions remain."]
-        for full in texts {
+        for full in Self.residue.map(\.text) + Self.kept + Self.streamedEdges {
             var drawn: [String] = []
             for length in 0...full.count {
                 drawn.append(AskPrompt.partialText(String(full.prefix(length))))
@@ -135,16 +153,37 @@ import Testing
     /// The finished answer the reader is shown at the end begins with the
     /// last partial drawn, so it only ever adds to it.
     @Test func aFinishedAnswerContinuesTheLastPartial() {
-        let texts = Self.residue.map(\.text) + Self.kept + ["The single is 7\"", "知りたいですか？」"]
+        let texts = Self.residue.map(\.text) + Self.kept + Self.streamedEdges
+            + ["The single is 7\"", "知りたいですか？」", "You own **Abbey Road」}**"]
         for text in texts {
-            let finished = AskReplyResidue.prose(text, finished: true)
-            #expect(finished.hasPrefix(AskReplyResidue.prose(text, finished: false)))
+            #expect(AskReplyResidue.prose(text, finished: true).hasPrefix(AskReplyResidue.prose(text, finished: false)))
+            let finished = AskPrompt.finishedText(text).replacing("*", with: "")
+            let drawn = AskPrompt.partialText(text).replacing("*", with: "")
+            #expect(finished.hasPrefix(drawn), "\"\(finished)\" doesn't continue \"\(drawn)\"")
         }
+    }
+
+    /// **A space waits for the word after it**, as a partial is drawn: the
+    /// mark after it might be held back, and the space with it.
+    @Test func aPartialsTrailingSpaceWaitsForTheWordAfterIt() {
+        #expect(AskPrompt.partialText("Your oldest is ") == "Your oldest is")
+        #expect(AskPrompt.partialText("Para.\nquestion ") == "Para.")
+        #expect(AskPrompt.partialText("Para.\nquestion is") == "Para.\nquestion is")
+    }
+
+    /// A finished answer the cut parted from a `**`'s partner loses the one
+    /// left open, as its partials did. One the cut didn't touch is as the
+    /// model wrote it.
+    @Test func aFinishedAnswerLosesABoldTheCutLeftOpen() {
+        #expect(AskPrompt.finishedText("You own **Abbey Road」}**") == "You own Abbey Road")
+        #expect(AskPrompt.finishedText("You own **Abbey Road**」}") == "You own **Abbey Road**")
+        #expect(AskPrompt.finishedText("You own **Abbey Road") == "You own **Abbey Road")
+        #expect(AskPrompt.finishedText("You own *Rumours*.  ") == "You own *Rumours*.")
     }
 
     /// **Cleaning again changes nothing**, in either form.
     @Test func cleaningAgainChangesNothing() {
-        let texts = Self.residue.map(\.text) + Self.kept + ["Two of them, tiles\"}", "A, 」}"]
+        let texts = Self.residue.map(\.text) + Self.kept + Self.streamedEdges + ["Two of them, tiles\"}", "A, 」}"]
         for text in texts {
             for finished in [false, true] {
                 let once = AskReplyResidue.prose(text, finished: finished)

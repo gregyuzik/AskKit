@@ -834,7 +834,8 @@ nonisolated public enum AskPrompt {
     ///   the reply's `}`, its next key or its own end-of-turn token into the
     ///   field, as text (`知りたいですか？」}ctrl46`). Cut where that begins,
     ///   and a trailing mark that could still be the start of it, such as a
-    ///   `」` or a `,`, held back until what follows decides
+    ///   `」` or a `,`, held back until what follows decides, as is the space
+    ///   at the end, which waits for the word after it
     ///   (`AskReplyResidue.prose(_:finished:)`).
     /// - **An emphasis marker.** In `**bol`, the dangling `**` renders as two
     ///   asterisks that vanish on the next snapshot. So, after that cut, a
@@ -849,8 +850,26 @@ nonisolated public enum AskPrompt {
         // A trailing run of emphasis markers is either an opener with nothing
         // after it yet, or the first half of a closer. Neither is drawable.
         while let last = out.last, last == "*" || last == "_" { out.removeLast() }
-        // An odd number of `**` means one is still open; drop the opener so the
-        // words after it draw as plain text until its partner arrives.
+        return withoutAnOpenBold(out)
+    }
+
+    /// A finished answer's prose, before it is tidied: without what the
+    /// reply's structure left after it (`AskReplyResidue.prose(_:finished:)`),
+    /// and, where that cut more than space, without a `**` the cut left open,
+    /// as its partials drew it, since its partner went with the cut
+    /// (`You own **Abbey Road」}**`). So the finished prose begins with the
+    /// last partial drawn.
+    static func finishedText(_ text: String) -> String {
+        let prose = AskReplyResidue.prose(text, finished: true)
+        let cut = text.dropFirst(prose.count)
+        return cut.allSatisfy(\.isWhitespace) ? prose : withoutAnOpenBold(prose)
+    }
+
+    /// `text` without its last `**` where an odd number means one is still
+    /// open, so the words after it draw as plain text, not after two
+    /// asterisks, until its partner arrives.
+    private static func withoutAnOpenBold(_ text: String) -> String {
+        var out = text
         if out.components(separatedBy: "**").count % 2 == 0, let range = out.range(of: "**", options: .backwards) {
             out.removeSubrange(range)
         }

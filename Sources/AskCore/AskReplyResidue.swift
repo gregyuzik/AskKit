@@ -1,4 +1,5 @@
 import Foundation
+import os
 #if canImport(FoundationModels) && !os(tvOS)
 import FoundationModels
 #endif
@@ -38,7 +39,16 @@ nonisolated enum AskReplyResidue {
     #if canImport(FoundationModels) && !os(tvOS)
     static let keys: [String] = {
         guard let data = try? JSONEncoder().encode(AskReply.generationSchema),
-              let schema = try? JSONDecoder().decode(OrderedFields.self, from: data) else { return [] }
+              let schema = try? JSONDecoder().decode(OrderedFields.self, from: data),
+              schema.order.count > 1 else {
+            // Without them a key left in the prose stays there, so say so:
+            // the SDK has written its schema in a shape this build can't read.
+            Logger(subsystem: AskBrand.subsystem(nil), category: "reply").fault("""
+                The reply schema's field order couldn't be read, so a key the model writes into an \
+                answer's prose isn't cut from it
+                """)
+            return []
+        }
         return Array(schema.order.dropFirst())
     }()
 
@@ -67,7 +77,8 @@ nonisolated enum AskReplyResidue {
     ///
     /// **Cut where the structure shows the field ended**, at the first of:
     /// - a `」` or `』` that closes nothing the prose opened, a `"` it left
-    ///   unpaired, or a `}` that closes no `{` of its own, with the reply's
+    ///   unpaired straight after a word, as the field's own closing quote
+    ///   comes (`ですか？"}`), or a `}` that closes no `{` of its own, with the reply's
     ///   structure after it, past the separators and quotes between its
     ///   fields (`,`, `"`, `」`, `』`, space): a `}` or `]`, a `{` that opens
     ///   a key, a control token in either form (`<ctrl46>`, `<|end|>`,
@@ -79,32 +90,34 @@ nonisolated enum AskReplyResidue {
     /// - a control token in angle brackets anywhere: nothing an answer says is
     ///   spelled so.
     ///
-    /// Then trimmed of the space the cut left at its end. Inside a code span
+    /// Then trimmed of the space at its end, cut or not. Inside a code span
     /// the prose closes, nothing is structure, as Markdown reads it as text.
-    /// A paired `「…」` or `"…"`, other scripts' quotes (`«…»`, whose closing
-    /// marks open a quote somewhere, so pairing can't tell them apart), a `{`
-    /// mid-sentence and a key's name as a word ("the tiles are…", with no
-    /// colon after it) are the prose's.
+    /// A paired `「…」` or `"…"`, a quote the prose opens after space or a
+    /// bracket, whatever it quotes (`mention "<div>"`), other scripts'
+    /// quotes (`«…»`, whose closing marks open a quote somewhere, so pairing
+    /// can't tell them apart), a `{` mid-sentence and a key's name as a word
+    /// ("the tiles are…", with no colon after it) are the prose's.
     ///
     /// **`finished` says whether the text's end is the field's.** A finished
     /// reply's is, so only structure the model wrote counts, and a `,` before
     /// the end, the separator before a field that never came: an unpaired
-    /// mark at the very end is the prose's (`a 7" single`, `ですか？」`). A
+    /// mark at the very end is the prose's (`It's a 7"`, `ですか？」`). A
     /// partial's end is only as far as the stream got, so what could still
     /// turn out to be structure is held back until what follows decides it:
     /// a trailing `」`, `"` or `,`, a key half-written at the start of a line,
-    /// `<ct`. It draws once prose follows, so the partials only ever grow,
-    /// and the reader is never shown what is then taken back (house rule 5).
-    /// A truncated answer is its last partial, so it ends before such a
-    /// mark too; a finished one begins with its last partial, and adds what
-    /// was held back.
+    /// `<ct`, a code span's closing backticks, which could still grow into a
+    /// run that closes nothing, and the space before any of them. It draws
+    /// once prose follows, so the partials only ever grow, and the reader is
+    /// never shown what is then taken back (house rule 5). A truncated answer
+    /// is its last partial, so it ends before such a mark too; a finished one
+    /// begins with its last partial, and adds what was held back.
     ///
     /// Cleaned again, the text is as it was: the cut runs until nothing more
     /// goes.
     static func prose(_ text: String, finished: Bool) -> String {
         var kept = Substring(text)
-        while let cut = firstCut(in: kept, finished: finished) {
-            var shorter = kept[..<cut]
+        while true {
+            var shorter = kept[..<(firstCut(in: kept, finished: finished) ?? kept.endIndex)]
             while let last = shorter.last, last.isWhitespace { shorter.removeLast() }
             guard shorter.endIndex < kept.endIndex else { break }
             kept = shorter
@@ -129,14 +142,18 @@ nonisolated enum AskReplyResidue {
             case "`":
                 // A code span the prose closes is its text; a run that closes
                 // nothing is text too.
+                // A closing run at a partial's end may still grow into a
+                // longer one, which closes nothing, so it closes nothing yet.
                 let run = text[index...].prefix { $0 == "`" }
-                index = endOfCodeSpan(openedBy: run, in: text) ?? run.endIndex
+                let end = endOfCodeSpan(openedBy: run, in: text)
+                index = end.flatMap { finished || $0 < text.endIndex ? $0 : nil } ?? run.endIndex
                 continue
             case "<":
                 if decides(bracketedToken(text[index...]), finished: finished) { return index }
             case "\"":
                 quotes += 1
-                if quotes % 2 == 1, endsTheField(text[next...], finished: finished) { return index }
+                if quotes % 2 == 1, closesAWord(before: index, in: text),
+                   endsTheField(text[next...], finished: finished) { return index }
             case "{":
                 braces += 1
             case "}" where braces > 0:
@@ -150,6 +167,19 @@ nonisolated enum AskReplyResidue {
             }
             index = next
         }
+    }
+
+    /// Whether the mark at `index` in `text` comes straight after a word, as
+    /// the quote that closes the reply's field comes straight after the
+    /// prose's last character (`ですか？"}`): not at the text's start, after
+    /// space or after an opening bracket or quote, where a `"` opens a quote
+    /// of the prose's own (`mention "<div>"`, `Press "]"`).
+    private static func closesAWord(before index: String.Index, in text: Substring) -> Bool {
+        guard index > text.startIndex else { return false }
+        let previous = text[text.index(before: index)]
+        guard !previous.isWhitespace, let scalar = previous.unicodeScalars.first else { return false }
+        return scalar.properties.generalCategory != .openPunctuation
+            && scalar.properties.generalCategory != .initialPunctuation
     }
 
     /// Whether a match ends the field: a whole one always, and one the text

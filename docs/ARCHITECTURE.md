@@ -170,13 +170,13 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      its prose for finished and loses its place in the reply writes the reply's structure into the field
      as text: the on-device model closes it with `」` or `,` where the reply closes it with `"`, then
      writes the reply's `}`, its next key or its end-of-turn token (`知りたいですか？」}ctrl46`,
-     `あります。\n\nquestionKind: `). The prose is cut where that begins, read from the text's shape: a
-     `」`, `』` or `"` it never opened, or a `}` that closes nothing, with that structure after it; a `,`
-     with nothing but it after it; a line that opens with a key of the reply's schema; a control token in
-     angle brackets. What could still turn out to be that structure, such as a trailing `」`, `"` or `,`
-     or a key half-written, waits for the words after it, as a dangling emphasis marker does. So the
-     drawn prose only ever grows (house rule 5), and a truncated or stopped answer, the last partial
-     drawn, ends before the structure.
+     `あります。\n\nquestionKind: `). The prose is cut where that begins, read from the text's shape: a `」` or
+     `』` it never opened, a `"` it left unpaired straight after a word, or a `}` that closes nothing,
+     with that structure after it; a `,` with nothing but it after it; a line that opens with a key of
+     the reply's schema; a control token in angle brackets. What could still turn out to be that
+     structure, such as a trailing `」`, `"` or `,` or a key half-written, waits for the words after it,
+     as do a trailing space and a dangling emphasis marker. So the drawn prose only ever grows (house
+     rule 5), and a truncated or stopped answer, the last partial drawn, ends before the structure.
 8. **The grounding verdict.** Every policy judges grounded by that test; the domain's `grounding` decides
    what becomes of a stream that ends ungrounded:
    - **`.retrieval`**, the default. A fresh session gets the grounded retry: the stream reports
@@ -193,8 +193,9 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    or nothing (`AskAnswer.grounding`).
 9. **The answer.** The reply becomes an `AskAnswer`. Its prose loses what the reply's structure left
    after it, cut as step 7 cuts a partial but by the structure the model wrote out alone, since a
-   finished field's end is the prose's (a `」` or `"` it ends with stays, a `,` goes), and a reply with
-   no prose before that structure fails as an empty one. Then it loses headings and bullets, its question
+   finished field's end is the prose's (a `」` or `"` it ends with stays, a `,` goes, and so does a `**`
+   the cut parted from its partner, as it did while it streamed), and a reply with no prose before that
+   structure fails as an empty one. Then it loses headings and bullets, its question
    kind is normalized to the domain's vocabulary, and its follow-ups are cleaned: cut where the reply's
    structure ran into them (a control token such as `<ctrl46>`, or a `]` or `}` the chip never opened
    with only that structure after it, a Markdown code fence such as `` ```json `` included, or with a
