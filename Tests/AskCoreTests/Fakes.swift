@@ -181,6 +181,14 @@ nonisolated final class TestHook: Sendable {
 
 /// A session that emits whatever the test scripted, and records what it was
 /// asked.
+/// A search the engine put into a `FakeSession`'s transcript.
+nonisolated struct FakeTranscription: Sendable {
+    let prompt: String
+    let toolName: String
+    let arguments: GeneratedContent
+    let output: String
+}
+
 nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     struct Script: Sendable {
         var snapshots: [AskReplySnapshot] = []
@@ -240,6 +248,11 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     let temperatures = Mutex<[Double]>([])
     let feedbackRequests = Mutex<[AskFeedback.Sentiment]>([])
     let planCalls = Mutex(0)
+    /// Whether this session takes a search into its transcript: false by
+    /// default, as `AskSession`'s default is.
+    let transcribes = Mutex(false)
+    /// Each search the engine put into the transcript, in order.
+    let transcriptions = Mutex<[FakeTranscription]>([])
     let prewarmCalls = Mutex<[String]>([])
     /// Generations let go before they finished: the turn that asked for one
     /// was stopped.
@@ -453,6 +466,14 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         await countRead.pass()
         return observedCalls.withLock { $0 }
     }
+
+    var transcribesSearches: Bool { transcribes.withLock { $0 } }
+
+    func transcribeSearch(prompt: String, toolName: String, arguments: GeneratedContent, output: String) async {
+        transcriptions.withLock {
+            $0.append(FakeTranscription(prompt: prompt, toolName: toolName, arguments: arguments, output: output))
+        }
+    }
     /// Where `usage()` and `contextSize()` can be made to wait, as a host's
     /// session that never answers them would.
     let usageHold = TestHold()
@@ -498,6 +519,27 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
 nonisolated struct FakeSearchArguments: Sendable {
     @Guide(description: "What to search for.")
     var query: String
+}
+
+/// A tool taking `FakeSearchArguments`, as a domain's search tool does. The
+/// engine never calls a tool; a test's session says what its tools did.
+nonisolated struct FakeSearchTool: Tool {
+    var name = "search_records"
+    let description = "Search the records."
+    func call(arguments: FakeSearchArguments) async throws -> String { "" }
+}
+
+@Generable
+nonisolated struct FakeNoteArguments: Sendable {
+    @Guide(description: "The note.")
+    var note: String
+}
+
+/// A tool taking arguments of its own, not the domain's search arguments.
+nonisolated struct FakeNoteTool: Tool {
+    let name = "add_note"
+    let description = "Add a note."
+    func call(arguments: FakeNoteArguments) async throws -> String { "" }
 }
 
 /// A session that writes the words-only stream and leaves the photo stream to
@@ -838,6 +880,10 @@ nonisolated struct FakeDomain: AskDomain {
     var searchRows: [FakeRow] = FakeRow.six
     /// Thrown by the app's own search, raw, the way a domain's error arrives.
     var searchError: (any Error)?
+    /// The tools a session is built with: none by default, as a domain whose
+    /// tools a test never needs. A turn searches first only where one tool
+    /// takes `FakeSearchArguments` (`AskEngine.searchToolName(in:)`).
+    var tools: [any Tool] = []
     /// What `basis(for:)` says, when anything.
     var basisText: String?
     /// The kinds offering "Another pick": none, as the framework's default
@@ -901,7 +947,7 @@ nonisolated struct FakeDomain: AskDomain {
 
     func makeTools(_ context: AskToolContext<FakeRow>) -> [any Tool] {
         bridge.publish(context.collector, relay: context.relay)
-        return []
+        return tools
     }
 
     /// Records what it was told, so a test can say the sentences and the tool

@@ -79,6 +79,53 @@ struct AppleAskSessionTests {
         #expect(await session.toolCallCount() == 3)
     }
 
+    /// A search the app ran goes into the transcript the way a call the
+    /// model made leaves it, and the next request reads it there: the prompt,
+    /// the call, its output, then the prompt asked again (#114).
+    @Test func aTranscribedSearchIsWhatTheNextRequestReads() async throws {
+        let requests = PrewarmRecorder()
+        let model = ScriptedModel(responses: [], requests: requests)
+        let session = AppleAskSession(
+            session: LanguageModelSession(model: model, instructions: "Answer."),
+            contextSize: 4096
+        ) { instructions in
+            LanguageModelSession(model: model, instructions: instructions)
+        }
+        #expect(session.transcribesSearches)
+        await session.transcribeSearch(
+            prompt: "P", toolName: "search", arguments: GeneratedContent(properties: ["query": "vinyl"]),
+            output: "Rumours | 1977"
+        )
+        #expect(await session.toolCallCount() == 1)
+        try await drain(session, "P")
+        let sent = try #require(requests.transcripts.first)
+        let shape = sent.map { entry -> String in
+            switch entry {
+            case .instructions: "instructions"
+            case .prompt(let prompt): "prompt " + Self.text(prompt.segments)
+            case .toolCalls(let calls): "call " + calls.map { "\($0.toolName) \($0.arguments.jsonString)" }.joined()
+            case .toolOutput(let output): "output \(output.toolName) " + Self.text(output.segments)
+            default: "other"
+            }
+        }
+        #expect(shape == [
+            "instructions", "prompt P", #"call search {"query": "vinyl"}"#, "output search Rumours | 1977", "prompt P"
+        ])
+        let calls = sent.compactMap { entry -> Transcript.ToolCalls? in
+            if case .toolCalls(let calls) = entry { calls } else { nil }
+        }
+        let outputs = sent.compactMap { entry -> Transcript.ToolOutput? in
+            if case .toolOutput(let output) = entry { output } else { nil }
+        }
+        #expect(calls.first?.first?.id == outputs.first?.id, "the output answers the call")
+    }
+
+    private static func text(_ segments: [Transcript.Segment]) -> String {
+        segments.compactMap { segment -> String? in
+            if case .text(let text) = segment { text.content } else { nil }
+        }.joined()
+    }
+
     @Test func aSessionThatHasAnsweredNothingHasNoReading() async {
         let session = makeSession([ScriptedResponse(input: 100, output: 5)])
         #expect(await session.usage() == nil)
@@ -464,7 +511,7 @@ nonisolated private final class FailingExecutor: LanguageModelExecutor {
 
 // MARK: - A scripted model
 
-/// Every transcript a prewarm handed the model, in order.
+/// Every transcript a prewarm, or a request, handed the model, in order.
 nonisolated final class PrewarmRecorder: Sendable {
     private let state = Mutex<[Transcript]>([])
     var transcripts: [Transcript] { state.withLock { $0 } }
@@ -523,17 +570,21 @@ nonisolated struct ScriptedModel: LanguageModel {
     var prewarms: PrewarmRecorder?
     /// Where each request's response schema is noted, when a test asks.
     var schemas: SchemaRecorder?
+    /// Where each request's transcript is noted, when a test asks.
+    var requests: PrewarmRecorder?
 
     init(
         responses: [ScriptedResponse?],
         recorder: OptionsRecorder? = nil,
         prewarms: PrewarmRecorder? = nil,
-        schemas: SchemaRecorder? = nil
+        schemas: SchemaRecorder? = nil,
+        requests: PrewarmRecorder? = nil
     ) {
         self.responses = responses
         self.recorder = recorder
         self.prewarms = prewarms
         self.schemas = schemas
+        self.requests = requests
     }
 
     var capabilities: LanguageModelCapabilities {
@@ -565,6 +616,7 @@ nonisolated final class ScriptedExecutor: LanguageModelExecutor {
     ) async throws {
         model.recorder?.record(request.generationOptions.maximumResponseTokens)
         model.schemas?.record(request.schema)
+        model.requests?.record(request.transcript)
         // Which request this is, from the session's own transcript rather than
         // a counter: the suite runs in parallel.
         let index = request.transcript.reduce(into: -1) { index, entry in

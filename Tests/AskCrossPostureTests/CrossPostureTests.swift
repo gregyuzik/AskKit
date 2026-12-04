@@ -948,6 +948,10 @@ extension CrossPostureTests {
         #expect(await session.contextSize() == nil)
         await session.prewarm(promptPrefix: domain.promptPrefix)
         #expect(await session.feedbackAttachment(sentiment: .positive) == nil)
+        #expect(!session.transcribesSearches)
+        await session.transcribeSearch(
+            prompt: "P", toolName: "search", arguments: GeneratedContent(properties: [:]), output: ""
+        )
 
         let engine = AskEngine(domain: domain, seam: seam, log: sink)
         await engine.prewarm()
@@ -1173,6 +1177,11 @@ extension CrossPostureTests {
         #expect(await session.usage() == nil)
         #expect(await session.contextSize() == nil)
         #expect(await session.toolCallCount() == 0)
+        #expect(session.transcribesSearches)
+        await session.transcribeSearch(
+            prompt: "P", toolName: "search", arguments: GeneratedContent(properties: ["query": "q"]), output: "O"
+        )
+        #expect(await session.toolCallCount() == 1)
         _ = AskSessionBox(session: session, tier: .onDevice)
     }
 

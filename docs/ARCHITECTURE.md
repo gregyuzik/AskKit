@@ -176,12 +176,18 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      app from then on. An ungrounded follow-up on a kept conversation fails with coaching.
 
      **On the on-device model, a fresh session that answers in a language other than English searches
-     first**, when the domain has a search to plan: the planner, the search and one answer from the rows,
-     with no first attempt and no `.restarted`. Measured there, any sentence naming the answer's
+     first**, when the domain has a search to plan, one of its tools takes the search's arguments, and
+     the session can take a search into its transcript (`AskSession.transcribesSearches`, which
+     `AppleAskSession` can): the planner and the search, which the session takes as a call of that tool
+     and its output after the first attempt's prompt, then that prompt asked again for the one answer,
+     with no attempt to discard and no `.restarted`. Measured there, any sentence naming the answer's
      language, wherever it stood and however it was worded, held the first attempt's tool call down: 5
      times in 20 in German and never in Japanese, where English called the tool every time (#114). So
-     that first answer was almost always written only to be discarded. Private Cloud Compute, which
-     can't be measured from a process outside a signed app, keeps its first attempt.
+     that first answer was almost always written only to be discarded. In the transcript, not fenced
+     into the prompt: on a session holding no answer of the model's own, rows fenced into the prompt
+     came back copied line for line as the answer. TBD. Private Cloud Compute, which can't be measured
+     from a process outside a signed app, keeps its first attempt, as does a session of a host's own
+     that takes no search.
    - **`.toolCall`**: the same without the retry, so an ungrounded answer fails with coaching at once,
      on a fresh session as on a kept conversation.
    - **`.notRequired`**: it is kept, so no turn fails as ungrounded.
@@ -521,7 +527,8 @@ through `AskPrompt.clamp(_:_:)`, as the demo's `DemoSearch.render` does, and kee
 [ADOPTING.md's rules for tools](ADOPTING.md#the-rules-for-tools); `clamp`'s doc comment says what each
 pass does. Tool output takes no fence of its own and none of AskKit's tag names: in the grounded
 retry the engine fences the search's output in `<tool_result>` and redacts every AskKit tag inside, a
-wrapper's included.
+wrapper's included, and a turn that searches first puts it in the session's transcript as the search
+tool's output, redacted and neutered the same way.
 
 The domain's `promptLines(question:overview:)` and `refine` get the reader's question clamped, not
 redacted, so a line quoting it is the host's to clamp. The rendered answer loses every link and image
@@ -1234,8 +1241,8 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    3 runs and about 1,100 words 0 of 3. AskKit opens them only with Apple's sentences for the person's
    locale and the answer's language. Mappings, such as which word means which category, live in
    `@Guide`s and tool descriptions, which the model reads as it uses them. The reader's words are
-   clamped, redacted, neutered and fenced. The engine fences, redacts and neuters the rows the grounded
-   retry searches; a host's tools clamp and neuter theirs, field by field through `AskPrompt.clamp`, in
+   clamped, redacted, neutered and fenced. The engine redacts and neuters the rows it searches for the
+   model, and fences them in the grounded retry's prompt; a host's tools clamp and neuter theirs, field by field through `AskPrompt.clamp`, in
    no fence of their own. The answer is stripped of links before it is rendered
    ([Prompts and fences](#prompts-and-fences)). The prose's only links are AskKit's: where it names a
    row the turn read, a token of AskKit's own that opens that row through the host's opener, so
