@@ -1049,6 +1049,24 @@ extension Trait where Self == ConditionTrait {
         #expect(answer.tiles.isEmpty)
     }
 
+    @Test(.racesTheClock) func aDeadlineKeepsNoneOfTheRepliesStructureWrittenIntoTheProse() async throws {
+        // The model closed its field with `」` where JSON closes it with a
+        // quote, then wrote the separator before the next key into it (#150).
+        // The reader was never shown the tail, and the answer is what was.
+        var domain = FakeDomain()
+        domain.deadline = .milliseconds(120)
+        let (engine, seam, _) = makeEngine(domain: domain)
+        seam.session(for: .privateCloud).script(FakeSession.Script(
+            snapshots: [.answering("どの**本**が最も人気があるか知りたいですか？」, ")],
+            hangsAfterSnapshots: true, toolCallsAfter: 1
+        ))
+        let recording = await record(engine.ask("q"))
+        let answer = try #require(recording.answer)
+        #expect(answer.isTruncated)
+        #expect(answer.text == "どの**本**が最も人気があるか知りたいですか？")
+        #expect(recording.partials == [answer.text])
+    }
+
     @Test func aDeadlineWithNothingToKeepFails() async {
         var domain = FakeDomain()
         domain.deadline = .milliseconds(80)
@@ -1214,6 +1232,57 @@ extension Trait where Self == ConditionTrait {
         let finished = try #require(await record(finishing.ask("What went wrong with Cloudflare this week?")).answer)
         #expect(!finished.isTruncated)
         #expect(!finishingLog.routings.withLock { $0 }.contains { $0.contains("token cap") })
+    }
+
+    /// **A capped answer draws none of the reply's structure the model wrote
+    /// into its prose, and takes nothing back** (#150, house rule 5). The
+    /// on-device model closed its field with `」` and wrote on, as text, the
+    /// object's `}`, its token and a code fence, until the cap. Streamed a
+    /// character a snapshot, no partial holds any of it, each continues the
+    /// one before, and the answer is the last one drawn.
+    @Test func aCappedAnswerDrawsNoneOfTheRepliesStructureAndTakesNothingBack() async throws {
+        let prose = "どの本が最も人気があるか知りたいですか？"
+        let written = prose + "」}ctrl46```jsonctrl46{"
+        let snapshots = (1...written.count).map { length in
+            AskReplySnapshot.answering(String(written.prefix(length)), reachedTokenCap: length == written.count)
+        }
+        let (engine, session, _) = makeOnDeviceEngine()
+        session.script(FakeSession.Script(snapshots: snapshots, toolCallsAfter: 1))
+        let recording = await record(engine.ask("どの本が一番人気ですか？"))
+        #expect(recording.error == nil)
+        #expect(recording.partials.last == prose)
+        for (earlier, later) in zip(recording.partials, recording.partials.dropFirst()) {
+            #expect(later.hasPrefix(earlier), "\"\(later)\" takes back some of \"\(earlier)\"")
+        }
+        let answer = try #require(recording.answer)
+        #expect(answer.isTruncated)
+        #expect(answer.text == prose)
+    }
+
+    /// A finished answer loses it too: the model wrote the next key into its
+    /// field, on a line of its own, and the quote that opens the key's value
+    /// closed the field.
+    @Test func aFinishedAnswerLosesTheKeyTheModelWroteIntoItsProse() async throws {
+        let (engine, session, _) = makeOnDeviceEngine()
+        session.script(FakeSession.Script(
+            snapshots: [.answering("これらは特定の用途に使われる可能性があります。\n\nquestionKind: ", kind: AskQuestionKind.other)],
+            toolCallsAfter: 1
+        ))
+        let answer = try #require(await record(engine.ask("これは何に使いますか？")).answer)
+        #expect(!answer.isTruncated)
+        #expect(answer.text == "これらは特定の用途に使われる可能性があります。")
+    }
+
+    /// A field that holds only the reply's structure holds no answer, capped
+    /// or finished, and fails as an empty one does.
+    @Test func aFieldOfOnlyTheRepliesStructureIsNoAnswer() async {
+        for snapshot in [AskReplySnapshot.answering("」}ctrl46", reachedTokenCap: true), .answering("questionKind: ")] {
+            let (engine, session, _) = makeOnDeviceEngine()
+            session.script(FakeSession.Script(snapshots: [snapshot], toolCallsAfter: 1))
+            let recording = await record(engine.ask("q"))
+            #expect(recording.askError == .couldNotAnswer)
+            #expect(recording.partials.isEmpty)
+        }
     }
 
     /// The model chooses its tiles before it writes its follow-ups, so a cap
