@@ -353,17 +353,17 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// its place in the reply writes on past the question: the brackets that
     /// close the reply's fields, then a control token from its vocabulary
     /// (`「どの本が一番古いですか？」]}<ctrl46>}`, from the on-device model), or a
-    /// Markdown code fence (`」]}```」`). So a chip is cut at its first such
-    /// token, and then at the first `]` or `}` that closes nothing it opened
-    /// with only the reply's structure after it, a fence included, and loses
-    /// the separators and the quote the reply closed its field with, where
-    /// either cut (`withoutReplyResidue(_:)`). Both are read from the text's
-    /// shape alone, so they hold in every script, Thai's questions with no
-    /// mark at their end included (house rule 7): a chip opens what it
-    /// closes, goes on past a bracket of its own, and keeps one inside a code
-    /// span it closes. Cut from the text as written and again from the plain
-    /// text, as what draws nothing is, since an entity can spell either. A
-    /// chip with nothing left is none.
+    /// Markdown code fence (`「どの本が一番古いですか？」]}```」`). So a chip is
+    /// cut at its first such token, and then at the first `]` or `}` that
+    /// closes nothing it opened with only the reply's structure after it, a
+    /// fence included, and loses the separators and the quote the reply
+    /// closed its field with, where either cut (`withoutReplyResidue(_:)`).
+    /// Both are read from the text's shape alone, so they hold in every
+    /// script, Thai's questions with no mark at their end included (house
+    /// rule 7): a chip opens what it closes, goes on past a bracket of its
+    /// own, and keeps one inside a code span it closes. Cut from the text as
+    /// written and again from the plain text, as what draws nothing is, since
+    /// an entity can spell either. A chip with nothing left is none.
     ///
     /// The engine cleans every model answer's follow-ups, a domain's `refine`
     /// pass's included. A deterministic answer's are the domain's, and lose
