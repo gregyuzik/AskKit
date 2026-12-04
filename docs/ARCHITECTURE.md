@@ -183,11 +183,11 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
 9. **The answer.** The reply becomes an `AskAnswer`. Its prose loses headings and bullets, its question
    kind is normalized to the domain's vocabulary, and its follow-ups are cleaned: cut where the reply's
    structure ran into them (a control token such as `<ctrl46>`, or a `]` or `}` the chip never opened
-   with only that structure after it), made plain text (their Markdown read as the prose's, what draws
-   nothing dropped as from a link's question), since a chip shows its text as it is and a tap asks it,
-   then kept only as one line of at most 80 characters, without repeats, two at most. Its tiles are rows
-   the turn or the thread read: at most 24, none for a count, a total or a yes-or-no, and otherwise
-   chosen in this order:
+   with only that structure after it, a Markdown code fence such as `` ```json `` included), made plain
+   text (their Markdown read as the prose's, what draws nothing dropped as from a link's question),
+   since a chip shows its text as it is and a tap asks it, then kept only as one line of at most 80
+   characters, without repeats, two at most. Its tiles are rows the turn or the thread read: at most 24,
+   none for a count, a total or a yes-or-no, and otherwise chosen in this order:
    1. when the model says the answer is every match (`showsEveryMatch`), the rows this turn read, never
       for a follow-up that read nothing, which has no set to show whole;
    2. the rows the model's titles resolve to, in its order: exact, then the whole title before a name's
@@ -281,8 +281,8 @@ main actor, with on-device replies capped at 1,024 tokens and the grounded retry
 schemas sharing their `answer` and `followUps` guides. A session built outside AskKit without its own
 shaped stream gets a default streaming the full reply for either shape; the engine reads only a prose
 turn's answer and follow-ups, so its answers are the same, without the saving. By the on-device model's
-count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 704 tokens and `AskProseReply`'s
-192, so a prose session's first turn saves 512.
+count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 698 tokens and `AskProseReply`'s
+186, so a prose session's first turn saves 512.
 
 ### Entitlements
 
@@ -416,7 +416,7 @@ same tier, its prose thrown away, unless it had drawn prose with less than
 under the prose.
 
 The on-device numbers are measured. Before any tool runs, a session's fixed cost is about 3,560 of its
-8,192 tokens: instructions 612, ten tools 1,898, `AskReply`'s schema 704 and a first prompt about 350.
+8,192 tokens: instructions 612, ten tools 1,898, `AskReply`'s schema 698 and a first prompt about 350.
 Three turns ended at 4,272, 5,061 and 5,908 tokens, with replies of 130 to 300 tokens, under the cap.
 The same turn takes under 6% of Private Cloud Compute's window.
 

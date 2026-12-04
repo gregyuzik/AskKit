@@ -191,6 +191,14 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   too, which changes none that `AskEngine` saved, since it saved them within it; an engine of a host's
   own has its chips held as they arrive (Changed, above). A domain's own answer, which has no tier,
   keeps its follow-ups as the domain gave them.
+- **A follow-up loses a code fence the model wrote after the reply's brackets.** The on-device model
+  wrote `「どの本が一番古いですか？」]}```」`, the reply's closing brackets and then a Markdown code fence, and the
+  chip kept both, since a backtick wasn't among the reply's structure. After a `]` or `}` that closes
+  nothing the chip opened, a fence of three or more backticks and the rest of its line (a language tag
+  such as `json`) now counts as that structure, so the chip is cut there. Backticks the question holds
+  stay its own: a code span it closes, a title in `code` among them, is its text, and a bracket in one
+  closes nothing of the reply's. It reads the text's shape alone, in every script, and a chip saved by
+  an earlier build loses its fence too as its chat is read back.
 - **What came of a yes no longer costs its chat's filing a row this build can't read.** A row a newer
   build wrote, or one a host's row type has outgrown, reads back left out of its answer, and writing
   what came of a yes into the chat's filing wrote the filing back without it. Such a filing is now left
