@@ -45,7 +45,8 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// which the engine's rollover allows for. The SDK stops an answer there
     /// without throwing, so a streamed one that reaches it says so on its last
     /// snapshot (`AskReplySnapshot.reachedTokenCap`), and the engine keeps it,
-    /// truncated unless the cap came in its follow-ups; a refine pass's
+    /// truncated only where the cap cut its prose with nothing to say the
+    /// model ended it; a refine pass's
     /// response that reaches it throws.
     public static let onDeviceAnswerCap = AskContinuation.onDeviceAnswerCap
 

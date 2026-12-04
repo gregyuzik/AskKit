@@ -1789,12 +1789,20 @@ public actor AskEngine<Domain: AskDomain> {
         }
 
         let raw = outcome.answer ?? ""
+        // **Where the cap cut the reply.** In its follow-ups, after its prose,
+        // kind and tiles were finished, it is a finished answer with the
+        // follow-ups the model finished. Before them, it is finished too where
+        // the model closed the answer's field and wrote the reply's structure
+        // after it (`AskReplyResidue.showsTheFieldEnded(_:)`), as a runaway
+        // does (#145), with no kind, tiles or follow-ups, which it never
+        // began: only prose the cap cut with nothing to say so is truncated.
+        let cappedInItsProse = outcome.reachedTokenCap && outcome.followUps == nil
+        let cutInItsProse = cappedInItsProse && !AskReplyResidue.showsTheFieldEnded(raw)
         // The prose without what the reply's structure left after it: an
         // answer the cap cut as its partials drew it, and a finished one's
         // where the model wrote that structure out (`AskPrompt.finishedText`),
-        // a reply the cap cut in its follow-ups among them, since its prose
+        // a reply the cap cut after its prose among them, since its prose
         // was finished. A field that held only that structure held no answer.
-        let cutInItsProse = outcome.reachedTokenCap && outcome.followUps == nil
         let prose = cutInItsProse ? AskPrompt.partialText(raw) : AskPrompt.finishedText(raw)
         guard !prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             log.discard(AskDiscard(tier: tier, reason: .empty, text: ""))
@@ -1807,8 +1815,9 @@ public actor AskEngine<Domain: AskDomain> {
             throw AskError.ungrounded
         }
 
-        // A capped answer the policy keeps that the cap cut before its
-        // follow-ups is truncated by the ceiling's rules, and it is the
+        // A capped answer the policy keeps that the cap cut in its prose, with
+        // nothing to say the model ended it, is truncated by the ceiling's
+        // rules, and it is the
         // answer: no refine pass revises it. Not abandoned, since its
         // generation has returned, so the conversation goes on from it as from
         // a finished one, and the rollover reads what it cost.
@@ -1822,9 +1831,12 @@ public actor AskEngine<Domain: AskDomain> {
 
         let text = AskPrompt.tidy(prose)
         // A prose reply says no kind, so the answer's is `other`, which
-        // decides nothing: no tiles to hold back, and no "Another pick".
-        let kind = shape == .prose ? AskQuestionKind.other : domain.normalizedKind(outcome.questionKind)
-        let tiles = chosenTiles(outcome.tiles, showsEveryMatch: outcome.showsEveryMatch, kind: kind, text: text)
+        // decides nothing: no tiles to hold back, and no "Another pick". One
+        // the cap ended after its prose chose neither.
+        let kind = shape == .prose
+            ? AskQuestionKind.other : (cappedInItsProse ? nil : domain.normalizedKind(outcome.questionKind))
+        let tiles = cappedInItsProse
+            ? [] : chosenTiles(outcome.tiles, showsEveryMatch: outcome.showsEveryMatch, kind: kind, text: text)
         stats.characters = text.count
         logTurn(stats)
 

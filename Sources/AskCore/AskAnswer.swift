@@ -36,7 +36,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// Up to two questions offered as the next thing to ask, cleaned to plain
     /// text (`cleanedFollowUps(_:)`), except a deterministic answer's, which
     /// are the domain's with only their duplicates dropped. Empty for a
-    /// truncated answer. A reply its token cap cut in its follow-ups keeps
+    /// truncated answer, and for one the token cap cut after its prose. A
+    /// reply its token cap cut in its follow-ups keeps
     /// the ones the model finished (`isTruncated`). An answer on a tier that
     /// an engine of a host's own
     /// gave is held to the same guard as AskUI's store takes it in and as a
@@ -50,8 +51,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     public let questionKind: AskQuestionKind?
     /// The answer ended part-way: the turn's deadline cut the stream, the
     /// model's reply reached its token cap (`AskReplySnapshot.reachedTokenCap`)
-    /// before its follow-ups, which the SDK ends as though it had finished,
-    /// or the reader stopped a turn that had already written something
+    /// in its prose with nothing to say the model had ended it, which the SDK
+    /// ends as though it had finished, or the reader stopped a turn that had
+    /// already written something
     /// (`AskThreadEntry.stopped` tells a stop from the other two). `text` is
     /// as far as it got, kept by the rule a finished answer is kept by:
     /// grounded, unless the domain's policy keeps answers nothing grounded
@@ -66,7 +68,11 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// finished answer, with the follow-ups the model finished
     /// (`followUpsFinishedBeforeTheCap(_:)`) and no refine pass. On device
     /// that is where about a third of the runaways that reach the cap happen
-    /// (#145).
+    /// (#145). Nor is one the cap cut in its prose after the model closed the
+    /// field and wrote the reply's structure on as text
+    /// (`AskReplyResidue.showsTheFieldEnded(_:)`): its prose is whole, and it
+    /// is a finished answer with no kind, tiles or follow-ups, which the
+    /// model never began.
     public let isTruncated: Bool
     /// The domain's factual sentence about why the answer chose what it shows
     /// (`AskDomain.basis(for:)`), never sentiment, never a percentage. Asked
@@ -486,7 +492,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// `chip` without what followed its question once the model lost its place
     /// in the reply (`cleanedFollowUps(_:)`), or as it is where nothing did:
     /// cut where the reply's structure begins
-    /// (`whereTheReplysStructureBegins(in:finished:)`), then trimmed of what
+    /// (`whereTheReplysStructureBegins(in:)`), then trimmed of what
     /// the cut left at its end: the space and the `,` or `:` between the
     /// reply's fields, the `"` that closed the reply's field
     /// (`closesTheRepliesField(_:)`), and a corner bracket that closed it in
@@ -494,7 +500,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// didn't touch keeps them, as `…ですか？」` does: with nothing after it,
     /// nothing says that the reply's field closed there.
     static func withoutReplyResidue(_ chip: String) -> String {
-        guard let cut = whereTheReplysStructureBegins(in: Substring(chip), finished: true) else { return chip }
+        guard let cut = whereTheReplysStructureBegins(in: Substring(chip)) else { return chip }
         var kept = Substring(chip)[..<cut]
         func trimSeparators() {
             while let last = kept.last, last.isWhitespace || last == "," || last == ":" {
@@ -530,8 +536,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///      or the backticks of a Markdown code fence (`]}``` ``` …`), as a
     ///      model writes one round the reply it took for a code block,
     ///      whatever follows either;
-    ///    - in a finished chip, nothing after it but more of the reply's
-    ///      structure: `]`, `}`, `"`, `,`, `:`, space, a run in angle
+    ///    - nothing after it but more of the reply's structure: `]`, `}`, `"`, `,`, `:`, space, a run in angle
     ///      brackets, a token in a form step 1 doesn't know (`<end_of_turn>`),
     ///      and a fence with the rest of its line (`isReplyResidue(_:)`).
     ///
@@ -539,19 +544,11 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///    so is one inside a code span the chip closes, as in `` `]` ``, which
     ///    Markdown reads as text.
     ///
-    /// **`finished` says whether the chip's end is its own.** A finished
-    /// chip's is. A chip still streaming (`AskRunaway`) may yet go on past a
-    /// bracket at its end, or close a code span it has opened, so only a
-    /// token, or a bracket with a corner before it or a token or a fence
-    /// after it outside any span still open, decides there: each stays the
-    /// reply's whatever is written after it, so the finished chip is cut
-    /// where the streaming one was.
-    ///
     /// Read from the text's shape alone, so it holds in every script, Thai's
     /// questions with no mark at their end included (house rule 7): a chip
     /// opens what it closes, goes on past a bracket of its own, and keeps one
     /// inside a code span it closes.
-    static func whereTheReplysStructureBegins(in chip: Substring, finished: Bool) -> String.Index? {
+    static func whereTheReplysStructureBegins(in chip: Substring) -> String.Index? {
         let token = chip.indices.first { isWhole(AskReplyResidue.bracketedToken(chip[$0...])) }
         let kept = chip[..<(token ?? chip.endIndex)]
         var squares = 0
@@ -567,25 +564,16 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
             case "`":
                 // A code span the chip closes is its text, as Markdown reads
                 // it, so a bracket in it closes nothing of the reply's. A run
-                // that closes nothing is text too, in a finished chip; a
-                // streaming one may still close it, so nothing after it
-                // decides.
+                // that closes nothing is text too.
                 let run = kept[index...].prefix { $0 == "`" }
-                guard let close = AskReplyResidue.endOfCodeSpan(openedBy: run, in: kept) else {
-                    guard finished else { return token }
-                    index = run.endIndex
-                    afterAStrayCorner = false
-                    continue
-                }
-                index = close
+                index = AskReplyResidue.endOfCodeSpan(openedBy: run, in: kept) ?? run.endIndex
                 afterAStrayCorner = false
                 continue
             case "[": squares += 1
             case "{": braces += 1
             case "]" where squares == 0, "}" where braces == 0:
                 let tail = kept[index...]
-                if afterAStrayCorner || runsIntoABareToken(tail) || runsIntoAFence(tail)
-                    || (finished && isReplyResidue(tail)) {
+                if afterAStrayCorner || runsIntoABareToken(tail) || runsIntoAFence(tail) || isReplyResidue(tail) {
                     return index
                 }
             case "]": squares -= 1

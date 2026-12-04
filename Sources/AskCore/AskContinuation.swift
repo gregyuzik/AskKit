@@ -356,8 +356,9 @@ nonisolated package enum AskContinuation {
     /// The longest on-device answer, in tokens: a guard against a runaway, not
     /// a length rule. The SDK stops a response at the cap without throwing,
     /// which on a runaway is better than the overflow it would otherwise
-    /// reach. A streamed answer that reaches it is kept, truncated unless the
-    /// cap came in its follow-ups (`AskReplySnapshot.reachedTokenCap`).
+    /// reach. A streamed answer that reaches it is kept
+    /// (`AskReplySnapshot.reachedTokenCap`), truncated only where the cap cut
+    /// its prose with nothing to say the model ended it.
     ///
     /// **It is reached by runaways, never by long prose.** In vultyr's eval,
     /// 8 of 20 on-device follow-ups in one arm ran to it, taking 30–36 s
