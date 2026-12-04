@@ -824,16 +824,28 @@ nonisolated public enum AskPrompt {
         return String(rest)
     }
 
-    /// A streaming snapshot as the thread may draw it.
+    /// A streaming snapshot as the thread may draw it, and a truncated
+    /// answer's prose, which is the last one drawn.
     ///
-    /// Snapshots are cumulative, so the prose only ever grows, except at an
-    /// emphasis marker: in `**bol`, the dangling `**` renders as two asterisks
-    /// that vanish on the next snapshot. So a trailing run of `*` or `_` goes,
-    /// opener or closer, and then the last `**` if it is left unpaired, which
-    /// keeps the drawn text prefix-monotone, as the reveal renderer's arrival
-    /// stamps assume. A lone `*` or `_` opener earlier in the text stays.
+    /// Snapshots are cumulative, so the prose only ever grows, except where
+    /// what it ends with is not yet drawable:
+    /// - **What the reply's structure left after the prose.** A model that
+    ///   took its prose for finished and lost its place in the reply writes
+    ///   the reply's `}`, its next key or its own end-of-turn token into the
+    ///   field, as text (`知りたいですか？」}ctrl46`). Cut where that begins,
+    ///   and a trailing mark that could still be the start of it, such as a
+    ///   `」` or a `,`, held back until what follows decides
+    ///   (`AskReplyResidue.prose(_:finished:)`).
+    /// - **An emphasis marker.** In `**bol`, the dangling `**` renders as two
+    ///   asterisks that vanish on the next snapshot. So, after that cut, a
+    ///   trailing run of `*` or `_` goes, opener or closer, and then the last
+    ///   `**` if it is left unpaired. A lone `*` or `_` opener earlier in the
+    ///   text stays.
+    ///
+    /// Both keep the drawn text prefix-monotone, as the reveal renderer's
+    /// arrival stamps assume and house rule 5 asks.
     static func partialText(_ text: String) -> String {
-        var out = text
+        var out = AskReplyResidue.prose(text, finished: false)
         // A trailing run of emphasis markers is either an opener with nothing
         // after it yet, or the first half of a closer. Neither is drawable.
         while let last = out.last, last == "*" || last == "_" { out.removeLast() }

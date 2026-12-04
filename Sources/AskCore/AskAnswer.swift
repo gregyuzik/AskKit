@@ -467,8 +467,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///    the reply's field closed there.
     static func withoutReplyResidue(_ chip: String) -> String {
         var kept = Substring(chip)
-        if let token = kept.firstRange(of: /<ctrl\d+>|<\|[^|<>\s]*\|>/) {
-            kept = kept[..<token.lowerBound]
+        if let token = kept.indices.first(where: { isWhole(AskReplyResidue.bracketedToken(kept[$0...])) }) {
+            kept = kept[..<token]
         }
         var squares = 0
         var braces = 0
@@ -480,7 +480,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
                 // it, so a bracket in it closes nothing of the reply's. A run
                 // that closes nothing is text too.
                 let run = kept[index...].prefix { $0 == "`" }
-                index = endOfCodeSpan(openedBy: run, in: kept) ?? run.endIndex
+                index = AskReplyResidue.endOfCodeSpan(openedBy: run, in: kept) ?? run.endIndex
                 continue scan
             case "[": squares += 1
             case "{": braces += 1
@@ -522,45 +522,36 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// there is `ctrl` a token: anywhere else, after a bracket the chip
     /// opened included, it is the chip's text.
     private static func runsIntoABareToken(_ tail: Substring) -> Bool {
-        tail.drop { $0 == "]" || $0 == "}" }.prefixMatch(of: /ctrl\d/) != nil
+        isWhole(AskReplyResidue.bareToken(tail.drop { $0 == "]" || $0 == "}" }))
+    }
+
+    /// Whether `match` is a whole piece of the reply's structure: a chip is
+    /// finished, so one it ends part-way into is its text.
+    private static func isWhole(_ match: AskReplyResidue.Match) -> Bool {
+        if case .whole = match { true } else { false }
     }
 
     /// Whether `tail`, from a `]` or `}` that closes nothing its chip opened,
     /// holds only what the reply's structure writes after a field it closes:
     /// brackets, braces, the quotes and separators between its fields, space,
-    /// a run in angle brackets, and a Markdown code fence, as a model writes
-    /// one round the reply it took for a code block. A fence is a run of
-    /// three or more backticks and the rest of its line, which holds no
-    /// backtick: a language tag (`]}```json`), or what the model wrote on
-    /// after it (`]}```」`). A shorter run, or a backtick further along the
-    /// line, is the chip's: Markdown reads neither as a fence.
+    /// a run in angle brackets (`AskReplyResidue.angleRun(_:)`), and a
+    /// Markdown code fence, as a model writes one round the reply it took for
+    /// a code block (`AskReplyResidue.fence(_:)`): a language tag
+    /// (`]}```json`), or what the model wrote on after it (`]}```」`).
     private static func isReplyResidue(_ tail: Substring) -> Bool {
-        var rest = tail.replacing(/<[^<>\s]*>/, with: "")[...]
+        var rest = tail
         while let next = rest.first {
             if "]}\",:".contains(next) || next.isWhitespace {
                 rest = rest.dropFirst()
-                continue
+            } else if case .whole(let end) = AskReplyResidue.angleRun(rest) {
+                rest = rest[end...]
+            } else if case .whole(let end) = AskReplyResidue.fence(rest) {
+                rest = rest[end...]
+            } else {
+                return false
             }
-            let fence = rest.prefix { $0 == "`" }
-            guard fence.count >= 3 else { return false }
-            let line = rest[fence.endIndex...].prefix { !$0.isNewline }
-            guard !line.contains("`") else { return false }
-            rest = rest[line.endIndex...]
         }
         return true
-    }
-
-    /// Where the code span that `run`, a run of backticks in `text`, opens
-    /// ends: just past the next run of as many, as Markdown closes one, or
-    /// nil where none follows and the run is text.
-    private static func endOfCodeSpan(openedBy run: Substring, in text: Substring) -> String.Index? {
-        var index = run.endIndex
-        while let start = text[index...].firstIndex(of: "`") {
-            let next = text[start...].prefix { $0 == "`" }
-            if next.count == run.count { return next.endIndex }
-            index = next.endIndex
-        }
-        return nil
     }
 
     /// Whether the `"` that `chip`, cut where the reply's structure began,
@@ -585,27 +576,16 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
 
     /// Whether the corner bracket that `chip`, cut where the reply's structure
     /// began, ends with closes nothing the chip opened, and so closed the
-    /// reply's field: a `」` or `』` with no `「` or `『` before it still open
-    /// for it, as the on-device model writes one where the field's `"`
-    /// belongs (`ですか？」]}`). One that closes a quote the chip opened is the
-    /// chip's, as in `「どの本が一番古いですか？」`, an inner `『…』` included.
-    ///
-    /// Only the corner brackets, whose openers are marks of their own: other
-    /// quotes' closing marks open a quote too, somewhere (German's `»…«` opens
-    /// with `»`, its `„…“` closes with English's opening `“`), so pairing
-    /// can't tell a closing one from an opening one.
+    /// reply's field in the quote's place (`ですか？」]}`), as `AskOpenCorners`
+    /// reads one. One that closes a quote the chip opened is the chip's, as in
+    /// `「どの本が一番古いですか？」`.
     private static func closesACornerItNeverOpened(_ chip: Substring) -> Bool {
-        let openers: [Character: Character] = ["」": "「", "』": "『"]
-        guard let closer = chip.last, let opener = openers[closer] else { return false }
-        var open = 0
-        for character in chip.dropLast() {
-            if character == opener {
-                open += 1
-            } else if character == closer, open > 0 {
-                open -= 1
-            }
+        var corners = AskOpenCorners()
+        var closesNothing = false
+        for character in chip {
+            closesNothing = corners.closesNothing(character)
         }
-        return open == 0
+        return closesNothing
     }
 
     /// A domain's own follow-ups, as given but for the empty and the

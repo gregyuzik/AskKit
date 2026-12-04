@@ -1,0 +1,329 @@
+import Foundation
+#if canImport(FoundationModels) && !os(tvOS)
+import FoundationModels
+#endif
+
+/// What the reply's structure leaves in a field once a model loses its place
+/// in the reply, read from the text's shape alone, so it holds in every script
+/// (house rule 7): the grammar AskKit's two cleaners share, a chip's
+/// (`AskAnswer.cleanedFollowUps(_:)`) and the answer's prose's
+/// (`prose(_:finished:)`), and the prose's own cut.
+///
+/// Each piece of the grammar reads from the start of a run of text, and says
+/// whether the run opens with it (`Match.whole`), ends part-way into it
+/// (`Match.partial`, the text's end still inside what could be one), or
+/// doesn't (`Match.none`). A chip is finished, so it counts only a whole one;
+/// a partial answer holds back what could still turn out to be one.
+nonisolated enum AskReplyResidue {
+    /// How a run of text opens with a piece of the reply's structure.
+    nonisolated enum Match: Equatable {
+        /// It doesn't, whatever follows.
+        case none
+        /// The text ends inside what could still be one.
+        case partial
+        /// It does, up to this index.
+        case whole(String.Index)
+    }
+
+    // MARK: - The reply's keys
+
+    /// The reply schema's fields after the answer, as the model writes their
+    /// keys into the reply: read from `AskReply`'s schema, the one the model
+    /// is held to, so they are the type's own names and follow it when it
+    /// changes. The schema orders the answer first, so the prose can stream
+    /// (`AskReplyShapeTests`), and the keys after it are the ones a model
+    /// that took its prose for finished writes next. The prose reply's two
+    /// fields are among them. None where Foundation Models doesn't compile,
+    /// which has no reply to leave a key behind.
+    #if canImport(FoundationModels) && !os(tvOS)
+    static let keys: [String] = {
+        guard let data = try? JSONEncoder().encode(AskReply.generationSchema),
+              let schema = try? JSONDecoder().decode(OrderedFields.self, from: data) else { return [] }
+        return Array(schema.order.dropFirst())
+    }()
+
+    /// The order the schema keeps its fields in, under the key its JSON
+    /// writes it to.
+    private nonisolated struct OrderedFields: Decodable {
+        let order: [String]
+
+        enum CodingKeys: String, CodingKey {
+            case order = "x-order"
+        }
+    }
+    #else
+    static let keys: [String] = []
+    #endif
+
+    // MARK: - The answer's prose
+
+    /// `text`, an answer's prose, without what the reply's structure left
+    /// after it once the model took the prose for finished and lost its place
+    /// in the reply (#150). The on-device model closes the field with `」` or
+    /// `,` where JSON closes it with a `"`, then writes on, as text, the
+    /// object's `}`, the next key or its own end-of-turn token:
+    /// `知りたいですか？」}ctrl46```json`, `ですか？」, `,
+    /// `あります。\n\nquestionKind: `, `ひとつです。,`.
+    ///
+    /// **Cut where the structure shows the field ended**, at the first of:
+    /// - a `」` or `』` that closes nothing the prose opened, a `"` it left
+    ///   unpaired, or a `}` that closes no `{` of its own, with the reply's
+    ///   structure after it, past the separators and quotes between its
+    ///   fields (`,`, `"`, `」`, `』`, space): a `}` or `]`, a `{` that opens
+    ///   a key, a control token in either form (`<ctrl46>`, `<|end|>`,
+    ///   `ctrl46` written bare), any other run in angle brackets, a Markdown
+    ///   code fence, or a key of the reply's (`questionKind:`, `"tiles":`);
+    /// - a `,` with only those separators after it, or a control token or a
+    ///   key;
+    /// - a line, the first included, that opens with a key, quoted or not;
+    /// - a control token in angle brackets anywhere: nothing an answer says is
+    ///   spelled so.
+    ///
+    /// Then trimmed of the space the cut left at its end. Inside a code span
+    /// the prose closes, nothing is structure, as Markdown reads it as text.
+    /// A paired `「…」` or `"…"`, other scripts' quotes (`«…»`, whose closing
+    /// marks open a quote somewhere, so pairing can't tell them apart), a `{`
+    /// mid-sentence and a key's name as a word ("the tiles are…", with no
+    /// colon after it) are the prose's.
+    ///
+    /// **`finished` says whether the text's end is the field's.** A finished
+    /// reply's is, so only structure the model wrote counts, and a `,` before
+    /// the end, the separator before a field that never came: an unpaired
+    /// mark at the very end is the prose's (`a 7" single`, `ですか？」`). A
+    /// partial's end is only as far as the stream got, so what could still
+    /// turn out to be structure is held back until what follows decides it:
+    /// a trailing `」`, `"` or `,`, a key half-written at the start of a line,
+    /// `<ct`. It draws once prose follows, so the partials only ever grow,
+    /// and the reader is never shown what is then taken back (house rule 5).
+    /// A truncated answer is its last partial, so it ends before such a
+    /// mark too; a finished one begins with its last partial, and adds what
+    /// was held back.
+    ///
+    /// Cleaned again, the text is as it was: the cut runs until nothing more
+    /// goes.
+    static func prose(_ text: String, finished: Bool) -> String {
+        var kept = Substring(text)
+        while let cut = firstCut(in: kept, finished: finished) {
+            var shorter = kept[..<cut]
+            while let last = shorter.last, last.isWhitespace { shorter.removeLast() }
+            guard shorter.endIndex < kept.endIndex else { break }
+            kept = shorter
+        }
+        return kept.endIndex == text.endIndex ? text : String(kept)
+    }
+
+    /// Where `prose(_:finished:)` cuts `text` first, or nil where it doesn't.
+    private static func firstCut(in text: Substring, finished: Bool) -> String.Index? {
+        var corners = AskOpenCorners()
+        var quotes = 0
+        var braces = 0
+        var startsALine = true
+        var index = text.startIndex
+        while true {
+            if startsALine, opensWithAKey(text[index...], finished: finished) { return index }
+            guard index < text.endIndex else { return nil }
+            let character = text[index]
+            let next = text.index(after: index)
+            startsALine = character.isNewline
+            switch character {
+            case "`":
+                // A code span the prose closes is its text; a run that closes
+                // nothing is text too.
+                let run = text[index...].prefix { $0 == "`" }
+                index = endOfCodeSpan(openedBy: run, in: text) ?? run.endIndex
+                continue
+            case "<":
+                if decides(bracketedToken(text[index...]), finished: finished) { return index }
+            case "\"":
+                quotes += 1
+                if quotes % 2 == 1, endsTheField(text[next...], finished: finished) { return index }
+            case "{":
+                braces += 1
+            case "}" where braces > 0:
+                braces -= 1
+            case "}":
+                if endsTheField(text[next...], finished: finished) { return index }
+            case ",":
+                if separatesTheField(text[next...], finished: finished) { return index }
+            default:
+                if corners.closesNothing(character), endsTheField(text[next...], finished: finished) { return index }
+            }
+            index = next
+        }
+    }
+
+    /// Whether a match ends the field: a whole one always, and one the text
+    /// ends inside only while the stream may still finish it.
+    private static func decides(_ match: Match, finished: Bool) -> Bool {
+        switch match {
+        case .whole: true
+        case .partial: !finished
+        case .none: false
+        }
+    }
+
+    /// Whether `rest`, after a mark that closes nothing of the prose, is the
+    /// reply's structure: past its separators, the end of the text (a
+    /// partial's, or a finished field's after a `,`), or a piece of the
+    /// grammar.
+    private static func endsTheField(_ rest: Substring, finished: Bool) -> Bool {
+        let (after, separated) = pastTheSeparators(rest)
+        guard !after.isEmpty else { return !finished || separated }
+        if after.first == "}" || after.first == "]" { return true }
+        if after.first == "{" { return decides(opensAKey(after.dropFirst()), finished: finished) }
+        for match in [bracketedToken(after), bareToken(after), angleRun(after), fence(after), key(after)] where match != .none {
+            return decides(match, finished: finished)
+        }
+        return false
+    }
+
+    /// Whether `rest`, after a `,`, is the reply's: nothing past the
+    /// separators, which makes the comma the reply's own, or a control token
+    /// or a key. A `{` or a `}` after a comma is the prose's, as in
+    /// `the template, {name}, …`.
+    private static func separatesTheField(_ rest: Substring, finished: Bool) -> Bool {
+        let after = pastTheSeparators(rest).rest
+        guard !after.isEmpty else { return true }
+        for match in [bracketedToken(after), bareToken(after), key(after)] where match != .none {
+            return decides(match, finished: finished)
+        }
+        return false
+    }
+
+    /// Whether the line `line` starts opens with a key of the reply's, quoted
+    /// or not, or, in a partial, holds nothing yet, so a line break is drawn
+    /// only with the words after it.
+    private static func opensWithAKey(_ line: Substring, finished: Bool) -> Bool {
+        let after = line.drop { $0.isWhitespace || $0 == "\"" }
+        guard !after.isEmpty else { return !finished }
+        return decides(key(after), finished: finished)
+    }
+
+    /// `rest` past the separators and quotes the reply writes between its
+    /// fields, and whether a `,` was among them.
+    private static func pastTheSeparators(_ rest: Substring) -> (rest: Substring, separated: Bool) {
+        let after = rest.drop { $0.isWhitespace || $0 == "," || $0 == "\"" || $0 == "」" || $0 == "』" }
+        return (after, rest[..<after.startIndex].contains(","))
+    }
+
+    /// What follows a `{`: a quote, or a key, as the reply's next object
+    /// opens.
+    private static func opensAKey(_ rest: Substring) -> Match {
+        let inside = rest.drop(while: \.isWhitespace)
+        guard let first = inside.first else { return .partial }
+        return first == "\"" ? .whole(inside.index(after: inside.startIndex)) : key(inside)
+    }
+
+    // MARK: - The grammar
+
+    /// A key of the reply's (`keys`) and the colon after it: `questionKind:`,
+    /// or `tiles":` once its opening quote is behind it. A key's name with no
+    /// colon after it is a word.
+    static func key(_ text: Substring) -> Match {
+        for name in keys {
+            if text.hasPrefix(name) {
+                var after = text.dropFirst(name.count)
+                if after.first == "\"" { after = after.dropFirst() }
+                after = after.drop(while: \.isWhitespace)
+                guard let colon = after.first else { return .partial }
+                if colon == ":" { return .whole(after.index(after: after.startIndex)) }
+            } else if name.hasPrefix(text) {
+                return .partial
+            }
+        }
+        return .none
+    }
+
+    /// A control token in angle brackets, either form a model's vocabulary
+    /// writes one in: `<ctrl46>`, `<|end|>`.
+    static func bracketedToken(_ text: Substring) -> Match {
+        guard text.first == "<" else { return .none }
+        let inner = text.dropFirst()
+        if inner.first == "|" {
+            let name = inner.dropFirst().prefix { !($0 == "|" || $0 == "<" || $0 == ">" || $0.isWhitespace) }
+            let rest = inner[name.endIndex...]
+            guard let bar = rest.first else { return .partial }
+            guard bar == "|" else { return .none }
+            let close = rest.dropFirst()
+            guard let last = close.first else { return .partial }
+            return last == ">" ? .whole(close.index(after: close.startIndex)) : .none
+        }
+        guard case .whole(let end) = bareToken(inner) else { return bareToken(inner) }
+        guard let last = inner[end...].first else { return .partial }
+        return last == ">" ? .whole(inner.index(after: end)) : .none
+    }
+
+    /// A control token written bare, `ctrl` and its number, as the on-device
+    /// model writes one without its angle brackets.
+    static func bareToken(_ text: Substring) -> Match {
+        guard text.hasPrefix("ctrl") else { return "ctrl".hasPrefix(text) ? .partial : .none }
+        let number = text.dropFirst(4)
+        if let digits = number.prefixMatch(of: /\d+/) { return .whole(digits.range.upperBound) }
+        return number.isEmpty ? .partial : .none
+    }
+
+    /// A run in angle brackets, a token in a form `bracketedToken(_:)`
+    /// doesn't know included (`<end_of_turn>`).
+    static func angleRun(_ text: Substring) -> Match {
+        guard text.first == "<" else { return .none }
+        let body = text.dropFirst().prefix { !($0 == "<" || $0 == ">" || $0.isWhitespace) }
+        guard body.endIndex < text.endIndex else { return .partial }
+        return text[body.endIndex] == ">" ? .whole(text.index(after: body.endIndex)) : .none
+    }
+
+    /// A Markdown code fence, as a model writes one round the reply it took
+    /// for a code block: a run of three or more backticks and the rest of its
+    /// line, which holds no backtick, such as a language tag (```` ```json ````)
+    /// or what the model wrote on after it (```` ```」 ````). A shorter run,
+    /// or a backtick further along the line, is text: Markdown reads neither
+    /// as a fence.
+    static func fence(_ text: Substring) -> Match {
+        let run = text.prefix { $0 == "`" }
+        guard run.count >= 3 else { return !run.isEmpty && run.endIndex == text.endIndex ? .partial : .none }
+        let line = text[run.endIndex...].prefix { !$0.isNewline }
+        return line.contains("`") ? .none : .whole(line.endIndex)
+    }
+
+    /// Where the code span that `run`, a run of backticks in `text`, opens
+    /// ends: just past the next run of as many, as Markdown closes one, or
+    /// nil where none follows and the run is text.
+    static func endOfCodeSpan(openedBy run: Substring, in text: Substring) -> String.Index? {
+        var index = run.endIndex
+        while let start = text[index...].firstIndex(of: "`") {
+            let next = text[start...].prefix { $0 == "`" }
+            if next.count == run.count { return next.endIndex }
+            index = next.endIndex
+        }
+        return nil
+    }
+}
+
+/// The corner brackets a text has opened and not yet closed, read a character
+/// at a time: a `」` or `』` with no `「` or `『` still open for it closes
+/// nothing the text opened, as a model writes one where the reply's `"`
+/// belongs (`ですか？」]}`). One that closes a quote the text opened is the
+/// text's, an inner `『…』` included.
+///
+/// Only the corner brackets, whose openers are marks of their own: other
+/// quotes' closing marks open a quote too, somewhere (German's `»…«` opens
+/// with `»`, its `„…“` closes with English's opening `“`), so pairing can't
+/// tell a closing one from an opening one.
+nonisolated struct AskOpenCorners {
+    private var open: [Character: Int] = [:]
+
+    /// Reads `character`: whether it is a corner bracket that closes nothing
+    /// read before it.
+    mutating func closesNothing(_ character: Character) -> Bool {
+        switch character {
+        case "「", "『":
+            open[character, default: 0] += 1
+        case "」", "』":
+            let opener: Character = character == "」" ? "「" : "『"
+            guard open[opener, default: 0] > 0 else { return true }
+            open[opener, default: 0] -= 1
+        default:
+            break
+        }
+        return false
+    }
+}

@@ -1845,7 +1845,9 @@ extension Trait where Self == ConditionTrait {
             toolCallsAfter: 0
         ))
         let recording = await record(engine.ask("second"))
-        #expect(recording.partials == ["Sure,", "Sure, anything."])
+        // The first snapshot's trailing comma waits for the words after it:
+        // it could have been the reply's separator (`AskPrompt.partialText`).
+        #expect(recording.partials == ["Sure", "Sure, anything."])
         #expect(recording.answer?.text == "Sure, anything.")
     }
 
