@@ -631,6 +631,9 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
     private let generationEnds = DispatchSemaphore(value: 0)
     /// `makeSession` returns nil for these tiers.
     let refusesSession = Mutex<Set<AskTier>>([])
+    /// `makeSession` builds this many sessions and returns nil after: a seam
+    /// that stops serving between a turn's first ask and its re-ask.
+    let refusesSessionsAfter = Mutex<Int?>(nil)
     /// `makeSession` throws for these tiers: a session build that fails as
     /// the network does.
     let sessionFailures = Mutex<[AskTier: URLError]>([:])
@@ -693,6 +696,9 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
         instructionsSeen.withLock { $0.append(instructions) }
         if let failure = sessionFailures.withLock({ $0[tier] }) { throw failure }
         guard !refusesSession.withLock({ $0.contains(tier) }) else { return nil }
+        if let limit = refusesSessionsAfter.withLock({ $0 }), instructionsSeen.withLock({ $0.count }) > limit {
+            return nil
+        }
         let boxed = boxesAs.withLock { $0[tier] } ?? tier
         if buildsShapelessSessions.withLock({ $0 }) {
             return AskSessionBox(session: ShapelessSession(base: session(for: tier)), tier: boxed)

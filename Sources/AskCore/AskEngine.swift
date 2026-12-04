@@ -1009,7 +1009,7 @@ public actor AskEngine<Domain: AskDomain> {
             if let scopeLine { prompt = scopeLine + "\n" + prompt }
             prompt = photoLines.map { $0 + "\n" }.joined() + prompt
             do {
-                let (answer, abandoned) = try await stream(
+                let (answer, spent) = try await stream(
                     question: question, prompt: prompt, images: sentPhotos,
                     box: kept.box, collector: kept.collector, relay: kept.relay,
                     isFollowUp: true, appRetrieved: kept.appRetrieved,
@@ -1024,8 +1024,10 @@ public actor AskEngine<Domain: AskDomain> {
                 ))
                 // A generation the deadline gave up on may still be writing on
                 // this session, and a second request on it throws
-                // `concurrentRequests`: the next question starts fresh.
-                if abandoned { kept.needsFreshSession = true }
+                // `concurrentRequests`; a reply that ran to its token cap left
+                // a runaway in its transcript. Either way the next question
+                // starts fresh.
+                if spent { kept.needsFreshSession = true }
                 if isCurrent(chat) { conversation = kept }
                 return
             } catch is CancellationError {
@@ -1075,7 +1077,7 @@ public actor AskEngine<Domain: AskDomain> {
 
         let collector: AskCollector<Row>
         let relay: AskActivityRelay
-        let box: AskSessionBox
+        var box: AskSessionBox
         if mode.joinsThread, isCurrent(chat), let warmed = takeWarm(for: tier) {
             // The warm session's tools hold the warm session's relay. Minting a
             // new one here would leave every tool reporting into an object
@@ -1148,7 +1150,8 @@ public actor AskEngine<Domain: AskDomain> {
 
         var appRetrieved = false
         var answer: AskAnswer<Row>
-        var abandoned: Bool
+        var spent: Bool
+        let firstReply = AskCapMark()
         // Said once the recap is in a prompt about to be sent, and not as it
         // is built: the session, the overview or the domain's lines can fail
         // the attempt first, and a turn whose recap no model saw would draw
@@ -1157,12 +1160,13 @@ public actor AskEngine<Domain: AskDomain> {
         // retry re-asks on this session, whose transcript has the recap.
         if wasSummarized { continuation.yield(.summarized) }
         do {
-            (answer, abandoned) = try await stream(
+            (answer, spent) = try await stream(
                 question: question, prompt: prompt, images: sentPhotos,
                 box: box, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: false,
                 temperature: Self.temperature(for: mode),
-                started: started, deadline: deadline, drawn: drawn, continuation: continuation
+                started: started, deadline: deadline, drawn: drawn, continuation: continuation,
+                capMark: firstReply
             )
         } catch let error as AskError where error == .ungrounded && grounding == .retrieval {
             // The grounded retry: the model would not search, so the app
@@ -1183,6 +1187,25 @@ public actor AskEngine<Domain: AskDomain> {
             drawn.restart()
             continuation.yield(.restarted(served))
             appRetrieved = true
+            // **Never on a session a runaway ran on.** A first reply that ran
+            // to its token cap left the runaway in this session's transcript,
+            // and a re-ask there runs away too: on device, asked in Japanese,
+            // 10 of 10 re-asks after a capped first reply ran to the cap
+            // again, against 11 of 105 after a clean one (#145). So the
+            // re-ask goes to a fresh session built as this one was, with the
+            // same collector and relay, and leaves the ungrounded first
+            // exchange behind; its prompt carries everything it needs.
+            if firstReply.wasReached {
+                log.routing("\(served.rawValue)'s first reply ran to its token cap — re-asking on a fresh session")
+                guard let remade = try await makeSession(
+                    tier: tier, collector: collector, relay: relay, isConversation: mode.joinsThread,
+                    deadline: deadline
+                ) else {
+                    log.routing("\(tier.rawValue) reported servable and made no session")
+                    throw AskError.couldNotAnswer
+                }
+                box = remade
+            }
             let retryPrompt = try await plannedPrompt(
                 question: question, domainLines: domainLines, tier: served,
                 isConversation: mode.joinsThread,
@@ -1193,7 +1216,7 @@ public actor AskEngine<Domain: AskDomain> {
             // transcript took the photo with the first, so it is not sent
             // twice; whether the model reads it back from there is measured on
             // a device, not here.
-            (answer, abandoned) = try await stream(
+            (answer, spent) = try await stream(
                 question: question, prompt: retryPrompt, images: [],
                 box: box, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: true,
@@ -1209,7 +1232,7 @@ public actor AskEngine<Domain: AskDomain> {
             // for and continues by; the box says what the session runs on.
             var fresh = AskConversation(
                 tier: tier, box: box, collector: collector, relay: relay, turns: 1, tail: carried,
-                appRetrieved: appRetrieved, needsFreshSession: abandoned,
+                appRetrieved: appRetrieved, needsFreshSession: spent,
                 lastReferent: domain.referent(from: answer)
             )
             fresh.remember(AskThreadTail(
@@ -1392,8 +1415,9 @@ public actor AskEngine<Domain: AskDomain> {
         deadline: ContinuousClock.Instant,
         drawn: AskDrawn<Row>,
         continuation: AsyncThrowingStream<Event, any Error>.Continuation,
-        retried: Bool = false
-    ) async throws -> (answer: AskAnswer<Row>, abandoned: Bool) {
+        retried: Bool = false,
+        capMark: AskCapMark? = nil
+    ) async throws -> (answer: AskAnswer<Row>, spent: Bool) {
         // The tier the box's session runs on, which is the one it generates
         // on, whatever tier was asked for.
         let tier = box.tier
@@ -1760,8 +1784,8 @@ public actor AskEngine<Domain: AskDomain> {
             logTurn(stats)
             let answer = await truncated(snapshot, text: partial)
             outlet.answer(answer)
-            // Abandoned, not stopped: the generation may still be writing on
-            // the session.
+            // Spent, not stopped: the generation may still be writing on the
+            // session.
             return (answer, true)
         }
 
@@ -1771,9 +1795,20 @@ public actor AskEngine<Domain: AskDomain> {
         // (`AskReplySnapshot.reachedTokenCap`). Logged by its tag, then
         // judged as any answer is: one with no prose fails, and one the policy
         // doesn't keep is ungrounded, so an answer on a fresh session under
-        // `.retrieval` still gets the grounded retry.
+        // `.retrieval` still gets the grounded retry, on a session of its own
+        // (`capMark`).
+        //
+        // **On device the cap is reached by a runaway, not by long prose.**
+        // The reply is written, then the model loses its place in the JSON:
+        // asked in Japanese, it closes a string with 「」's `」` (or a comma)
+        // instead of `"`, writes the reply's `]}` and its own end-of-turn
+        // token as text, and spends the rest of the cap on tokens no snapshot
+        // shows (#145). Wherever that happens, the session's transcript now
+        // holds it, and the next request on it runs away again, so a capped
+        // reply spends its session.
         if outcome.reachedTokenCap {
             log.routing("\(tier.rawValue) stopped at its token cap: \(AskTriage.tag(for: AskTokenCapReached.answerCap))")
+            capMark?.mark()
         }
 
         let raw = outcome.answer ?? ""
@@ -1788,18 +1823,16 @@ public actor AskEngine<Domain: AskDomain> {
             throw AskError.ungrounded
         }
 
-        // A capped answer the policy keeps is truncated by the ceiling's
-        // rules, and it is the answer: no refine pass revises it. Not
-        // abandoned, since its generation has returned, so the conversation
-        // goes on from it as from a finished one, and the rollover reads what
-        // it cost.
-        if outcome.reachedTokenCap {
+        // A capped answer the policy keeps that the cap cut before its
+        // follow-ups is truncated by the ceiling's rules, and it is the
+        // answer: no refine pass revises it.
+        if outcome.reachedTokenCap, outcome.followUps == nil {
             let partial = AskPrompt.partialText(raw)
             stats.characters = partial.count
             logTurn(stats)
             let answer = await truncated(outcome, text: partial)
             outlet.answer(answer)
-            return (answer, false)
+            return (answer, true)
         }
 
         let text = AskPrompt.tidy(raw)
@@ -1810,15 +1843,26 @@ public actor AskEngine<Domain: AskDomain> {
         stats.characters = text.count
         logTurn(stats)
 
+        // **A reply the cap cut in its follow-ups has a finished answer.** The
+        // model writes them last, so its prose, its kind and its tiles were
+        // done before the cap, and the answer is kept whole, not truncated,
+        // with each follow-up it finished. The one it was writing when the cap
+        // came, where a runaway runs, goes. The refine pass isn't asked: its
+        // session is spent.
+        let followUps = outcome.reachedTokenCap ? Array((outcome.followUps ?? []).dropLast()) : outcome.followUps ?? []
         var answer = AskAnswer<Row>(
             text: text, matches: rows, tiles: tiles,
-            followUps: AskAnswer<Row>.cleanedFollowUps(outcome.followUps ?? []),
+            followUps: AskAnswer<Row>.cleanedFollowUps(followUps),
             questionKind: kind,
             encodedPayload: await collector.turnPayload,
             proposal: await collector.turnProposal,
             grounding: stats.grounding
         )
         answer = answer.replacing(basis: basis(for: answer))
+        if outcome.reachedTokenCap {
+            outlet.answer(answer)
+            return (answer, true)
+        }
 
         // A second pass the domain may want, such as a look at photos of the
         // rows the answer chose. A failure keeps the first answer, which is
@@ -2183,6 +2227,21 @@ nonisolated private final class AskAnswerOutlet<Row: AskRow>: Sendable {
 /// error, and notes a transport failure on `tier`.
 nonisolated private struct AskSilentGeneration: Error {
     let tier: AskTier
+}
+
+/// Whether one generation's reply ran to its token cap
+/// (`AskReplySnapshot.reachedTokenCap`), marked as `AskEngine.stream` judges
+/// it, so a caller still knows once the stream has thrown: the grounded retry
+/// doesn't re-ask on a session whose transcript holds a runaway.
+nonisolated final class AskCapMark: Sendable {
+    private let reached = Mutex(false)
+
+    /// The reply ran to its cap.
+    var wasReached: Bool { reached.withLock { $0 } }
+
+    func mark() {
+        reached.withLock { $0 = true }
+    }
 }
 
 /// What one turn has on the reader's screen: the prose of the last `.partial`

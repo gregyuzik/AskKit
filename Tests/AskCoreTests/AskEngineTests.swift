@@ -1216,18 +1216,31 @@ extension Trait where Self == ConditionTrait {
         #expect(!finishingLog.routings.withLock { $0 }.contains { $0.contains("token cap") })
     }
 
-    /// The model chooses its tiles before it writes its follow-ups, so a cap
-    /// that stopped it once they had begun keeps the finished tile list and
-    /// its basis line, as the deadline does, and drops the unfinished
-    /// follow-ups. Stopped sooner, it keeps no tiles; a kind that shows none
-    /// shows none however far the model got.
-    @Test func aCappedAnswerKeepsItsTilesOnlyOnceItsFollowUpsHadBegun() async throws {
+    /// **A reply the cap cut in its follow-ups has a finished answer.** The
+    /// model writes them last, after its prose, its kind and its tiles, so
+    /// the answer is kept whole and not truncated, with its tiles, their
+    /// basis line, its kind and each follow-up it finished; the one it was
+    /// writing when the cap came, where a Japanese runaway ran on (#145),
+    /// goes. Cut before its follow-ups, the answer is truncated and keeps no
+    /// tiles; a kind that shows none shows none however far the model got.
+    @Test func aReplyCappedInItsFollowUpsKeepsItsFinishedAnswer() async throws {
         var domain = FakeDomain()
         domain.basisText = "The one you played least."
         let (engine, session, _) = makeOnDeviceEngine(domain: domain)
         session.scripts([
             FakeSession.Script(
-                snapshots: [.answering("Play Rumours", tiles: ["Rumours"], followUps: ["Which of"], reachedTokenCap: true)],
+                snapshots: [.answering(
+                    "Play **Rumours**.", kind: AskQuestionKind.pick, tiles: ["Rumours"],
+                    followUps: ["Which is older?", "どれが一番古いですか？」]}<ctrl46>```json{"],
+                    reachedTokenCap: true
+                )],
+                toolCallsAfter: 1
+            ),
+            FakeSession.Script(
+                snapshots: [.answering(
+                    "Play **Rumours**.", kind: AskQuestionKind.pick, tiles: ["Rumours"], followUps: ["Which of"],
+                    reachedTokenCap: true
+                )],
                 toolCallsAfter: 1
             ),
             FakeSession.Script(
@@ -1241,50 +1254,120 @@ extension Trait where Self == ConditionTrait {
                 toolCallsAfter: 1
             )
         ])
-        let begun = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
-        #expect(begun.isTruncated)
-        #expect(begun.tiles.map(\.displayTitle) == ["Rumours"])
-        #expect(begun.basis == "The one you played least.")
-        #expect(begun.followUps.isEmpty)
+        let twoBegun = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
+        #expect(!twoBegun.isTruncated)
+        #expect(twoBegun.text == "Play **Rumours**.")
+        #expect(twoBegun.questionKind == AskQuestionKind.pick)
+        #expect(twoBegun.tiles.map(\.displayTitle) == ["Rumours"])
+        #expect(twoBegun.basis == "The one you played least.")
+        #expect(twoBegun.followUps == ["Which is older?"])
+        let oneBegun = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
+        #expect(!oneBegun.isTruncated)
+        #expect(oneBegun.tiles.map(\.displayTitle) == ["Rumours"])
+        #expect(oneBegun.followUps.isEmpty)
         let sooner = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
         #expect(sooner.isTruncated)
         #expect(sooner.tiles.isEmpty)
         #expect(sooner.basis == nil)
+        #expect(sooner.questionKind == nil)
         let yesNo = try #require(await record(engine.ask("do I have two?", mode: .standalone)).answer)
-        #expect(yesNo.isTruncated)
+        #expect(!yesNo.isTruncated)
+        #expect(yesNo.questionKind == AskQuestionKind.yesNo)
         #expect(yesNo.tiles.isEmpty)
     }
 
     /// A capped answer is the answer: the domain's refine pass revises a
-    /// finished one, and isn't asked.
+    /// finished one, and isn't asked, whether the cap cut the prose or the
+    /// follow-ups after it, since the session it would run on is spent.
     @Test func aCappedAnswerIsNotRefined() async throws {
         var domain = FakeDomain()
         domain.refinement = AskAnswer(text: "Refined.")
         let (engine, session, _) = makeOnDeviceEngine(domain: domain)
-        session.script(FakeSession.Script(
-            snapshots: [.answering("As far as it got", reachedTokenCap: true)], toolCallsAfter: 1
-        ))
-        let answer = try #require(await record(engine.ask("q")).answer)
+        session.scripts([
+            FakeSession.Script(snapshots: [.answering("As far as it got", reachedTokenCap: true)], toolCallsAfter: 1),
+            FakeSession.Script(
+                snapshots: [.answering("All of it.", followUps: ["Which?", "And th"], reachedTokenCap: true)],
+                toolCallsAfter: 1
+            )
+        ])
+        let answer = try #require(await record(engine.ask("q", mode: .standalone)).answer)
         #expect(answer.text == "As far as it got")
         #expect(answer.isTruncated)
+        let finished = try #require(await record(engine.ask("q", mode: .standalone)).answer)
+        #expect(finished.text == "All of it.")
+        #expect(!finished.isTruncated)
         #expect(domain.refinedOn.recorded.isEmpty)
+    }
+
+    /// **A capped reply spends its session.** Its transcript holds the
+    /// runaway, and the next request on it runs away too (#145), so the next
+    /// question starts a fresh session with the recap, as after a generation
+    /// the deadline let go of, whether the cap cut the prose or the
+    /// follow-ups. An answer the cap never reached carries on.
+    @Test func aCappedReplySpendsItsSession() async throws {
+        for first in [
+            AskReplySnapshot.answering("Rumours is the one", reachedTokenCap: true),
+            .answering("Rumours is the one.", followUps: ["Which?", "And th"], reachedTokenCap: true),
+            .answering("Rumours is the one.", followUps: ["Which?", "And then?"])
+        ] {
+            let (engine, seam, _) = makeEngine(states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)])
+            let session = seam.session(for: .onDevice)
+            session.scripts([FakeSession.Script(snapshots: [first], toolCallsAfter: 1), grounded("Next.")])
+            _ = await record(engine.ask("first"))
+            let next = await record(engine.ask("second"))
+            #expect(next.answer?.text == "Next.")
+            let startsFresh = first.reachedTokenCap
+            #expect(seam.instructionsSeen.withLock { $0 }.count == (startsFresh ? 2 : 1))
+            #expect(next.summarizedCount == (startsFresh ? 1 : 0))
+            #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == startsFresh)
+        }
     }
 
     /// The cap excuses nothing: a capped first answer that read nothing is
     /// ungrounded like any other, so under `.retrieval` it gets the grounded
-    /// retry and is never shown.
-    @Test func aCappedAnswerThatReadNothingStillGetsTheGroundedRetry() async throws {
-        let (engine, session, _) = makeOnDeviceEngine()
-        session.scripts([
-            FakeSession.Script(snapshots: [.answering("Invented, and cut", reachedTokenCap: true)], toolCallsAfter: 0),
-            FakeSession.Script(snapshots: [.answering("From the search.", followUps: ["Which?"])], toolCallsAfter: 0)
-        ])
+    /// retry and is never shown. **The re-ask goes to a fresh session**: the
+    /// capped reply's runaway is in this one's transcript, and on device 10 of
+    /// 10 re-asks there ran away again (#145). An uncapped first answer is
+    /// re-asked on its own session, as ever.
+    @Test func aCappedAnswerThatReadNothingIsReAskedOnAFreshSession() async throws {
+        for firstCapped in [true, false] {
+            let (engine, seam, log) = makeEngine(states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)])
+            let session = seam.session(for: .onDevice)
+            session.scripts([
+                FakeSession.Script(
+                    snapshots: [.answering("Invented, and cut", reachedTokenCap: firstCapped)], toolCallsAfter: 0
+                ),
+                FakeSession.Script(snapshots: [.answering("From the search.", followUps: ["Which?"])], toolCallsAfter: 0)
+            ])
+            let recording = await record(engine.ask("q"))
+            let answer = try #require(recording.answer)
+            #expect(answer.text == "From the search.")
+            #expect(!answer.isTruncated)
+            #expect(answer.grounding == .appRetrieved)
+            #expect(session.planCalls.withLock { $0 } == 1)
+            #expect(!recording.partials.contains("Invented, and cut"))
+            #expect(seam.instructionsSeen.withLock { $0 }.count == (firstCapped ? 2 : 1))
+            #expect(log.routings.withLock { $0 }.contains(
+                "onDevice's first reply ran to its token cap — re-asking on a fresh session"
+            ) == firstCapped)
+        }
+    }
+
+    /// A seam that builds no session for the re-ask fails the turn, as one
+    /// that built none for the first ask does, and the capped reply is never
+    /// shown.
+    @Test func aReAskWithNoFreshSessionFailsTheTurn() async throws {
+        let (engine, seam, _) = makeEngine(states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)])
+        let session = seam.session(for: .onDevice)
+        session.script(FakeSession.Script(
+            snapshots: [.answering("Invented, and cut", reachedTokenCap: true)], toolCallsAfter: 0
+        ))
+        seam.refusesSessionsAfter.withLock { $0 = 1 }
         let recording = await record(engine.ask("q"))
-        let answer = try #require(recording.answer)
-        #expect(answer.text == "From the search.")
-        #expect(!answer.isTruncated)
-        #expect(session.planCalls.withLock { $0 } == 1)
+        #expect(recording.askError == .couldNotAnswer)
+        #expect(recording.answer == nil)
         #expect(!recording.partials.contains("Invented, and cut"))
+        #expect(session.planCalls.withLock { $0 } == 0)
     }
 
     /// A plan the cap cut fails the turn rather than search for what it never
