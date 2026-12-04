@@ -170,11 +170,40 @@ nonisolated public protocol AskSession: Sendable {
     /// transcript, with the reader's verdict), or nil where there is none to
     /// give. Defaulted, so a session built outside AskKit needs no change.
     func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data?
+
+    /// Whether `transcribeSearch(prompt:toolName:arguments:output:)` puts a
+    /// search into this session's transcript. Asked before the search runs:
+    /// a turn on a session that can't take one asks its first attempt, as it
+    /// would in English.
+    ///
+    /// False by default, so a session built outside AskKit needs no change
+    /// and keeps that first attempt.
+    var transcribesSearches: Bool { get }
+
+    /// Puts a search the app ran for the model into this session's
+    /// transcript as a call the model made would leave it: `prompt`, a call
+    /// of `toolName` with `arguments`, and `output` as that call's output.
+    /// The engine then asks `prompt` again, and the answer streams from
+    /// there.
+    ///
+    /// **Why the transcript, not the prompt.** On the on-device model, rows
+    /// fenced into a prompt, on a session holding no answer of the model's
+    /// own, came back copied line for line as the answer (#114).
+    ///
+    /// Only where `transcribesSearches` is true, and never while the session
+    /// is answering. Does nothing by default.
+    func transcribeSearch(prompt: String, toolName: String, arguments: GeneratedContent, output: String) async
 }
 
 nonisolated extension AskSession {
     /// Nil: no attachment.
     public func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data? { nil }
+
+    /// False: the session's turns ask their first attempt.
+    public var transcribesSearches: Bool { false }
+
+    /// Nothing: `transcribesSearches` is false.
+    public func transcribeSearch(prompt: String, toolName: String, arguments: GeneratedContent, output: String) async {}
 
     /// Nothing reported, so no early rollover.
     public func usage() async -> AskUsage? { nil }

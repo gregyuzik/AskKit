@@ -347,6 +347,28 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         }
     }
 
+    /// True: a search the app ran goes into this session's transcript.
+    public var transcribesSearches: Bool { true }
+
+    /// Appends `prompt`, a call of `toolName` with `arguments`, and `output`
+    /// as that call's output to the session's transcript: the entries a call
+    /// the model made itself leaves before its response. Appended, not
+    /// rewritten, so what the session has cached ahead of them stands.
+    ///
+    /// **The engine asks `prompt` again**, since the SDK has no generation
+    /// that continues a transcript without a prompt of its own (TBD).
+    public func transcribeSearch(prompt: String, toolName: String, arguments: GeneratedContent, output: String) async {
+        let id = UUID().uuidString
+        let entries: [Transcript.Entry] = [
+            .prompt(Transcript.Prompt(segments: [.text(Transcript.TextSegment(content: prompt))])),
+            .toolCalls(Transcript.ToolCalls([Transcript.ToolCall(id: id, toolName: toolName, arguments: arguments)])),
+            .toolOutput(Transcript.ToolOutput(
+                id: id, toolName: toolName, segments: [.text(Transcript.TextSegment(content: output))]
+            ))
+        ]
+        session.transcript = Transcript(entries: Array(session.transcript) + entries)
+    }
+
     /// The newest response's counts, never the session's.
     ///
     /// **`session.usage` is a running total**: every request's input, added

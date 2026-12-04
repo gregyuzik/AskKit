@@ -120,6 +120,14 @@ nonisolated struct AskGatedSession: AskSession {
 
     func prewarm(promptPrefix: String) async { await base.prewarm(promptPrefix: promptPrefix) }
 
+    var transcribesSearches: Bool { base.transcribesSearches }
+
+    /// Not gated: it generates nothing, and only changes the transcript the
+    /// next generation, which is gated, reads.
+    func transcribeSearch(prompt: String, toolName: String, arguments: GeneratedContent, output: String) async {
+        await base.transcribeSearch(prompt: prompt, toolName: toolName, arguments: arguments, output: output)
+    }
+
     func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data? {
         await base.feedbackAttachment(sentiment: sentiment)
     }
