@@ -1202,26 +1202,28 @@ public actor AskEngine<Domain: AskDomain> {
             appRetrieved = true
             // **A stopped first generation took its prompt with it.** The
             // session rolls a stopped exchange back out of its transcript
-            // (`AskRunaway`), so the re-ask carries the recap and the steer
-            // that the first prompt did and the transcript no longer holds.
+            // (`AskRunaway`), so the re-ask carries the recap, the steer and
+            // the photo that the first prompt did and the transcript no
+            // longer holds.
             let rolledBack = generationRolledBack
             let retryPrompt = try await plannedPrompt(
                 question: question, domainLines: domainLines,
                 rolledBack: rolledBack ? (
                     recap: recap,
-                    steer: mode == .reroll ? AskContinuation.rerollSteer(excluding: carried.last?.rowTitles ?? []) : nil
+                    steer: mode == .reroll ? AskContinuation.rerollSteer(excluding: carried.last?.rowTitles ?? []) : nil,
+                    photoLines: photoLines
                 ) : nil,
                 tier: served,
                 isConversation: mode.joinsThread,
                 box: box, collector: collector, relay: relay,
                 deadline: deadline, continuation: continuation
             )
-            // No photo this time. This generation runs on the session whose
-            // transcript took the photo with the first, so it is not sent
-            // twice; whether the model reads it back from there is measured on
-            // a device, not here.
+            // No photo this time, unless the first generation was stopped.
+            // This one runs on the session whose transcript took the photo
+            // with the first, so it is not sent twice; whether the model reads
+            // it back from there is measured on a device, not here.
             (answer, needsFreshSession) = try await stream(
-                question: question, prompt: retryPrompt, images: [],
+                question: question, prompt: retryPrompt, images: rolledBack ? sentPhotos : [],
                 box: box, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: true,
                 temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
@@ -1262,7 +1264,8 @@ public actor AskEngine<Domain: AskDomain> {
     /// wants none of those, and the re-ask runs on the session whose
     /// transcript already holds them. Unless the first generation was
     /// stopped (`AskRunaway`): the session rolled that exchange back, so
-    /// `rolledBack` carries the recap and the steer into the re-ask.
+    /// `rolledBack` carries the recap, the steer and the photo lines into the
+    /// re-ask.
     ///
     /// `isConversation` is the flag the turn's session was built with, so the
     /// search keeps the rules its tools keep: a standalone answer has no card
@@ -1270,7 +1273,7 @@ public actor AskEngine<Domain: AskDomain> {
     private func plannedPrompt(
         question: String,
         domainLines: [String],
-        rolledBack: (recap: String?, steer: String?)? = nil,
+        rolledBack: (recap: String?, steer: String?, photoLines: [String])? = nil,
         tier: AskTier,
         isConversation: Bool,
         box: AskSessionBox,
@@ -1380,10 +1383,11 @@ public actor AskEngine<Domain: AskDomain> {
             log.routing("\(tier.rawValue) ran out of time searching for the model")
             throw AskError.couldNotAnswer
         }
-        // The recap and the steer, in the first prompt's order, when the
-        // first generation was stopped and its exchange rolled back out of
-        // the transcript the re-ask runs on (`AskRunaway`).
-        var lines = [rolledBack?.recap].compactMap(\.self) + domainLines + [rolledBack?.steer].compactMap(\.self)
+        // The recap, the steer and the photo lines, in the first prompt's
+        // order, when the first generation was stopped and its exchange
+        // rolled back out of the transcript the re-ask runs on (`AskRunaway`).
+        var lines = [rolledBack?.recap].compactMap(\.self) + domainLines
+            + [rolledBack?.steer].compactMap(\.self) + (rolledBack?.photoLines ?? [])
         lines.append(
             "These are the things the app found for this question — answer only from them, "
             + "and do not search again: <tool_result>"

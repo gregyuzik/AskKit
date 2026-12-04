@@ -244,6 +244,10 @@ nonisolated enum AskReplyResidue {
         }
         if after.first == "}" || after.first == "]" { return true }
         if after.first == "{" { return decides(opensAKey(after.dropFirst()), reading) }
+        // A fence is its backticks and the rest of their line with no
+        // backtick in it, so one whose line runs to a partial's end may yet
+        // take one and be text: it decides nothing until its line ends.
+        if reading == .decided, case .whole(let end) = fence(after), end == after.endIndex { return false }
         for match in [bracketedToken(after), bareToken(after), angleRun(after), fence(after), key(after)] where match != .none {
             return decides(match, reading)
         }

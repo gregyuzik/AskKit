@@ -205,6 +205,13 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         var toolNeverReturns = false
         /// Tool calls the transcript will report after this generation.
         var toolCallsAfter = 0
+        /// Tool calls the transcript reports that no collector hears of: a
+        /// host's own tool, which grounds the turn only through the count.
+        var hostToolCalls = 0
+        /// Takes this generation's tool calls back out of the transcript's
+        /// count when the generation is let go, as an on-device session rolls
+        /// a stopped exchange back (`AskRunaway`).
+        var rollsBackWhenLetGo = false
         /// What the scripted tool call tells the collector it is doing. Not
         /// always a search: a host's tool may report `.custom` for every call.
         var toolActivity: AskActivity = .searching(scope: "records")
@@ -336,7 +343,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         reasoningLevels.withLock { $0.append(reasoningLevel) }
         temperatures.withLock { $0.append(temperature) }
         let script = queued.withLock { $0.isEmpty ? nil : $0.removeFirst() } ?? state.withLock { $0 }
-        observedCalls.withLock { $0 += script.toolCallsAfter }
+        observedCalls.withLock { $0 += script.toolCallsAfter + script.hostToolCalls }
         return AsyncThrowingStream { [bridge] continuation in
             let task = Task {
                 if let payload = script.payload { await bridge.recordPayload(payload) }
@@ -390,7 +397,12 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
                 }
             }
             continuation.onTermination = { termination in
-                if case .cancelled = termination { self.generationsCancelled.withLock { $0 += 1 } }
+                if case .cancelled = termination {
+                    self.generationsCancelled.withLock { $0 += 1 }
+                    if script.rollsBackWhenLetGo {
+                        self.observedCalls.withLock { $0 -= script.toolCallsAfter + script.hostToolCalls }
+                    }
+                }
                 task.cancel()
             }
         }
