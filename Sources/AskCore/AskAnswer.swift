@@ -13,7 +13,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// (`AskReplyResidue.prose(_:finished:)`). A model's finished answer is
     /// tidied, with headings and bullets flattened to prose; a truncated
     /// one's is as far as the stream got, as its last partial drew it
-    /// (`AskPrompt.partialText`).
+    /// (`AskPrompt.partialText`), and a thread reads back one an earlier build
+    /// saved as that would draw it (`AskThreadEntry.proseReadBack(text:answer:tier:)`).
     public let text: String
     /// The rows behind the answer, each once, in the order they were read:
     /// the rows this turn's tools read, or, for a follow-up that read none,

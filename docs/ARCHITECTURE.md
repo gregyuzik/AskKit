@@ -175,8 +175,9 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      with that structure after it; a `,` with nothing but it after it; a line that opens with a key of
      the reply's schema; a control token in angle brackets. What could still turn out to be that
      structure, such as a trailing `」`, `"` or `,` or a key half-written, waits for the words after it,
-     as do a trailing space and a dangling emphasis marker. So the drawn prose only ever grows (house
-     rule 5), and a truncated or stopped answer, the last partial drawn, ends before the structure.
+     as do a trailing space and a dangling emphasis marker, and the cut runs again on what that trim
+     leaves (`three, **` draws `three`). So the drawn prose only ever grows (house rule 5), and a
+     truncated or stopped answer, the last partial drawn, ends before the structure.
 8. **The grounding verdict.** Every policy judges grounded by that test; the domain's `grounding` decides
    what becomes of a stream that ends ungrounded:
    - **`.retrieval`**, the default. A fresh session gets the grounded retry: the stream reports
@@ -420,7 +421,9 @@ exchanges too old to quote, then the last exchanges, fenced as `<previous_questi
 
 On New Chat the engine drops the conversation, the warm session and the tail; a question waiting for the
 old chat's turn stands down, and a turn from the old chat writes nothing into the new one. A thread
-restored from disk hands the engine its last three exchanges by the tail's rule.
+restored from disk hands the engine its last three exchanges by the tail's rule, each answer's prose
+without what the reply's structure left after it, which a chat an earlier build saved can still hold
+([Persistence and history](#persistence-and-history)).
 
 **Rollover.** A kept conversation rolls over at the domain's turn limit (8 on Private Cloud Compute and
 3 on device by default), when the last response used 75% of the window, or, on device, when the last
@@ -603,6 +606,19 @@ A domain whose `persistence` is `.thread` (the default) keeps the thread in
   tier arrives after the answer (`AskAnswer.keptOnAThread(answeredOn:)`), so an engine of a host's own,
   whose chips no `AskEngine` cleaned, shows the chips it saves and reads back; `AskEngine`'s are already
   clean and don't change.
+- **Prose read back.** A model's turn that didn't finish, a truncated answer or one that failed under
+  the prose it had drawn, reads its prose back without what the reply's structure left after it, which
+  builds before the engine cut it (step 7 of [the life of a turn](#2-the-life-of-a-turn)) saved, in the
+  turn's text and its answer's alike, and the chat's next write keeps it so. Such prose is the last
+  partial drawn, so the read draws it again (`AskPrompt.partialText`), which leaves every partial this
+  build draws as it was: the cut and the emphasis trim run until neither changes anything. A truncated
+  answer the cut would leave with no prose reads back as saved, rather than as an answer with no words.
+  A finished answer reads back as saved: its prose may be a refine pass's, the domain's own words, and
+  the engine tidies it after the cut, so the cut could still find something in prose this build wrote.
+  A recap sends every answer's prose cut as the engine cuts it now, a finished one's included, and
+  leaves out one with no prose before the structure (`AskContinuation.tail(from:referent:)`). A
+  domain's own answer, which has no tier, keeps its prose as given, and a truncated answer from an
+  engine of a host's own reads back held to the same cut (`AskThreadEntry.proseReadBack`).
 - **Never written over.** The store writes back only the turns it was handed, so a thread read in part
   is first kept whole beside the thread as `ask-thread-original-<id>.json`, and a launch that reads all
   of it puts the rest back into its chat. If the original can't be kept, the thread is unreadable rather

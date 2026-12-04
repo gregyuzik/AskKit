@@ -229,7 +229,18 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   back, and a truncated or stopped answer, the last thing drawn, ends before it. A finished answer's end
   is its prose's, so a `」` or `"` it ends with stays there, and a `,` goes; one cut inside bold loses the
   `**` the cut left open, as it streamed. A field that held only that structure fails as an empty one
-  does. Chats saved by earlier builds read back as they were saved.
+  does. A trailing space or mark that a dangling emphasis marker hid from the cut waits too: `three, **`
+  draws `three`, where it drew `three, `.
+- **A truncated answer saved by an earlier build reads back, and is recapped, without the reply's
+  structure.** A chat saved before the cut above kept the tail in its prose, so a restored chat showed it
+  above "Answer cut short", and the chat's next question sent it back to the model in its recap. As a
+  thread or a filing is read, the prose of a model's turn that didn't finish, a truncated answer or one
+  that failed under the prose it had drawn, is now cut as its last partial is drawn, in the turn's text and
+  its answer's alike, and the chat's next write keeps it so. Prose this build saves reads back byte for
+  byte. A truncated answer that is all structure reads back as saved, and a finished answer, whose prose
+  may be a refine pass's, and a domain's own answer read back as saved. A recap sends every answer's prose
+  cut as the engine cuts it now, a finished one's included, and leaves out an answer with no prose before
+  the structure.
 - **What came of a yes no longer costs its chat's filing a row this build can't read.** A row a newer
   build wrote, or one a host's row type has outgrown, reads back left out of its answer, and writing
   what came of a yes into the chat's filing wrote the filing back without it. Such a filing is now left
