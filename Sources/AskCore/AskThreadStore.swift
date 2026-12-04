@@ -15,6 +15,8 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
     public let question: String
     /// The prose as far as it got, kept even when the turn failed, so a
     /// failure renders *beneath* what was already said rather than wiping it.
+    /// A model's turn that didn't finish reads it back without what the
+    /// reply's structure left after it (`proseReadBack(text:answer:tier:)`).
     public let text: String
     /// The answer: a finished one, or a truncated one that the deadline or a
     /// stop left. Nil for a turn that failed.
@@ -104,10 +106,15 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
     /// a failure, a tier, a verdict or a photo that a newer build wrote
     /// differently costs only itself. A proposal's outcome is the exception,
     /// which reads as one nothing has answered yet.
+    ///
+    /// The prose of a model's turn that didn't finish, and a model's
+    /// follow-ups, read back without what the reply's structure left in them,
+    /// which builds before the engine cut it saved
+    /// (`proseReadBack(text:answer:tier:)`, `AskAnswer.keptOnAThread(answeredOn:)`).
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         question = try container.decode(String.self, forKey: .question)
-        text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
+        let savedText = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
         failureMessage = try container.decodeIfPresent(String.self, forKey: .failureMessage)
         // `try?` and not `try`: a case written by a newer build is a stale
         // line, which `failureMessage` still holds, never a lost turn.
@@ -124,8 +131,13 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
         // (`AskAnswer.keptOnAThread(answeredOn:)`). Only a model's, which has
         // a tier: a domain's own answer keeps its follow-ups as the domain
         // gave them.
-        answer = try container.decodeIfPresent(AskAnswer<Row>.self, forKey: .answer)?
+        let savedAnswer = try container.decodeIfPresent(AskAnswer<Row>.self, forKey: .answer)?
             .keptOnAThread(answeredOn: tier)
+        // And the prose of a model's turn that didn't finish without what the
+        // reply's structure left after it, cut as its last partial was drawn.
+        let prose = Self.proseReadBack(text: savedText, answer: savedAnswer, tier: tier)
+        text = prose.text
+        answer = prose.answer
         askedAt = try container.decodeIfPresent(Date.self, forKey: .askedAt)
         summarizedBefore = try container.decodeIfPresent(Bool.self, forKey: .summarizedBefore) ?? false
         // `try?`, as for `failure`: a verdict a newer build wrote is a lost
@@ -146,6 +158,52 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
         // thumbnail and the line under the question, never the turn.
         photo = try? container.decodeIfPresent(AskQuestionPhoto.self, forKey: .photo)
         answerSawPhoto = try container.decodeIfPresent(Bool.self, forKey: .answerSawPhoto) ?? false
+    }
+}
+
+nonisolated extension AskThreadEntry {
+    /// The prose of a turn as a build saved it, as a thread or a filing reads
+    /// it back: a model's turn that didn't finish, a truncated answer or one
+    /// that failed under the prose it had drawn, without what the reply's
+    /// structure left after that prose, which builds before the engine cut it
+    /// (#150) saved, so a restored chat doesn't show it above "Answer cut
+    /// short", and a recap doesn't send it back to the model.
+    ///
+    /// **Cut as a partial is, so this build's read back as saved.** Such
+    /// prose is the last partial drawn, and the read draws it again
+    /// (`AskPrompt.partialText`), which leaves a partial it made as it was:
+    /// nothing on disk says which build saved a turn, so the cut is one that
+    /// changes nothing this build writes. The turn's `text`, what a restored
+    /// turn draws, and its answer's are cut alike, as the store keeps them
+    /// equal. An engine of a host's own, whose partials no `AskEngine` drew,
+    /// reads back held to the same cut.
+    ///
+    /// **What it leaves alone.** A finished answer's prose, which may be a
+    /// refine pass's, the domain's own words, and which the engine tidied
+    /// after its cut, so the cut could still find something in it this build
+    /// wrote (a bullet before a key). A domain's own answer, which has no
+    /// tier. And a truncated answer the cut would leave without prose, the
+    /// whole of it structure: cut, it would be an answer with no words to
+    /// show where Try Again belongs, so it reads back as saved, and the
+    /// recap leaves it out (`AskContinuation.tail(from:referent:)`). A failed
+    /// turn the cut leaves without prose is a turn that failed before its
+    /// first words.
+    ///
+    /// Read back past what the reader of the chat once saw, which house rule
+    /// 5 doesn't forbid: it keeps a reader's session from taking back what it
+    /// has drawn, and a chat opened again is drawn afresh.
+    static func proseReadBack(
+        text: String, answer: AskAnswer<Row>?, tier: AskTier?
+    ) -> (text: String, answer: AskAnswer<Row>?) {
+        guard tier != nil else { return (text, answer) }
+        guard let answer else { return (AskPrompt.partialText(text), nil) }
+        guard answer.isTruncated else { return (text, answer) }
+        func cut(_ saved: String) -> String {
+            let drawn = AskPrompt.partialText(saved)
+            return drawn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? saved : drawn
+        }
+        let prose = cut(answer.text)
+        return (cut(text), prose == answer.text ? answer : answer.replacing(text: prose))
     }
 }
 

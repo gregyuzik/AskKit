@@ -13,7 +13,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// (`AskReplyResidue.prose(_:finished:)`). A model's finished answer is
     /// tidied, with headings and bullets flattened to prose; a truncated
     /// one's is as far as the stream got, as its last partial drew it
-    /// (`AskPrompt.partialText`).
+    /// (`AskPrompt.partialText`), and a thread reads back one an earlier build
+    /// saved as that would draw it (`AskThreadEntry.proseReadBack(text:answer:tier:)`).
     public let text: String
     /// The rows behind the answer, each once, in the order they were read:
     /// the rows this turn's tools read, or, for a follow-up that read none,
@@ -282,6 +283,16 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     func replacing(followUps newFollowUps: [String]) -> AskAnswer<Row> {
         AskAnswer(
             text: text, matches: matches, tiles: tiles, followUps: newFollowUps,
+            questionKind: questionKind, isTruncated: isTruncated, basis: basis, encodedPayload: payload,
+            proposal: proposal, grounding: grounding
+        )
+    }
+
+    /// This answer with different prose: a truncated answer's an earlier build
+    /// saved, as a thread reads it back (`AskThreadEntry.init(from:)`).
+    func replacing(text newText: String) -> AskAnswer<Row> {
+        AskAnswer(
+            text: newText, matches: matches, tiles: tiles, followUps: followUps,
             questionKind: questionKind, isTruncated: isTruncated, basis: basis, encodedPayload: payload,
             proposal: proposal, grounding: grounding
         )

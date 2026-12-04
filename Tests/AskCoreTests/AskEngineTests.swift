@@ -1004,6 +1004,7 @@ extension Trait where Self == ConditionTrait {
         let answer = try #require(recording.answer)
         #expect(answer.text == "As far as it got")
         #expect(answer.isTruncated)
+        #expect(recording.readsBackAsDrawn(on: .privateCloud))
         // The model hadn't begun its follow-ups, so the tiles it had chosen
         // may be an unfinished list, and none is kept.
         #expect(answer.tiles.isEmpty)
@@ -1065,6 +1066,7 @@ extension Trait where Self == ConditionTrait {
         #expect(answer.isTruncated)
         #expect(answer.text == "どの**本**が最も人気があるか知りたいですか？")
         #expect(recording.partials == [answer.text])
+        #expect(recording.readsBackAsDrawn(on: .privateCloud))
     }
 
     @Test func aDeadlineWithNothingToKeepFails() async {
@@ -1228,6 +1230,7 @@ extension Trait where Self == ConditionTrait {
         #expect(answer.matches.count == FakeRow.six.count)
         #expect(answer.grounding == .toolCall)
         #expect(log.routings.withLock { $0 }.contains("onDevice stopped at its token cap: answerCap"))
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
 
         let (finishing, finishingSession, finishingLog) = makeOnDeviceEngine()
         finishingSession.script(FakeSession.Script(snapshots: [.answering(words)], toolCallsAfter: 1))
@@ -1259,6 +1262,8 @@ extension Trait where Self == ConditionTrait {
         let answer = try #require(recording.answer)
         #expect(answer.isTruncated)
         #expect(answer.text == prose)
+        // Every partial, and the answer, read back from disk as drawn.
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
     /// A finished answer loses it too: the model wrote the next key into its

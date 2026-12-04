@@ -1,5 +1,6 @@
 #if canImport(FoundationModels) && !os(tvOS)
 
+import Foundation
 import Testing
 
 @testable import AskCore
@@ -91,6 +92,17 @@ import Testing
         "A`B。」}ctrl46```json"
     ]
 
+    /// Texts whose partials end in an emphasis marker after what the cut
+    /// holds back, or cuts: trimmed, the marker leaves that at the end.
+    nonisolated static let emphasisEdges: [String] = [
+        "I have three, **rare** ones.",
+        "知りたいですか？」**}ctrl46```json",
+        "Your oldest is **Rumours**」, and _Tusk_ after it."
+    ]
+
+    /// Every text these tests stream.
+    nonisolated static let streamed = residue.map(\.text) + kept + streamedEdges + emphasisEdges
+
     @Test func theKeysAreTheReplySchemasFieldsAfterItsAnswer() {
         #expect(AskReplyResidue.keys == ["questionKind", "showsEveryMatch", "tiles", "followUps"])
     }
@@ -137,7 +149,7 @@ import Testing
     /// `AskPromptTests.partialsArePrefixMonotone` compares them: an emphasis
     /// marker is held back until its partner arrives.
     @Test func partialsOfTheRepliesStructureArePrefixMonotone() {
-        for full in Self.residue.map(\.text) + Self.kept + Self.streamedEdges {
+        for full in Self.streamed {
             var drawn: [String] = []
             for length in 0...full.count {
                 drawn.append(AskPrompt.partialText(String(full.prefix(length))))
@@ -192,12 +204,122 @@ import Testing
         }
     }
 
+    /// **What the emphasis trim leaves at a partial's end is held back too.**
+    /// A `**` after a comma or a `」` is no structure, so the cut keeps the
+    /// mark before it; trimmed, it leaves the mark at the end, where it could
+    /// still be the reply's, so it waits for the words after it, and
+    /// structure after it is cut.
+    @Test func aPartialHoldsBackWhatItsEmphasisTrimLeavesAtItsEnd() {
+        #expect(AskPrompt.partialText("I have three, **") == "I have three")
+        #expect(AskPrompt.partialText("知りたいですか？」**") == "知りたいですか？")
+        #expect(AskPrompt.partialText("知りたいですか？」**}ctrl46") == "知りたいですか？")
+        #expect(AskPrompt.partialText("I have three, **rare") == "I have three, rare")
+    }
+
+    /// **A partial is as the cut leaves it**, so a truncated answer, its last
+    /// partial, reads back as it was saved (`AskThreadEntry`): over every
+    /// prefix of each text, neither the cut nor the partial's whole trim
+    /// changes what was drawn. Nothing on disk says which build saved a turn,
+    /// so what clears an earlier build's tail must leave this build's prose
+    /// as it is.
+    @Test func aPartialIsAsTheCutLeavesIt() {
+        for full in Self.streamed {
+            for length in 0...full.count {
+                let drawn = AskPrompt.partialText(String(full.prefix(length)))
+                #expect(AskReplyResidue.prose(drawn, finished: false) == drawn, "\"\(drawn)\" is cut again")
+                #expect(AskPrompt.partialText(drawn) == drawn, "\"\(drawn)\" is trimmed again")
+            }
+        }
+    }
+
+    /// The same over texts made at random from the pieces the cut and the
+    /// trim read, seeded, so a run that fails fails again.
+    @Test func aPartialOfAnyTextIsAsTheCutLeavesIt() {
+        let pieces = [
+            "本", "Two", " ", "\n", ",", "」", "「", "\"", "}", "{", "*", "**", "_", "`", "```", "ctrl46", "<ctrl46>",
+            "questionKind:", "tiles\":", "]", "。"
+        ]
+        var random = AskSeededRandom(seed: 150)
+        for _ in 0..<400 {
+            let text = (0..<Int.random(in: 1...14, using: &random))
+                .map { _ in pieces[Int.random(in: pieces.indices, using: &random)] }
+                .joined()
+            for length in 0...text.count {
+                let drawn = AskPrompt.partialText(String(text.prefix(length)))
+                #expect(AskReplyResidue.prose(drawn, finished: false) == drawn, "\"\(drawn)\" is cut again")
+            }
+        }
+    }
+
+    /// A finished answer's prose as the engine keeps it, cut and then tidied,
+    /// is as the finished cut leaves it, so the recap's
+    /// (`AskContinuation.tail(from:referent:)`) sends this build's as it was
+    /// saved.
+    @Test func aFinishedAnswerIsAsTheCutLeavesIt() {
+        for full in Self.streamed {
+            for length in 0...full.count {
+                let kept = AskPrompt.tidy(AskPrompt.finishedText(String(full.prefix(length))))
+                #expect(AskPrompt.finishedText(kept) == kept, "\"\(kept)\" is cut again")
+            }
+        }
+    }
+
+    /// **A turn this build saves reads back byte for byte**: a truncated
+    /// answer and a failed turn's prose, each the partial of every prefix of
+    /// each text, as the engine draws and the store keeps them, and a
+    /// finished answer, as the engine keeps it.
+    @Test func aTurnThisBuildSavesReadsBackByteForByte() throws {
+        var entries: [AskThreadEntry<FakeRow>] = []
+        for full in Self.streamed {
+            for length in 1...full.count {
+                let drawn = AskPrompt.partialText(String(full.prefix(length)))
+                let finished = AskPrompt.tidy(AskPrompt.finishedText(String(full.prefix(length))))
+                if !drawn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    entries.append(AskThreadEntry(
+                        question: full, text: drawn, answer: AskAnswer(text: drawn, isTruncated: true), tier: .onDevice
+                    ))
+                    entries.append(AskThreadEntry(
+                        question: full, text: drawn, answer: nil, failure: .contextTooLarge, tier: .privateCloud
+                    ))
+                }
+                if !finished.isEmpty {
+                    entries.append(AskThreadEntry(question: full, text: finished, answer: AskAnswer(text: finished), tier: .onDevice))
+                }
+            }
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let written = try encoder.encode(entries)
+        let (read, dropped, _) = try AskThreadStore<FakeRow>.decodeEntries(from: written)
+        #expect(dropped == 0)
+        #expect(read == entries)
+        #expect(try encoder.encode(read) == written)
+    }
+
     /// The partial drawn is cut where the reply's structure begins, then
     /// loses a dangling emphasis marker, so a `**` the cut left open is never
     /// drawn as two asterisks.
     @Test func aPartialIsCutBeforeItsEmphasisIsTrimmed() {
         #expect(AskPrompt.partialText(Self.closedThenSeparated) == "どの**本**が最も人気があるか知りたいですか？")
         #expect(AskPrompt.partialText("You own **Abbey Road」}**") == "You own Abbey Road")
+    }
+}
+
+/// SplitMix64: numbers a seed repeats, for a test that makes its texts at
+/// random and has to fail the same way on every run.
+nonisolated struct AskSeededRandom: RandomNumberGenerator {
+    private var state: UInt64
+
+    init(seed: UInt64) {
+        state = seed
+    }
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var mixed = state
+        mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
+        return mixed ^ (mixed >> 31)
     }
 }
 
