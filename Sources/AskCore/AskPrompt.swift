@@ -845,12 +845,28 @@ nonisolated public enum AskPrompt {
     ///
     /// Both keep the drawn text prefix-monotone, as the reveal renderer's
     /// arrival stamps assume and house rule 5 asks.
+    ///
+    /// **The two run again until neither changes anything.** The trim can
+    /// leave at the end what the cut holds back, or structure after a mark,
+    /// that the marker hid from it: `three, **` leaves `three, `, whose comma
+    /// and space wait for the words after them, and `」**}ctrl46` leaves a
+    /// `」` that closes the field. So the prose drawn is as the cut leaves it,
+    /// and a truncated answer, the last partial drawn, reads back as it was
+    /// saved, where the read cuts what an earlier build saved
+    /// (`AskThreadEntry.init(from:)`). Each pass only takes characters away,
+    /// so the passes end.
     static func partialText(_ text: String) -> String {
-        var out = AskReplyResidue.prose(text, finished: false)
-        // A trailing run of emphasis markers is either an opener with nothing
-        // after it yet, or the first half of a closer. Neither is drawable.
-        while let last = out.last, last == "*" || last == "_" { out.removeLast() }
-        return withoutAnOpenBold(out)
+        var out = text
+        while true {
+            var next = AskReplyResidue.prose(out, finished: false)
+            // A trailing run of emphasis markers is either an opener with
+            // nothing after it yet, or the first half of a closer. Neither is
+            // drawable.
+            while let last = next.last, last == "*" || last == "_" { next.removeLast() }
+            next = withoutAnOpenBold(next)
+            guard next != out else { return out }
+            out = next
+        }
     }
 
     /// A finished answer's prose, before it is tidied: without what the
