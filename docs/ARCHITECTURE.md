@@ -198,9 +198,10 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    the cut parted from its partner, as it did while it streamed), and a reply with no prose before that
    structure fails as an empty one. Then it loses headings and bullets, its question
    kind is normalized to the domain's vocabulary, and its follow-ups are cleaned: cut where the reply's
-   structure ran into them (a control token such as `<ctrl46>`, or a `]` or `}` the chip never opened
-   with only that structure after it, a Markdown code fence such as `` ```json `` included, or with a
-   control token written bare such as `ctrl46` straight after it), made plain
+   structure ran into them (a control token such as `<ctrl46>`, or a `]` or `}` the chip never opened:
+   straight after a corner bracket it never opened either (`ですか？」]}`), with a control token
+   written bare such as `ctrl46` or a Markdown code fence's backticks straight after it, whatever
+   follows those, or with only that structure after it, a fence such as `` ```json `` included), made plain
    text (their Markdown read as the prose's, what draws nothing dropped as from a link's question),
    since a chip shows its text as it is and a tap asks it, then kept only as one line of at most 80
    characters, without repeats, two at most. Its tiles are rows the turn or the thread read: at most 24,
@@ -219,8 +220,12 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    A reply that stopped at its token cap (1,024 tokens on device; Private Cloud Compute's sessions have
    none) is one the SDK ends as though it had finished, with no error and no reason, so the session marks
    its last snapshot from the response's output count (`AskReplySnapshot.reachedTokenCap`). Judged as any
-   answer is, its routing line tagged `answerCap`, it is then kept one of two ways, and no refine pass
-   runs on it. Cut before its follow-ups, it is truncated by the deadline's rule (step 10). Cut in them,
+   answer is, its routing line tagged `answerCap`, it is then kept one of three ways, and no refine pass
+   runs on it. Cut in its prose where the model had closed the field and written the reply's structure
+   after it (`AskReplyResidue.showsTheFieldEnded`: `」, `, a key on a line of its own, a `}` that closes
+   nothing; a trailing `,` only straight after a sentence's end), its prose is whole, and it is a
+   finished answer with no kind, tiles or follow-ups, which the model never began. Cut in its prose
+   with nothing to say so, it is truncated by the deadline's rule (step 10). Cut in its follow-ups,
    after its prose, kind and tiles were finished, it is a finished answer, with every follow-up before
    the last and the last only where the model closed it and wrote the reply's structure after it
    (`AskAnswer.followUpsFinishedBeforeTheCap`), as an on-device runaway does (#145). On device the cap
@@ -242,8 +247,8 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
     ([Triage](#triage)), and a Private Cloud Compute outage is handed down once ([The
     hand-down](#the-hand-down)). If the deadline passes with prose the policy keeps on screen, that prose
     becomes the answer, flagged as truncated, with the model's tiles and basis line only if the model had
-    begun its follow-ups, its last field; a reply that stopped at its token cap before its follow-ups is
-    kept the same way (step 9). Otherwise the turn fails. A stop from below once prose is drawn, as a tool's own
+    begun its follow-ups, its last field; a reply that stopped at its token cap in its prose, with nothing
+    to say the model ended it, is kept the same way (step 9). Otherwise the turn fails. A stop from below once prose is drawn, as a tool's own
     cancellation is, ends the turn as a stop, which keeps that prose as its answer.
 11. **Reveal and persistence.** The store applies each event to its `AskTurn`; the screen draws the prose
     in as it arrives (the reveal), then the answer's other pieces in waves. On `AskTurnEvent.restarted`

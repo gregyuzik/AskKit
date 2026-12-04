@@ -1244,7 +1244,8 @@ extension Trait where Self == ConditionTrait {
     /// on-device model closed its field with `」` and wrote on, as text, the
     /// object's `}`, its token and a code fence, until the cap. Streamed a
     /// character a snapshot, no partial holds any of it, each continues the
-    /// one before, and the answer is the last one drawn.
+    /// one before, and the answer is the last one drawn. It is finished, not
+    /// truncated: the structure after its prose says the model ended it.
     @Test func aCappedAnswerDrawsNoneOfTheRepliesStructureAndTakesNothingBack() async throws {
         let prose = "どの本が最も人気があるか知りたいですか？"
         let written = prose + "」}ctrl46```jsonctrl46{"
@@ -1260,10 +1261,48 @@ extension Trait where Self == ConditionTrait {
             #expect(later.hasPrefix(earlier), "\"\(later)\" takes back some of \"\(earlier)\"")
         }
         let answer = try #require(recording.answer)
-        #expect(answer.isTruncated)
+        #expect(!answer.isTruncated)
         #expect(answer.text == prose)
+        #expect(answer.questionKind == nil)
+        #expect(answer.followUps.isEmpty)
         // Every partial, and the answer, read back from disk as drawn.
         #expect(recording.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// **At the cap, an answer whose last text shows the model ended its field
+    /// is finished** (#145). The model closed the field and wrote the reply's
+    /// structure after its prose, in an ending a stream holds back (`」, `)
+    /// until more follows, so the cap's last snapshot is the first that shows
+    /// it. Its prose is whole, so it isn't truncated, though it chose no kind,
+    /// tiles or follow-ups, even where the snapshot carries a kind. Cut
+    /// mid-sentence, a trailing comma included, it is truncated as before.
+    /// Either way the conversation goes on from it as from a finished one.
+    @Test func aCappedAnswerWhoseFieldEndedIsFinished() async throws {
+        let prose = "この靴の歴史についてもっと詳しく知りたいですか？"
+        let (engine, session, _) = makeOnDeviceEngine()
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(prose), .answering(prose + "」, ", kind: .pick, reachedTokenCap: true)],
+                toolCallsAfter: 1
+            ),
+            FakeSession.Script(
+                snapshots: [.answering("The oldest record you own, ", reachedTokenCap: true)], toolCallsAfter: 1
+            )
+        ])
+        let ended = await record(engine.ask("一番古いのは？"))
+        let answer = try #require(ended.answer)
+        #expect(!answer.isTruncated)
+        #expect(answer.text == prose)
+        #expect(answer.questionKind == nil)
+        #expect(answer.tiles.isEmpty)
+        #expect(answer.followUps.isEmpty)
+        #expect(ended.partials.last == prose)
+        #expect(ended.readsBackAsDrawn(on: .onDevice))
+
+        let cut = try #require(await record(engine.ask("and the oldest record?")).answer)
+        #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == false, "a follow-up")
+        #expect(cut.isTruncated)
+        #expect(cut.text == "The oldest record you own")
     }
 
     /// A finished answer loses it too: the model wrote the next key into its

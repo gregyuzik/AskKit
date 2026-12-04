@@ -303,6 +303,41 @@ import Testing
         #expect(AskPrompt.partialText(Self.closedThenSeparated) == "どの**本**が最も人気があるか知りたいですか？")
         #expect(AskPrompt.partialText("You own **Abbey Road」}**") == "You own Abbey Road")
     }
+
+    /// **A field the cap ended shows the model ended it** where the reply's
+    /// structure follows its prose: the model took the prose for finished and
+    /// closed the field, endings a stream holds back (`」, `) included, since
+    /// nothing more is coming. A comma with nothing after it says so only
+    /// after the end of a sentence: after a word it is the prose's own. Prose
+    /// the cap cut mid-sentence says nothing of the kind, and nor does a `{`
+    /// with nothing after it. Each ending but the last few is one #145's runs
+    /// capped on device.
+    @Test func aCappedFieldShowsItEndedOnlyWhereTheStructureFollowsItsProse() {
+        for text in Self.residue.map(\.text).filter({ !$0.isEmpty && AskReplyResidue.prose($0, finished: true) != "" }) + [
+            "それぞれのレコードには異なる特徴があります。,",
+            "それぞれのレコードには異なる特徴があります。  ,",
+            "他の古い道具も探してみませんか？」, ",
+            "これは特定の年代のコレクションの一部です。\", ",
+            "どんなものを持っていますか？}, ",
+            "年代についても知りたいですか？」} {",
+            "The oldest is Rumours.,"
+        ] {
+            #expect(AskReplyResidue.showsTheFieldEnded(text), "\"\(text)\"")
+        }
+        for text in [
+            "The incident is titled ",
+            "The oldest record you own, ",
+            "Two records,",
+            "もっと詳しく知りたいですか？それとも、",
+            "知りたいですか？」",
+            "彼が持っている本のすべてがリスト",
+            "The single is 7\"",
+            "他の種類の服も探してみますか？} {",
+            "오래된 디자인을 유지하고 있습니다. {"
+        ] + Self.kept {
+            #expect(!AskReplyResidue.showsTheFieldEnded(text), "\"\(text)\"")
+        }
+    }
 }
 
 /// SplitMix64: numbers a seed repeats, for a test that makes its texts at
