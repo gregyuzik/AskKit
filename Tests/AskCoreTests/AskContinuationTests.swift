@@ -281,6 +281,31 @@ import Testing
         #expect(tail.last?.answer == "Your oldest is Kind of Blue")
     }
 
+    /// A recap never sends back what the reply's structure left after an
+    /// answer's prose, which a chat an earlier build saved can still hold: a
+    /// finished answer's is cut as the engine cuts a finished reply, a
+    /// truncated one's as it cuts a partial, and an answer that is all
+    /// structure doesn't enter the tail, as one with no prose doesn't.
+    @Test func aRecapCarriesNoneOfTheRepliesResidue() {
+        let entries: [AskThreadEntry<FakeRow>] = [
+            AskThreadEntry(
+                question: "finished", text: "Two of them.\n\nquestionKind: count",
+                answer: AskAnswer(text: "Two of them.\n\nquestionKind: count"), tier: .onDevice
+            ),
+            AskThreadEntry(
+                question: "truncated", text: "これです。」}ctrl46",
+                answer: AskAnswer(text: "これです。」}ctrl46", isTruncated: true), tier: .onDevice
+            ),
+            AskThreadEntry(
+                question: "structure", text: "」}<ctrl46>",
+                answer: AskAnswer(text: "」}<ctrl46>", isTruncated: true), tier: .onDevice
+            )
+        ]
+        let tail = AskContinuation.tail(from: entries) { _ in [] }
+        #expect(tail.map(\.question) == ["finished", "truncated"])
+        #expect(tail.map(\.answer) == ["Two of them.", "これです。"])
+    }
+
     @Test func wideningAddsEachReferentTitleOnce() {
         #expect(AskContinuation.widened(["Rumours"], with: ["Rumours", "Go", "Go"]) == ["Rumours", "Go"])
         let appended = AskContinuation.appending(
