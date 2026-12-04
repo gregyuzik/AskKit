@@ -125,6 +125,23 @@ import Testing
         ("どの道具が一番新しいですか？」]}ctrl46```jsonctrl46{", "どの道具が一番新しいですか？"),
         ("他にどんなレコードがありますか？」]}ctrl46```jsonctrl46{", "他にどんなレコードがありますか？"),
         (countingTokens, "ドブテールソー以外のツールはありますか？"),
+        // A corner bracket the chip never opened, straight before a `]` or
+        // `}` that closes nothing, is the reply's field and the reply's
+        // brackets, whatever the model wrote on after them (#158): more than
+        // one fence, a fence and prose, prose alone. As the on-device model
+        // wrote them in #145's runs, each a chip the length guard dropped.
+        ("どの本の年代が一番古いですか？」]}``` ``` ``` ``` ```", "どの本の年代が一番古いですか？"),
+        ("他にどの道具が2019年に作られましたか？」]}``` ``` 質問の種類は **lookup** です。", "他にどの道具が2019年に作られましたか？"),
+        ("他に所有しているものはありますか？」]}  ```Japanese:  ```日本語で回答します。", "他に所有しているものはありますか？"),
+        ("どの本が最も頻繁に使われていますか？」]}``` ``` 1. **The Long Goodbye** は、", "どの本が最も頻繁に使われていますか？"),
+        ("どの道具が最も古いですか？」]}```* </div>* </div>* </div>", "どの道具が最も古いですか？"),
+        ("どの本が一番古いですか？』}本は8冊あります。", "どの本が一番古いですか？"),
+        // A corner bracket that closes the chip's own quote, or one before a
+        // bracket the chip opened, and a bracket the chip goes on past with
+        // too few backticks for a fence, are the chip's.
+        ("「雪国」]はどの棚ですか？", "「雪国」]はどの棚ですか？"),
+        ("[雪国」]はどの棚ですか？", "[雪国」]はどの棚ですか？"),
+        ("Which came out in (1969, 1975]`` or later?", "Which came out in (1969, 1975]`` or later?"),
         ("Which ctrl keys did I map to ctrl46?", "Which ctrl keys did I map to ctrl46?"),
         ("Which macros map [F5]ctrl46?", "Which macros map [F5]ctrl46?"),
         // Nothing but the reply's structure is no chip.
@@ -173,6 +190,19 @@ import Testing
         // `[` opens a bracket again.
         let cleaned = Answer.cleanedFollowUps(["Which notes mention `[`?\"]}```json"])
         #expect(cleaned == ["Which notes mention [?"])
+        #expect(Answer.cleanedFollowUps(cleaned) == cleaned)
+        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
+    }
+
+    @Test func aBracketBeforeAFenceIsTheRepliesWhateverFollowsTheFence() {
+        // A `]` or `}` that closes nothing, before a fence's backticks, is
+        // the reply's in a chip that closed its field with the reply's quote,
+        // whatever the model wrote on after the fence (#158). Not in
+        // `residue`: a build before the cut saved the chip plain, and
+        // Markdown read its two fences as one code span, so read back there
+        // is no fence left to tell the bracket by.
+        let cleaned = Answer.cleanedFollowUps(["Which is oldest?\"]}``` ``` Here are the books."])
+        #expect(cleaned == ["Which is oldest?"])
         #expect(Answer.cleanedFollowUps(cleaned) == cleaned)
         #expect(Answer.followUpsReadBack(cleaned) == cleaned)
     }

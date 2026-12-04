@@ -485,59 +485,17 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
 
     /// `chip` without what followed its question once the model lost its place
     /// in the reply (`cleanedFollowUps(_:)`), or as it is where nothing did:
-    ///
-    /// 1. Cut at its first control token, in either form a model's vocabulary
-    ///    writes one: `<ctrl46>`, `<|end|>`. Nothing a reader asks is spelled
-    ///    so, and what follows one is the model's, not the question.
-    /// 2. Then cut at the first `]` or `}` that closes no `[` or `{` before it
-    ///    in the chip and has nothing after it but more of the reply's
-    ///    structure: `]`, `}`, `"`, `,`, `:`, space, a run in angle brackets,
-    ///    a token in a form step 1 doesn't know (`<end_of_turn>`), and a
-    ///    Markdown code fence (`isReplyResidue(_:)`). That is the reply's own
-    ///    fields closing. So is such a bracket that runs, past the brackets
-    ///    after it, into a control token written bare (`]}ctrl46`,
-    ///    `runsIntoABareToken(_:)`), whatever follows the token. One the chip
-    ///    goes on past is the chip's, as in `(1969, 1975]?`, and so is one
-    ///    inside a code span the chip closes, as in `` `]` ``, which Markdown
-    ///    reads as text.
-    /// 3. Then, where either cut, trimmed of what the cut left at its end: the
-    ///    space and the `,` or `:` between the reply's fields, the `"` that
-    ///    closed the reply's field (`closesTheRepliesField(_:)`), and a corner
-    ///    bracket that closed it in the quote's place
-    ///    (`closesACornerItNeverOpened(_:)`). A chip neither cut keeps
-    ///    them, as `…ですか？」` does: with nothing after it, nothing says that
-    ///    the reply's field closed there.
+    /// cut where the reply's structure begins
+    /// (`whereTheReplysStructureBegins(in:finished:)`), then trimmed of what
+    /// the cut left at its end: the space and the `,` or `:` between the
+    /// reply's fields, the `"` that closed the reply's field
+    /// (`closesTheRepliesField(_:)`), and a corner bracket that closed it in
+    /// the quote's place (`closesACornerItNeverOpened(_:)`). A chip the cut
+    /// didn't touch keeps them, as `…ですか？」` does: with nothing after it,
+    /// nothing says that the reply's field closed there.
     static func withoutReplyResidue(_ chip: String) -> String {
-        var kept = Substring(chip)
-        if let token = kept.indices.first(where: { isWhole(AskReplyResidue.bracketedToken(kept[$0...])) }) {
-            kept = kept[..<token]
-        }
-        var squares = 0
-        var braces = 0
-        var index = kept.startIndex
-        scan: while index < kept.endIndex {
-            switch kept[index] {
-            case "`":
-                // A code span the chip closes is its text, as Markdown reads
-                // it, so a bracket in it closes nothing of the reply's. A run
-                // that closes nothing is text too.
-                let run = kept[index...].prefix { $0 == "`" }
-                index = AskReplyResidue.endOfCodeSpan(openedBy: run, in: kept) ?? run.endIndex
-                continue scan
-            case "[": squares += 1
-            case "{": braces += 1
-            case "]" where squares == 0, "}" where braces == 0:
-                if isReplyResidue(kept[index...]) || runsIntoABareToken(kept[index...]) {
-                    kept = kept[..<index]
-                    break scan
-                }
-            case "]": squares -= 1
-            case "}": braces -= 1
-            default: break
-            }
-            index = kept.index(after: index)
-        }
-        guard kept.endIndex != chip.endIndex else { return chip }
+        guard let cut = whereTheReplysStructureBegins(in: Substring(chip), finished: true) else { return chip }
+        var kept = Substring(chip)[..<cut]
         func trimSeparators() {
             while let last = kept.last, last.isWhitespace || last == "," || last == ":" {
                 kept.removeLast()
@@ -553,6 +511,100 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
             trimSeparators()
         }
         return String(kept)
+    }
+
+    /// Where the reply's structure begins in `chip`, once the model lost its
+    /// place in the reply and wrote on past its question, or nil where it
+    /// doesn't:
+    ///
+    /// 1. At its first control token, in either form a model's vocabulary
+    ///    writes one: `<ctrl46>`, `<|end|>`. Nothing a reader asks is spelled
+    ///    so, and what follows one is the model's, not the question.
+    /// 2. Else at the first `]` or `}` that closes no `[` or `{` before it in
+    ///    the chip and is the reply's own fields closing, by what is around it:
+    ///    - a corner bracket the chip never opened straight before it, as the
+    ///      model closes the reply's field with one in the quote's place
+    ///      (`ですか？」]}`, #158), whatever follows;
+    ///    - past the brackets, quotes, separators and space after it, a
+    ///      control token written bare (`]}ctrl46`, `runsIntoABareToken(_:)`)
+    ///      or the backticks of a Markdown code fence (`]}``` ``` …`), as a
+    ///      model writes one round the reply it took for a code block,
+    ///      whatever follows either;
+    ///    - in a finished chip, nothing after it but more of the reply's
+    ///      structure: `]`, `}`, `"`, `,`, `:`, space, a run in angle
+    ///      brackets, a token in a form step 1 doesn't know (`<end_of_turn>`),
+    ///      and a fence with the rest of its line (`isReplyResidue(_:)`).
+    ///
+    ///    One the chip goes on past is the chip's, as in `(1969, 1975]?`, and
+    ///    so is one inside a code span the chip closes, as in `` `]` ``, which
+    ///    Markdown reads as text.
+    ///
+    /// **`finished` says whether the chip's end is its own.** A finished
+    /// chip's is. A chip still streaming (`AskRunaway`) may yet go on past a
+    /// bracket at its end, or close a code span it has opened, so only a
+    /// token, or a bracket with a corner before it or a token or a fence
+    /// after it outside any span still open, decides there: each stays the
+    /// reply's whatever is written after it, so the finished chip is cut
+    /// where the streaming one was.
+    ///
+    /// Read from the text's shape alone, so it holds in every script, Thai's
+    /// questions with no mark at their end included (house rule 7): a chip
+    /// opens what it closes, goes on past a bracket of its own, and keeps one
+    /// inside a code span it closes.
+    static func whereTheReplysStructureBegins(in chip: Substring, finished: Bool) -> String.Index? {
+        let token = chip.indices.first { isWhole(AskReplyResidue.bracketedToken(chip[$0...])) }
+        let kept = chip[..<(token ?? chip.endIndex)]
+        var squares = 0
+        var braces = 0
+        var corners = AskOpenCorners()
+        // Whether the character before this one, past any `"`, is a corner
+        // bracket that closed nothing the chip opened.
+        var afterAStrayCorner = false
+        var index = kept.startIndex
+        while index < kept.endIndex {
+            let character = kept[index]
+            switch character {
+            case "`":
+                // A code span the chip closes is its text, as Markdown reads
+                // it, so a bracket in it closes nothing of the reply's. A run
+                // that closes nothing is text too, in a finished chip; a
+                // streaming one may still close it, so nothing after it
+                // decides.
+                let run = kept[index...].prefix { $0 == "`" }
+                guard let close = AskReplyResidue.endOfCodeSpan(openedBy: run, in: kept) else {
+                    guard finished else { return token }
+                    index = run.endIndex
+                    afterAStrayCorner = false
+                    continue
+                }
+                index = close
+                afterAStrayCorner = false
+                continue
+            case "[": squares += 1
+            case "{": braces += 1
+            case "]" where squares == 0, "}" where braces == 0:
+                let tail = kept[index...]
+                if afterAStrayCorner || runsIntoABareToken(tail) || runsIntoAFence(tail)
+                    || (finished && isReplyResidue(tail)) {
+                    return index
+                }
+            case "]": squares -= 1
+            case "}": braces -= 1
+            default: break
+            }
+            if character != "\"" { afterAStrayCorner = corners.closesNothing(character) }
+            index = kept.index(after: index)
+        }
+        return token
+    }
+
+    /// Whether `tail`, from a `]` or `}` that closes nothing its chip opened,
+    /// runs, past the brackets, quotes, separators and space straight after
+    /// it, into the backticks of a Markdown code fence: three or more, as
+    /// `AskReplyResidue.fence(_:)` opens one, whatever follows them.
+    private static func runsIntoAFence(_ tail: Substring) -> Bool {
+        let rest = tail.drop { "]}\",:".contains($0) || $0.isWhitespace }
+        return rest.prefix { $0 == "`" }.count >= 3
     }
 
     /// Whether `tail`, from a `]` or `}` that closes nothing its chip opened,
