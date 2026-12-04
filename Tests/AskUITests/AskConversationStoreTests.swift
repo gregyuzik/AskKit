@@ -35,7 +35,7 @@ import Testing
         #expect(store.turns.count == 1)
     }
 
-    @Test func aStoppedTurnKeepsItsTextAsItsAnswer() async {
+    @Test func aStoppedTurnKeepsItsTextAsItsAnswer() async throws {
         let asker = ScriptedAsker(.init(
             events: [.tier(.onDevice), .partial("Halfway through a")],
             hangs: true
@@ -53,6 +53,10 @@ import Testing
         // Truncated, so the thread can say "Answer cut short".
         #expect(turn?.answer?.isTruncated == true)
         #expect(turn?.failure == nil)
+        // Saved, it reads back as the reader left it: the read's cut of what
+        // an earlier build saved changes nothing the store keeps.
+        let entry = try #require(turn?.entry)
+        #expect(try JSONDecoder().decode(AskThreadEntry<UIRow>.self, from: JSONEncoder().encode(entry)) == entry)
     }
 
     @Test func aStopTheReaderDidNotAskForIsNotMarkedAsTheirs() async {

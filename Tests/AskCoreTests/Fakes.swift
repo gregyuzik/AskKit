@@ -1093,6 +1093,19 @@ struct TurnRecording: Sendable {
     var summarizedCount: Int {
         events.filter { if case .summarized = $0 { return true } else { return false } }.count
     }
+    /// Whether what this turn drew on `tier` reads back from disk as it was
+    /// drawn (`AskThreadEntry.proseReadBack(text:answer:tier:)`): a truncated
+    /// answer as the store saves it, and every partial as the prose of a turn
+    /// that failed under it. The read cuts what an earlier build saved, so it
+    /// must change nothing this engine draws.
+    func readsBackAsDrawn(on tier: AskTier) -> Bool {
+        let partialsKept = partials.allSatisfy { partial in
+            AskThreadEntry<FakeRow>.proseReadBack(text: partial, answer: nil, tier: tier).text == partial
+        }
+        guard let answer, answer.isTruncated else { return partialsKept }
+        let read = AskThreadEntry.proseReadBack(text: answer.text, answer: answer, tier: tier)
+        return partialsKept && read.text == answer.text && read.answer == answer
+    }
     /// What the stream said once it had given its first answer.
     var afterAnswer: [AskTurnEvent<FakeRow>] {
         guard let first = events.firstIndex(where: { if case .answer = $0 { return true } else { return false } })
