@@ -219,10 +219,15 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    A reply that stopped at its token cap (1,024 tokens on device; Private Cloud Compute's sessions have
    none) is one the SDK ends as though it had finished, with no error and no reason, so the session marks
    its last snapshot from the response's output count (`AskReplySnapshot.reachedTokenCap`). Judged as any
-   answer is, it is then kept as truncated by the deadline's rule (step 10), its routing line tagged
-   `answerCap`, and no refine pass runs on it. A plan or a refine pass's response that reaches its cap
-   throws instead, since cut inside its last field either can decode as a finished one: the plan fails
-   the turn (`planCap`), and the refine pass keeps the first answer (`answerCap`).
+   answer is, its routing line tagged `answerCap`, it is then kept one of two ways, and no refine pass
+   runs on it. Cut before its follow-ups, it is truncated by the deadline's rule (step 10). Cut in them,
+   after its prose, kind and tiles were finished, it is a finished answer, with every follow-up before
+   the last and the last only where the model closed it and wrote the reply's structure after it
+   (`AskAnswer.followUpsFinishedBeforeTheCap`), as an on-device runaway does (#145). On device the cap
+   is reached by runaways, never by long prose ([Tiers and the seam](#tiers-and-the-seam)). A plan or a
+   refine pass's response that reaches its cap throws instead, since cut inside its last field either
+   can decode as a finished one: the plan fails the turn (`planCap`), and the refine pass keeps the first
+   answer (`answerCap`).
 
    An answer with tiles gets the domain's basis line, if it writes one. A proposal or payload a tool
    recorded rides along. A payload, the domain's own `Encodable` value, is encoded as JSON by AskKit and
@@ -237,8 +242,8 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
     ([Triage](#triage)), and a Private Cloud Compute outage is handed down once ([The
     hand-down](#the-hand-down)). If the deadline passes with prose the policy keeps on screen, that prose
     becomes the answer, flagged as truncated, with the model's tiles and basis line only if the model had
-    begun its follow-ups, its last field; a reply that stopped at its token cap is kept the same way
-    (step 9). Otherwise the turn fails. A stop from below once prose is drawn, as a tool's own
+    begun its follow-ups, its last field; a reply that stopped at its token cap before its follow-ups is
+    kept the same way (step 9). Otherwise the turn fails. A stop from below once prose is drawn, as a tool's own
     cancellation is, ends the turn as a stop, which keeps that prose as its answer.
 11. **Reveal and persistence.** The store applies each event to its `AskTurn`; the screen draws the prose
     in as it arrives (the reveal), then the answer's other pieces in waves. On `AskTurnEvent.restarted`
@@ -291,6 +296,17 @@ on the monotonic clock, so changing the device's clock moves none of them. Sessi
 main actor, with on-device replies capped at 1,024 tokens and the grounded retry's plan at 256.
 `AskSession.usage()` is the newest response's usage, not the session's running total
 ([rollover](#continuation-tail-referent-recap-rollover)), and tool calls are counted off the transcript.
+
+**The answer cap is reached by runaways, never by long prose.** In #105's and #145's runs, about 900
+on-device turns in five languages, the longest finished reply was 311 tokens, and every reply that
+reached the cap had lost its place in the reply: asked in Japanese, the model closed a string with
+`」` instead of `"`, wrote the reply's `]}` and its end-of-turn token as text, and spent the rest of the
+cap, about 20 s, on tokens the reader never saw. A lower cap would shorten that (#151), but the measured
+replies had the demo's short English titles, and a legitimate one can be far longer: counted with the
+on-device tokenizer, three sentences naming two 60-character titles each, eight tiles of such titles and
+two 80-character follow-ups come to about 880 tokens in kanji or Traditional Chinese, and the 24 tiles
+an answer may show to about 1,640. A higher cap could overflow the window it is there to protect
+([rollover](#continuation-tail-referent-recap-rollover)). So it stays at 1,024.
 
 **The reply's shape.** Every generation streams through `AskSession`'s shaped stream in the domain's
 `replyShape`, the same on every turn of a session, since a follow-up isn't sent the schema again.
@@ -437,7 +453,12 @@ under the prose.
 The on-device numbers are measured. Before any tool runs, a session's fixed cost is about 3,560 of its
 8,192 tokens: instructions 612, ten tools 1,898, `AskReply`'s schema 698 and a first prompt about 350.
 Three turns ended at 4,272, 5,061 and 5,908 tokens, with replies of 130 to 300 tokens, under the cap.
-The same turn takes under 6% of Private Cloud Compute's window.
+A turn starts at 5,163 tokens at most (85% of the window less the reserve), so one whose reply runs to
+the 1,024-token cap still ends inside the window: its prompt and tool results take about 1,420 of the
+reserve, and 5,163 + 1,420 + 1,024 is 7,607. So does a fresh session whose first reply and grounded
+re-ask both run to the cap, as a Japanese runaway's re-ask does (#145): the fixed cost about 3,560, a
+recap of up to about 400, the first reply 1,024, the app's rows about 1,200 and the re-ask 1,024 come to
+about 7,200. The same turn takes under 6% of Private Cloud Compute's window.
 
 **Why the newest response's usage.** The session's own counter is a running total, each request's input
 being the whole transcript so far. Measured on device, four short turns read 70, 160, 270 and 400 input

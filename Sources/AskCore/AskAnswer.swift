@@ -27,15 +27,18 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// when it said the answer is all of them; or, when none of its names
     /// resolve to a row, the rows the prose names. Empty for a count, a total
     /// or a yes-or-no. A truncated answer keeps the model's choice only when
-    /// the deadline or its token cap cut it once its follow-ups had begun, and
-    /// a stopped one keeps none. A deterministic answer's, and a refine
+    /// the deadline cut it once its follow-ups had begun, and a stopped one
+    /// keeps none; a reply its token cap cut there isn't truncated, and keeps
+    /// it as a finished one does. A deterministic answer's, and a refine
     /// pass's, are the domain's. Whoever chose them, the engine hands out at
     /// most `maxTiles`.
     public let tiles: [Row]
     /// Up to two questions offered as the next thing to ask, cleaned to plain
     /// text (`cleanedFollowUps(_:)`), except a deterministic answer's, which
     /// are the domain's with only their duplicates dropped. Empty for a
-    /// truncated answer. An answer on a tier that an engine of a host's own
+    /// truncated answer. A reply its token cap cut in its follow-ups keeps
+    /// the ones the model finished (`isTruncated`). An answer on a tier that
+    /// an engine of a host's own
     /// gave is held to the same guard as AskUI's store takes it in and as a
     /// thread reads it back (`keptOnAThread(answeredOn:)`).
     public let followUps: [String]
@@ -46,17 +49,24 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// nothing in the other 24 languages (house rule 7).
     public let questionKind: AskQuestionKind?
     /// The answer ended part-way: the turn's deadline cut the stream, the
-    /// model's reply reached its token cap (`AskReplySnapshot.reachedTokenCap`),
-    /// which the SDK ends as though it had finished, or the reader stopped a
-    /// turn that had already written something (`AskThreadEntry.stopped`
-    /// tells a stop from the other two). `text` is as far as it got, kept by
-    /// the rule a finished answer is kept by: grounded, unless the domain's
-    /// policy keeps answers nothing grounded
+    /// model's reply reached its token cap (`AskReplySnapshot.reachedTokenCap`)
+    /// before its follow-ups, which the SDK ends as though it had finished,
+    /// or the reader stopped a turn that had already written something
+    /// (`AskThreadEntry.stopped` tells a stop from the other two). `text` is
+    /// as far as it got, kept by the rule a finished answer is kept by:
+    /// grounded, unless the domain's policy keeps answers nothing grounded
     /// (`AskGroundingPolicy.notRequired`). The model chooses its tiles after
-    /// its prose and writes its follow-ups after them, so a deadline or a cap
-    /// that cut it once the follow-ups had begun keeps the finished tile list,
-    /// with its basis line; cut sooner, or stopped by the reader, it has no
+    /// its prose and writes its follow-ups after them, so a deadline that cut
+    /// it once the follow-ups had begun keeps the finished tile list, with its
+    /// basis line; cut sooner, by either, or stopped by the reader, it has no
     /// tiles.
+    ///
+    /// **A reply the cap cut in its follow-ups isn't truncated.** Its prose,
+    /// kind and tiles were finished before the cap, so it is kept as a
+    /// finished answer, with the follow-ups the model finished
+    /// (`followUpsFinishedBeforeTheCap(_:)`) and no refine pass. On device
+    /// that is where about a third of the runaways that reach the cap happen
+    /// (#145).
     public let isTruncated: Bool
     /// The domain's factual sentence about why the answer chose what it shows
     /// (`AskDomain.basis(for:)`), never sentiment, never a percentage. Asked
@@ -416,6 +426,24 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// the invisibles and the guard leave a chip they kept as it was.
     static func followUpsReadBack(_ saved: [String]) -> [String] {
         picking(saved) { withoutReplyResidue(AskPrompt.droppingInvisibles($0)) }
+    }
+
+    /// The follow-ups of a reply its token cap cut once they had begun
+    /// (`AskReplySnapshot.reachedTokenCap`), as far as the model finished
+    /// them, before `cleanedFollowUps(_:)` cleans them: every one before the
+    /// last, since the model went on past it, and the last only where the
+    /// model closed it and wrote the reply's structure after it
+    /// (`withoutReplyResidue(_:)` cuts it), as an on-device runaway does
+    /// (`どれが一番古いですか？」]}```json{`, #145). A last one with nothing
+    /// after it is the one the cap cut part-way, or one nothing shows was
+    /// finished, and goes.
+    ///
+    /// Read from the text's shape alone, as the cut is, so it holds in every
+    /// script (house rule 7).
+    static func followUpsFinishedBeforeTheCap(_ raw: [String]) -> [String] {
+        guard let last = raw.last else { return [] }
+        let written = AskPrompt.droppingInvisibles(last)
+        return withoutReplyResidue(written) == written ? Array(raw.dropLast()) : raw
     }
 
     /// This answer as a thread keeps it, answered on `tier`: a model's, which

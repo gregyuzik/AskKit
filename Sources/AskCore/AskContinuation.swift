@@ -337,7 +337,10 @@ nonisolated package enum AskContinuation {
     /// What one more on-device follow-up adds at its worst, in tokens: the
     /// follow-up prompt (~220 with twelve referent titles and a clamped
     /// question), two tool calls and their results (~1,200 when one of them
-    /// is a twelve-row listing), and the reply (~150–300).
+    /// is a twelve-row listing), and the reply (up to 311 measured). A reply
+    /// that runs to `onDeviceAnswerCap` instead takes the ceiling's headroom:
+    /// a turn starts at 5,163 of 8,192 at most, and 5,163 + 1,420 + 1,024 is
+    /// 7,607.
     ///
     /// **Why the 75% rule isn't enough on device.** Measured on a domain with
     /// ten tools: a session's fixed cost is ~3,560 of the 8,192 tokens before
@@ -351,17 +354,34 @@ nonisolated package enum AskContinuation {
     static let onDeviceTurnReserve = 1_800
 
     /// The longest on-device answer, in tokens: a guard against a runaway, not
-    /// a length rule. Measured replies are 130–300 tokens; the SDK stops a
-    /// response at the cap without throwing, which on a runaway is better than
-    /// the overflow it would otherwise reach. A streamed answer that reaches
-    /// it is kept as truncated (`AskReplySnapshot.reachedTokenCap`).
+    /// a length rule. The SDK stops a response at the cap without throwing,
+    /// which on a runaway is better than the overflow it would otherwise
+    /// reach. A streamed answer that reaches it is kept, truncated unless the
+    /// cap came in its follow-ups (`AskReplySnapshot.reachedTokenCap`).
     ///
-    /// **It is reached.** In vultyr's eval, 8 of 20 on-device follow-ups in
-    /// one arm ran to it, taking 30–36 s against 5–11 s for the rest, and
-    /// stopped mid-sentence ("The incident is titled "): the model copied a
-    /// straight double quote from a title into the answer, which ended the
-    /// field, and the generation ran on to the cap without the kind, tiles or
-    /// follow-ups after it.
+    /// **It is reached by runaways, never by long prose.** In vultyr's eval,
+    /// 8 of 20 on-device follow-ups in one arm ran to it, taking 30–36 s
+    /// against 5–11 s for the rest, and stopped mid-sentence ("The incident is
+    /// titled "): the model copied a straight double quote from a title into
+    /// the answer, which ended the field, and the generation ran on to the cap
+    /// without the kind, tiles or follow-ups after it. In #105's and #145's
+    /// runs (about 900 turns in en, de, fr, ja and ko) every reply that
+    /// reached it was a runaway: asked in Japanese, the model closed a string
+    /// with 「」's `」` instead of `"`, wrote the reply's `]}` and its
+    /// end-of-turn token as text, and spent the rest of the cap, about 20 s,
+    /// on tokens the reader never saw. The longest finished reply was 311
+    /// tokens.
+    ///
+    /// **Why not lower, though a runaway's time falls with it (#151).** A
+    /// legitimate reply can be far longer than any measured, which had the
+    /// demo's short English titles. Counted with the on-device tokenizer, a
+    /// reply of three sentences naming two 60-character titles each, with
+    /// eight tiles of such titles and two 80-character follow-ups, is about
+    /// 880 tokens in kanji or Traditional Chinese and 810 in Japanese; with no
+    /// tiles, 455 to 493; with the 24 tiles an answer may show, about 1,640,
+    /// past this cap already. **Why not higher:** a turn may start at 5,163
+    /// of 8,192 (`onDeviceTurnReserve`), and a cap past about 1,600 could
+    /// overflow the window that the cap is there to protect.
     static let onDeviceAnswerCap = 1_024
 
     /// The longest on-device planner reply, in tokens. The planner writes a
