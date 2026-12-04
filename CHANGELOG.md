@@ -224,6 +224,34 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   the chip opened, with the brackets after it running into `ctrl` and a number, now cuts the chip there,
   whatever follows, so both keep their question. `ctrl` anywhere else is the chip's text, after a bracket
   the chip opened too. A chip saved by an earlier build is cut the same way as its chat is read back.
+- **An answer loses the reply's structure the model wrote into its prose.** The on-device model closed
+  the answer's field with `」` or `,` where the reply closes it with `"`, then wrote on, as text, the
+  reply's `}`, its next key or its own end-of-turn token: `知りたいですか？」}ctrl46```jsonctrl46{`, `ですか？」, `,
+  `あります。\n\nquestionKind: `, `ひとつです。,`. The answer showed all of it, above "Answer cut short" where the
+  stream ran on to its cap. Its prose is now cut where that begins: at a `」` or `』` it never opened, a
+  `"` it left unpaired straight after a word, or a `}` that closes nothing, with the reply's structure
+  after it (a `}` or `]`, a `{` opening a key, a control token, bare or in angle brackets, a code fence
+  or a key of the reply's schema such as `questionKind:`), at a `,` with nothing after it but that
+  structure, at a line that opens with a key, and at a control token in angle brackets. The keys are the
+  schema's own, so a key's name as a word ("the tiles are…") is the prose's, as are a paired `「…」`,
+  `«…»`, a quote the prose opens (`mention "<div>"`) and a `{` mid-sentence. It reads the text's shape
+  alone, in every script. While an answer streams, what could still be that structure, such as a trailing
+  `」`, `"` or `,`, waits for the words after it, as does a trailing space, so nothing drawn is taken
+  back, and a truncated or stopped answer, the last thing drawn, ends before it. A finished answer's end
+  is its prose's, so a `」` or `"` it ends with stays there, and a `,` goes; one cut inside bold loses the
+  `**` the cut left open, as it streamed. A field that held only that structure fails as an empty one
+  does. A trailing space or mark that a dangling emphasis marker hid from the cut waits too: `three, **`
+  draws `three`, where it drew `three, `.
+- **A truncated answer saved by an earlier build reads back, and is recapped, without the reply's
+  structure.** A chat saved before the cut above kept the tail in its prose, so a restored chat showed it
+  above "Answer cut short", and the chat's next question sent it back to the model in its recap. As a
+  thread or a filing is read, the prose of a model's turn that didn't finish, a truncated answer or one
+  that failed under the prose it had drawn, is now cut as its last partial is drawn, in the turn's text and
+  its answer's alike, and the chat's next write keeps it so. Prose this build saves reads back byte for
+  byte. A truncated answer that is all structure reads back as saved, and a finished answer, whose prose
+  may be a refine pass's, and a domain's own answer read back as saved. A recap sends every answer's prose
+  cut as the engine cuts it now, a finished one's included, and leaves out an answer with no prose before
+  the structure.
 - **What came of a yes no longer costs its chat's filing a row this build can't read.** A row a newer
   build wrote, or one a host's row type has outgrown, reads back left out of its answer, and writing
   what came of a yes into the chat's filing wrote the filing back without it. Such a filing is now left

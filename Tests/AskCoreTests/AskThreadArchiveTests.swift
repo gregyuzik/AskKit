@@ -442,6 +442,24 @@ import Testing
         #expect(await archive.summaries().map(\.id) == [orphan, listed.id])
     }
 
+    @Test func aTruncatedAnswerAnEarlierBuildFiledOpensWithoutTheRepliesResidue() async throws {
+        // A filing a build before the prose's residue cut wrote: opened, its
+        // truncated answers lose what the reply's structure left after their
+        // prose, as the thread's do.
+        let (archive, directory) = makeArchive()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let id = UUID()
+        try Data(AskOnDiskFormatFixtures.truncatedAsSaved.utf8).write(to: directory.appending(path: "\(id.uuidString).json"))
+        guard case .thread(let entries, let dropped) = await archive.entries(for: id) else {
+            Issue.record("a filing an earlier build wrote opens")
+            return
+        }
+        #expect(dropped == 0)
+        #expect(entries.first?.text == "どの本が最も人気があるか知りたいですか？")
+        #expect(entries.first?.answer?.text == "どの本が最も人気があるか知りたいですか？")
+    }
+
     @Test func aChatThatCouldNotBeReadWhenTheListWasRebuiltComesBackOnceItReads() async throws {
         // A rebuilt index leaves out a chat it can't read, and the next write
         // must not make that for good.

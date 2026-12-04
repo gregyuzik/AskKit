@@ -1153,10 +1153,11 @@ import Testing
     @Test func partialsDropADanglingEmphasisMarker() {
         // A snapshot that ends mid-marker would render two asterisks and then
         // lose them on the next snapshot — the reveal renderer's arrival stamps
-        // assume the drawn text only ever grows.
-        #expect(AskPrompt.partialText("The **") == "The ")
-        #expect(AskPrompt.partialText("The *") == "The ")
-        #expect(AskPrompt.partialText("The _") == "The ")
+        // assume the drawn text only ever grows. The space before it waits
+        // for the word after it, as any trailing space does.
+        #expect(AskPrompt.partialText("The **") == "The")
+        #expect(AskPrompt.partialText("The *") == "The")
+        #expect(AskPrompt.partialText("The _") == "The")
     }
 
     @Test func partialsDropAnUnclosedOpener() {

@@ -266,6 +266,74 @@ nonisolated enum AskOnDiskFormatFixtures {
     ]
     """#
 
+    /// Nine turns as builds before the prose's residue cut (#150) wrote them,
+    /// each holding what the reply's structure left after the prose, as the
+    /// on-device model wrote it: five truncated answers, the last of them one
+    /// the reader stopped, with the tail in the turn's `text` and the answer's
+    /// alike; a turn that failed under prose it had drawn; a truncated answer
+    /// that is all structure; a finished answer, tidied as it was kept, with
+    /// the next key on a line of its own; and a domain's own truncated answer,
+    /// with no tier.
+    static let truncatedAsSaved = #"""
+    [
+      {
+        "answer": {"isTruncated": true, "text": "どの本が最も人気があるか知りたいですか？」}ctrl46```jsonctrl46{"},
+        "question": "Which book is the most popular?",
+        "text": "どの本が最も人気があるか知りたいですか？」}ctrl46```jsonctrl46{",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {"isTruncated": true, "text": "どの**本**が最も人気があるか知りたいですか？」, "},
+        "question": "Which book is the most popular?",
+        "text": "どの**本**が最も人気があるか知りたいですか？」, ",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {"isTruncated": true, "text": "これらは特定の用途に使われる可能性があります。\n\nquestionKind: "},
+        "question": "What are these tools for?",
+        "text": "これらは特定の用途に使われる可能性があります。\n\nquestionKind: ",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {"isTruncated": true, "text": "これらの道具は彼が所有するもののひとつです。,"},
+        "question": "Whose tools are these?",
+        "text": "これらの道具は彼が所有するもののひとつです。,",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {"isTruncated": true, "text": "次の質問は、「どれが古い？」と、「どれが新しい？」です。」}<ctrl46>```json{<ctrl46>type:object"},
+        "question": "What should I ask next?",
+        "stopped": true,
+        "text": "次の質問は、「どれが古い？」と、「どれが新しい？」です。」}<ctrl46>```json{<ctrl46>type:object",
+        "tier": "onDevice"
+      },
+      {
+        "failure": {"contextTooLarge": {}},
+        "failureMessage": "That's too much to answer at once.",
+        "question": "And the rest?",
+        "text": "これです。}ctrl46",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {"isTruncated": true, "text": "」}<ctrl46>"},
+        "question": "Which is it?",
+        "text": "」}<ctrl46>",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {"text": "これらは特定の用途に使われる可能性があります。\n\nquestionKind:"},
+        "question": "What are these tools for?",
+        "text": "これらは特定の用途に使われる可能性があります。\n\nquestionKind:",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {"isTruncated": true, "text": "これです。」}ctrl46"},
+        "question": "Which is it?",
+        "text": "これです。」}ctrl46"
+      }
+    ]
+    """#
+
     /// Every `AskGrounding`, as an answer's `grounding` holds it.
     static let groundings = #"""
     ["tool call", "app retrieved", "follow-up", "none"]

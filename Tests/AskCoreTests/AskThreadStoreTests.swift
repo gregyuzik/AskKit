@@ -76,6 +76,30 @@ import Testing
         #expect(dropped == 1)
     }
 
+    @Test func aTruncatedAnswerAnEarlierBuildSavedLoadsWithoutTheRepliesResidueAndIsSavedSo() async throws {
+        // A thread a build before the prose's residue cut wrote: read, its
+        // truncated answers lose what the reply's structure left after their
+        // prose, and the thread's next save keeps them so.
+        let (folder, url) = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data(AskOnDiskFormatFixtures.truncatedAsSaved.utf8).write(to: url)
+        let store = AskThreadStore<FakeRow>(appDirectory: "unused", url: url)
+        guard case .thread(let entries, let dropped) = await store.load() else {
+            Issue.record("a thread an earlier build wrote is still a thread")
+            return
+        }
+        #expect(dropped == 0)
+        #expect(entries.first?.text == "どの本が最も人気があるか知りたいですか？")
+        #expect(entries.first?.answer?.text == "どの本が最も人気があるか知りたいですか？")
+        #expect(await store.save(entries))
+        #expect(try !String(contentsOf: url, encoding: .utf8).contains("ctrl46```jsonctrl46{"))
+        guard case .thread(let again, _) = await store.load() else {
+            Issue.record("the thread just saved reads back")
+            return
+        }
+        #expect(again == entries)
+    }
+
     @Test func theThreadIsCappedSoTheFileCannotGrowWithoutBound() async {
         // Every entry embeds the rows behind its answer, up to
         // `maxTurnRows`, or `maxThreadRows` for a follow-up that read none, so

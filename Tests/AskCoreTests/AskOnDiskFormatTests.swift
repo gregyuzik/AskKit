@@ -409,6 +409,66 @@ import Testing
         #expect(current == (try thread()))
     }
 
+    #if canImport(FoundationModels) && !os(tvOS)
+    /// The prose of a model's turn that didn't finish, as a build before the
+    /// prose's residue cut saved it, reads back as this build would have
+    /// drawn its last partial: without what the reply's structure left after
+    /// it, in the turn's `text` and the answer's alike, so a restored chat
+    /// doesn't show it above "Answer cut short". Read, written and read
+    /// again, as a launch and a save do, every turn is as the first read left
+    /// it. A truncated answer that is all structure reads back as saved, since
+    /// cut it would be an answer with no prose. A finished answer and a
+    /// domain's own read back as saved.
+    @Test func theProseOfAModelsTurnThatDidntFinishReadsBackWithoutTheRepliesResidue() throws {
+        let data = Data(AskOnDiskFormatFixtures.truncatedAsSaved.utf8)
+        let (entries, dropped, _) = try AskThreadStore<Row>.decodeEntries(from: data)
+        #expect(dropped == 0)
+        let read = [
+            "どの本が最も人気があるか知りたいですか？",
+            "どの**本**が最も人気があるか知りたいですか？",
+            "これらは特定の用途に使われる可能性があります。",
+            "これらの道具は彼が所有するもののひとつです。",
+            "次の質問は、「どれが古い？」と、「どれが新しい？」です。",
+            "これです。",
+            "」}<ctrl46>",
+            "これらは特定の用途に使われる可能性があります。\n\nquestionKind:",
+            "これです。」}ctrl46"
+        ]
+        #expect(entries.map(\.text) == read)
+        #expect(entries.map { $0.answer?.text } == read.enumerated().map { $0.offset == 5 ? nil : $0.element })
+        // Nothing else of a turn changes.
+        #expect(entries.map(\.stopped) == [false, false, false, false, true, false, false, false, false])
+        #expect(entries.map { $0.answer?.isTruncated } == [true, true, true, true, true, nil, true, false, true])
+        #expect(entries[5].failure == .contextTooLarge)
+
+        let written = try JSONEncoder().encode(entries)
+        let (again, _, _) = try AskThreadStore<Row>.decodeEntries(from: written)
+        #expect(again == entries)
+    }
+
+    /// A chat's next question is asked over a recap that carries none of what
+    /// the reply's structure left in an answer an earlier build saved: a
+    /// truncated answer's prose is cut as it reads back, a finished one's as
+    /// the recap is made (`AskContinuation.tail(from:referent:)`), and an
+    /// answer that is all structure is left out, as one with no prose is.
+    @Test func aRecapOfAChatAnEarlierBuildSavedCarriesNoneOfTheRepliesResidue() throws {
+        let data = Data(AskOnDiskFormatFixtures.truncatedAsSaved.utf8)
+        let (entries, _, _) = try AskThreadStore<Row>.decodeEntries(from: data)
+        let recaps = entries.map { entry in AskContinuation.tail(from: [entry]) { _ in [] }.map(\.answer) }
+        #expect(recaps == [
+            ["どの本が最も人気があるか知りたいですか？"],
+            ["どの**本**が最も人気があるか知りたいですか？"],
+            ["これらは特定の用途に使われる可能性があります。"],
+            ["これらの道具は彼が所有するもののひとつです。"],
+            ["次の質問は、「どれが古い？」と、「どれが新しい？」です。"],
+            [],
+            [],
+            ["これらは特定の用途に使われる可能性があります。"],
+            []
+        ])
+    }
+    #endif
+
     /// An answer written before answers recorded what grounded them reads as
     /// recording nothing, and so does one written with none: the field is
     /// left out, never written as null.
