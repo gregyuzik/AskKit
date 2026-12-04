@@ -110,12 +110,17 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// answer's `matches`. Not written to disk: a turn read back has none.
     ///
     /// **Never tiles.** The thread draws tiles only from `answer.tiles`, the
-    /// rows the model chose, which don't exist until the turn settles.
-    public internal(set) var rowsRead: [Row] = []
+    /// rows the model chose, which don't exist until the turn settles. The
+    /// prose links the ones it names while it is written (`links`).
+    public internal(set) var rowsRead: [Row] = [] {
+        didSet { relink(unchangedFor: parsed.characters.count) }
+    }
     /// The finished answer, once it lands, or the prose a stopped turn had
     /// written, kept as a truncated one. Nil while the turn is in flight, and
     /// when it failed.
-    public internal(set) var answer: AskAnswer<Row>?
+    public internal(set) var answer: AskAnswer<Row>? {
+        didSet { relink(unchangedFor: parsed.characters.count) }
+    }
     /// Why the turn ended badly, shown beneath whatever prose it had drawn.
     public internal(set) var failure: Failure?
     /// The reader stopped the turn before it finished: by Stop, by a newer
@@ -158,6 +163,14 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// Which stretch of it arrived when. Empty once everything has settled,
     /// and on a turn restored from disk, which the renderer paints opaque.
     var chunks: [AskRevealChunk] = []
+    /// Where the prose names the rows the turn read, each linked where it
+    /// first names it, over the characters of `parsed` (`AskProseLinks`):
+    /// against `rowsRead` while the turn is written, only where no later
+    /// text can change a name, and against the answer's `matches` once it
+    /// lands. Kept through every snapshot that leaves its words alone, so
+    /// nothing linked is unlinked (house rule 5). The prose draws them only
+    /// where the host's `askItemOpener` can open the rows.
+    var links: [AskProseLink<Row>] = []
 
     /// A turn for `question`, not yet asked: no tier, no prose, no answer.
     /// The store makes the turns on its thread with this.
@@ -208,8 +221,22 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
         guard next != text else { return }
         let parsedNext = AskArrivals.parse(next)
         chunks = AskArrivals.chunks(chunks, from: parsed, to: parsedNext, at: now)
+        let common = AskArrivals.commonPrefixLength(parsed.characters, parsedNext.characters)
         parsed = parsedNext
         text = next
+        relink(unchangedFor: common)
+    }
+
+    /// The links again, from the prose and rows as they stand now, keeping
+    /// each one over the first `common` characters, which haven't moved
+    /// (`AskProseLinks.merged`). A turn with no rows to name is spared the
+    /// scan.
+    private mutating func relink(unchangedFor common: Int) {
+        let rows = answer?.matches ?? rowsRead
+        guard !rows.isEmpty || !links.isEmpty else { return }
+        let fresh = AskProseLinks.links(in: parsed, rows: rows, tiles: answer?.tiles ?? [], isWriting: answer == nil)
+        let kept = AskProseLinks.merged(links, unchangedFor: common, with: fresh)
+        if kept != links { links = kept }
     }
 
     /// The finished answer. It goes through `write` so a last snapshot that
@@ -276,6 +303,11 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
         text = entry.text
         parsed = AskArrivals.parse(entry.text)
         answer = entry.answer
+        // Linked again from the rows saved with the answer: an initializer
+        // runs no `didSet`.
+        if let answer = entry.answer {
+            links = AskProseLinks.links(in: parsed, rows: answer.matches, tiles: answer.tiles, isWriting: false)
+        }
         tier = entry.tier
         stopped = entry.stopped
         summarizedBefore = entry.summarizedBefore
@@ -374,6 +406,7 @@ nonisolated extension AskTurn: Equatable {
             && lhs.scope == rhs.scope
             && lhs.answerSawPhoto == rhs.answerSawPhoto
             && lhs.chunks == rhs.chunks
+            && lhs.links == rhs.links
     }
 }
 

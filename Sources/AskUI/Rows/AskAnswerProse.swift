@@ -31,6 +31,15 @@ struct AskAnswerProse: View {
     private let onFocusTaken: () -> Void
     private let onStop: () -> Void
     private let onCopy: () -> Void
+    private let links: Links?
+
+    /// The rows the prose names, drawn as links: where each is named, in the
+    /// characters of the prose, and the row's title, and what opens the one
+    /// at an index, through the host's `askItemOpener`.
+    struct Links {
+        let spans: [(characters: Range<Int>, title: String)]
+        let open: (Int) -> Void
+    }
 
     /// VoiceOver's focus on the prose. Held by `AskThreadRow`, which outlives
     /// it, so it can tell whether the prose had the focus as it went
@@ -39,6 +48,8 @@ struct AskAnswerProse: View {
     /// Under Increase Contrast the caret is the accent's, spectrum or not
     /// (`AskSpectrumLook`).
     @Environment(\.colorSchemeContrast) private var contrast
+    /// Button Shapes underlines the links, as it outlines a button.
+    @Environment(\.accessibilityShowButtonShapes) private var showsButtonShapes
 
     /// - Parameters:
     ///   - spectrum: The host's spectrum, which the caret is drawn in.
@@ -51,6 +62,8 @@ struct AskAnswerProse: View {
     ///     VoiceOver's Magic Tap on it.
     ///   - onCopy: Copies the answer's words: VoiceOver's Copy answer action
     ///     on it.
+    ///   - links: The rows the prose names, or nil to draw it with no links,
+    ///     as where the host has no opener.
     init(
         attributed: AttributedString,
         chunks: [AskRevealChunk],
@@ -61,7 +74,8 @@ struct AskAnswerProse: View {
         takesFocus: Bool = false,
         onFocusTaken: @escaping () -> Void = {},
         onStop: @escaping () -> Void = {},
-        onCopy: @escaping () -> Void = {}
+        onCopy: @escaping () -> Void = {},
+        links: Links? = nil
     ) {
         self.attributed = attributed
         self.chunks = chunks
@@ -73,17 +87,57 @@ struct AskAnswerProse: View {
         self.onFocusTaken = onFocusTaken
         self.onStop = onStop
         self.onCopy = onCopy
+        self.links = links
+    }
+
+    /// The prose, its links drawn in the accent.
+    private var drawn: AttributedString {
+        guard let links else { return attributed }
+        return AskProseLinks.drawn(
+            attributed, links: links.spans.map(\.characters), color: accent, underlined: showsButtonShapes
+        )
+    }
+
+    /// The links' places in the words VoiceOver reads once the answer is
+    /// complete (the element's value), for its links rotor.
+    private var linkRanges: [Range<String.Index>] {
+        guard let links, isComplete else { return [] }
+        let words = String(attributed.characters)
+        let count = words.count
+        return links.spans.compactMap { span in
+            guard span.characters.upperBound <= count else { return nil }
+            let lower = words.index(words.startIndex, offsetBy: span.characters.lowerBound)
+            return lower..<words.index(lower, offsetBy: span.characters.count)
+        }
     }
 
     var body: some View {
         AskStreamingText(
-            attributed,
+            drawn,
             chunks: chunks,
             showsCaret: !isComplete,
             caret: AskSpectrumLook.of(accent: accent, spectrum: spectrum, contrast: contrast).caret
         )
         .font(.body)
         .lineSpacing(3)
+        // **A link opens its row, and nothing else opens.** Each link's
+        // destination is AskKit's token (`AskProseLinks`), taken back here
+        // to the row the turn linked there; anything else is discarded,
+        // though the parse leaves the prose no other link to tap. On the
+        // prose alone, so a link in a host's tile, footer or disclosure goes
+        // where the host meant. A tap opens a link with the text selectable,
+        // and a long press on one selects its words, with the system's menu
+        // and no preview of the token: the demo's
+        // `testARowTheProseNamesOpensAsItsTileDoes`, on an iPhone simulator.
+        // While a link's words are the selection, a tap on them goes to the
+        // selection; a tap on plain prose clears it.
+        .environment(\.openURL, OpenURLAction { url in
+            guard let links, let index = AskProseLinks.index(of: url), links.spans.indices.contains(index) else {
+                return .discarded
+            }
+            links.open(index)
+            return .handled
+        })
         // **Selectable, with the system's own menu.** On iOS a long press on
         // the prose selects a word and raises the system's Copy, Look Up and
         // Translate, for that word or a range the reader drags out: the
@@ -110,7 +164,27 @@ struct AskAnswerProse: View {
         // back up to the question bubble for it (`AskQuestionBubble`).
         .accessibilityActions {
             Button(action: onCopy) { AskQuestionBubble.copyAnswerTitle }
+            // **Each link, once the answer is complete,** as an action that
+            // opens its row and an entry in VoiceOver's links rotor over the
+            // words VoiceOver reads (the value): the element reads as one,
+            // so the links inside the text are reached through it. Not while
+            // it is written, when its value is empty and it is marked as
+            // updating: the actions arrive with the words, as the value does.
+            // XCUITest finds each link inside the prose's text on an iPhone
+            // simulator; neither these actions nor the rotor have been heard
+            // under VoiceOver, which no simulator runs. With no links, the
+            // rotor lists none, as the prose has none to list.
+            if let links, isComplete {
+                ForEach(links.spans.indices, id: \.self) { index in
+                    Button {
+                        links.open(index)
+                    } label: {
+                        Self.openTitle(links.spans[index].title)
+                    }
+                }
+            }
         }
+        .accessibilityRotor(.links, textRanges: linkRanges)
         // **Magic Tap stops the answer being written**, as it does on the wait
         // row (`AskThinkingRow`). Kept on a finished answer, where it does
         // nothing: added and taken away as the answer finished, the action
@@ -131,6 +205,14 @@ struct AskAnswerProse: View {
             isFocused = true
             onFocusTaken()
         }
+    }
+
+    /// The action that opens a row the prose names, by the row's title.
+    static func openTitle(_ title: String) -> Text {
+        Text(
+            "Open “\(title)”", bundle: #bundle,
+            comment: "VoiceOver action on an Ask answer, opening one of the reader's own items the answer names. The placeholder is the item's title."
+        )
     }
 }
 

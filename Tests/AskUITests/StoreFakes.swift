@@ -20,6 +20,11 @@ nonisolated struct UIRow: AskRow {
         id = title
         displayTitle = title
     }
+
+    init(id: String, displayTitle: String) {
+        self.id = id
+        self.displayTitle = displayTitle
+    }
 }
 
 extension UIRow {

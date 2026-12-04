@@ -579,7 +579,76 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         // engine asks this of every streamed snapshot of a follow-up until one
         // names a row, against up to `AskCollector.maxThreadRows` rows, so once
         // per row would rework the whole answer two hundred times a snapshot.
+        firstOwnPlaces(inPlain: plainPunctuation(text), among: rows).map(\.row)
+    }
+
+    /// Where the prose names each row it names (`mentioned`'s rules): the
+    /// first place it names the row outside every longer title it names, in
+    /// the order of those places, as offsets of the characters of `text`
+    /// itself, so a caller can slice the text it passed. An answer's prose
+    /// links each row there (AskUI's `AskProseLinks`), over the text it draws.
+    ///
+    /// A place that runs on through an ellipsis, a title cut short, takes the
+    /// ellipsis with it. Two rows of one title are named at one place, and
+    /// both are listed there.
+    ///
+    /// **`whileWriting` keeps only what no later text can change.** A place
+    /// at the very end of a stream may be the start of a longer name, and a
+    /// longer title read alongside may still be written around it ("Charcoal
+    /// Black", then "Charcoal Black Jeans"). So while the prose is still
+    /// arriving, a place counts only once the text runs on past it, by a
+    /// character at least and, where another row's title holds this one's,
+    /// by as much as that title and a cut's ellipsis could still take
+    /// (`settles(_:named:inPlain:among:)`).
+    ///
+    /// Empty when the matching's copy of the text (`plainPunctuation`) can't
+    /// be lined up with the text character by character: nothing is linked
+    /// rather than something at the wrong place.
+    package static func mentionSpans(
+        in text: String, among rows: [Row], whileWriting: Bool = false
+    ) -> [(row: Row, characters: Range<Int>)] {
+        guard !rows.isEmpty, !text.isEmpty else { return [] }
         let haystack = plainPunctuation(text)
+        guard let widths = AskPlainWidths(text, plain: haystack) else { return [] }
+        var places = firstOwnPlaces(inPlain: haystack, among: rows)
+        if whileWriting {
+            places = places.filter { settles($0.place, named: $0.row, inPlain: haystack, among: rows) }
+        }
+        return places.compactMap { entry in
+            widths.characters(of: entry.place.range, in: haystack).map { (entry.row, $0) }
+        }
+    }
+
+    /// Whether a place, named while the prose is still arriving, has text
+    /// enough after it that no later text can change it: a character at
+    /// least, so a name at the end is whole and a short title a whole word
+    /// (`wholeWordBelow`), as the engine reads a partial
+    /// (`partialNamesAThreadRow`); and, for each other row whose title holds
+    /// this one's, as much past the place's start as that title runs, and a
+    /// cut's space and ellipsis past it, since only a place that long could
+    /// still come to hold it.
+    private static func settles(_ place: Place, named row: Row, inPlain haystack: String, among rows: [Row]) -> Bool {
+        let start = haystack.distance(from: haystack.startIndex, to: place.range.lowerBound)
+        let end = haystack.distance(from: haystack.startIndex, to: place.range.upperBound)
+        let written = haystack.count
+        guard end < written else { return false }
+        let forms = needles(for: row.displayTitle)
+        let reach = rows.reduce(0) { longest, other in
+            guard other.id != row.id else { return longest }
+            let holding = needles(for: other.displayTitle).filter { title in
+                title.count > forms.map(\.count).min() ?? 0
+                    && forms.contains { firstMention(of: $0, inPlain: title) != nil }
+            }
+            return max(longest, holding.map(\.count).max() ?? 0)
+        }
+        guard reach > 0 else { return true }
+        return written - start > reach + 1 + plainCutMark.count
+    }
+
+    /// Each row the prose, its punctuation made plain, names, with the first
+    /// place it names it outside every longer title it names, in the order of
+    /// those places.
+    private static func firstOwnPlaces(inPlain haystack: String, among rows: [Row]) -> [(row: Row, place: Place)] {
         let cuts = cutMarks(inPlain: haystack)
         let named: [(row: Row, places: [Place])] = rows.compactMap { row in
             let places = places(of: row.displayTitle, inPlain: haystack, cuts: cuts)
@@ -594,16 +663,16 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         // place no other row's place holds (`Place.holds(_:)`). Only the rows already named
         // are compared, so the cost is the few titles an answer names, never
         // every row read.
-        var kept: [(row: Row, at: String.Index)] = []
+        var kept: [(row: Row, place: Place)] = []
         for (index, entry) in named.enumerated() {
             let own = entry.places.first { place in
                 !named.indices.contains { other in
                     other != index && named[other].places.contains { $0.holds(place) }
                 }
             }
-            if let own { kept.append((entry.row, own.range.lowerBound)) }
+            if let own { kept.append((entry.row, own)) }
         }
-        return kept.sorted { $0.at < $1.at }.map { $0.row }
+        return kept.sorted { $0.place.range.lowerBound < $1.place.range.lowerBound }
     }
 
     /// Where the prose, its punctuation made plain, names a title, and
@@ -813,7 +882,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// ellipsis (`cutTitleFloor`): the first place it is named. The range
     /// indexes the text with its punctuation made plain (`plainPunctuation`),
     /// not the original; callers use it only to order mentions, never to
-    /// slice the original.
+    /// slice the original. A place to slice is `mentionSpans`'s, in the
+    /// text's own characters.
     static func mention(of title: String, in text: String) -> Range<String.Index>? {
         let haystack = plainPunctuation(text)
         return places(of: title, inPlain: haystack, cuts: cutMarks(inPlain: haystack)).first?.range
@@ -1041,6 +1111,50 @@ nonisolated enum AskTitleForms {
             known[title] = forms
         }
         return forms
+    }
+}
+
+/// How the matching's copy of a text, its punctuation made plain
+/// (`AskAnswer.plainPunctuation`), lines up with the text, character by
+/// character: each of the text's characters is one of the copy's, but an
+/// ellipsis, which is three periods there. So a place found in the copy can
+/// be named in the text's own characters.
+nonisolated struct AskPlainWidths {
+    /// Where each of the text's characters starts in the copy, and, last,
+    /// the copy's length.
+    private let starts: [Int]
+
+    /// Nil when the copy isn't the text with each ellipsis made three
+    /// characters and every other character one: `plainPunctuation` replaces
+    /// strings, not characters, and a mark that joins an ellipsis or a curly
+    /// quote to the character beside it could make the two disagree.
+    init?(_ text: String, plain: String) {
+        var starts: [Int] = []
+        starts.reserveCapacity(text.count + 1)
+        var offset = 0
+        for character in text {
+            starts.append(offset)
+            offset += character == "…" ? 3 : 1
+        }
+        starts.append(offset)
+        guard offset == plain.count else { return nil }
+        self.starts = starts
+    }
+
+    /// The characters of the text a range of the copy covers, widened to whole
+    /// characters at both ends: an ellipsis is linked whole or not at all.
+    func characters(of range: Range<String.Index>, in plain: String) -> Range<Int>? {
+        let lower = plain.distance(from: plain.startIndex, to: range.lowerBound)
+        var upper = plain.distance(from: plain.startIndex, to: range.upperBound)
+        // An end inside a character, as a case-blind match can leave one,
+        // counts the character it is inside.
+        if upper < plain.count, plain.index(plain.startIndex, offsetBy: upper) < range.upperBound { upper += 1 }
+        guard lower < upper, upper <= starts[starts.count - 1] else { return nil }
+        // The last character starting at or before `lower`, and the first
+        // whose start is at or past `upper`.
+        let first = starts.lastIndex { $0 <= lower } ?? 0
+        let last = starts.firstIndex { $0 >= upper } ?? (starts.count - 1)
+        return first < last ? first..<last : nil
     }
 }
 

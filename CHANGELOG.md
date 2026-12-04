@@ -12,6 +12,22 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Added
+
+- **A row the answer names in its prose opens it, as its tile does.** Where the prose names a row the
+  turn read, the first place it names each one is a link in the screen's accent, underlined under
+  Button Shapes, that opens the row through the host's `askItemOpener`. A host with no opener draws
+  the prose as before. The links are AskKit's, never the model's: the model's are still stripped, and
+  each of these opens only its row. Which words name which row is how `AskAnswer.mentioned` reads them,
+  in the text as drawn: the longer title wins, a title cut short counts, a short title only as a word,
+  and a title two rows share links to the one the tiles chose, or to neither. While the answer streams,
+  a name links once it and its row are both in, as a change of color that moves no word, and nothing
+  linked is unlinked. A restored chat links again from the rows saved with each answer. Each link is an
+  action on the answer, "Open “…”" in all 25 languages, and an entry in VoiceOver's links rotor, not yet
+  heard under VoiceOver. An
+  opener can be asked for a row deleted since its chat was saved, as a tile already could: the demo's
+  opens nothing for one.
+
 ### Changed
 
 - **`AppleModelSeam.withGeneration(onDevice:_:)` runs its body on no actor.** It ran on the seam's, so

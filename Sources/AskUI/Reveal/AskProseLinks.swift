@@ -1,0 +1,132 @@
+#if os(iOS) || os(macOS) || os(visionOS)
+
+import AskCore
+import Foundation
+import SwiftUI
+
+/// A row the prose names, linked where it first names it: the characters of
+/// the drawn prose (`AskTurn.parsed`) the link covers, and the row it opens.
+nonisolated struct AskProseLink<Row: AskRow>: Equatable, Sendable {
+    let characters: Range<Int>
+    let row: Row
+}
+
+/// The links in an answer's prose: where it names a row the turn read, the
+/// first place it names it opens the row, as the row's tile does.
+///
+/// **AskKit's links, never the model's** (house rule 3). The parse strips
+/// every link the model wrote (`AskArrivals.parse`), and these are added
+/// after, from the rows the turn read alone. Each one's destination is a
+/// token of AskKit's own (`token(_:)`), an index into the turn's links that
+/// the prose's own `openURL` action takes back to a row and hands to the
+/// host's `askItemOpener`. So nothing the model wrote becomes a destination,
+/// and a token that reached any other handler would name nothing there.
+///
+/// **Found in the drawn text, not the stored source.** The Markdown's marks
+/// are gone from it, and so are the marks of the bold taken over beside
+/// Chinese and Japanese punctuation (`AskMarkdown.unspacedBold(in:)`), so its
+/// offsets are the ones the drawing slices, as the reveal's are
+/// (`AskRevealChunk`). Which places name which rows is `mentioned`'s reading
+/// (`AskAnswer.mentionSpans(in:among:whileWriting:)`): the longer title wins,
+/// a title cut short counts, and a short title counts only as a word.
+nonisolated enum AskProseLinks {
+    /// The scheme of a link's token.
+    static let scheme = "askkit-row"
+
+    /// The destination of the link at `index` among a turn's links.
+    static func token(_ index: Int) -> URL {
+        // A scheme and digits: always a URL.
+        URL(string: "\(scheme):\(index)")!
+    }
+
+    /// The index a token names, or nil for any other URL.
+    static func index(of url: URL) -> Int? {
+        guard url.scheme == scheme else { return nil }
+        let rest = url.absoluteString.dropFirst(scheme.count + 1)
+        guard !rest.isEmpty, rest.allSatisfy(\.isASCII), let index = Int(rest), index >= 0 else { return nil }
+        return index
+    }
+
+    /// The links the prose names, given the rows it can name.
+    ///
+    /// - Parameters:
+    ///   - parsed: The prose as drawn (`AskArrivals.parse`).
+    ///   - rows: The rows the turn read: `rowsRead` while it is being
+    ///     written, its answer's `matches` once it has landed.
+    ///   - tiles: The answer's tiles, which choose between two rows of one
+    ///     title, or none while the answer is being written.
+    ///   - isWriting: Whether more text may still come, so that only a place
+    ///     no later text can change is linked.
+    /// - Returns: At most one link a row, in the order of the prose, none
+    ///   overlapping another. A title two rows share links to the one of them
+    ///   the tiles chose, and to neither when the tiles chose both, or none.
+    static func links<Row: AskRow>(
+        in parsed: AttributedString, rows: [Row], tiles: [Row], isWriting: Bool
+    ) -> [AskProseLink<Row>] {
+        guard !rows.isEmpty, !parsed.characters.isEmpty else { return [] }
+        let spans = AskAnswer<Row>.mentionSpans(in: String(parsed.characters), among: rows, whileWriting: isWriting)
+        var links: [AskProseLink<Row>] = []
+        var index = spans.startIndex
+        while index < spans.endIndex {
+            let characters = spans[index].characters
+            // The rows named at this one place: one, or every row of one title.
+            var sharing: [Row] = []
+            while index < spans.endIndex, spans[index].characters == characters {
+                sharing.append(spans[index].row)
+                index += 1
+            }
+            let chosen = sharing.count == 1 ? sharing : sharing.filter { row in tiles.contains { $0.id == row.id } }
+            guard chosen.count == 1, let row = chosen.first else { continue }
+            if let last = links.last, last.characters.overlaps(characters) { continue }
+            links.append(AskProseLink(characters: characters, row: row))
+        }
+        return links
+    }
+
+    /// The links a turn keeps once its prose or its rows move: every link it
+    /// had over characters `common` left alone, and each of `fresh` that
+    /// overlaps none of them and names a row none of them names.
+    ///
+    /// **Nothing linked is unlinked** (house rule 5). A link stays while the
+    /// text under it does, even where a row read later would have claimed
+    /// its words had it come first, so a reader's tap target never moves out
+    /// from under them. Only a rewrite of the words themselves, which the
+    /// reveal draws again as new, takes one away, and the same prose finds
+    /// the row's name again a moment later.
+    static func merged<Row: AskRow>(
+        _ links: [AskProseLink<Row>], unchangedFor common: Int, with fresh: [AskProseLink<Row>]
+    ) -> [AskProseLink<Row>] {
+        var kept = links.filter { $0.characters.upperBound <= common }
+        for link in fresh where !kept.contains(where: {
+            $0.characters.overlaps(link.characters) || $0.row.id == link.row.id
+        }) {
+            kept.append(link)
+        }
+        return kept.sorted { $0.characters.lowerBound < $1.characters.lowerBound }
+    }
+
+    /// `parsed` with each of `links` drawn as a link: its token
+    /// (`token(_:)`), by its index here, and `color`, over whatever weight
+    /// the prose gave it, underlined when Button Shapes is on.
+    ///
+    /// A change of color and nothing else, so a link that lands while the
+    /// prose streams moves no glyph (house rule 4): `AskProseLinkRenderTests`
+    /// lays the prose out both ways and compares every line.
+    static func drawn(_ parsed: AttributedString, links: [Range<Int>], color: Color, underlined: Bool) -> AttributedString {
+        guard !links.isEmpty else { return parsed }
+        var drawn = parsed
+        let count = drawn.characters.count
+        for (index, characters) in links.enumerated() where characters.upperBound <= count {
+            // Taken afresh for each link: a write can move every index taken
+            // before it.
+            let lower = drawn.characters.index(drawn.startIndex, offsetBy: characters.lowerBound)
+            let upper = drawn.characters.index(lower, offsetBy: characters.count)
+            drawn[lower..<upper].link = token(index)
+            drawn[lower..<upper].swiftUI.foregroundColor = color
+            if underlined { drawn[lower..<upper].swiftUI.underlineStyle = .single }
+        }
+        return drawn
+    }
+}
+
+#endif

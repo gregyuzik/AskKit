@@ -183,7 +183,7 @@ import Testing
             "tier", "activity", "text", "rowsRead", "answer", "failure",
             "stopped", "summarizedBefore", "revision", "feedback",
             "proposalOutcome", "isPerformingProposal", "answerSawPhoto",
-            "parsed", "chunks"
+            "parsed", "chunks", "links"
         ])
     }
 }
