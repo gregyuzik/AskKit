@@ -74,6 +74,25 @@ import Testing
         ("Which is oldest?\"<|end|>", "Which is oldest?"),
         ("Which is oldest?\",<ctrl46>", "Which is oldest?"),
         ("Which is oldest?\"]}<end_of_turn>", "Which is oldest?"),
+        // A Markdown code fence after the reply's brackets, with the rest of
+        // its line, as the on-device model wrote one in Japanese; with no
+        // language tag and with one, after the reply's quote; four backticks
+        // after a space; and a fence before a token.
+        ("「どの本が一番古いですか？」]}```」", "「どの本が一番古いですか？」"),
+        ("Which is oldest?\"]}```", "Which is oldest?"),
+        ("Which is oldest?\"]}```json", "Which is oldest?"),
+        ("Какая книга самая старая?\"]} ````swift", "Какая книга самая старая?"),
+        ("เล่มไหนเก่าที่สุด\"]}```<end_of_turn>", "เล่มไหนเก่าที่สุด"),
+        // Backticks a question holds are its own, made plain as its Markdown
+        // is: a title in code, alone and ahead of the reply's brackets and
+        // fence, and a bracket in a span as long as a fence, which closes
+        // nothing of the reply's.
+        ("Which notes mention `Package.swift`?", "Which notes mention Package.swift?"),
+        ("Have you read `Dune`?\"]}```", "Have you read Dune?"),
+        ("Which notes mention ```]```?", "Which notes mention ]?"),
+        // A run of backticks too short for a fence after a bracket is the
+        // chip's.
+        ("Which came out in (1969, 1975]``?", "Which came out in (1969, 1975]``?"),
         // The quote the reply closed its field with goes, the chip's own
         // stays: an inch mark, and a title the chip quotes.
         ("Do I own any 12\" singles?\"]}", "Do I own any 12\" singles?"),
@@ -111,6 +130,17 @@ import Testing
         let read = Answer.followUpsReadBack([saved])
         #expect(read == Answer.cleanedFollowUps([chip]), "read back, it isn't what the engine makes of it now")
         #expect(Answer.followUpsReadBack(read) == read, "reading it back again changes it")
+    }
+
+    @Test func aBracketInACodeSpanOpensNothingTheReplyCloses() {
+        // The chip's code span is its text, so the reply's `]` after it
+        // closes nothing the chip opened. Not in `residue`: a build before
+        // the cut saved the chip plain, its span undone, so read back, its
+        // `[` opens a bracket again.
+        let cleaned = Answer.cleanedFollowUps(["Which notes mention `[`?\"]}```json"])
+        #expect(cleaned == ["Which notes mention [?"])
+        #expect(Answer.cleanedFollowUps(cleaned) == cleaned)
+        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
     }
 
     @Test func aTokenSpelledAsEntitiesGoesAsWellAndCleaningAgainChangesNothing() {

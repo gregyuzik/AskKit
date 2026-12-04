@@ -322,7 +322,7 @@ nonisolated package enum AskContinuation {
     /// **Why the 75% rule isn't enough on device.** Measured on a domain with
     /// ten tools: a session's fixed cost is ~3,560 of the 8,192 tokens before
     /// any tool runs (instructions 612, ten tools 1,898, `AskReply`'s schema
-    /// 704, or `AskProseReply`'s 192, the first prompt ~350), and three turns
+    /// 698, or `AskProseReply`'s 186, the first prompt ~350), and three turns
     /// ended at 4,272, 5,061 and 5,908. A turn that starts at 74% passes the
     /// 75% rule and can end past the window, and an overflow throws away
     /// everything the turn wrote.

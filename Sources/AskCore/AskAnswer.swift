@@ -352,14 +352,16 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// **Without what the reply's structure left in it.** A model that loses
     /// its place in the reply writes on past the question: the brackets that
     /// close the reply's fields, then a control token from its vocabulary
-    /// (`「どの本が一番古いですか？」]}<ctrl46>}`, from the on-device model). So a
-    /// chip is cut at its first such token, and then at the first `]` or `}`
-    /// that closes nothing it opened with only the reply's structure after
-    /// it, and loses the separators and the quote the reply closed its field
-    /// with, where either cut (`withoutReplyResidue(_:)`). Both are read from
-    /// the text's shape alone, so they hold in every script, Thai's questions
-    /// with no mark at their end included (house rule 7): a chip opens what it
-    /// closes, and goes on past a bracket of its own. Cut from the text as
+    /// (`「どの本が一番古いですか？」]}<ctrl46>}`, from the on-device model), or a
+    /// Markdown code fence (`「どの本が一番古いですか？」]}```」`). So a chip is
+    /// cut at its first such token, and then at the first `]` or `}` that
+    /// closes nothing it opened with only the reply's structure after it, a
+    /// fence included, and loses the separators and the quote the reply
+    /// closed its field with, where either cut (`withoutReplyResidue(_:)`).
+    /// Both are read from the text's shape alone, so they hold in every
+    /// script, Thai's questions with no mark at their end included (house
+    /// rule 7): a chip opens what it closes, goes on past a bracket of its
+    /// own, and keeps one inside a code span it closes. Cut from the text as
     /// written and again from the plain text, as what draws nothing is, since
     /// an entity can spell either. A chip with nothing left is none.
     ///
@@ -444,10 +446,12 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///    so, and what follows one is the model's, not the question.
     /// 2. Then cut at the first `]` or `}` that closes no `[` or `{` before it
     ///    in the chip and has nothing after it but more of the reply's
-    ///    structure: `]`, `}`, `"`, `,`, `:`, space, and a run in angle
-    ///    brackets, a token in a form step 1 doesn't know (`<end_of_turn>`).
-    ///    That is the reply's own fields closing. One the chip goes on past is
-    ///    the chip's, as in `(1969, 1975]?`.
+    ///    structure: `]`, `}`, `"`, `,`, `:`, space, a run in angle brackets,
+    ///    a token in a form step 1 doesn't know (`<end_of_turn>`), and a
+    ///    Markdown code fence (`isReplyResidue(_:)`). That is the reply's own
+    ///    fields closing. One the chip goes on past is the chip's, as in
+    ///    `(1969, 1975]?`, and so is one inside a code span the chip closes,
+    ///    as in `` `]` ``, which Markdown reads as text.
     /// 3. Then, where either cut, trimmed of what the cut left at its end: the
     ///    space and the `,` or `:` between the reply's fields, and the `"`
     ///    that closed the reply's field (`closesTheRepliesField(_:)`).
@@ -458,18 +462,28 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         }
         var squares = 0
         var braces = 0
-        scan: for index in kept.indices {
+        var index = kept.startIndex
+        scan: while index < kept.endIndex {
             switch kept[index] {
+            case "`":
+                // A code span the chip closes is its text, as Markdown reads
+                // it, so a bracket in it closes nothing of the reply's. A run
+                // that closes nothing is text too.
+                let run = kept[index...].prefix { $0 == "`" }
+                index = endOfCodeSpan(openedBy: run, in: kept) ?? run.endIndex
+                continue scan
             case "[": squares += 1
             case "{": braces += 1
             case "]" where squares == 0, "}" where braces == 0:
-                guard kept[index...].replacing(/<[^<>\s]*>/, with: "").allSatisfy(isReplyStructure) else { continue scan }
-                kept = kept[..<index]
-                break scan
+                if isReplyResidue(kept[index...]) {
+                    kept = kept[..<index]
+                    break scan
+                }
             case "]": squares -= 1
             case "}": braces -= 1
             default: break
             }
+            index = kept.index(after: index)
         }
         guard kept.endIndex != chip.endIndex else { return chip }
         func trimSeparators() {
@@ -485,10 +499,42 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         return String(kept)
     }
 
-    /// What the reply's structure writes after a field it closes: brackets,
-    /// braces, the quotes and separators between its fields, and space.
-    private static func isReplyStructure(_ character: Character) -> Bool {
-        "]}\",:".contains(character) || character.isWhitespace
+    /// Whether `tail`, from a `]` or `}` that closes nothing its chip opened,
+    /// holds only what the reply's structure writes after a field it closes:
+    /// brackets, braces, the quotes and separators between its fields, space,
+    /// a run in angle brackets, and a Markdown code fence, as a model writes
+    /// one round the reply it took for a code block. A fence is a run of
+    /// three or more backticks and the rest of its line, which holds no
+    /// backtick: a language tag (`]}```json`), or what the model wrote on
+    /// after it (`]}```」`). A shorter run, or a backtick further along the
+    /// line, is the chip's: Markdown reads neither as a fence.
+    private static func isReplyResidue(_ tail: Substring) -> Bool {
+        var rest = tail.replacing(/<[^<>\s]*>/, with: "")[...]
+        while let next = rest.first {
+            if "]}\",:".contains(next) || next.isWhitespace {
+                rest = rest.dropFirst()
+                continue
+            }
+            let fence = rest.prefix { $0 == "`" }
+            guard fence.count >= 3 else { return false }
+            let line = rest[fence.endIndex...].prefix { !$0.isNewline }
+            guard !line.contains("`") else { return false }
+            rest = rest[line.endIndex...]
+        }
+        return true
+    }
+
+    /// Where the code span that `run`, a run of backticks in `text`, opens
+    /// ends: just past the next run of as many, as Markdown closes one, or
+    /// nil where none follows and the run is text.
+    private static func endOfCodeSpan(openedBy run: Substring, in text: Substring) -> String.Index? {
+        var index = run.endIndex
+        while let start = text[index...].firstIndex(of: "`") {
+            let next = text[start...].prefix { $0 == "`" }
+            if next.count == run.count { return next.endIndex }
+            index = next.endIndex
+        }
+        return nil
     }
 
     /// Whether the `"` that `chip`, cut where the reply's structure began,
