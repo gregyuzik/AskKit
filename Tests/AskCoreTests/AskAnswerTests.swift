@@ -101,6 +101,32 @@ import Testing
         // with the chip's own inch mark before it.
         ("12\"のレコードはありますか？\"]}", "12\"のレコードはありますか？"),
         ("هل لدي أسطوانات 12\" ؟\"]}", "هل لدي أسطوانات 12\" ؟"),
+        // A corner bracket the chip never opened closed the reply's field,
+        // as the on-device model wrote one in place of the quote: either
+        // kind, one after a quote the chip opened and closed, and one before
+        // the reply's quote. One that closes the chip's own quote stays,
+        // nested ones too, and so does a German quote's `«`, whose `»` may
+        // open one. A chip the cut didn't touch keeps its bracket, as it
+        // keeps a quote: nothing after it says the reply's field closed.
+        ("Bench Chisel Setのどれが最も古いですか？」]}```", "Bench Chisel Setのどれが最も古いですか？"),
+        ("どの本が一番古いですか？』]}<ctrl46>", "どの本が一番古いですか？"),
+        ("「雪国」はどの棚にありますか？」]}", "「雪国」はどの棚にありますか？"),
+        ("どの本が一番古いですか？」\"]}", "どの本が一番古いですか？"),
+        ("「『雪国』の作者は誰ですか？」]}<ctrl46>}", "「『雪国』の作者は誰ですか？」"),
+        ("Erzähl mir von »Rumours«\"]}", "Erzähl mir von »Rumours«"),
+        ("어느 책이 가장 오래됐나요?\"]}<ctrl46>", "어느 책이 가장 오래됐나요?"),
+        ("どの本が一番古いですか？」", "どの本が一番古いですか？」"),
+        // A control token written bare, as `ctrl` and its number, straight
+        // after the reply's closing brackets: before a fence, as a chip the
+        // reader was shown under a finished answer had it, and before more
+        // of the model's text, a chip the length guard dropped whole. `ctrl`
+        // anywhere else, after a bracket the chip opened included, is the
+        // chip's.
+        ("どの道具が一番新しいですか？」]}ctrl46```jsonctrl46{", "どの道具が一番新しいですか？"),
+        ("他にどんなレコードがありますか？」]}ctrl46```jsonctrl46{", "他にどんなレコードがありますか？"),
+        (countingTokens, "ドブテールソー以外のツールはありますか？"),
+        ("Which ctrl keys did I map to ctrl46?", "Which ctrl keys did I map to ctrl46?"),
+        ("Which macros map [F5]ctrl46?", "Which macros map [F5]ctrl46?"),
         // Nothing but the reply's structure is no chip.
         ("]}<ctrl46>}", nil),
         ("\"]}", nil),
@@ -112,6 +138,14 @@ import Testing
         ("Which notes mention `}`?", "Which notes mention }?"),
         ("Which came out in (1969, 1975]?", "Which came out in (1969, 1975]?")
     ]
+
+    /// A chip from the on-device model, which wrote on past its question
+    /// and counted bare control tokens up to `ctrl232` before it stopped, cut
+    /// off mid-token.
+    nonisolated static let countingTokens = "**ドブテールソー**以外の**ツール**はありますか？」]}ctrl47"
+        + "ドブテールソーは**ツール**の中にあります。これは彼が所有するもののひとつです。"
+        + "ドブテールソーは1954年に作られました。他に**ツール**は何ですか？**ドブテールソー**以外の**ツール**はありますか？"
+        + (48...232).map { "}ctrl\($0)" }.joined() + "}ctrl"
 
     @Test(arguments: residue)
     func aChipLosesWhatTheReplysStructureLeftAfterIt(chip: String, kept: String?) {
