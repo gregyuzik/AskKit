@@ -132,7 +132,8 @@ nonisolated enum AskReplyResidue {
     /// A comma with nothing after it says so only straight after the end of
     /// a sentence, past any quote it closes (`です。,`, `ですか？」, `): after
     /// a word it is the prose's own, cut mid-sentence (`The oldest record you
-    /// own, `).
+    /// own, `). An abbreviation's period before one (`e.g., `) reads as a
+    /// sentence's end, which only a cap falling on exactly that comma meets.
     static func showsTheFieldEnded(_ text: String) -> Bool {
         let field = Substring(text)
         guard let cut = firstCut(in: field, finished: true) else { return false }
