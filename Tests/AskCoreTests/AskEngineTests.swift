@@ -1353,6 +1353,32 @@ extension Trait where Self == ConditionTrait {
         }
     }
 
+    /// A re-ask on a fresh session carries what its first prompt did, since
+    /// that session's transcript holds none of it: here the recap a thread
+    /// opens a fresh session with. On its own session the re-ask leaves the
+    /// recap to the transcript, which holds it.
+    @Test func aFreshReAskCarriesTheFirstPromptsRecap() async throws {
+        for firstCapped in [true, false] {
+            let (engine, seam, _) = makeEngine(states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)])
+            let session = seam.session(for: .onDevice)
+            session.scripts([
+                FakeSession.Script(snapshots: [.answering("Rumours is the one", reachedTokenCap: true)], toolCallsAfter: 1),
+                FakeSession.Script(
+                    snapshots: [.answering("Invented, and cut", reachedTokenCap: firstCapped)], toolCallsAfter: 0
+                ),
+                FakeSession.Script(snapshots: [.answering("From the search.")], toolCallsAfter: 0)
+            ])
+            _ = await record(engine.ask("first"))
+            let second = await record(engine.ask("second"))
+            #expect(second.answer?.text == "From the search.")
+            let prompts = session.prompts.withLock { $0 }
+            #expect(prompts.count == 3)
+            #expect(prompts.dropFirst().first?.contains("<previous_question>") == true)
+            #expect(prompts.last?.contains("<tool_result>") == true)
+            #expect(prompts.last?.contains("<previous_question>") == firstCapped)
+        }
+    }
+
     /// A seam that builds no session for the re-ask fails the turn, as one
     /// that built none for the first ask does, and the capped reply is never
     /// shown.

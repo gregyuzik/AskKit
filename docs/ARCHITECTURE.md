@@ -171,9 +171,10 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    - **`.retrieval`**, the default. A fresh session gets the grounded retry: the stream reports
      `.restarted` on the same tier; the model, offered no tools, can only reply with a search, filling in
      the domain's `SearchArguments`; the app runs `AskDomain.search`; and the question is asked again
-     with the rows fenced in `<tool_result>` as data. `AskNoSearchArguments` has nothing to fill in, so no
-     planner is asked and the search runs with no arguments. The conversation counts as retrieved by the
-     app from then on. An ungrounded follow-up on a kept conversation fails with coaching.
+     with the rows fenced in `<tool_result>` as data, on the same session, or on a fresh one built the
+     same way when the first reply ran to its token cap (step 9). `AskNoSearchArguments` has nothing to
+     fill in, so no planner is asked and the search runs with no arguments. The conversation counts as
+     retrieved by the app from then on. An ungrounded follow-up on a kept conversation fails with coaching.
    - **`.toolCall`**: the same without the retry, so an ungrounded answer fails with coaching at once,
      on a fresh session as on a kept conversation.
    - **`.notRequired`**: it is kept, so no turn fails as ungrounded.
@@ -201,11 +202,19 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
 
    A reply that stopped at its token cap (1,024 tokens on device; Private Cloud Compute's sessions have
    none) is one the SDK ends as though it had finished, with no error and no reason, so the session marks
-   its last snapshot from the response's output count (`AskReplySnapshot.reachedTokenCap`). Judged as any
-   answer is, it is then kept as truncated by the deadline's rule (step 10), its routing line tagged
-   `answerCap`, and no refine pass runs on it. A plan or a refine pass's response that reaches its cap
-   throws instead, since cut inside its last field either can decode as a finished one: the plan fails
-   the turn (`planCap`), and the refine pass keeps the first answer (`answerCap`).
+   its last snapshot from the response's output count (`AskReplySnapshot.reachedTokenCap`). On device
+   the cap is reached by a runaway, not by long prose: the reply is written, then the model loses its
+   place in the JSON, closing a string with a character that doesn't close it (asked in Japanese, 「」's
+   `」`), writing the reply's `]}` and its own end-of-turn token as text, and spending the rest of the cap
+   on tokens no snapshot shows. Judged as any answer is, with its routing line tagged `answerCap`, a
+   reply the cap cut in its follow-ups, its last field, had finished its answer, kind and tiles: it is
+   kept whole, not truncated, with the follow-ups it finished and not the one it was writing. One cut
+   sooner is kept as truncated by the deadline's rule (step 10). No refine pass runs on either, and the
+   session is spent: the runaway is in its transcript, and the next request on it runs away again (10
+   of 10 re-asks in Japanese, #145), so an ungrounded capped reply's grounded retry re-asks on a fresh
+   session, and the next question starts one with the recap. A plan or a refine pass's response that
+   reaches its cap throws instead, since cut inside its last field either can decode as a finished one:
+   the plan fails the turn (`planCap`), and the refine pass keeps the first answer (`answerCap`).
 
    An answer with tiles gets the domain's basis line, if it writes one. A proposal or payload a tool
    recorded rides along. A payload, the domain's own `Encodable` value, is encoded as JSON by AskKit and
@@ -220,8 +229,8 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
     ([Triage](#triage)), and a Private Cloud Compute outage is handed down once ([The
     hand-down](#the-hand-down)). If the deadline passes with prose the policy keeps on screen, that prose
     becomes the answer, flagged as truncated, with the model's tiles and basis line only if the model had
-    begun its follow-ups, its last field; a reply that stopped at its token cap is kept the same way
-    (step 9). Otherwise the turn fails. A stop from below once prose is drawn, as a tool's own
+    begun its follow-ups, its last field; a reply that stopped at its token cap before its follow-ups is
+    kept the same way (step 9). Otherwise the turn fails. A stop from below once prose is drawn, as a tool's own
     cancellation is, ends the turn as a stop, which keeps that prose as its answer.
 11. **Reveal and persistence.** The store applies each event to its `AskTurn`; the screen draws the prose
     in as it arrives (the reveal), then the answer's other pieces in waves. On `AskTurnEvent.restarted`
@@ -392,7 +401,7 @@ only titles. "Another pick" adds a steer naming the rows the last answer chose (
 again") and runs at temperature 0.8 rather than 0.4.
 
 **The recap.** A kept conversation ends when it rolls over, when a turn on it fails, is stopped, is
-abandoned by the deadline or is handed down, and on relaunch. The next question starts a fresh session
+abandoned by the deadline, runs to its token cap or is handed down, and on relaunch. The next question starts a fresh session
 that opens with a **recap**: "Already discussed:" with up to twelve titles, newest first, including
 exchanges too old to quote, then the last exchanges, fenced as `<previous_question>` and
 `<previous_answer>`:

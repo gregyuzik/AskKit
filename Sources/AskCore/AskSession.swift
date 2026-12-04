@@ -51,8 +51,9 @@ nonisolated public protocol AskSession: Sendable {
     ///
     /// A generation that stops at a token cap, which the SDK ends without an
     /// error, says so on its last snapshot (`AskReplySnapshot.reachedTokenCap`),
-    /// and the engine keeps what it wrote as a truncated answer. Unsaid, the
-    /// cut-off reply reads as a finished one.
+    /// and the engine keeps what it wrote, truncated unless the cap came in
+    /// the follow-ups, and asks this session nothing more. Unsaid, the cut-off
+    /// reply reads as a finished one, and the session is asked again.
     func stream(
         prompt: String,
         temperature: Double,

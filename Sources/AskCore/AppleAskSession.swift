@@ -44,8 +44,9 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// tokens: a guard against a runaway answer in the device's small window,
     /// which the engine's rollover allows for. The SDK stops an answer there
     /// without throwing, so a streamed one that reaches it says so on its last
-    /// snapshot (`AskReplySnapshot.reachedTokenCap`), and the engine keeps it
-    /// as truncated; a refine pass's response that reaches it throws.
+    /// snapshot (`AskReplySnapshot.reachedTokenCap`), and the engine keeps it,
+    /// truncated unless the cap came in its follow-ups, and asks that session
+    /// nothing more; a refine pass's response that reaches it throws.
     public static let onDeviceAnswerCap = AskContinuation.onDeviceAnswerCap
 
     /// The on-device planner cap `AppleModelSeam` gives its sessions, in
@@ -426,7 +427,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
 /// wrote could pass for a finished reply: `AppleAskSession` throws this from
 /// `plan` and `respond` rather than return it. A streamed answer is never
 /// thrown: its last snapshot says it (`AskReplySnapshot.reachedTokenCap`), and
-/// the engine keeps it as a truncated answer.
+/// the engine keeps it, truncated unless the cap came in its follow-ups.
 ///
 /// Its case names are its tags (`AskTriage.tag(for:)`), and a turn it fails
 /// reads as `AskError.model(tag:)`, which offers Try Again.

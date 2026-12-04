@@ -1195,7 +1195,12 @@ public actor AskEngine<Domain: AskDomain> {
             // re-ask goes to a fresh session built as this one was, with the
             // same collector and relay, and leaves the ungrounded first
             // exchange behind; its prompt carries everything it needs.
-            if firstReply.wasReached {
+            //
+            // That session's transcript has none of the first prompt, so the
+            // re-ask carries its lines whole, the recap, the steer and the
+            // photos' lines among them, and sends the photos again.
+            let reAskFresh = firstReply.wasReached
+            if reAskFresh {
                 log.routing("\(served.rawValue)'s first reply ran to its token cap — re-asking on a fresh session")
                 guard let remade = try await makeSession(
                     tier: tier, collector: collector, relay: relay, isConversation: mode.joinsThread,
@@ -1207,17 +1212,17 @@ public actor AskEngine<Domain: AskDomain> {
                 box = remade
             }
             let retryPrompt = try await plannedPrompt(
-                question: question, domainLines: domainLines, tier: served,
+                question: question, domainLines: domainLines, reAskLines: reAskFresh ? lines : nil, tier: served,
                 isConversation: mode.joinsThread,
                 box: box, collector: collector, relay: relay,
                 deadline: deadline, continuation: continuation
             )
-            // No photo this time. This generation runs on the session whose
-            // transcript took the photo with the first, so it is not sent
-            // twice; whether the model reads it back from there is measured on
-            // a device, not here.
+            // No photo this time, unless on a fresh session. This generation
+            // runs on the session whose transcript took the photo with the
+            // first, so it is not sent twice; whether the model reads it back
+            // from there is measured on a device, not here.
             (answer, spent) = try await stream(
-                question: question, prompt: retryPrompt, images: [],
+                question: question, prompt: retryPrompt, images: reAskFresh ? sentPhotos : [],
                 box: box, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: true,
                 temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
@@ -1256,7 +1261,9 @@ public actor AskEngine<Domain: AskDomain> {
     /// when it has one, before the recap, the steer and the photo lines were
     /// added to its first prompt: the planner is a session of its own that
     /// wants none of those, and the re-ask runs on the session whose
-    /// transcript already holds them.
+    /// transcript already holds them. A re-ask on a fresh session, whose
+    /// transcript holds none of them, passes the first prompt's lines whole
+    /// as `reAskLines`, and the rows follow them.
     ///
     /// `isConversation` is the flag the turn's session was built with, so the
     /// search keeps the rules its tools keep: a standalone answer has no card
@@ -1264,6 +1271,7 @@ public actor AskEngine<Domain: AskDomain> {
     private func plannedPrompt(
         question: String,
         domainLines: [String],
+        reAskLines: [String]? = nil,
         tier: AskTier,
         isConversation: Bool,
         box: AskSessionBox,
@@ -1373,7 +1381,7 @@ public actor AskEngine<Domain: AskDomain> {
             log.routing("\(tier.rawValue) ran out of time searching for the model")
             throw AskError.couldNotAnswer
         }
-        var lines = domainLines
+        var lines = reAskLines ?? domainLines
         lines.append(
             "These are the things the app found for this question — answer only from them, "
             + "and do not search again: <tool_result>"

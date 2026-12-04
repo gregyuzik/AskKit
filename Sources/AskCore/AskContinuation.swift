@@ -334,14 +334,21 @@ nonisolated package enum AskContinuation {
     /// a length rule. Measured replies are 130–300 tokens; the SDK stops a
     /// response at the cap without throwing, which on a runaway is better than
     /// the overflow it would otherwise reach. A streamed answer that reaches
-    /// it is kept as truncated (`AskReplySnapshot.reachedTokenCap`).
+    /// it is kept, truncated unless the cap came in its follow-ups, and its
+    /// session is asked nothing more (`AskReplySnapshot.reachedTokenCap`).
     ///
-    /// **It is reached.** In vultyr's eval, 8 of 20 on-device follow-ups in
-    /// one arm ran to it, taking 30–36 s against 5–11 s for the rest, and
-    /// stopped mid-sentence ("The incident is titled "): the model copied a
-    /// straight double quote from a title into the answer, which ended the
-    /// field, and the generation ran on to the cap without the kind, tiles or
-    /// follow-ups after it.
+    /// **It is reached, by runaways, never by long prose.** In vultyr's eval,
+    /// 8 of 20 on-device follow-ups in one arm ran to it, taking 30–36 s
+    /// against 5–11 s for the rest, and stopped mid-sentence ("The incident is
+    /// titled "): the model copied a straight double quote from a title into
+    /// the answer, which ended the field, and the generation ran on to the cap
+    /// without the kind, tiles or follow-ups after it. Asked in Japanese
+    /// (#145), 36 of 240 generations ran to it with replies of 49 to 229
+    /// characters, where finished ones ran 105 tokens at the median and 175
+    /// at most: the model closed a string with 「」's `」` instead of `"`,
+    /// wrote the reply's `]}` and its end-of-turn token as text, and spent the
+    /// rest of the cap on tokens no snapshot showed. A higher cap would only
+    /// make a runaway longer.
     static let onDeviceAnswerCap = 1_024
 
     /// The longest on-device planner reply, in tokens. The planner writes a
