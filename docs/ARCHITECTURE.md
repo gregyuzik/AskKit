@@ -33,7 +33,7 @@ may link them on every platform it ships. Ask shows only where AskUI's views com
 visionOS. AskCore's Foundation Models half is compiled out on tvOS, and anything naming
 `SystemLanguageModel` on watchOS too, which has the framework but no on-device model. The rest builds
 on all five, so a widget can build an Ask link (`AskLink`) where Ask never shows.
-`.claude/references/platform-gates.md` has the gates, file by file.
+`.claude/references/platform-gates.md` has how to list the gates and the files that break the pattern.
 
 **Concurrency posture.** Every target but `AskCrossPostureTests` builds with main-actor default
 isolation, `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`, `MemberImportVisibility`,
