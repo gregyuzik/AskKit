@@ -65,7 +65,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// kind and tiles were finished before the cap, so it is kept as a
     /// finished answer, with the follow-ups the model finished
     /// (`followUpsFinishedBeforeTheCap(_:)`) and no refine pass. On device
-    /// that is where about half the runaways that reach the cap happen (#145).
+    /// that is where about a third of the runaways that reach the cap happen
+    /// (#145).
     public let isTruncated: Bool
     /// The domain's factual sentence about why the answer chose what it shows
     /// (`AskDomain.basis(for:)`), never sentiment, never a percentage. Asked

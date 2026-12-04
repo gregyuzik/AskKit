@@ -369,7 +369,7 @@ nonisolated package enum AskContinuation {
     /// reached it was a runaway: asked in Japanese, the model closed a string
     /// with 「」's `」` instead of `"`, wrote the reply's `]}` and its
     /// end-of-turn token as text, and spent the rest of the cap, about 20 s,
-    /// on tokens no snapshot showed. The longest finished reply was 311
+    /// on tokens the reader never saw. The longest finished reply was 311
     /// tokens.
     ///
     /// **Why not lower, though a runaway's time falls with it (#151).** A

@@ -1779,9 +1779,11 @@ public actor AskEngine<Domain: AskDomain> {
         // The reply is written, then the model loses its place in it: asked
         // in Japanese, it closes a string with 「」's `」` (or a comma) where
         // the reply closes it with `"`, writes the reply's `]}` and its own
-        // end-of-turn token as text, and spends the rest of the cap on tokens
-        // no snapshot shows (#145). It does so in the answer, which the cap
-        // then cuts, or in the last follow-up, after a finished answer.
+        // end-of-turn token as text, and spends the rest of the cap, about
+        // 20 s, on tokens the reader never sees (#145). It does so in the
+        // answer, where the snapshots stop until the cap, or in the last
+        // follow-up, after a finished answer, where they go on carrying the
+        // runaway in a field the screen draws only once the turn lands.
         if outcome.reachedTokenCap {
             log.routing("\(tier.rawValue) stopped at its token cap: \(AskTriage.tag(for: AskTokenCapReached.answerCap))")
         }

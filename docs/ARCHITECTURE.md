@@ -301,7 +301,7 @@ main actor, with on-device replies capped at 1,024 tokens and the grounded retry
 on-device turns in five languages, the longest finished reply was 311 tokens, and every reply that
 reached the cap had lost its place in the reply: asked in Japanese, the model closed a string with
 `」` instead of `"`, wrote the reply's `]}` and its end-of-turn token as text, and spent the rest of the
-cap, about 20 s, on tokens no snapshot showed. A lower cap would shorten that (#151), but the measured
+cap, about 20 s, on tokens the reader never saw. A lower cap would shorten that (#151), but the measured
 replies had the demo's short English titles, and a legitimate one can be far longer: counted with the
 on-device tokenizer, three sentences naming two 60-character titles each, eight tiles of such titles and
 two 80-character follow-ups come to about 880 tokens in kanji or Traditional Chinese, and the 24 tiles
