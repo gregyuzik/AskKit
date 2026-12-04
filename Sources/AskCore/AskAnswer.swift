@@ -358,8 +358,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// closes nothing it opened with only the reply's structure after it, a
     /// fence included, or with a token written bare straight after it
     /// (`]}ctrl46`), whatever follows that. Where either cut, it loses the
-    /// separators and the quote the reply closed its field with, or the
-    /// corner bracket the model closed it with instead (`ですか？」]}`)
+    /// separators, the quote the reply closed its field with and a corner
+    /// bracket the model closed it with instead, as in `ですか？」]}`
     /// (`withoutReplyResidue(_:)`).
     /// Both are read from the text's shape alone, so they hold in every
     /// script, Thai's questions with no mark at their end included (house
@@ -462,9 +462,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///    space and the `,` or `:` between the reply's fields, the `"` that
     ///    closed the reply's field (`closesTheRepliesField(_:)`), and a corner
     ///    bracket that closed it in the quote's place
-    ///    (`closesACornerItNeverOpened(_:)`). A chip neither cut keeps both,
-    ///    as `…ですか？」` does: with nothing after it, nothing says that the
-    ///    reply's field closed there.
+    ///    (`closesACornerItNeverOpened(_:)`). A chip neither cut keeps
+    ///    them, as `…ですか？」` does: with nothing after it, nothing says that
+    ///    the reply's field closed there.
     static func withoutReplyResidue(_ chip: String) -> String {
         var kept = Substring(chip)
         if let token = kept.firstRange(of: /<ctrl\d+>|<\|[^|<>\s]*\|>/) {

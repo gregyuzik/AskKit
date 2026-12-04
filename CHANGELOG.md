@@ -199,6 +199,20 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   stay its own: a code span it closes, a title in `code` among them, is its text, and a bracket in one
   closes nothing of the reply's. It reads the text's shape alone, in every script, and a chip saved by
   an earlier build loses its fence too as its chat is read back.
+- **A follow-up loses a corner bracket the model closed the reply's field with.** The on-device model
+  wrote ``Bench Chisel Setのどれが最も古いですか？」]}``` ``, closing the reply's field with `」` where the
+  reply closes it with `"`, and with the brackets and the fence cut, the chip kept a `」` it never
+  opened. Where a chip is cut, a `」` or `』` left at its end with no `「` or `『` before it still open
+  for it now goes too, as the reply's `"` does. One that closes the chip's own quote stays, as in
+  `「どの本が一番古いですか？」`, nested ones included, and a chip the cut didn't touch keeps its bracket.
+  Other closing quotes stay, since German's `»…«` opens a quote with `»`.
+- **A follow-up is cut where the model wrote its control token bare.** The on-device model wrote
+  `他にどんなレコードがありますか？」]}ctrl46```jsonctrl46{`, its control token without the angle
+  brackets, and the chip drew all of it under a finished answer; another went on past `]}ctrl47` to a
+  paragraph and 185 more tokens, and the length guard dropped it whole. A `]` or `}` that closes nothing
+  the chip opened, with the brackets after it running into `ctrl` and a number, now cuts the chip there,
+  whatever follows, so both keep their question. `ctrl` anywhere else is the chip's text, after a bracket
+  the chip opened too. A chip saved by an earlier build is cut the same way as its chat is read back.
 - **What came of a yes no longer costs its chat's filing a row this build can't read.** A row a newer
   build wrote, or one a host's row type has outgrown, reads back left out of its answer, and writing
   what came of a yes into the chat's filing wrote the filing back without it. Such a filing is now left
