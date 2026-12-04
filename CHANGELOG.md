@@ -47,6 +47,17 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Fixed
 
+- **A reply the token cap cut in its follow-ups keeps its finished answer.** On device the 1,024-token
+  answer cap is reached only by runaways: the model writes its reply, loses its place in it, and spends
+  the rest of the cap on tokens no snapshot shows (#145). About half of them happen in the last
+  follow-up, after the prose, the kind and the tiles were finished, and such a reply read as truncated,
+  "Answer cut short" under a whole answer, with no kind and no chips. It is now a finished answer, not
+  `AskAnswer.isTruncated`, with its kind, its tiles and every follow-up before the last, and the last
+  too where the model closed it and wrote the reply's structure after it, as a runaway does. No refine
+  pass runs on it, as none runs on a truncated one. A reply the cap cut sooner is truncated as before.
+  Any session that sets `AskReplySnapshot.reachedTokenCap` gets the same. The cap stays at 1,024:
+  counted with the on-device tokenizer, a legitimate reply with long titles in a script that tokenizes
+  densely can pass it, so a lower one would cut such replies (#151).
 - **In Thai, an answer's words finish drawing in as they arrive.** A chunk's sweep was spread over the
   glyphs it draws, and its clock counted its characters, so where a tone mark or a vowel above its
   consonant draws as glyphs of its own, the clock stopped first. The end of the chunk then waited
