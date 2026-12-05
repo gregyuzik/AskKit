@@ -408,6 +408,20 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         }
     }
 
+    /// Whether this session puts a stopped generation's exchange back into
+    /// its transcript (`restoreStoppedExchange(reply:)`), as
+    /// `AppleAskSession` does. False by default, as a host's session that
+    /// can't is.
+    let restoresStoppedExchanges = Mutex(false)
+    /// Each reply the engine asked to put back, with how many generations it
+    /// had asked for by then.
+    let restoredExchanges = Mutex<[(reply: AskReplySnapshot, afterGenerations: Int)]>([])
+
+    func restoreStoppedExchange(reply: AskReplySnapshot) async -> Bool {
+        restoredExchanges.withLock { $0.append((reply, prompts.withLock { $0.count })) }
+        return restoresStoppedExchanges.withLock { $0 }
+    }
+
     /// Returns once a held generation is waiting, however long a loaded run
     /// takes to start it (`spin`).
     func generationIsHeld() async throws {
@@ -441,11 +455,26 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// Thrown by the planner, raw, the way a session's failure arrives.
     let planError = Mutex<(any Error)?>(nil)
 
+    /// The follow-ups the request for an answer a runaway left with none
+    /// gives (`AskFollowUpsReply`), or nil to fail it as a session can.
+    let followUpsReply = Mutex<[String]?>(nil)
+    /// What each such request was told, in order. Not counted in
+    /// `planCalls`, which counts the grounded retry's planner.
+    let followUpsRequests = Mutex<[(instructions: String, prompt: String)]>([])
+
     func plan<Arguments: Generable & Sendable>(
         _ type: Arguments.Type,
         instructions: String,
         prompt: String
     ) async throws -> Arguments {
+        if type == AskFollowUpsReply.self {
+            followUpsRequests.withLock { $0.append((instructions, prompt)) }
+            guard let followUps = followUpsReply.withLock({ $0 }),
+                  let reply = AskFollowUpsReply(followUps: followUps) as? Arguments else {
+                throw AskError.couldNotAnswer
+            }
+            return reply
+        }
         planCalls.withLock { $0 += 1 }
         planPrompts.withLock { $0.append(prompt) }
         if let delay = planDelay.withLock({ $0 }) { try await Task.sleep(for: delay) }

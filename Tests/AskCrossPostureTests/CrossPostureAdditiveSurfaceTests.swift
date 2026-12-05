@@ -37,6 +37,13 @@ import AskUI
         }
     }
 
+    /// A session of a host's own puts no stopped exchange back unless it says
+    /// how: the default, called off any actor, says it put nothing back, so
+    /// the engine's re-ask carries what the first prompt did.
+    @Test func aHostsSessionPutsNoStoppedExchangeBackByDefault() async {
+        #expect(await SurfaceSession().restoreStoppedExchange(reply: AskReplySnapshot(answer: "Cut sh")) == false)
+    }
+
     /// An evaluation over the app's domain and seam, as a host's settings row
     /// builds one: it takes no engine, and builds its own.
     @Test func anEvaluationIsBuiltOverADomainAndASeam() async {

@@ -110,7 +110,9 @@ nonisolated public protocol AskSession: Sendable {
     /// One structured response with no tools offered: the grounded retry's
     /// planner step, which asks for the domain's search arguments directly,
     /// because a tool is an offer and a response schema is the shape of the
-    /// reply.
+    /// reply. On device the engine asks it, too, for the follow-ups of an
+    /// answer it stopped or capped before them (`AskFollowUpsRequest`),
+    /// another response that wants no tools and none of the conversation.
     func plan<Arguments: Generable & Sendable>(
         _ type: Arguments.Type,
         instructions: String,
@@ -177,6 +179,24 @@ nonisolated public protocol AskSession: Sendable {
     /// transcript, with the reader's verdict), or nil where there is none to
     /// give. Defaulted, so a session built outside AskKit needs no change.
     func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data?
+
+    /// Puts the generation the engine just let go back into this session's
+    /// transcript, its prompt as sent and `reply` as the model's response,
+    /// and says whether it did.
+    ///
+    /// **Why the engine asks.** The on-device session rolls a generation it
+    /// was let go of back out of its transcript, prompt and all
+    /// (`AskRunaway`). When the engine stops a first answer the turn won't
+    /// keep, the grounded retry re-asks on that session, and with nothing of
+    /// the model's own ahead of the rows it is handed, the on-device model
+    /// copies them into its answer (#114, #145). Its own earlier answer ahead
+    /// of them is what keeps it writing prose, so the engine hands back the
+    /// answer as far as the model wrote it, without the runaway.
+    ///
+    /// False by default: a session of a host's own keeps its transcript as it
+    /// is, and the re-ask carries what the first prompt did instead (the
+    /// recap, the steer and the photo).
+    func restoreStoppedExchange(reply: AskReplySnapshot) async -> Bool
 }
 
 nonisolated extension AskSession {
@@ -191,6 +211,9 @@ nonisolated extension AskSession {
 
     /// Nothing warmed.
     public func prewarm(promptPrefix: String) async {}
+
+    /// Nothing put back: the re-ask carries what the first prompt did.
+    public func restoreStoppedExchange(reply: AskReplySnapshot) async -> Bool { false }
 
     /// The words alone when there are no photos, and a refusal when there are.
     public func stream(

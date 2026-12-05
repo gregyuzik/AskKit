@@ -39,6 +39,18 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     private let planCap: Int?
     /// The newest response's token counts — see `usage()`.
     private let newestUsage = Mutex<AskUsage?>(nil)
+    /// The newest generation's exchange as it began, which
+    /// `restoreStoppedExchange(reply:)` puts back once the SDK has rolled
+    /// it out.
+    private let newestExchange = Mutex<Exchange?>(nil)
+
+    /// A generation's exchange as it began: the transcript before it, the
+    /// prompt the SDK wrote for it, and the name of the schema it answered in.
+    private struct Exchange: Sendable {
+        var before: [Transcript.Entry]
+        var prompt: Transcript.Prompt?
+        var schemaName: String
+    }
 
     /// The on-device answer cap `AppleModelSeam` gives its sessions, in
     /// tokens: a guard against a runaway answer in the device's small window,
@@ -183,6 +195,12 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         return AsyncThrowingStream { continuation in
             let task = Task { [session, answerCap, self] in
                 do {
+                    // The transcript before this exchange, so a stopped one
+                    // can be put back where it was (`restoreStoppedExchange`).
+                    let before = Array(session.transcript)
+                    self.newestExchange.withLock {
+                        $0 = Exchange(before: before, prompt: nil, schemaName: String(describing: Reply.self))
+                    }
                     let options = GenerationOptions(temperature: temperature, maximumResponseTokens: answerCap)
                     let context = ContextOptions(
                         includeSchemaInPrompt: includeSchemaInPrompt,
@@ -213,7 +231,17 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                             contextOptions: context
                         )
                     }
+                    var readsThePrompt = true
                     for try await partial in stream {
+                        // The prompt as the SDK wrote it into the transcript,
+                        // photos and response format included, read once, at
+                        // the first snapshot, while the exchange is there.
+                        if readsThePrompt {
+                            readsThePrompt = false
+                            if case .prompt(let prompt) = session.transcript.dropFirst(before.count).first {
+                                self.newestExchange.withLock { $0?.prompt = prompt }
+                            }
+                        }
                         // Every snapshot, not only the last: on the device each
                         // one already carries the request's whole input and the
                         // output so far, so a stream the deadline abandons still
@@ -339,6 +367,70 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     nonisolated static func reachedCap(_ outputTokens: Int, cap: Int?) -> Bool {
         guard let cap else { return false }
         return outputTokens >= cap
+    }
+
+    /// Puts the newest generation's exchange back into the transcript, once
+    /// the SDK has rolled it out: its prompt as the SDK wrote it, photos and
+    /// all, and `reply` as the model's response. False where there is none to
+    /// put back, or the SDK hasn't rolled it out within a second.
+    ///
+    /// **The SDK rolls a stopped exchange back on its own time.** Measured on
+    /// device (#145), the stopped prompt and response leave the transcript
+    /// within about 100 ms of the generation returning, and a transcript set
+    /// before then was rolled back with them in one trial of three. So the
+    /// exchange goes back only once its prompt is gone, and then it stays: a
+    /// request on the session sees it, a second later as at once.
+    public func restoreStoppedExchange(reply: AskReplySnapshot) async -> Bool {
+        await restoreStoppedExchange(reply: reply, waitingAtMost: .seconds(1))
+    }
+
+    /// `restoreStoppedExchange(reply:)`, waiting at most `limit` for the
+    /// rollback.
+    func restoreStoppedExchange(reply: AskReplySnapshot, waitingAtMost limit: Duration) async -> Bool {
+        guard let exchange = newestExchange.withLock({ $0 }), let prompt = exchange.prompt else { return false }
+        let session = session
+        guard await Self.waits(until: {
+            !session.transcript.contains { if case .prompt(let entry) = $0 { entry.id == prompt.id } else { false } }
+        }, atMost: limit) else { return false }
+        session.transcript = Self.transcript(
+            exchange.before, prompt: prompt, reply: reply, schemaName: exchange.schemaName
+        )
+        newestExchange.withLock { $0 = nil }
+        return true
+    }
+
+    /// Whether `condition` holds within `limit`, read every 10 ms. The SDK
+    /// says nothing when it rolls an exchange back, so its transcript is read
+    /// until it has.
+    nonisolated static func waits(
+        until condition: @Sendable () -> Bool, atMost limit: Duration
+    ) async -> Bool {
+        let clock = ContinuousClock()
+        let end = clock.now + limit
+        while !condition() {
+            guard clock.now < end else { return false }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return true
+    }
+
+    /// `before`, then `prompt`, then `reply` as a response in the schema
+    /// named `schemaName`: the fields the reply has, in the schema's order,
+    /// as the model writes them.
+    nonisolated static func transcript(
+        _ before: [Transcript.Entry], prompt: Transcript.Prompt, reply: AskReplySnapshot, schemaName: String
+    ) -> Transcript {
+        var fields: [(String, any ConvertibleToGeneratedContent)] = []
+        if let answer = reply.answer { fields.append(("answer", answer)) }
+        if let kind = reply.questionKind { fields.append(("questionKind", kind)) }
+        if let every = reply.showsEveryMatch { fields.append(("showsEveryMatch", every)) }
+        if let tiles = reply.tiles { fields.append(("tiles", tiles)) }
+        if let followUps = reply.followUps { fields.append(("followUps", followUps)) }
+        let content = GeneratedContent(properties: fields) { first, _ in first }
+        let response = Transcript.Response(assetIDs: [], segments: [
+            .structure(Transcript.StructuredSegment(schemaName: schemaName, content: content))
+        ])
+        return Transcript(entries: before + [.prompt(prompt), .response(response)])
     }
 
     /// The tool calls in the session's transcript, across all its turns. One
