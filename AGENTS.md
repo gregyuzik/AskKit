@@ -34,7 +34,8 @@ Deeper notes: `.claude/references/`.
   `unsafe` with a line on why it is sound, or use a safe API (`AnyTransition(.opacity)`, not
   `AnyTransition.opacity`, which SwiftUI declares `nonisolated(unsafe)`).
 - **Soft deprecations** (`deprecated: 100000`) never warn, so the push gate can't see them.
-  `scripts/soft-deprecation-check.sh` lists every one AskKit calls (`soft-deprecations.md`).
+  `scripts/soft-deprecation-check.sh` lists every one AskKit calls; its header says how to run it and
+  read the report.
 - **Strings.** Package strings need `bundle: #bundle`, or lookups fall through to the host's bundle.
   Every user-facing string ships in 25 languages. The push gate's `gate_catalogs` grades the catalogs
   with the checker the maintainers' apps share (`~/.config/git/hooks/xcstrings.py`, beside

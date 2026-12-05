@@ -33,7 +33,7 @@ may link them on every platform it ships. Ask shows only where AskUI's views com
 visionOS. AskCore's Foundation Models half is compiled out on tvOS, and anything naming
 `SystemLanguageModel` on watchOS too, which has the framework but no on-device model. The rest builds
 on all five, so a widget can build an Ask link (`AskLink`) where Ask never shows.
-`.claude/references/platform-gates.md` has the gates, file by file.
+`.claude/references/platform-gates.md` has how to list the gates and the files that break the pattern.
 
 **Concurrency posture.** Every target but `AskCrossPostureTests` builds with main-actor default
 isolation, `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`, `MemberImportVisibility`,
@@ -239,16 +239,17 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    none) is one the SDK ends as though it had finished, with no error and no reason, so the session marks
    its last snapshot from the response's output count (`AskReplySnapshot.reachedTokenCap`). Judged as any
    answer is, its routing line tagged `answerCap`, it is kept as a runaway stopped where it showed (step
-   7) is, and no refine pass runs on either. Cut or stopped in its prose, it is a finished answer where
-   the model closed the field and wrote the reply's structure after it
-   (`AskReplyResidue.showsTheFieldEnded`), with no kind, tiles or follow-ups, which it never began, and
-   truncated by the deadline's rule (step 10) only where nothing says the field ended. Cut or stopped in
-   its follow-ups, after its prose, kind and tiles were finished, it is a finished answer, with every
-   follow-up before the last and the last only where the model closed it and wrote the reply's structure
-   after it (`AskAnswer.followUpsFinishedBeforeTheCap`), as an on-device runaway does (#145). Either way
-   the runaway is on the session, or, stopped, rolled back out of it with the turn, so the next question
-   starts a fresh session with the recap. On device the cap is reached by runaways, never by long prose
-   ([Tiers and the seam](#tiers-and-the-seam)). A plan or a
+   7) is, and no refine pass runs on either. Cut or stopped in its prose where the model had closed the
+   field and written the reply's structure after it (`AskReplyResidue.showsTheFieldEnded`: `」, `, a key
+   on a line of its own, a `}` that closes nothing; a trailing `,` only straight after a sentence's end),
+   its prose is whole, and it is a finished answer with no kind, tiles or follow-ups, which the model
+   never began. Cut in its prose with nothing to say so, it is truncated by the deadline's rule (step
+   10). Cut or stopped in its follow-ups, after its prose, kind and tiles were finished, it is a finished
+   answer, with every follow-up before the last and the last only where the model closed it and wrote
+   the reply's structure after it (`AskAnswer.followUpsFinishedBeforeTheCap`), as an on-device runaway
+   does (#145). Either way the runaway is on the session, or, stopped, rolled back out of it with the
+   turn, so the next question starts a fresh session with the recap. On device the cap is reached by
+   runaways, never by long prose ([Tiers and the seam](#tiers-and-the-seam)). A plan or a
    refine pass's response that reaches its cap throws instead, since cut inside its last field either
    can decode as a finished one: the plan fails the turn (`planCap`), and the refine pass keeps the first
    answer (`answerCap`).

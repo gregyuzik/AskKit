@@ -46,7 +46,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// without throwing, so a streamed one that reaches it says so on its last
     /// snapshot (`AskReplySnapshot.reachedTokenCap`), and the engine keeps it,
     /// truncated only where the cap cut its prose with nothing to say the
-    /// field ended; a refine pass's response that reaches it throws. Most
+    /// model ended it; a refine pass's response that reaches it throws. Most
     /// runaways never reach it: the engine stops them where they show
     /// (`AskRunaway`).
     public static let onDeviceAnswerCap = AskContinuation.onDeviceAnswerCap

@@ -1439,20 +1439,22 @@ extension Trait where Self == ConditionTrait {
     /// after its prose, in an ending a stream holds back (`」, `) until more
     /// follows, so nothing stopped it, and the cap's last snapshot is the
     /// first that shows it. Its prose is whole, so it isn't truncated, though
-    /// it chose no kind, tiles or follow-ups. Cut mid-sentence, with nothing
-    /// to say the field ended, it is truncated as before. Either way the
-    /// runaway is on the session, so the next question starts a fresh one
-    /// with the recap.
+    /// it chose no kind, tiles or follow-ups, even where the snapshot carries
+    /// a kind. Cut mid-sentence, with nothing to say the field ended, a
+    /// trailing comma after a word included, it is truncated as before.
+    /// Either way the runaway is on the session, so the next question starts
+    /// a fresh one with the recap (#145).
     @Test func aCappedAnswerWhoseFieldEndedIsFinished() async throws {
         let prose = "この靴の歴史についてもっと詳しく知りたいですか？"
         let (engine, session, _) = makeOnDeviceEngine()
         session.scripts([
             FakeSession.Script(
-                snapshots: [.answering(prose), .answering(prose + "」, ", reachedTokenCap: true)], toolCallsAfter: 1
+                snapshots: [.answering(prose), .answering(prose + "」, ", kind: .pick, reachedTokenCap: true)],
+                toolCallsAfter: 1
             ),
             grounded("次は"),
             FakeSession.Script(
-                snapshots: [.answering("彼が持っている本のすべてがリスト", reachedTokenCap: true)], toolCallsAfter: 1
+                snapshots: [.answering("The oldest record you own, ", reachedTokenCap: true)], toolCallsAfter: 1
             ),
             grounded("その次")
         ])
@@ -1469,10 +1471,10 @@ extension Trait where Self == ConditionTrait {
         #expect(afterEnded.summarizedCount == 1)
         #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == true)
 
-        let cut = try #require(await record(engine.ask("何冊？")).answer)
+        let cut = try #require(await record(engine.ask("and the oldest record?")).answer)
         #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == false, "a follow-up")
         #expect(cut.isTruncated)
-        #expect(cut.text == "彼が持っている本のすべてがリスト")
+        #expect(cut.text == "The oldest record you own")
         let afterCut = await record(engine.ask("その次は？"))
         #expect(afterCut.summarizedCount == 1)
         #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == true)

@@ -30,9 +30,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// the deadline cut it once its follow-ups had begun, and a stopped one
     /// keeps none; a reply its token cap cut there, or an on-device runaway
     /// stopped there (`AskRunaway`), isn't truncated, and keeps it as a
-    /// finished one does. A deterministic answer's, and a refine
-    /// pass's, are the domain's. Whoever chose them, the engine hands out at
-    /// most `maxTiles`.
+    /// finished one does. A deterministic answer's, and a refine pass's, are
+    /// the domain's. Whoever chose them, the engine hands out at most
+    /// `maxTiles`.
     public let tiles: [Row]
     /// Up to two questions offered as the next thing to ask, cleaned to plain
     /// text (`cleanedFollowUps(_:)`), except a deterministic answer's, which
@@ -40,9 +40,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// truncated answer, and for one whose runaway the cap cut, or the engine
     /// stopped, in its prose. A reply cut or stopped in its follow-ups keeps
     /// the ones the model finished (`isTruncated`). An answer on a tier that
-    /// an engine of a host's own
-    /// gave is held to the same guard as AskUI's store takes it in and as a
-    /// thread reads it back (`keptOnAThread(answeredOn:)`).
+    /// an engine of a host's own gave is held to the same guard as AskUI's
+    /// store takes it in and as a thread reads it back
+    /// (`keptOnAThread(answeredOn:)`).
     public let followUps: [String]
     /// What kind of question this was, normalized to the domain's vocabulary
     /// (`AskDomain.questionKinds`), or nil when there is none, as for a
@@ -54,8 +54,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// model's reply reached its token cap (`AskReplySnapshot.reachedTokenCap`)
     /// in its prose with nothing to say the model had ended it, which the SDK
     /// ends as though it had finished, or the reader stopped a turn that had
-    /// already written something
-    /// (`AskThreadEntry.stopped` tells a stop from the other two). `text` is
+    /// already written something (`AskThreadEntry.stopped` tells a stop from
+    /// the other two). `text` is
     /// as far as it got, kept by the rule a finished answer is kept by:
     /// grounded, unless the domain's policy keeps answers nothing grounded
     /// (`AskGroundingPolicy.notRequired`). The model chooses its tiles after
@@ -501,7 +501,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// didn't touch keeps them, as `…ですか？」` does: with nothing after it,
     /// nothing says that the reply's field closed there.
     static func withoutReplyResidue(_ chip: String) -> String {
-        guard let cut = whereTheReplysStructureBegins(in: Substring(chip), finished: true) else { return chip }
+        guard let cut = whereTheReplysStructureBegins(in: Substring(chip)) else { return chip }
         var kept = Substring(chip)[..<cut]
         func trimSeparators() {
             while let last = kept.last, last.isWhitespace || last == "," || last == ":" {
@@ -548,9 +548,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///
     /// **`finished` says whether the chip's end is its own.** A finished
     /// chip's is. A chip still streaming (`AskRunaway`) may yet go on past a
-    /// bracket at its end, or close a code span it has opened, so only a
-    /// token, or a bracket with a corner before it or a token or a fence
-    /// after it outside any span still open, decides there: each stays the
+    /// bracket at its end, or close a code span it has opened, so there only
+    /// a token, or a bracket with a stray corner before it or a bare token or
+    /// a fence after it, outside any span still open, decides: each stays the
     /// reply's whatever is written after it, so the finished chip is cut
     /// where the streaming one was.
     ///
@@ -558,7 +558,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// questions with no mark at their end included (house rule 7): a chip
     /// opens what it closes, goes on past a bracket of its own, and keeps one
     /// inside a code span it closes.
-    static func whereTheReplysStructureBegins(in chip: Substring, finished: Bool) -> String.Index? {
+    static func whereTheReplysStructureBegins(in chip: Substring, finished: Bool = true) -> String.Index? {
         let token = chip.indices.first { isWhole(AskReplyResidue.bracketedToken(chip[$0...])) }
         let kept = chip[..<(token ?? chip.endIndex)]
         var squares = 0
@@ -578,13 +578,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
                 // streaming one may still close it, so nothing after it
                 // decides.
                 let run = kept[index...].prefix { $0 == "`" }
-                guard let close = AskReplyResidue.endOfCodeSpan(openedBy: run, in: kept) else {
-                    guard finished else { return token }
-                    index = run.endIndex
-                    afterAStrayCorner = false
-                    continue
-                }
-                index = close
+                let close = AskReplyResidue.endOfCodeSpan(openedBy: run, in: kept)
+                if close == nil, !finished { return token }
+                index = close ?? run.endIndex
                 afterAStrayCorner = false
                 continue
             case "[": squares += 1

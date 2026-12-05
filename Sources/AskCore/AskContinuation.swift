@@ -357,11 +357,18 @@ nonisolated package enum AskContinuation {
     /// a length rule. The SDK stops a response at the cap without throwing,
     /// which on a runaway is better than the overflow it would otherwise
     /// reach. A streamed answer that reaches it is kept
-    /// (`AskReplySnapshot.reachedTokenCap`): finished where its last text
-    /// shows the model ended the field it was writing, truncated where the
-    /// cap cut its prose with nothing to say so. The engine stops most
-    /// runaways before the cap, where they show (`AskRunaway`), so it now
-    /// ends only one that stalls in an answer the turn keeps.
+    /// (`AskReplySnapshot.reachedTokenCap`), truncated only where the cap cut
+    /// its prose with nothing to say the model ended it. The engine stops
+    /// most runaways before the cap, where they show (`AskRunaway`), so it
+    /// now ends only one that stalls in an answer the turn keeps.
+    ///
+    /// **Why a kept answer that stalls still runs to it (#151).** In a stall
+    /// the snapshots stop, not the prose: in 3 of the 4 stalls in a kept
+    /// answer that #145's pilot recorded snapshot by snapshot, the cap's last
+    /// snapshot finished the sentence the stall had cut, so the answer reads
+    /// as finished, where stopping at the stall would draw it cut mid-word. A
+    /// stall in a generation the turn throws away is stopped
+    /// (`AskRunaway.watching(_:stallingAfter:isArmed:)`).
     ///
     /// **It is reached by runaways, never by long prose.** In vultyr's eval,
     /// 8 of 20 on-device follow-ups in one arm ran to it, taking 30–36 s
@@ -377,14 +384,13 @@ nonisolated package enum AskContinuation {
     /// tokens.
     ///
     /// **Why not lower, though a stalled runaway's time falls with it
-    /// (#151).** A
-    /// legitimate reply can be far longer than any measured, which had the
-    /// demo's short English titles. Counted with the on-device tokenizer, a
-    /// reply of three sentences naming two 60-character titles each, with
-    /// eight tiles of such titles and two 80-character follow-ups, is about
-    /// 880 tokens in kanji or Traditional Chinese and 810 in Japanese; with no
-    /// tiles, 455 to 493; with the 24 tiles an answer may show, about 1,640,
-    /// past this cap already. **Why not higher:** a turn may start at 5,163
+    /// (#151).** A legitimate reply can be far longer than any measured,
+    /// which had the demo's short English titles. Counted with the on-device
+    /// tokenizer, a reply of three sentences naming two 60-character titles
+    /// each, with eight tiles of such titles and two 80-character follow-ups,
+    /// is about 880 tokens in kanji or Traditional Chinese and 810 in
+    /// Japanese; with no tiles, 455 to 493; with the 24 tiles an answer may
+    /// show, about 1,640, past this cap already. **Why not higher:** a turn may start at 5,163
     /// of 8,192 (`onDeviceTurnReserve`), and a cap past about 1,600 could
     /// overflow the window that the cap is there to protect.
     static let onDeviceAnswerCap = 1_024

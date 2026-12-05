@@ -52,7 +52,7 @@ nonisolated public protocol AskSession: Sendable {
     /// A generation that stops at a token cap, which the SDK ends without an
     /// error, says so on its last snapshot (`AskReplySnapshot.reachedTokenCap`),
     /// and the engine keeps what it wrote, truncated only where the cap cut
-    /// the prose with nothing to say the field ended. Unsaid, the cut-off
+    /// the prose with nothing to say the model ended it. Unsaid, the cut-off
     /// reply reads as a finished one.
     ///
     /// Letting go of the stream ends the generation behind it: the engine

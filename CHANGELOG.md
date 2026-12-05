@@ -64,17 +64,24 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   away anyway (an ungrounded answer on a fresh session under `.retrieval` or `.toolCall`), and the
   grounded retry runs at once; a kept answer that stalls still runs on to the cap, whose last snapshot
   carries the rest of its sentence. Private Cloud Compute, with no cap, is never stopped.
-- **An answer the token cap cut after the model ended its prose is finished.** Capped in its prose, an
-  answer whose last text shows the model closed the field and wrote the reply's structure after it
-  (`」, `, or a key on a line of its own) is whole, and is now kept as a finished answer with no kind,
-  tiles or chips, which the model never began, rather than "Answer cut short". One the cap cut
-  mid-sentence is truncated as before.
+- **An answer the token cap cut after the model ended its prose is finished.** On device a runaway
+  takes its prose for finished, closes the field with `」` or `,` and writes the reply's structure on as
+  text until the 1,024-token cap (#145). Cut there in its prose, such an answer read as truncated, "Answer
+  cut short" under prose that was whole. Where its last text shows the model closed the field
+  (`」, `, a key on a line of its own, a `}` that closes nothing, a trailing `,` straight after a
+  sentence's end), it is now a finished answer, not `AskAnswer.isTruncated`, with no kind, tiles or
+  chips, which the model never began. Prose the cap cut mid-sentence, a trailing comma after a word
+  included, is truncated as before. Of the 62 generations the cap cut in their prose in #145's latest
+  run on main's engine, 53 now read as finished: 51 end where their sentence did, and 2 keep a bracket or
+  a fence the residue cut misses, as they did truncated (#160).
 - **A follow-up the model closed with `」]}` keeps its question whatever it wrote after the brackets**
   (#158). A chip such as `どの本が一番古いですか？」]}``` ``` 質問の種類は…` lost its tail only where
   everything after the brackets was the reply's structure, so more than one code fence, or prose,
   after them kept it whole, past the length guard, and the chip was dropped. A `]` or `}` that closes
   nothing is now the reply's straight after a corner bracket the chip never opened, or with a control
-  token or a fence's backticks after it, whatever follows them.
+  token or a fence's backticks after it, whatever follows them. Of 41 replies recorded on device that the
+  cap cut in their follow-ups, 37 now keep two chips where 27 did; none of 5,924 finished chips is cut
+  differently.
 - **A reply the token cap cut in its follow-ups keeps its finished answer.** On device the 1,024-token
   answer cap is reached only by runaways: the model writes its reply, loses its place in it, and spends
   the rest of the cap, about 20 s, on tokens the reader never sees (#145). About a third of them happen

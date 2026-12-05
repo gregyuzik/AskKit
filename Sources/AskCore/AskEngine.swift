@@ -1893,8 +1893,10 @@ public actor AskEngine<Domain: AskDomain> {
         let cutInItsProse = inItsProse && site == nil && !AskReplyResidue.showsTheFieldEnded(raw)
         // The prose without what the reply's structure left after it: an
         // answer the cap cut as its partials drew it, and a finished one's
-        // where the model wrote that structure out (`AskPrompt.finishedText`).
-        // A field that held only that structure held no answer.
+        // where the model wrote that structure out (`AskPrompt.finishedText`),
+        // a reply stopped or capped after its prose among them, since its
+        // prose was finished. A field that held only that structure held no
+        // answer.
         let prose = cutInItsProse ? AskPrompt.partialText(raw) : AskPrompt.finishedText(raw)
         guard !prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             log.discard(AskDiscard(tier: tier, reason: .empty, text: ""))
@@ -1926,8 +1928,10 @@ public actor AskEngine<Domain: AskDomain> {
         // A prose reply says no kind, so the answer's is `other`, which
         // decides nothing: no tiles to hold back, and no "Another pick". One
         // that stopped in its prose chose neither.
-        let kind = shape == .prose ? AskQuestionKind.other : (inItsProse ? nil : domain.normalizedKind(outcome.questionKind))
-        let tiles = inItsProse ? [] : chosenTiles(outcome.tiles, showsEveryMatch: outcome.showsEveryMatch, kind: kind, text: text)
+        let kind = shape == .prose
+            ? AskQuestionKind.other : (inItsProse ? nil : domain.normalizedKind(outcome.questionKind))
+        let tiles = inItsProse
+            ? [] : chosenTiles(outcome.tiles, showsEveryMatch: outcome.showsEveryMatch, kind: kind, text: text)
         stats.characters = text.count
         logTurn(stats)
 

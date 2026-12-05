@@ -141,13 +141,27 @@ nonisolated enum AskReplyResidue {
         firstCut(in: Substring(text), .decided)
     }
 
-    /// Whether `text`, a field the model finished or a token cap ended,
-    /// holds the reply's structure after its prose: the model took the prose
-    /// for finished and closed the field, so what comes before the cut is
-    /// the whole of it (`prose(_:finished:)` cuts there).
+    /// Whether `text`, an answer's field the token cap ended, holds the
+    /// reply's structure after its prose: the model took the prose for
+    /// finished and closed the field, as a runaway does (#145), so what comes
+    /// before the cut is the whole of it (`prose(_:finished:)` cuts there).
+    /// A comma with nothing after it says so only straight after the end of
+    /// a sentence, past any quote it closes (`です。,`, `ですか？」, `): after
+    /// a word it is the prose's own, cut mid-sentence (`The oldest record you
+    /// own, `). An abbreviation's period before one (`e.g., `) reads as a
+    /// sentence's end, which only a cap falling on exactly that comma meets.
     static func showsTheFieldEnded(_ text: String) -> Bool {
-        firstCut(in: Substring(text), .finished) != nil
+        let field = Substring(text)
+        guard let cut = firstCut(in: field, .finished) else { return false }
+        guard field[cut] == ",", field[field.index(after: cut)...].allSatisfy(\.isWhitespace) else { return true }
+        let before = field[..<cut].last { !$0.isWhitespace && !closers.contains($0) }
+        return before.map(sentenceEnds.contains) ?? false
     }
+
+    /// The marks that end a sentence, in the scripts the answers are written
+    /// in, and the quotes and brackets that close after one.
+    private static let sentenceEnds: Set<Character> = [".", "!", "?", "。", "！", "？", "…", "؟", "։", "।"]
+    private static let closers: Set<Character> = ["」", "』", "\"", "”", "’", "'", ")", "）", "]", "»", "«"]
 
     /// How far a text's end is the field's.
     private nonisolated enum Reading {

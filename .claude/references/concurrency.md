@@ -1,18 +1,16 @@
 # Concurrency posture
 
-- **AskKit's posture, and a host's.** AskKit builds with `.defaultIsolation(MainActor.self)`,
-  `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`, `MemberImportVisibility`,
-  `ExistentialAny`, `InternalImportsByDefault` and `ImmutableWeakCaptures`, and the libraries and their
-  tests with `.strictMemorySafety()` too (`Package.swift`'s `approachable` and `memorySafe`). A host
-  needn't: its package may keep nonisolated default isolation, or leave
-  `NonisolatedNonsendingByDefault` off. A host compiles against AskCore only while AskCore's public API
-  states its isolation explicitly: actors, `nonisolated`, `@Sendable` closures and `Sendable` values.
+- **A host needn't share AskKit's posture** (`Package.swift`'s `approachable` and `memorySafe`;
+  ARCHITECTURE.md's "Concurrency posture"): its package may keep nonisolated default isolation, or
+  leave `NonisolatedNonsendingByDefault` off. A host compiles against AskCore only while AskCore's
+  public API states its isolation explicitly: actors, `nonisolated`, `@Sendable` closures and
+  `Sendable` values.
 - **`nonisolated` everywhere public.** Every public enum, struct, protocol and extension in AskCore is
   `nonisolated`, and so is anything internal that runs off the main actor. That includes:
   - the `AskDomain` defaults extension;
   - statics read off the main actor. A struct's or a class's static is main-actor isolated without it.
     An actor's statics take no default isolation, so `AskGenerationGate.shared` spells `nonisolated`
-    only to say what is already true (measured on Swift 6.4);
+    only to say what is already true (measured);
   - internal types used off the main actor, such as `NetworkReachability` in `AppleModelSeam.swift`.
 
   Without it, `InferIsolatedConformances` gives a public struct, or an enum with associated values, a
