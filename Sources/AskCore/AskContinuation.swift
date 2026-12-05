@@ -259,21 +259,19 @@ nonisolated package enum AskContinuation {
         return text
     }
 
-    /// What a fresh session that opens with a recap is told the last answer
-    /// was about, ahead of the question, and what the grounded retry's
-    /// planner and re-ask are told with it: the newest exchange's titles,
-    /// widened with its referent (`AskConversation.recapTail`), or nil when it
-    /// named none.
+    /// What the grounded retry's planner is told the last answer was about,
+    /// on a fresh session that opened with a recap: the newest exchange's
+    /// titles, widened with its referent (`AskConversation.recapTail`), or nil
+    /// when it named none.
     ///
-    /// **The follow-up's referent, said of an answer this session didn't
-    /// give.** A fresh session's model has only the recap's word for it, and
-    /// the planner is a session of its own with no recap at all. Without it,
-    /// "which of those is the oldest?" plans a search of the whole collection
-    /// and is answered about all of it (#159): asked in Japanese on a fresh
-    /// session, 13 of 14 such follow-ups were, against 1 in 10 continuing.
-    /// Said whatever the question, as the follow-up's line is: whether a
-    /// question refers back is the model's to read, never a word list's
-    /// (house rule 7).
+    /// **The follow-up's referent, for a session that saw no recap.** The
+    /// planner is a session of its own, asked with the domain's lines and the
+    /// question alone. Without this, "which of those is the oldest?" plans a
+    /// search of the whole collection and is answered about all of it (#159).
+    /// The titles alone, not the recap's prose, which the planner doesn't
+    /// need to choose a search. Said whatever the question, as the
+    /// follow-up's line is: whether a question refers back is the model's to
+    /// read, never a word list's (house rule 7).
     static func referentLine(_ titles: [String]) -> String? {
         guard !titles.isEmpty else { return nil }
         return "The previous answer was about these: <rows>\(titleList(titles))</rows>\n" + pronounLine

@@ -1068,8 +1068,8 @@ public actor AskEngine<Domain: AskDomain> {
         let carried = mode.joinsThread ? (conversation?.recapTail ?? restoredTail) : []
         let recap = AskContinuation.recap(from: carried, tier: tier)
         let wasSummarized = recap != nil
-        // What a follow-up's "those" is, as a kept conversation's prompt says
-        // it, for this prompt, the planner's and the re-ask's (#159).
+        // What a follow-up's "those" is, for the grounded retry's planner,
+        // which sees no recap (#159).
         let referentLine = AskContinuation.referentLine(carried.last?.rowTitles ?? [])
         // The session goes before the fresh one is built, and the tail it
         // carried waits in `restoredTail`: if the fresh one fails, Try Again
@@ -1147,9 +1147,6 @@ public actor AskEngine<Domain: AskDomain> {
             lines.append(AskContinuation.rerollSteer(excluding: carried.last?.rowTitles ?? []))
         }
         lines.append(contentsOf: photoLines)
-        // Last, straight before the question, where a kept conversation's
-        // follow-up has it.
-        if let referentLine { lines.append(referentLine) }
         let prompt = AskPrompt.promptText(prefix: domain.promptPrefix, lines: lines, question: question)
 
         var appRetrieved = false
@@ -1243,11 +1240,14 @@ public actor AskEngine<Domain: AskDomain> {
     ///
     /// `referentLine` is what the recap's last answer was about
     /// (`AskContinuation.referentLine(_:)`), nil on a session that opened with
-    /// no recap or whose last answer named nothing. The planner and the
-    /// re-ask both take it, ahead of the question: without it, a fresh
-    /// session's "which of those…" plans a search of everything the reader
-    /// owns, and the re-ask answers about everything the search found
-    /// (#159). The planner takes the titles alone, none of the recap's prose.
+    /// no recap or whose last answer named nothing. The planner takes it ahead
+    /// of the question, the titles alone and none of the recap's prose: without
+    /// it, a fresh session's "which of those…" plans a search of everything
+    /// the reader owns, and the re-ask answers about all of it (#159). Only
+    /// the planner: its session's transcript gives the re-ask the recap, and
+    /// on device the line in the first prompt and the re-ask as well kept no
+    /// more referents than the planner's alone, for tokens every fresh session
+    /// would pay.
     ///
     /// `isConversation` is the flag the turn's session was built with, so the
     /// search keeps the rules its tools keep: a standalone answer has no card
@@ -1383,7 +1383,6 @@ public actor AskEngine<Domain: AskDomain> {
             + AskPrompt.neuteringTags(AskPrompt.sanitizeForFence(rows))
             + "</tool_result>"
         )
-        if let referentLine { lines.append(referentLine) }
         return AskPrompt.promptText(prefix: domain.promptPrefix, lines: lines, question: question)
     }
 

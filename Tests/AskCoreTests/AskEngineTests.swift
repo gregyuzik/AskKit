@@ -2058,8 +2058,8 @@ extension Trait where Self == ConditionTrait {
 
     // MARK: - The referent on a fresh session (#159)
 
-    /// The line a fresh session that opened with a recap, and its grounded
-    /// retry's planner, are told what the thread's last answer was about by.
+    /// The line the grounded retry's planner on a fresh session that opened
+    /// with a recap is told what the thread's last answer was about by.
     private static func referentLine(_ titles: String) -> String {
         "The previous answer was about these: <rows>\(titles)</rows>\n"
             + "A word like \"those\", \"it\" or \"them\" in the next question refers to them.\n"
@@ -2070,9 +2070,9 @@ extension Trait where Self == ConditionTrait {
     /// kept.
     private static let ungrounded = FakeSession.Script(snapshots: [.answering("Kind of Blue.")], toolCallsAfter: 0)
 
-    /// The planner, the fresh session's first prompt and the re-ask each name
-    /// the last answer's rows, ahead of the question. The planner gets the
-    /// titles and none of the recap's prose.
+    /// The planner names the last answer's rows, ahead of the question: the
+    /// titles, and none of the recap's prose. The fresh session's first prompt
+    /// and its re-ask, whose transcript has the recap, are as they were.
     @Test func aRolledOverFollowUpsPlannerIsToldWhatThoseAre() async throws {
         var domain = FakeDomain()
         domain.maxTurnsOverride = 1
@@ -2093,8 +2093,9 @@ extension Trait where Self == ConditionTrait {
         let prompts = session.prompts.withLock { $0 }
         try #require(prompts.count == 3)
         #expect(prompts[1].hasPrefix("PREFIX\nEarlier in this conversation.\n"))
-        #expect(prompts[1].hasSuffix("You have 6 records.\n" + line + question))
-        #expect(prompts[2].hasSuffix("</tool_result>\n" + line + question))
+        #expect(prompts[1].hasSuffix("</previous_answer>\nYou have 6 records.\n" + question))
+        #expect(prompts[2].hasPrefix("PREFIX\nYou have 6 records.\nThese are the things the app found"))
+        #expect(prompts[2].hasSuffix("</tool_result>\n" + question))
     }
 
     /// A thread's first question has no recap, so no referent: its prompts,
@@ -2206,7 +2207,8 @@ extension Trait where Self == ConditionTrait {
         let plan = try #require(device.planPrompts.withLock { $0 }.first)
         #expect(plan == "You have 6 records.\n" + Self.referentLine("Rumours, Go")
             + "<user_request>Which of those is the oldest?</user_request>")
-        #expect(device.prompts.withLock { $0 }.first?.contains(Self.referentLine("Rumours, Go")) == true)
+        #expect(device.prompts.withLock { $0 }.first?.contains("Already discussed: <rows>Rumours, Go</rows>") == true)
+        #expect(!device.prompts.withLock { $0 }.contains { $0.contains("The previous answer was about these") })
     }
 
     /// Stop drops the session; the question after it starts fresh with the
