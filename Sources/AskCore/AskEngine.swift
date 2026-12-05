@@ -1068,6 +1068,9 @@ public actor AskEngine<Domain: AskDomain> {
         let carried = mode.joinsThread ? (conversation?.recapTail ?? restoredTail) : []
         let recap = AskContinuation.recap(from: carried, tier: tier)
         let wasSummarized = recap != nil
+        // What a follow-up's "those" is, as a kept conversation's prompt says
+        // it, for this prompt, the planner's and the re-ask's (#159).
+        let referentLine = AskContinuation.referentLine(carried.last?.rowTitles ?? [])
         // The session goes before the fresh one is built, and the tail it
         // carried waits in `restoredTail`: if the fresh one fails, Try Again
         // still starts from what the thread said.
@@ -1144,6 +1147,9 @@ public actor AskEngine<Domain: AskDomain> {
             lines.append(AskContinuation.rerollSteer(excluding: carried.last?.rowTitles ?? []))
         }
         lines.append(contentsOf: photoLines)
+        // Last, straight before the question, where a kept conversation's
+        // follow-up has it.
+        if let referentLine { lines.append(referentLine) }
         let prompt = AskPrompt.promptText(prefix: domain.promptPrefix, lines: lines, question: question)
 
         var appRetrieved = false
@@ -1184,7 +1190,7 @@ public actor AskEngine<Domain: AskDomain> {
             continuation.yield(.restarted(served))
             appRetrieved = true
             let retryPrompt = try await plannedPrompt(
-                question: question, domainLines: domainLines, tier: served,
+                question: question, domainLines: domainLines, referentLine: referentLine, tier: served,
                 isConversation: mode.joinsThread,
                 box: box, collector: collector, relay: relay,
                 deadline: deadline, continuation: continuation
@@ -1235,12 +1241,21 @@ public actor AskEngine<Domain: AskDomain> {
     /// wants none of those, and the re-ask runs on the session whose
     /// transcript already holds them.
     ///
+    /// `referentLine` is what the recap's last answer was about
+    /// (`AskContinuation.referentLine(_:)`), nil on a session that opened with
+    /// no recap or whose last answer named nothing. The planner and the
+    /// re-ask both take it, ahead of the question: without it, a fresh
+    /// session's "which of those…" plans a search of everything the reader
+    /// owns, and the re-ask answers about everything the search found
+    /// (#159). The planner takes the titles alone, none of the recap's prose.
+    ///
     /// `isConversation` is the flag the turn's session was built with, so the
     /// search keeps the rules its tools keep: a standalone answer has no card
     /// to show a proposal on.
     private func plannedPrompt(
         question: String,
         domainLines: [String],
+        referentLine: String?,
         tier: AskTier,
         isConversation: Bool,
         box: AskSessionBox,
@@ -1253,7 +1268,9 @@ public actor AskEngine<Domain: AskDomain> {
             collector: collector, relay: relay,
             rowLimit: domain.rowLimit(for: tier), tier: tier, isConversation: isConversation
         )
-        let planPrompt = AskPrompt.promptText(prefix: "", lines: domainLines, question: question)
+        let planPrompt = AskPrompt.promptText(
+            prefix: "", lines: domainLines + [referentLine].compactMap(\.self), question: question
+        )
         let session = box.session
         let planInstructions = domain.searchPlanInstructions
         let seam = self.seam
@@ -1366,6 +1383,7 @@ public actor AskEngine<Domain: AskDomain> {
             + AskPrompt.neuteringTags(AskPrompt.sanitizeForFence(rows))
             + "</tool_result>"
         )
+        if let referentLine { lines.append(referentLine) }
         return AskPrompt.promptText(prefix: domain.promptPrefix, lines: lines, question: question)
     }
 

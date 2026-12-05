@@ -231,42 +231,62 @@ nonisolated package enum AskContinuation {
         return turns < maxTurns
     }
 
+    /// Titles as every prompt line that names rows carries them: at most
+    /// twelve, the count `onDeviceTurnReserve` allows for, each clamped and
+    /// fenced like any other untrusted text, since they came from the app's
+    /// own data but a model chose them. The caller puts them in `<rows>`.
+    static func titleList(_ titles: [String]) -> String {
+        titles
+            .prefix(12)
+            .map { AskPrompt.sanitizeForFence(AskPrompt.clamp($0, AskPrompt.shortClamp)) }
+            .joined(separator: ", ")
+    }
+
+    /// What a word like "those" resolves against, said after the line that
+    /// names the rows.
+    private static let pronounLine = "A word like \"those\", \"it\" or \"them\" in the next question refers to them.\n"
+
     /// The prompt a follow-up sends: the question, and the titles the last
     /// answer was about, so "which of those…" has a list behind it rather
     /// than an inference.
-    ///
-    /// At most twelve titles, the count `onDeviceTurnReserve` allows for. They
-    /// are fenced and clamped like any other untrusted text: they came from the
-    /// app's own data, but the model wrote the answer they were chosen for.
     static func followUpPrompt(question: String, referentTitles: [String]) -> String {
         var text = ""
         if !referentTitles.isEmpty {
-            let list = referentTitles
-                .prefix(12)
-                .map { AskPrompt.sanitizeForFence(AskPrompt.clamp($0, AskPrompt.shortClamp)) }
-                .joined(separator: ", ")
-            text += "The answer you just gave was about these: <rows>\(list)</rows>\n"
-            text += "A word like \"those\", \"it\" or \"them\" in the next question refers to them.\n"
+            text += "The answer you just gave was about these: <rows>\(titleList(referentTitles))</rows>\n"
+            text += pronounLine
         }
         text += AskPrompt.fencedQuestion(question)
         return text
     }
 
+    /// What a fresh session that opens with a recap is told the last answer
+    /// was about, ahead of the question, and what the grounded retry's
+    /// planner and re-ask are told with it: the newest exchange's titles,
+    /// widened with its referent (`AskConversation.recapTail`), or nil when it
+    /// named none.
+    ///
+    /// **The follow-up's referent, said of an answer this session didn't
+    /// give.** A fresh session's model has only the recap's word for it, and
+    /// the planner is a session of its own with no recap at all. Without it,
+    /// "which of those is the oldest?" plans a search of the whole collection
+    /// and is answered about all of it (#159): asked in Japanese on a fresh
+    /// session, 13 of 14 such follow-ups were, against 1 in 10 continuing.
+    /// Said whatever the question, as the follow-up's line is: whether a
+    /// question refers back is the model's to read, never a word list's
+    /// (house rule 7).
+    static func referentLine(_ titles: [String]) -> String? {
+        guard !titles.isEmpty else { return nil }
+        return "The previous answer was about these: <rows>\(titleList(titles))</rows>\n" + pronounLine
+    }
+
     /// The steer "Another pick" sends ahead of the question: the reader wants
     /// something other than what the last answer chose, named so the model can
     /// avoid it rather than guess at it.
-    ///
-    /// Fenced and clamped like every title a prompt carries: the app's own
-    /// data, chosen by a model.
     static func rerollSteer(excluding titles: [String]) -> String {
         guard !titles.isEmpty else {
             return "The reader wants a different pick from the one you just gave. Choose another.\n"
         }
-        let list = titles
-            .prefix(12)
-            .map { AskPrompt.sanitizeForFence(AskPrompt.clamp($0, AskPrompt.shortClamp)) }
-            .joined(separator: ", ")
-        return "The reader wants a different pick. Do not choose these again: <rows>\(list)</rows>\n"
+        return "The reader wants a different pick. Do not choose these again: <rows>\(titleList(titles))</rows>\n"
     }
 
     /// What a fresh session is told about the thread it is joining: the titles
@@ -300,11 +320,7 @@ nonisolated package enum AskContinuation {
 
         var text = "Earlier in this conversation.\n"
         if !titles.isEmpty {
-            text += "Already discussed: <rows>"
-                + titles.prefix(12)
-                    .map { AskPrompt.sanitizeForFence(AskPrompt.clamp($0, AskPrompt.shortClamp)) }
-                    .joined(separator: ", ")
-                + "</rows>\n"
+            text += "Already discussed: <rows>\(titleList(titles))</rows>\n"
         }
         for entry in kept {
             // The question as the reader saw it, as the engine asks it: a

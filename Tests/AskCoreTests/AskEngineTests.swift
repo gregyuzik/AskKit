@@ -2056,6 +2056,221 @@ extension Trait where Self == ConditionTrait {
         #expect(prompts.allSatisfy { $0.hasPrefix("PREFIX") })
     }
 
+    // MARK: - The referent on a fresh session (#159)
+
+    /// The line a fresh session that opened with a recap, and its grounded
+    /// retry's planner, are told what the thread's last answer was about by.
+    private static func referentLine(_ titles: String) -> String {
+        "The previous answer was about these: <rows>\(titles)</rows>\n"
+            + "A word like \"those\", \"it\" or \"them\" in the next question refers to them.\n"
+    }
+
+    /// A session that answers without calling a tool, so a fresh session takes
+    /// the grounded retry, and its re-ask, grounded by the app's search, is
+    /// kept.
+    private static let ungrounded = FakeSession.Script(snapshots: [.answering("Kind of Blue.")], toolCallsAfter: 0)
+
+    /// The planner, the fresh session's first prompt and the re-ask each name
+    /// the last answer's rows, ahead of the question. The planner gets the
+    /// titles and none of the recap's prose.
+    @Test func aRolledOverFollowUpsPlannerIsToldWhatThoseAre() async throws {
+        var domain = FakeDomain()
+        domain.maxTurnsOverride = 1
+        let (engine, seam, _) = makeEngine(domain: domain)
+        let session = seam.session(for: .privateCloud)
+        session.script(grounded("Rumours and Abbey Road.", tiles: ["Rumours", "Abbey Road"]))
+        _ = await record(engine.ask("Which records do I have?"))
+        session.script(Self.ungrounded)
+        let recording = await record(engine.ask("Which of those is the oldest?"))
+
+        #expect(recording.answer?.text == "Kind of Blue.")
+        #expect(recording.summarizedCount == 1)
+        #expect(recording.restarts == [.privateCloud])
+        let question = "<user_request>Which of those is the oldest?</user_request>"
+        let line = Self.referentLine("Rumours, Abbey Road")
+        let plan = try #require(session.planPrompts.withLock { $0 }.first)
+        #expect(plan == "You have 6 records.\n" + line + question)
+        let prompts = session.prompts.withLock { $0 }
+        try #require(prompts.count == 3)
+        #expect(prompts[1].hasPrefix("PREFIX\nEarlier in this conversation.\n"))
+        #expect(prompts[1].hasSuffix("You have 6 records.\n" + line + question))
+        #expect(prompts[2].hasSuffix("</tool_result>\n" + line + question))
+    }
+
+    /// A thread's first question has no recap, so no referent: its prompts,
+    /// the planner's and the re-ask's are as they were, character for
+    /// character.
+    @Test func aFirstQuestionsPromptsNameNoReferent() async throws {
+        let (engine, seam, _) = makeEngine()
+        let session = seam.session(for: .privateCloud)
+        session.script(Self.ungrounded)
+        let recording = await record(engine.ask("Which is the oldest?"))
+
+        #expect(recording.summarizedCount == 0)
+        let question = "<user_request>Which is the oldest?</user_request>"
+        #expect(session.planPrompts.withLock { $0 } == ["You have 6 records.\n" + question])
+        let prompts = session.prompts.withLock { $0 }
+        try #require(prompts.count == 2)
+        #expect(prompts[0] == "PREFIX\nYou have 6 records.\n" + question)
+        #expect(prompts[1].hasPrefix("PREFIX\nYou have 6 records.\nThese are the things the app found"))
+        #expect(prompts[1].hasSuffix("</tool_result>\n" + question))
+    }
+
+    /// A follow-up on the kept conversation asks as it did: its own referent
+    /// line, then the question.
+    @Test func aContinuingFollowUpsPromptIsAsItWas() async {
+        let (engine, seam, _) = makeEngine()
+        let session = seam.session(for: .privateCloud)
+        session.script(grounded("Rumours and Abbey Road.", tiles: ["Rumours", "Abbey Road"]))
+        _ = await record(engine.ask("Which records do I have?"))
+        session.script(grounded("Abbey Road."))
+        let recording = await record(engine.ask("Which of those is the oldest?"))
+
+        #expect(recording.summarizedCount == 0)
+        #expect(session.prompts.withLock { $0 }.last == """
+            The answer you just gave was about these: <rows>Rumours, Abbey Road</rows>
+            A word like "those", "it" or "them" in the next question refers to them.
+            <user_request>Which of those is the oldest?</user_request>
+            """)
+    }
+
+    /// The on-device window's rollover, ahead of a turn that could overflow.
+    @Test func aFollowUpRolledOverByTheDevicesWindowPlansWithTheReferent() async throws {
+        let (engine, seam, _) = makeEngine(states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)])
+        let session = seam.session(for: .onDevice)
+        var reading = Self.ungrounded
+        reading.usage = AskUsage(inputTokens: 5_200, outputTokens: 100)
+        reading.contextSize = 8_192
+        session.script(reading)
+        session.scripts([grounded("Rumours.", tiles: ["Rumours"])])
+        _ = await record(engine.ask("first"))
+        let recording = await record(engine.ask("Which of those is on vinyl?"))
+
+        #expect(recording.summarizedCount == 1)
+        #expect(recording.restarts == [.onDevice])
+        let plan = try #require(session.planPrompts.withLock { $0 }.first)
+        #expect(plan.contains(Self.referentLine("Rumours")))
+    }
+
+    /// The reactive rollover: a follow-up that overflowed is asked again on a
+    /// fresh session.
+    @Test func anOverflowedFollowUpsFreshSessionPlansWithTheReferent() async throws {
+        let (engine, seam, _) = makeEngine()
+        let session = seam.session(for: .privateCloud)
+        session.script(grounded("Rumours.", tiles: ["Rumours"]))
+        _ = await record(engine.ask("first"))
+        session.script(Self.ungrounded)
+        session.scripts([FakeSession.Script(error: AskError.contextTooLarge, toolCallsAfter: 1)])
+        let recording = await record(engine.ask("Which of those is on vinyl?"))
+
+        #expect(recording.answer?.text == "Kind of Blue.")
+        #expect(recording.summarizedCount == 1)
+        let plan = try #require(session.planPrompts.withLock { $0 }.first)
+        #expect(plan.contains(Self.referentLine("Rumours")))
+    }
+
+    /// A follow-up that failed leaves its conversation marked, and the next
+    /// question starts fresh, naming what the last answer was about. The
+    /// failed turn entered no tail, so that is still the first answer.
+    @Test func theQuestionAfterAFailedFollowUpPlansWithTheReferent() async throws {
+        let (engine, seam, _) = makeEngine()
+        let session = seam.session(for: .privateCloud)
+        session.script(grounded("Rumours.", tiles: ["Rumours"]))
+        _ = await record(engine.ask("first"))
+        session.script(FakeSession.Script(error: AskError.model(tag: "probe"), toolCallsAfter: 1))
+        let failed = await record(engine.ask("second"))
+        #expect(failed.askError == .model(tag: "probe"))
+        session.script(Self.ungrounded)
+        let recording = await record(engine.ask("Which of those is on vinyl?"))
+
+        #expect(recording.summarizedCount == 1)
+        let plan = try #require(session.planPrompts.withLock { $0 }.first)
+        #expect(plan.contains(Self.referentLine("Rumours")))
+    }
+
+    /// A hand-down starts the fallback fresh with the thread's tail, and when
+    /// its model won't search, its planner is told what those are.
+    @Test func aHandedDownFollowUpsPlannerIsToldWhatThoseAre() async throws {
+        let (engine, seam, _) = makeEngine()
+        let cloud = seam.session(for: .privateCloud)
+        cloud.script(grounded("Rumours and Go.", tiles: ["Rumours", "Go"]))
+        _ = await record(engine.ask("first"))
+        cloud.script(FakeSession.Script(error: AskError.quotaReached(resetDate: nil), toolCallsAfter: 1))
+        let device = seam.session(for: .onDevice)
+        device.script(Self.ungrounded)
+        let recording = await record(engine.ask("Which of those is the oldest?"))
+
+        #expect(recording.answer?.text == "Kind of Blue.")
+        #expect(recording.restarts == [.onDevice, .onDevice])
+        #expect(cloud.planPrompts.withLock { $0 }.isEmpty)
+        let plan = try #require(device.planPrompts.withLock { $0 }.first)
+        #expect(plan == "You have 6 records.\n" + Self.referentLine("Rumours, Go")
+            + "<user_request>Which of those is the oldest?</user_request>")
+        #expect(device.prompts.withLock { $0 }.first?.contains(Self.referentLine("Rumours, Go")) == true)
+    }
+
+    /// Stop drops the session; the question after it starts fresh with the
+    /// recap, and names what the last answer it kept was about.
+    @Test func theQuestionAfterAStopPlansWithTheReferent() async throws {
+        let (engine, seam, _) = makeEngine()
+        let session = seam.session(for: .privateCloud)
+        session.script(grounded("Rumours.", tiles: ["Rumours"]))
+        _ = await record(engine.ask("first"))
+        // Stopped before its first words, so it enters no tail, and the first
+        // answer is still the last.
+        session.script(FakeSession.Script(snapshots: [], hangsAfterSnapshots: true, toolCallsAfter: 1))
+        let second = Task { await record(engine.ask("second")) }
+        try await spin("the second generation to start") { session.prompts.withLock { $0.count >= 2 } }
+        await engine.stop()
+        #expect(await second.value.error is CancellationError)
+
+        session.script(Self.ungrounded)
+        let recording = await record(engine.ask("Which of those is on vinyl?"))
+        #expect(recording.summarizedCount == 1)
+        let plan = try #require(session.planPrompts.withLock { $0 }.first)
+        #expect(plan.contains(Self.referentLine("Rumours")))
+    }
+
+    /// A thread read back from disk: the newest exchange's titles, as AskUI's
+    /// store widens them, are the referent.
+    @Test func aResumedThreadsFirstQuestionPlansWithTheReferent() async throws {
+        let (engine, seam, _) = makeEngine()
+        await engine.resume(from: [
+            AskThreadTail(question: "What jazz do I have?", answer: "Kind of Blue.", rowTitles: ["Kind of Blue"]),
+            AskThreadTail(question: "Which records do I have?", answer: "Rumours and Go.", rowTitles: ["Rumours", "Go"])
+        ])
+        let session = seam.session(for: .privateCloud)
+        session.script(Self.ungrounded)
+        _ = await record(engine.ask("Which of those is the oldest?"))
+
+        let plan = try #require(session.planPrompts.withLock { $0 }.first)
+        #expect(plan.contains(Self.referentLine("Rumours, Go")))
+        #expect(!plan.contains("Kind of Blue"))
+        #expect(!plan.contains("<previous_answer>"))
+        #expect(!plan.contains("Earlier in this conversation."))
+    }
+
+    /// A last answer that named no row leaves nothing for "those" to be: the
+    /// recap still lists what older answers named, and no prompt carries a
+    /// referent line.
+    @Test func aRecapWhoseLastAnswerNamedNothingCarriesNoReferent() async throws {
+        let (engine, seam, _) = makeEngine()
+        await engine.resume(from: [
+            AskThreadTail(question: "What jazz do I have?", answer: "Kind of Blue.", rowTitles: ["Kind of Blue"]),
+            AskThreadTail(question: "Thanks!", answer: "You're welcome.", rowTitles: [])
+        ])
+        let session = seam.session(for: .privateCloud)
+        session.script(Self.ungrounded)
+        let recording = await record(engine.ask("Which is the oldest?"))
+
+        #expect(recording.summarizedCount == 1)
+        let question = "<user_request>Which is the oldest?</user_request>"
+        #expect(session.planPrompts.withLock { $0 } == ["You have 6 records.\n" + question])
+        let prompts = session.prompts.withLock { $0 }
+        #expect(prompts.first?.contains("Already discussed: <rows>Kind of Blue</rows>") == true)
+        #expect(!prompts.contains { $0.contains("The previous answer was about these") })
+    }
+
     // MARK: - A thread read back from disk
 
     @Test func aResumedThreadStartsItsFirstSessionWithARecap() async {
