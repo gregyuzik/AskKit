@@ -37,9 +37,11 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// Up to two questions offered as the next thing to ask, cleaned to plain
     /// text (`cleanedFollowUps(_:)`), except a deterministic answer's, which
     /// are the domain's with only their duplicates dropped. Empty for a
-    /// truncated answer, and for one whose runaway the cap cut, or the engine
-    /// stopped, in its prose. A reply cut or stopped in its follow-ups keeps
-    /// the ones the model finished (`isTruncated`). An answer on a tier that
+    /// truncated answer. A reply cut or stopped in its follow-ups keeps the
+    /// ones the model finished (`isTruncated`); one whose runaway the cap
+    /// cut, or the engine stopped, in its prose, or in its first follow-up,
+    /// has the ones a request of their own gave it (`AskFollowUpsRequest`),
+    /// or none where that failed. An answer on a tier that
     /// an engine of a host's own gave is held to the same guard as AskUI's
     /// store takes it in and as a thread reads it back
     /// (`keptOnAThread(answeredOn:)`).
@@ -72,8 +74,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// finished, so it is kept as a finished answer, with the follow-ups the
     /// model finished (`followUpsFinishedBeforeTheCap(_:)`). In its prose,
     /// where that structure follows the prose, the prose is whole, and it is
-    /// a finished answer with no kind, tiles or follow-ups, which the model
-    /// never began. Neither gets a refine pass.
+    /// a finished answer with no kind or tiles, which the model never began.
+    /// Neither gets a refine pass, and either one left with no follow-ups
+    /// asks for them on their own (`followUps`).
     public let isTruncated: Bool
     /// The domain's factual sentence about why the answer chose what it shows
     /// (`AskDomain.basis(for:)`), never sentiment, never a percentage. Asked

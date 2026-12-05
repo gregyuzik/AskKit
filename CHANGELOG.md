@@ -28,6 +28,14 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   opener can be asked for a row deleted since its chat was saved, as a tile already could: the demo's
   opens nothing for one.
 
+- **`AskSession.restoreStoppedExchange(reply:)`**, which puts a generation the engine let go of back into
+  the session's transcript. The on-device session rolls a stopped exchange out, prompt and all, so after
+  the engine stops a first answer it won't keep, the grounded retry's rows would be the session's first
+  prompt, and on device the model copies rows it meets so (#114). `AppleAskSession` puts back the prompt
+  as the SDK wrote it and the answer as the engine read it, without the runaway, once the SDK's rollback
+  is done. Defaulted to put nothing back, so a session of a host's own needs no change: its re-ask carries
+  the recap, steer and photo the first prompt did, as before.
+
 ### Changed
 
 - **After an answer the token cap cut, or a runaway the engine stopped, the next question starts a

@@ -191,11 +191,18 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      only a clock sees it, and the engine watches one only in a generation the turn won't keep: an
      ungrounded answer on a fresh session, under a policy that discards it. No snapshot for 3 s once
      its prose began (`AskRunaway.stall`; no finished reply went past 0.6 s) stops it, and the grounded
-     retry runs at once. A kept answer that stalls runs on to the cap, whose last snapshot carries the
-     rest of the sentence. Letting the stream go cancels the generation, and the session rolls the
-     stopped exchange, prompt, tool calls and all, back out of its transcript: so the stopped turn's
-     tool calls are counted as the stop fires, the grounded retry's re-ask carries the recap, steer and
-     photo its first prompt did, and the next question starts a fresh session with the recap.
+     retry runs at once. A kept answer that stalls runs on to the cap: in a stall the snapshots stop,
+     not the prose, and in 3 of the 4 such stalls #145's pilot recorded snapshot by snapshot, the cap's
+     last snapshot finished the sentence the stall had cut, where a stop at the stall would draw it cut
+     mid-word. Letting the stream go cancels the generation, and the session rolls the stopped
+     exchange, prompt, tool calls and all, back out of its transcript, within about 100 ms of the
+     generation returning. So the stopped turn's tool calls are counted as the stop fires, and the next
+     question starts a fresh session with the recap. The grounded retry puts a stopped first answer back
+     before it re-asks (`AskSession.restoreStoppedExchange(reply:)`): its prompt as the SDK wrote it,
+     and the answer as the engine read it, without the runaway. Rolled out, it would leave the rows the
+     re-ask carries as the session's first prompt, and on device the model copies rows it meets so, with
+     no answer of its own before them (#114; 2 of 10 such re-asks in #145's first run). A session that
+     can't put it back gets a re-ask that carries the recap, steer and photo the first prompt did.
 8. **The grounding verdict.** Every policy judges grounded by that test; the domain's `grounding` decides
    what becomes of a stream that ends ungrounded:
    - **`.retrieval`**, the default. A fresh session gets the grounded retry: the stream reports
@@ -247,9 +254,16 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    10). Cut or stopped in its follow-ups, after its prose, kind and tiles were finished, it is a finished
    answer, with every follow-up before the last and the last only where the model closed it and wrote
    the reply's structure after it (`AskAnswer.followUpsFinishedBeforeTheCap`), as an on-device runaway
-   does (#145). Either way the runaway is on the session, or, stopped, rolled back out of it with the
-   turn, so the next question starts a fresh session with the recap. On device the cap is reached by
-   runaways, never by long prose ([Tiers and the seam](#tiers-and-the-seam)). A plan or a
+   does (#145). A finished answer either way left with no follow-ups asks for them on their own
+   (`AskFollowUpsRequest`): two questions from a new session with no tools, through the generation gate
+   and inside the turn's deadline, told only the question and the answer, in the answer's language
+   (Apple's opening, as every session's instructions have it). It runs once the prose is drawn, the
+   answer lands with what it gave, and a failure leaves the answer with none, so nothing is taken back
+   (house rule 5); in #145's first run, as a shadow, it took 1.1 s and gave two clean Japanese
+   follow-ups in 52 of 60. A truncated answer asks for none, as the deadline's don't. Either way the
+   runaway is on the session, or, stopped, rolled back out of it with the turn, so the next question
+   starts a fresh session with the recap. On device the cap is reached by runaways, never by long prose
+   ([Tiers and the seam](#tiers-and-the-seam)). A plan or a
    refine pass's response that reaches its cap throws instead, since cut inside its last field either
    can decode as a finished one: the plan fails the turn (`planCap`), and the refine pass keeps the first
    answer (`answerCap`).
@@ -327,7 +341,8 @@ on-device turns in five languages, the longest finished reply was 311 tokens, an
 reached the cap had lost its place in the reply: asked in Japanese, the model closed a string with
 `」` instead of `"`, wrote the reply's `]}` and its end-of-turn token as text, and spent the rest of the
 cap, about 20 s, on tokens the reader never saw. The engine now stops those where they show (step 7 of
-[the life of a turn](#2-the-life-of-a-turn)), except a kept answer that stalls. A lower cap would bound
+[the life of a turn](#2-the-life-of-a-turn)), except a kept answer that stalls, which runs on to the cap
+because the cap's last snapshot usually finishes the sentence the stall cut. A lower cap would bound
 that one too (#151), but the measured
 replies had the demo's short English titles, and a legitimate one can be far longer: counted with the
 on-device tokenizer, three sentences naming two 60-character titles each, eight tiles of such titles and
