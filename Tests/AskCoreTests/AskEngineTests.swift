@@ -1287,8 +1287,9 @@ extension Trait where Self == ConditionTrait {
     /// were finished, so they are kept whole, not truncated, with every
     /// follow-up the model finished, and no refine pass revises them. The
     /// session rolled the stopped exchange back out of its transcript, and
-    /// the turn the reader saw with it, so the next question starts a fresh
-    /// session with the recap.
+    /// the turn the reader saw with it; a session that can't put it back
+    /// (`replaceNewestReply(with:)`) leaves the next question a fresh session
+    /// with the recap.
     @Test func aRunawayInTheFollowUpsIsStoppedAndTheNextQuestionStartsFresh() async throws {
         var domain = FakeDomain()
         domain.refinement = AskAnswer(text: "Refined.")
@@ -1326,6 +1327,175 @@ extension Trait where Self == ConditionTrait {
         let fresh = try #require(session.prompts.withLock { $0 }.last)
         #expect(fresh.hasPrefix("PREFIX"))
         #expect(fresh.contains("Earlier in this conversation."))
+    }
+
+    /// The reply a session is handed back holds none of a runaway's marks:
+    /// no closing quote of the model's own, no bracket of the reply's
+    /// structure, no fence and no control token.
+    private func holdsNoRunaway(_ reply: AskReplySnapshot) -> Bool {
+        let fields = [reply.answer ?? "", reply.questionKind ?? ""] + (reply.tiles ?? []) + (reply.followUps ?? [])
+        return !fields.contains { field in ["」", "}", "]", "```", "ctrl", "json"].contains { field.contains($0) } }
+    }
+
+    /// **An answer the cap ended goes on in its session once the session
+    /// replaces the runaway** (#145, #159). The cap leaves the runaway in the
+    /// transcript as the exchange's response, and the next request on it ran
+    /// away too (24 of 28 in #145's first measurement); a fresh session with
+    /// the recap loses what "those" refers to. So the session is handed the
+    /// answer as the engine read it, and the next question is an ordinary
+    /// follow-up on it: no recap, and the referent named.
+    @Test func aCappedAnswerWhoseRunawayIsReplacedGoesOnInItsSession() async throws {
+        let (engine, session, log) = makeOnDeviceEngine()
+        session.replacesReplies.withLock { $0 = true }
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(
+                    "Play **Rumours**.", kind: .pick, tiles: ["Rumours"],
+                    followUps: ["他にどの本が古いですか？", "どの本が一番古いですか？」]}```json{type:object"],
+                    reachedTokenCap: true
+                )],
+                toolCallsAfter: 1
+            ),
+            grounded("Tusk.")
+        ])
+        let capped = try #require(await record(engine.ask("which should I play?")).answer)
+        #expect(!capped.isTruncated)
+        let replaced = session.replacedReplies.withLock { $0 }
+        try #require(replaced.count == 1)
+        #expect(replaced[0].afterGenerations == 1)
+        let reply = replaced[0].reply
+        #expect(reply.answer == "Play **Rumours**.")
+        #expect(reply.questionKind == AskQuestionKind.pick.rawValue)
+        #expect(reply.tiles == ["Rumours"])
+        #expect(reply.followUps == capped.followUps)
+        #expect(holdsNoRunaway(reply))
+        #expect(log.routings.withLock { $0 }.contains("onDevice put its answer back without the runaway — the conversation goes on"))
+
+        let next = await record(engine.ask("and the newest?"))
+        #expect(next.answer?.text == "Tusk.")
+        #expect(next.summarizedCount == 0)
+        let prompts = session.prompts.withLock { $0 }
+        try #require(prompts.count == 2)
+        #expect(!prompts[1].hasPrefix("PREFIX"), "a follow-up on the same session")
+        #expect(!prompts[1].contains("Earlier in this conversation."))
+        #expect(prompts[1].contains("Rumours"), "the referent named, as any follow-up's is")
+    }
+
+    /// **An answer the cap cut in its prose goes on in its session too**,
+    /// handed back as far as the reader has it: truncated, with no kind,
+    /// tiles or follow-ups the model never began.
+    @Test func anAnswerTheCapCutInItsProseGoesOnInItsSession() async throws {
+        let (engine, session, _) = makeOnDeviceEngine()
+        session.replacesReplies.withLock { $0 = true }
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering("Cloudflare had a partial outage. The incident is titled ", reachedTokenCap: true)],
+                toolCallsAfter: 1
+            ),
+            grounded("It was resolved.")
+        ])
+        let capped = try #require(await record(engine.ask("What went wrong with Cloudflare?")).answer)
+        #expect(capped.isTruncated)
+        let reply = try #require(session.replacedReplies.withLock { $0 }.first?.reply)
+        #expect(reply.answer == capped.text)
+        #expect(reply.questionKind == nil)
+        #expect(reply.tiles == nil)
+        #expect(holdsNoRunaway(reply))
+        let next = await record(engine.ask("Is it fixed?"))
+        #expect(next.summarizedCount == 0)
+        #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == false)
+    }
+
+    /// **A session that can't replace the runaway starts the next question
+    /// fresh, with the recap**, as before, and the log counts it.
+    @Test func aCappedAnswerWhoseRunawayCantBeReplacedStartsTheNextQuestionFresh() async throws {
+        let (engine, session, log) = makeOnDeviceEngine()
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(
+                    "Play **Rumours**.", kind: .pick, tiles: ["Rumours"],
+                    followUps: ["他にどの本が古いですか？", "どの本が一番古いですか？」]}```json{"],
+                    reachedTokenCap: true
+                )],
+                toolCallsAfter: 1
+            ),
+            grounded("Tusk.")
+        ])
+        _ = await record(engine.ask("which should I play?"))
+        #expect(session.replacedReplies.withLock { $0 }.count == 1, "asked, and it couldn't")
+        #expect(log.routings.withLock { $0 }.contains("onDevice could not put its answer back — the next question starts fresh"))
+        let next = await record(engine.ask("and the newest?"))
+        #expect(next.summarizedCount == 1)
+        let fresh = try #require(session.prompts.withLock { $0 }.last)
+        #expect(fresh.hasPrefix("PREFIX"))
+        #expect(fresh.contains("Earlier in this conversation."))
+    }
+
+    /// **An answer stopped where its runaway shows goes on in its session
+    /// once the session puts it back**: in its follow-ups, the answer, kind,
+    /// tiles and follow-ups the model finished; in its prose, the prose, with
+    /// the follow-ups their own request gave it, which the reader sees too.
+    @Test func aStoppedAnswerPutBackGoesOnInItsSession() async throws {
+        let (engine, session, _) = makeOnDeviceEngine()
+        session.replacesReplies.withLock { $0 = true }
+        let last = "どの本が一番古いですか？」]}```json{type:object"
+        session.scripts([
+            FakeSession.Script(
+                snapshots: (1...last.count).map { length in
+                    AskReplySnapshot.answering(
+                        "Play **Rumours**.", kind: .pick, tiles: ["Rumours"],
+                        followUps: ["他にどの本が古いですか？", String(last.prefix(length))]
+                    )
+                },
+                hangsAfterSnapshots: true, toolCallsAfter: 1
+            ),
+            grounded("Tusk.")
+        ])
+        let stopped = try #require(await record(engine.ask("which should I play?")).answer)
+        #expect(session.generationsCancelled.withLock { $0 } == 1)
+        let reply = try #require(session.replacedReplies.withLock { $0 }.first?.reply)
+        #expect(reply.answer == "Play **Rumours**.")
+        #expect(reply.followUps == stopped.followUps)
+        #expect(holdsNoRunaway(reply))
+        let next = await record(engine.ask("and the newest?"))
+        #expect(next.summarizedCount == 0)
+        #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == false)
+
+        let prose = "どの本が最も人気があるか知りたいですか？"
+        let (inProse, inProseSession, _) = makeOnDeviceEngine()
+        inProseSession.replacesReplies.withLock { $0 = true }
+        inProseSession.followUpsReply.withLock { $0 = ["一番古い本は？", "他には？"] }
+        inProseSession.scripts([
+            FakeSession.Script(snapshots: [.answering(prose + "」}ctrl46```json")], hangsAfterSnapshots: true, toolCallsAfter: 1),
+            grounded("Tusk.")
+        ])
+        _ = await record(inProse.ask("どの本が一番人気ですか？"))
+        let proseReply = try #require(inProseSession.replacedReplies.withLock { $0 }.first?.reply)
+        #expect(proseReply == AskReplySnapshot(answer: prose, followUps: ["一番古い本は？", "他には？"]))
+        #expect(await record(inProse.ask("一番古いのは？")).summarizedCount == 0)
+    }
+
+    /// **A first answer the cap ended and the turn throws away is replaced
+    /// before the re-ask**, as a stopped one is put back: the cap leaves the
+    /// runaway on the session, and the grounded retry's re-ask after it ran
+    /// to the cap too (26 of 29 in #145's first measurement).
+    @Test func aCappedAnswerTheTurnThrowsAwayIsReplacedBeforeTheReAsk() async throws {
+        let (engine, session, log) = makeOnDeviceEngine()
+        session.replacesReplies.withLock { $0 = true }
+        session.scripts([
+            FakeSession.Script(snapshots: [.answering("全部で8冊です。」}ctrl46```json{", reachedTokenCap: true)], toolCallsAfter: 0),
+            FakeSession.Script(snapshots: [.answering("From the search.", followUps: ["Which?"])], toolCallsAfter: 0)
+        ])
+        let recording = await record(engine.ask("何冊ありますか？"))
+        #expect(recording.answer?.text == "From the search.")
+        let replaced = session.replacedReplies.withLock { $0 }
+        try #require(replaced.count == 1)
+        #expect(replaced[0].reply == AskReplySnapshot(answer: "全部で8冊です。"))
+        #expect(replaced[0].afterGenerations == 1, "replaced before the re-ask")
+        #expect(log.routings.withLock { $0 }.contains("onDevice put the answer it threw away back before re-asking"))
+        let prompts = session.prompts.withLock { $0 }
+        try #require(prompts.count == 2)
+        #expect(!prompts[1].contains("Earlier in this conversation."))
     }
 
     /// **A stopped generation keeps the grounding its tool calls gave it.**
@@ -1402,7 +1572,6 @@ extension Trait where Self == ConditionTrait {
     @Test func aStoppedAnswerGoesBackIntoTheTranscriptBeforeTheReAsk() async throws {
         let (engine, session, log) = makeOnDeviceEngine()
         await engine.stallingAfter(.milliseconds(50))
-        session.restoresStoppedExchanges.withLock { $0 = true }
         session.scripts([
             FakeSession.Script(
                 snapshots: [.answering(
@@ -1414,15 +1583,19 @@ extension Trait where Self == ConditionTrait {
             FakeSession.Script(snapshots: [.answering("全部で8冊です。これは")], hangsAfterSnapshots: true),
             FakeSession.Script(snapshots: [.answering("From the search.")])
         ])
+        // A first answer the cap ended, on a session that couldn't replace
+        // it, so the next question starts a fresh one with the recap.
         _ = await record(engine.ask("what should I play?"))
+        session.replacedReplies.withLock { $0 = [] }
+        session.replacesReplies.withLock { $0 = true }
         let recording = await record(engine.ask("何冊ありますか？"))
         #expect(recording.answer?.text == "From the search.")
         #expect(!recording.partials.contains { $0.contains("全部") }, "an ungrounded answer is never drawn")
-        let restored = session.restoredExchanges.withLock { $0 }
+        let restored = session.replacedReplies.withLock { $0 }
         try #require(restored.count == 1)
         #expect(restored[0].reply == AskReplySnapshot(answer: "全部で8冊です。これは"))
         #expect(restored[0].afterGenerations == 2, "put back before the re-ask")
-        #expect(log.routings.withLock { $0 }.contains("onDevice put the answer it stopped back before re-asking"))
+        #expect(log.routings.withLock { $0 }.contains("onDevice put the answer it threw away back before re-asking"))
         let prompts = session.prompts.withLock { $0 }
         try #require(prompts.count == 3)
         #expect(prompts[1].contains("Earlier in this conversation."))
@@ -1437,16 +1610,16 @@ extension Trait where Self == ConditionTrait {
     @Test func aStoppedAnswerGoesBackWithoutItsRunaway() async throws {
         let prose = "全部で8冊です。"
         let (inProse, inProseSession, _) = makeOnDeviceEngine()
-        inProseSession.restoresStoppedExchanges.withLock { $0 = true }
+        inProseSession.replacesReplies.withLock { $0 = true }
         inProseSession.scripts([
             FakeSession.Script(snapshots: [.answering(prose + "」}ctrl46```json")], hangsAfterSnapshots: true),
             FakeSession.Script(snapshots: [.answering("From the search.")])
         ])
         #expect(await record(inProse.ask("何冊ありますか？")).answer?.text == "From the search.")
-        #expect(inProseSession.restoredExchanges.withLock { $0 }.map(\.reply) == [AskReplySnapshot(answer: prose)])
+        #expect(inProseSession.replacedReplies.withLock { $0 }.map(\.reply) == [AskReplySnapshot(answer: prose)])
 
         let (inFollowUps, inFollowUpsSession, _) = makeOnDeviceEngine()
-        inFollowUpsSession.restoresStoppedExchanges.withLock { $0 = true }
+        inFollowUpsSession.replacesReplies.withLock { $0 = true }
         inFollowUpsSession.scripts([
             FakeSession.Script(
                 snapshots: [.answering(
@@ -1458,7 +1631,7 @@ extension Trait where Self == ConditionTrait {
             FakeSession.Script(snapshots: [.answering("From the search.")])
         ])
         #expect(await record(inFollowUps.ask("何冊ありますか？")).answer?.text == "From the search.")
-        let reply = try #require(inFollowUpsSession.restoredExchanges.withLock { $0 }.first?.reply)
+        let reply = try #require(inFollowUpsSession.replacedReplies.withLock { $0 }.first?.reply)
         #expect(reply.answer == prose)
         #expect(reply.questionKind == AskQuestionKind.count.rawValue)
         #expect(reply.showsEveryMatch == false)

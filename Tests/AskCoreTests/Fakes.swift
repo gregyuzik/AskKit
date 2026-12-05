@@ -408,18 +408,17 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         }
     }
 
-    /// Whether this session puts a stopped generation's exchange back into
-    /// its transcript (`restoreStoppedExchange(reply:)`), as
-    /// `AppleAskSession` does. False by default, as a host's session that
-    /// can't is.
-    let restoresStoppedExchanges = Mutex(false)
-    /// Each reply the engine asked to put back, with how many generations it
+    /// Whether this session replaces its newest generation's response in
+    /// its transcript (`replaceNewestReply(with:)`), as `AppleAskSession`
+    /// does. False by default, as a host's session that can't is.
+    let replacesReplies = Mutex(false)
+    /// Each reply the engine asked to put in, with how many generations it
     /// had asked for by then.
-    let restoredExchanges = Mutex<[(reply: AskReplySnapshot, afterGenerations: Int)]>([])
+    let replacedReplies = Mutex<[(reply: AskReplySnapshot, afterGenerations: Int)]>([])
 
-    func restoreStoppedExchange(reply: AskReplySnapshot) async -> Bool {
-        restoredExchanges.withLock { $0.append((reply, prompts.withLock { $0.count })) }
-        return restoresStoppedExchanges.withLock { $0 }
+    func replaceNewestReply(with reply: AskReplySnapshot) async -> Bool {
+        replacedReplies.withLock { $0.append((reply, prompts.withLock { $0.count })) }
+        return replacesReplies.withLock { $0 }
     }
 
     /// Returns once a held generation is waiting, however long a loaded run
