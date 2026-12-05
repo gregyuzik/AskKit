@@ -183,7 +183,10 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    - **`.retrieval`**, the default. A fresh session gets the grounded retry: the stream reports
      `.restarted` on the same tier; the model, offered no tools, can only reply with a search, filling in
      the domain's `SearchArguments`; the app runs `AskDomain.search`; and the question is asked again
-     with the rows fenced in `<tool_result>` as data. `AskNoSearchArguments` has nothing to fill in, so no
+     with the rows fenced in `<tool_result>` as data. The planner is a session of its own, asked with the
+     domain's lines and the question, and, on a session that opened with a recap, what the recap's last
+     answer was about ([the referent](#continuation-tail-referent-recap-rollover)), but none of the
+     recap's prose. `AskNoSearchArguments` has nothing to fill in, so no
      planner is asked and the search runs with no arguments. The conversation counts as retrieved by the
      app from then on. An ungrounded follow-up on a kept conversation fails with coaching.
    - **`.toolCall`**: the same without the retry, so an ungrounded answer fails with coaching at once,
@@ -1497,7 +1500,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
 - **recap**: the fenced summary a fresh session starts with, the titles discussed and the last exchanges
   (`AskContinuation.recap`), marked in the thread by "Earlier in this chat is summarized".
 - **referent**: the titles of the rows an answer was about (`AskDomain.referent(from:)`). The next
-  follow-up's "those" or "it" resolves against them.
+  follow-up's "those" or "it" resolves against them, on a kept conversation through its prompt and on a
+  fresh session through the recap and its grounded retry's planner.
 - **reply shape**: which of two static schemas a domain's turns ask the model to write
   (`AskReplyShape`): `.full`, `AskReply`, or `.prose`, `AskProseReply`, its answer and follow-ups alone,
   whose answers show no tiles. One per domain for its life.
