@@ -33,8 +33,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   the engine stops a first answer it won't keep, the grounded retry's rows would be the session's first
   prompt, and on device the model copies rows it meets so (#114). `AppleAskSession` puts back the prompt
   as the SDK wrote it and the answer as the engine read it, without the runaway, once the SDK's rollback
-  is done. Defaulted to put nothing back, so a session of a host's own needs no change: its re-ask carries
-  the recap, steer and photo the first prompt did, as before.
+  is done. Measured on device under a forced stall in Japanese and Korean, the re-ask copied rows, notes
+  or titles outside the question's key in 0 of 40 asks, against 23 of 40 with the recap re-sent instead.
+  Defaulted to put nothing back, so a session of a host's own needs no change: its re-ask carries the
+  recap, steer and photo the first prompt did, as before.
 
 ### Changed
 
@@ -70,8 +72,12 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   with the kind, tiles and chips the model had finished, and no refine pass. A runaway that stalls,
   sending nothing until the cap, is stopped after 3 s of silence where the turn would throw its answer
   away anyway (an ungrounded answer on a fresh session under `.retrieval` or `.toolCall`), and the
-  grounded retry runs at once; a kept answer that stalls still runs on to the cap, whose last snapshot
-  carries the rest of its sentence. Private Cloud Compute, with no cap, is never stopped.
+  grounded retry runs at once, once the stopped answer is back in the session's transcript
+  (`AskSession.restoreStoppedExchange(reply:)`, under Added); a kept answer that stalls still runs on to
+  the cap, whose last snapshot carries the rest of its sentence. An answer the stop or the cap left with no
+  follow-ups asks for two on their own, from a new session with no tools, told only the question and the
+  answer: about a second, after the prose is drawn, and a failure leaves the answer with none. Private
+  Cloud Compute, with no cap, is never stopped and never asks.
 - **An answer the token cap cut after the model ended its prose is finished.** On device a runaway
   takes its prose for finished, closes the field with `」` or `,` and writes the reply's structure on as
   text until the 1,024-token cap (#145). Cut there in its prose, such an answer read as truncated, "Answer
