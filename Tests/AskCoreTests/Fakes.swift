@@ -395,13 +395,19 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// The request's generation, held to its tool calling where this session
     /// follows it.
     func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        stream(request, on: nil)
+    }
+
+    /// The request's generation on `build`, one session `FakeSeam` built, or
+    /// on this one used directly.
+    func stream(_ request: AskGenerationRequest, on build: FakeBuiltSession?) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         let calling = AskToolCalling(requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls)
         toolCallingAsked.withLock { $0.append(calling) }
         if followsToolCalling.withLock({ $0 }) { pendingToolCalling.withLock { $0 = calling } }
         return stream(
             prompt: request.prompt, images: request.images, temperature: request.temperature,
             reasoningLevel: request.reasoningLevel, includeSchemaInPrompt: request.includeSchemaInPrompt,
-            shape: request.shape
+            shape: request.shape, on: build
         )
     }
 
@@ -437,10 +443,25 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         includeSchemaInPrompt: Bool,
         shape: AskReplyShape
     ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        stream(
+            prompt: prompt, images: images, temperature: temperature, reasoningLevel: reasoningLevel,
+            includeSchemaInPrompt: includeSchemaInPrompt, shape: shape, on: nil
+        )
+    }
+
+    func stream(
+        prompt: String,
+        images: [AskImageAttachment],
+        temperature: Double,
+        reasoningLevel: AskReasoningLevel?,
+        includeSchemaInPrompt: Bool,
+        shape: AskReplyShape,
+        on build: FakeBuiltSession?
+    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         shapes.withLock { $0.append(shape) }
         let full = stream(
             prompt: prompt, images: images, temperature: temperature,
-            reasoningLevel: reasoningLevel, includeSchemaInPrompt: includeSchemaInPrompt
+            reasoningLevel: reasoningLevel, includeSchemaInPrompt: includeSchemaInPrompt, on: build
         )
         guard shape == .prose else { return full }
         let (prose, continuation) = AsyncThrowingStream<AskReplySnapshot, any Error>.makeStream()
@@ -467,6 +488,24 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         reasoningLevel: AskReasoningLevel?,
         includeSchemaInPrompt: Bool
     ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        stream(
+            prompt: prompt, images: images, temperature: temperature, reasoningLevel: reasoningLevel,
+            includeSchemaInPrompt: includeSchemaInPrompt, on: nil
+        )
+    }
+
+    /// The scripted generation, logged here for every build of the tier and,
+    /// on `build`, kept as that session's own: its prompt, its transcript's
+    /// tool calls and its newest tool entries.
+    func stream(
+        prompt: String,
+        images: [AskImageAttachment],
+        temperature: Double,
+        reasoningLevel: AskReasoningLevel?,
+        includeSchemaInPrompt: Bool,
+        on build: FakeBuiltSession?
+    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        build?.prompts.withLock { $0.append(prompt) }
         imageLabels.withLock { $0.append(images.map(\.label)) }
         prompts.withLock { $0.append(prompt) }
         schemaFlags.withLock { $0.append(includeSchemaInPrompt) }
@@ -484,6 +523,9 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         observedCalls.withLock { $0 += script.toolCallsAfter + script.hostToolCalls }
         newestCalls.withLock { $0 = script.toolCallsAfter + script.hostToolCalls }
         toolEntries.withLock { $0 = script.toolEntries }
+        build?.observedCalls.withLock { $0 += script.toolCallsAfter + script.hostToolCalls }
+        build?.newestCalls.withLock { $0 = script.toolCallsAfter + script.hostToolCalls }
+        build?.toolEntries.withLock { $0 = script.toolEntries }
         return AsyncThrowingStream { [bridge] continuation in
             let task = Task {
                 if let payload = script.payload { await bridge.recordPayload(payload) }
@@ -541,6 +583,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
                     self.generationsCancelled.withLock { $0 += 1 }
                     if script.rollsBackWhenLetGo {
                         self.observedCalls.withLock { $0 -= script.toolCallsAfter + script.hostToolCalls }
+                        build?.observedCalls.withLock { $0 -= script.toolCallsAfter + script.hostToolCalls }
                     }
                 }
                 task.cancel()
@@ -552,10 +595,12 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// (`seed(_:)`), as `AppleAskSession` does. False by default, as a host's
     /// session that can't is, so the engine opens it with a recap.
     let seeds = Mutex(false)
-    /// Each record the engine seeded this session with, with how many
-    /// generations it had asked for by then. `FakeSeam` hands back one
-    /// session per tier, so a seed is told from a continuation by this, and
-    /// a session build by `FakeSeam.instructionsSeen`.
+    /// Each record the engine seeded a session of this tier with, with how
+    /// many generations the tier had asked for by then. `FakeSeam` builds a
+    /// session a build (`FakeBuiltSession`), each logging here, so a seed
+    /// is told from a continuation by this or by the build's own
+    /// (`FakeBuiltSession.wasSeeded`), and a build by
+    /// `FakeSeam.instructionsSeen` or `FakeSeam.built(_:)`.
     let seededRecords = Mutex<[(record: [AskExchange], afterGenerations: Int)]>([])
     /// What `newestToolEntries()` reports: the rows the newest generation
     /// read, as a transcript holds them, its script's from its start.
@@ -722,6 +767,122 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     }
 }
 
+/// One session `FakeSeam` built: its tier's `FakeSession` answers for it, the
+/// scripts and the logs a test reads shared by every build of the tier, and
+/// what a real session keeps of its own is kept here. A new build's
+/// transcript is empty: its tool-call count is its own, it reports no usage
+/// until it has answered, and it takes a seed once, before it answers, as
+/// `AppleAskSession` does.
+nonisolated final class FakeBuiltSession: AskSession, @unchecked Sendable {
+    let base: FakeSession
+    /// Which of its tier's builds this is, from 0.
+    let index: Int
+    /// The prompts this session streamed, in order.
+    let prompts = Mutex<[String]>([])
+    /// The prefixes this session was warmed with, in order.
+    let prewarmCalls = Mutex<[String]>([])
+    /// Whether a seed was written into it.
+    let wasSeeded = Mutex(false)
+    /// The transcript's tool-call count, this session's alone, which a
+    /// stopped generation's rollback takes back (`Script.rollsBackWhenLetGo`).
+    let observedCalls = Mutex(0)
+    let newestCalls = Mutex(0)
+    let toolEntries = Mutex<[Transcript.Entry]>([])
+
+    init(base: FakeSession, index: Int) {
+        self.base = base
+        self.index = index
+    }
+
+    func stream(
+        prompt: String, temperature: Double, reasoningLevel: AskReasoningLevel?, includeSchemaInPrompt: Bool
+    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        base.stream(
+            prompt: prompt, images: [], temperature: temperature, reasoningLevel: reasoningLevel,
+            includeSchemaInPrompt: includeSchemaInPrompt, on: self
+        )
+    }
+
+    func stream(
+        prompt: String, images: [AskImageAttachment], temperature: Double, reasoningLevel: AskReasoningLevel?,
+        includeSchemaInPrompt: Bool
+    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        base.stream(
+            prompt: prompt, images: images, temperature: temperature, reasoningLevel: reasoningLevel,
+            includeSchemaInPrompt: includeSchemaInPrompt, on: self
+        )
+    }
+
+    func stream(
+        prompt: String, images: [AskImageAttachment], temperature: Double, reasoningLevel: AskReasoningLevel?,
+        includeSchemaInPrompt: Bool, shape: AskReplyShape
+    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        base.stream(
+            prompt: prompt, images: images, temperature: temperature, reasoningLevel: reasoningLevel,
+            includeSchemaInPrompt: includeSchemaInPrompt, shape: shape, on: self
+        )
+    }
+
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        base.stream(request, on: self)
+    }
+
+    func plan<Arguments: Generable & Sendable>(
+        _ type: Arguments.Type, instructions: String, prompt: String
+    ) async throws -> Arguments {
+        try await base.plan(type, instructions: instructions, prompt: prompt)
+    }
+
+    func toolCallCount() async -> Int {
+        await base.countRead.pass()
+        return base.transcriptHidesCalls.withLock { $0 } ? 0 : observedCalls.withLock { $0 }
+    }
+
+    func newestToolCallCount() async -> Int? {
+        base.countsNewestCalls.withLock { $0 } ? newestCalls.withLock { $0 } : nil
+    }
+
+    /// The tier's scripted usage once this session has answered; nil before,
+    /// as a session that has answered nothing reports none.
+    func usage() async -> AskUsage? {
+        let usage = await base.usage()
+        return prompts.withLock { $0.isEmpty } ? nil : usage
+    }
+
+    func contextSize() async -> Int? { await base.contextSize() }
+
+    func respond<Content: Generable & Sendable>(
+        _ type: Content.Type, images: [AskImageAttachment], prompt: String, temperature: Double,
+        reasoningLevel: AskReasoningLevel?
+    ) async throws -> Content {
+        try await base.respond(type, images: images, prompt: prompt, temperature: temperature, reasoningLevel: reasoningLevel)
+    }
+
+    func prewarm(promptPrefix: String) async {
+        prewarmCalls.withLock { $0.append(promptPrefix) }
+        await base.prewarm(promptPrefix: promptPrefix)
+    }
+
+    func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data? {
+        await base.feedbackAttachment(sentiment: sentiment)
+    }
+
+    /// Written only into a session that has neither answered nor been
+    /// seeded, as `AppleAskSession.seed(_:)` writes one: a seed into a
+    /// session that has is refused here, unlogged, so the engine's mistake
+    /// shows as a seed missing from the tier's log.
+    func seed(_ record: [AskExchange]) async -> Bool {
+        guard !wasSeeded.withLock({ $0 }), prompts.withLock({ $0.isEmpty }) else { return false }
+        let seeded = await base.seed(record)
+        if seeded { wasSeeded.withLock { $0 = true } }
+        return seeded
+    }
+
+    func newestToolEntries() async -> [Transcript.Entry] { toolEntries.withLock { $0 } }
+    func tokenCount(of entries: [Transcript.Entry]) async -> Int? { await base.tokenCount(of: entries) }
+    func fixedTokenCost(for shape: AskReplyShape) async -> Int? { await base.fixedTokenCost(for: shape) }
+}
+
 @Generable
 nonisolated struct FakeSearchArguments: Sendable {
     @Guide(description: "What to search for.")
@@ -774,7 +935,7 @@ nonisolated struct WordsOnlySession: AskSession {
 /// script's kind and tiles reach the engine whatever shape it asked for, and
 /// no tool calling it asked reaches the fake.
 nonisolated struct ShapelessSession: AskSession {
-    let base: FakeSession
+    let base: FakeBuiltSession
 
     func stream(
         prompt: String,
@@ -857,6 +1018,8 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
     let bridge: CollectorBridge
     private let states = Mutex<[AskTierState]>([])
     private let sessions = Mutex<[AskTier: FakeSession]>([:])
+    /// Every session `makeSession` built, by tier, in order.
+    private let builds = Mutex<[AskTier: [FakeBuiltSession]]>([:])
     let transportFailures = Mutex<[AskTier]>([])
     let refreshes = Mutex(0)
     let generationsGated = Mutex(0)
@@ -905,6 +1068,13 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
 
     func set(_ newStates: [AskTierState]) { states.withLock { $0 = newStates } }
 
+    /// The sessions built for `tier`, in order: each answered by
+    /// `session(for:)`'s scripts, with a transcript of its own.
+    func built(_ tier: AskTier) -> [FakeBuiltSession] {
+        builds.withLock { $0[tier] ?? [] }
+    }
+
+    /// The scripts and logs every session built for `tier` shares.
     func session(for tier: AskTier) -> FakeSession {
         sessions.withLock { table in
             if let existing = table[tier] { return existing }
@@ -928,10 +1098,16 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
         if let failure = sessionFailures.withLock({ $0[tier] }) { throw failure }
         guard !refusesSession.withLock({ $0.contains(tier) }) else { return nil }
         let boxed = boxesAs.withLock { $0[tier] } ?? tier
-        if buildsShapelessSessions.withLock({ $0 }) {
-            return AskSessionBox(session: ShapelessSession(base: session(for: tier)), tier: boxed)
+        let base = session(for: tier)
+        let built = builds.withLock { table in
+            let built = FakeBuiltSession(base: base, index: table[tier]?.count ?? 0)
+            table[tier, default: []].append(built)
+            return built
         }
-        return AskSessionBox(session: session(for: tier), tier: boxed)
+        if buildsShapelessSessions.withLock({ $0 }) {
+            return AskSessionBox(session: ShapelessSession(base: built), tier: boxed)
+        }
+        return AskSessionBox(session: built, tier: boxed)
     }
 
     func answerLanguage(for tier: AskTier) async -> String? {

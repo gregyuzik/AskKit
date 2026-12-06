@@ -3604,7 +3604,9 @@ extension Trait where Self == ConditionTrait {
         session.script(grounded("First draft."))
         _ = await record(engine.ask("q"))
         let seen = domain.refinedOn.recorded
-        #expect(seen == [ObjectIdentifier(session as AnyObject)])
+        let built = seam.built(.privateCloud)
+        #expect(built.count == 1)
+        #expect(seen == built.map { ObjectIdentifier($0 as AnyObject) })
     }
 
     @Test func aFailedRefinementKeepsTheFirstAnswer() async {
