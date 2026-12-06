@@ -377,7 +377,12 @@ nonisolated package enum AskContinuation {
     /// is a twelve-row listing), and the reply (up to 311 measured). A reply
     /// that runs to `onDeviceAnswerCap` instead takes the ceiling's headroom:
     /// a turn starts at 5,163 of 8,192 at most, and 5,163 + 1,420 + 1,024 is
-    /// 7,607.
+    /// 7,607. A request may make three calls
+    /// (`onDeviceToolCallsPerRequest`), and a third twelve-row listing can
+    /// pass this; a follow-up that overflows rolls over as any does. A
+    /// request whose tools the limit turned off ends on a response sent no
+    /// tool definitions, so the usage it leaves reads short by them, and the
+    /// next turn can start fuller than this allows.
     ///
     /// **Why the 75% rule isn't enough on device.** Measured on a domain with
     /// ten tools: a session's fixed cost is ~3,560 of the 8,192 tokens before

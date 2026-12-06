@@ -399,7 +399,9 @@ written, and there is no first answer to throw away and no planner. A seed that 
 rows is asked no call: they ground a follow-up that names one, as on a kept conversation. Every
 on-device request under those policies makes at most three calls (`maximumToolCalls`,
 `AskContinuation.onDeviceToolCallsPerRequest`), its tools off from the third, so the model answers from
-what they found, and the routing log says when a request reached them. The mode can change inside a
+what they found, and the routing log says when a request reached them. The step whose tools are off is
+sent no tool definitions, so the usage such a request ends on reads short by them (about 1,900 tokens for
+ten tools), and the next request sends them again: unmeasured. The mode can change inside a
 request only on a session built from a `LanguageModelSession.DynamicProfile`, which reads it before each
 step: `AppleAskSession` writes each request's (`AskToolCalling`) into a session property before sending
 it, and the profile counts the request's calls into it as they are made. Asked per request instead,

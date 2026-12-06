@@ -447,6 +447,11 @@ struct AppleAskSessionTests {
         let (session, _) = makeProfiledSession(model)
         try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
         #expect(calling.modes == [.required, .allowed, .allowed, .disallowed])
+        // The step whose tools are off is sent no tool definitions: its
+        // input, and so the usage the request ends on, is short by them
+        // (about 1,900 tokens for ten tools), and the next request sends
+        // them again.
+        #expect(calling.tools == [1, 1, 1, 0])
         #expect(await session.toolCallCount() == 3)
         calling.reset()
         try await drain(session, request("Which of those is oldest?", maximumToolCalls: 3))
@@ -721,14 +726,16 @@ nonisolated final class SchemaRecorder: Sendable {
 /// says, and where they are off it answers.
 nonisolated final class ToolCallingRecorder: Sendable {
     let wanted: Int
-    private let state = Mutex<[GenerationOptions.ToolCallingMode?]>([])
-    var modes: [GenerationOptions.ToolCallingMode?] { state.withLock { $0 } }
+    private let state = Mutex<[(mode: GenerationOptions.ToolCallingMode?, tools: Int)]>([])
+    var modes: [GenerationOptions.ToolCallingMode?] { state.withLock { $0.map(\.mode) } }
+    /// How many tool definitions each step was sent.
+    var tools: [Int] { state.withLock { $0.map(\.tools) } }
 
     init(wanted: Int) {
         self.wanted = wanted
     }
 
-    func record(_ mode: GenerationOptions.ToolCallingMode?) { state.withLock { $0.append(mode) } }
+    func record(_ mode: GenerationOptions.ToolCallingMode?, tools: Int) { state.withLock { $0.append((mode, tools)) } }
     func reset() { state.withLock { $0 = [] } }
 }
 
@@ -842,7 +849,7 @@ nonisolated final class ScriptedExecutor: LanguageModelExecutor {
         // the call and asks again, with its output in the transcript.
         if let calling = model.calling {
             let mode = request.generationOptions.toolCallingMode
-            calling.record(mode)
+            calling.record(mode, tools: request.enabledToolDefinitions.count)
             let made = Self.callsSinceThePrompt(in: request.transcript)
             if mode == .required || (mode != .disallowed && made < calling.wanted) {
                 await channel.send(.toolCalls(action: .toolCall(
