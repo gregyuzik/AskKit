@@ -635,6 +635,54 @@ extension AskEngineTests {
         #expect(await engine.hasSeededWarm, "warmed once it ended")
         #expect(seam.built(.onDevice).count == builds + 1)
     }
+
+    // MARK: - A session that can't be seeded
+
+    /// **A session that can't be seeded is never built to warm a thread**
+    /// (`AskSession.canSeed()`, false for a host's own): a turn's end builds
+    /// nothing and asks for no chips, having learned it from the turn's own
+    /// build, and the draft's warm asks for none either: the question opens
+    /// it with a recap.
+    @Test func aSessionThatCantBeSeededIsNeverBuiltToWarmAThread() async {
+        let (engine, seam, _) = makeEngine(states: Self.device, warmsBetweenTurns: true)
+        let session = seam.session(for: .onDevice)
+        session.followUpsReply.withLock { $0 = Self.chips }
+        await engine.rebuildingAtTurnEnd(true)
+        session.scripts([grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]), grounded("Two.")])
+        _ = await record(engine.ask("what should I play?"))
+        await engine.settledWarm()
+        #expect(seam.built(.onDevice).count == 1, "nothing built at the turn's end")
+        #expect(session.followUpsRequests.withLock { $0 }.isEmpty)
+        #expect(await !engine.hasWarm)
+
+        await engine.rebuildingAtTurnEnd(false)
+        await engine.prewarm()
+        #expect(seam.built(.onDevice).count == 2)
+        #expect(session.followUpsRequests.withLock { $0 }.isEmpty, "no chips for a seed that can't be written")
+        #expect(await engine.hasWarm)
+        let next = await record(engine.ask("which is older?"))
+        #expect(next.answer?.text == "Two.")
+        #expect(seam.built(.onDevice).count == 2, "the question took the draft's warm")
+        #expect(session.prompts.withLock { $0 }.last?.contains("Rumours") == true, "opened with a recap")
+    }
+
+    /// **A thread read back before any turn** builds once, to find its
+    /// session can't be seeded, asks for no chips and keeps no warm; a
+    /// thread read back after builds nothing.
+    @Test func aThreadReadBackOnASessionThatCantBeSeededAsksForNoChips() async {
+        let (engine, seam, _) = makeEngine(states: Self.device, warmsBetweenTurns: true)
+        let session = seam.session(for: .onDevice)
+        session.followUpsReply.withLock { $0 = Self.chips }
+        await engine.resume(from: [AskThreadTail(question: "what should I play?", answer: "Rumours.", rowTitles: ["Rumours"])])
+        await engine.settledWarm()
+        #expect(seam.built(.onDevice).count == 1)
+        #expect(session.followUpsRequests.withLock { $0 }.isEmpty)
+        #expect(await !engine.hasWarm)
+
+        await engine.resume(from: [AskThreadTail(question: "any jazz?", answer: "Kind of Blue.", rowTitles: ["Kind of Blue"])])
+        await engine.settledWarm()
+        #expect(seam.built(.onDevice).count == 1, "known now: nothing built")
+    }
 }
 
 #endif

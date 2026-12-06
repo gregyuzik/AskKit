@@ -85,6 +85,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   session of a host's own needs no change. The routing log says which the seed was planned from, and
   with the counts, the fixed cost and how long they took.
 
+- **`AskSession.canSeed()`: a session says whether it takes a seed before it is offered one.** The
+  engine warms a thread that has said something with a seeded session, built as a turn ends, as a thread
+  is read back or as the draft begins, and it built one on a session that can't be seeded, asked the
+  follow-ups request for chips no seed could carry, then dropped it. It now asks the first session it
+  builds on a tier, before that session answers, and builds none on that tier to warm a thread at a
+  turn's end or a read back; the draft's warm is still built, with no chips asked, and the question opens
+  it with a recap. `AppleAskSession` says true until it has answered or been seeded. Defaulted to false,
+  as `seed(_:)` is: a session of a host's own that implements `seed(_:)` says true here as well, or it is
+  seeded only at the question.
+
 - **`AskThreadTail.followUps` and `AskThreadTail.questionKind`: a thread read back keeps each answer's
   chips and question kind**, through `init(question:answer:rowTitles:followUps:questionKind:)`; the
   initializer without them is as it was and gives none. AskUI's store fills them from the answers the

@@ -212,6 +212,11 @@ itself, as `AppleModelSeam` does: the engine's work on each snapshot runs in it,
 hold every other call to the seam. The seam logs a generation it presumes wedged under its
 `logSubsystem:`; pass your brand's, so its lines sit with the engine's.
 
+A session of your own, one the bridge doesn't wrap in `AppleAskSession`, starts empty: the engine opens
+its first prompt with a recap of the thread. One that writes a thread's record (`seed(_:)`) says so
+before it is offered one (`canSeed()`), or the engine seeds it only at the question and never warms one
+ahead of it, as a turn ends or a thread is read back.
+
 **The store.** `AskConversationStore` holds the turns, the turn in flight and the draft. Make one for the
 life of the app, outside any view: a Mac `NavigationSplitView` rebuilds its detail on every sidebar
 change, so a store owned by a view would lose the thread, and a turn in flight with it. Making the store

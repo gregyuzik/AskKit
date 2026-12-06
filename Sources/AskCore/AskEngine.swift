@@ -116,6 +116,12 @@ public actor AskEngine<Domain: AskDomain> {
     private var warmAfterStandalones: (trigger: AskWarmTrigger, chat: Int, asked: Int)?
     /// The number the next warm takes.
     private var warmCount = 0
+    /// Whether the sessions the seam builds on a tier take a seed
+    /// (`AskSession.canSeed()`), as the first built there said before it
+    /// answered (`makeSession`); unknown until one is built. The warm builds
+    /// no session on a tier whose sessions don't, for a thread that has said
+    /// something (`warmThread`).
+    private var seedsSessions: [AskTier: Bool] = [:]
     /// Whether a turn's end and `resume(from:)` warm the thread
     /// (`warmThread`): always, but for an evaluation, whose scenarios ask
     /// back to back, and the tests that count what a turn builds.
@@ -537,6 +543,11 @@ public actor AskEngine<Domain: AskDomain> {
         let record = threadRecord
         guard !record.isEmpty || trigger == .draft, warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
         if let warm, isUsable(warm, on: tier, chat: chat, stamp: stamp) { return }
+        // **Nothing built that can't be seeded.** A turn's end and a thread
+        // read back warm only a seeded session, and one on a tier whose
+        // sessions take no seed (`AskSession.canSeed()`, a host's own) would
+        // be built, asked for chips no seed can carry, and dropped.
+        if !record.isEmpty, trigger != .draft, seedsSessions[tier] == false { return }
         let collector = AskCollector<Row>()
         let relay = AskActivityRelay()
         let made: (box: AskSessionBox, traits: AskSessionTraits)?
@@ -558,7 +569,14 @@ public actor AskEngine<Domain: AskDomain> {
 
         var seeding = AskWarm<Row>.Seeding.none
         var prefix = domain.promptPrefix
-        if let newest = record.last {
+        if !record.isEmpty, seedsSessions[tier] != true {
+            // A session that takes no seed, as the build just said, or that
+            // couldn't say inside the deadline: no chips are asked for it.
+            // The draft's warm is a fresh session the question opens with a
+            // recap; a turn's end and a thread read back keep nothing.
+            guard trigger == .draft else { return }
+            seeding = .refused
+        } else if let newest = record.last {
             // **Chips for the seed alone, before it.** A reply the reader was
             // shown with none, stopped, cut by the deadline, or read back
             // from a thread saved before chips were, is written into the seed
@@ -3168,6 +3186,13 @@ public actor AskEngine<Domain: AskDomain> {
         // here, since tools and instructions were built for the one asked.
         if made.tier != tier {
             log.routing("asked for a \(tier.rawValue) session and was given a \(made.tier.rawValue) one")
+        }
+        // Asked of the first session built on a tier, before it answers, so
+        // the warm knows whether a session there can carry a seed before it
+        // builds one (`seedsSessions`).
+        if seedsSessions[tier] == nil {
+            let session = made.session
+            if let seeds = await read(until: deadline, { await session.canSeed() }) { seedsSessions[tier] = seeds }
         }
         return (made, AskSessionTraits(answerLanguage: language, toolNames: tools.map(\.name)))
     }

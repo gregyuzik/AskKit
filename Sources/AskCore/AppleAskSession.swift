@@ -506,11 +506,21 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// engine's request after the seed is a follow-up's, which sends it
     /// again on device alone (`AskGenerationRequest.includeSchemaInPrompt`).
     public func seed(_ record: [AskExchange]) async -> Bool {
-        let own = Array(session.transcript)
-        guard !record.isEmpty, !session.isResponding,
-              own.allSatisfy({ if case .instructions = $0 { true } else { false } }) else { return false }
-        session.transcript = Transcript(entries: own + Self.entries(seeding: record))
+        guard !record.isEmpty, isUnasked else { return false }
+        session.transcript = Transcript(entries: Array(session.transcript) + Self.entries(seeding: record))
         return true
+    }
+
+    /// True while `seed(_:)` would write: nothing asked of this session and
+    /// nothing seeded, its transcript its instructions alone.
+    public func canSeed() async -> Bool {
+        isUnasked
+    }
+
+    /// Whether the session is answering nothing and its transcript holds its
+    /// instructions alone.
+    private var isUnasked: Bool {
+        !session.isResponding && session.transcript.allSatisfy { if case .instructions = $0 { true } else { false } }
     }
 
     /// The transcript entries `seed(_:)` writes for `record`, the first

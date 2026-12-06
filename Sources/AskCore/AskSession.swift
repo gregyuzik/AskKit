@@ -224,6 +224,18 @@ nonisolated public protocol AskSession: Sendable {
     /// engine's first prompt carries a recap of the thread, as it always has.
     func seed(_ record: [AskExchange]) async -> Bool
 
+    /// Whether `seed(_:)` would write a record into this session now: it
+    /// seeds, and has neither been asked anything nor been seeded. The engine
+    /// asks it of the first session it builds on a tier, before that session
+    /// answers, and builds no session on that tier to warm a thread that has
+    /// said something (`AskEngine.prewarm()`), whose warm is a seeded one:
+    /// it would ask for chips no seed can carry, and be dropped.
+    ///
+    /// False by default, as `seed(_:)` is. A session of a host's own that
+    /// seeds says true here as well; one that doesn't is still seeded at the
+    /// question, but never warmed ahead of it.
+    func canSeed() async -> Bool
+
     /// The tool calls and outputs of the generation this session streamed
     /// last, in its transcript's order, kept even once a generation the engine
     /// let go of is rolled back out of it: the rows the newest exchange read,
@@ -299,6 +311,9 @@ nonisolated extension AskSession {
 
     /// Nothing written: the engine's first prompt carries a recap.
     public func seed(_ record: [AskExchange]) async -> Bool { false }
+
+    /// None taken, as `seed(_:)` takes none.
+    public func canSeed() async -> Bool { false }
 
     /// None kept.
     public func newestToolEntries() async -> [Transcript.Entry] { [] }
