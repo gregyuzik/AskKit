@@ -178,7 +178,7 @@ for first:
 | `starters(overview:window:)` | none | The first screen's questions, and the coaching under a refused or ungrounded answer. `window` is the most that show at once: three on iOS, eight on macOS and visionOS, fewer where the screen is short. |
 | `grounding` | `.retrieval` | Which answers are kept: those grounded in your data, with the grounded retry (`.retrieval`); those a tool call grounded (`.toolCall`); or every answer, recording what grounded it (`.notRequired`). |
 | `evidence(for:)` | `.counted` | The line under an answer: AskKit's count of the rows it read, your own words (`.line`), or none. |
-| `replyShape` | `.full` | The answer, its question kind, its tiles and the follow-ups (`.full`), or the answer and follow-ups alone (`.prose`). On the device, where every request sends the schema, the prose one costs 186 tokens of the window a turn, the full one 698. |
+| `replyShape` | `.full` | The answer, its question kind, its tiles and the follow-ups (`.full`), or the answer and follow-ups alone (`.prose`). On the device the prose schema costs 186 tokens of the window, the full one 698. |
 | `promptLines(question:overview:)` | none | Lines such as today's date, sent when a question starts a fresh session. |
 | `promptPrefix` | empty | Fixed words that open every prompt. Keep them byte-stable: a warm session caches them. |
 | `phrase(for:)`, `basis(for:)`, `evidenceScope(from:)` | none | The wait row's words for a tool event, a factual line under an answer's tiles, and the part of your data the evidence line names. |
@@ -213,9 +213,9 @@ hold every other call to the seam. The seam logs a generation it presumes wedged
 `logSubsystem:`; pass your brand's, so its lines sit with the engine's.
 
 A session of your own, one the bridge doesn't wrap in `AppleAskSession`, starts empty: the engine opens
-its first prompt with a recap of the thread. One that writes a thread's record (`seed(_:)`) says so
-before it is offered one (`canSeed()`), or the engine seeds it only at the question and never warms one
-ahead of it, as a turn ends or a thread is read back.
+its first prompt with a recap of the thread, unless the session writes the thread's record into itself
+(`seed(_:)`). A session the engine builds to warm a thread ahead of its next question is offered the
+record too, and let go if it refuses it.
 
 **The store.** `AskConversationStore` holds the turns, the turn in flight and the draft. Make one for the
 life of the app, outside any view: a Mac `NavigationSplitView` rebuilds its detail on every sidebar

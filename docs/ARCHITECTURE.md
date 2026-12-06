@@ -154,19 +154,19 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      ([the warm](#continuation-tail-referent-recap-rollover)).
    - **Seeded.** Otherwise, when the thread has said something, a new session starts with the thread's
      **record** written into it before its first request (`AskSession.seed(_:)`): the newest exchanges
-     that fit its window, each its prompt as sent and its reply as the reader was shown it, chips for the
-     seed alone where it showed none, the newest with the rows its tools read
-     ([Continuation](#continuation-tail-referent-recap-rollover)). Usually **the warm** built it, seeded
-     it and warmed it with this prompt's opening before the question came, as the turn before ended, as
-     the thread was read back or as the draft began, and the question takes it as it is: in the same chat,
-     on the same tier, under 300 s old and seeded from the record the thread still has. Otherwise a
-     prewarmed one under 300 s old, or one built now, is seeded here. Its collector takes the thread's rows,
+     that fit its window, each its prompt as sent and its reply as the reader was shown it, the newest
+     with the rows its tools read ([Continuation](#continuation-tail-referent-recap-rollover)). Usually
+     **the warm** built it, seeded it and warmed it with this prompt's opening before the question came,
+     as the turn before ended, as the thread was read back or as the draft began, and the question takes
+     it as it is, on the same tier and under 300 s old: whatever changed the record since let it go.
+     Otherwise one built now is seeded here. Its collector takes the thread's rows,
      and its prompt is a follow-up's: a recap of any exchanges the seed left out (reported as
      `.summarized`, then only), a line per photo, the scope line, the steer when rerolling, the referent
-     and the fenced question, with the answer's language after it on device. It runs the turn as a fresh session does, the grounded retry included, but
-     on device its first request has to call a tool before it answers only where the thread carried no
-     rows ([retrieval before the answer](#tiers-and-the-seam)). One whose seed let it past the window is
-     asked again once, at once, on a fresh session.
+     and the fenced question, with the answer's language after it on device. It runs the turn as a
+     fresh session does, the grounded retry included, but on device its first request has to call a tool
+     before it answers only where the thread carried no rows
+     ([retrieval before the answer](#tiers-and-the-seam)). One whose first request outgrows the window
+     is asked again once, at once, on a fresh session opened with a recap.
    - **Fresh.** Otherwise a fresh session starts, as a seeded one does, with a prompt of the domain's
      `promptPrefix`, a recap when the thread has a record the session couldn't take (reported as
      `.summarized`): a host's session that doesn't seed, or a record whose newest exchange doesn't fit
@@ -216,18 +216,13 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      follow-up, step 9's chip cut by what a streaming chip can't take back. A key decides nothing
      there, since the model has written one into prose it then went on from, and nor does what a
      partial holds back: 26 finished Japanese answers ended `」,` and went on to their kind, tiles and
-     follow-ups. A runaway that stalls sends nothing after a mid-sentence snapshot until the cap, so
-     only a clock sees it, and the engine watches one only in a generation the turn won't keep: an
-     ungrounded answer on a fresh session, under a policy that discards it. No snapshot for 3 s once
-     its prose began (`AskRunaway.stall`, on the engine's clock; no finished reply went past 0.6 s)
-     stops it, and the grounded retry runs at once. A session that holds its first request to a tool call
-     writes nothing ungrounded there, so the watch stops only a session that can't (a host's own, or one
-     with no tool). A seeded session's request is a follow-up's and is never watched: seeded with no
-     rows, it calls a tool before it writes; seeded with the thread's rows, an answer that names none and
-     calls nothing, stalled, runs on to the cap before the grounded retry throws it away. A kept answer that stalls runs on to the cap: in a stall the snapshots stop,
-     not the prose, and in 3 of the 4 such stalls #145's pilot recorded snapshot by snapshot, the cap's
-     last snapshot finished the sentence the stall had cut, where a stop at the stall would draw it cut
-     mid-word. Letting the stream go cancels the generation, and the session rolls the stopped
+     follow-ups. A runaway that stalls sends nothing after a mid-sentence snapshot until the cap, and
+     runs on to it: in a stall the snapshots stop, not the prose, and in 3 of the 4 such stalls #145's
+     pilot recorded snapshot by snapshot, the cap's last snapshot finished the sentence the stall had
+     cut, where a stop at the stall would draw it cut mid-word. A stop after 3 s of silence, tried in
+     the generations a turn throws away, stopped none in the final rule run's 314 asks: on device a
+     session's first request is held to a tool call, so it writes nothing ungrounded.
+     Letting the stream go cancels the generation, and the session rolls the stopped
      exchange, prompt, tool calls and all, back out of its transcript, within about 100 ms of the
      generation returning. So the stopped turn's tool calls are counted from what its session kept of
      the generation (`AskSession.newestToolCallCount()`, which `AppleAskSession` reads from the response's
@@ -393,8 +388,8 @@ on-device turns in five languages, the longest finished reply was 311 tokens, an
 reached the cap had lost its place in the reply: asked in Japanese, the model closed a string with
 `」` instead of `"`, wrote the reply's `]}` and its end-of-turn token as text, and spent the rest of the
 cap, about 20 s, on tokens the reader never saw. The engine now stops those where they show (step 7 of
-[the life of a turn](#2-the-life-of-a-turn)), except a kept answer that stalls, which runs on to the cap
-because the cap's last snapshot usually finishes the sentence the stall cut. A lower cap would bound
+[the life of a turn](#2-the-life-of-a-turn)), except one that stalls, which runs on to the cap because
+the cap's last snapshot usually finishes the sentence the stall cut. A lower cap would bound
 that one too (#151), but the measured
 replies had the demo's short English titles, and a legitimate one can be far longer: counted with the
 on-device tokenizer, three sentences naming two 60-character titles each, eight tiles of such titles and
@@ -405,27 +400,23 @@ an answer may show to about 1,640. A higher cap could overflow the window it is 
 **Retrieval before the answer.** Under `.retrieval` and `.toolCall`, an on-device request on a session
 that has read nothing has to call a tool before it writes (`AskGenerationRequest.requiresToolCall`): a
 fresh session's first request, and a seeded one's whose thread carried no rows, as after a relaunch. Its
-tools are required until its first call and allowed after it, so its answer is grounded as it is
-written, and there is no first answer to throw away and no planner. **A follow-up on a session that
-holds the thread's rows is held to no call**: a kept conversation's, or a seed's that carried them,
-unless the app retrieved for it, whose rows are in its prompts. Its model decides whether to call, as
-Apple's default is ("By default, the model decides whether to call a tool based on the prompt",
-"Expanding generation with tool calling", *Configure the tool calling mode*), and answers from the
-thread's rows when it doesn't. Apple keeps `.disallowed` for "when you know the model already has enough
-context in the session", which the engine can't know of a follow-up that changes the subject without
-reading its words (house rule 7). Run with its tools off (`AskContinuation.threadFollowUpTools`, which
-keeps `.disallowed` for the probe), such follow-ups answered from the wrong rows: in the docs probe they
-named the right item 1 time in 20, against 10 in 20 with their tools allowed, and as they named a row the
-thread had read, the grounding check kept them. Allowed, the model searched on a change of subject and
-seldom otherwise (2 of 57 follow-ups outside English); the final rule run's 77 searches in 77 follow-ups
-came from each request's required first call. The routing log says, for each, how many calls it made,
-its request's cache hit rate, and any call to one of the session's tools it wrote into its prose as text
-(`AskReplyResidue.toolCallsWritten(in:toolNames:)`), which it logs and doesn't cut. One that calls
-nothing and names none of the thread's rows is thrown away unseen and asked again, once, on the same
-session, with a call, so it reads what it is about in its own words; a stopped one takes the path any
-stopped answer does. Every other on-device request under those policies makes at most three calls
-(`maximumToolCalls`, `AskContinuation.onDeviceToolCallsPerRequest`), its tools off from the third, so the
-model answers from what they found, and the routing log says when a request reached them. **The limit
+tools are required until its first call and allowed after it, Apple's `RecipeDynamicProfile` sample
+("Expanding generation with tool calling", *Configure the tool calling mode*: "The following changes
+the mode from `required` to `allowed` after the first tool call, which lets the model produce a final
+response"), so its answer is grounded as it is written, and there is no first answer to throw away and
+no planner. **Every other request runs in Apple's default mode, `.allowed`**: "By default, the model
+decides whether to call a tool based on the prompt" (the same section). That includes a follow-up on a
+session that holds the thread's rows, a kept conversation's or a seed's that carried them, which answers
+from those rows when it calls nothing. The engine can't know such a follow-up has enough context
+without reading its words (house rule 7), and run with its tools off, follow-ups that changed the
+subject answered from the wrong rows: in the docs probe they named the right item 1 time in 20, against
+10 in 20 with their tools allowed, and as they named a row the thread had read, the grounding check kept
+them. One that calls nothing and names none of the thread's rows, on a conversation the app hasn't
+retrieved for, is thrown away unseen and asked again, once, on the same session, with a call, so it
+reads what it is about in its own words; a stopped one takes the path any stopped answer does. Every
+on-device request under those policies makes at most three calls (`maximumToolCalls`,
+`AskContinuation.onDeviceToolCallsPerRequest`), its tools off from the third, so the model answers from
+what they found, and the routing log says when a request reached them. **The limit
 binds where the calls run**: every tool of such a session is wrapped (`AskLimitedTool`), and a call past
 the limit, one of a step's parallel calls included, never reaches the host's tool and returns a fixed line
 saying the limit is reached (`AskContinuation.toolCallLimitLine`), since the mode changes only between
@@ -447,18 +438,20 @@ request streams as before, and a first answer that read nothing gets the grounde
 Compute calls its tools of its own accord, and is asked neither.
 
 **The reply's shape.** Every generation streams through `AskSession.stream(_:)` in the domain's
-`replyShape`, the same on every turn of a session, since a follow-up on Private Cloud Compute isn't sent
-the schema again. `AppleAskSession` streams `AskReply` for `.full` and `AskProseReply` for `.prose`,
-static `@Generable` schemas sharing their `answer` and `followUps` guides. A session built outside AskKit
-without its own shaped stream gets a default streaming the full reply for either shape; the engine reads
-only a prose turn's answer and follow-ups, so its answers are the same, without the saving. By the
-on-device model's count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 698 tokens and
-`AskProseReply`'s 186, counted before `tiles` took its bound, which adds a few. On device every request
-sends it (`AskContinuation.schemaRidesEveryOnDeviceRequest`): "Doing so improves the output quality, but
-requires that the model consumes more input tokens" ("Analyzing the runtime performance of your
-Foundation Models app", *Reduce token consumption*), and on device the format failed on follow-ups as
-well (continuing next asks ran away 7 of 39 in Japanese, #145). So a prose session saves 512 on every
-on-device turn, and on Private Cloud Compute on its first.
+`replyShape`, the same on every turn of a session, since a follow-up isn't sent the schema again.
+`AppleAskSession` streams `AskReply` for `.full` and `AskProseReply` for `.prose`, static `@Generable`
+schemas sharing their `answer` and `followUps` guides. A session built outside AskKit without its own
+shaped stream gets a default streaming the full reply for either shape; the engine reads only a prose
+turn's answer and follow-ups, so its answers are the same, without the saving. By the on-device model's
+count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 698 tokens and `AskProseReply`'s
+186, counted before `tiles` took its bound, which adds a few, so a prose session's first request saves
+512. **The schema rides a session's first request alone**, on both tiers, or a seed's first prompt:
+"If you've already made a similar request or provided examples in your instructions, you can exclude
+the schema in subsequent requests" ("Analyzing the runtime performance of your Foundation Models app",
+*Reduce token consumption*). The grounded retry's re-ask sends it only where the first exchange was
+rolled back and no new session was seeded with it. Sent with every on-device request instead, in the
+docs probe, follow-ups took 8.02 s against 4.72 s without it, and ran away no less often (11 asks in 158
+against 12 in 160), with no truncation and no answer short of two chips either way.
 
 ### Entitlements
 
@@ -567,36 +560,34 @@ thread read back from disk: a count or a yes-or-no shows no tiles, and the rows 
 only titles. "Another pick" adds a steer naming the rows the last answer chose ("Do not choose these
 again") and runs at temperature 0.8 rather than 0.4.
 
-**The record and the seed.** The engine owns the conversation, and a session is a rendering of it. A
-kept conversation keeps a **record** of the same exchanges (`AskExchange`): each its prompt as sent,
-without its photo lines, and its reply as the reader was shown it, every field of the reply shape
-written: the prose, the kind it used (`other` where it chose none), whether it showed every match, its
-tiles' titles and its chips, a follow-ups request's included; a newest exchange the reader was shown
-with no chips (stopped, cut by the deadline, or read back from a chat saved before chips were kept) is
-given two before it is seeded, by the follow-ups request on the device, written into its reply for the
-seed alone and never shown ([the warm](#continuation-tail-referent-recap-rollover)). A runaway's text
-never enters, and no reply
-is answer-only: in #145's trial an answer-only response taught the next reply to write only an answer and
-close it with `」}<ctrl46>}`. The newest exchange also carries the rows its tools read, as its response's
-snapshots carried them (`AskSession.newestToolEntries()`), kept when the SDK rolls a stopped exchange back.
-A kept conversation ends when it rolls over, when a turn on it fails, is stopped, is abandoned by the
-deadline or is handed down, when a reply on it reaches its token cap or a runaway on it is stopped
-([step 7](#2-the-life-of-a-turn): the runaway is on the session, or rolled back out of it with the turn
-the reader saw), and on relaunch. A new session is built and **seeded** before its first request
-(`AskSession.seed(_:)`; [house rule 6](#5-the-house-rules)), by the warm ahead of the next question or by
-that question, with the newest exchanges that fit (`AskContinuation.seeding(_:budget:)`), and takes the
-thread's rows into its collector, so it goes on as the session it replaces would have, from a follow-up's
-prompt. A thread read back from disk is
-seeded with its questions, fenced and, on device, ended with the answer language as a live prompt is, and
-each answer's prose, kind, chips and titles (no tiles for a count, a total or a yes-or-no, which showed
-none), with no rows: its rows went with its process. A reply written with no chips under a schema that
-asks for two teaches the next reply to leave them out ("The model follows patterns established in
-earlier turns", "Optimizing key-value caching in language model sessions"). In plan.md's trial on device, whose seed was the whole record (about 2,100 tokens, the
-SDK's own prompts and every exchange's tool entries), a seeded next ask lost the referent 0.28 of the time in
-Japanese and 0.05 in English, against 0.93 and 0.45 for a fresh session with the recap and 0.37 and
-0.11 for a session that went on, in about half a fresh session's time (4.75 s against 9.2 s in Japanese,
-where going on took 2.90 s); after a runaway, its next ask ran away 2 of 8 times against 7 of 8 on the
-session that ran away.
+**The record and the seed.** The engine owns the conversation, and a session is a rendering of it. A kept
+conversation keeps a **record** of the same exchanges (`AskExchange`): each its prompt as sent, without
+its photo lines, and its reply as the reader was shown it, every field of the reply shape written: the
+prose, the kind it used (`other` where it chose none), whether it showed every match, its tiles' titles
+and its chips, a follow-ups request's included; a reply shown with no chips (stopped, cut by the
+deadline, or read back from a chat saved before chips were kept) is seeded with none, and the final rule
+run, seeded so, had 1 Japanese ask in 156 with fewer than two chips, against main's 22. A runaway's text
+never enters, and no reply is answer-only: in #145's trial an answer-only response taught the next reply
+to write only an answer and close it with `」}<ctrl46>}`. The newest exchange also carries the rows its
+tools read, as its response's snapshots carried them (`AskSession.newestToolEntries()`), kept when the
+SDK rolls a stopped exchange back. A kept conversation ends when it rolls over, when a turn on it fails,
+is stopped, is abandoned by the deadline or is handed down, when a reply on it reaches its token cap or a
+runaway on it is stopped ([step 7](#2-the-life-of-a-turn): the runaway is on the session, or rolled back
+out of it with the turn the reader saw), and on relaunch. A new session is built and **seeded** before
+its first request (`AskSession.seed(_:)`; [house rule 6](#5-the-house-rules)), by the warm ahead of the
+next question or by that question, with the newest exchanges that fit
+(`AskContinuation.seeding(_:budget:)`), and takes the thread's rows into its collector, so it goes on as
+the session it replaces would have, from a follow-up's prompt. A thread read back from disk is seeded
+with its questions, fenced and, on device, ended with the answer language as a live prompt is, and each
+answer's prose, kind, chips and titles (no tiles for a count, a total or a yes-or-no, which showed none),
+with no rows: its rows went with its process. So a restored exchange is seeded as the reader saw it: "The
+model follows patterns established in earlier turns" ("Optimizing key-value caching in language model
+sessions"). In plan.md's trial on device, whose seed was the whole record (about 2,100 tokens, the SDK's
+own prompts and every exchange's tool entries), a seeded next ask lost the referent 0.28 of the time in
+Japanese and 0.05 in English, against 0.93 and 0.45 for a fresh session with the recap and 0.37 and 0.11
+for a session that went on, in about half a fresh session's time (4.75 s against 9.2 s in Japanese, where
+going on took 2.90 s); after a runaway, its next ask ran away 2 of 8 times against 7 of 8 on the session
+that ran away.
 
 **The warm.** The next question's session is made ready while the reader reads (`AskEngine.prewarm()`,
 house rule 6), by the predicate the question continues by: a kept conversation can go on when
@@ -611,53 +602,40 @@ house rule 6), by the predicate the question continues by: a kept conversation c
   the future prompt, passing it to `prewarm(promptPrefix:)` allows the system to process the prompt
   eagerly and reduce latency for the future request" (`LanguageModelSession.prewarm(promptPrefix:)`).
 - **One that can't** (a turn that needs a fresh session, a rollover, a Stop, a hand-down, a chat read
-  back): a new session is built. Where the record's newest exchange has no chips, on the device, the
-  follow-ups request gives it two, first, since a seed can't be amended, and on a planner of its own,
-  which leaves the new transcript empty. Then it is seeded, takes the thread's rows and is prewarmed
-  with the opening the question's prompt will have, the recap of what the seed left out included.
-  `AskContinuation.followUpPromptOpening` builds both, so the prefix is that prompt's opening byte for
-  byte whenever the turn has no photo, scope or steer of its own. "The session starts without a KV
-  cache, so the model reprocesses the full transcript on the first call to `respond(to:options:)` or
+  back) is replaced as Apple's sample replaces a session that can't go on ("Managing the context window",
+  *Handle context window errors*: "extract key entries from the original transcript and use them to seed
+  the new session", then `newSession.prewarm()`). A new session is built, seeded, given the thread's rows
+  and prewarmed with the opening the question's prompt will have, the recap of what the seed left out
+  included. `AskContinuation.followUpPromptOpening` builds both, so the prefix is that prompt's opening
+  byte for byte whenever the turn has no photo, scope or steer of its own. "The session starts without a
+  KV cache, so the model reprocesses the full transcript on the first call to `respond(to:options:)` or
   `prewarm(promptPrefix:)`", and Apple's sample prewarms a restored session to "Begin rebuilding the
   cache before the person's next prompt arrives --- at least one to two seconds in the future"
-  ("Optimizing key-value caching in language model sessions", *Restore sessions from saved
-  transcripts*). Built at the question instead, the seed's prefill sat between the question and its
-  first token: in plan.md's trial a seeded next ask took 4.75 s in Japanese, where going on took 2.90 s.
-- **A question never waits on one.** A thread's question stops the warm being made as it takes its
-  turn, without waiting for it. The warm asks after every suspension whether it may go on (the same
-  chat, no question asked since or in flight, no standalone turn running, the record it began from) and
-  keeps nothing where it may not, so it never warms in the same tick as a request. Its follow-ups
-  request waits at the generation gate as every on-device generation does; stopped, it leaves the
-  queue, or, generating, ends as the framework ends a generation whose task is cancelled. A standalone
-  question, such as a Siri intent's, stops it too, and none is made while one runs; the last to end
-  begins it again, unless the thread has asked something since.
-- **Handed over before its session's own prewarm.** Built and seeded, the warm is the next question's
-  from the moment `prewarm(promptPrefix:)` is asked, so a question that comes while it runs takes that
-  session rather than seed a second beside it: the call returns at once and nothing stops the loading
-  it set going ("Calling this method doesn't guarantee that the system loads your assets
-  immediately"), which a second session's prefill would compete with on the device's model. Apple's
-  pages say nothing of a request sent while that loading runs.
-- **Never on a session that can't be seeded.** The engine asks the first session it builds on a tier
-  whether it takes a seed (`AskSession.canSeed()`), before that session answers. On a tier whose
-  sessions don't, a host's own, a turn's end and a chat read back build nothing, and the draft's warm
-  asks for no chips: the question opens it with a recap.
+  ("Optimizing key-value caching in language model sessions", *Restore sessions from saved transcripts*).
+  Built at the question instead, the seed's prefill sat between the question and its first token: in
+  plan.md's trial a seeded next ask took 4.75 s in Japanese, where going on took 2.90 s. Built as the
+  turn ended, 40 of 40 forced rebuilds in the docs probe took a ready warm, 1,570 of their first
+  request's 1,572 input tokens cached. A session that refuses the seed (a host's own, or one whose window
+  can't fit the record's newest exchange) is let go: the refusal is the answer, and the question builds
+  its own, opened with a recap.
+- **A question never waits on one.** A warm runs no generation: it reads the tiers, builds, counts,
+  seeds and prewarms. A thread's question stops the warm being made as it takes its turn, without
+  waiting for it. The warm asks after every suspension whether it may go on (not stopped, and no turn in
+  flight, whose record it would miss) and keeps nothing where it may not, so it never warms in the same
+  tick as a request. It is kept once its session's own prewarm returns, so a question that comes while
+  that runs stops it and builds its own.
 - **Taken or dropped.** The question that starts a new session takes a warm on its tier under 300 s
-  old: a seeded one only in the chat it was built in, for the record the thread still has, and without
-  seeding it again. A conversation that goes on after all lets a replacement go, and New Chat drops the
-  warm and stops one being made.
+  old, a seeded one without seeding it again. Whatever changes the record lets the warm go, or stops the
+  one being made: a question, a conversation that goes on after all included, a chat read back and New
+  Chat.
 
 **The seed's budget.** On device the session's fixed cost (instructions, ten tools and the schema, about
-3,210) and the seed end at the line a turn may start at. With the schema on every request that line is
-4,465 for `AskReply` (85% of the window, 6,963, less a 2,498-token reserve that holds the next turn's
-schema), so a seed holds at most 1,255 tokens, and the seeded session rolls over after its first turn: a
-second turn's allowance (850, 1,548 with the schema) would leave nothing to seed. For `AskProseReply` the
-reserve is 1,986 and the budget 1,767, its fixed cost still taken as `AskReply`'s. Its worst turn (a
-follow-up prompt, a reply to the cap, the app's rows and a re-ask to the cap, each request with the
-schema) ends at 9,329, past the window, and a re-ask that overflows fails the turn. Where only a
-session's first request sends the schema (the probe's other arm), the line is 5,163, a seed holds 1,103
-and leaves room for one measured follow-up, so the seeded session takes a second turn before it rolls
-over, and its worst turn ends at 7,781, before a recap of what the seed left out and the re-ask's domain
-lines. The newest exchange goes first, with its rows where they fit and without them where only it
+3,210), the seed and one measured follow-up (850) end at the line a turn may start at, 5,163 (85% of the
+window, 6,963, less the 1,800-token reserve), so a seed holds at most 1,103 tokens, and the seeded
+session takes a second turn before it rolls over. Its worst turn (a follow-up prompt, a reply to the
+cap, the app's rows and a re-ask to the cap) ends at 7,781, before a recap of what the seed left out and
+the re-ask's domain lines, inside the window; a re-ask that overflows anyway fails the turn, with Try
+Again. The newest exchange goes first, with its rows where they fit and without them where only it
 fits, then each older one while it fits; what doesn't is recapped ahead of the follow-up's prompt. On
 Private Cloud Compute the budget is half the rollover line.
 
@@ -672,8 +650,8 @@ where `AppleModelSeam` built it on device, with the model's tokenizer, which nee
 host's session, Private Cloud Compute's, whose model has no tokenizer AskKit can ask, any on watchOS
 and tvOS, where the tokenizer is unavailable, or a count that failed or came past the deadline), the
 whole seed is planned from characters, four ASCII characters or one other character a token
-(`AskContinuation.estimatedTokens`), against the fixed cost measured on ten tools. The reserve takes the
-schema's documented 698 or 186 either way: the rollover check reads it before every follow-up.
+(`AskContinuation.estimatedTokens`), against the fixed cost measured on ten tools. In the docs probe, 130
+seeds of 131 were planned from counts.
 
 **The recap.** A session that can't be seeded (a host's own, whose `seed(_:)` is the default) opens with
 a **recap** instead, and so do the exchanges a seed leaves out: "Already discussed:" with up to twelve
@@ -694,44 +672,33 @@ without what the reply's structure left after it, which a chat an earlier build 
 
 **Rollover.** A kept conversation rolls over at the domain's turn limit (8 on Private Cloud Compute and
 3 on device by default), when the last response used 75% of the window, or, on device, when the last
-response plus a reserve for the next turn would pass 85% of it: 1,800 tokens, and the schema's 698 for
-`AskReply` or 186 for `AskProseReply`, which every on-device request sends. A session that reports no
-window size or no usage rolls over on the turn limit alone. **No request is sent that can be counted past
-the window:** before each on-device request the engine adds what the session holds (its last usage, or
-its fixed cost and seed), the prompt (estimated, or counted where the estimate leaves it in doubt), the
-schema and a reply to the 1,024-token cap. One that fits only without the schema, which the session
-holds already, goes without it: "If you've already made a similar request or provided examples in your
-instructions, you can exclude the schema in subsequent requests" ("Analyzing the runtime performance of
-your Foundation Models app", *Reduce token consumption*). One that fits not even so isn't sent: a
-follow-up rolls over, a seeded session's first request starts over with a recap, and the grounded
-retry's re-ask, which at the documented worst comes to 9,329 tokens on a seeded session (8,631 without
-the schema), is asked on a new session seeded to fit it, the first answer its newest exchange. What a
-request's tools return can't be counted before it runs, and can still take it past. A follow-up that overflows the window is
-asked again at once, once, on a new session, seeded, and a seeded session's first request that
-overflows on one opened with a recap; the stream reports `.restarted` on the same tier, its prose thrown away, unless it had drawn prose with less than
-[the hand-down's](#the-hand-down) 10 s of the deadline left: then the overflow is the turn's error,
-under the prose.
+response plus a 1,800-token reserve for the next turn would pass 85% of it. A session that reports no
+window size or no usage rolls over on the turn limit alone. A request that outgrows the window anyway
+throws `LanguageModelError.contextSizeExceeded`, and the engine handles it as Apple's sample does
+("Managing the context window", *Handle context window errors*): a follow-up that overflows is asked
+again at once, once, on a new session, seeded, and a seeded session's first request that overflows on
+one opened with a recap; the stream reports `.restarted` on the same tier, its prose thrown away, unless
+it had drawn prose with less than [the hand-down's](#the-hand-down) 10 s of the deadline left: then the
+overflow is the turn's error, under the prose. A grounded retry's re-ask that overflows fails the turn,
+with Try Again. In the docs probe the largest on-device request came to 4,259 tokens of 8,192, and none
+overflowed.
 
 The on-device numbers are measured. Before any tool runs, a session's fixed cost is about 3,560 of its
 8,192 tokens: instructions 612, ten tools 1,898, `AskReply`'s schema 698 and a first prompt about 350.
-Three turns ended at 4,272, 5,061 and 5,908 tokens, with replies of 130 to 300 tokens, under the cap,
-the schema sent with the first alone; with it on every request, each follow-up adds its 698 too, and the
-5,061 a second turn ended at rolls over. A turn starts at 4,465 tokens at most (85% of the window less
-the reserve; 5,163 where only a first request sends the schema), so one whose reply runs to the
+Three turns ended at 4,272, 5,061 and 5,908 tokens, with replies of 130 to 300 tokens, under the cap. A
+turn starts at 5,163 tokens at most (85% of the window less the reserve), so one whose reply runs to the
 1,024-token cap still ends inside the window: its prompt and tool results take about 1,420 of the
-reserve, and 4,465 + 1,420 + 698 + 1,024 is 7,607. The reserve counts two tool calls, and an on-device request
+reserve, and 5,163 + 1,420 + 1,024 is 7,607. The reserve counts two tool calls, and an on-device request
 may make three (`AskContinuation.onDeviceToolCallsPerRequest`): a third twelve-row listing can pass it,
 and a follow-up that overflows rolls over as any does. A fresh session whose first reply and grounded
-re-ask both run to the cap doesn't quite fit: the fixed cost about 3,560, a recap of up to about 400, the
-first reply 1,024, the re-ask's own prefix, lines and question about 350, the app's rows about 1,200,
-`AskReply`'s schema again (698, which a re-ask sends with its prompt) and the re-ask 1,024 come to about
-8,250, some 60 past the window, and a re-ask that overflows fails the turn, with Try Again. It takes a
-first reply that ran to the cap unstopped: a runaway is stopped where it shows or where it stalls (step
-7), and its re-ask runs on a new session seeded with the reply as kept, whose first prompt has the
-schema, as the re-ask's own does. And on a session that holds its first request to a tool call
-([retrieval before the answer](#tiers-and-the-seam)) there is no first reply to throw away: that turn
-is the fixed cost, a recap, at most three calls' results and one reply. The same turn takes under 6% of
-Private Cloud Compute's window.
+re-ask both run to the cap fits too, as a Japanese runaway's re-ask did (#145): the fixed cost about
+3,560, a recap of up to about 400, the first reply 1,024, the re-ask's own prefix, lines and question
+about 350, the app's rows about 1,200 and the re-ask 1,024 come to about 7,560, the re-ask sending no
+schema, which the first request sent. A runaway is stopped where it shows (step 7), and its re-ask runs
+on a new session seeded with the reply as kept, whose first prompt has the schema. And on a session
+that holds its first request to a tool call ([retrieval before the answer](#tiers-and-the-seam)) there
+is no first reply to throw away: that turn is the fixed cost, a recap, at most three calls' results and
+one reply. The same turn takes under 6% of Private Cloud Compute's window.
 
 **Why the newest response's usage.** The session's own counter is a running total, each request's input
 being the whole transcript so far. Measured on device, four short turns read 70, 160, 270 and 400 input
@@ -1833,8 +1800,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   holds for the exchanges its seed left out: the titles discussed and the last exchanges
   (`AskContinuation.recap`), marked in the thread by "Earlier in this chat is summarized".
 - **record**: the thread's last three exchanges as the engine keeps them (`AskExchange`): each its prompt
-  as sent, its reply as the reader was shown it, every field written, chips for the seed alone where it
-  showed none, and, for the newest, the rows its tools read. The tail is the record as a recap tells it.
+  as sent, its reply as the reader was shown it, every field written, and, for the newest, the rows its
+  tools read. The tail is the record as a recap tells it.
 - **referent**: the titles of the rows an answer was about (`AskDomain.referent(from:)`). The next
   follow-up's "those" or "it" resolves against them.
 - **reply reader**: `AskReplyReader`, the one code that reads a model's raw reply text, each snapshot
@@ -1873,9 +1840,9 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   starts.
 - **tool calling**: what a request asks of its model's tools (`AskGenerationRequest.requiresToolCall` and
   `maximumToolCalls`): on device, under `.retrieval` and `.toolCall`, required until the first call of a
-  request on a session that has read nothing, then allowed, and off from a request's third call, no call
-  past it running. Held only
-  by a session built from `AskToolCallingProfile`.
+  request on a session that has read nothing, then allowed, Apple's default, as on every other request,
+  and off from a request's third call, no call past it running. Held only by a session built from
+  `AskToolCallingProfile`.
 - **turn mode**: how the engine runs a turn (`AskTurnMode`): `.conversation`, on the thread's kept
   conversation; `.reroll`, the same with Another pick's steer at temperature 0.8; or `.standalone`, a
   one-shot that neither reads nor replaces the kept conversation, such as a Siri intent's
