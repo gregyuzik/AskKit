@@ -293,7 +293,7 @@ struct AppleAskSessionTests {
         #expect(refined.query == "vinyl reco")
     }
 
-    // MARK: - A runaway's reply replaced
+    // MARK: - A stopped exchange put back
 
     /// **A stopped exchange goes back once the SDK has rolled it out** (#145):
     /// its prompt as the SDK wrote it, the same entry, and the reply the
@@ -317,7 +317,7 @@ struct AppleAskSessionTests {
         // The SDK's rollback, as it lands on device once a stopped stream returns.
         inner.transcript = Transcript(entries: [written[0]])
         let reply = AskReplySnapshot(answer: "全部で8冊です。これは", tiles: ["Go"], followUps: ["一番古いのは？"])
-        #expect(await session.replaceNewestReply(with: reply))
+        #expect(await session.restoreStoppedExchange(reply: reply))
         let restored = Array(inner.transcript)
         try #require(restored.count == 3)
         #expect(restored[0] == written[0])
@@ -332,76 +332,27 @@ struct AppleAskSessionTests {
         #expect(inner.transcript.count == 5)
     }
 
-    /// **An exchange the SDK kept, as it keeps one the cap ended, has its
-    /// response swapped where it is**: everything ahead of the response
-    /// stays, the earlier exchange and the prompt the same entries, and the
-    /// next request is answered after it. Once swapped, the exchange is no
-    /// longer one to answer for, and nothing is swapped twice; before any
-    /// generation, there is none.
-    @Test func aKeptExchangeHasItsResponseSwappedWhereItIs() async throws {
+    /// **Nothing goes back while the SDK still holds the exchange**, or twice:
+    /// a transcript set before the rollback was rolled back with it on
+    /// device, so the session waits for the rollback, and says it put
+    /// nothing back when it doesn't come. Once put back, the exchange is no
+    /// longer the newest stopped one.
+    @Test func nothingGoesBackWhileTheSDKStillHoldsTheExchangeOrTwice() async throws {
         let model = ScriptedModel(responses: [])
         let inner = LanguageModelSession(model: model, instructions: "Answer.")
         let session = AppleAskSession(session: inner, contextSize: 4096) { instructions in
             LanguageModelSession(model: model, instructions: instructions)
         }
-        let reply = AskReplySnapshot(answer: "全部で8冊です。", followUps: ["一番古いのは？"])
-        #expect(await session.replaceNewestReply(with: reply) == false, "nothing streamed yet")
+        let reply = AskReplySnapshot(answer: "Cut sh")
+        #expect(await session.restoreStoppedExchange(reply: reply) == false, "nothing streamed yet")
         try await drain(session, "one")
-        try await drain(session, "two")
         let written = Array(inner.transcript)
-        try #require(written.count == 5)
-        #expect(await session.replaceNewestReply(with: reply, waitingAtMost: .milliseconds(30)))
-        let swapped = Array(inner.transcript)
-        try #require(swapped.count == 5)
-        #expect(Array(swapped.prefix(4)) == Array(written.prefix(4)))
-        guard case .response(let put) = swapped[4], case .structure(let back) = put.segments.first else {
-            Issue.record("no structured response swapped in: \(swapped)")
-            return
-        }
-        #expect(back.content.jsonString == #"{"answer": "全部で8冊です。", "followUps": ["一番古いのは？"]}"#)
-        #expect(await session.replaceNewestReply(with: reply, waitingAtMost: .milliseconds(30)) == false)
-        try await drain(session, "three")
-        #expect(inner.transcript.count == 7)
-    }
-
-    /// **An exchange let go of goes back only once the SDK has rolled it out,
-    /// and with its tool calls**: while its prompt is still there, its
-    /// rollback is coming, and nothing is set, since a transcript set before
-    /// the rollback was rolled back with it on device. One the SDK kept is
-    /// swapped once its response has landed, the SDK's own tool calls and
-    /// outputs kept.
-    @Test func anExchangeLetGoOfGoesBackOnlyOnceRolledOutWithItsToolCalls() throws {
-        let instructions = Transcript.Entry.instructions(
-            Transcript.Instructions(segments: [.text(.init(content: "Answer."))], toolDefinitions: [])
-        )
-        let prompt = Transcript.Entry.prompt(Transcript.Prompt(segments: [.text(.init(content: "which?"))]))
-        let calls = Transcript.Entry.toolCalls(Transcript.ToolCalls([
-            Transcript.ToolCall(id: "a", toolName: "search", arguments: GeneratedContent(properties: ["query": "vinyl"]))
-        ]))
-        let output = Transcript.Entry.toolOutput(
-            Transcript.ToolOutput(id: "a", toolName: "search", segments: [.text(.init(content: "Rumours"))])
-        )
-        let runaway = Transcript.Entry.response(
-            Transcript.Response(assetIDs: [], segments: [.text(.init(content: "Rumours.」]}```json{"))])
-        )
-        let letGo = AppleAskSession.Exchange(before: [instructions], entries: [prompt, calls, output], schemaName: "AskReply")
-        let reply = AskReplySnapshot(answer: "Rumours.")
-        let held = [instructions, prompt, calls, output, runaway]
-        #expect(AppleAskSession.transcript(held, replacing: letGo, with: reply) == nil)
-        let back = try #require(AppleAskSession.transcript([instructions], replacing: letGo, with: reply))
-        #expect(Array(back.prefix(4)) == [instructions, prompt, calls, output])
-        #expect(back.count == 5)
-
-        var kept = letGo
-        kept.ended = true
-        #expect(AppleAskSession.transcript([instructions, prompt, calls, output], replacing: kept, with: reply) == nil)
-        let swapped = try #require(AppleAskSession.transcript(held, replacing: kept, with: reply))
-        #expect(Array(swapped.prefix(4)) == [instructions, prompt, calls, output])
-        guard case .response(let put) = Array(swapped)[4], case .structure(let structure) = put.segments.first else {
-            Issue.record("no structured response swapped in: \(swapped)")
-            return
-        }
-        #expect(structure.content.jsonString == #"{"answer": "Rumours."}"#)
+        #expect(await session.restoreStoppedExchange(reply: reply, waitingAtMost: .milliseconds(30)) == false)
+        #expect(Array(inner.transcript) == written)
+        inner.transcript = Transcript(entries: [written[0]])
+        #expect(await session.restoreStoppedExchange(reply: reply))
+        inner.transcript = Transcript(entries: [written[0]])
+        #expect(await session.restoreStoppedExchange(reply: reply) == false)
     }
 
     /// The wait reads its condition until it holds, and gives up at its

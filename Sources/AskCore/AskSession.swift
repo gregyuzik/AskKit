@@ -57,9 +57,9 @@ nonisolated public protocol AskSession: Sendable {
     ///
     /// Letting go of the stream ends the generation behind it: the engine
     /// lets go of a turn that is stopped, and of an on-device runaway where
-    /// it shows (`AskRunaway`), and the on-device session rolls that exchange
-    /// back out of its transcript, which the engine asks the session to put
-    /// back (`replaceNewestReply(with:)`).
+    /// it shows (`AskRunaway`), and starts the next question on a fresh
+    /// session, since the on-device session rolls a stopped exchange back out
+    /// of its transcript.
     func stream(
         prompt: String,
         temperature: Double,
@@ -180,32 +180,23 @@ nonisolated public protocol AskSession: Sendable {
     /// give. Defaulted, so a session built outside AskKit needs no change.
     func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data?
 
-    /// Makes `reply` the response of the generation this session last
-    /// streamed, in its transcript, after that generation's prompt as sent,
+    /// Puts the generation the engine just let go back into this session's
+    /// transcript, its prompt as sent and `reply` as the model's response,
     /// and says whether it did.
     ///
-    /// **Why the engine asks.** On device, a generation that ran away is
-    /// either let go of where the runaway shows, and the session rolls it
-    /// back out of its transcript, prompt and all, or ended by the token cap,
-    /// and the runaway stays there as its response (`AskRunaway`). The engine
-    /// hands back the answer as it read it, without the runaway, so the
-    /// session goes on from what the reader saw:
-    ///
-    /// - **A first answer the turn won't keep.** The grounded retry re-asks
-    ///   on its session. With nothing of the model's own ahead of the rows it
-    ///   is handed, the on-device model copies them into its answer (#114,
-    ///   #145), and with the runaway ahead of them it runs away again.
-    /// - **An answer the turn keeps.** The next question goes on in this
-    ///   session, as after any answer, rather than in a fresh one with a
-    ///   recap, which loses what "those" refers to (#159). Left as the SDK
-    ///   left it, the session has lost the exchange, or holds the runaway,
-    ///   which the next request on it runs into again.
+    /// **Why the engine asks.** The on-device session rolls a generation it
+    /// was let go of back out of its transcript, prompt and all
+    /// (`AskRunaway`). When the engine stops a first answer the turn won't
+    /// keep, the grounded retry re-asks on that session, and with nothing of
+    /// the model's own ahead of the rows it is handed, the on-device model
+    /// copies them into its answer (#114, #145). Its own earlier answer ahead
+    /// of them is what keeps it writing prose, so the engine hands back the
+    /// answer as far as the model wrote it, without the runaway.
     ///
     /// False by default: a session of a host's own keeps its transcript as it
-    /// is. The re-ask then carries what the first prompt did instead (the
-    /// recap, the steer and the photo), and the next question starts a fresh
-    /// session with a recap.
-    func replaceNewestReply(with reply: AskReplySnapshot) async -> Bool
+    /// is, and the re-ask carries what the first prompt did instead (the
+    /// recap, the steer and the photo).
+    func restoreStoppedExchange(reply: AskReplySnapshot) async -> Bool
 }
 
 nonisolated extension AskSession {
@@ -221,9 +212,8 @@ nonisolated extension AskSession {
     /// Nothing warmed.
     public func prewarm(promptPrefix: String) async {}
 
-    /// Nothing replaced: the re-ask carries what the first prompt did, and
-    /// the next question starts a fresh session.
-    public func replaceNewestReply(with reply: AskReplySnapshot) async -> Bool { false }
+    /// Nothing put back: the re-ask carries what the first prompt did.
+    public func restoreStoppedExchange(reply: AskReplySnapshot) async -> Bool { false }
 
     /// The words alone when there are no photos, and a refusal when there are.
     public func stream(
