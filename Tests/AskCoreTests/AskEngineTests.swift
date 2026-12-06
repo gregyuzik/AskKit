@@ -1350,6 +1350,7 @@ extension Trait where Self == ConditionTrait {
             #expect(answer.text == "全部で8冊です。")
             #expect(answer.grounding == .toolCall, "\(policy)")
             #expect(await session.toolCallCount() == 0, "the stopped exchange was rolled back")
+            #expect(recording.readsBackAsDrawn(on: .onDevice), "\(policy)")
         }
     }
 
@@ -1389,6 +1390,7 @@ extension Trait where Self == ConditionTrait {
         #expect(prompts[1].contains("Earlier in this conversation."))
         #expect(prompts[2].contains("Earlier in this conversation."), "the re-ask carries the recap")
         #expect(prompts[2].contains("<tool_result>"))
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
     /// **A stopped answer goes back into the transcript before the re-ask**
@@ -1428,6 +1430,7 @@ extension Trait where Self == ConditionTrait {
         #expect(prompts[1].contains("Earlier in this conversation."))
         #expect(!prompts[2].contains("Earlier in this conversation."), "the first prompt, put back, holds the recap")
         #expect(prompts[2].contains("<tool_result>"))
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
     /// **What goes back is the answer as the engine read it, never the
@@ -1464,6 +1467,31 @@ extension Trait where Self == ConditionTrait {
         #expect(reply.showsEveryMatch == false)
         #expect(reply.tiles == ["Go"])
         #expect(reply.followUps == ["一番古いのは？", "他には？"])
+    }
+
+    /// **What goes back is every field the model finished** (#145's trial:
+    /// a response that held only its answer taught the next reply to write
+    /// only an answer, and close it with `」}<ctrl46>}`), each as the reader
+    /// kept it (`AskReplyReader.keptReply(_:read:)`): stalled in its tiles,
+    /// the prose, the kind and `showsEveryMatch`, finished before them, and
+    /// not the tiles it was still writing.
+    @Test func aStoppedReplyGoesBackWithEveryFieldTheModelFinished() async throws {
+        let (engine, session, _) = makeOnDeviceEngine()
+        await engine.stallingAfter(.milliseconds(50))
+        session.restoresStoppedExchanges.withLock { $0 = true }
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering("全部で8冊です。", kind: .count, tiles: ["G"], showsEveryMatch: false)],
+                hangsAfterSnapshots: true
+            ),
+            FakeSession.Script(snapshots: [.answering("From the search.")])
+        ])
+        let recording = await record(engine.ask("何冊ありますか？"))
+        #expect(recording.answer?.text == "From the search.")
+        #expect(session.restoredExchanges.withLock { $0 }.map(\.reply) == [AskReplySnapshot(
+            answer: "全部で8冊です。", questionKind: AskQuestionKind.count.rawValue, showsEveryMatch: false
+        )])
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
     /// **An answer the stop left with no follow-ups gets them from a request
@@ -1509,6 +1537,7 @@ extension Trait where Self == ConditionTrait {
         #expect(answer.text == prose)
         #expect(answer.followUps.isEmpty)
         #expect(session.followUpsRequests.withLock { $0 }.count == 1)
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
     /// **Only an answer the stop or the cap left with none asks for
@@ -1529,7 +1558,9 @@ extension Trait where Self == ConditionTrait {
             )
         ])
         #expect(await record(engine.ask("one")).answer?.followUps == ["Its own?"])
-        #expect(await record(engine.ask("two")).answer?.followUps == ["Which is oldest?", "And th"])
+        let stopped = await record(engine.ask("two"))
+        #expect(stopped.answer?.followUps == ["Which is oldest?", "And th"])
+        #expect(stopped.readsBackAsDrawn(on: .onDevice))
         let cut = try #require(await record(engine.ask("three")).answer)
         #expect(cut.isTruncated)
         #expect(cut.followUps.isEmpty)

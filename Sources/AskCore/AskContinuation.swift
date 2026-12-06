@@ -55,9 +55,11 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     /// naming no row the thread has read, would otherwise be discarded as
     /// ungrounded.
     var appRetrieved: Bool
-    /// A turn on this session failed, or the deadline gave up on a generation
-    /// that may still be writing on it, so its transcript can't be trusted:
-    /// the next question starts fresh with the recap rather than building on it.
+    /// A turn on this session failed, the deadline gave up on a generation
+    /// that may still be writing on it, or an on-device reply ran away, to
+    /// its cap or to a stop that rolled the turn back out of the transcript
+    /// (`AskRunaway`), so its transcript can't be trusted: the next question
+    /// starts fresh with the recap rather than building on it.
     var needsFreshSession: Bool
     /// What the last answer was about, as the DOMAIN reads it: tiles for one
     /// domain, tiles or else the rows its prose names for another. A
@@ -347,8 +349,8 @@ nonisolated package enum AskContinuation {
     /// reach. A streamed answer that reaches it is kept
     /// (`AskReplySnapshot.reachedTokenCap`), truncated only where the cap cut
     /// its prose with nothing to say the model ended it. The engine stops
-    /// most runaways before the cap, where they show (`AskRunaway`), so it
-    /// now ends only one that stalls in an answer the turn keeps.
+    /// most runaways before the cap, where they show (`AskRunaway`), so what
+    /// it ends now is mostly one that stalls in an answer the turn keeps.
     ///
     /// **Why a kept answer that stalls still runs to it (#151).** In a stall
     /// the snapshots stop, not the prose: in 3 of the 4 stalls in a kept

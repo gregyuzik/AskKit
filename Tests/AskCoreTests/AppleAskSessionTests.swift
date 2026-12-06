@@ -332,6 +332,42 @@ struct AppleAskSessionTests {
         #expect(inner.transcript.count == 5)
     }
 
+    /// **A put-back response carries every field it was given, in its
+    /// schema's order** (#145's trial: a response that held only its answer
+    /// taught the next reply to write only an answer, closed with
+    /// `」}<ctrl46>}`). The engine hands over every field the model finished
+    /// (`AskReplyReader.keptReply(_:read:)`), and the response holds them all,
+    /// as the model writes them; a prose reply's holds its two.
+    @Test func aPutBackResponseCarriesEveryFieldItWasGivenInItsSchemasOrder() async throws {
+        let model = ScriptedModel(responses: [])
+        let inner = LanguageModelSession(model: model, instructions: "Answer.")
+        let session = AppleAskSession(session: inner, contextSize: 4096) { instructions in
+            LanguageModelSession(model: model, instructions: instructions)
+        }
+        func putBack(_ reply: AskReplySnapshot, after shape: AskReplyShape) async throws -> Transcript.StructuredSegment? {
+            for try await _ in session.stream(
+                prompt: "one", images: [], temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: true, shape: shape
+            ) {}
+            let before = Array(inner.transcript.dropLast(2))
+            inner.transcript = Transcript(entries: before)
+            guard await session.restoreStoppedExchange(reply: reply),
+                  case .response(let response) = Array(inner.transcript).last,
+                  case .structure(let segment) = response.segments.first else { return nil }
+            return segment
+        }
+        let full = try #require(try await putBack(AskReplySnapshot(
+            answer: "全部で8冊です。", questionKind: "count", showsEveryMatch: false, tiles: ["Go"],
+            followUps: ["一番古いのは？", "他には？"]
+        ), after: .full))
+        #expect(full.schemaName == String(describing: AskReply.self))
+        #expect(full.content.jsonString == #"{"answer": "全部で8冊です。", "questionKind": "count", "showsEveryMatch": false, "tiles": ["Go"], "followUps": ["一番古いのは？", "他には？"]}"#)
+        let prose = try #require(try await putBack(
+            AskReplySnapshot(answer: "Two.", followUps: ["Which?", "And?"]), after: .prose
+        ))
+        #expect(prose.schemaName == String(describing: AskProseReply.self))
+        #expect(prose.content.jsonString == #"{"answer": "Two.", "followUps": ["Which?", "And?"]}"#)
+    }
+
     /// **Nothing goes back while the SDK still holds the exchange**, or twice:
     /// a transcript set before the rollback was rolled back with it on
     /// device, so the session waits for the rollback, and says it put
