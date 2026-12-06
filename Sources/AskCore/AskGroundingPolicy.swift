@@ -17,9 +17,9 @@ nonisolated public enum AskGroundingPolicy: String, Sendable, Equatable {
     /// `SearchArguments`, the app runs `AskDomain.search(_:context:)`, and the
     /// question is asked again with the rows fenced as data. An ungrounded
     /// follow-up on a kept conversation fails as `AskError.ungrounded`, with
-    /// coaching. On device, a follow-up answered from the thread's rows with
-    /// its tools off that names none of them is first asked again, once,
-    /// with a call, under this policy and `.toolCall`.
+    /// coaching. On device, a follow-up on a session that holds the thread's
+    /// rows that calls no tool and names none of them is first asked again,
+    /// once, with a call, under this policy and `.toolCall`.
     ///
     /// The default, and the policy for a domain over the reader's own data,
     /// where an answer that read none of it is invented (house rule 2).

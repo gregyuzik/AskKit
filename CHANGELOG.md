@@ -83,7 +83,7 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   `.retrieval` and `.toolCall`, a request on an on-device session that has read nothing, a fresh
   session's first or a seeded one's whose thread carried no rows (after a relaunch), has to call a tool
   before it answers, so no first answer is thrown away and no planner runs; a seed that carried the
-  thread's rows answers from them (below). `AppleModelSeam` builds an
+  thread's rows is held to no call (below). `AppleModelSeam` builds an
   on-device session with a tool to call from a `LanguageModelSession.DynamicProfile`
   (`AskToolCallingProfile`) whose tool calling is required until the request's first call and allowed
   after it: asked per request instead, `.required` called tools until the turn's deadline, 23 and 26
@@ -103,14 +103,17 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   the limit is reached in its place (one step made 19 calls in 21.9 s in the final rule run). A tool of
   such a session therefore reaches the model wrapped, with its name, description and arguments
   unchanged. Private Cloud Compute and `.notRequired` set no limit.
-- **On device, a follow-up on a session that holds the thread's rows answers from them, its tools
-  off.** Under `.retrieval` and `.toolCall`, a kept conversation's follow-up, or a seed's that carried
-  the thread's rows, is asked to make no call (`maximumToolCalls` 0), unless the app retrieved for the
-  conversation. Offered its tools, the model searched on every such follow-up (77 of 77 in the final
-  rule run), about 13% slower than an answer from the transcript. One whose prose names none of the
-  thread's rows, such as a follow-up that changes the subject, is thrown away unseen and asked again,
-  once, on the same session, held to a call, where it used to fail with coaching on a kept conversation
-  and get the grounded retry on a seeded one.
+- **On device, a follow-up on a session that holds the thread's rows is held to no call.** Under
+  `.retrieval` and `.toolCall`, a kept conversation's follow-up, or a seed's that carried the thread's
+  rows, unless the app retrieved for the conversation, is held to no call and may make three, its model
+  deciding whether to call, as Apple's default is ("By default, the model decides whether to call a
+  tool based on the prompt"). With its tools off, such a follow-up that changed the subject answered from
+  the wrong rows in the docs probe, naming the right item 1 time in 20 against 10 in 20 with them
+  allowed, and the grounding check kept it, since it named a row the thread had read. One that calls
+  nothing and whose prose names none of the thread's rows is thrown away unseen and asked again, once, on
+  the same session, held to a call, where it used to fail with coaching on a kept conversation and get
+  the grounded retry on a seeded one. The routing log says how many calls each made, its request's cache
+  hit rate, and any call to one of the session's tools it wrote into its prose as text.
 
 - **On device, every prompt ends with the answer's language.** Where the seam names a language, each
   prompt the engine streams on device, a first ask, a kept or seeded follow-up and both re-asks, ends

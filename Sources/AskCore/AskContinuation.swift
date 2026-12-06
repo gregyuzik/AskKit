@@ -515,6 +515,37 @@ nonisolated package enum AskContinuation {
     /// parallel calls past it never reach the host's tool.
     static let onDeviceToolCallsPerRequest = 3
 
+    /// How a follow-up on a session that holds the thread's rows may call its
+    /// tools: a kept conversation's, or a seed's that carried the rows,
+    /// unless the app retrieved for it (`AskEngine.stream`). One switch, so
+    /// the probe can run the other.
+    enum ThreadFollowUpTools: Sendable, Equatable {
+        /// The model decides, as on any request, within the request's limit
+        /// (`onDeviceToolCallsPerRequest`).
+        case allowed
+        /// No call (`maximumToolCalls` 0, which `AskToolCalling.mode` makes
+        /// `.disallowed`): the model answers from the thread's rows.
+        case disallowed
+    }
+
+    /// **The model decides whether a follow-up on the thread's rows calls a
+    /// tool.** "Expanding generation with tool calling", *Configure the tool
+    /// calling mode*: "By default, the model decides whether to call a tool
+    /// based on the prompt", and "Use `.disallowed` when you know the model
+    /// already has enough context in the session to respond without calling
+    /// any tools." The engine can't know that of a follow-up that changes the
+    /// subject, short of reading its words (house rule 7). In the docs
+    /// probe, follow-ups run `.disallowed` that changed the subject answered
+    /// from the wrong rows: they named the right item 1 time in 20, against
+    /// main's 10 in 20 with its tools allowed, and as they named a row the
+    /// thread had read, the grounding check kept them. Allowed, the model
+    /// searched on a change of subject and seldom on a follow-up about the
+    /// same rows (2 of 57 outside English); the final rule run's 77 searches
+    /// in 77 follow-ups came from each request's required first call, not
+    /// from `.allowed`. A follow-up that calls nothing and names none of the
+    /// thread's rows is still asked again with a call.
+    static let threadFollowUpTools = ThreadFollowUpTools.allowed
+
     /// What a tool call past its request's limit returns to the model, in
     /// place of the host's tool, which it never runs (`AskLimitedTool`).
     /// Bare, as a tool's own lines are, and in no fence: the model reads it

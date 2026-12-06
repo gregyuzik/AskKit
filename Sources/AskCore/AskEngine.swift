@@ -979,6 +979,16 @@ public actor AskEngine<Domain: AskDomain> {
         stallLimit = limit
     }
 
+    /// How a follow-up on a session that holds the thread's rows may call its
+    /// tools: `AskContinuation.threadFollowUpTools`, unless a test asks for
+    /// the other.
+    private(set) var threadFollowUpTools = AskContinuation.threadFollowUpTools
+
+    /// A test's choice of `threadFollowUpTools`, so each value is proved.
+    func answeringThreadFollowUps(with tools: AskContinuation.ThreadFollowUpTools) {
+        threadFollowUpTools = tools
+    }
+
     /// The reply of the last generation `stream` ran, as the reader kept it
     /// (`AskReplyReader.keptReply(_:read:)`), when it was stopped as a
     /// runaway and thrown away as ungrounded, or nil. The session rolled its
@@ -1089,7 +1099,7 @@ public actor AskEngine<Domain: AskDomain> {
             do {
                 let (answer, needsFreshSession, showsEveryMatch) = try await stream(
                     question: question, prompt: prompt, recordedPrompt: unpictured, images: sentPhotos,
-                    box: kept.box, collector: kept.collector, relay: kept.relay,
+                    box: kept.box, traits: kept.traits, collector: kept.collector, relay: kept.relay,
                     isFollowUp: true, appRetrieved: kept.appRetrieved,
                     temperature: Self.temperature(for: mode),
                     started: started, deadline: deadline, drawn: drawn, continuation: continuation
@@ -1215,8 +1225,8 @@ public actor AskEngine<Domain: AskDomain> {
         // carried no rows, as after a relaunch, since the record grounds
         // nothing a follow-up names. A seed that carried the thread's rows
         // grounds a follow-up that names one, as a kept conversation's
-        // does, so its request answers from them with its tools off
-        // (`stream`).
+        // does, so its request isn't held to a call, and its model decides
+        // whether to call (`stream`).
         let requiresToolCall = if seeded == nil { true } else { await collector.rows.isEmpty }
         let recap = AskContinuation.recap(from: seeded?.recapped ?? carriedTail, tier: tier)
         // What a follow-up's "those" is: the newest exchange's titles widened
@@ -1299,7 +1309,7 @@ public actor AskEngine<Domain: AskDomain> {
         do {
             (answer, needsFreshSession, showsEveryMatch) = try await stream(
                 question: question, prompt: prompt, recordedPrompt: recordedPrompt, images: sentPhotos,
-                box: box, collector: collector, relay: relay,
+                box: box, traits: traits, collector: collector, relay: relay,
                 // A seeded session's first request is a follow-up's: the
                 // thread's rows, carried into its collector, ground what
                 // names them, and the seed's first prompt has the schema.
@@ -1410,7 +1420,7 @@ public actor AskEngine<Domain: AskDomain> {
             (answer, needsFreshSession, showsEveryMatch) = try await stream(
                 question: question, prompt: retry.prompt + retryLanguageLine, recordedPrompt: answeredPrompt,
                 images: resends ? sentPhotos : [],
-                box: box, collector: collector, relay: relay,
+                box: box, traits: traits, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: true,
                 temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
                 // A seeded session has the schema in its first prompt.
@@ -1675,6 +1685,15 @@ public actor AskEngine<Domain: AskDomain> {
         )
     }
 
+    /// A request's cache hit rate as a routing line prints it, `cached` of
+    /// `input` tokens and the percentage, or "unreported" where the tier
+    /// gave no input count.
+    nonisolated static func hitRate(cached: Int?, of input: Int?) -> String {
+        guard let input, input > 0 else { return "unreported" }
+        let cached = cached ?? 0
+        return "\(cached) of \(input) (\(cached * 100 / input)%)"
+    }
+
     /// One generation's stats, to the log and to `lastTurnStats`.
     private func logTurn(_ stats: AskTurnStats) {
         lastTurnStats = stats
@@ -1695,6 +1714,7 @@ public actor AskEngine<Domain: AskDomain> {
         recordedPrompt: String,
         images: [AskImageAttachment],
         box: AskSessionBox,
+        traits: AskSessionTraits,
         collector: AskCollector<Row>,
         relay: AskActivityRelay,
         isFollowUp: Bool,
@@ -1882,24 +1902,25 @@ public actor AskEngine<Domain: AskDomain> {
         // still gets the grounded retry. Private Cloud Compute calls its
         // tools of its own accord, and is asked neither.
         //
-        // **A follow-up on a session that holds the thread's rows answers
-        // from them, its tools off** (`maximumToolCalls` 0): a kept
+        // **A follow-up on a session that holds the thread's rows** (a kept
         // conversation's, or a seed's that carried them, unless the app
-        // retrieved for it. Offered its tools there, the model searched on
-        // every follow-up (77 of 77 in the final rule run), about 13% over
-        // an answer from the transcript, which is what main's follow-ups
-        // were. One whose prose names none of the thread's rows is asked
-        // again with a call (`attempt`), so a follow-up that changes the
-        // subject still reads.
+        // retrieved for it) is held to no call: the model decides whether to
+        // call, within the request's limit, as Apple's default is
+        // (`AskContinuation.threadFollowUpTools`, which says why, and which
+        // keeps `.disallowed` for the probe). An answer from it that calls
+        // nothing and names none of the thread's rows is asked again with a
+        // call (below), so a follow-up that changes the subject still reads.
         let holdsThreadRows = !(await collector.rows.isEmpty)
-        let answersFromThread = !isPCC && grounding != .notRequired && isFollowUp && !appRetrieved
+        let onThreadRows = !isPCC && grounding != .notRequired && isFollowUp && !appRetrieved
             && !requiresToolCall && holdsThreadRows
+        let followUpTools = threadFollowUpTools
         if !isPCC, grounding != .notRequired {
             asked.requiresToolCall = requiresToolCall && !appRetrieved
-            asked.maximumToolCalls = answersFromThread ? 0 : AskContinuation.onDeviceToolCallsPerRequest
+            asked.maximumToolCalls = onThreadRows && followUpTools == .disallowed
+                ? 0 : AskContinuation.onDeviceToolCallsPerRequest
         }
-        if answersFromThread {
-            log.routing("\(tier.rawValue) answers from the thread's rows, its tools off")
+        if onThreadRows {
+            log.routing("\(tier.rawValue) asks a follow-up on the thread's rows, its tools \(followUpTools)")
         }
         let request = asked
 
@@ -2116,6 +2137,32 @@ public actor AskEngine<Domain: AskDomain> {
             stats.outputTokens = usage.outputTokens
             stats.reasoningTokens = usage.reasoningTokens
         }
+        // **A follow-up on the thread's rows says what it did**: its tool
+        // calls, and its request's cache hit rate, the cached input over the
+        // whole ("Optimizing key-value caching in language model sessions",
+        // *Profile cache performance with Instruments*: "determine your cache
+        // hit rate by dividing the cached input tokens by the total input
+        // tokens"), since a request whose tool set differs from the turn
+        // before's is read from the cache only up to it: "Adding or removing
+        // tools midsession changes the token sequence at the beginning of the
+        // transcript" (*Consider model accuracy from transcript
+        // modification*). The `[usage]` line has the two counts; this line
+        // has the rate, for the rule run to read per kind of ask.
+        if onThreadRows {
+            log.routing(
+                "\(tier.rawValue) follow-up on the thread's rows, its tools \(followUpTools): "
+                    + "tool calls=\(calls) cache=\(Self.hitRate(cached: stats.cachedTokens, of: stats.inputTokens))"
+            )
+            // **A call written as text**: the model follows the pattern of
+            // the calls earlier in its transcript in its prose
+            // (`AskReplyResidue.toolCallsWritten(in:toolNames:)`), logged,
+            // not cut.
+            let raw = outcome?.answer ?? streamed.withLock { $0 }.answer ?? ""
+            let written = AskReplyResidue.toolCallsWritten(in: raw, toolNames: traits.toolNames)
+            if !written.isEmpty {
+                log.routing("\(tier.rawValue) follow-up on the thread's rows wrote a call to \(written.joined(separator: ", ")) as text")
+            }
+        }
 
         // The tiles: none for a kind whose answer is a number or a yes or no,
         // and otherwise the model's titles, resolved against this turn's rows
@@ -2247,9 +2294,9 @@ public actor AskEngine<Domain: AskDomain> {
         guard isKept else {
             log.discard(AskDiscard(tier: tier, reason: .ungrounded, text: raw))
             logTurn(stats)
-            // **A follow-up answered from the thread that names none of its
-            // rows is asked again, once, on the same session, with a call**:
-            // it is about something the thread hasn't read, such as a
+            // **A follow-up on the thread's rows that called nothing and names
+            // none of them is asked again, once, on the same session, with a
+            // call**: it is about something the thread hasn't read, such as a
             // follow-up that changes the subject, and the model searches for
             // it in its own words, as a fresh session's first request does,
             // under `.toolCall` as under `.retrieval`. Its prose was never
@@ -2262,13 +2309,13 @@ public actor AskEngine<Domain: AskDomain> {
             // as it chooses, and if that names nothing either, the path's own
             // verdict stands: the grounded retry on a seeded session, the
             // coaching on a kept one.
-            if answersFromThread, stop == nil {
-                log.routing("\(tier.rawValue)'s answer from the thread named none of its rows — asking again with a call")
+            if onThreadRows, stop == nil {
+                log.routing("\(tier.rawValue)'s follow-up on the thread's rows called nothing and named none of them — asking again with a call")
                 drawn.restart()
                 continuation.yield(.restarted(tier))
                 return try await stream(
                     question: question, prompt: prompt, recordedPrompt: recordedPrompt, images: [],
-                    box: box, collector: collector, relay: relay,
+                    box: box, traits: traits, collector: collector, relay: relay,
                     isFollowUp: isFollowUp, appRetrieved: appRetrieved, requiresToolCall: true,
                     temperature: temperature, schemaSent: schemaSent,
                     started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
