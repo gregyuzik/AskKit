@@ -593,7 +593,36 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         await contextSizeHold.pass()
         return state.withLock { $0.contextSize }
     }
-    func tokenCount(for text: String) async -> Int? { nil }
+    /// What `fixedTokenCost(for:)` says: nil, as a host's session says,
+    /// unless a test counts.
+    let fixedCost = Mutex<Int?>(nil)
+    /// How `tokenCount(of:)` counts the entries it is handed: nil for every
+    /// count, as a host's session says, unless a test counts.
+    let tokenCounter = Mutex<(@Sendable ([Transcript.Entry]) -> Int?)?>(nil)
+    /// The entries each `tokenCount(of:)` was handed, in order.
+    let countedEntries = Mutex<[[Transcript.Entry]]>([])
+    /// Where `tokenCount(of:)` can be made to wait, as a count that takes
+    /// longer than the turn's deadline.
+    let tokenCountHold = TestHold()
+
+    func tokenCount(of entries: [Transcript.Entry]) async -> Int? {
+        countedEntries.withLock { $0.append(entries) }
+        await tokenCountHold.pass()
+        return tokenCounter.withLock { $0 }?(entries)
+    }
+
+    func fixedTokenCost(for shape: AskReplyShape) async -> Int? {
+        fixedCost.withLock { $0 }
+    }
+
+    /// The text of the first prompt among `entries`: which exchange a count
+    /// was asked for.
+    static func promptText(of entries: [Transcript.Entry]) -> String? {
+        for case .prompt(let prompt) in entries {
+            for case .text(let text) in prompt.segments { return text.content }
+        }
+        return nil
+    }
     /// Holds `prewarm` until `releasePrewarm()`, so a test can ask a question
     /// while a warm is still being made.
     let holdsPrewarm = Mutex(false)
@@ -711,6 +740,9 @@ nonisolated struct ShapelessSession: AskSession {
     func contextSize() async -> Int? { await base.contextSize() }
     func seed(_ record: [AskExchange]) async -> Bool { await base.seed(record) }
     func newestToolEntries() async -> [Transcript.Entry] { await base.newestToolEntries() }
+    func newestToolCallCount() async -> Int? { await base.newestToolCallCount() }
+    func tokenCount(of entries: [Transcript.Entry]) async -> Int? { await base.tokenCount(of: entries) }
+    func fixedTokenCost(for shape: AskReplyShape) async -> Int? { await base.fixedTokenCost(for: shape) }
 
     func respond<Content: Generable & Sendable>(
         _ type: Content.Type,

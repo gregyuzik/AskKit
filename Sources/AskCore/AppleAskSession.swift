@@ -63,6 +63,12 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// device. One built any other way, Private Cloud Compute's or a host
     /// router's, streams every request as it did before.
     private let toolCalls: AskToolCallBudget?
+    /// How this session's tokens are counted, by its model's own tokenizer:
+    /// non-nil only for an on-device session `AppleModelSeam` built, which
+    /// knows the instructions and tools it was built with. One wrapped
+    /// through the public initializer, a host router's or Private Cloud
+    /// Compute's, counts nothing (`tokenCount(of:)`).
+    private let counter: AskTokenCounter?
 
     /// The on-device answer cap `AppleModelSeam` gives its sessions, in
     /// tokens: a guard against a runaway answer in the device's small window,
@@ -113,13 +119,16 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         self.noteFailure = noteFailure
         self.makePlanner = makePlanner
         self.toolCalls = nil
+        self.counter = nil
     }
 
     /// A session the seam built, with the count of its calls where it was
-    /// built from `AskToolCallingProfile` (`makeLanguageModelSession`).
+    /// built from `AskToolCallingProfile` (`makeLanguageModelSession`), and
+    /// its token counter where its model can count (`counter`).
     init(
         session: LanguageModelSession,
         toolCalls: AskToolCallBudget?,
+        counter: AskTokenCounter? = nil,
         contextSize: Int?,
         answerCap: Int?,
         planCap: Int?,
@@ -132,6 +141,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         self.noteFailure = nil
         self.makePlanner = makePlanner
         self.toolCalls = toolCalls
+        self.counter = counter
     }
 
     /// A session on `model` with `tools` and `instructions`, built from
@@ -503,8 +513,14 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         return true
     }
 
-    /// The transcript entries `seed(_:)` writes for `record`.
-    nonisolated static func entries(seeding record: [AskExchange]) -> [Transcript.Entry] {
+    /// The transcript entries `seed(_:)` writes for `record`, the first
+    /// prompt with the reply's schema where `schemaOnFirstPrompt`: the engine
+    /// counts an exchange without it (`AskSession.tokenCount(of:)`), since
+    /// the session's fixed cost counts the schema once
+    /// (`fixedTokenCost(for:)`).
+    nonisolated static func entries(
+        seeding record: [AskExchange], schemaOnFirstPrompt: Bool = true
+    ) -> [Transcript.Entry] {
         var entries: [Transcript.Entry] = []
         for (index, exchange) in record.enumerated() {
             // The schema's name as a streamed response records it.
@@ -515,7 +531,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
             entries.append(.prompt(Transcript.Prompt(
                 segments: [.text(Transcript.TextSegment(content: exchange.prompt))],
                 responseFormat: format,
-                contextOptions: ContextOptions(includeSchemaInPrompt: index == 0)
+                contextOptions: ContextOptions(includeSchemaInPrompt: schemaOnFirstPrompt && index == 0)
             )))
             if index == record.count - 1 { entries += toolEntries(of: exchange.toolEntries) }
             entries.append(.response(response(exchange.reply, schemaName: schemaName)))
@@ -536,6 +552,22 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         return Transcript.Response(assetIDs: [], segments: [
             .structure(Transcript.StructuredSegment(schemaName: schemaName, content: content))
         ])
+    }
+
+    /// `entries`' tokens, counted by the on-device model's tokenizer where
+    /// `AppleModelSeam` built this session on device, off the caller's
+    /// actor; nil for any other session, on watchOS, and where the count
+    /// throws.
+    public func tokenCount(of entries: [Transcript.Entry]) async -> Int? {
+        await counter?.entries(entries)
+    }
+
+    /// The instructions, tools and `shape`'s schema this session holds
+    /// before its first prompt, counted as `tokenCount(of:)` counts, once a
+    /// process for each set of instructions, tools and shape; nil where that
+    /// doesn't count.
+    public func fixedTokenCost(for shape: AskReplyShape) async -> Int? {
+        await counter?.fixedCost(shape)
     }
 
     /// The tool calls in the session's transcript, across all its turns. One
@@ -618,6 +650,20 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         }
         return session.logFeedbackAttachment(sentiment: verdict)
     }
+}
+
+/// How an on-device session's tokens are counted (`AskSession.tokenCount(of:)`
+/// and `fixedTokenCost(for:)`), handed to `AppleAskSession` by the seam that
+/// built it, which knows its instructions and tools and calls the model's
+/// tokenizer (`SystemLanguageModel.tokenCount(for:)`). Closures, so this
+/// file names nothing the watch's SDK lacks: the tokenizer is unavailable on
+/// watchOS, where `AppleModelSeam` doesn't build.
+nonisolated struct AskTokenCounter: Sendable {
+    /// The instructions, tools and a shape's schema, or nil where the count
+    /// failed.
+    let fixedCost: @Sendable (AskReplyShape) async -> Int?
+    /// Transcript entries' tokens, or nil where the count failed.
+    let entries: @Sendable ([Transcript.Entry]) async -> Int?
 }
 
 /// A response that stopped at the token cap its request set, where what it

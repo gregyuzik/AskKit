@@ -248,6 +248,40 @@ nonisolated public protocol AskSession: Sendable {
     /// Nil by default: a session of a host's own is counted by its
     /// transcript, before and after, as it always was.
     func newestToolCallCount() async -> Int?
+
+    /// `entries`' tokens as this session's model counts them, or nil where it
+    /// can't count, or the count failed. The engine counts each exchange a
+    /// seed may write (`seed(_:)`), rendered as the seed writes it, without
+    /// the reply's schema, which `fixedTokenCost(for:)` counts once.
+    ///
+    /// **Why the engine asks.** A seed has to fit the window the session has
+    /// left once its instructions, tools and schema are in: "every session
+    /// interaction with the model consumes input and output tokens from this
+    /// window. This includes all prompts, instructions, tool definitions and
+    /// their input and output, generable type schemas, and all of the
+    /// model's responses", and "Use `tokenCount(for:)` to understand how many
+    /// tokens your prompt, instruction, or tool uses" ("Managing the context
+    /// window"). The engine plans a seed from these counts only when every
+    /// one it needs comes back, inside the turn's deadline.
+    ///
+    /// Nil by default, as is `fixedTokenCost(for:)`: the engine then plans
+    /// the seed from characters (`AskContinuation.estimatedTokens`) against a
+    /// fixed cost measured on a domain with ten tools. `AppleAskSession`
+    /// counts on device, where `AppleModelSeam` built it; Private Cloud
+    /// Compute's model has no tokenizer AskKit can ask, and
+    /// `SystemLanguageModel.tokenCount(for:)` is unavailable on watchOS.
+    func tokenCount(of entries: [Transcript.Entry]) async -> Int?
+
+    /// What this session holds before its first prompt, in tokens, as its
+    /// model counts them: its instructions, its tools' definitions and the
+    /// schema of `shape`'s reply, which a seed's first prompt carries. Nil
+    /// where it can't count, or the count failed; nil by default
+    /// (`tokenCount(of:)` says what the engine does then).
+    ///
+    /// The shape is the engine's to say (`AskDomain.replyShape`): a session
+    /// is built with its tools and instructions, and learns the shape only
+    /// from each request.
+    func fixedTokenCost(for shape: AskReplyShape) async -> Int?
 }
 
 nonisolated extension AskSession {
@@ -271,6 +305,12 @@ nonisolated extension AskSession {
 
     /// No count kept: the engine counts by the transcript.
     public func newestToolCallCount() async -> Int? { nil }
+
+    /// Nothing counted: the engine estimates the seed from characters.
+    public func tokenCount(of entries: [Transcript.Entry]) async -> Int? { nil }
+
+    /// Nothing counted: the engine takes the measured fixed cost.
+    public func fixedTokenCost(for shape: AskReplyShape) async -> Int? { nil }
 
     /// The words alone when there are no photos, and a refusal when there are.
     public func stream(

@@ -71,6 +71,20 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   no longer copying the session's whole transcript at each one. Defaulted to nil, so a session of a
   host's own needs no change and is counted by its transcript, as before.
 
+- **`AskSession.tokenCount(of:)` and `AskSession.fixedTokenCost(for:)`: a seed is planned from the
+  model's own count.** On device the engine asks the new session what it holds before its first prompt
+  (its instructions, its tools' definitions and the reply's schema) and what each exchange a seed may
+  write costs, rendered as the seed writes it, and plans the seed from those counts, inside the turn's
+  deadline: "Use `tokenCount(for:)` to understand how many tokens your prompt, instruction, or tool
+  uses" ("Managing the context window"). A host with three tools is no longer budgeted as one with ten,
+  so an older exchange a larger seed holds isn't recapped. A fixed cost or a count that is nil, or comes
+  too late, plans the whole seed from characters against the measured fixed cost, as before; the two
+  are never mixed. `AppleAskSession` counts where `AppleModelSeam` built it on device, with
+  `SystemLanguageModel.tokenCount(for:)`, which needs no session, each fixed cost once a process; Private
+  Cloud Compute's, a host router's and every session on watchOS count nothing. Both default to nil, so a
+  session of a host's own needs no change. The routing log says which the seed was planned from, and
+  with the counts, the fixed cost and how long they took.
+
 - **`AskThreadTail.followUps` and `AskThreadTail.questionKind`: a thread read back keeps each answer's
   chips and question kind**, through `init(question:answer:rowTitles:followUps:questionKind:)`; the
   initializer without them is as it was and gives none. AskUI's store fills them from the answers the

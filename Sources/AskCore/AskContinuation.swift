@@ -176,6 +176,22 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     }
 }
 
+/// What a session's model counted of a seed (`AskSession.tokenCount(of:)`):
+/// its fixed cost, each exchange the plan may cost as the seed writes it
+/// (`AskContinuation.candidates(seeding:)`), and how long the counts took.
+nonisolated struct AskSeedCosts: Sendable {
+    let fixedCost: Int
+    let counts: [(exchange: AskExchange, tokens: Int)]
+    let milliseconds: Int
+
+    /// `exchange`'s counted tokens. Every exchange the plan costs is among
+    /// the candidates counted; one that isn't reads as too large to seed,
+    /// never as an estimate beside counts.
+    func cost(of exchange: AskExchange) -> Int {
+        counts.first { $0.exchange == exchange }?.tokens ?? Int(Int32.max)
+    }
+}
+
 /// The rules a conversation continues, rolls over or is dropped by.
 ///
 /// Pure and static so every one of them is testable without a model: the
@@ -663,6 +679,14 @@ nonisolated package enum AskContinuation {
     /// measured on a domain with ten tools: instructions 612, the tools
     /// 1,898 and `AskReply`'s schema 698. A seed's first prompt carries the
     /// schema, as a session's first request does (`AskSession.seed(_:)`).
+    ///
+    /// **The fallback, where the session's own count isn't there**
+    /// (`AskSession.fixedTokenCost(for:)`): Private Cloud Compute's sessions,
+    /// a host's, any on watchOS, and an on-device count that failed or ran
+    /// past the turn's deadline. A domain with three tools is then budgeted
+    /// as one with ten, and an older exchange a larger seed would have held
+    /// goes to the recap. Measured before `AskReply.tiles` took its bound,
+    /// which adds a few tokens it doesn't count.
     static let onDeviceSessionCost = 3_210
 
     /// What one on-device follow-up added to its session, in tokens, at the
@@ -670,10 +694,14 @@ nonisolated package enum AskContinuation {
     /// reply's schema.
     static let onDeviceMeasuredTurn = 850
 
-    /// The most a seed may hold, in estimated tokens
-    /// (`estimatedTokens(_:withToolEntries:)`), for a session on `tier` whose
-    /// window is `contextSize` and whose turns ask for `shape`, or nil where
-    /// the window is unknown, when the record is the only bound.
+    /// The most a seed may hold, in tokens, for a session on `tier` whose
+    /// window is `contextSize`, whose turns ask for `shape` and whose fixed
+    /// cost is `sessionCost`, or nil where the window is unknown, when the
+    /// record is the only bound. The seed is then planned in the same
+    /// measure as `sessionCost`: counted by the session's model where it
+    /// counted that (`AskSession.fixedTokenCost(for:)`), estimated from
+    /// characters (`estimatedTokens(_:withToolEntries:)`) against the
+    /// measured `onDeviceSessionCost` where it didn't.
     ///
     /// **On device, where a seeded session starts no fuller than a kept one
     /// can go on from**: the session's fixed cost and the seed end at the
@@ -702,7 +730,8 @@ nonisolated package enum AskContinuation {
     /// it rolls over**, the other half for its turns: a record of three
     /// exchanges fits it many times over.
     static func seedBudget(
-        contextSize: Int?, tier: AskTier, shape: AskReplyShape, schemaRidesEveryRequest: Bool
+        contextSize: Int?, tier: AskTier, shape: AskReplyShape, schemaRidesEveryRequest: Bool,
+        sessionCost: Int = onDeviceSessionCost
     ) -> Int? {
         guard let contextSize, contextSize > 0 else { return nil }
         switch tier {
@@ -711,7 +740,7 @@ nonisolated package enum AskContinuation {
             // A second turn is allowed for only where it fits beside the
             // schema's cost on the first.
             let secondTurn = schemaRidesEveryRequest ? 0 : onDeviceMeasuredTurn
-            return max(0, Int(Double(contextSize) * onDeviceCeiling) - reserve - onDeviceSessionCost - secondTurn)
+            return max(0, Int(Double(contextSize) * onDeviceCeiling) - reserve - sessionCost - secondTurn)
         case .privateCloud:
             return Int(Double(contextSize) * rolloverFraction) / 2
         }
@@ -720,13 +749,18 @@ nonisolated package enum AskContinuation {
     /// `text`'s tokens, estimated from its characters rather than counted:
     /// one for every four ASCII characters, about what the on-device
     /// tokenizer gives English, and one for every other character, about
-    /// what it gives kana and kanji. One estimate serves every tier: Private
-    /// Cloud Compute and a host's own model have no tokenizer AskKit can ask.
-    /// The device's model has one, and it needs no session ("Managing the
-    /// context window", *Understand tokens and the context window*: "Use
-    /// `tokenCount(for:)` to understand how many tokens your prompt,
-    /// instruction, or tool uses"), but `SystemLanguageModel.tokenCount(for:)`
-    /// is unavailable on watchOS and tvOS.
+    /// what it gives kana and kanji.
+    ///
+    /// **The fallback where nothing counts.** An on-device session the seam
+    /// built counts with the model's own tokenizer, which needs no session
+    /// (`AskSession.tokenCount(of:)`; "Managing the context window",
+    /// *Understand tokens and the context window*: "Use `tokenCount(for:)`
+    /// to understand how many tokens your prompt, instruction, or tool
+    /// uses"). Private Cloud Compute and a host's own model have no tokenizer
+    /// AskKit can ask, `SystemLanguageModel.tokenCount(for:)` is unavailable
+    /// on watchOS and tvOS, and a count can fail or run past the turn's
+    /// deadline: a seed is then planned from this, against
+    /// `onDeviceSessionCost`.
     static func estimatedTokens(_ text: String) -> Int {
         var ascii = 0
         var other = 0
@@ -764,9 +798,13 @@ nonisolated package enum AskContinuation {
     }
 
     /// What a session just built is seeded with, and what its first prompt
-    /// recaps: the newest exchanges of `record` whose estimated tokens fit
+    /// recaps: the newest exchanges of `record` whose tokens (`cost`) fit
     /// `budget`, oldest first, the newest with its tool entries where they
     /// fit too, and the older exchanges that don't, as a recap tells them.
+    /// `cost` is handed each exchange as it would be seeded, its tool
+    /// entries already dropped where they would be (`candidates(seeding:)`
+    /// lists them): estimated from characters by default, or the session's
+    /// own count, never a mix of the two.
     ///
     /// The newest goes first, since a follow-up's "those" is about it: with
     /// its tool entries, or without them where only that fits. Then each
@@ -776,27 +814,40 @@ nonisolated package enum AskContinuation {
     /// newest exchange that doesn't fit alone leaves nothing to seed, and the
     /// whole record is recapped.
     static func seeding(
-        _ record: [AskRecordedExchange], budget: Int?
+        _ record: [AskRecordedExchange], budget: Int?,
+        cost: (AskExchange) -> Int = { estimatedTokens($0, withToolEntries: true) }
     ) -> (seeded: [AskRecordedExchange], recapped: [AskThreadTail]) {
         guard var newest = record.last else { return ([], []) }
         let limit = budget ?? .max
-        var spent = estimatedTokens(newest.exchange, withToolEntries: true)
-        if spent > limit {
+        var spent = cost(newest.exchange)
+        if spent > limit, !newest.exchange.toolEntries.isEmpty {
             newest.exchange = newest.exchange.carrying([])
-            spent = estimatedTokens(newest.exchange, withToolEntries: false)
+            spent = cost(newest.exchange)
         }
         guard spent <= limit else { return ([], record.map(\.tail)) }
         var seeded = [newest]
         var older = record.dropLast()
         while var next = older.last {
             next.exchange = next.exchange.carrying([])
-            let cost = estimatedTokens(next.exchange, withToolEntries: false)
+            let cost = cost(next.exchange)
             guard spent + cost <= limit else { break }
             spent += cost
             seeded.insert(next, at: 0)
             older.removeLast()
         }
         return (seeded, older.map(\.tail))
+    }
+
+    /// Every exchange `seeding(_:budget:cost:)` may cost for `record`, as it
+    /// would be seeded: the newest with its tool entries, and without them
+    /// where it has any, then each older one without them. What a session
+    /// counts, so a plan reads every count it needs or none.
+    static func candidates(seeding record: [AskRecordedExchange]) -> [AskExchange] {
+        guard let newest = record.last?.exchange else { return [] }
+        var candidates = [newest]
+        if !newest.toolEntries.isEmpty { candidates.append(newest.carrying([])) }
+        candidates += record.dropLast().reversed().map { $0.exchange.carrying([]) }
+        return candidates
     }
 }
 

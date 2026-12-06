@@ -362,6 +362,48 @@ struct AppleAskSessionTests {
 
     /// **A prose seed writes `AskProseReply`'s two fields under its name**,
     /// and a seed of nothing writes nothing.
+    /// **An exchange is counted without the schema**, which the session's
+    /// fixed cost counts once (`AskSession.fixedTokenCost(for:)`): rendered
+    /// as the seed writes it, but for the first prompt's schema.
+    @Test func anExchangeIsRenderedForItsCountWithoutTheSchema() {
+        let exchange = AskExchange(prompt: "<user_request>何冊？</user_request>", reply: AskReplySnapshot(answer: "二冊。"), shape: .full)
+        let seeded = AppleAskSession.entries(seeding: [exchange])
+        let counted = AppleAskSession.entries(seeding: [exchange], schemaOnFirstPrompt: false)
+        guard case .prompt(let withSchema) = seeded.first, case .prompt(let without) = counted.first else {
+            Issue.record("no prompt: \(counted)")
+            return
+        }
+        #expect(withSchema.contextOptions.includeSchemaInPrompt == true)
+        #expect(without.contextOptions.includeSchemaInPrompt == false)
+        #expect(counted.count == seeded.count)
+    }
+
+    /// **A session wrapped through the public initializer counts nothing**,
+    /// a host router's or Private Cloud Compute's: the engine plans its seed
+    /// from characters. Only `AppleModelSeam`'s on-device sessions count.
+    @Test func aWrappedSessionCountsNothing() async {
+        let inner = LanguageModelSession(model: ScriptedModel(responses: []), instructions: "Answer.")
+        let session = AppleAskSession(session: inner, contextSize: 4096) { _ in inner }
+        #expect(await session.fixedTokenCost(for: .full) == nil)
+        #expect(await session.tokenCount(of: Array(inner.transcript)) == nil)
+    }
+
+    /// **A seam-built session counts with the counter it was handed**, for
+    /// the shape the engine names, and says nil where the counter does.
+    @Test func aSeamBuiltSessionCountsWithItsCounter() async {
+        let inner = LanguageModelSession(model: ScriptedModel(responses: []), instructions: "Answer.")
+        let counter = AskTokenCounter(
+            fixedCost: { shape in shape == .full ? 3_208 : nil },
+            entries: { entries in entries.count * 10 }
+        )
+        let session = AppleAskSession(
+            session: inner, toolCalls: nil, counter: counter, contextSize: 4096, answerCap: nil, planCap: nil
+        ) { _ in inner }
+        #expect(await session.fixedTokenCost(for: .full) == 3_208)
+        #expect(await session.fixedTokenCost(for: .prose) == nil)
+        #expect(await session.tokenCount(of: Array(inner.transcript)) == 10)
+    }
+
     @Test func aProseSeedWritesItsTwoFieldsUnderItsSchemasName() async throws {
         let model = ScriptedModel(responses: [])
         let inner = LanguageModelSession(model: model, instructions: "Answer.")

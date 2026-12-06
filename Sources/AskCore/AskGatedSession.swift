@@ -139,6 +139,12 @@ nonisolated struct AskGatedSession: AskSession {
 
     func newestToolCallCount() async -> Int? { await base.newestToolCallCount() }
 
+    /// Passed on: counting runs the tokenizer, not a generation, so it waits
+    /// at no generation gate.
+    func tokenCount(of entries: [Transcript.Entry]) async -> Int? { await base.tokenCount(of: entries) }
+
+    func fixedTokenCost(for shape: AskReplyShape) async -> Int? { await base.fixedTokenCost(for: shape) }
+
     /// A generation's snapshots, begun once the generation gate lets it
     /// through, and ended before it lets the next one in. A reader that
     /// lets the stream go ends the generation with it, and the generation

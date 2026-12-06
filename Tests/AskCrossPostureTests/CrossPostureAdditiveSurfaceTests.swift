@@ -60,6 +60,16 @@ import AskUI
         #expect(await SurfaceSession().newestToolCallCount() == nil)
     }
 
+    /// A session of a host's own counts no tokens by default: the defaults,
+    /// called off any actor, say nil, so the engine plans a seed from
+    /// characters against the measured fixed cost.
+    @Test func aHostsSessionCountsNoTokensByDefault() async {
+        let entries = [Transcript.Entry.prompt(Transcript.Prompt(segments: [.text(Transcript.TextSegment(content: "How many?"))]))]
+        #expect(await SurfaceSession().tokenCount(of: entries) == nil)
+        #expect(await SurfaceSession().fixedTokenCost(for: .full) == nil)
+        #expect(await SurfaceSession().fixedTokenCost(for: .prose) == nil)
+    }
+
     /// An exchange of a thread read back is built, and read, off any actor,
     /// with its chips and question kind, and the initializer without them
     /// gives none.

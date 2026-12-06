@@ -475,6 +475,122 @@ extension AskEngineTests {
         }
     }
 
+    // MARK: - Counted, or estimated, never a mix (item 4)
+
+    /// Two long answers, every turn past the device's line, so the third
+    /// question seeds both if they fit and recaps the first if they don't.
+    private func twoLongAnswersThenAThird(
+        _ session: FakeSession, engine: AskEngine<FakeDomain>
+    ) async -> TurnRecording {
+        let long = String(repeating: "Play it loud. ", count: 180)
+        session.script(FakeSession.Script(usage: AskUsage(inputTokens: 5_000, outputTokens: 200), contextSize: 8_192))
+        session.scripts([grounded(long + "One."), grounded(long + "Two."), grounded("Three.")])
+        _ = await record(engine.ask("first?"))
+        _ = await record(engine.ask("second?"))
+        return await record(engine.ask("third?"))
+    }
+
+    /// **Where the session's model counts, the seed is planned from its
+    /// counts** ("Managing the context window", *Understand tokens and the
+    /// context window*: "Use `tokenCount(for:)` to understand how many tokens
+    /// your prompt, instruction, or tool uses"): counted small against a
+    /// counted fixed cost, both long answers fit, where the estimate
+    /// recapped the first.
+    @Test func aCountedSeedKeepsWhatTheEstimateWouldRecap() async throws {
+        let (engine, _, session, log) = makeSeedingEngine()
+        session.fixedCost.withLock { $0 = 3_000 }
+        session.tokenCounter.withLock { $0 = { _ in 50 } }
+        let third = await twoLongAnswersThenAThird(session, engine: engine)
+        #expect(third.answer?.text == "Three.")
+        #expect(third.summarizedCount == 0)
+        let seeded = session.seededRecords.withLock { $0 }
+        try #require(seeded.count == 2)
+        #expect(seeded[1].record.count == 2, "both exchanges fit the counted budget")
+        // How long the counts took is the engine's clock's to say.
+        #expect(log.routings.withLock { $0 }.contains {
+            $0.hasPrefix("onDevice planned the seed from counted tokens: fixed cost 3000, budget 1465, 2 exchanges counted in ")
+                && $0.hasSuffix(" ms")
+        })
+        // Each exchange was counted without the schema the fixed cost holds.
+        for entries in session.countedEntries.withLock({ $0 }) {
+            guard case .prompt(let prompt) = entries.first else { Issue.record("no prompt: \(entries)"); continue }
+            #expect(prompt.contextOptions.includeSchemaInPrompt == false)
+        }
+    }
+
+    /// **One count that comes back nil plans the whole seed from the
+    /// estimate**: the others are thrown away, not mixed with it, and the
+    /// first long answer is recapped as the estimate says.
+    @Test func oneNilCountPlansTheWholeSeedFromTheEstimate() async throws {
+        let (engine, _, session, log) = makeSeedingEngine()
+        session.fixedCost.withLock { $0 = 3_000 }
+        session.tokenCounter.withLock {
+            $0 = { entries in FakeSession.promptText(of: entries)?.contains("first?") == true ? nil : 50 }
+        }
+        let third = await twoLongAnswersThenAThird(session, engine: engine)
+        #expect(third.summarizedCount == 1)
+        #expect(session.seededRecords.withLock { $0 }.last?.record.count == 1)
+        let routings = log.routings.withLock { $0 }
+        #expect(routings.contains("onDevice planned the seed from estimated tokens: budget 1255"))
+    }
+
+    /// **A session that counts no fixed cost is asked for no exchange's
+    /// count**, a host's or one whose count failed: the estimate plans it.
+    @Test func noFixedCostAsksForNoCounts() async throws {
+        let (engine, _, session, log) = makeSeedingEngine()
+        session.tokenCounter.withLock { $0 = { _ in 50 } }
+        let third = await twoLongAnswersThenAThird(session, engine: engine)
+        #expect(third.summarizedCount == 1)
+        #expect(session.countedEntries.withLock { $0 }.isEmpty)
+        #expect(log.routings.withLock { $0 }.filter { $0.contains("planned the seed from") }
+            == Array(repeating: "onDevice planned the seed from estimated tokens: budget 1255", count: 2))
+    }
+
+    /// **Private Cloud Compute counts nothing**: its budget is half its
+    /// rollover line, and its model has no tokenizer AskKit can ask.
+    @Test func privateCloudIsNeverAskedToCount() async throws {
+        let (engine, seam, log) = makeEngine()
+        let session = seam.session(for: .privateCloud)
+        session.seeds.withLock { $0 = true }
+        session.fixedCost.withLock { $0 = 3_000 }
+        session.tokenCounter.withLock { $0 = { _ in 50 } }
+        session.script(FakeSession.Script(contextSize: 32_768))
+        session.scripts([grounded("Two."), FakeSession.Script(error: AskError.couldNotAnswer), grounded("Dune.")])
+        _ = await record(engine.ask("How many?"))
+        _ = await record(engine.ask("And the other?"))
+        let next = await record(engine.ask("Which is older?"))
+        #expect(next.answer?.text == "Dune.")
+        #expect(session.seededRecords.withLock { $0 }.count == 1)
+        #expect(session.countedEntries.withLock { $0 }.isEmpty)
+        #expect(!log.routings.withLock { $0 }.contains { $0.contains("planned the seed from") })
+    }
+
+    /// **A count that waits on the model past the turn's deadline is read as
+    /// none** (`read(until:)`), and the seed is planned from the estimate,
+    /// rather than the count holding the turn.
+    @Test func aCountHeldPastTheDeadlineIsReadAsNone() async throws {
+        let clock = TestClock()
+        let domain = FakeDomain()
+        let (engine, seam, log) = makeEngine(
+            domain: domain, states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)], clock: clock
+        )
+        let session = seam.session(for: .onDevice)
+        session.seeds.withLock { $0 = true }
+        session.fixedCost.withLock { $0 = 3_000 }
+        session.tokenCounter.withLock { $0 = { _ in 50 } }
+        session.script(FakeSession.Script(contextSize: 8_192))
+        session.scripts([runsAway("Two."), grounded("Dune.")])
+        _ = await record(engine.ask("How many?"))
+        domain.deadlineOverride.set(.milliseconds(200))
+        session.tokenCountHold.arm()
+        defer { session.tokenCountHold.release() }
+        async let asked = record(engine.ask("Which is older?"))
+        try await spin("the count to be held") { session.tokenCountHold.waiters > 0 }
+        clock.advance(by: .milliseconds(200))
+        _ = await asked
+        #expect(log.routings.withLock { $0 }.contains("onDevice planned the seed from estimated tokens: budget 1255"))
+    }
+
     /// **A seed the estimate let past the window starts over with a recap**,
     /// once, as an overflowing follow-up does.
     @Test func aSeedThatOverflowsStartsOverWithARecap() async throws {
@@ -625,6 +741,59 @@ extension AskEngineTests {
         let plan = AskContinuation.seeding(record, budget: one * 2)
         #expect(plan.seeded.map(\.tail.question) == ["q2", "q3"])
         #expect(plan.recapped.map(\.question) == ["q1"])
+    }
+
+    /// **A counter changes what a seed keeps** (item 4): the same record
+    /// and budget keep two exchanges by the estimate, all three where the
+    /// model counts each small, and none where it counts each past the
+    /// budget.
+    @Test func aCounterChangesWhatASeedKeeps() {
+        let long = String(repeating: "Long answer. ", count: 100)
+        let record = [exchange(1, answer: long), exchange(2, answer: long), exchange(3, answer: long)]
+        let budget = AskContinuation.estimatedTokens(record[2].exchange, withToolEntries: false) * 2
+        #expect(AskContinuation.seeding(record, budget: budget).seeded.map(\.tail.question) == ["q2", "q3"])
+        let small = AskContinuation.seeding(record, budget: budget) { _ in 10 }
+        #expect(small.seeded.map(\.tail.question) == ["q1", "q2", "q3"] && small.recapped.isEmpty)
+        let large = AskContinuation.seeding(record, budget: budget) { _ in budget + 1 }
+        #expect(large.seeded.isEmpty && large.recapped.map(\.question) == ["q1", "q2", "q3"])
+    }
+
+    /// **What a counter is asked**: every exchange the plan may cost, as the
+    /// seed writes it, so a plan has every count it needs or none: the
+    /// newest with its tool entries and without them, then each older one
+    /// without them. A newest with none is asked once.
+    @Test func everyExchangeThePlanMayCostIsACandidate() {
+        let record = [exchange(1, tools: [Self.output]), exchange(2), exchange(3, tools: [Self.output])]
+        let candidates = AskContinuation.candidates(seeding: record)
+        #expect(candidates.map(\.prompt) == ["p3", "p3", "p2", "p1"])
+        #expect(candidates.map(\.toolEntries) == [[Self.output], [], [], []])
+        #expect(AskContinuation.candidates(seeding: Array(record.prefix(2))).map(\.prompt) == ["p2", "p1"])
+        #expect(AskContinuation.candidates(seeding: []).isEmpty)
+        // Each cost the plan asks for is among them.
+        let costs = AskSeedCosts(
+            fixedCost: 3_000, counts: candidates.enumerated().map { (exchange: $1, tokens: 100 + $0) }, milliseconds: 0
+        )
+        var asked: [AskExchange] = []
+        _ = AskContinuation.seeding(record, budget: 150) { exchange in
+            asked.append(exchange)
+            return costs.cost(of: exchange)
+        }
+        #expect(asked.allSatisfy { candidates.contains($0) })
+        #expect(costs.cost(of: candidates[1]) == 101)
+    }
+
+    /// **A counted fixed cost sets the budget** in place of the measured
+    /// 3,210, in either arm.
+    @Test func aCountedFixedCostSetsTheBudget() {
+        #expect(AskContinuation.seedBudget(
+            contextSize: 8_192, tier: .onDevice, shape: .full, schemaRidesEveryRequest: true, sessionCost: 2_000
+        ) == 2_465)
+        #expect(AskContinuation.seedBudget(
+            contextSize: 8_192, tier: .onDevice, shape: .full, schemaRidesEveryRequest: false, sessionCost: 2_000
+        ) == 2_313)
+        #expect(AskContinuation.seedBudget(
+            contextSize: 8_192, tier: .onDevice, shape: .full, schemaRidesEveryRequest: true, sessionCost: 7_000
+        ) == 0)
     }
 
     /// The newest's tool entries go where only it fits without them; a

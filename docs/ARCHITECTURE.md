@@ -159,7 +159,7 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      `.summarized`, then only), a line per photo, the scope line, the steer when rerolling, the referent
      and the fenced question, with the answer's language after it on device. It runs the turn as a fresh session does, the grounded retry included, but
      on device its first request has to call a tool before it answers only where the thread carried no
-     rows ([retrieval before the answer](#tiers-and-the-seam)). One the estimate let past the window is
+     rows ([retrieval before the answer](#tiers-and-the-seam)). One whose seed let it past the window is
      asked again once, at once, on a fresh session.
    - **Fresh.** Otherwise a fresh session starts, as a seeded one does, with a prompt of the domain's
      `promptPrefix`, a recap when the thread has a record the session couldn't take (reported as
@@ -600,11 +600,21 @@ and leaves room for one measured follow-up, so the seeded session takes a second
 over, and its worst turn ends at 7,781, before a recap of what the seed left out and the re-ask's domain
 lines. The newest exchange goes first, with its rows where they fit and without them where only it
 fits, then each older one while it fits; what doesn't is recapped ahead of the follow-up's prompt. On
-Private Cloud Compute the budget is half the rollover line. Tokens are estimated from
-characters, four ASCII characters or one other character a token (`AskContinuation.estimatedTokens`),
-one estimate for every tier: Private Cloud Compute and a host's model have no tokenizer AskKit can ask,
-and the device's, which counts without a session (`SystemLanguageModel.tokenCount(for:)`), is
-unavailable on watchOS and tvOS.
+Private Cloud Compute the budget is half the rollover line.
+
+**Counted, or estimated, never a mix.** On device the engine asks the new session for its fixed cost
+(`AskSession.fixedTokenCost(for:)`: its instructions, tools and the reply's schema) and each exchange
+the plan may cost (`AskSession.tokenCount(of:)`), rendered as the seed writes it without the schema, all
+inside the turn's deadline, and plans the seed from those counts against the counted fixed cost:
+"Use `tokenCount(for:)` to understand how many tokens your prompt, instruction, or tool uses"
+("Managing the context window", *Understand tokens and the context window*). `AppleAskSession` counts
+where `AppleModelSeam` built it on device, with the model's tokenizer, which needs no session
+(`SystemLanguageModel.tokenCount(for:)`), each fixed cost once a process. Where any count is missing (a
+host's session, Private Cloud Compute's, whose model has no tokenizer AskKit can ask, any on watchOS
+and tvOS, where the tokenizer is unavailable, or a count that failed or came past the deadline), the
+whole seed is planned from characters, four ASCII characters or one other character a token
+(`AskContinuation.estimatedTokens`), against the fixed cost measured on ten tools. The reserve takes the
+schema's documented 698 or 186 either way: the rollover check reads it before every follow-up.
 
 **The recap.** A session that can't be seeded (a host's own, whose `seed(_:)` is the default) opens with
 a **recap** instead, and so do the exchanges a seed leaves out: "Already discussed:" with up to twelve

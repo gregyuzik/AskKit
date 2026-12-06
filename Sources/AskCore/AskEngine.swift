@@ -1332,10 +1332,11 @@ public actor AskEngine<Domain: AskDomain> {
                 started: started, deadline: deadline, drawn: drawn, continuation: continuation
             )
         } catch let error as AskError where error == .contextTooLarge && seeded != nil {
-            // **A seed the estimate let past the window** (`AskContinuation
-            // .estimatedTokens`): asked again at once, once, on a session
-            // opened with a recap, as an overflowing follow-up is, unless it
-            // had drawn prose with too little time left to draw new.
+            // **A seed its plan let past the window**, counted or
+            // estimated (`AskContinuation.estimatedTokens`), whose turn then
+            // outgrew it: asked again at once, once, on a session opened
+            // with a recap, as an overflowing follow-up is, unless it had
+            // drawn prose with too little time left to draw new.
             if !drawn.prose.isEmpty, deadline - clock.now() < Self.restartFloor {
                 log.routing("a seeded \(served.rawValue) session outgrew its window with too little time left to start over — keeping what it drew")
                 throw error
@@ -1527,10 +1528,34 @@ public actor AskEngine<Domain: AskDomain> {
             record[record.count - 1].exchange = record[record.count - 1].exchange.carrying(entries)
         }
         let window = await read(until: deadline) { await session.contextSize() } ?? nil
-        let plan = AskContinuation.seeding(record, budget: AskContinuation.seedBudget(
+        // **Counted where the session's model can count, estimated where it
+        // can't, never a mix** (`AskSession.tokenCount(of:)`): on device,
+        // with a window to plan against, the fixed cost and every exchange
+        // the plan may cost, each as the seed writes it; a fixed cost or a
+        // count that is nil, or past the deadline, plans the whole seed from
+        // characters against the measured fixed cost
+        // (`AskContinuation.onDeviceSessionCost`).
+        let counted = tier == .onDevice && window != nil
+            ? await countedSeedCosts(session, record: record, deadline: deadline) : nil
+        let budget = AskContinuation.seedBudget(
             contextSize: window, tier: tier, shape: replyShape,
-            schemaRidesEveryRequest: schemaRidesEveryOnDeviceRequest
-        ))
+            schemaRidesEveryRequest: schemaRidesEveryOnDeviceRequest,
+            sessionCost: counted?.fixedCost ?? AskContinuation.onDeviceSessionCost
+        )
+        let plan = if let counted {
+            AskContinuation.seeding(record, budget: budget, cost: counted.cost(of:))
+        } else {
+            AskContinuation.seeding(record, budget: budget)
+        }
+        if tier == .onDevice, window != nil {
+            // For the probe: the fixed cost counted against the measured
+            // 3,210, and what counting cost the turn.
+            if let counted {
+                log.routing("\(tier.rawValue) planned the seed from counted tokens: fixed cost \(counted.fixedCost), budget \(budget ?? 0), \(counted.counts.count) exchanges counted in \(counted.milliseconds) ms")
+            } else {
+                log.routing("\(tier.rawValue) planned the seed from estimated tokens: budget \(budget ?? 0)")
+            }
+        }
         guard !plan.seeded.isEmpty else {
             log.routing("\(tier.rawValue) can't seed a session: the newest exchange doesn't fit its window")
             return nil
@@ -1540,6 +1565,41 @@ public actor AskEngine<Domain: AskDomain> {
         let rows = exchanges.last?.toolEntries.isEmpty == false ? " and its rows" : ""
         log.routing("\(tier.rawValue) seeded a new session with \(exchanges.count) exchanges\(rows), \(plan.recapped.count) recapped")
         return (plan.seeded, plan.recapped)
+    }
+
+    /// What `session`'s model counts of a seed of `record`: its fixed cost
+    /// (`AskSession.fixedTokenCost(for:)`) and every exchange the plan may
+    /// cost (`AskContinuation.candidates(seeding:)`), each rendered as the
+    /// seed writes it, without the schema the fixed cost holds
+    /// (`AppleAskSession.entries(seeding:schemaOnFirstPrompt:)`). Nil unless
+    /// every count comes back inside the turn's deadline: the fixed cost
+    /// first, and the exchanges only once it has, at once, in one read.
+    private func countedSeedCosts(
+        _ session: any AskSession, record: [AskRecordedExchange], deadline: ContinuousClock.Instant
+    ) async -> AskSeedCosts? {
+        let started = clock.now()
+        let shape = replyShape
+        guard let fixedCost = await read(until: deadline, { await session.fixedTokenCost(for: shape) }) ?? nil else {
+            return nil
+        }
+        let candidates = AskContinuation.candidates(seeding: record)
+        let rendered = candidates.map { AppleAskSession.entries(seeding: [$0], schemaOnFirstPrompt: false) }
+        let counts = await read(until: deadline) { () async -> [Int]? in
+            await withTaskGroup(of: (Int, Int?).self) { group in
+                for (index, entries) in rendered.enumerated() {
+                    group.addTask { (index, await session.tokenCount(of: entries)) }
+                }
+                var counts = [Int?](repeating: nil, count: rendered.count)
+                for await (index, count) in group { counts[index] = count }
+                let all = counts.compactMap(\.self)
+                return all.count == counts.count ? all : nil
+            }
+        } ?? nil
+        guard let counts else { return nil }
+        return AskSeedCosts(
+            fixedCost: fixedCost, counts: zip(candidates, counts).map { (exchange: $0, tokens: $1) },
+            milliseconds: Int(((clock.now() - started) / .milliseconds(1)).rounded())
+        )
     }
 
     /// The prompt for the second half of a grounded retry: the planner picks
