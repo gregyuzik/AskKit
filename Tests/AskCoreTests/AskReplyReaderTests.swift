@@ -7,7 +7,7 @@ import Testing
 
 /// The reply reader, read as the engine reads a reply: what it draws of each
 /// snapshot (`AskReplyReader.partial(_:)`), what the answer keeps of the
-/// reply its stream ended on (`AskReplyReader.reply(_:stoppedBy:)`), and what a turn an
+/// reply its stream ended on (`AskReplyReader.reply(_:stoppedAt:)`), and what a turn an
 /// earlier build saved reads back as (`AskReplyReader.readBack(_:)`).
 @Suite(.timeLimit(.minutes(1))) struct AskReplyReaderTests {
     /// The answer a finished reply with `answer` as its field keeps.
@@ -138,7 +138,7 @@ import Testing
     /// structure began.
     @Test func aStopForItsStructureReadsAsTheCapThere() {
         let inTheAnswer = AskReplyReader.reply(
-            AskReplySnapshot(answer: "全部で8冊です。」}ctrl46"), stoppedBy: .structure(.answer)
+            AskReplySnapshot(answer: "全部で8冊です。」}ctrl46"), stoppedAt: .answer
         )
         #expect(inTheAnswer == AskReplyReader.Reading(
             text: "全部で8冊です。", isTruncated: false, choseTheRest: false, followUps: [], endedShort: true
@@ -148,7 +148,7 @@ import Testing
                 answer: "Play **Rumours**.", questionKind: "pick", showsEveryMatch: false, tiles: ["Rumours"],
                 followUps: ["他にどの本が古いですか？", "どの本が一番古いですか？」]}```json"]
             ),
-            stoppedBy: .structure(.followUps)
+            stoppedAt: .followUps
         )
         #expect(inTheFollowUps == AskReplyReader.Reading(
             text: "Play **Rumours**.", isTruncated: false, choseTheRest: true,
@@ -175,16 +175,16 @@ import Testing
             answer: "全部で8冊です。", questionKind: "count", showsEveryMatch: false, tiles: ["Go"],
             followUps: ["一番古いのは？", "他には？」]}ctrl46```json"]
         )
-        let read = AskReplyReader.reply(whole, stoppedBy: .structure(.followUps))
+        let read = AskReplyReader.reply(whole, stoppedAt: .followUps)
         #expect(AskReplyReader.keptReply(whole, read: read) == AskReplySnapshot(
             answer: "全部で8冊です。", questionKind: "count", showsEveryMatch: false, tiles: ["Go"],
             followUps: ["一番古いのは？", "他には？"]
         ))
         for (snapshot, stop) in [
             // Stopped in its answer: the model wrote nothing else.
-            (AskReplySnapshot(answer: "全部で8冊です。」}ctrl46"), AskRunaway.Stop.structure(.answer))
+            (AskReplySnapshot(answer: "全部で8冊です。」}ctrl46"), AskRunaway.Site.answer)
         ] {
-            let read = AskReplyReader.reply(snapshot, stoppedBy: stop)
+            let read = AskReplyReader.reply(snapshot, stoppedAt: stop)
             #expect(AskReplyReader.keptReply(snapshot, read: read) == AskReplySnapshot(answer: read.text))
             #expect(read.text == "全部で8冊です。")
         }

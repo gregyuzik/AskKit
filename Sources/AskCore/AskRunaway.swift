@@ -32,7 +32,11 @@ import Foundation
 /// next question starts a new session seeded with the engine's record of the
 /// thread (`AskConversation.needsFreshSession`, `AskSession.seed(_:)`).
 nonisolated enum AskRunaway {
-    /// Where a snapshot shows the model lost its place in the reply.
+    /// Where a snapshot shows the model lost its place in the reply, and so
+    /// where the engine stopped the generation. The reply reader reads a
+    /// stopped reply as it reads one the cap ended
+    /// (`AskReplyReader.reply(_:stoppedAt:)`), cut where the finished reply
+    /// would be cut.
     nonisolated enum Site: Equatable {
         /// In the answer, before any field after it began: its prose is
         /// finished where the structure begins
@@ -42,15 +46,6 @@ nonisolated enum AskRunaway {
         /// finished, and so is every follow-up before the last
         /// (`AskAnswer.whereTheReplysStructureBegins(in:finished:)`).
         case followUps
-    }
-
-    /// How the engine stopped a generation: where its structure showed. The
-    /// reply reader reads a stopped reply as it reads one the cap ended
-    /// (`AskReplyReader.reply(_:stoppedBy:)`), cut where the finished reply
-    /// would be cut.
-    nonisolated enum Stop: Equatable {
-        /// Where its structure showed (`site(of:)`).
-        case structure(Site)
     }
 
     /// Where `snapshot` shows the model lost its place in the reply, decided

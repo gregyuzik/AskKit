@@ -4,7 +4,7 @@ import Foundation
 /// the text a model wrote, read once, where it enters.
 ///
 /// `AskEngine` reads each streamed snapshot's prose through `partial(_:)`,
-/// and the reply its stream ended on through `reply(_:stoppedBy:)`, and
+/// and the reply its stream ended on through `reply(_:stoppedAt:)`, and
 /// everything after it, the store, the thread on disk, the recap, the stopped
 /// record a new session is seeded with and the follow-ups request, trusts
 /// what it gets.
@@ -138,8 +138,8 @@ nonisolated enum AskReplyReader {
         /// The prose the answer keeps. Blank where the field held none, and
         /// the reply fails as an empty one.
         let text: String
-        /// Whether the reply was cut in its prose part-way, by the cap or a
-        /// stall, with nothing to say the model ended it: an answer truncated
+        /// Whether the reply was cut in its prose part-way, by the cap, with
+        /// nothing to say the model ended it: an answer truncated
         /// by the deadline's rule, with no follow-ups.
         let isTruncated: Bool
         /// Whether the model went on past its prose to the reply's kind and
@@ -149,7 +149,7 @@ nonisolated enum AskReplyReader {
         /// The follow-ups the model finished, as a chip shows them.
         let followUps: [String]
         /// Whether the reply ended before the model finished it: at the cap,
-        /// or where the engine stopped a runaway (`AskRunaway.Stop`). Its
+        /// or where the engine stopped a runaway (`AskRunaway.Site`). Its
         /// session holds the runaway, or, stopped, no longer the turn, so it
         /// gets no refine pass, asks for follow-ups it was left without
         /// (`AskFollowUpsRequest`), and the next question starts afresh.
@@ -157,8 +157,9 @@ nonisolated enum AskReplyReader {
     }
 
     /// The reply `snapshot`, the last its stream gave, as the answer keeps
-    /// it, where `stop` says how the engine stopped its generation, or nil
-    /// where it ran until it ended, by itself or at the cap.
+    /// it, where `stop` says where the engine stopped its generation, for the
+    /// structure it showed there, or nil where it ran until it ended, by
+    /// itself or at the cap.
     ///
     /// **Where the cap or a stop ended the reply.** In its follow-ups, after
     /// its prose, kind and tiles were finished, it is a finished answer with
@@ -168,19 +169,18 @@ nonisolated enum AskReplyReader {
     /// (`AskReplyResidue.showsTheFieldEnded(_:)`), as a runaway does (#145),
     /// and where the engine stopped it for that structure
     /// (`AskReplyResidue.decidedCut(in:)`), with no kind, tiles or
-    /// follow-ups, which it never began: only prose the cap or a stall cut
-    /// with nothing to say so is truncated, cut as its partials drew it
+    /// follow-ups, which it never began: only prose the cap cut with nothing
+    /// to say so is truncated, cut as its partials drew it
     /// (`partial(_:)`). A finished answer's prose is cut where the model
     /// wrote out that structure, a reply that ended short after its prose
     /// among them, since its prose was finished: tidied first, then cut
     /// (`finished(_:)`), so a key the model wrote behind a bullet is a key
     /// line when the cut reads it, not one the tidy makes after it (#155).
-    static func reply(_ snapshot: AskReplySnapshot, stoppedBy stop: AskRunaway.Stop? = nil) -> Reading {
+    static func reply(_ snapshot: AskReplySnapshot, stoppedAt stop: AskRunaway.Site? = nil) -> Reading {
         let raw = snapshot.answer ?? ""
         let endedShort = snapshot.reachedTokenCap || stop != nil
         let inItsProse = endedShort && snapshot.followUps == nil
-        let stoppedForItsStructure = if case .structure = stop { true } else { false }
-        let cutInItsProse = inItsProse && !stoppedForItsStructure && !AskReplyResidue.showsTheFieldEnded(raw)
+        let cutInItsProse = inItsProse && stop == nil && !AskReplyResidue.showsTheFieldEnded(raw)
         let prose = cutInItsProse ? partial(raw) : finished(tidy(raw))
         if cutInItsProse || prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return Reading(
@@ -197,7 +197,7 @@ nonisolated enum AskReplyReader {
     }
 
     /// The reply `snapshot` as the reader kept it, `reading` being what
-    /// `reply(_:stoppedBy:)` read of it: each field as the answer keeps it,
+    /// `reply(_:stoppedAt:)` read of it: each field as the answer keeps it,
     /// in the reply's order. What a stopped exchange the grounded retry throws
     /// away enters the record with (`AskExchange`), which the re-ask's new
     /// session is seeded with, so the model's own reply ahead of the re-ask
@@ -205,7 +205,7 @@ nonisolated enum AskReplyReader {
     ///
     /// - **The prose** as the answer keeps it (`Reading.text`): without what
     ///   the reply's structure left after it, and as far as a partial draws
-    ///   it where a stall or the cap cut it.
+    ///   it where the cap cut it.
     /// - **The kind, `showsEveryMatch` and the tiles** only where the answer
     ///   keeps them (`Reading.choseTheRest`): a reply that ended before its
     ///   follow-ups, at the cap or a stop, kept none, the model never having
@@ -336,7 +336,7 @@ nonisolated enum AskReplyReader {
 
     /// The follow-ups of a reply its token cap cut once they had begun
     /// (`AskReplySnapshot.reachedTokenCap`), or the engine stopped there
-    /// (`AskRunaway.Stop`), as far as the model finished them, before
+    /// (`AskRunaway.Site`), as far as the model finished them, before
     /// `chips(_:)` cleans them: every one before the last, since
     /// the model went on past it, and the last only where the model closed it
     /// and wrote the reply's structure after it

@@ -2358,7 +2358,7 @@ public actor AskEngine<Domain: AskDomain> {
         }
 
         // How the generation was stopped, if it was (`AskRunaway`).
-        let stop = ranAway.withLock { $0 }.map(AskRunaway.Stop.structure)
+        let stop = ranAway.withLock { $0 }
         // Read again in what is left of the deadline, or, once it has passed,
         // as the latch last read it. A stopped generation's exchange is
         // rolled back out of the transcript, tool calls and all, so a
@@ -2377,11 +2377,11 @@ public actor AskEngine<Domain: AskDomain> {
         let turnRows = await collector.turnRows
         let threadRows = await collector.rows
         // **The reply as the answer keeps it**
-        // (`AskReplyReader.reply(_:stoppedBy:)`): its prose without what the
+        // (`AskReplyReader.reply(_:stoppedAt:)`): its prose without what the
         // reply's structure left after it, and where the cap or a stop ended
         // it, whether it is finished. Nil where the deadline cut the stream,
         // which keeps its last partial.
-        let reading = outcome.map { AskReplyReader.reply($0, stoppedBy: stop) }
+        let reading = outcome.map { AskReplyReader.reply($0, stoppedAt: stop) }
         // The verdict reads the prose the turn keeps, never the raw field: a
         // title only in what the reply's structure left names nothing shown.
         let kept = reading?.text ?? AskReplyReader.partial(streamed.withLock { $0 }.answer ?? "")
@@ -2527,11 +2527,8 @@ public actor AskEngine<Domain: AskDomain> {
         if outcome.reachedTokenCap {
             log.routing("\(tier.rawValue) stopped at its token cap: \(AskTriage.tag(for: AskTokenCapReached.answerCap))")
         }
-        switch stop {
-        case .structure(let site):
+        if let site = stop {
             log.routing("\(tier.rawValue) lost its place in the reply's \(site == .answer ? "answer" : "follow-ups") — stopped it")
-        case nil:
-            break
         }
 
         let raw = outcome.answer ?? ""

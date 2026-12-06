@@ -258,7 +258,7 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
 
    The answer records what grounded it: a tool call, the app's search, the thread's rows on a follow-up,
    or nothing (`AskAnswer.grounding`).
-9. **The answer.** The reply becomes an `AskAnswer` (`AskReplyReader.reply(_:stoppedBy:)`). Its prose loses
+9. **The answer.** The reply becomes an `AskAnswer` (`AskReplyReader.reply(_:stoppedAt:)`). Its prose loses
    headings and bullets, then what the reply's structure left after it, cut as step 7 cuts a partial but
    by the structure the model wrote out alone, since a finished field's end is the prose's (a `」` or
    `"` it ends with stays, a `,` goes, as do a `{`, `[`, `}` or `]` there after a sentence's end, and so
@@ -289,7 +289,7 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    none) is one the SDK ends as though it had finished, with no error and no reason, so the session marks
    its last snapshot from the response's output count (`AskReplySnapshot.reachedTokenCap`). Judged as any
    answer is, its routing line tagged `answerCap`, it is read as a runaway stopped where it showed (step
-   7) is (`AskReplyReader.reply(_:stoppedBy:)`), and no refine pass runs on either. Cut or stopped in its prose where the model had closed the
+   7) is (`AskReplyReader.reply(_:stoppedAt:)`), and no refine pass runs on either. Cut or stopped in its prose where the model had closed the
    field and written the reply's structure after it (`AskReplyResidue.showsTheFieldEnded`: `」, `, a key
    on a line of its own, a `}` that closes nothing; a trailing `,`, `{`, `[`, `}` or `]` only straight after a
    sentence's end),
