@@ -305,12 +305,33 @@ nonisolated enum AskReplyResidue {
 
     /// Whether the line `line` starts opens with a key of the reply's, quoted
     /// or not, or, in a partial, holds nothing yet, so a line break is drawn
-    /// only with the words after it.
+    /// only with the words after it. Read past a heading marker and a bullet,
+    /// as `AskReplyReader.tidy(_:)` strips them: a key behind one is a key
+    /// line once tidied (`- questionKind: other`, #155), and a partial holds
+    /// back a line that is only a marker until its words decide.
     private static func opensWithAKey(_ line: Substring, _ reading: Reading) -> Bool {
-        let after = line.drop { $0.isWhitespace || $0 == "\"" }
+        let after = pastTheMarkers(line.drop { $0.isWhitespace || $0 == "\"" })
+            .drop { $0.isWhitespace || $0 == "\"" }
         // A key decides no runaway (`decidesTheRunaway(_:)`).
         guard !after.isEmpty, reading != .decided else { return reading == .partial }
         return decides(key(after), reading)
+    }
+
+    /// `line` past the Markdown heading marker (one to six `#`) and the
+    /// bullet (`-`, `*`, `•`) that open it, each followed by space or by the
+    /// text's end, which may still bring one.
+    private static func pastTheMarkers(_ line: Substring) -> Substring {
+        var rest = line
+        let hashes = rest.prefix { $0 == "#" }
+        let afterHashes = rest[hashes.endIndex...]
+        if (1...6).contains(hashes.count), afterHashes.first.map(\.isWhitespace) ?? true {
+            rest = afterHashes.drop(while: \.isWhitespace)
+        }
+        if let first = rest.first, first == "-" || first == "*" || first == "•",
+           rest.dropFirst().first.map(\.isWhitespace) ?? true {
+            rest = rest.dropFirst()
+        }
+        return rest
     }
 
     /// `rest` past the separators and quotes the reply writes between its

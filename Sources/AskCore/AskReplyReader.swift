@@ -67,16 +67,26 @@ nonisolated enum AskReplyReader {
         }
     }
 
-    /// A finished answer's prose, before it is tidied: without what the
-    /// reply's structure left after it (`AskReplyResidue.prose(_:finished:)`),
-    /// and, where that cut more than space, without a `**` the cut left open,
-    /// as its partials drew it, since its partner went with the cut
+    /// A finished field's prose: without what the reply's structure left
+    /// after it (`AskReplyResidue.prose(_:finished:)`), and, where that cut
+    /// more than space, without a `**` the cut left open, as its partials
+    /// drew it, since its partner went with the cut
     /// (`You own **Abbey Road」}**`). So the finished prose begins with the
     /// last partial drawn.
+    ///
+    /// **The two run again until neither changes anything**, as a partial's
+    /// do: the `**` can be all that parted a mark from the structure after it
+    /// (`」**}`), so the prose kept is as the cut leaves it, and read again it
+    /// is as it was.
     static func finished(_ text: String) -> String {
-        let prose = AskReplyResidue.prose(text, finished: true)
-        let cut = text.dropFirst(prose.count)
-        return cut.allSatisfy(\.isWhitespace) ? prose : withoutAnOpenBold(prose)
+        var out = text
+        while true {
+            let prose = AskReplyResidue.prose(out, finished: true)
+            let cut = out.dropFirst(prose.count)
+            let next = cut.allSatisfy(\.isWhitespace) ? prose : withoutAnOpenBold(prose)
+            guard next != out else { return out }
+            out = next
+        }
     }
 
     /// The answer as a thread shows it: the Markdown headings and bullets a
@@ -150,22 +160,22 @@ nonisolated enum AskReplyReader {
     /// with no kind, tiles or follow-ups, which it never began: only prose the
     /// cap cut with nothing to say so is truncated, cut as its partials drew
     /// it (`partial(_:)`). A finished answer's prose is cut where the model
-    /// wrote out that structure (`finished(_:)`), a reply the cap cut after
-    /// its prose among them, since its prose was finished, then tidied.
+    /// wrote out that structure, a reply the cap cut after its prose among
+    /// them, since its prose was finished: tidied first, then cut
+    /// (`finished(_:)`), so a key the model wrote behind a bullet is a key
+    /// line when the cut reads it, not one the tidy makes after it (#155).
     static func reply(_ snapshot: AskReplySnapshot) -> Reading {
         let raw = snapshot.answer ?? ""
         let cappedInItsProse = snapshot.reachedTokenCap && snapshot.followUps == nil
         let cutInItsProse = cappedInItsProse && !AskReplyResidue.showsTheFieldEnded(raw)
-        let prose = cutInItsProse ? partial(raw) : finished(raw)
+        let prose = cutInItsProse ? partial(raw) : finished(tidy(raw))
         if cutInItsProse || prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return Reading(text: prose, isTruncated: cutInItsProse, choseTheRest: false, followUps: [])
         }
         let followUps = snapshot.reachedTokenCap
             ? chipsFinishedBeforeTheCap(snapshot.followUps ?? [])
             : snapshot.followUps ?? []
-        return Reading(
-            text: tidy(prose), isTruncated: false, choseTheRest: !cappedInItsProse, followUps: chips(followUps)
-        )
+        return Reading(text: prose, isTruncated: false, choseTheRest: !cappedInItsProse, followUps: chips(followUps))
     }
     #endif
 

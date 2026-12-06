@@ -251,14 +251,13 @@ import Testing
         }
     }
 
-    /// A finished answer's prose as the engine keeps it, cut and then tidied,
-    /// is as the finished cut leaves it, so the recap's
-    /// (`AskContinuation.tail(from:referent:)`) sends this build's as it was
-    /// saved.
+    /// A finished answer's prose as the engine keeps it, tidied and then
+    /// cut, is as the finished cut leaves it, so a turn this build saves
+    /// reads back as saved even with no stamp.
     @Test func aFinishedAnswerIsAsTheCutLeavesIt() {
         for full in Self.streamed {
             for length in 0...full.count {
-                let kept = AskReplyReader.tidy(AskReplyReader.finished(String(full.prefix(length))))
+                let kept = AskReplyReader.reply(AskReplySnapshot(answer: String(full.prefix(length)), followUps: [])).text
                 #expect(AskReplyReader.finished(kept) == kept, "\"\(kept)\" is cut again")
             }
         }
@@ -267,13 +266,16 @@ import Testing
     /// **A turn this build saves reads back byte for byte**: a truncated
     /// answer and a failed turn's prose, each the partial of every prefix of
     /// each text, as the engine draws and the store keeps them, and a
-    /// finished answer, as the engine keeps it.
+    /// finished answer, as the engine keeps it. Stamped, as this build
+    /// writes them, and without the stamp too, as a build that drops it
+    /// writes them, so the read that cuts what an earlier build saved changes
+    /// nothing this one keeps.
     @Test func aTurnThisBuildSavesReadsBackByteForByte() throws {
         var entries: [AskThreadEntry<FakeRow>] = []
         for full in Self.streamed {
             for length in 1...full.count {
                 let drawn = AskReplyReader.partial(String(full.prefix(length)))
-                let finished = AskReplyReader.tidy(AskReplyReader.finished(String(full.prefix(length))))
+                let finished = AskReplyReader.reply(AskReplySnapshot(answer: String(full.prefix(length)), followUps: [])).text
                 if !drawn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     entries.append(AskThreadEntry(
                         question: full, text: drawn, answer: AskAnswer(text: drawn, isTruncated: true), tier: .onDevice
@@ -294,6 +296,10 @@ import Testing
         #expect(dropped == 0)
         #expect(read == entries)
         #expect(try encoder.encode(read) == written)
+        let turns = try #require(JSONSerialization.jsonObject(with: written) as? [[String: Any]])
+        let unstamped = try JSONSerialization.data(withJSONObject: turns.map { $0.filter { $0.key != "replyReader" } })
+        let (readUnstamped, _, _) = try AskThreadStore<FakeRow>.decodeEntries(from: unstamped)
+        #expect(readUnstamped == entries)
     }
 
     /// The partial drawn is cut where the reply's structure begins, then
