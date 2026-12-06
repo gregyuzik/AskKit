@@ -1426,7 +1426,10 @@ extension Trait where Self == ConditionTrait {
     /// with, its prompt as sent and its answer as its reader kept it, every
     /// field written, and a new session seeded with that takes the re-ask:
     /// no recap, steer or photo sent again, since the seeded prompt holds
-    /// them, and no wait on the SDK's rollback.
+    /// them, and no wait on the SDK's rollback. Each turn's end's warm is
+    /// waited for: one the second question stopped after its build leaves
+    /// that question to build its own (a question never waits on a warm), so
+    /// the builds are counted once both turns' warms have run out.
     @Test func aStoppedAnswerIsSeededIntoANewSessionForTheReAsk() async throws {
         let (engine, seam, log) = makeEngine(states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)])
         let session = seam.session(for: .onDevice)
@@ -1443,13 +1446,15 @@ extension Trait where Self == ConditionTrait {
             FakeSession.Script(snapshots: [.answering("From the search.")])
         ])
         _ = await record(engine.ask("what should I play?"))
+        await engine.settledWarm()
         let recording = await record(engine.ask("何冊ありますか？"))
+        await engine.settledWarm()
         #expect(recording.answer?.text == "From the search.")
         #expect(!recording.partials.contains { $0.contains("全部") }, "an ungrounded answer is never drawn")
         #expect(recording.summarizedCount == 0, "the whole record is seeded, and nothing recapped")
         let seeded = session.seededRecords.withLock { $0 }
         try #require(seeded.count == 2)
-        #expect(seeded[0].afterGenerations == 1 && seeded[0].record.count == 1)
+        #expect(seeded[0].afterGenerations == 1 && seeded[0].record.count == 1, "the first turn's end's warm, which the question takes")
         #expect(seeded[1].afterGenerations == 2, "seeded before the re-ask")
         #expect(seeded[1].record.count == 2)
         let prompts = session.prompts.withLock { $0 }
@@ -1458,7 +1463,7 @@ extension Trait where Self == ConditionTrait {
         #expect(seeded[1].record[1].reply == AskReplySnapshot(
             answer: "全部で8冊です。", questionKind: "other", showsEveryMatch: false, tiles: [], followUps: []
         ))
-        #expect(seam.instructionsSeen.withLock { $0 }.count == 3, "a session for each question, and one for the re-ask")
+        #expect(seam.instructionsSeen.withLock { $0 }.count == 3, "the first question's session, the warm the second takes, and the re-ask's")
         #expect(log.routings.withLock { $0 }.contains("onDevice seeded a new session with the answer it stopped before re-asking"))
         #expect(prompts[1].contains("The answer you just gave was about these: <rows>Rumours</rows>"))
         #expect(!prompts[1].contains("Earlier in this conversation."))

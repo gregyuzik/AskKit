@@ -618,12 +618,17 @@ extension AskEngineTests {
 
     /// **A host's session that doesn't seed keeps the recap**: the engine
     /// asks, is told no, and opens the session with a recap, as before.
+    /// Each turn's end's warm is waited for: one stopped by the next question
+    /// before it reached its seed asks nothing (a question never waits on a
+    /// warm), and the asks are counted once both turns' warms have run out.
     @Test func aHostsSessionThatDoesntSeedKeepsTheRecap() async throws {
         let (engine, _, session, _) = makeSeedingEngine()
         session.seeds.withLock { $0 = false }
         session.scripts([runsAway("Two."), grounded("Dune.")])
         _ = await record(engine.ask("How many?"))
+        await engine.settledWarm()
         let next = await record(engine.ask("Which is older?"))
+        await engine.settledWarm()
         #expect(next.summarizedCount == 1)
         #expect(session.seededRecords.withLock { $0 }.count == 2, "the turn's end's warm and the question each asked, and were told no")
         let prompt = try #require(session.prompts.withLock { $0 }.last)
