@@ -141,7 +141,8 @@ nonisolated public protocol AskSession: Sendable {
     /// How many tool calls this session's transcript holds, across all its
     /// turns. The engine reads it before and after a generation, so a turn
     /// whose tool never reported to the collector still counts as having
-    /// called one, and is grounded.
+    /// called one, and is grounded, unless the session counts its newest
+    /// generation's calls itself (`newestToolCallCount()`).
     func toolCallCount() async -> Int
 
     /// The newest response's token counts, when the tier reports them, and nil
@@ -226,6 +227,25 @@ nonisolated public protocol AskSession: Sendable {
     /// let go of is rolled back out of it: the rows the newest exchange read,
     /// which a seed carries (`AskExchange.toolEntries`). Empty by default.
     func newestToolEntries() async -> [Transcript.Entry]
+
+    /// How many tool calls the generation this session streamed last has
+    /// made so far, counted from zero as each generation starts, or nil for
+    /// a session that keeps no such count.
+    ///
+    /// **Why the engine asks.** It judges a turn grounded by whether the
+    /// model called a tool, and a host's tool that never reports to the
+    /// collector is seen only in the session's count. Read from the
+    /// transcript before and after, that count races the SDK's rollback of
+    /// a generation the engine let go of, which takes the exchange's calls
+    /// back out (`AskRunaway`). A session that counts its newest
+    /// generation's calls as they stream, as `AppleAskSession` does from its
+    /// response's snapshots, keeps the count once the exchange is rolled
+    /// back, and needs no count before the generation to subtract. The
+    /// engine reads it ahead of `toolCallCount()` wherever it isn't nil.
+    ///
+    /// Nil by default: a session of a host's own is counted by its
+    /// transcript, before and after, as it always was.
+    func newestToolCallCount() async -> Int?
 }
 
 nonisolated extension AskSession {
@@ -246,6 +266,9 @@ nonisolated extension AskSession {
 
     /// None kept.
     public func newestToolEntries() async -> [Transcript.Entry] { [] }
+
+    /// No count kept: the engine counts by the transcript.
+    public func newestToolCallCount() async -> Int? { nil }
 
     /// The words alone when there are no photos, and a refusal when there are.
     public func stream(

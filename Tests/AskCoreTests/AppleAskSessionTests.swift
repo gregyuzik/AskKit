@@ -452,6 +452,40 @@ struct AppleAskSessionTests {
         #expect(await session.newestToolEntries().count == 2, "its call and its output")
     }
 
+    /// **A response's tool entries and calls are read from its snapshots**
+    /// ("FoundationModels Extended API Documentation", *Streaming Responses*:
+    /// "`transcriptEntries` is a cumulative `ArraySlice<Transcript.Entry>`
+    /// containing all entries produced so far in this response"): the newest
+    /// generation's calls and outputs, as the transcript holds them, and the
+    /// count of its calls alone, from zero each request, where the
+    /// transcript's count runs on across the session.
+    @Test func aResponsesToolEntriesAndCallsAreReadFromItsSnapshots() async throws {
+        let calling = ToolCallingRecorder(wanted: 22)
+        let (session, inner) = makeProfiledSession(ScriptedModel(responses: [], calling: calling))
+        #expect(await session.newestToolCallCount() == 0, "no generation yet")
+        try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
+        #expect(await session.newestToolCallCount() == 3)
+        #expect(await session.newestToolEntries() == AppleAskSession.toolEntries(of: inner.transcript))
+        #expect(await session.newestToolEntries().count == 6, "three calls and their outputs")
+        let before = inner.transcript.count
+        try await drain(session, request("Which of those is oldest?", maximumToolCalls: 2))
+        #expect(await session.toolCallCount() == 5)
+        #expect(await session.newestToolCallCount() == 2)
+        #expect(await session.newestToolEntries() == AppleAskSession.toolEntries(of: inner.transcript.dropFirst(before)))
+    }
+
+    /// A generation that calls nothing leaves no calls and no entries, after
+    /// one that did.
+    @Test func aResponseThatCallsNothingCountsNone() async throws {
+        let calling = ToolCallingRecorder(wanted: 1)
+        let (session, _) = makeProfiledSession(ScriptedModel(responses: [], calling: calling))
+        try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
+        #expect(await session.newestToolCallCount() == 1)
+        try await drain(session, request("Thanks.", maximumToolCalls: 0))
+        #expect(await session.newestToolCallCount() == 0)
+        #expect(await session.newestToolEntries().isEmpty)
+    }
+
     /// **The limit turns a request's tools off at its third call, and the
     /// next request starts over**: a model that would search on and on is
     /// allowed three calls and then answers, and a follow-up asked to make at

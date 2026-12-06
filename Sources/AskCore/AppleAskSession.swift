@@ -48,9 +48,13 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     private let planCap: Int?
     /// The newest response's token counts — see `usage()`.
     private let newestUsage = Mutex<AskUsage?>(nil)
-    /// The tool calls and outputs of the newest streamed generation, as the
-    /// transcript held them while it streamed — see `newestToolEntries()`.
+    /// The tool calls and outputs of the newest streamed generation, as its
+    /// snapshots carried them — see `newestToolEntries()`.
     private let toolEntries = Mutex<[Transcript.Entry]>([])
+    /// The tool calls the newest streamed generation has made, from its
+    /// snapshots — see `newestToolCallCount()`. Zeroed where `toolEntries`
+    /// is emptied, as each generation starts.
+    private let newestCalls = Mutex(0)
     /// Where the calls of a session built from `AskToolCallingProfile` are
     /// counted against their request's limit (`AskToolCallBudget`): non-nil
     /// only for such a session, so a request's tool calling
@@ -249,11 +253,10 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         return AsyncThrowingStream { continuation in
             let task = Task { [session, answerCap, self] in
                 do {
-                    // Where this exchange begins in the transcript, so its
-                    // tool entries can be read as it streams
-                    // (`newestToolEntries()`).
-                    let before = session.transcript.count
+                    // Nothing of the generation before: this one's entries
+                    // and calls come with its own snapshots.
                     self.toolEntries.withLock { $0 = [] }
+                    self.newestCalls.withLock { $0 = 0 }
                     self.beginToolCalling(AskToolCalling(
                         requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls
                     ))
@@ -287,17 +290,25 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                             contextOptions: context
                         )
                     }
-                    var entriesRead = before
+                    var entriesRead = 0
                     for try await partial in stream {
-                        // The exchange's tool calls and outputs, read while
-                        // the SDK holds them, again whenever the transcript
-                        // has grown: a generation let go of is rolled back
-                        // out of it, tool entries and all.
-                        let live = session.transcript
-                        if live.count != entriesRead {
-                            entriesRead = live.count
-                            let entries = Self.toolEntries(of: live.dropFirst(before))
+                        // The exchange's tool calls and outputs, and how many
+                        // calls it has made, from the snapshot, which carries
+                        // this response's entries: "FoundationModels Extended
+                        // API Documentation", *Streaming Responses*:
+                        // "`transcriptEntries` is a cumulative
+                        // `ArraySlice<Transcript.Entry>` containing all entries
+                        // produced so far in this response." Kept here, since
+                        // a generation let go of is rolled back out of the
+                        // session's transcript, tool entries and all, and read
+                        // again only when the response has grown, with no copy
+                        // of the session's whole transcript a snapshot.
+                        let produced = partial.transcriptEntries
+                        if produced.count != entriesRead {
+                            entriesRead = produced.count
+                            let entries = Self.toolEntries(of: produced)
                             self.toolEntries.withLock { $0 = entries }
+                            self.newestCalls.withLock { $0 = Self.callCount(of: entries) }
                         }
                         // Every snapshot, not only the last: on the device each
                         // one already carries the request's whole input and the
@@ -440,12 +451,26 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     }
 
     /// The tool calls and outputs of the generation this session streamed
-    /// last, as they stood in the transcript at its newest snapshot: kept
-    /// once the SDK rolls a generation the engine let go of back out of the
-    /// transcript (`AskRunaway`), so a stopped exchange's rows reach the seed
-    /// too.
+    /// last, as its newest snapshot carried them: kept once the SDK rolls a
+    /// generation the engine let go of back out of the transcript
+    /// (`AskRunaway`), so a stopped exchange's rows reach the seed too.
     public func newestToolEntries() async -> [Transcript.Entry] {
         toolEntries.withLock { $0 }
+    }
+
+    /// How many tool calls the generation this session streamed last has
+    /// made, from its snapshots, kept once the SDK rolls a generation the
+    /// engine let go of back out of the transcript. Zero before the first.
+    public func newestToolCallCount() async -> Int? {
+        newestCalls.withLock { $0 }
+    }
+
+    /// The tool calls in `entries`: one entry holds every call the model
+    /// made at once, so the calls in each are counted, not the entries.
+    nonisolated static func callCount(of entries: some Sequence<Transcript.Entry>) -> Int {
+        entries.reduce(into: 0) { count, entry in
+            if case .toolCalls(let calls) = entry { count += calls.count }
+        }
     }
 
     /// The tool calls and outputs among `entries`, in order.
@@ -516,9 +541,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// transcript entry holds every call the model made at once, so this counts
     /// the calls in each entry, not the entries.
     public func toolCallCount() async -> Int {
-        session.transcript.reduce(into: 0) { count, entry in
-            if case .toolCalls(let calls) = entry { count += calls.count }
-        }
+        Self.callCount(of: session.transcript)
     }
 
     /// The newest response's counts, never the session's.

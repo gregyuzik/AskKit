@@ -223,8 +223,10 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      last snapshot finished the sentence the stall had cut, where a stop at the stall would draw it cut
      mid-word. Letting the stream go cancels the generation, and the session rolls the stopped
      exchange, prompt, tool calls and all, back out of its transcript, within about 100 ms of the
-     generation returning. So the stopped turn's tool calls are counted as the stop fires (its session
-     keeps its tool entries for the record, `AskSession.newestToolEntries()`), and the next question
+     generation returning. So the stopped turn's tool calls are counted from what its session kept of
+     the generation (`AskSession.newestToolCallCount()`, which `AppleAskSession` reads from the response's
+     snapshots, and, from a host's session that keeps none, the transcript's count as the stop fires),
+     and its session keeps its tool entries for the record (`AskSession.newestToolEntries()`), and the next question
      starts a new session seeded with the record, which holds the reply as the reader saw it and never
      the runaway. A stopped first answer the grounded retry throws away enters the record too: its
      prompt as sent and the reply as the reader kept it (`AskReplyReader.keptReply(_:read:)`), its prose
@@ -551,8 +553,8 @@ without its photo lines, and its reply as the reader was shown it, every field o
 written: the prose, the kind it used (`other` where it chose none), whether it showed every match, its
 tiles' titles and its chips, a follow-ups request's included. A runaway's text never enters, and no reply
 is answer-only: in #145's trial an answer-only response taught the next reply to write only an answer and
-close it with `」}<ctrl46>}`. The newest exchange also carries the rows its tools read, as its session's
-transcript held them (`AskSession.newestToolEntries()`), kept when the SDK rolls a stopped exchange back.
+close it with `」}<ctrl46>}`. The newest exchange also carries the rows its tools read, as its response's
+snapshots carried them (`AskSession.newestToolEntries()`), kept when the SDK rolls a stopped exchange back.
 A kept conversation ends when it rolls over, when a turn on it fails, is stopped, is abandoned by the
 deadline or is handed down, when a reply on it reaches its token cap or a runaway on it is stopped
 ([step 7](#2-the-life-of-a-turn): the runaway is on the session, or rolled back out of it with the turn

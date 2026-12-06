@@ -137,6 +137,8 @@ nonisolated struct AskGatedSession: AskSession {
 
     func newestToolEntries() async -> [Transcript.Entry] { await base.newestToolEntries() }
 
+    func newestToolCallCount() async -> Int? { await base.newestToolCallCount() }
+
     /// A generation's snapshots, begun once the generation gate lets it
     /// through, and ended before it lets the next one in. A reader that
     /// lets the stream go ends the generation with it, and the generation

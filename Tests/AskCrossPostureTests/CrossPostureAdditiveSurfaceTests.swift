@@ -53,6 +53,13 @@ import AskUI
         #expect(await SurfaceSession().newestToolEntries().isEmpty)
     }
 
+    /// A session of a host's own counts no calls of its newest generation by
+    /// default: the default, called off any actor, says nil, so the engine
+    /// counts a generation's calls by its transcript's count before and after.
+    @Test func aHostsSessionCountsNoNewestCallsByDefault() async {
+        #expect(await SurfaceSession().newestToolCallCount() == nil)
+    }
+
     /// A request is built, and its tool calling set, off any actor, and a
     /// session of a host's own streams it as its words alone: the default
     /// passes the prompt on and asks the model nothing of its tools.

@@ -61,6 +61,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   runs as before. `AppleAskSession` holds a request to them only on a session `AppleModelSeam` built on
   device (Changed, below).
 
+- **`AskSession.newestToolCallCount()`: a session counts its newest generation's tool calls.** The
+  engine judges a turn grounded by whether the model called a tool, and read a host's tool, which no
+  collector hears, only from the transcript's count before and after a generation, which races the SDK's
+  rollback of a generation the engine let go of. Where a session counts its newest generation's calls,
+  the engine reads that count instead, while the answer streams, where a runaway is stopped, and after
+  it. `AppleAskSession` counts them, and reads that generation's tool entries
+  (`newestToolEntries()`), from the response's snapshots (`ResponseStream.Snapshot.transcriptEntries`),
+  no longer copying the session's whole transcript at each one. Defaulted to nil, so a session of a
+  host's own needs no change and is counted by its transcript, as before.
+
 - **A domain with more than five tools on device is logged.** The first time an engine builds an
   on-device session whose `makeTools(_:)` gave more than five tools, it logs a domain mistake, a fault
   under the brand's `logSubsystem` and a `routing` line to a host's log, once an engine. Apple's

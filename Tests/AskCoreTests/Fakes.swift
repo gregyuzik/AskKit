@@ -266,6 +266,16 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// The transcript's tool-call count, which grows when a generation runs —
     /// as a real session's does, so a turn's `before` read is honestly zero.
     private let observedCalls = Mutex(0)
+    /// Whether `newestToolCallCount()` counts each generation's calls, as
+    /// `AppleAskSession` does from its response's snapshots. False by
+    /// default, as a host's session that keeps no such count, which says nil.
+    let countsNewestCalls = Mutex(false)
+    /// Whether the transcript's count (`toolCallCount()`) leaves every call
+    /// out, as a transcript the SDK rolled back before each read would, so
+    /// only the newest count can say a generation called.
+    let transcriptHidesCalls = Mutex(false)
+    /// The newest generation's calls, never rolled back.
+    private let newestCalls = Mutex(0)
 
     init(bridge: CollectorBridge = CollectorBridge(), _ script: Script = Script()) {
         self.bridge = bridge
@@ -405,6 +415,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         }
         let script = scripted
         observedCalls.withLock { $0 += script.toolCallsAfter + script.hostToolCalls }
+        newestCalls.withLock { $0 = script.toolCallsAfter + script.hostToolCalls }
         toolEntries.withLock { $0 = script.toolEntries }
         return AsyncThrowingStream { [bridge] continuation in
             let task = Task {
@@ -563,7 +574,11 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
 
     func toolCallCount() async -> Int {
         await countRead.pass()
-        return observedCalls.withLock { $0 }
+        return transcriptHidesCalls.withLock { $0 } ? 0 : observedCalls.withLock { $0 }
+    }
+
+    func newestToolCallCount() async -> Int? {
+        countsNewestCalls.withLock { $0 } ? newestCalls.withLock { $0 } : nil
     }
     /// Where `usage()` and `contextSize()` can be made to wait, as a host's
     /// session that never answers them would.

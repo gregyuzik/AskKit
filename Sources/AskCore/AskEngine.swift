@@ -1733,14 +1733,36 @@ public actor AskEngine<Domain: AskDomain> {
         // deadline like everything else the turn waits on (`read(until:_:)`).
         // Without it this generation is judged by the collector alone, and
         // the race below, with no time left, ends it at once.
+        //
+        // **The session's count of this generation's calls comes first,
+        // where it keeps one** (`AskSession.newestToolCallCount()`):
+        // `AppleAskSession` counts them from the response's snapshots
+        // ("FoundationModels Extended API Documentation", *Streaming
+        // Responses*: "`transcriptEntries` is a cumulative
+        // `ArraySlice<Transcript.Entry>` containing all entries produced so
+        // far in this response"), so it needs no count before to subtract,
+        // and a stopped generation's is read after the stop, unraced by the
+        // SDK's rollback of the exchange. A session that keeps none, a host's
+        // own, says nil, and is read by its transcript's count before and
+        // after, as below.
         let callsBefore = await collector.toolCallCount
         // Logged only for a read that had time to start: one entered with
         // none left, as after a search that took the whole deadline, is the
         // discard's to say.
         let hadTime = clock.now() < deadline
-        let sessionCallsBefore = await read(until: deadline) { await session.toolCallCount() }
+        let countsItsNewest = (await read(until: deadline) { await session.newestToolCallCount() } ?? nil) != nil
+        let sessionCallsBefore = countsItsNewest
+            ? 0 : await read(until: deadline) { await session.toolCallCount() }
         if sessionCallsBefore == nil, hadTime, !Task.isCancelled {
             log.routing("ran out of time reading \(tier.rawValue)'s tool calls")
+        }
+        // This generation's calls so far, by the session's count: its newest
+        // generation's where it keeps one, else its transcript's growth since
+        // `sessionCallsBefore`; nil where neither can say.
+        let sessionCalls: @Sendable () async -> Int? = {
+            if countsItsNewest { return await session.newestToolCallCount() }
+            guard let sessionCallsBefore else { return nil }
+            return await session.toolCallCount() - sessionCallsBefore
         }
 
         var stats = AskTurnStats(tier: tier)
@@ -1798,10 +1820,11 @@ public actor AskEngine<Domain: AskDomain> {
         // has been watching arrive are exactly what a truncated answer is made
         // of.
         let streamed = Mutex(AskReplySnapshot())
-        // The transcript's count as the latch last read it, kept outside the
-        // raced closure for `streamed`'s reason: on the ceiling the deadline
-        // leaves no time to read it again, and a truncated answer only the
-        // transcript grounds is still grounded.
+        // This generation's calls by the session's count (`sessionCalls`), as
+        // the latch last read it, kept outside the raced closure for
+        // `streamed`'s reason: on the ceiling the deadline leaves no time to
+        // read it again, and a truncated answer only the session's count
+        // grounds is still grounded.
         let transcribed = Mutex<Int?>(nil)
         // When the generation was asked, if it was: the race starts nothing
         // once the deadline has passed, and a tier asked nothing, or asked
@@ -1963,10 +1986,9 @@ public actor AskEngine<Domain: AskDomain> {
                         if !grounded {
                             let recorded = await collector.toolCallCount > callsBefore
                             var called = false
-                            if let sessionCallsBefore {
-                                let count = await session.toolCallCount()
+                            if let count = await sessionCalls() {
                                 transcribed.withLock { $0 = count }
-                                called = count > sessionCallsBefore
+                                called = count > 0
                             }
                             // The follow-up half is the verdict's own test —
                             // `isGrounded`, below — asked of the partial, by
@@ -1980,11 +2002,10 @@ public actor AskEngine<Domain: AskDomain> {
                         // Its prose is drawn first, as far as any partial
                         // draws it, which ends before the structure. The
                         // session rolls the stopped exchange back once it is
-                        // let go, tool calls and all, so the transcript's count
+                        // let go, tool calls and all, so a transcript's count
                         // is read now, while it still holds them.
                         let site = isPCC ? nil : AskRunaway.site(of: snapshot)
-                        if site != nil, sessionCallsBefore != nil {
-                            let count = await session.toolCallCount()
+                        if site != nil, let count = await sessionCalls() {
                             transcribed.withLock { $0 = count }
                         }
                         // **Prose that could be discarded is never drawn.**
@@ -2039,15 +2060,15 @@ public actor AskEngine<Domain: AskDomain> {
         }
         // Read again in what is left of the deadline, or, once it has passed,
         // as the latch last read it. A stopped generation's exchange is
-        // rolled back out of the transcript, tool calls and all, so its count
-        // is the one read as it stopped, or the latch's last.
-        let sessionCallsAfter = stop != nil
-            ? transcribed.withLock { $0 }
-            : await read(until: deadline) { await session.toolCallCount() } ?? transcribed.withLock { $0 }
-        let calls = max(
-            await collector.toolCallCount - callsBefore,
-            sessionCallsBefore.flatMap { before in sessionCallsAfter.map { $0 - before } } ?? 0
-        )
+        // rolled back out of the transcript, tool calls and all, so a
+        // transcript's count is the one read as it stopped, or the latch's
+        // last; a session's count of its newest generation keeps its calls
+        // through the rollback, and is read again.
+        let readAgain = stop == nil || countsItsNewest
+        let sessionCallsAfter = readAgain
+            ? (await read(until: deadline) { await sessionCalls() } ?? nil) ?? transcribed.withLock { $0 }
+            : transcribed.withLock { $0 }
+        let calls = max(await collector.toolCallCount - callsBefore, sessionCallsAfter ?? 0)
         if let limit = request.maximumToolCalls, limit > 0, calls >= limit {
             log.routing("\(tier.rawValue) made \(calls) tool calls, its limit for one request \(limit) — answering without its tools")
         }
