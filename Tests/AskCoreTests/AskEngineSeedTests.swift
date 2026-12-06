@@ -213,13 +213,17 @@ extension AskEngineTests {
         session.script(FakeSession.Script(usage: AskUsage(inputTokens: 5_000, outputTokens: 200), contextSize: 8_192))
         session.scripts([grounded(long + "One."), grounded(long + "Two."), grounded("Three.")])
         _ = await record(engine.ask("first?"))
+        await engine.settledWarm()
         let second = await record(engine.ask("second?"))
+        await engine.settledWarm()
         #expect(second.summarizedCount == 0)
         let third = await record(engine.ask("third?"))
+        await engine.settledWarm()
         #expect(third.answer?.text == "Three.")
         #expect(third.summarizedCount == 1)
+        // Seeded by each turn's end's warm, the next question taking it.
         let seeded = session.seededRecords.withLock { $0 }
-        try #require(seeded.count == 2)
+        try #require(seeded.map(\.afterGenerations) == [1, 2, 3])
         let prompts = session.prompts.withLock { $0 }
         #expect(seeded[1].record.map(\.prompt) == [prompts[1]], "the newest exchange alone fits")
         #expect(prompts[2].hasPrefix("Earlier in this conversation."))
@@ -485,9 +489,22 @@ extension AskEngineTests {
         let long = String(repeating: "Play it loud. ", count: 180)
         session.script(FakeSession.Script(usage: AskUsage(inputTokens: 5_000, outputTokens: 200), contextSize: 8_192))
         session.scripts([grounded(long + "One."), grounded(long + "Two."), grounded("Three.")])
+        // Each long answer leaves its session too full to go on, so each
+        // turn's end seeds a warm, waited for so the next question takes it
+        // rather than stop it half made, as one asked at once may.
         _ = await record(engine.ask("first?"))
+        await engine.settledWarm()
         _ = await record(engine.ask("second?"))
-        return await record(engine.ask("third?"))
+        await engine.settledWarm()
+        let third = await record(engine.ask("third?"))
+        await engine.settledWarm()
+        return third
+    }
+
+    /// The record the third question's session was seeded with: the warm
+    /// the second turn's end seeded, after two generations.
+    private func thirdQuestionsSeed(_ session: FakeSession) -> [AskExchange]? {
+        session.seededRecords.withLock { $0 }.first { $0.afterGenerations == 2 }?.record
     }
 
     /// **Where the session's model counts, the seed is planned from its
@@ -503,9 +520,8 @@ extension AskEngineTests {
         let third = await twoLongAnswersThenAThird(session, engine: engine)
         #expect(third.answer?.text == "Three.")
         #expect(third.summarizedCount == 0)
-        let seeded = session.seededRecords.withLock { $0 }
-        try #require(seeded.count == 2)
-        #expect(seeded[1].record.count == 2, "both exchanges fit the counted budget")
+        #expect(session.seededRecords.withLock { $0 }.map(\.afterGenerations) == [1, 2, 3])
+        #expect(thirdQuestionsSeed(session)?.count == 2, "both exchanges fit the counted budget")
         // How long the counts took is the engine's clock's to say.
         #expect(log.routings.withLock { $0 }.contains {
             $0.hasPrefix("onDevice planned the seed from counted tokens: fixed cost 3000, budget 1465, 2 exchanges counted in ")
@@ -529,7 +545,7 @@ extension AskEngineTests {
         }
         let third = await twoLongAnswersThenAThird(session, engine: engine)
         #expect(third.summarizedCount == 1)
-        #expect(session.seededRecords.withLock { $0 }.last?.record.count == 1)
+        #expect(thirdQuestionsSeed(session)?.count == 1)
         let routings = log.routings.withLock { $0 }
         #expect(routings.contains("onDevice planned the seed from estimated tokens: budget 1255"))
     }
@@ -613,7 +629,8 @@ extension AskEngineTests {
         #expect(third.summarizedCount == 1)
         #expect(session.countedEntries.withLock { $0 }.isEmpty)
         #expect(log.routings.withLock { $0 }.filter { $0.contains("planned the seed from") }
-            == Array(repeating: "onDevice planned the seed from estimated tokens: budget 1255", count: 2))
+            == Array(repeating: "onDevice planned the seed from estimated tokens: budget 1255", count: 3),
+            "each turn's end's warm")
     }
 
     /// **Private Cloud Compute counts nothing**: its budget is half its
