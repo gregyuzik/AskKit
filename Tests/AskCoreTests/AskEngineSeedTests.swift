@@ -61,14 +61,18 @@ extension AskEngineTests {
     /// every field written, the follow-ups request's chips included, and
     /// none of the runaway; then a follow-up's prompt, the referent straight
     /// before the question, and no recap. The turn after it goes on on the
-    /// seeded session.
+    /// seeded session. Each turn's end's warm is waited for, as the builds
+    /// are counted: one the next question stopped after its build leaves
+    /// that question to build its own (a question never waits on a warm).
     @Test func afterARunawayTheNextQuestionIsSeeded() async throws {
         let (engine, seam, session, log) = makeSeedingEngine()
         session.followUpsReply.withLock { $0 = ["一番古いのは？", "他には？"] }
         session.scripts([runsAway("全部で8冊です。"), grounded("**Go**です。"), grounded("三。")])
         let first = await record(engine.ask("何冊ありますか？"))
+        await engine.settledWarm()
         #expect(first.answer?.followUps == ["一番古いのは？", "他には？"])
         let second = await record(engine.ask("一番古いのは？"))
+        await engine.settledWarm()
         #expect(second.answer?.text == "**Go**です。")
         #expect(second.summarizedCount == 0)
         let seeded = session.seededRecords.withLock { $0 }
@@ -82,6 +86,7 @@ extension AskEngineTests {
         #expect(prompts[1] == AskContinuation.followUpPrompt(question: "一番古いのは？", referentTitles: []))
         #expect(log.routings.withLock { $0 }.contains("onDevice seeded a new session with 1 exchanges, 0 recapped"))
         let third = await record(engine.ask("いつの本？"))
+        await engine.settledWarm()
         #expect(third.answer?.text == "三。")
         #expect(session.seededRecords.withLock { $0 }.count == 1, "the seeded session goes on")
         #expect(seam.instructionsSeen.withLock { $0 }.count == 2)
@@ -255,7 +260,10 @@ extension AskEngineTests {
     /// restored exchange's reply as the reader was shown it, a count's with
     /// no tiles, and, on device with an answer language, its prompt ended
     /// with the language as every live prompt is. The record keeps the
-    /// prompt as read back, so the next seed ends it once, not twice.
+    /// prompt as read back, so the next seed ends it once, not twice. The
+    /// read back's warm and each turn's end's are waited for, as the seeds
+    /// are counted: one the next question stopped after its seed leaves that
+    /// question to seed its own (a question never waits on a warm).
     @Test func aRestoredThreadSeedsItsKindAndChipsAndEndsItsPrompts() async throws {
         let (engine, seam, session, _) = makeSeedingEngine()
         seam.language.withLock { $0 = "Korean" }
@@ -270,7 +278,9 @@ extension AskEngineTests {
                 followUps: ["Why?", "Another?"], questionKind: "pick"
             )
         ])
+        await engine.settledWarm()
         _ = await record(engine.ask("Which is older?"))
+        await engine.settledWarm()
         let line = "\nYou MUST respond in Korean."
         let first = try #require(session.seededRecords.withLock { $0 }.first?.record)
         #expect(first == [
@@ -287,7 +297,9 @@ extension AskEngineTests {
         ])
         // A runaway on the seeded session, then a second seed of the record.
         _ = await record(engine.ask("And the other?"))
+        await engine.settledWarm()
         _ = await record(engine.ask("Which is newer?"))
+        await engine.settledWarm()
         let seeds = session.seededRecords.withLock { $0 }
         try #require(seeds.count == 2)
         for exchange in seeds[1].record {
@@ -386,13 +398,18 @@ extension AskEngineTests {
     /// and so does a seeded session's first request, whose seed writes it
     /// with its first prompt. "If you've already made a similar request …,
     /// you can exclude the schema in subsequent requests" ("Analyzing the
-    /// runtime performance of your Foundation Models app").
+    /// runtime performance of your Foundation Models app"). Each turn's
+    /// end's warm is waited for, as the seeds are counted: one the next
+    /// question stopped after its seed leaves that question to seed its own.
     @Test func onDeviceASessionsFirstRequestAloneSendsTheSchema() async throws {
         let (engine, _, session, _) = makeSeedingEngine()
         session.scripts([grounded("Two."), runsAway("Three."), grounded("Dune.")])
         _ = await record(engine.ask("How many?"))
+        await engine.settledWarm()
         _ = await record(engine.ask("And now?"))
+        await engine.settledWarm()
         let next = await record(engine.ask("Which is older?"))
+        await engine.settledWarm()
         #expect(next.answer?.text == "Dune.")
         #expect(session.seededRecords.withLock { $0 }.count == 1)
         #expect(session.seededRecords.withLock { $0 }.first?.record.isEmpty == false)
@@ -601,12 +618,16 @@ extension AskEngineTests {
     }
 
     /// **A seed the estimate let past the window starts over with a recap**,
-    /// once, as an overflowing follow-up does.
+    /// once, as an overflowing follow-up does. Each turn's end's warm is
+    /// waited for, as the seeds are counted: one the next question stopped
+    /// after its seed leaves that question to seed its own.
     @Test func aSeedThatOverflowsStartsOverWithARecap() async throws {
         let (engine, _, session, log) = makeSeedingEngine()
         session.scripts([runsAway("Two."), FakeSession.Script(error: AskError.contextTooLarge), grounded("Dune.")])
         _ = await record(engine.ask("How many?"))
+        await engine.settledWarm()
         let next = await record(engine.ask("Which is older?"))
+        await engine.settledWarm()
         #expect(next.answer?.text == "Dune.")
         #expect(next.events.contains(.restarted(.onDevice)))
         #expect(next.summarizedCount == 1)
