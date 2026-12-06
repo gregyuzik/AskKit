@@ -669,15 +669,19 @@ public actor AppleModelSeam: AskModelSeam {
         tools: [any Tool], instructions: String
     ) async -> AskSessionBox? {
         guard case .available = SystemLanguageModel.default.availability else { return nil }
-        let session = revertingOnFailure(LanguageModelSession(
+        // From `AskToolCallingProfile` where there is a tool to call, so the
+        // engine can ask a request to call one before it answers
+        // (`AskGenerationRequest.requiresToolCall`).
+        let (session, followsToolCalling) = AppleAskSession.makeLanguageModelSession(
             model: SystemLanguageModel.default, tools: tools, instructions: instructions
-        ))
+        )
         // Capped, where Private Cloud Compute's session is not: a runaway
         // answer in an 8,192-token window reaches the overflow that throws the
         // turn away (`AskContinuation.onDeviceAnswerCap`).
         return AskSessionBox(
             session: AppleAskSession(
-                session: session,
+                session: revertingOnFailure(session),
+                followsToolCalling: followsToolCalling,
                 contextSize: SystemLanguageModel.default.contextSize,
                 answerCap: AskContinuation.onDeviceAnswerCap,
                 planCap: AskContinuation.onDevicePlanCap

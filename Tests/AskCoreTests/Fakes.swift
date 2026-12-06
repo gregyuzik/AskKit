@@ -602,8 +602,9 @@ nonisolated struct WordsOnlySession: AskSession {
 
 /// A `FakeSession` behind a session written before reply shapes, as one
 /// built outside AskKit may be: it passes on every member but the shaped
-/// stream, so `AskSession`'s default answers that one, and the script's kind
-/// and tiles reach the engine whatever shape it asked for.
+/// stream and the request's, so `AskSession`'s defaults answer those, the
+/// script's kind and tiles reach the engine whatever shape it asked for, and
+/// no tool calling it asked reaches the fake.
 nonisolated struct ShapelessSession: AskSession {
     let base: FakeSession
 

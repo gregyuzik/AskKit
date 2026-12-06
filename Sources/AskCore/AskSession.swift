@@ -89,7 +89,7 @@ nonisolated public protocol AskSession: Sendable {
 
     /// The same generation in the reply shape the domain asks for
     /// (`AskDomain.replyShape`): `AskReply` for `.full`, `AskProseReply` for
-    /// `.prose`. The engine streams every turn through this one.
+    /// `.prose`.
     ///
     /// Defaulted, so a session built outside AskKit needs no change, and the
     /// default streams the full reply whatever the shape: it is the stream
@@ -106,6 +106,24 @@ nonisolated public protocol AskSession: Sendable {
         includeSchemaInPrompt: Bool,
         shape: AskReplyShape
     ) -> AsyncThrowingStream<AskReplySnapshot, any Error>
+
+    /// The generation `request` describes: the stream above, with the tool
+    /// calling the engine asks of it. The engine streams every turn through
+    /// this one.
+    ///
+    /// **The tool calling is asked, not required.** On device, under the
+    /// `.retrieval` and `.toolCall` policies, the engine asks a fresh
+    /// session's first request to call a tool before it answers
+    /// (`AskGenerationRequest.requiresToolCall`), so the answer is grounded
+    /// as it is written, and every request there to make at most
+    /// `maximumToolCalls` calls. A session that can't hold a request to
+    /// either streams it as it would without them: a first answer that read
+    /// nothing then gets the grounded retry, as it always has.
+    ///
+    /// Defaulted, so a session built outside AskKit needs no change: the
+    /// default is the shaped stream above, and asks the model for no tool
+    /// call and no limit.
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error>
 
     /// One structured response with no tools offered: the grounded retry's
     /// planner step, which asks for the domain's search arguments directly,
@@ -264,6 +282,74 @@ nonisolated extension AskSession {
             reasoningLevel: reasoningLevel,
             includeSchemaInPrompt: includeSchemaInPrompt
         )
+    }
+
+    /// The shaped stream, its tool calling left unread.
+    public func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        stream(
+            prompt: request.prompt,
+            images: request.images,
+            temperature: request.temperature,
+            reasoningLevel: request.reasoningLevel,
+            includeSchemaInPrompt: request.includeSchemaInPrompt,
+            shape: request.shape
+        )
+    }
+}
+
+/// One generation the engine asks of a session (`AskSession.stream(_:)`):
+/// the prompt and its photos, how it is sampled, the reply's shape, and the
+/// tool calling it asks for.
+///
+/// The tool calling is set after the request is made, and a request made
+/// with none asks for none, as the streams with no request don't.
+nonisolated public struct AskGenerationRequest: Sendable {
+    /// The prompt's words, which open with the domain's byte-stable prefix.
+    public var prompt: String
+    /// The photos sent after the words (`AskSession`'s photo stream says why
+    /// after).
+    public var images: [AskImageAttachment]
+    /// The sampling temperature.
+    public var temperature: Double
+    /// How much the tier should reason, or nil for none asked.
+    public var reasoningLevel: AskReasoningLevel?
+    /// Whether the prompt carries the reply's schema: a session's first
+    /// request does, and a follow-up on it, or a seeded session's request,
+    /// doesn't send it again.
+    public var includeSchemaInPrompt: Bool
+    /// The reply the request asks for: `AskReply` for `.full`,
+    /// `AskProseReply` for `.prose`.
+    public var shape: AskReplyShape
+    /// The request has to call a tool before it may answer: its tools are
+    /// required until its first call and allowed after it, so the model
+    /// writes once something is read. False by default.
+    ///
+    /// **Never required for the whole request.** A request whose tools stay
+    /// required calls them until the turn's deadline, writing nothing (23
+    /// and 26 calls in the architecture trial), so a session that holds a
+    /// request to this lets its tools go once one is called.
+    public var requiresToolCall = false
+    /// The most tool calls the request may make: from that many on, its
+    /// tools are off and the model answers from what they found. Nil, the
+    /// default, sets no limit.
+    public var maximumToolCalls: Int?
+
+    /// A request with no tool calling asked: `requiresToolCall` and
+    /// `maximumToolCalls` are set after.
+    public init(
+        prompt: String,
+        images: [AskImageAttachment] = [],
+        temperature: Double,
+        reasoningLevel: AskReasoningLevel? = nil,
+        includeSchemaInPrompt: Bool,
+        shape: AskReplyShape = .full
+    ) {
+        self.prompt = prompt
+        self.images = images
+        self.temperature = temperature
+        self.reasoningLevel = reasoningLevel
+        self.includeSchemaInPrompt = includeSchemaInPrompt
+        self.shape = shape
     }
 }
 

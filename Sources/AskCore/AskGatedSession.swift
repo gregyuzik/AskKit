@@ -80,6 +80,13 @@ nonisolated struct AskGatedSession: AskSession {
         }
     }
 
+    /// Passed on with its tool calling: the default would ask the session
+    /// underneath for none.
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        let base = self.base
+        return gated { base.stream(request) }
+    }
+
     func plan<Arguments: Generable & Sendable>(
         _ type: Arguments.Type,
         instructions: String,

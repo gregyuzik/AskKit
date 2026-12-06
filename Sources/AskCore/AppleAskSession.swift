@@ -42,6 +42,12 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// The tool calls and outputs of the newest streamed generation, as the
     /// transcript held them while it streamed — see `newestToolEntries()`.
     private let toolEntries = Mutex<[Transcript.Entry]>([])
+    /// Whether `session` was built from `AskToolCallingProfile`, so a
+    /// request's tool calling (`AskGenerationRequest.requiresToolCall` and
+    /// `maximumToolCalls`) is asked of the model: only for a session the
+    /// seam built on device. One built any other way, Private Cloud
+    /// Compute's or a host router's, streams every request as it did before.
+    private let followsToolCalling: Bool
 
     /// The on-device answer cap `AppleModelSeam` gives its sessions, in
     /// tokens: a guard against a runaway answer in the device's small window,
@@ -91,6 +97,40 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         self.planCap = planCap
         self.noteFailure = noteFailure
         self.makePlanner = makePlanner
+        self.followsToolCalling = false
+    }
+
+    /// A session the seam built, `followsToolCalling` where it was built
+    /// from `AskToolCallingProfile` (`makeLanguageModelSession`).
+    init(
+        session: LanguageModelSession,
+        followsToolCalling: Bool,
+        contextSize: Int?,
+        answerCap: Int?,
+        planCap: Int?,
+        makePlanner: @escaping @Sendable (String) -> LanguageModelSession
+    ) {
+        self.session = session
+        self.window = contextSize
+        self.answerCap = answerCap
+        self.planCap = planCap
+        self.noteFailure = nil
+        self.makePlanner = makePlanner
+        self.followsToolCalling = followsToolCalling
+    }
+
+    /// A session on `model` with `tools` and `instructions`, built from
+    /// `AskToolCallingProfile` where it applies (a tool to call, on a model
+    /// that calls tools), and whether it was: `followsToolCalling` for the
+    /// session that wraps it. Its transcript is put back as it was before a
+    /// request that fails (`AppleModelSeam.revertingOnFailure`).
+    nonisolated static func makeLanguageModelSession(
+        model: some LanguageModel, tools: [any Tool], instructions: String
+    ) -> (session: LanguageModelSession, followsToolCalling: Bool) {
+        guard AskToolCallingProfile.applies(to: model, tools: tools) else {
+            return (LanguageModelSession(model: model, tools: tools, instructions: instructions), false)
+        }
+        return (LanguageModelSession(profile: AskToolCallingProfile(model: model, tools: tools, instructions: instructions)), true)
     }
 
     /// One generation of `AskReply`, with no photos.
@@ -145,12 +185,27 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         includeSchemaInPrompt: Bool,
         shape: AskReplyShape
     ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        switch shape {
+        stream(AskGenerationRequest(
+            prompt: prompt,
+            images: images,
+            temperature: temperature,
+            reasoningLevel: reasoningLevel,
+            includeSchemaInPrompt: includeSchemaInPrompt,
+            shape: shape
+        ))
+    }
+
+    /// The generation `request` describes, as the shaped stream says, with
+    /// its tool calling asked of the model where this session was built from
+    /// `AskToolCallingProfile`: required until the request's first call
+    /// where it requires one, and off from its `maximumToolCalls`-th call on.
+    /// Every request starts its tool calling afresh, so nothing one asked
+    /// carries into the next. A session built any other way streams it
+    /// without them.
+    public func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        switch request.shape {
         case .full:
-            generate(
-                AskReply.self, prompt: prompt, images: images, temperature: temperature,
-                reasoningLevel: reasoningLevel, includeSchemaInPrompt: includeSchemaInPrompt
-            ) { reply in
+            generate(AskReply.self, request) { reply in
                 AskReplySnapshot(
                     answer: reply.answer,
                     questionKind: reply.questionKind,
@@ -160,10 +215,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                 )
             }
         case .prose:
-            generate(
-                AskProseReply.self, prompt: prompt, images: images, temperature: temperature,
-                reasoningLevel: reasoningLevel, includeSchemaInPrompt: includeSchemaInPrompt
-            ) { reply in
+            generate(AskProseReply.self, request) { reply in
                 AskReplySnapshot(answer: reply.answer, followUps: reply.followUps)
             }
         }
@@ -173,13 +225,10 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// `AskReplySnapshot` by `snapshot`.
     private func generate<Reply: Generable>(
         _ type: Reply.Type,
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool,
+        _ request: AskGenerationRequest,
         snapshot: @escaping @Sendable (Reply.PartiallyGenerated) -> AskReplySnapshot
     ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        let (prompt, images) = (request.prompt, request.images)
         // The generation gate's holder this stream is read under, if any:
         // read here, in the reader's task, where the holder bound it.
         let producers = AskGenerationProducers.current
@@ -191,10 +240,13 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                     // (`newestToolEntries()`).
                     let before = session.transcript.count
                     self.toolEntries.withLock { $0 = [] }
-                    let options = GenerationOptions(temperature: temperature, maximumResponseTokens: answerCap)
+                    self.beginToolCalling(AskToolCalling(
+                        requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls
+                    ))
+                    let options = GenerationOptions(temperature: request.temperature, maximumResponseTokens: answerCap)
                     let context = ContextOptions(
-                        includeSchemaInPrompt: includeSchemaInPrompt,
-                        reasoningLevel: Self.level(reasoningLevel)
+                        includeSchemaInPrompt: request.includeSchemaInPrompt,
+                        reasoningLevel: Self.level(request.reasoningLevel)
                     )
                     // A question with no photo goes as a plain string, so
                     // what a warm session cached is what arrives. One with a
@@ -263,6 +315,14 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         }
     }
 
+    /// A request's tool calling, written where the profile reads it before
+    /// the request is sent, the count of its calls at zero: only on a session
+    /// built from `AskToolCallingProfile`.
+    private func beginToolCalling(_ calling: AskToolCalling) {
+        guard followsToolCalling else { return }
+        session.properties.askToolCalling = calling
+    }
+
     private static func level(_ level: AskReasoningLevel?) -> ContextOptions.ReasoningLevel? {
         switch level {
         case .light: .light
@@ -321,6 +381,9 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         reasoningLevel: AskReasoningLevel?
     ) async throws -> Content {
         let response: LanguageModelSession.Response<Content>
+        // Nothing asked of its tools: a refine pass never takes on the tool
+        // calling the turn's stream asked for.
+        beginToolCalling(AskToolCalling())
         do {
             response = try await session.respond(
                 to: Prompt {

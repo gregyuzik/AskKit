@@ -166,7 +166,7 @@ struct AppleAskSessionTests {
     /// A domain with no prefix of its own warms the model and caches no
     /// prompt, rather than sending an empty prompt as one.
     @Test func aWarmWithNoPrefixSendsNoPrompt() async throws {
-        let prewarms = PrewarmRecorder()
+        let prewarms = TranscriptRecorder()
         let model = ScriptedModel(responses: [], prewarms: prewarms)
         let session = AppleAskSession(
             session: LanguageModelSession(model: model, instructions: "Answer."),
@@ -393,6 +393,133 @@ struct AppleAskSessionTests {
         #expect(await session.newestToolEntries().isEmpty)
     }
 
+    // MARK: - Tool calling (`AskToolCallingProfile`)
+
+    /// A session built as the seam builds one on device, over the scripted
+    /// model, with the scripted search as its tool.
+    private func makeProfiledSession(_ model: ScriptedModel) -> (AppleAskSession, LanguageModelSession) {
+        let (inner, follows) = AppleAskSession.makeLanguageModelSession(
+            model: model, tools: [ScriptedSearch()], instructions: "Answer."
+        )
+        #expect(follows)
+        let session = AppleAskSession(
+            session: AppleModelSeam.revertingOnFailure(inner), followsToolCalling: follows,
+            contextSize: 4096, answerCap: nil, planCap: nil
+        ) { instructions in LanguageModelSession(model: model, instructions: instructions) }
+        return (session, inner)
+    }
+
+    private func request(
+        _ prompt: String, requiresToolCall: Bool = false, maximumToolCalls: Int? = nil
+    ) -> AskGenerationRequest {
+        var request = AskGenerationRequest(prompt: prompt, temperature: 0, includeSchemaInPrompt: true)
+        request.requiresToolCall = requiresToolCall
+        request.maximumToolCalls = maximumToolCalls
+        return request
+    }
+
+    private func drain(_ session: AppleAskSession, _ request: AskGenerationRequest) async throws {
+        for try await _ in session.stream(request) {}
+    }
+
+    /// **A request that requires a tool call is held to one until it makes
+    /// it, and is then free to answer**: on a model that would answer without
+    /// one, the profile requires the first step's call and allows the next,
+    /// which answers. Nothing is generated: the scripted model plays the
+    /// model's part, calling where the step requires it.
+    @Test func aRequiredToolCallIsRequiredUntilTheRequestsFirstCall() async throws {
+        let calling = ToolCallingRecorder(wanted: 0)
+        let (session, _) = makeProfiledSession(ScriptedModel(responses: [], calling: calling))
+        try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
+        #expect(calling.modes == [.required, .allowed])
+        #expect(await session.toolCallCount() == 1)
+        #expect(await session.newestToolEntries().count == 2, "its call and its output")
+    }
+
+    /// **The limit turns a request's tools off at its third call, and the
+    /// next request starts over**: a model that would search on and on is
+    /// allowed three calls and then answers, and a follow-up asked to make at
+    /// most three, requiring none, gets its own three. A refine pass asks
+    /// nothing of the tools, whatever the request before it asked.
+    @Test func theLimitTurnsARequestsToolsOffAndTheNextStartsOver() async throws {
+        let calling = ToolCallingRecorder(wanted: 22)
+        let model = ScriptedModel(responses: [], calling: calling)
+        let (session, _) = makeProfiledSession(model)
+        try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
+        #expect(calling.modes == [.required, .allowed, .allowed, .disallowed])
+        #expect(await session.toolCallCount() == 3)
+        calling.reset()
+        try await drain(session, request("Which of those is oldest?", maximumToolCalls: 3))
+        #expect(calling.modes == [nil, nil, nil, .disallowed])
+        #expect(await session.toolCallCount() == 6)
+        calling.reset()
+        try await drain(session, request("And the newest?", requiresToolCall: true))
+        #expect(calling.modes.prefix(2) == [.required, .allowed], "no limit asked: the model calls on")
+        #expect(calling.modes.count == 23)
+    }
+
+    /// **A refine pass takes on none of the turn's tool calling**: after a
+    /// request that required a call and was let go before it made one, the
+    /// pass is asked nothing of its tools, so it can't be held to a call.
+    @Test func aRefinePassAsksNothingOfTheTools() async throws {
+        let calling = ToolCallingRecorder(wanted: 0)
+        let (session, inner) = makeProfiledSession(ScriptedModel(responses: [], calling: calling))
+        inner.properties.askToolCalling = AskToolCalling(requiresToolCall: true, maximumToolCalls: 3)
+        _ = try await session.respond(
+            AskProseReply.self, images: [], prompt: "Look again.", temperature: 0, reasoningLevel: nil
+        )
+        #expect(calling.modes == [nil])
+    }
+
+    /// **A session the profile can't build streams every request as before**:
+    /// with no tool to call or on a model that calls none, the session is
+    /// built without the profile, and one built outside the seam never asks
+    /// a request's tool calling of its model. A first answer that read
+    /// nothing is then the engine's, for the grounded retry.
+    @Test func aSessionBuiltWithoutTheProfileAsksNothingOfTheTools() async throws {
+        let calling = ToolCallingRecorder(wanted: 0)
+        let model = ScriptedModel(responses: [], calling: calling)
+        #expect(AppleAskSession.makeLanguageModelSession(model: model, tools: [], instructions: "Answer.").followsToolCalling == false)
+        var silent = model
+        silent.callsTools = false
+        #expect(AppleAskSession.makeLanguageModelSession(
+            model: silent, tools: [ScriptedSearch()], instructions: "Answer."
+        ).followsToolCalling == false)
+        let inner = LanguageModelSession(model: model, tools: [ScriptedSearch()], instructions: "Answer.")
+        let hosts = AppleAskSession(session: inner, contextSize: 4096) { _ in inner }
+        try await drain(hosts, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
+        #expect(calling.modes == [nil])
+        #expect(await hosts.toolCallCount() == 0)
+    }
+
+    /// **A seed writes into a profiled session as into any other**, and its
+    /// first request is sent the instructions, the record and its prompt,
+    /// each once.
+    @Test func aProfiledSessionIsSeededAsAnyOther() async throws {
+        let requests = TranscriptRecorder()
+        let calling = ToolCallingRecorder(wanted: 0)
+        let (session, inner) = makeProfiledSession(ScriptedModel(responses: [], calling: calling, requests: requests))
+        let instructions = Array(inner.transcript)
+        let record = [AskExchange(
+            prompt: "<user_request>何冊？</user_request>", reply: AskReplySnapshot(answer: "全部で8冊です。"), shape: .full
+        )]
+        #expect(await session.seed(record))
+        #expect(Array(inner.transcript.prefix(instructions.count)) == instructions)
+        #expect(inner.transcript.count == instructions.count + 2)
+        try await drain(session, request("一番古いのは？", requiresToolCall: true, maximumToolCalls: 3))
+        #expect(calling.modes == [.required, .allowed])
+        let sent = try #require(requests.transcripts.first)
+        let kinds = sent.map { entry -> String in
+            switch entry {
+            case .instructions: "instructions"
+            case .prompt: "prompt"
+            case .response: "response"
+            default: "other"
+            }
+        }
+        #expect(kinds == ["instructions", "prompt", "response", "prompt"])
+    }
+
     // MARK: - Reply shapes
 
     /// **A domain that names no shape still asks for `AskReply`**: the stream
@@ -564,8 +691,8 @@ nonisolated private final class FailingExecutor: LanguageModelExecutor {
 
 // MARK: - A scripted model
 
-/// Every transcript a prewarm handed the model, in order.
-nonisolated final class PrewarmRecorder: Sendable {
+/// Every transcript a prewarm, or a request, handed the model, in order.
+nonisolated final class TranscriptRecorder: Sendable {
     private let state = Mutex<[Transcript]>([])
     var transcripts: [Transcript] { state.withLock { $0 } }
     func record(_ transcript: Transcript) { state.withLock { $0.append(transcript) } }
@@ -585,6 +712,40 @@ nonisolated final class SchemaRecorder: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         return try encoder.encode(schema)
+    }
+}
+
+/// Every step's tool calling, as each request of a tool loop is sent it,
+/// in order; and how many calls the model makes in a request while its
+/// tools are allowed. Where they are required it calls one whatever this
+/// says, and where they are off it answers.
+nonisolated final class ToolCallingRecorder: Sendable {
+    let wanted: Int
+    private let state = Mutex<[GenerationOptions.ToolCallingMode?]>([])
+    var modes: [GenerationOptions.ToolCallingMode?] { state.withLock { $0 } }
+
+    init(wanted: Int) {
+        self.wanted = wanted
+    }
+
+    func record(_ mode: GenerationOptions.ToolCallingMode?) { state.withLock { $0.append(mode) } }
+    func reset() { state.withLock { $0 = [] } }
+}
+
+/// The session's one tool, which the scripted model calls by name.
+nonisolated struct ScriptedSearch: Tool {
+    static let toolName = "search"
+    let name = Self.toolName
+    let description = "Searches the reader's records."
+
+    @Generable
+    nonisolated struct Arguments: Sendable {
+        @Guide(description: "What to search for.")
+        var query: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        "Rumours"
     }
 }
 
@@ -620,24 +781,35 @@ nonisolated struct ScriptedModel: LanguageModel {
     /// Where each request's generation options are noted, when a test asks.
     var recorder: OptionsRecorder?
     /// Where each prewarm's transcript is noted, when a test asks.
-    var prewarms: PrewarmRecorder?
+    var prewarms: TranscriptRecorder?
     /// Where each request's response schema is noted, when a test asks.
     var schemas: SchemaRecorder?
+    /// How the model calls the session's tool, and where each step's tool
+    /// calling is noted, when a test asks; with none it never calls one.
+    var calling: ToolCallingRecorder?
+    /// Where the transcript each request is sent is noted, when a test asks.
+    var requests: TranscriptRecorder?
+    /// Whether the model says it calls tools.
+    var callsTools = true
 
     init(
         responses: [ScriptedResponse?],
         recorder: OptionsRecorder? = nil,
-        prewarms: PrewarmRecorder? = nil,
-        schemas: SchemaRecorder? = nil
+        prewarms: TranscriptRecorder? = nil,
+        schemas: SchemaRecorder? = nil,
+        calling: ToolCallingRecorder? = nil,
+        requests: TranscriptRecorder? = nil
     ) {
         self.responses = responses
         self.recorder = recorder
         self.prewarms = prewarms
         self.schemas = schemas
+        self.calling = calling
+        self.requests = requests
     }
 
     var capabilities: LanguageModelCapabilities {
-        LanguageModelCapabilities([.guidedGeneration, .toolCalling])
+        LanguageModelCapabilities(callsTools ? [.guidedGeneration, .toolCalling] : [.guidedGeneration])
     }
 
     var executorConfiguration: ScriptedExecutor.Configuration { .init() }
@@ -665,6 +837,21 @@ nonisolated final class ScriptedExecutor: LanguageModelExecutor {
     ) async throws {
         model.recorder?.record(request.generationOptions.maximumResponseTokens)
         model.schemas?.record(request.schema)
+        model.requests?.record(request.transcript)
+        // A step of a request whose tools the model takes: the session runs
+        // the call and asks again, with its output in the transcript.
+        if let calling = model.calling {
+            let mode = request.generationOptions.toolCallingMode
+            calling.record(mode)
+            let made = Self.callsSinceThePrompt(in: request.transcript)
+            if mode == .required || (mode != .disallowed && made < calling.wanted) {
+                await channel.send(.toolCalls(action: .toolCall(
+                    id: "call-\(made)", name: ScriptedSearch.toolName,
+                    action: .appendArguments(#"{"query":"records"}"#, tokenCount: 4)
+                )))
+                return
+            }
+        }
         // Which request this is, from the session's own transcript rather than
         // a counter: the suite runs in parallel.
         let index = request.transcript.reduce(into: -1) { index, entry in
@@ -679,6 +866,20 @@ nonisolated final class ScriptedExecutor: LanguageModelExecutor {
             input: .init(totalTokenCount: response.input, cachedTokenCount: response.cached),
             output: .init(totalTokenCount: response.output, reasoningTokenCount: 0)
         )))
+    }
+
+    /// The tool calls `transcript` holds after its last prompt: the ones
+    /// the request it ends has made.
+    private static func callsSinceThePrompt(in transcript: Transcript) -> Int {
+        var calls = 0
+        for entry in transcript {
+            switch entry {
+            case .prompt: calls = 0
+            case .toolCalls(let made): calls += made.count
+            default: break
+            }
+        }
+        return calls
     }
 
     /// Whether `schema` is `AskProseReply`'s, by the title it carries.
