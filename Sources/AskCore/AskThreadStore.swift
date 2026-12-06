@@ -171,7 +171,7 @@ nonisolated extension AskThreadEntry {
     ///
     /// **Cut as a partial is, so this build's read back as saved.** Such
     /// prose is the last partial drawn, and the read draws it again
-    /// (`AskPrompt.partialText`), which leaves a partial it made as it was:
+    /// (`AskReplyReader.partial(_:)`), which leaves a partial it made as it was:
     /// nothing on disk says which build saved a turn, so the cut is one that
     /// changes nothing this build writes. The turn's `text`, what a restored
     /// turn draws, and its answer's are cut alike, as the store keeps them
@@ -196,10 +196,10 @@ nonisolated extension AskThreadEntry {
         text: String, answer: AskAnswer<Row>?, tier: AskTier?
     ) -> (text: String, answer: AskAnswer<Row>?) {
         guard tier != nil else { return (text, answer) }
-        guard let answer else { return (AskPrompt.partialText(text), nil) }
+        guard let answer else { return (AskReplyReader.partial(text), nil) }
         guard answer.isTruncated else { return (text, answer) }
         func cut(_ saved: String) -> String {
-            let drawn = AskPrompt.partialText(saved)
+            let drawn = AskReplyReader.partial(saved)
             return drawn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? saved : drawn
         }
         let prose = cut(answer.text)

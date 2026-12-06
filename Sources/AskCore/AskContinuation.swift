@@ -183,15 +183,15 @@ nonisolated package enum AskContinuation {
     }
 
     /// An answer's prose as a recap sends it: cut as the engine cuts a
-    /// finished reply (`AskPrompt.finishedText`) or a truncated one's last
-    /// partial (`AskPrompt.partialText`). Prose this build kept is as either
+    /// finished reply (`AskReplyReader.finished(_:)`) or a truncated one's last
+    /// partial (`AskReplyReader.partial(_:)`). Prose this build kept is as either
     /// cut leaves it. A finished answer an earlier build saved shows its
     /// prose as saved, since that may be a refine pass's, the domain's own
     /// words (`AskThreadEntry.proseReadBack(text:answer:tier:)`), but a
     /// recap is no reader's to see, and a domain's words the cut would
     /// shorten there cost the model nothing it needs.
     static func recapProse<Row: AskRow>(of answer: AskAnswer<Row>) -> String {
-        answer.isTruncated ? AskPrompt.partialText(answer.text) : AskPrompt.finishedText(answer.text)
+        answer.isTruncated ? AskReplyReader.partial(answer.text) : AskReplyReader.finished(answer.text)
     }
 
     /// `tail` with `exchange` as its newest, its titles widened with

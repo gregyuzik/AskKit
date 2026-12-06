@@ -112,7 +112,7 @@ nonisolated enum AskArrivals {
     /// The new text is whatever follows the longest common prefix with what was
     /// drawn before: usually a suffix, but an asterisk pair that closes across
     /// snapshots rewrites earlier characters too, and then everything from the
-    /// first changed character on counts as newly arrived. `AskPrompt.partialText` makes that rare
+    /// first changed character on counts as newly arrived. `AskReplyReader.partial(_:)` makes that rare
     /// rather than impossible: it drops a dangling emphasis marker so successive
     /// snapshots are prefix-monotone, and the tidy pass at the end of a turn
     /// still restructures.

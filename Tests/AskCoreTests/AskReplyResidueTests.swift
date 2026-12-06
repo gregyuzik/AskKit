@@ -152,7 +152,7 @@ import Testing
         for full in Self.streamed {
             var drawn: [String] = []
             for length in 0...full.count {
-                drawn.append(AskPrompt.partialText(String(full.prefix(length))))
+                drawn.append(AskReplyReader.partial(String(full.prefix(length))))
             }
             for (earlier, later) in zip(drawn, drawn.dropFirst()) {
                 let stripped = earlier.replacing("*", with: "")
@@ -169,8 +169,8 @@ import Testing
             + ["The single is 7\"", "知りたいですか？」", "You own **Abbey Road」}**"]
         for text in texts {
             #expect(AskReplyResidue.prose(text, finished: true).hasPrefix(AskReplyResidue.prose(text, finished: false)))
-            let finished = AskPrompt.finishedText(text).replacing("*", with: "")
-            let drawn = AskPrompt.partialText(text).replacing("*", with: "")
+            let finished = AskReplyReader.finished(text).replacing("*", with: "")
+            let drawn = AskReplyReader.partial(text).replacing("*", with: "")
             #expect(finished.hasPrefix(drawn), "\"\(finished)\" doesn't continue \"\(drawn)\"")
         }
     }
@@ -178,19 +178,19 @@ import Testing
     /// **A space waits for the word after it**, as a partial is drawn: the
     /// mark after it might be held back, and the space with it.
     @Test func aPartialsTrailingSpaceWaitsForTheWordAfterIt() {
-        #expect(AskPrompt.partialText("Your oldest is ") == "Your oldest is")
-        #expect(AskPrompt.partialText("Para.\nquestion ") == "Para.")
-        #expect(AskPrompt.partialText("Para.\nquestion is") == "Para.\nquestion is")
+        #expect(AskReplyReader.partial("Your oldest is ") == "Your oldest is")
+        #expect(AskReplyReader.partial("Para.\nquestion ") == "Para.")
+        #expect(AskReplyReader.partial("Para.\nquestion is") == "Para.\nquestion is")
     }
 
     /// A finished answer the cut parted from a `**`'s partner loses the one
     /// left open, as its partials did. One the cut didn't touch is as the
     /// model wrote it.
     @Test func aFinishedAnswerLosesABoldTheCutLeftOpen() {
-        #expect(AskPrompt.finishedText("You own **Abbey Road」}**") == "You own Abbey Road")
-        #expect(AskPrompt.finishedText("You own **Abbey Road**」}") == "You own **Abbey Road**")
-        #expect(AskPrompt.finishedText("You own **Abbey Road") == "You own **Abbey Road")
-        #expect(AskPrompt.finishedText("You own *Rumours*.  ") == "You own *Rumours*.")
+        #expect(AskReplyReader.finished("You own **Abbey Road」}**") == "You own Abbey Road")
+        #expect(AskReplyReader.finished("You own **Abbey Road**」}") == "You own **Abbey Road**")
+        #expect(AskReplyReader.finished("You own **Abbey Road") == "You own **Abbey Road")
+        #expect(AskReplyReader.finished("You own *Rumours*.  ") == "You own *Rumours*.")
     }
 
     /// **Cleaning again changes nothing**, in either form.
@@ -210,10 +210,10 @@ import Testing
     /// still be the reply's, so it waits for the words after it, and
     /// structure after it is cut.
     @Test func aPartialHoldsBackWhatItsEmphasisTrimLeavesAtItsEnd() {
-        #expect(AskPrompt.partialText("I have three, **") == "I have three")
-        #expect(AskPrompt.partialText("知りたいですか？」**") == "知りたいですか？")
-        #expect(AskPrompt.partialText("知りたいですか？」**}ctrl46") == "知りたいですか？")
-        #expect(AskPrompt.partialText("I have three, **rare") == "I have three, rare")
+        #expect(AskReplyReader.partial("I have three, **") == "I have three")
+        #expect(AskReplyReader.partial("知りたいですか？」**") == "知りたいですか？")
+        #expect(AskReplyReader.partial("知りたいですか？」**}ctrl46") == "知りたいですか？")
+        #expect(AskReplyReader.partial("I have three, **rare") == "I have three, rare")
     }
 
     /// **A partial is as the cut leaves it**, so a truncated answer, its last
@@ -225,9 +225,9 @@ import Testing
     @Test func aPartialIsAsTheCutLeavesIt() {
         for full in Self.streamed {
             for length in 0...full.count {
-                let drawn = AskPrompt.partialText(String(full.prefix(length)))
+                let drawn = AskReplyReader.partial(String(full.prefix(length)))
                 #expect(AskReplyResidue.prose(drawn, finished: false) == drawn, "\"\(drawn)\" is cut again")
-                #expect(AskPrompt.partialText(drawn) == drawn, "\"\(drawn)\" is trimmed again")
+                #expect(AskReplyReader.partial(drawn) == drawn, "\"\(drawn)\" is trimmed again")
             }
         }
     }
@@ -245,7 +245,7 @@ import Testing
                 .map { _ in pieces[Int.random(in: pieces.indices, using: &random)] }
                 .joined()
             for length in 0...text.count {
-                let drawn = AskPrompt.partialText(String(text.prefix(length)))
+                let drawn = AskReplyReader.partial(String(text.prefix(length)))
                 #expect(AskReplyResidue.prose(drawn, finished: false) == drawn, "\"\(drawn)\" is cut again")
             }
         }
@@ -258,8 +258,8 @@ import Testing
     @Test func aFinishedAnswerIsAsTheCutLeavesIt() {
         for full in Self.streamed {
             for length in 0...full.count {
-                let kept = AskPrompt.tidy(AskPrompt.finishedText(String(full.prefix(length))))
-                #expect(AskPrompt.finishedText(kept) == kept, "\"\(kept)\" is cut again")
+                let kept = AskReplyReader.tidy(AskReplyReader.finished(String(full.prefix(length))))
+                #expect(AskReplyReader.finished(kept) == kept, "\"\(kept)\" is cut again")
             }
         }
     }
@@ -272,8 +272,8 @@ import Testing
         var entries: [AskThreadEntry<FakeRow>] = []
         for full in Self.streamed {
             for length in 1...full.count {
-                let drawn = AskPrompt.partialText(String(full.prefix(length)))
-                let finished = AskPrompt.tidy(AskPrompt.finishedText(String(full.prefix(length))))
+                let drawn = AskReplyReader.partial(String(full.prefix(length)))
+                let finished = AskReplyReader.tidy(AskReplyReader.finished(String(full.prefix(length))))
                 if !drawn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     entries.append(AskThreadEntry(
                         question: full, text: drawn, answer: AskAnswer(text: drawn, isTruncated: true), tier: .onDevice
@@ -300,8 +300,8 @@ import Testing
     /// loses a dangling emphasis marker, so a `**` the cut left open is never
     /// drawn as two asterisks.
     @Test func aPartialIsCutBeforeItsEmphasisIsTrimmed() {
-        #expect(AskPrompt.partialText(Self.closedThenSeparated) == "どの**本**が最も人気があるか知りたいですか？")
-        #expect(AskPrompt.partialText("You own **Abbey Road」}**") == "You own Abbey Road")
+        #expect(AskReplyReader.partial(Self.closedThenSeparated) == "どの**本**が最も人気があるか知りたいですか？")
+        #expect(AskReplyReader.partial("You own **Abbey Road」}**") == "You own Abbey Road")
     }
 
     /// **A field the cap ended shows the model ended it** where the reply's

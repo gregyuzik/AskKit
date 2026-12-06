@@ -1423,7 +1423,7 @@ extension Trait where Self == ConditionTrait {
     }
 
     /// A reply the cap cut in its follow-ups shows its prose as a finished
-    /// answer shows the same prose (`AskPrompt.finishedText`), not as a
+    /// answer shows the same prose (`AskReplyReader.finished(_:)`), not as a
     /// truncated one's partials drew it: the model closed this one with a
     /// comma, as it closes the field it loses its place in, and the comma
     /// goes, as it goes from a finished answer (#150). A `」` the prose ends
@@ -1984,7 +1984,7 @@ extension Trait where Self == ConditionTrait {
         ))
         let recording = await record(engine.ask("second"))
         // The first snapshot's trailing comma waits for the words after it:
-        // it could have been the reply's separator (`AskPrompt.partialText`).
+        // it could have been the reply's separator (`AskReplyReader.partial(_:)`).
         #expect(recording.partials == ["Sure", "Sure, anything."])
         #expect(recording.answer?.text == "Sure, anything.")
     }
