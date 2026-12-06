@@ -293,6 +293,91 @@ struct AppleAskSessionTests {
         #expect(refined.query == "vinyl reco")
     }
 
+    // MARK: - A stopped exchange put back
+
+    /// **A stopped exchange goes back once the SDK has rolled it out** (#145):
+    /// its prompt as the SDK wrote it, the same entry, and the reply the
+    /// engine hands over as the model's response, in the schema the
+    /// generation answered in, after the transcript as it was before. The
+    /// session goes on from it: the next request is answered after it.
+    @Test func aStoppedExchangeGoesBackOnceTheSDKHasRolledItOut() async throws {
+        let model = ScriptedModel(responses: [])
+        let inner = LanguageModelSession(model: model, instructions: "Answer.")
+        let session = AppleAskSession(session: inner, contextSize: 4096) { instructions in
+            LanguageModelSession(model: model, instructions: instructions)
+        }
+        try await drain(session, "one")
+        let written = Array(inner.transcript)
+        try #require(written.count == 3)
+        guard case .prompt(let prompt) = written[1], case .response(let response) = written[2],
+              case .structure(let structure) = response.segments.first else {
+            Issue.record("not instructions, a prompt and a structured response: \(written)")
+            return
+        }
+        // The SDK's rollback, as it lands on device once a stopped stream returns.
+        inner.transcript = Transcript(entries: [written[0]])
+        let reply = AskReplySnapshot(answer: "全部で8冊です。これは", tiles: ["Go"], followUps: ["一番古いのは？"])
+        #expect(await session.restoreStoppedExchange(reply: reply))
+        let restored = Array(inner.transcript)
+        try #require(restored.count == 3)
+        #expect(restored[0] == written[0])
+        #expect(restored[1] == .prompt(prompt))
+        guard case .response(let put) = restored[2], case .structure(let back) = put.segments.first else {
+            Issue.record("no structured response put back: \(restored)")
+            return
+        }
+        #expect(back.schemaName == structure.schemaName)
+        #expect(back.content.jsonString == #"{"answer": "全部で8冊です。これは", "tiles": ["Go"], "followUps": ["一番古いのは？"]}"#)
+        try await drain(session, "two")
+        #expect(inner.transcript.count == 5)
+    }
+
+    /// **Nothing goes back while the SDK still holds the exchange**, or twice:
+    /// a transcript set before the rollback was rolled back with it on
+    /// device, so the session waits for the rollback, and says it put
+    /// nothing back when it doesn't come. Once put back, the exchange is no
+    /// longer the newest stopped one.
+    @Test func nothingGoesBackWhileTheSDKStillHoldsTheExchangeOrTwice() async throws {
+        let model = ScriptedModel(responses: [])
+        let inner = LanguageModelSession(model: model, instructions: "Answer.")
+        let session = AppleAskSession(session: inner, contextSize: 4096) { instructions in
+            LanguageModelSession(model: model, instructions: instructions)
+        }
+        let reply = AskReplySnapshot(answer: "Cut sh")
+        #expect(await session.restoreStoppedExchange(reply: reply) == false, "nothing streamed yet")
+        try await drain(session, "one")
+        let written = Array(inner.transcript)
+        #expect(await session.restoreStoppedExchange(reply: reply, waitingAtMost: .milliseconds(30)) == false)
+        #expect(Array(inner.transcript) == written)
+        inner.transcript = Transcript(entries: [written[0]])
+        #expect(await session.restoreStoppedExchange(reply: reply))
+        inner.transcript = Transcript(entries: [written[0]])
+        #expect(await session.restoreStoppedExchange(reply: reply) == false)
+    }
+
+    /// The wait reads its condition until it holds, and gives up at its
+    /// limit.
+    @Test func theRollbackWaitHoldsOnceItsConditionDoesAndGivesUpAtItsLimit() async {
+        let reads = Mutex(0)
+        #expect(await AppleAskSession.waits(until: { reads.withLock { $0 += 1; return $0 >= 3 } }, atMost: .seconds(60)))
+        #expect(reads.withLock { $0 } == 3)
+        #expect(await AppleAskSession.waits(until: { false }, atMost: .milliseconds(20)) == false)
+    }
+
+    /// **A cancelled wait gives up at once**, rather than spin to its limit:
+    /// a cancelled task's sleep returns at once, so the condition would be
+    /// read in a tight loop for the whole second.
+    @Test func aCancelledRollbackWaitGivesUpAtOnce() async {
+        let reads = Mutex(0)
+        let waited = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return await AppleAskSession.waits(until: { reads.withLock { $0 += 1 }; return false }, atMost: .seconds(60))
+        }
+        waited.cancel()
+        #expect(await waited.value == false)
+        #expect(reads.withLock { $0 } == 1)
+    }
+
     // MARK: - Reply shapes
 
     /// **A domain that names no shape still asks for `AskReply`**: the stream

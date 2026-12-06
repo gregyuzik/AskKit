@@ -4,14 +4,15 @@ import Foundation
 /// the text a model wrote, read once, where it enters.
 ///
 /// `AskEngine` reads each streamed snapshot's prose through `partial(_:)`,
-/// and the reply its stream ended on through `reply(_:)`, and everything
-/// after it, the store, the thread on disk, the recap, trusts what it gets.
+/// and the reply its stream ended on through `reply(_:stoppedBy:)`, and
+/// everything after it, the store, the thread on disk, the recap, the stopped
+/// exchange put back and the follow-ups request, trusts what it gets.
 /// A turn a build before the reader saved is read once as it is decoded
 /// (`readBack(_:)`), and one it read is stamped (`version`) and never read
 /// again. The cuts are read from the text's shape alone, so they hold in
 /// every script (house rule 7): the grammar of what the reply's structure
-/// leaves in a field, and the cut a stop on a runaway would make
-/// (`AskReplyResidue.decidedCut(in:)`), are `AskReplyResidue`'s, and a chip's
+/// leaves in a field, and the cut a stop on a runaway makes
+/// (`AskReplyResidue.decidedCut(in:)`, `AskRunaway`), are `AskReplyResidue`'s, and a chip's
 /// cut is `AskAnswer.withoutReplyResidue(_:)`.
 nonisolated enum AskReplyReader {
     /// This reader's stamp, which every turn the thread saves carries
@@ -136,46 +137,94 @@ nonisolated enum AskReplyReader {
         /// The prose the answer keeps. Blank where the field held none, and
         /// the reply fails as an empty one.
         let text: String
-        /// Whether the token cap cut the prose part-way with nothing to say
-        /// the model ended it: an answer truncated by the deadline's rule,
-        /// with no follow-ups.
+        /// Whether the reply was cut in its prose part-way, by the cap or a
+        /// stall, with nothing to say the model ended it: an answer truncated
+        /// by the deadline's rule, with no follow-ups.
         let isTruncated: Bool
         /// Whether the model went on past its prose to the reply's kind and
-        /// tiles. Not where the cap ended the reply in its prose, which the
-        /// model then never began.
+        /// tiles. Not where the reply ended in its prose, at the cap or a
+        /// stop, which the model then never began.
         let choseTheRest: Bool
         /// The follow-ups the model finished, as a chip shows them.
         let followUps: [String]
+        /// Whether the reply ended before the model finished it: at the cap,
+        /// or where the engine stopped a runaway (`AskRunaway.Stop`). Its
+        /// session holds the runaway, or, stopped, no longer the turn, so it
+        /// gets no refine pass, asks for follow-ups it was left without
+        /// (`AskFollowUpsRequest`), and the next question starts afresh.
+        let endedShort: Bool
     }
 
     /// The reply `snapshot`, the last its stream gave, as the answer keeps
-    /// it.
+    /// it, where `stop` says how the engine stopped its generation, or nil
+    /// where it ran until it ended, by itself or at the cap.
     ///
-    /// **Where the cap cut the reply.** In its follow-ups, after its prose,
-    /// kind and tiles were finished, it is a finished answer with the
-    /// follow-ups the model finished (`chipsFinishedBeforeTheCap(_:)`). Before
-    /// them, it is finished too where the model closed the answer's field and
-    /// wrote the reply's structure after it
+    /// **Where the cap or a stop ended the reply.** In its follow-ups, after
+    /// its prose, kind and tiles were finished, it is a finished answer with
+    /// the follow-ups the model finished (`chipsFinishedBeforeTheCap(_:)`).
+    /// Before them, it is finished too where the model closed the answer's
+    /// field and wrote the reply's structure after it
     /// (`AskReplyResidue.showsTheFieldEnded(_:)`), as a runaway does (#145),
-    /// with no kind, tiles or follow-ups, which it never began: only prose the
-    /// cap cut with nothing to say so is truncated, cut as its partials drew
-    /// it (`partial(_:)`). A finished answer's prose is cut where the model
-    /// wrote out that structure, a reply the cap cut after its prose among
-    /// them, since its prose was finished: tidied first, then cut
+    /// and where the engine stopped it for that structure
+    /// (`AskReplyResidue.decidedCut(in:)`), with no kind, tiles or
+    /// follow-ups, which it never began: only prose the cap or a stall cut
+    /// with nothing to say so is truncated, cut as its partials drew it
+    /// (`partial(_:)`). A finished answer's prose is cut where the model
+    /// wrote out that structure, a reply that ended short after its prose
+    /// among them, since its prose was finished: tidied first, then cut
     /// (`finished(_:)`), so a key the model wrote behind a bullet is a key
     /// line when the cut reads it, not one the tidy makes after it (#155).
-    static func reply(_ snapshot: AskReplySnapshot) -> Reading {
+    static func reply(_ snapshot: AskReplySnapshot, stoppedBy stop: AskRunaway.Stop? = nil) -> Reading {
         let raw = snapshot.answer ?? ""
-        let cappedInItsProse = snapshot.reachedTokenCap && snapshot.followUps == nil
-        let cutInItsProse = cappedInItsProse && !AskReplyResidue.showsTheFieldEnded(raw)
+        let endedShort = snapshot.reachedTokenCap || stop != nil
+        let inItsProse = endedShort && snapshot.followUps == nil
+        let stoppedForItsStructure = if case .structure = stop { true } else { false }
+        let cutInItsProse = inItsProse && !stoppedForItsStructure && !AskReplyResidue.showsTheFieldEnded(raw)
         let prose = cutInItsProse ? partial(raw) : finished(tidy(raw))
         if cutInItsProse || prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return Reading(text: prose, isTruncated: cutInItsProse, choseTheRest: false, followUps: [])
+            return Reading(
+                text: prose, isTruncated: cutInItsProse, choseTheRest: false, followUps: [], endedShort: endedShort
+            )
         }
-        let followUps = snapshot.reachedTokenCap
+        let followUps = endedShort
             ? chipsFinishedBeforeTheCap(snapshot.followUps ?? [])
             : snapshot.followUps ?? []
-        return Reading(text: prose, isTruncated: false, choseTheRest: !cappedInItsProse, followUps: chips(followUps))
+        return Reading(
+            text: prose, isTruncated: false, choseTheRest: !inItsProse, followUps: chips(followUps),
+            endedShort: endedShort
+        )
+    }
+
+    /// The reply `snapshot` as the reader kept it, `reading` being what
+    /// `reply(_:stoppedBy:)` read of it: every field the model finished, in
+    /// the reply's order, each as the answer keeps it, and none it hadn't.
+    /// What a stopped exchange puts back into its session
+    /// (`AskSession.restoreStoppedExchange(reply:)`), so the model's own
+    /// reply ahead of the re-ask holds no runaway and no field half-written.
+    ///
+    /// - **The prose** as the answer keeps it (`Reading.text`): without what
+    ///   the reply's structure left after it, and as far as a partial draws
+    ///   it where a stall or the cap cut it.
+    /// - **The kind** once the model went on past it, since a kind half
+    ///   written is no kind (`cou`); **`showsEveryMatch`** once written;
+    ///   **the tiles** once the follow-ups began.
+    /// - **The follow-ups** the model finished, as chips (`Reading.followUps`),
+    ///   once they began: none the model was still writing.
+    ///
+    /// A reply that ended in its answer keeps the answer alone, since the
+    /// model wrote nothing else (#145's trial: a response that holds only an
+    /// answer can teach the next reply to write only one; nothing here
+    /// invents the rest).
+    static func keptReply(_ snapshot: AskReplySnapshot, read reading: Reading) -> AskReplySnapshot {
+        let followUpsBegan = snapshot.followUps != nil
+        let kindFinished = snapshot.showsEveryMatch != nil || snapshot.tiles != nil || followUpsBegan
+        return AskReplySnapshot(
+            answer: reading.text,
+            questionKind: kindFinished ? snapshot.questionKind : nil,
+            showsEveryMatch: snapshot.showsEveryMatch,
+            tiles: followUpsBegan ? snapshot.tiles : nil,
+            followUps: followUpsBegan ? reading.followUps : nil
+        )
     }
     #endif
 
@@ -285,8 +334,9 @@ nonisolated enum AskReplyReader {
     }
 
     /// The follow-ups of a reply its token cap cut once they had begun
-    /// (`AskReplySnapshot.reachedTokenCap`), as far as the model finished
-    /// them, before `chips(_:)` cleans them: every one before the last, since
+    /// (`AskReplySnapshot.reachedTokenCap`), or the engine stopped there
+    /// (`AskRunaway.Stop`), as far as the model finished them, before
+    /// `chips(_:)` cleans them: every one before the last, since
     /// the model went on past it, and the last only where the model closed it
     /// and wrote the reply's structure after it
     /// (`AskAnswer.withoutReplyResidue(_:)` cuts it), as an on-device runaway

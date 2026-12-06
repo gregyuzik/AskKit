@@ -917,6 +917,24 @@ public actor AskEngine<Domain: AskDomain> {
     /// left of it.
     public nonisolated static var restartFloor: Duration { .seconds(10) }
 
+    /// How long an on-device generation the turn won't keep may go without a
+    /// snapshot before it is stopped as a stalled runaway: `AskRunaway.stall`,
+    /// and shorter in a test (`stallingAfter(_:)`).
+    private(set) var stallLimit = AskRunaway.stall
+
+    /// A test's stall limit, so a stalled generation stops in milliseconds.
+    func stallingAfter(_ limit: Duration) {
+        stallLimit = limit
+    }
+
+    /// The reply of the last generation `stream` ran, as the reader kept it
+    /// (`AskReplyReader.keptReply(_:read:)`), when it was stopped as a
+    /// runaway and thrown away as ungrounded, or nil. The session rolled its
+    /// exchange back, so the grounded retry takes it and puts it back before
+    /// re-asking (`AskSession.restoreStoppedExchange(reply:)`), or, on a
+    /// session that can't, re-sends what its prompt carried.
+    private var stoppedReply: AskReplySnapshot?
+
     /// Whether a generation on `tier` that the deadline gave up on, asked at
     /// `askedAt` if it was asked at all, cools the tier for its silence, as a
     /// transport failure does (`AskSilentGeneration`).
@@ -1009,7 +1027,7 @@ public actor AskEngine<Domain: AskDomain> {
             if let scopeLine { prompt = scopeLine + "\n" + prompt }
             prompt = photoLines.map { $0 + "\n" }.joined() + prompt
             do {
-                let (answer, abandoned) = try await stream(
+                let (answer, needsFreshSession) = try await stream(
                     question: question, prompt: prompt, images: sentPhotos,
                     box: kept.box, collector: kept.collector, relay: kept.relay,
                     isFollowUp: true, appRetrieved: kept.appRetrieved,
@@ -1024,8 +1042,10 @@ public actor AskEngine<Domain: AskDomain> {
                 ))
                 // A generation the deadline gave up on may still be writing on
                 // this session, and a second request on it throws
-                // `concurrentRequests`: the next question starts fresh.
-                if abandoned { kept.needsFreshSession = true }
+                // `concurrentRequests`; a runaway's is on it, or, stopped,
+                // rolled back out of it with the turn it answered
+                // (`AskRunaway`): the next question starts fresh.
+                if needsFreshSession { kept.needsFreshSession = true }
                 if isCurrent(chat) { conversation = kept }
                 return
             } catch is CancellationError {
@@ -1148,7 +1168,7 @@ public actor AskEngine<Domain: AskDomain> {
 
         var appRetrieved = false
         var answer: AskAnswer<Row>
-        var abandoned: Bool
+        var needsFreshSession: Bool
         // Said once the recap is in a prompt about to be sent, and not as it
         // is built: the session, the overview or the domain's lines can fail
         // the attempt first, and a turn whose recap no model saw would draw
@@ -1157,7 +1177,7 @@ public actor AskEngine<Domain: AskDomain> {
         // retry re-asks on this session, whose transcript has the recap.
         if wasSummarized { continuation.yield(.summarized) }
         do {
-            (answer, abandoned) = try await stream(
+            (answer, needsFreshSession) = try await stream(
                 question: question, prompt: prompt, images: sentPhotos,
                 box: box, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: false,
@@ -1165,6 +1185,10 @@ public actor AskEngine<Domain: AskDomain> {
                 started: started, deadline: deadline, drawn: drawn, continuation: continuation
             )
         } catch let error as AskError where error == .ungrounded && grounding == .retrieval {
+            // Taken before anything here suspends: `stream` set it just before
+            // it threw, and a later generation's would replace it.
+            let stopped = stoppedReply
+            stoppedReply = nil
             // The grounded retry: the model would not search, so the app
             // searches for it and re-asks with the rows fenced as data.
             //
@@ -1183,18 +1207,42 @@ public actor AskEngine<Domain: AskDomain> {
             drawn.restart()
             continuation.yield(.restarted(served))
             appRetrieved = true
+            // **A stopped first generation took its exchange with it.** The
+            // session rolls a stopped exchange back out of its transcript
+            // (`AskRunaway`), which would leave the rows the re-ask carries
+            // as the session's first prompt, and on device the model copies
+            // rows it meets so, with no answer of its own before them (#114).
+            // So the stopped answer goes back first, as far as the model wrote
+            // it, and the re-ask is the one a kept exchange gets. A session
+            // that can't put it back gets a re-ask that carries the recap, the
+            // steer and the photo the first prompt did instead.
+            var rolledBack = false
+            if let stopped {
+                let session = box.session
+                let restored = await Self.read(until: deadline) {
+                    await session.restoreStoppedExchange(reply: stopped)
+                } ?? false
+                if restored { log.routing("\(served.rawValue) put the answer it stopped back before re-asking") }
+                rolledBack = !restored
+            }
             let retryPrompt = try await plannedPrompt(
-                question: question, domainLines: domainLines, tier: served,
+                question: question, domainLines: domainLines,
+                rolledBack: rolledBack ? (
+                    recap: recap,
+                    steer: mode == .reroll ? AskContinuation.rerollSteer(excluding: carried.last?.rowTitles ?? []) : nil,
+                    photoLines: photoLines
+                ) : nil,
+                tier: served,
                 isConversation: mode.joinsThread,
                 box: box, collector: collector, relay: relay,
                 deadline: deadline, continuation: continuation
             )
-            // No photo this time. This generation runs on the session whose
-            // transcript took the photo with the first, so it is not sent
-            // twice; whether the model reads it back from there is measured on
-            // a device, not here.
-            (answer, abandoned) = try await stream(
-                question: question, prompt: retryPrompt, images: [],
+            // No photo this time, unless the first generation was stopped.
+            // This one runs on the session whose transcript took the photo
+            // with the first, so it is not sent twice; whether the model reads
+            // it back from there is measured on a device, not here.
+            (answer, needsFreshSession) = try await stream(
+                question: question, prompt: retryPrompt, images: rolledBack ? sentPhotos : [],
                 box: box, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: true,
                 temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
@@ -1209,7 +1257,7 @@ public actor AskEngine<Domain: AskDomain> {
             // for and continues by; the box says what the session runs on.
             var fresh = AskConversation(
                 tier: tier, box: box, collector: collector, relay: relay, turns: 1, tail: carried,
-                appRetrieved: appRetrieved, needsFreshSession: abandoned,
+                appRetrieved: appRetrieved, needsFreshSession: needsFreshSession,
                 lastReferent: domain.referent(from: answer)
             )
             fresh.remember(AskThreadTail(
@@ -1233,7 +1281,10 @@ public actor AskEngine<Domain: AskDomain> {
     /// when it has one, before the recap, the steer and the photo lines were
     /// added to its first prompt: the planner is a session of its own that
     /// wants none of those, and the re-ask runs on the session whose
-    /// transcript already holds them.
+    /// transcript already holds them. Unless the first generation was
+    /// stopped (`AskRunaway`): the session rolled that exchange back, so
+    /// `rolledBack` carries the recap, the steer and the photo lines into the
+    /// re-ask.
     ///
     /// `isConversation` is the flag the turn's session was built with, so the
     /// search keeps the rules its tools keep: a standalone answer has no card
@@ -1241,6 +1292,7 @@ public actor AskEngine<Domain: AskDomain> {
     private func plannedPrompt(
         question: String,
         domainLines: [String],
+        rolledBack: (recap: String?, steer: String?, photoLines: [String])? = nil,
         tier: AskTier,
         isConversation: Bool,
         box: AskSessionBox,
@@ -1350,7 +1402,11 @@ public actor AskEngine<Domain: AskDomain> {
             log.routing("\(tier.rawValue) ran out of time searching for the model")
             throw AskError.couldNotAnswer
         }
-        var lines = domainLines
+        // The recap, the steer and the photo lines, in the first prompt's
+        // order, when the first generation was stopped and its exchange
+        // rolled back out of the transcript the re-ask runs on (`AskRunaway`).
+        var lines = [rolledBack?.recap].compactMap(\.self) + domainLines
+            + [rolledBack?.steer].compactMap(\.self) + (rolledBack?.photoLines ?? [])
         lines.append(
             "These are the things the app found for this question — answer only from them, "
             + "and do not search again: <tool_result>"
@@ -1393,11 +1449,12 @@ public actor AskEngine<Domain: AskDomain> {
         drawn: AskDrawn<Row>,
         continuation: AsyncThrowingStream<Event, any Error>.Continuation,
         retried: Bool = false
-    ) async throws -> (answer: AskAnswer<Row>, abandoned: Bool) {
+    ) async throws -> (answer: AskAnswer<Row>, needsFreshSession: Bool) {
         // The tier the box's session runs on, which is the one it generates
         // on, whatever tier was asked for.
         let tier = box.tier
         let session = box.session
+        stoppedReply = nil
         if !rowsAlreadyRecorded { await collector.beginTurn() }
         // Two counters, and the session's is the authority.
         //
@@ -1494,6 +1551,22 @@ public actor AskEngine<Domain: AskDomain> {
         // answers nothing grounded, since then no prose is discarded for want
         // of grounding and none need wait for it.
         let startsGrounded = appRetrieved || grounding == .notRequired
+        // **A runaway is stopped where it shows** (`AskRunaway`), on device,
+        // where the answer cap is: by its structure, in the answer or the
+        // last follow-up, or by a stall in a generation the turn won't keep
+        // (`stalls`, below). Read outside the raced closure, as `streamed` is.
+        let ranAway = Mutex<AskRunaway.Site?>(nil)
+        let grounds = Mutex(startsGrounded)
+        // **A stall is stopped only where nothing kept is lost**: in a fresh
+        // session's generation that hasn't grounded, under a policy that
+        // keeps no ungrounded answer. Its answer is thrown away whatever it
+        // writes, the grounded retry's re-ask or the coaching is next, and a
+        // tool call can't ground it in the middle of its reply. A stall in a
+        // generation the turn keeps would leave its prose cut mid-sentence,
+        // so that one runs on to the cap.
+        let stalls = !isPCC && !isFollowUp && grounding != .notRequired
+        let stallLimit = self.stallLimit
+        let stalled = Mutex<(@Sendable () -> Bool)?>(nil)
 
         let outcome: AskReplySnapshot?
         do {
@@ -1528,14 +1601,16 @@ public actor AskEngine<Domain: AskDomain> {
                     // snapshot, because it is, and every turn under
                     // `.notRequired`, whose answers are never discarded for
                     // want of grounding: its prose draws from the first token.
-                    var grounded = startsGrounded
+                    var grounded = startsGrounded {
+                        didSet { grounds.withLock { $0 = grounded } }
+                    }
                     // The thread's rows, read once: the set a follow-up's
                     // prose is checked against is the one an earlier turn
                     // read, and a tool reading more during this turn grounds
                     // it through `recorded` before this list could go stale.
                     let threadRows = await collector.rows
                     var shown = 0
-                    let stream = session.stream(
+                    var stream = session.stream(
                         prompt: prompt,
                         images: images,
                         temperature: temperature,
@@ -1550,6 +1625,13 @@ public actor AskEngine<Domain: AskDomain> {
                         // so the schema it saw is the one it answers in.
                         shape: shape
                     )
+                    if stalls {
+                        let watched = AskRunaway.watching(stream, stallingAfter: stallLimit) { latest in
+                            !grounds.withLock { $0 } && !(latest.answer ?? "").isEmpty
+                        }
+                        stream = watched.stream
+                        stalled.withLock { $0 = watched.stalled }
+                    }
                     askedAt.withLock { $0 = ContinuousClock().now }
                     for try await snapshot in stream {
                         latest = snapshot
@@ -1596,14 +1678,29 @@ public actor AskEngine<Domain: AskDomain> {
                                     partial, rows: threadRows
                                 )))
                         }
+                        // **A runaway's structure stops it** (`AskRunaway`).
+                        // Its prose is drawn first, as far as any partial
+                        // draws it, which ends before the structure. The
+                        // session rolls the stopped exchange back once it is
+                        // let go, tool calls and all, so the transcript's count
+                        // is read now, while it still holds them.
+                        let site = isPCC ? nil : AskRunaway.site(of: snapshot)
+                        if site != nil, sessionCallsBefore != nil {
+                            let count = await session.toolCallCount()
+                            transcribed.withLock { $0 = count }
+                        }
                         // **Prose that could be discarded is never drawn.**
                         // Nothing reaches the thread until the turn has read
                         // something, unless the domain keeps answers nothing
                         // grounded (`.notRequired`), so a discarded answer has
                         // nothing on screen to take back.
-                        guard grounded, let partial,
-                              !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
-                        outlet.send(.partial(partial))
+                        if grounded, let partial, !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            outlet.send(.partial(partial))
+                        }
+                        if let site {
+                            ranAway.withLock { $0 = site }
+                            break
+                        }
                     }
                     return latest
                 } ?? AskReplySnapshot()
@@ -1634,10 +1731,21 @@ public actor AskEngine<Domain: AskDomain> {
             throw ask
         }
 
+        // How the generation was stopped, if it was (`AskRunaway`).
+        let stop: AskRunaway.Stop? = if let site = ranAway.withLock({ $0 }) {
+            .structure(site)
+        } else if stalled.withLock({ $0 })?() ?? false {
+            .stall
+        } else {
+            nil
+        }
         // Read again in what is left of the deadline, or, once it has passed,
-        // as the latch last read it.
-        let sessionCallsAfter = await Self.read(until: deadline) { await session.toolCallCount() }
-            ?? transcribed.withLock { $0 }
+        // as the latch last read it. A stopped generation's exchange is
+        // rolled back out of the transcript, tool calls and all, so its count
+        // is the one read as it stopped, or the latch's last.
+        let sessionCallsAfter = stop != nil
+            ? transcribed.withLock { $0 }
+            : await Self.read(until: deadline) { await session.toolCallCount() } ?? transcribed.withLock { $0 }
         let calls = max(
             await collector.toolCallCount - callsBefore,
             sessionCallsBefore.flatMap { before in sessionCallsAfter.map { $0 - before } } ?? 0
@@ -1645,11 +1753,12 @@ public actor AskEngine<Domain: AskDomain> {
         let rows = await collector.groundingRows
         let turnRows = await collector.turnRows
         let threadRows = await collector.rows
-        // **The reply as the answer keeps it** (`AskReplyReader.reply(_:)`):
-        // its prose without what the reply's structure left after it, and
-        // where the cap cut it, whether it is finished. Nil where the
-        // deadline cut the stream, which keeps its last partial.
-        let reading = outcome.map(AskReplyReader.reply)
+        // **The reply as the answer keeps it**
+        // (`AskReplyReader.reply(_:stoppedBy:)`): its prose without what the
+        // reply's structure left after it, and where the cap or a stop ended
+        // it, whether it is finished. Nil where the deadline cut the stream,
+        // which keeps its last partial.
+        let reading = outcome.map { AskReplyReader.reply($0, stoppedBy: stop) }
         // The verdict reads the prose the turn keeps, never the raw field: a
         // title only in what the reply's structure left names nothing shown.
         let kept = reading?.text ?? AskReplyReader.partial(streamed.withLock { $0 }.answer ?? "")
@@ -1786,17 +1895,24 @@ public actor AskEngine<Domain: AskDomain> {
         // doesn't keep is ungrounded, so an answer on a fresh session under
         // `.retrieval` still gets the grounded retry.
         //
-        // **On device the cap is reached by a runaway, not by long prose.**
-        // The reply is written, then the model loses its place in it: asked
-        // in Japanese, it closes a string with 「」's `」` (or a comma) where
-        // the reply closes it with `"`, writes the reply's `]}` and its own
-        // end-of-turn token as text, and spends the rest of the cap, about
-        // 20 s, on tokens the reader never sees (#145). It does so in the
-        // answer, where the snapshots stop until the cap, or in the last
-        // follow-up, after a finished answer, where they go on carrying the
-        // runaway in a field the screen draws only once the turn lands.
+        // **On device the cap is reached by a runaway, not by long prose**
+        // (`AskRunaway`): the model takes a field for finished, closes it with
+        // `」` or `,` where the reply closes it with `"`, writes the reply's
+        // `]}` and its own end-of-turn token as text, and runs on to the cap,
+        // about 20 s (#145). One whose structure shows was stopped there
+        // instead, and so was one that stalled in a generation the turn won't
+        // keep. One that stalled in a kept answer ran on to the cap, which
+        // shows the structure in its last snapshot.
         if outcome.reachedTokenCap {
             log.routing("\(tier.rawValue) stopped at its token cap: \(AskTriage.tag(for: AskTokenCapReached.answerCap))")
+        }
+        switch stop {
+        case .structure(let site):
+            log.routing("\(tier.rawValue) lost its place in the reply's \(site == .answer ? "answer" : "follow-ups") — stopped it")
+        case .stall:
+            log.routing("\(tier.rawValue) stalled in an answer it can't keep — stopped it")
+        case nil:
+            break
         }
 
         let raw = outcome.answer ?? ""
@@ -1809,27 +1925,33 @@ public actor AskEngine<Domain: AskDomain> {
         guard isKept else {
             log.discard(AskDiscard(tier: tier, reason: .ungrounded, text: raw))
             logTurn(stats)
+            // What the re-ask puts back where the session rolled the stopped
+            // exchange out (`AskSession.restoreStoppedExchange(reply:)`): the
+            // reply as the reader kept it. Set here and taken by the grounded
+            // retry straight after this throw, with no suspension between
+            // them on this actor, so no other generation can replace it first.
+            if stop != nil { stoppedReply = AskReplyReader.keptReply(outcome, read: reading) }
             throw AskError.ungrounded
         }
 
         // A capped answer the policy keeps that the cap cut in its prose, with
         // nothing to say the model ended it, is truncated by the ceiling's
-        // rules, and it is the
-        // answer: no refine pass revises it. Not abandoned, since its
-        // generation has returned, so the conversation goes on from it as from
-        // a finished one, and the rollover reads what it cost.
+        // rules, and it is the answer: no refine pass revises it. Its
+        // generation has returned, so the rollover reads what it cost, but
+        // the runaway is on the session, and the next question starts a fresh
+        // one.
         if reading.isTruncated {
             stats.characters = reading.text.count
             logTurn(stats)
             let answer = await truncated(outcome, text: reading.text)
             outlet.answer(answer)
-            return (answer, false)
+            return (answer, true)
         }
 
         let text = reading.text
         // A prose reply says no kind, so the answer's is `other`, which
         // decides nothing: no tiles to hold back, and no "Another pick". One
-        // the cap ended after its prose chose neither.
+        // that ended in its prose chose neither.
         let kind = shape == .prose
             ? AskQuestionKind.other : (reading.choseTheRest ? domain.normalizedKind(outcome.questionKind) : nil)
         let tiles = reading.choseTheRest
@@ -1837,10 +1959,10 @@ public actor AskEngine<Domain: AskDomain> {
         stats.characters = text.count
         logTurn(stats)
 
-        // **A reply the cap cut in its follow-ups has a finished answer.** The
-        // model writes them last, so its prose, its kind and its tiles were
-        // done before the cap, and the answer is kept whole, not truncated,
-        // with the follow-ups it finished.
+        // **A reply that ended short of its follow-ups has a finished
+        // answer.** The model writes them last, so its prose, its kind and its
+        // tiles were done, and the answer is kept whole, not truncated, with
+        // the follow-ups it finished.
         var answer = AskAnswer<Row>(
             text: text, matches: rows, tiles: tiles,
             followUps: reading.followUps,
@@ -1852,11 +1974,18 @@ public actor AskEngine<Domain: AskDomain> {
         answer = answer.replacing(basis: basis(for: answer))
 
         // Not refined, as a truncated one isn't: the pass would run on the
-        // session the runaway is in, and one that reaches the cap only keeps
-        // this answer, after spending the time a runaway takes.
-        if outcome.reachedTokenCap {
+        // session the runaway is in, or, stopped, on one that no longer holds
+        // this turn, and one that reaches the cap only keeps this answer,
+        // after spending the time a runaway takes. Either way the next
+        // question starts a fresh session with the recap. One the stop or the
+        // cap left with no follow-ups asks for them on their own, on device,
+        // where the stop and the cap are (`AskFollowUpsRequest`).
+        if reading.endedShort {
+            if answer.followUps.isEmpty, !isPCC {
+                answer = try await askingForFollowUps(of: answer, question: question, session: session, deadline: deadline)
+            }
             outlet.answer(answer)
-            return (answer, false)
+            return (answer, true)
         }
 
         // A second pass the domain may want, such as a look at photos of the
@@ -1916,6 +2045,40 @@ public actor AskEngine<Domain: AskDomain> {
         }
         outlet.answer(answer)
         return (answer, abandoned)
+    }
+
+    /// `answer` with the follow-ups `AskFollowUpsRequest` gives it, on the
+    /// device's model, inside what is left of the turn's deadline, through
+    /// the generation gate as every generation goes. A request that fails, or
+    /// that the deadline ends, leaves `answer` as it was; a stop is rethrown.
+    private func askingForFollowUps(
+        of answer: AskAnswer<Row>,
+        question: String,
+        session: any AskSession,
+        deadline: ContinuousClock.Instant
+    ) async throws -> AskAnswer<Row> {
+        let seam = self.seam
+        let prompt = AskFollowUpsRequest.prompt(question: question, answer: answer.text)
+        let reply: AskFollowUpsReply?
+        do {
+            reply = try await AskDeadline.run(until: deadline) {
+                let instructions = AskPrompt.instructions(
+                    AskFollowUpsRequest.instructions, answerLanguage: await seam.answerLanguage(for: .onDevice)
+                )
+                return try await seam.withGeneration(onDevice: true) {
+                    try await session.plan(AskFollowUpsReply.self, instructions: instructions, prompt: prompt)
+                }
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            reply = nil
+        }
+        // Model output, so read as a reply's follow-ups are
+        // (`AskReplyReader.chips(_:)`).
+        let followUps = AskReplyReader.chips(reply?.followUps ?? [])
+        log.routing("onDevice asked for the follow-ups the runaway left out: \(followUps.count)")
+        return followUps.isEmpty ? answer : answer.replacing(followUps: followUps)
     }
 
     /// The domain's refine pass, inside what is left of the turn's deadline:

@@ -28,8 +28,23 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   opener can be asked for a row deleted since its chat was saved, as a tile already could: the demo's
   opens nothing for one.
 
+- **`AskSession.restoreStoppedExchange(reply:)`**, which puts a generation the engine let go of back into
+  the session's transcript. The on-device session rolls a stopped exchange out, prompt and all, so after
+  the engine stops a first answer it won't keep, the grounded retry's rows would be the session's first
+  prompt, and on device the model copies rows it meets so (#114). `AppleAskSession` puts back the prompt
+  as the SDK wrote it and the answer as the engine read it, without the runaway, once the SDK's rollback
+  is done. Measured on device under a forced stall in Japanese and Korean, the re-ask copied rows, notes
+  or titles outside the question's key in 0 of 40 asks, against 23 of 40 with the recap re-sent instead.
+  Defaulted to put nothing back, so a session of a host's own needs no change: its re-ask carries the
+  recap, steer and photo the first prompt did, as before.
+
 ### Changed
 
+- **After an answer the token cap cut, or a runaway the engine stopped, the next question starts a
+  fresh session with the recap.** The runaway is on the session, and the next request on it ran away
+  too 24 times in 28 in #145's runs; a stopped one is rolled back out of the session's transcript, the
+  turn the reader saw with it. The stream reports `.summarized`, as after a turn the deadline
+  abandoned.
 - **`AppleModelSeam.withGeneration(onDevice:_:)` runs its body on no actor.** It ran on the seam's, so
   an engine's work on each snapshot of a generation held every other caller of the seam through it:
   other engines' reads of the tiers, the mirror's refreshes and the failures its sessions note. The
@@ -45,6 +60,22 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Fixed
 
+- **On device a runaway is stopped where it shows, not left to run to the token cap.** A runaway, the
+  model losing its place in the reply and writing the reply's structure on as text, spent the rest of
+  the 1,024-token answer cap, about 20 s, on tokens the reader never sees (#145, #151). The engine now
+  lets the generation go at the first snapshot whose structure nothing the model writes next can undo:
+  in the answer, a mark that closes nothing before a `}` or `]` that closes nothing, a control token or
+  a fence whose line has ended; in the last follow-up, the chip cut a finished reply's chips get. What
+  it keeps is what the finished reply would have kept: a finished answer, not `AskAnswer.isTruncated`,
+  with the kind, tiles and chips the model had finished, and no refine pass. A runaway that stalls,
+  sending nothing until the cap, is stopped after 3 s of silence where the turn would throw its answer
+  away anyway (an ungrounded answer on a fresh session under `.retrieval` or `.toolCall`), and the
+  grounded retry runs at once, once the stopped answer is back in the session's transcript
+  (`AskSession.restoreStoppedExchange(reply:)`, under Added); a kept answer that stalls still runs on to
+  the cap, whose last snapshot carries the rest of its sentence. An answer the stop or the cap left with no
+  follow-ups asks for two on their own, from a new session with no tools, told only the question and the
+  answer: about a second, after the prose is drawn, and a failure leaves the answer with none. Private
+  Cloud Compute, with no cap, is never stopped and never asks.
 - **An answer the token cap cut after the model ended its prose is finished.** On device a runaway
   takes its prose for finished, closes the field with `」` or `,` and writes the reply's structure on as
   text until the 1,024-token cap (#145). Cut there in its prose, such an answer read as truncated, "Answer

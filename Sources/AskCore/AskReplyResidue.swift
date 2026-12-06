@@ -146,9 +146,9 @@ nonisolated enum AskReplyResidue {
     /// trailing `」`, `"` or `,`, a key half-written, a code span still open)
     /// decides nothing yet, and nor does a key, which the model has written
     /// into prose it then went on from (`decidesTheRunaway(_:)`).
-    /// The reply reader's cut for a stop: a generation can be stopped on it,
-    /// since the model has lost its place in the reply, and keep the prose
-    /// it would have kept had it run on. Nothing stops on it yet.
+    /// The reply reader's cut for a stop: `AskRunaway` stops a generation on
+    /// it, since the model has lost its place in the reply, and the reply
+    /// keeps the prose it would have kept had it run on.
     static func decidedCut(in text: String) -> String.Index? {
         firstCut(in: Substring(text), .decided)
     }
