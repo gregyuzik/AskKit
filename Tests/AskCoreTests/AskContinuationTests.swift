@@ -371,6 +371,105 @@ import Testing
         #expect(AskContinuation.tail(from: saved) { _ in [] }.map(\.answer) == saved.prefix(2).compactMap { $0.answer?.text })
     }
 
+    // MARK: - A restored exchange carries every field (item 7)
+
+    /// **A thread read back keeps each answer's chips and question kind**,
+    /// from the answer it already holds, so a seed of it writes the reply
+    /// the reader was shown: "The model follows patterns established in
+    /// earlier turns" ("Optimizing key-value caching in language model
+    /// sessions", *Consider model accuracy from transcript modification*).
+    /// The thread file is as it was. The newest's widening keeps them.
+    @Test func aRestoredTailCarriesTheChipsAndTheKind() {
+        let entries: [AskThreadEntry<FakeRow>] = [
+            AskThreadEntry(
+                question: "how many?", text: "Two.",
+                answer: AskAnswer(text: "Two.", followUps: ["Which is oldest?", "Any on vinyl?"], questionKind: .count),
+                tier: .onDevice
+            ),
+            AskThreadEntry(
+                question: "what should I play?", text: "Play Rumours.",
+                answer: AskAnswer(
+                    text: "Play Rumours.", tiles: [FakeRow("Rumours")], followUps: ["Why?", "Another?"],
+                    questionKind: .pick
+                ),
+                tier: .onDevice
+            )
+        ]
+        let tail = AskContinuation.tail(from: entries) { _ in ["Go"] }
+        #expect(tail.map(\.followUps) == [["Which is oldest?", "Any on vinyl?"], ["Why?", "Another?"]])
+        #expect(tail.map(\.questionKind) == ["count", "pick"])
+        #expect(tail.last?.rowTitles == ["Rumours", "Go"])
+    }
+
+    /// The old initializer carries no chips and no kind.
+    @Test func aTailBuiltTheOldWayHasNoChipsOrKind() {
+        let tail = AskThreadTail(question: "q", answer: "a", rowTitles: ["r"])
+        #expect(tail.followUps.isEmpty && tail.questionKind == nil)
+        #expect(tail == AskThreadTail(question: "q", answer: "a", rowTitles: ["r"], followUps: [], questionKind: nil))
+    }
+
+    /// **A restored exchange seeds its real kind and its two chips**, its
+    /// rows' titles as its tiles, and its prompt the question fenced, which
+    /// the seed ends with the session's answer language.
+    @Test func aRestoredExchangeSeedsItsKindAndChips() {
+        let restored = AskRecordedExchange(restoring: AskThreadTail(
+            question: "what should I play?", answer: "Play Rumours.", rowTitles: ["Rumours"],
+            followUps: ["Why?", "Another?"], questionKind: "pick"
+        ), shape: .full)
+        #expect(restored.restored)
+        #expect(restored.exchange.prompt == AskPrompt.fencedQuestion("what should I play?"))
+        #expect(restored.exchange.reply == AskReplySnapshot(
+            answer: "Play Rumours.", questionKind: "pick", showsEveryMatch: false, tiles: ["Rumours"],
+            followUps: ["Why?", "Another?"]
+        ))
+        #expect(restored.tail.followUps == ["Why?", "Another?"])
+        // The prose shape writes its answer and chips alone.
+        let prose = AskRecordedExchange(restoring: restored.tail, shape: .prose)
+        #expect(prose.exchange.reply == AskReplySnapshot(answer: "Play Rumours.", followUps: ["Why?", "Another?"]))
+    }
+
+    /// **A count, a total or a yes-or-no seeds no tiles**, as it showed none:
+    /// the titles the store widened its tail with are the rows its prose
+    /// named, which a recap lists, never tiles it showed. An exchange with no
+    /// kind, from a thread an earlier build saved, keeps its titles as tiles.
+    @Test(arguments: [AskQuestionKind.count, .totalValue, .yesNo])
+    func aCountKindSeedsNoTiles(kind: AskQuestionKind) {
+        let restored = AskRecordedExchange(restoring: AskThreadTail(
+            question: "how many?", answer: "Two: Go and Dune.", rowTitles: ["Go", "Dune"],
+            followUps: ["Which is oldest?", "Any on vinyl?"], questionKind: kind.rawValue
+        ), shape: .full)
+        #expect(restored.exchange.reply.tiles == [])
+        #expect(restored.exchange.reply.questionKind == kind.rawValue)
+        #expect(restored.tail.rowTitles == ["Go", "Dune"], "the recap still names them")
+        let unkinded = AskRecordedExchange(
+            restoring: AskThreadTail(question: "how many?", answer: "Two.", rowTitles: ["Go"]), shape: .full
+        )
+        #expect(unkinded.exchange.reply.tiles == ["Go"])
+        #expect(unkinded.exchange.reply.questionKind == AskQuestionKind.other.rawValue)
+    }
+
+    /// **The engine's widening of its newest exchange keeps its chips and
+    /// kind**, both where a kept conversation widens its record and where a
+    /// stopped exchange joins one with none kept.
+    @Test func wideningKeepsTheChipsAndTheKind() {
+        let newest = AskRecordedExchange(restoring: AskThreadTail(
+            question: "q3", answer: "a3", rowTitles: ["Rumours"], followUps: ["Why?", "Another?"], questionKind: "pick"
+        ), shape: .full)
+        let appended = AskContinuation.appending(newest, widenedWith: ["Go"], to: []).map(\.tail)
+        #expect(appended.last == AskThreadTail(
+            question: "q3", answer: "a3", rowTitles: ["Rumours", "Go"], followUps: ["Why?", "Another?"], questionKind: "pick"
+        ))
+        var conversation = AskConversation(
+            tier: .onDevice,
+            box: AskSessionBox(session: FakeSession(), tier: .onDevice),
+            collector: AskCollector<FakeRow>(),
+            relay: AskActivityRelay(),
+            lastReferent: ["Go"]
+        )
+        conversation.remember(newest)
+        #expect(conversation.recapTail.last == appended.last)
+    }
+
     @Test func wideningAddsEachReferentTitleOnce() {
         #expect(AskContinuation.widened(["Rumours"], with: ["Rumours", "Go", "Go"]) == ["Rumours", "Go"])
         let appended = AskContinuation.appending(

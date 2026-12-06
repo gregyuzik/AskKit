@@ -60,6 +60,19 @@ import AskUI
         #expect(await SurfaceSession().newestToolCallCount() == nil)
     }
 
+    /// An exchange of a thread read back is built, and read, off any actor,
+    /// with its chips and question kind, and the initializer without them
+    /// gives none.
+    @Test func aThreadTailCarriesItsChipsAndKindOffAnyActor() async {
+        let tail = AskThreadTail(
+            question: "How many?", answer: "Two.", rowTitles: ["Dune"], followUps: ["Which?", "Why?"], questionKind: "count"
+        )
+        #expect(tail.followUps == ["Which?", "Why?"] && tail.questionKind == "count")
+        let bare = AskThreadTail(question: "How many?", answer: "Two.", rowTitles: ["Dune"])
+        #expect(bare.followUps.isEmpty && bare.questionKind == nil)
+        #expect(bare != tail)
+    }
+
     /// A request is built, and its tool calling set, off any actor, and a
     /// session of a host's own streams it as its words alone: the default
     /// passes the prompt on and asks the model nothing of its tools.

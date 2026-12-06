@@ -576,8 +576,11 @@ the reader saw), and on relaunch. The next question builds a new session and **s
 first request (`AskSession.seed(_:)`; [house rule 6](#5-the-house-rules)), with the newest exchanges that
 fit (`AskContinuation.seeding(_:budget:)`), and carries the thread's rows into its collector, so it goes
 on as the session it replaces would have, from a follow-up's prompt. A thread read back from disk is
-seeded with its questions, fenced, and its prose and titles, with no kind, chips or rows: its rows went
-with its process. In plan.md's trial on device, whose seed was the whole record (about 2,100 tokens, the
+seeded with its questions, fenced and, on device, ended with the answer language as a live prompt is, and
+each answer's prose, kind, chips and titles (no tiles for a count, a total or a yes-or-no, which showed
+none), with no rows: its rows went with its process. A reply written with no chips under a schema that
+asks for two teaches the next reply to leave them out ("The model follows patterns established in
+earlier turns", "Optimizing key-value caching in language model sessions"). In plan.md's trial on device, whose seed was the whole record (about 2,100 tokens, the
 SDK's own prompts and every exchange's tool entries), a seeded next ask lost the referent 0.28 of the time in
 Japanese and 0.05 in English, against 0.93 and 0.45 for a fresh session with the recap and 0.37 and
 0.11 for a session that went on, in about half a fresh session's time (4.75 s against 9.2 s in Japanese,

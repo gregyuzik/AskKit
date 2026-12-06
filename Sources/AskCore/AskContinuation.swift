@@ -23,13 +23,47 @@ nonisolated public struct AskThreadTail: Sendable, Equatable {
     /// domain's referent as well, by AskUI for a thread read back from disk
     /// and by the engine for its own (`AskConversation.recapTail`).
     public let rowTitles: [String]
+    /// The chips the answer showed, the follow-ups request's included, or
+    /// none, as for a stopped answer, which showed none.
+    public let followUps: [String]
+    /// The question kind the answer used (`AskQuestionKind.rawValue`), or nil
+    /// where it used none, as for a stopped answer or one a domain gave.
+    ///
+    /// **Why the tail keeps the chips and the kind.** A session the engine
+    /// seeds with a thread read back from disk writes each exchange's reply
+    /// with every field of its shape (`AskExchange`), and one written with
+    /// no chips under a schema that asks for two, and kind `other` whatever
+    /// it was, teaches the next reply to leave them out: "The model follows
+    /// patterns established in earlier turns", and "State tracking errors:
+    /// Without evidence of prior action, the model loses its place and
+    /// begins repeating, skipping, or undoing its work" ("Optimizing
+    /// key-value caching in language model sessions", *Consider model
+    /// accuracy from transcript modification*).
+    public let questionKind: String?
 
     /// An exchange: a question, its answer and the titles of the rows it
-    /// showed.
+    /// showed, with no chips and no kind.
     public init(question: String, answer: String, rowTitles: [String]) {
+        self.init(question: question, answer: answer, rowTitles: rowTitles, followUps: [], questionKind: nil)
+    }
+
+    /// An exchange: a question, its answer, the titles of the rows it
+    /// showed, its chips and its question kind (`AskQuestionKind.rawValue`).
+    public init(question: String, answer: String, rowTitles: [String], followUps: [String], questionKind: String?) {
         self.question = question
         self.answer = answer
         self.rowTitles = rowTitles
+        self.followUps = followUps
+        self.questionKind = questionKind
+    }
+
+    /// This exchange with its titles widened with `referent`
+    /// (`AskContinuation.widened(_:with:)`), every other field kept.
+    func widened(with referent: [String]) -> AskThreadTail {
+        AskThreadTail(
+            question: question, answer: answer, rowTitles: AskContinuation.widened(rowTitles, with: referent),
+            followUps: followUps, questionKind: questionKind
+        )
     }
 }
 
@@ -137,10 +171,7 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     /// conversation's session is gone.
     var recapRecord: [AskRecordedExchange] {
         guard var newest = record.last else { return record }
-        newest.tail = AskThreadTail(
-            question: newest.tail.question, answer: newest.tail.answer,
-            rowTitles: AskContinuation.widened(newest.tail.rowTitles, with: lastReferent)
-        )
+        newest.tail = newest.tail.widened(with: lastReferent)
         return record.dropLast() + [newest]
     }
 }
@@ -185,8 +216,10 @@ nonisolated package enum AskContinuation {
     /// What a thread read back from disk said, as the engine is told it
     /// (`AskEngine.resume(from:)`): its last `recapDepth` exchanges that
     /// enter the tail (`entersTail(tier:prose:)`), newest last, each its
-    /// question, its answer's prose and its tiles' titles, the newest's
-    /// widened with `referent` of its answer, as the engine keeps its own.
+    /// question, its answer's prose, its tiles' titles, its chips and its
+    /// question kind, the newest's titles widened with `referent` of its
+    /// answer, as the engine keeps its own. All from the answer the thread
+    /// already holds, so its file is as it was.
     ///
     /// **The prose as the thread holds it**, which the reader read, as the
     /// turn was answered or, for a chat an earlier build saved, as it was
@@ -208,11 +241,12 @@ nonisolated package enum AskContinuation {
                 .suffix(recapDepth)
         )
         return answered.enumerated().map { index, exchange in
-            let titles = exchange.answer.tiles.map(\.displayTitle)
-            return AskThreadTail(
+            let tail = AskThreadTail(
                 question: exchange.question, answer: exchange.answer.text,
-                rowTitles: index == answered.count - 1 ? widened(titles, with: referent(exchange.answer)) : titles
+                rowTitles: exchange.answer.tiles.map(\.displayTitle),
+                followUps: exchange.answer.followUps, questionKind: exchange.answer.questionKind?.rawValue
             )
+            return index == answered.count - 1 ? tail.widened(with: referent(exchange.answer)) : tail
         }
     }
 
@@ -235,10 +269,7 @@ nonisolated package enum AskContinuation {
         _ exchange: AskRecordedExchange, widenedWith referent: [String], to record: [AskRecordedExchange]
     ) -> [AskRecordedExchange] {
         var newest = exchange
-        newest.tail = AskThreadTail(
-            question: exchange.tail.question, answer: exchange.tail.answer,
-            rowTitles: widened(exchange.tail.rowTitles, with: referent)
-        )
+        newest.tail = exchange.tail.widened(with: referent)
         return appending(newest, to: record)
     }
 

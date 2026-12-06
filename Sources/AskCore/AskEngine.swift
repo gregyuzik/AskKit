@@ -1228,7 +1228,7 @@ public actor AskEngine<Domain: AskDomain> {
         // replaces would have. A session that doesn't seed, a host's own, or
         // one past the overflow's fallback, gets today's recap instead.
         let seeded = seeds && !carried.isEmpty
-            ? await seed(box.session, on: served, with: carried, deadline: deadline) : nil
+            ? await seed(box.session, on: served, traits: traits, with: carried, deadline: deadline) : nil
         if seeded != nil, let carriedRows { await collector.carry(threadRows: await carriedRows.rows) }
         // **Whether the first request has to call a tool before it answers**
         // (`AskGenerationRequest.requiresToolCall`): a fresh session's does,
@@ -1394,7 +1394,9 @@ public actor AskEngine<Domain: AskDomain> {
                 let record = (seeded?.exchanges ?? []) + [exchange]
                 if let made = try await makeSession(
                     tier: tier, collector: collector, relay: relay, isConversation: mode.joinsThread, deadline: deadline
-                ), await seed(made.box.session, on: made.box.tier, with: record, deadline: deadline) != nil {
+                ), await seed(
+                    made.box.session, on: made.box.tier, traits: made.traits, with: record, deadline: deadline
+                ) != nil {
                     log.routing("\(made.box.tier.rawValue) seeded a new session with the answer it stopped before re-asking")
                     (box, traits) = made
                     reseeded = true
@@ -1485,7 +1487,10 @@ public actor AskEngine<Domain: AskDomain> {
     ) async -> AskRecordedExchange {
         let entries = await read(until: deadline) { await session.newestToolEntries() }
         return AskRecordedExchange(
-            tail: AskThreadTail(question: question, answer: answer.text, rowTitles: answer.tiles.map(\.displayTitle)),
+            tail: AskThreadTail(
+                question: question, answer: answer.text, rowTitles: answer.tiles.map(\.displayTitle),
+                followUps: answer.followUps, questionKind: answer.questionKind?.rawValue
+            ),
             exchange: AskExchange(
                 prompt: prompt, toolEntries: entries ?? [],
                 reply: AskExchange.shown(answer, showsEveryMatch: showsEveryMatch), shape: replyShape
@@ -1495,23 +1500,28 @@ public actor AskEngine<Domain: AskDomain> {
         )
     }
 
-    /// `session`, a session on `tier` just built, seeded with what of
-    /// `record` fits its window (`AskContinuation.seeding(_:budget:)`): the
-    /// newest exchange's tool entries read from the session it ran on where
-    /// they weren't read as it was remembered (a stopped turn's), the window
-    /// from the new one, and both, and the seed, inside the turn's
-    /// deadline, as every read of a session is. The exchanges seeded and the
+    /// `session`, a session on `tier` just built with `traits`, seeded with
+    /// what of `record` fits its window (`AskContinuation.seeding(_:budget:)`):
+    /// the newest exchange's tool entries read from the session it ran on
+    /// where they weren't read as it was remembered (a stopped turn's), the
+    /// window from the new one, and both, and the seed, inside the turn's
+    /// deadline, as every read of a session is. An exchange read back from
+    /// disk is written with its prompt ended as the session's prompts end
+    /// (`AskRecordedExchange.seeded(endingWith:)`), so the seed's prompts
+    /// follow the pattern the live ones do. The exchanges seeded and the
     /// tails left to a recap, or nil where nothing was seeded: the record
     /// fits nothing, or the session doesn't seed (`AskSession.seed(_:)`'s
     /// default).
     private func seed(
         _ session: any AskSession,
         on tier: AskTier,
+        traits: AskSessionTraits,
         with record: [AskRecordedExchange],
         deadline: ContinuousClock.Instant
     ) async -> (exchanges: [AskRecordedExchange], recapped: [AskThreadTail])? {
         guard !record.isEmpty else { return nil }
-        var record = record
+        let languageLine = AskContinuation.languageLine(traits.answerLanguage, tier: tier)
+        var record = record.map { $0.seeded(endingWith: languageLine) }
         if let source = record[record.count - 1].session {
             let entries = await read(until: deadline) { await source.newestToolEntries() } ?? []
             record[record.count - 1].exchange = record[record.count - 1].exchange.carrying(entries)

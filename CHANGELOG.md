@@ -71,6 +71,17 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   no longer copying the session's whole transcript at each one. Defaulted to nil, so a session of a
   host's own needs no change and is counted by its transcript, as before.
 
+- **`AskThreadTail.followUps` and `AskThreadTail.questionKind`: a thread read back keeps each answer's
+  chips and question kind**, through `init(question:answer:rowTitles:followUps:questionKind:)`; the
+  initializer without them is as it was and gives none. AskUI's store fills them from the answers the
+  thread file already holds, whose format is unchanged, and the engine seeds a restored exchange with
+  them: its reply's real kind and its chips, and no tiles for a count, a total or a yes-or-no, which
+  showed none, where it was seeded with kind `other`, no chips under a schema that asks for two, and its
+  titles as tiles. On device with an answer language, a restored exchange's prompt ends with it, as
+  every prompt the engine sends there does. "The model follows patterns established in earlier turns"
+  ("Optimizing key-value caching in language model sessions"). Whether a restored answer showed every
+  match isn't kept, so it is seeded as not.
+
 - **A domain with more than five tools on device is logged.** The first time an engine builds an
   on-device session whose `makeTools(_:)` gave more than five tools, it logs a domain mistake, a fault
   under the brand's `logSubsystem` and a `routing` line to a host's log, once an engine. Apple's

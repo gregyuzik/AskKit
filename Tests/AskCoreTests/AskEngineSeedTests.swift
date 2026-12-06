@@ -246,6 +246,71 @@ extension AskEngineTests {
         #expect(session.prompts.withLock { $0 }.first?.contains("<rows>Dune</rows>") == true)
     }
 
+    /// **A thread read back seeds its real kind and chips** (item 7): each
+    /// restored exchange's reply as the reader was shown it, a count's with
+    /// no tiles, and, on device with an answer language, its prompt ended
+    /// with the language as every live prompt is. The record keeps the
+    /// prompt as read back, so the next seed ends it once, not twice.
+    @Test func aRestoredThreadSeedsItsKindAndChipsAndEndsItsPrompts() async throws {
+        let (engine, seam, session, _) = makeSeedingEngine()
+        seam.language.withLock { $0 = "Korean" }
+        session.scripts([grounded("Dune."), runsAway("Go."), grounded("Rumours.")])
+        await engine.resume(from: [
+            AskThreadTail(
+                question: "How many?", answer: "Two: Go and Dune.", rowTitles: ["Go", "Dune"],
+                followUps: ["Which is oldest?", "Any on vinyl?"], questionKind: "count"
+            ),
+            AskThreadTail(
+                question: "What should I play?", answer: "Play Rumours.", rowTitles: ["Rumours"],
+                followUps: ["Why?", "Another?"], questionKind: "pick"
+            )
+        ])
+        _ = await record(engine.ask("Which is older?"))
+        let line = "\nYou MUST respond in Korean."
+        let first = try #require(session.seededRecords.withLock { $0 }.first?.record)
+        #expect(first == [
+            AskExchange(
+                prompt: AskPrompt.fencedQuestion("How many?") + line,
+                reply: shown("Two: Go and Dune.", kind: .count, followUps: ["Which is oldest?", "Any on vinyl?"]),
+                shape: .full
+            ),
+            AskExchange(
+                prompt: AskPrompt.fencedQuestion("What should I play?") + line,
+                reply: shown("Play Rumours.", kind: .pick, tiles: ["Rumours"], followUps: ["Why?", "Another?"]),
+                shape: .full
+            )
+        ])
+        // A runaway on the seeded session, then a second seed of the record.
+        _ = await record(engine.ask("And the other?"))
+        _ = await record(engine.ask("Which is newer?"))
+        let seeds = session.seededRecords.withLock { $0 }
+        try #require(seeds.count == 2)
+        for exchange in seeds[1].record {
+            #expect(exchange.prompt.hasSuffix(line) && !exchange.prompt.hasSuffix(line + line), "\(exchange.prompt)")
+        }
+    }
+
+    /// **On Private Cloud Compute, and with no answer language, a restored
+    /// prompt is its question fenced**, as every live prompt there ends.
+    @Test func aRestoredPromptEndsAtItsFenceOffTheDevice() async throws {
+        let cases: [(states: [AskTierState], tier: AskTier, language: String?)] = [
+            ([.serving(.privateCloud), .serving(.onDevice)], .privateCloud, "Korean"),
+            ([.down(.privateCloud, .notEntitled), .serving(.onDevice)], .onDevice, nil)
+        ]
+        for (states, tier, language) in cases {
+            let (engine, seam, _) = makeEngine(states: states)
+            seam.language.withLock { $0 = language }
+            let session = seam.session(for: tier)
+            session.seeds.withLock { $0 = true }
+            session.script(grounded("Dune."))
+            await engine.resume(from: [AskThreadTail(
+                question: "How many?", answer: "Two.", rowTitles: ["Dune"], followUps: ["Why?", "Which?"], questionKind: "count"
+            )])
+            _ = await record(engine.ask("Which is older?"))
+            #expect(session.seededRecords.withLock { $0 }.first?.record.map(\.prompt) == [AskPrompt.fencedQuestion("How many?")])
+        }
+    }
+
     /// **The newest exchange's tool entries ride the seed** where they fit:
     /// the rows it read, read from its session as it was remembered, so a
     /// follow-up that failed after it, having read rows of its own, doesn't

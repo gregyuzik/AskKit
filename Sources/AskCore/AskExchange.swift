@@ -30,11 +30,12 @@ nonisolated public struct AskExchange: Sendable, Equatable {
     /// read. Only the newest exchange of a seed carries them, and only where
     /// they fit the window; empty otherwise.
     public let toolEntries: [Transcript.Entry]
-    /// The reply as the reader was shown it, every field of `shape` set: the
-    /// answer's prose, the question kind it used (`other` where it chose
-    /// none), whether it showed every match, the titles of the tiles it
-    /// showed, and the chips it showed, a follow-ups request's included
-    /// (`AskFollowUpsRequest`). A `.prose` reply holds its answer and
+    /// The reply as the thread keeps it, every field of `shape` set: the
+    /// answer's prose as the reader was shown it, the question kind it used
+    /// (`other` where it chose none), whether it showed every match, the
+    /// titles of the tiles it showed, and its chips, a follow-ups request's
+    /// included (`AskFollowUpsRequest`), which may be one run for the seed
+    /// alone and never shown. A `.prose` reply holds its answer and
     /// follow-ups alone, as `AskProseReply` does.
     public let reply: AskReplySnapshot
     /// The reply the exchange was asked for: `AskReply` for `.full`,
@@ -107,24 +108,67 @@ nonisolated struct AskRecordedExchange: Sendable {
     /// it is grounded as the conversation that read them was
     /// (`AskConversation.appRetrieved`).
     var appRetrieved: Bool
+    /// Whether the exchange was read back from disk, whose prompt is its
+    /// question fenced with nothing after it: a seed ends it with the
+    /// session's answer language (`AskContinuation.languageLine(_:tier:)`),
+    /// as every prompt the engine sends on device ends, and the record keeps
+    /// it as read back.
+    var restored: Bool
 
-    init(tail: AskThreadTail, exchange: AskExchange, session: (any AskSession)? = nil, appRetrieved: Bool = false) {
+    init(
+        tail: AskThreadTail, exchange: AskExchange, session: (any AskSession)? = nil, appRetrieved: Bool = false,
+        restored: Bool = false
+    ) {
         self.tail = tail
         self.exchange = exchange
         self.session = session
         self.appRetrieved = appRetrieved
+        self.restored = restored
     }
 
     /// An exchange read back from disk (`AskEngine.resume(from:)`), which
-    /// kept its question, its prose and its titles: its question fenced as
-    /// the prompt, and its prose and titles as the reply, with no kind and
-    /// no chips, which the tail doesn't keep. A seed of it holds no rows.
+    /// kept its question, its prose, its titles, its chips and its kind: its
+    /// question fenced as the prompt, and the rest as the reply, every field
+    /// the reader was shown, so the model sees the reply's whole pattern
+    /// ("Optimizing key-value caching in language model sessions",
+    /// *Consider model accuracy from transcript modification*: "The model
+    /// follows patterns established in earlier turns"). A seed of it holds
+    /// no rows.
+    ///
+    /// **A count, a total or a yes-or-no writes no tiles**
+    /// (`AskQuestionKind.showNoTiles`): it showed none, and the titles its
+    /// tail holds are the rows its prose named, which the store widened it
+    /// with for the recap. Whether it showed every match isn't kept, so it
+    /// reads as not.
     init(restoring tail: AskThreadTail, shape: AskReplyShape) {
-        self.init(tail: tail, exchange: AskExchange(
-            prompt: AskPrompt.fencedQuestion(tail.question),
-            reply: AskReplySnapshot(answer: tail.answer, tiles: tail.rowTitles),
-            shape: shape
-        ))
+        let showedNoTiles = tail.questionKind.map { AskQuestionKind.showNoTiles.contains(AskQuestionKind(rawValue: $0)) }
+        self.init(
+            tail: tail,
+            exchange: AskExchange(
+                prompt: AskPrompt.fencedQuestion(tail.question),
+                reply: AskReplySnapshot(
+                    answer: tail.answer, questionKind: tail.questionKind,
+                    tiles: showedNoTiles == true ? [] : tail.rowTitles, followUps: tail.followUps
+                ),
+                shape: shape
+            ),
+            restored: true
+        )
+    }
+
+    /// This exchange as a seed on a session whose prompts end with
+    /// `languageLine` writes it: a restored one's prompt ended with it, and
+    /// marked as no longer restored, so a second seed of the copy, the
+    /// grounded retry's, doesn't end it twice.
+    func seeded(endingWith languageLine: String) -> AskRecordedExchange {
+        guard restored, !languageLine.isEmpty else { return self }
+        var copy = self
+        copy.exchange = AskExchange(
+            prompt: exchange.prompt + languageLine, toolEntries: exchange.toolEntries,
+            reply: exchange.reply, shape: exchange.shape
+        )
+        copy.restored = false
+        return copy
     }
 }
 
