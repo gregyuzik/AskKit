@@ -619,12 +619,6 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         return seeds.withLock { $0 }
     }
 
-    /// What `seeds` says: a test's session that seeds says so before it is
-    /// offered a record, as `AppleAskSession` does.
-    func canSeed() async -> Bool {
-        seeds.withLock { $0 }
-    }
-
     func newestToolEntries() async -> [Transcript.Entry] {
         toolEntries.withLock { $0 }
     }
@@ -892,13 +886,6 @@ nonisolated final class FakeBuiltSession: AskSession, @unchecked Sendable {
         return seeded
     }
 
-    /// True while `seed(_:)` would write: the tier's sessions seed, and this
-    /// one has neither answered nor been seeded.
-    func canSeed() async -> Bool {
-        guard !wasSeeded.withLock({ $0 }), prompts.withLock({ $0.isEmpty }) else { return false }
-        return await base.canSeed()
-    }
-
     func newestToolEntries() async -> [Transcript.Entry] { toolEntries.withLock { $0 } }
     func tokenCount(of entries: [Transcript.Entry]) async -> Int? { await base.tokenCount(of: entries) }
     func fixedTokenCost(for shape: AskReplyShape) async -> Int? { await base.fixedTokenCost(for: shape) }
@@ -993,7 +980,6 @@ nonisolated struct ShapelessSession: AskSession {
     func usage() async -> AskUsage? { await base.usage() }
     func contextSize() async -> Int? { await base.contextSize() }
     func seed(_ record: [AskExchange]) async -> Bool { await base.seed(record) }
-    func canSeed() async -> Bool { await base.canSeed() }
     func newestToolEntries() async -> [Transcript.Entry] { await base.newestToolEntries() }
     func newestToolCallCount() async -> Int? { await base.newestToolCallCount() }
     func tokenCount(of entries: [Transcript.Entry]) async -> Int? { await base.tokenCount(of: entries) }

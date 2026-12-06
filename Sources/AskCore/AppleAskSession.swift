@@ -511,12 +511,6 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         return true
     }
 
-    /// True while `seed(_:)` would write: nothing asked of this session and
-    /// nothing seeded, its transcript its instructions alone.
-    public func canSeed() async -> Bool {
-        isUnasked
-    }
-
     /// Whether the session is answering nothing and its transcript holds its
     /// instructions alone.
     private var isUnasked: Bool {

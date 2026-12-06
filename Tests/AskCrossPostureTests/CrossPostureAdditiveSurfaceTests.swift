@@ -60,13 +60,6 @@ import AskUI
         #expect(await SurfaceSession().newestToolCallCount() == nil)
     }
 
-    /// A session of a host's own takes no seed by default, and says so
-    /// before it is offered one: the default, called off any actor, says
-    /// false, so the engine never builds one to warm a thread.
-    @Test func aHostsSessionCantSeedByDefault() async {
-        #expect(await SurfaceSession().canSeed() == false)
-    }
-
     /// A session of a host's own counts no tokens by default: the defaults,
     /// called off any actor, say nil, so the engine plans a seed from
     /// characters against the measured fixed cost.

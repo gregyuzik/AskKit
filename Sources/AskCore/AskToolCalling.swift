@@ -158,6 +158,18 @@ nonisolated struct AskLimitedTool<Base: Tool>: Tool {
 /// the request's calls are made, and each tool held to the request's limit
 /// where its calls run (`AskLimitedTool`). Both counts are `budget`'s.
 ///
+/// **Apple's sample, in its shape.** "Expanding generation with tool
+/// calling", *Configure the tool calling mode*: "The following changes the
+/// mode from `required` to `allowed` after the first tool call, which lets
+/// the model produce a final response", with `RecipeDynamicProfile`'s
+/// `Profile { … }.toolCallingMode(toolCallCount < 1 ? .required : .allowed)`
+/// and `.onToolCall { toolCallCount += 1 }`. Two departures, each measured:
+/// the calls are counted in `budget`, not the session property (parallel
+/// calls lost increments), and the request's limit turns the mode to
+/// `.disallowed`, the page's other exit ("changing the mode dynamically").
+/// A request that asks neither runs in the default, `.allowed`: "By
+/// default, the model decides whether to call a tool based on the prompt".
+///
 /// **Why a profile.** Under `.retrieval` and `.toolCall` a fresh session's
 /// first answer used to be written before anything was read, then thrown
 /// away and asked again with rows the app found (the grounded retry), about

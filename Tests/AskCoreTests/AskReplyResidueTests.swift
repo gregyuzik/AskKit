@@ -438,25 +438,6 @@ import Testing
             #expect(!AskReplyResidue.showsTheFieldEnded(text), "\"\(text)\"")
         }
     }
-
-    // MARK: - A tool call written as text
-
-    /// **A call to one of the session's own tools, written into the prose**:
-    /// the tool's name followed by `{` or `(`, spaces between allowed, in any
-    /// language around it. The name alone, as a word, is no call, and nor is
-    /// a name the session doesn't have.
-    @Test func aToolCallWrittenAsTextIsFoundByTheSessionsToolNames() {
-        let names = ["search_my_things", "count_things"]
-        #expect(AskReplyResidue.toolCallsWritten(in: #"古いのは**Go**です。search_my_things{"query":"古い"}"#, toolNames: names)
-            == ["search_my_things"])
-        #expect(AskReplyResidue.toolCallsWritten(in: "Two. count_things (\"records\")", toolNames: names) == ["count_things"])
-        #expect(AskReplyResidue.toolCallsWritten(
-            in: "I used search_my_things, then search_my_things\t{ }", toolNames: names
-        ) == ["search_my_things"])
-        #expect(AskReplyResidue.toolCallsWritten(in: "count_things says two; search_my_things found one.", toolNames: names).isEmpty)
-        #expect(AskReplyResidue.toolCallsWritten(in: #"lookup{"q":1}"#, toolNames: names).isEmpty)
-        #expect(AskReplyResidue.toolCallsWritten(in: "anything{", toolNames: ["", "anything"]) == ["anything"])
-    }
 }
 
 /// SplitMix64: numbers a seed repeats, for a test that makes its texts at

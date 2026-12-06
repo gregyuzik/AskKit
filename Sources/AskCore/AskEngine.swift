@@ -98,38 +98,15 @@ public actor AskEngine<Domain: AskDomain> {
     /// A session built ahead of the question that takes it (`warmThread`).
     private var warm: AskWarm<Row>?
     /// The warm being made, if any: its task, which a question, New Chat
-    /// and `settledWarm()` reach, its number, so one replaced or stopped
-    /// never writes over what came after it, and what asked for it, so a
-    /// standalone turn that stops it can begin it again. Cleared by the warm
-    /// as it ends.
-    private var warming: (id: Int, trigger: AskWarmTrigger, task: Task<Void, Never>)?
-    /// The standalone turns running (`AskTurnMode.standalone`). No warm is
-    /// made while one is: a warm's follow-ups request would queue at the
-    /// device's generation gate ahead of the standalone answer, and its
-    /// session's prewarm would load the model beside that answer's
-    /// generation (`run`).
-    private var standalonesInFlight = 0
-    /// The warm a standalone turn stopped, or one asked for while a
-    /// standalone turn ran: its trigger, and the chat and newest question it
-    /// was for. Begun again once the last standalone turn ends, unless the
-    /// thread has moved on since.
-    private var warmAfterStandalones: (trigger: AskWarmTrigger, chat: Int, asked: Int)?
+    /// and `settledWarm()` reach, and its number, so one replaced or stopped
+    /// never writes over what came after it. Cleared by the warm as it ends.
+    private var warming: (id: Int, task: Task<Void, Never>)?
     /// The number the next warm takes.
     private var warmCount = 0
-    /// Whether the sessions the seam builds on a tier take a seed
-    /// (`AskSession.canSeed()`), as the first built there said before it
-    /// answered (`makeSession`); unknown until one is built. The warm builds
-    /// no session on a tier whose sessions don't, for a thread that has said
-    /// something (`warmThread`).
-    private var seedsSessions: [AskTier: Bool] = [:]
     /// Whether a turn's end and `resume(from:)` warm the thread
     /// (`warmThread`): always, but for an evaluation, whose scenarios ask
     /// back to back, and the tests that count what a turn builds.
     private let warmsBetweenTurns: Bool
-    /// The model the thread's newest turn generated on (`AskSessionBox.tier`),
-    /// or nil when it reached none: a turn's end warms only after one on the
-    /// device.
-    private var threadTurnTier: AskTier?
     private var inFlight: (id: Int, task: Task<Void, any Error>)?
     /// The newest question to wait for, or hold, the thread's one turn: each
     /// question but a standalone one takes the next number before it waits
@@ -322,9 +299,7 @@ public actor AskEngine<Domain: AskDomain> {
     /// do nothing. A warm given up on isn't kept. **A question never waits on
     /// one**: it stops a warm still being built or seeded, which then keeps
     /// nothing, and takes one whose session is built, and seeded where it
-    /// has a record, though its session's own prewarm hasn't returned. A
-    /// standalone turn stops one too, and it is begun again when that turn
-    /// ends.
+    /// has a record, though its session's own prewarm hasn't returned.
     public func prewarm() async {
         // Wanted from here, even when what serves it is a warm already being
         // made: a screen back before that warm lands still wants it.
@@ -363,54 +338,30 @@ public actor AskEngine<Domain: AskDomain> {
         }
     }
 
-    /// Whether a turn's end marks the kept conversation for a new session
-    /// (`AskConversation.needsFreshSession`), whatever the turn left it as.
-    /// Off, but for the docs probe and a test: the probe's rebuilt
-    /// conversations take their new session from the warm a turn's end
-    /// builds, which only a conversation marked as that turn ends gets
-    /// (`rebuildingAtTurnEnd(_:)`, read in `run`).
-    private(set) var rebuildsAtTurnEnd = false
-
-    /// The probe's and a test's choice of `rebuildsAtTurnEnd`.
-    func rebuildingAtTurnEnd(_ rebuilds: Bool) {
-        rebuildsAtTurnEnd = rebuilds
-    }
-
-    /// Drop a warm session nobody took, when the screen goes away, and one
-    /// still being made for a thread that has said nothing as it lands,
-    /// unless `prewarm()` wants it again first. A warm is left alone while a
+    /// Drop a warm session nobody took, when the screen goes away, unless
+    /// `prewarm()` wants it again first. A warm is left alone while a
     /// conversation is kept, a thread read back included: it was built for
     /// the record the next question carries on from.
     public func forgetWarmIfEmpty() {
         warmIsWanted = false
         guard !hasKeptConversation else { return }
-        // One whose session is still warming is let go as that ends
-        // (`warmThread`), unless a screen wants it again first.
-        if let warm, warm.id == warming?.id { return }
         warm = nil
     }
 
-    /// The warm a new session on `tier` takes in `attempt`, in `chat`, which
-    /// carries on from `record`, or nil; the warm is let go either way.
-    /// `seeds` false (a seed that overflowed, opened with a recap instead)
-    /// takes no seeded warm.
-    private func takeWarm(
-        for tier: AskTier, chat: Int, record: [AskRecordedExchange], seeds: Bool
-    ) -> AskWarm<Row>? {
+    /// The warm a new session on `tier` takes in `attempt`, or nil; the warm
+    /// is let go either way. `seeds` false (a seed that overflowed, opened
+    /// with a recap instead) takes no seeded warm.
+    ///
+    /// **Always for the thread's record as it stands.** Whatever changes the
+    /// record lets the warm go, or stops the one being made: a question
+    /// (here, or in `attempt` as a kept conversation goes on), a thread read
+    /// back (`resume(from:)`) and New Chat (`reset()`).
+    private func takeWarm(for tier: AskTier, seeds: Bool) -> AskWarm<Row>? {
         guard let warm else { return nil }
         self.warm = nil
-        guard isUsable(warm, on: tier, chat: chat, stamp: AskRecordStamp(record)) else { return nil }
+        guard warm.tier == tier, clock.now() - warm.startedAt < Self.warmMaxAge else { return nil }
         if case .seeded = warm.seeding, !seeds { return nil }
         return warm
-    }
-
-    /// Whether `warm` serves a new session on `tier` in `chat` for the
-    /// record `stamp` reads: on that tier and younger than `warmMaxAge`, and,
-    /// once it was offered a record, offered this one in this chat.
-    private func isUsable(_ warm: AskWarm<Row>, on tier: AskTier, chat: Int, stamp: AskRecordStamp) -> Bool {
-        guard warm.tier == tier, clock.now() - warm.startedAt < Self.warmMaxAge else { return false }
-        if case .none = warm.seeding { return true }
-        return warm.chat == chat && warm.stamp == stamp
     }
 
     /// What the thread has said, as the next new session carries it on: the
@@ -422,60 +373,22 @@ public actor AskEngine<Domain: AskDomain> {
 
     /// Start a warm (`warmThread`) in a task of the engine's own, which a
     /// question stops without waiting for it, replacing any being made.
-    /// While a standalone turn runs, the warm is put off until the last
-    /// one ends (`standalonesInFlight`), and the task handed back does
-    /// nothing.
     @discardableResult
     private func startWarm(_ trigger: AskWarmTrigger) -> Task<Void, Never> {
         warming?.task.cancel()
-        guard standalonesInFlight == 0 else {
-            warmAfterStandalones = (trigger, chat, newestQuestion)
-            return Task {}
-        }
         warmCount &+= 1
         let id = warmCount
-        let chat = self.chat
-        let asked = newestQuestion
-        let task = Task { await self.warmThread(trigger, id: id, chat: chat, asked: asked) }
-        warming = (id, trigger, task)
+        let task = Task { await self.warmThread(trigger, id: id) }
+        warming = (id, task)
         return task
     }
 
-    /// A standalone turn begins: the warm being made is stopped, as a
-    /// thread's question stops it, and kept to begin again as the last
-    /// standalone turn ends (`standaloneEnded()`).
-    private func standaloneBegan() {
-        standalonesInFlight += 1
-        if let current = warming, !current.task.isCancelled {
-            warmAfterStandalones = (current.trigger, chat, newestQuestion)
-        }
-        warming?.task.cancel()
-    }
-
-    /// A standalone turn ends, however it ended. The last one to end begins
-    /// again the warm a standalone turn stopped or put off, for the chat and
-    /// the question it was for: a question asked since, or one in flight,
-    /// warms the thread as it ends, and a chat ended wants none.
-    private func standaloneEnded() {
-        standalonesInFlight -= 1
-        guard standalonesInFlight == 0, let put = warmAfterStandalones else { return }
-        warmAfterStandalones = nil
-        guard put.chat == chat, put.asked == newestQuestion, inFlight == nil else { return }
-        if let warming, !warming.task.isCancelled { return }
-        startWarm(put.trigger)
-    }
-
     /// Whether the warm numbered `id` may go on: still the warm being made,
-    /// not stopped, in the chat it began in, with no question asked since
-    /// and none in flight, and, given a `stamp`, for the record the thread
-    /// still has. Asked after every suspension, the last time as the warm is
-    /// handed over, before its session's own prewarm, so no warm is begun in
-    /// the same tick as a question's request.
-    private func warmMayGoOn(_ id: Int, chat: Int, asked: Int, stamp: AskRecordStamp? = nil) -> Bool {
-        guard warming?.id == id, !Task.isCancelled, isCurrent(chat), newestQuestion == asked, inFlight == nil,
-              standalonesInFlight == 0
-        else { return false }
-        return stamp.map { AskRecordStamp(threadRecord) == $0 } ?? true
+    /// not stopped (a question, New Chat and a newer warm stop it), and with
+    /// no turn in flight, whose record the warm would miss. Asked after every
+    /// suspension, the last time as the warm is kept.
+    private func warmMayGoOn(_ id: Int) -> Bool {
+        warming?.id == id && !Task.isCancelled && inFlight == nil
     }
 
     /// The warm: the next question's session made ready ahead of it, in the
@@ -492,41 +405,34 @@ public actor AskEngine<Domain: AskDomain> {
     ///    the future prompt, passing it to `prewarm(promptPrefix:)` allows
     ///    the system to process the prompt eagerly and reduce latency for
     ///    the future request" (`LanguageModelSession.prewarm(promptPrefix:)`).
-    /// 3. **Otherwise, with a record**: a new session is built, the newest
-    ///    exchange given chips where it has none (on the device), seeded,
-    ///    given the thread's rows, and warmed with the opening of the prompt
-    ///    the next question will send on it, the recap of what the seed left
-    ///    out included. "The session starts without a KV cache, so the model
+    /// 3. **Otherwise, with a record**: Apple's sample for a session that
+    ///    can't go on ("Managing the context window", *Handle context window
+    ///    errors*): "extract key entries from the original transcript and use
+    ///    them to seed the new session", then `newSession.prewarm()`. A new
+    ///    session is built, seeded with the record as it stands, given the
+    ///    thread's rows, and warmed with the opening of the prompt the next
+    ///    question will send on it, the recap of what the seed left out
+    ///    included. "The session starts without a KV cache, so the model
     ///    reprocesses the full transcript on the first call to
-    ///    `respond(to:options:)` or `prewarm(promptPrefix:)`", and its
-    ///    sample prewarms the restored session to "Begin rebuilding the cache
-    ///    before the person's next prompt arrives --- at least one to two
-    ///    seconds in the future" ("Optimizing key-value caching in language
-    ///    model sessions", *Restore sessions from saved transcripts*). A
-    ///    turn's end is that: the reader reads the answer, or types, for
-    ///    seconds before the next question. Built at the question instead,
-    ///    the seed's prefill sat between the question and its first token:
-    ///    4.75 s against going on's 2.90 s in plan.md's trial.
+    ///    `respond(to:options:)` or `prewarm(promptPrefix:)`" ("Optimizing
+    ///    key-value caching in language model sessions", *Restore sessions
+    ///    from saved transcripts*). Built at the question instead, the seed's
+    ///    prefill sat between the question and its first token: 4.75 s
+    ///    against going on's 2.90 s in plan.md's trial. Built as the turn
+    ///    ended, 40 of 40 forced rebuilds in the docs probe took a ready warm,
+    ///    1,570 of their first request's 1,572 input tokens cached
+    ///    (`final3/probe/`). A session that refuses the seed (a host's own) is
+    ///    let go: the refusal is the answer.
     /// 4. **Otherwise**, the draft alone builds a session for a thread that
-    ///    has said nothing, warmed with the domain's `promptPrefix`; a turn's
-    ///    end and a thread read back never build an unseeded one, nor any on
-    ///    a tier whose sessions can't be seeded (`seedsSessions`).
-    ///
-    /// **The warm is handed over before its session's own prewarm**, which
-    /// a question that comes while it runs doesn't stop: it takes the
-    /// session, rather than seed a second beside it.
+    ///    has said nothing, warmed with the domain's `promptPrefix`.
     ///
     /// Asked after every suspension whether it may go on (`warmMayGoOn`),
-    /// and dropped where it may not: a question asked, or in flight, a chat
-    /// ended, a record changed, or a newer warm begun. A question stops it
-    /// (`run`), so its follow-ups request, which waits at the generation
-    /// gate as every generation on the device does, never holds the
-    /// question's generation there: a stopped request leaves the queue, and
-    /// one already generating ends as the framework stops a generation whose
-    /// task is cancelled.
-    private func warmThread(_ trigger: AskWarmTrigger, id: Int, chat: Int, asked: Int) async {
+    /// and dropped where it may not. A question stops it (`run`) without
+    /// waiting for it. A warm runs no generation: it reads the tiers, builds,
+    /// counts, seeds and prewarms.
+    private func warmThread(_ trigger: AskWarmTrigger, id: Int) async {
         defer { if warming?.id == id { warming = nil } }
-        guard warmMayGoOn(id, chat: chat, asked: asked) else { return }
+        guard warmMayGoOn(id) else { return }
         let started = clock.now()
         let deadline = started + domain.turnDeadline
         let seam = self.seam
@@ -535,36 +441,25 @@ public actor AskEngine<Domain: AskDomain> {
             if !Task.isCancelled { log.routing("prewarm ran out of time reading which tier can serve") }
             return
         }
-        guard let tier = askServableTiers(from: states).first, trigger == .draft || tier == .onDevice else { return }
-        let stamp = AskRecordStamp(threadRecord)
-        guard warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
+        guard let tier = askServableTiers(from: states).first, trigger == .draft || tier == .onDevice,
+              warmMayGoOn(id)
+        else { return }
 
         if let kept = conversation, await canGoOn(kept, on: tier, deadline: deadline) {
             // On the model that generates, which the box names: a warm of a
             // kept session on Private Cloud Compute has no documented cost to
             // its quota, and isn't risked.
-            guard kept.box.tier == .onDevice, warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
+            guard kept.box.tier == .onDevice, warmMayGoOn(id) else { return }
             let session = kept.box.session
             let prefix = AskContinuation.followUpPromptOpening(recap: nil, lead: "", referentTitles: kept.lastReferent)
-            // Warmed with it already since its last turn, as that turn
-            // ended, before the draft began: not asked again.
-            guard kept.warmedOpening != prefix else { return }
-            if await read(until: deadline, { await session.prewarm(promptPrefix: prefix) }) == nil {
-                if !Task.isCancelled { log.routing("prewarm ran out of time warming the kept \(tier.rawValue) session") }
-            } else if conversation?.turns == kept.turns, isCurrent(chat) {
-                conversation?.warmedOpening = prefix
+            if await read(until: deadline, { await session.prewarm(promptPrefix: prefix) }) == nil, !Task.isCancelled {
+                log.routing("prewarm ran out of time warming the kept \(tier.rawValue) session")
             }
             return
         }
 
         let record = threadRecord
-        guard !record.isEmpty || trigger == .draft, warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
-        if let warm, isUsable(warm, on: tier, chat: chat, stamp: stamp) { return }
-        // **Nothing built that can't be seeded.** A turn's end and a thread
-        // read back warm only a seeded session, and one on a tier whose
-        // sessions take no seed (`AskSession.canSeed()`, a host's own) would
-        // be built, asked for chips no seed can carry, and dropped.
-        if !record.isEmpty, trigger != .draft, seedsSessions[tier] == false { return }
+        guard !record.isEmpty || trigger == .draft, warm == nil, warmMayGoOn(id) else { return }
         let collector = AskCollector<Row>()
         let relay = AskActivityRelay()
         let made: (box: AskSessionBox, traits: AskSessionTraits)?
@@ -582,123 +477,54 @@ public actor AskEngine<Domain: AskDomain> {
             }
             return
         }
-        guard let (box, traits) = made, warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
+        guard let (box, traits) = made, warmMayGoOn(id) else { return }
 
         var seeding = AskWarm<Row>.Seeding.none
         var prefix = domain.promptPrefix
-        if !record.isEmpty, seedsSessions[tier] != true {
-            // A session that takes no seed, as the build just said, or that
-            // couldn't say inside the deadline: no chips are asked for it.
-            // The draft's warm is a fresh session the question opens with a
-            // recap; a turn's end and a thread read back keep nothing.
-            guard trigger == .draft else { return }
-            seeding = .refused
-        } else if let newest = record.last {
-            // **Chips for the seed alone, before it.** A reply the reader was
-            // shown with none, stopped, cut by the deadline, or read back
-            // from a thread saved before chips were, is written into the seed
-            // under a schema that asks for two, and "The model follows
-            // patterns established in earlier turns" ("Optimizing key-value
-            // caching in language model sessions", *Consider model accuracy
-            // from transcript modification*). So the follow-ups request
-            // gives it two, on the device, written into the record's reply,
-            // never its tail, and never sent to the reader. First, because a
-            // seed can't be amended; after the build, because the request
-            // is a session's plan, on a planner of its own, which leaves the
-            // new session's transcript empty, and a thread read back has no
-            // other session to ask.
-            if box.tier == .onDevice, (newest.exchange.reply.followUps ?? []).isEmpty {
-                guard let chips = try? await followUps(
-                    question: newest.tail.question, answer: newest.exchange.reply.answer ?? newest.tail.answer,
-                    session: box.session, deadline: deadline
-                ) else { return }
-                log.routing("onDevice asked for the follow-ups a seed's newest exchange lacked: \(chips.count)")
-                guard warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
-                if !chips.isEmpty { writeSeedChips(chips) }
+        if !record.isEmpty {
+            // **The record as it stands**, each exchange's reply as the
+            // reader was shown it: one shown with no chips (stopped, cut by
+            // the deadline, or read back from a thread saved before chips
+            // were kept) is seeded with none. The final rule run seeded them
+            // so and passed its chips criterion, 1 Japanese ask in 156 with
+            // fewer than two against main's 22 (`final/result.md`, 2(b)).
+            guard let seeded = await seed(box.session, on: box.tier, traits: traits, with: record, deadline: deadline),
+                  warmMayGoOn(id)
+            else { return }
+            if let rows = conversation?.collector ?? restoredCollector {
+                await collector.carry(threadRows: await rows.rows)
             }
-            let record = threadRecord
-            let seeded = await seed(box.session, on: box.tier, traits: traits, with: record, deadline: deadline)
-            guard warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
-            if let seeded {
-                if let rows = conversation?.collector ?? restoredCollector {
-                    await collector.carry(threadRows: await rows.rows)
-                }
-                seeding = .seeded(exchanges: seeded.exchanges, recapped: seeded.recapped, tokens: seeded.tokens)
-                // The opening `attempt` sends a seeded session's first
-                // prompt with, built by the same code from the same record:
-                // the recap of what the seed left out, then the referent's
-                // line (`AskContinuation.followUpPromptOpening`).
-                prefix = AskContinuation.followUpPromptOpening(
-                    recap: AskContinuation.recap(from: seeded.recapped, tier: tier), lead: "",
-                    referentTitles: record.last?.tail.rowTitles ?? []
-                )
-            } else {
-                // A session that won't take the record, a host's own or one
-                // whose window the newest exchange doesn't fit, is the draft's
-                // warm as a fresh session, which the question opens with a
-                // recap, as it would one it built; it is never seeded twice.
-                // A turn's end and a thread read back build no such warm.
-                guard trigger == .draft else { return }
-                seeding = .refused
-            }
-            guard warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
+            seeding = .seeded(exchanges: seeded.exchanges, recapped: seeded.recapped)
+            // The opening `attempt` sends a seeded session's first prompt
+            // with, built by the same code from the same record: the recap
+            // of what the seed left out, then the referent's line
+            // (`AskContinuation.followUpPromptOpening`).
+            prefix = AskContinuation.followUpPromptOpening(
+                recap: AskContinuation.recap(from: seeded.recapped, tier: tier), lead: "",
+                referentTitles: record.last?.tail.rowTitles ?? []
+            )
         }
 
-        // **The warm from here, before its session's own prewarm.** Built
-        // and seeded, it is what the next question takes, even while that
-        // prewarm runs: a question that stopped it there and built a session
-        // of its own would seed a second beside it, whose prefill on the
-        // device's model would compete with the first's, which nothing can
-        // stop. `LanguageModelSession.prewarm(promptPrefix:)` returns at
-        // once, with no handle to cancel what it set going: "Loads the
-        // resources required for this session into memory ahead of a
-        // request", and "Calling this method doesn't guarantee that the
-        // system loads your assets immediately". Apple's pages say nothing
-        // of a request sent while that loading runs; the request the page
-        // describes is sent on the same session, after it ("a window of at
-        // least 1 second before the call to a respond method"), and
-        // `concurrentRequests` is for a request "while the session is already
-        // generating" ("FoundationModels Extended API Documentation", *Error
-        // Handling Patterns*). Asked here, after the last suspension, whether
-        // it may still go on, and, for a thread that has said nothing,
-        // whether a screen still wants it: one gone since lets it go
-        // (`forgetWarmIfEmpty()`).
-        guard warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
-        if case .none = seeding, !warmIsWanted { return }
-        warm = AskWarm(
-            id: id, startedAt: started, tier: tier, box: box, traits: traits, collector: collector, relay: relay,
-            chat: chat, stamp: stamp, seeding: seeding
-        )
         // The session's own warm, inside the same deadline: a host session
         // whose `prewarm` never returns would leave this warm forever being
-        // made, and is dropped, unless a question took it first; one a
-        // question stopped, by taking it or by New Chat, is left as it is.
+        // made. One given up on is no warm to hand the next question, which
+        // builds its own.
         let session = box.session
         let warmedPrefix = prefix
-        if await read(until: deadline, { await session.prewarm(promptPrefix: warmedPrefix) }) == nil, !Task.isCancelled {
-            log.routing("prewarm ran out of time warming its \(tier.rawValue) session")
-            if warm?.id == id { warm = nil }
+        guard await read(until: deadline, { await session.prewarm(promptPrefix: warmedPrefix) }) != nil else {
+            if !Task.isCancelled { log.routing("prewarm ran out of time warming its \(tier.rawValue) session") }
             return
         }
-        // **Asked again as it lands**, for a thread that has said nothing:
-        // the last screen gone while its session warmed left it to this
-        // (`forgetWarmIfEmpty()`), and kept, it would outlive them all,
-        // unless a screen has wanted it again since.
-        if case .none = seeding, !warmIsWanted, warm?.id == id { warm = nil }
-    }
-
-    /// The chips a follow-ups request gave the record's newest exchange, for
-    /// the seed alone: written into its reply (`AskExchange.reply`), in the
-    /// kept conversation's record or the one a dropped session or a thread
-    /// read back left, and never into its tail, which says what the reader
-    /// was shown and stamps the record (`AskRecordStamp`).
-    private func writeSeedChips(_ chips: [String]) {
-        if var kept = conversation, let newest = kept.record.indices.last {
-            kept.record[newest].exchange = kept.record[newest].exchange.replying(followUps: chips)
-            conversation = kept
-        } else if let newest = restoredRecord.indices.last {
-            restoredRecord[newest].exchange = restoredRecord[newest].exchange.replying(followUps: chips)
-        }
+        // **Asked again, now that it is warmed**, and, for a thread that has
+        // said nothing, whether a screen still wants it: the last screen gone
+        // while this was being made found no warm to let go, and this one,
+        // kept, would outlive them all.
+        guard warmMayGoOn(id) else { return }
+        if case .none = seeding, !warmIsWanted { return }
+        warm = AskWarm(
+            startedAt: started, tier: tier, box: box, traits: traits, collector: collector, relay: relay,
+            seeding: seeding
+        )
     }
 
     /// Whether `kept` can carry the next question on `tier`: the rule a
@@ -736,7 +562,6 @@ public actor AskEngine<Domain: AskDomain> {
         newestQuestion &+= 1
         conversation = nil
         warm = nil
-        warmAfterStandalones = nil
         restoredRecord = []
         restoredCollector = nil
     }
@@ -767,12 +592,14 @@ public actor AskEngine<Domain: AskDomain> {
         let record = tail.suffix(AskContinuation.recapDepth).map {
             AskRecordedExchange(restoring: $0, shape: replyShape)
         }
-        if !record.isEmpty, restoredCollector == nil, AskRecordStamp(record) == AskRecordStamp(restoredRecord) {
-            if warmsBetweenTurns, warming == nil { startWarm(.resume) }
+        if !record.isEmpty, restoredCollector == nil, record.map(\.tail) == restoredRecord.map(\.tail) {
+            if warmsBetweenTurns, warming == nil, warm == nil { startWarm(.resume) }
             return
         }
         restoredRecord = record
         restoredCollector = nil
+        // The warm went with the record it was built for.
+        warm = nil
         if warmsBetweenTurns { startWarm(.resume) }
     }
 
@@ -891,12 +718,6 @@ public actor AskEngine<Domain: AskDomain> {
             continuation.finish(throwing: CancellationError())
             return
         }
-        // **A standalone turn stops a warm as well** (a Siri intent's,
-        // `answerOnce`): a warm's follow-ups request at the device's
-        // generation gate would hold its generation there as it would a
-        // thread's question's. The warm is begun again once it ends.
-        if !mode.joinsThread { standaloneBegan() }
-        defer { if !mode.joinsThread { standaloneEnded() } }
         var ticket: Int?
         if mode.joinsThread {
             newestQuestion &+= 1
@@ -925,7 +746,6 @@ public actor AskEngine<Domain: AskDomain> {
         // Read in the same synchronous stretch that installs the turn, so a
         // `reset()` can only land after it, and moves the chat on from under it.
         let chat = self.chat
-        if mode.joinsThread { threadTurnTier = nil }
         let work = Task {
             try await self.turn(
                 question, mode: mode, images: images, scope: scope, chat: chat, continuation: continuation
@@ -945,14 +765,11 @@ public actor AskEngine<Domain: AskDomain> {
         // chat, whatever it ended in: an answer, a failure, a Stop or a
         // hand-down.
         if let ticket, ticket == newestQuestion, isCurrent(chat) {
-            // The probe's knob (`rebuildsAtTurnEnd`), before the warm reads
-            // the conversation.
-            if rebuildsAtTurnEnd { conversation?.needsFreshSession = true }
             // On the device alone (`warmThread`): a session that can go on is
             // warmed with its next follow-up's opening, and one that can't is
             // replaced by a seeded warm, while the reader reads. In a task of
             // the engine's own, which the stream's finish doesn't wait on.
-            if warmsBetweenTurns, threadTurnTier == .onDevice { startWarm(.turnEnd) }
+            if warmsBetweenTurns { startWarm(.turnEnd) }
         }
         // Finished here, once `inFlight` is clear, and not from inside the
         // work: the finish resumes whoever reads the stream, and a reader that
@@ -1399,27 +1216,6 @@ public actor AskEngine<Domain: AskDomain> {
         stallLimit = limit
     }
 
-    /// How a follow-up on a session that holds the thread's rows may call its
-    /// tools: `AskContinuation.threadFollowUpTools`, unless a test asks for
-    /// the other.
-    private(set) var threadFollowUpTools = AskContinuation.threadFollowUpTools
-
-    /// A test's choice of `threadFollowUpTools`, so each value is proved.
-    func answeringThreadFollowUps(with tools: AskContinuation.ThreadFollowUpTools) {
-        threadFollowUpTools = tools
-    }
-
-    /// Whether every on-device request sends the reply's schema:
-    /// `AskContinuation.schemaRidesEveryOnDeviceRequest`, unless a test asks
-    /// for the other arm.
-    private(set) var schemaRidesEveryOnDeviceRequest = AskContinuation.schemaRidesEveryOnDeviceRequest
-
-    /// A test's choice of `schemaRidesEveryOnDeviceRequest`, so each arm, its
-    /// requests and its window, is proved.
-    func sendingTheSchemaOnEveryOnDeviceRequest(_ sends: Bool) {
-        schemaRidesEveryOnDeviceRequest = sends
-    }
-
     /// The reply of the last generation `stream` ran, as the reader kept it
     /// (`AskReplyReader.keptReply(_:read:)`), when it was stopped as a
     /// runaway and thrown away as ungrounded, or nil. The session rolled its
@@ -1427,17 +1223,6 @@ public actor AskEngine<Domain: AskDomain> {
     /// re-asks on a new session seeded with it (`AskSession.seed(_:)`), or,
     /// on a session that can't be seeded, re-sends what its prompt carried.
     private var stoppedReply: AskReplySnapshot?
-    /// The reply of the generation `stream` last threw `AskError.ungrounded`
-    /// for, stopped or not, as the reader kept it: the newest exchange of
-    /// the session the grounded retry's re-ask moves to when it can't fit
-    /// the one it was asked on. Set and taken as `stoppedReply` is.
-    private var ungroundedReply: AskReplySnapshot?
-    /// The prompt's tokens of a request `stream` didn't send because it
-    /// would end past the window, set just before it threw
-    /// `AskError.contextTooLarge` for it and taken by the grounded retry
-    /// straight after: what a session seeded to fit the re-ask leaves room
-    /// for (`AskContinuation.reAskSeedBudget`).
-    private var unsentOverflow: Int?
 
     /// Whether a generation on `tier` that the deadline gave up on, asked at
     /// `askedAt` if it was asked at all, cools the tier for its silence, as a
@@ -1514,7 +1299,6 @@ public actor AskEngine<Domain: AskDomain> {
             // A warm built to replace this conversation (`warmThread`) is
             // let go: the conversation goes on after all.
             warm = nil
-            threadTurnTier = kept.box.tier
             // The caption names the model the kept session runs on, as the
             // turn that built it did, and its photos go by that model too.
             if kept.box.tier != tier { continuation.yield(.tier(kept.box.tier)) }
@@ -1544,7 +1328,6 @@ public actor AskEngine<Domain: AskDomain> {
                     started: started, deadline: deadline, drawn: drawn, continuation: continuation
                 )
                 kept.turns += 1
-                kept.warmedOpening = nil
                 kept.lastReferent = domain.referent(from: answer)
                 kept.remember(await recorded(
                     question, prompt: unpictured, answer: answer, showsEveryMatch: showsEveryMatch,
@@ -1612,11 +1395,9 @@ public actor AskEngine<Domain: AskDomain> {
         var box: AskSessionBox
         var traits: AskSessionTraits
         // What a warm taken here did to its session: seeded it with this
-        // record and carried the thread's rows, tried and found it wouldn't
-        // take the record, or nothing.
+        // record and carried the thread's rows, or nothing.
         var warmed = AskWarm<Row>.Seeding.none
-        if mode.joinsThread, isCurrent(chat),
-           let warm = takeWarm(for: tier, chat: chat, record: carried, seeds: seeds) {
+        if mode.joinsThread, isCurrent(chat), let warm = takeWarm(for: tier, seeds: seeds) {
             // The warm session's tools hold the warm session's relay. Minting a
             // new one here would leave every tool reporting into an object
             // nobody listens to.
@@ -1651,7 +1432,6 @@ public actor AskEngine<Domain: AskDomain> {
         // model that generates, not the one asked for (`makeSession` logs
         // the swap).
         let served = box.tier
-        if mode.joinsThread { threadTurnTier = served }
         if served != tier { continuation.yield(.tier(served)) }
         let (photoLines, sentPhotos) = photos(images, for: served)
         // What every prompt on this session ends with, on device: the answer
@@ -1664,14 +1444,11 @@ public actor AskEngine<Domain: AskDomain> {
         // replaces would have. A session that doesn't seed, a host's own, or
         // one past the overflow's fallback, gets today's recap instead.
         // A warm seeded with this record (`warmThread`) did both before the
-        // question came, and isn't seeded twice; nor is one that wouldn't
-        // take it.
-        let seeded: (exchanges: [AskRecordedExchange], recapped: [AskThreadTail], tokens: Int)?
+        // question came, and isn't seeded twice.
+        let seeded: (exchanges: [AskRecordedExchange], recapped: [AskThreadTail])?
         switch warmed {
-        case .seeded(let exchanges, let recapped, let tokens):
-            seeded = (exchanges, recapped, tokens)
-        case .refused:
-            seeded = nil
+        case .seeded(let exchanges, let recapped):
+            seeded = (exchanges, recapped)
         case .none:
             seeded = seeds && !carried.isEmpty
                 ? await seed(box.session, on: served, traits: traits, with: carried, deadline: deadline) : nil
@@ -1776,13 +1553,10 @@ public actor AskEngine<Domain: AskDomain> {
                 box: box, traits: traits, collector: collector, relay: relay,
                 // A seeded session's first request is a follow-up's: the
                 // thread's rows, carried into its collector, ground what
-                // names them, and the seed's first prompt has the schema,
-                // which on device the request sends again, as every request
-                // there does.
+                // names them, and the seed's first prompt has the schema.
                 isFollowUp: seeded != nil, appRetrieved: seededAppRetrieved,
                 requiresToolCall: requiresToolCall,
                 temperature: Self.temperature(for: mode),
-                start: seeded.map { .seeded(tokens: $0.tokens) } ?? .fresh,
                 started: started, deadline: deadline, drawn: drawn, continuation: continuation
             )
         } catch let error as AskError where error == .contextTooLarge && seeded != nil {
@@ -1807,9 +1581,7 @@ public actor AskEngine<Domain: AskDomain> {
             // Taken before anything here suspends: `stream` set them just
             // before it threw, and a later generation's would replace them.
             let stopped = stoppedReply
-            let discarded = ungroundedReply
             stoppedReply = nil
-            ungroundedReply = nil
             // The grounded retry: the model would not search, so the app
             // searches for it and re-asks with the rows fenced as data.
             //
@@ -1842,10 +1614,6 @@ public actor AskEngine<Domain: AskDomain> {
             // first prompt did instead.
             var rolledBack = false
             var reseeded = seeded != nil
-            // What the session the re-ask runs on holds before it, by which
-            // the re-ask is measured against the window (`stream`): the
-            // first generation's exchange, still on it, or a seed.
-            var reAskStart = AskRequestStart.answered
             // The first generation's exchange, as the reader kept it, for a
             // new session's seed: every field of its reply.
             let firstExchange = { (reply: AskReplySnapshot) in
@@ -1859,18 +1627,15 @@ public actor AskEngine<Domain: AskDomain> {
                 let record = (seeded?.exchanges ?? []) + [firstExchange(stopped)]
                 if let made = try await makeSession(
                     tier: tier, collector: collector, relay: relay, isConversation: mode.joinsThread, deadline: deadline
-                ), let reseed = await seed(
+                ), await seed(
                     made.box.session, on: made.box.tier, traits: made.traits, with: record, deadline: deadline
-                ) {
+                ) != nil {
                     log.routing("\(made.box.tier.rawValue) seeded a new session with the answer it stopped before re-asking")
                     (box, traits) = made
                     reseeded = true
-                    reAskStart = .seeded(tokens: reseed.tokens)
                 } else {
                     rolledBack = true
                     reseeded = false
-                    // Rolled back to what it held before the first request.
-                    reAskStart = seeded.map { .seeded(tokens: $0.tokens) } ?? .fresh
                 }
             }
             let retry = try await plannedPrompt(
@@ -1900,53 +1665,17 @@ public actor AskEngine<Domain: AskDomain> {
             // here. A seeded session's prompts carry no photo, so its re-ask
             // after a stop sends it again, as a rolled-back one's does.
             let resends = stopped != nil
-            let reAsk = { (box: AskSessionBox, traits: AskSessionTraits, start: AskRequestStart, schemaSent: Bool) in
-                try await self.stream(
-                    question: question, prompt: retry.prompt + retryLanguageLine, recordedPrompt: answeredPrompt,
-                    images: resends ? sentPhotos : [],
-                    box: box, traits: traits, collector: collector, relay: relay,
-                    isFollowUp: false, appRetrieved: true,
-                    temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
-                    // A seeded session has the schema in its first prompt. On
-                    // device every request sends it again, unless it would
-                    // take the request past the window
-                    // (`AskContinuation.schemaRidesEveryOnDeviceRequest`).
-                    schemaSent: schemaSent, start: start,
-                    started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
-                )
-            }
-            do {
-                (answer, needsFreshSession, showsEveryMatch) = try await reAsk(box, traits, reAskStart, reseeded)
-            } catch let error as AskError where error == .contextTooLarge {
-                // **A re-ask that can't fit the session it would run on**,
-                // measured before it was sent (`stream`): a seeded session
-                // whose first answer ran long has no room left for the app's
-                // rows and a reply to the cap (9,329 tokens of 8,192 at the
-                // documented worst, 8,631 without the schema). It is asked on
-                // a new session seeded to fit it, the first answer the
-                // newest exchange, so the model meets the rows after an
-                // answer of its own, as a stopped one's re-ask does (#114),
-                // and what of the seed no longer fits left out. A session
-                // that can't be seeded, or a re-ask too long for any seed,
-                // fails the turn, as its overflow would have.
-                guard let promptTokens = unsentOverflow, let reply = stopped ?? discarded else { throw error }
-                unsentOverflow = nil
-                let record = (seeded?.exchanges ?? []) + [firstExchange(reply)]
-                guard let made = try await makeSession(
-                    tier: tier, collector: collector, relay: relay, isConversation: mode.joinsThread, deadline: deadline
-                ), let reseed = await seed(
-                    made.box.session, on: made.box.tier, traits: made.traits, with: record, deadline: deadline,
-                    reAskPrompt: promptTokens
-                ) else {
-                    log.routing("\(served.rawValue) couldn't seed a session its re-ask fits")
-                    throw error
-                }
-                log.routing("\(made.box.tier.rawValue) seeded a new session its re-ask fits: \(reseed.exchanges.count) exchanges, \(reseed.tokens) tokens")
-                (box, traits) = made
-                (answer, needsFreshSession, showsEveryMatch) = try await reAsk(
-                    made.box, made.traits, .seeded(tokens: reseed.tokens), true
-                )
-            }
+            (answer, needsFreshSession, showsEveryMatch) = try await stream(
+                question: question, prompt: retry.prompt + retryLanguageLine, recordedPrompt: answeredPrompt,
+                images: resends ? sentPhotos : [],
+                box: box, traits: traits, collector: collector, relay: relay,
+                isFollowUp: false, appRetrieved: true,
+                temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
+                // A seeded session has the schema in its first prompt, and so
+                // does one whose first request this re-asks.
+                schemaSent: reseeded || stopped == nil,
+                started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
+            )
         }
 
         if mode.joinsThread, isCurrent(chat) {
@@ -2020,9 +1749,8 @@ public actor AskEngine<Domain: AskDomain> {
         on tier: AskTier,
         traits: AskSessionTraits,
         with record: [AskRecordedExchange],
-        deadline: ContinuousClock.Instant,
-        reAskPrompt: Int? = nil
-    ) async -> (exchanges: [AskRecordedExchange], recapped: [AskThreadTail], tokens: Int)? {
+        deadline: ContinuousClock.Instant
+    ) async -> (exchanges: [AskRecordedExchange], recapped: [AskThreadTail])? {
         guard !record.isEmpty else { return nil }
         let languageLine = AskContinuation.languageLine(traits.answerLanguage, tier: tier)
         var record = record.map { $0.seeded(endingWith: languageLine) }
@@ -2041,18 +1769,7 @@ public actor AskEngine<Domain: AskDomain> {
         let counted = tier == .onDevice && window != nil
             ? await countedSeedCosts(session, record: record, deadline: deadline) : nil
         let sessionCost = counted?.fixedCost ?? AskContinuation.onDeviceSessionCost
-        // A session the grounded retry's re-ask runs on, for want of room on
-        // the one it was asked on, is seeded to fit that re-ask
-        // (`AskContinuation.reAskSeedBudget`); any other, to start where a
-        // kept session can go on from.
-        let budget = if let reAskPrompt, tier == .onDevice {
-            AskContinuation.reAskSeedBudget(contextSize: window, sessionCost: sessionCost, prompt: reAskPrompt, shape: replyShape)
-        } else {
-            AskContinuation.seedBudget(
-                contextSize: window, tier: tier, shape: replyShape,
-                schemaRidesEveryRequest: schemaRidesEveryOnDeviceRequest, sessionCost: sessionCost
-            )
-        }
+        let budget = AskContinuation.seedBudget(contextSize: window, tier: tier, sessionCost: sessionCost)
         let cost: (AskExchange) -> Int = if let counted {
             { counted.cost(of: $0) }
         } else {
@@ -2076,9 +1793,7 @@ public actor AskEngine<Domain: AskDomain> {
         guard await read(until: deadline, { await session.seed(exchanges) }) == true else { return nil }
         let rows = exchanges.last?.toolEntries.isEmpty == false ? " and its rows" : ""
         log.routing("\(tier.rawValue) seeded a new session with \(exchanges.count) exchanges\(rows), \(plan.recapped.count) recapped")
-        // What the session holds now, in the plan's measure, by which its
-        // first request is measured against the window (`stream`).
-        return (plan.seeded, plan.recapped, sessionCost + exchanges.reduce(0) { $0 + cost($1) })
+        return (plan.seeded, plan.recapped)
     }
 
     /// What `session`'s model counts of a seed of `record`: its fixed cost
@@ -2287,15 +2002,6 @@ public actor AskEngine<Domain: AskDomain> {
         )
     }
 
-    /// A request's cache hit rate as a routing line prints it, `cached` of
-    /// `input` tokens and the percentage, or "unreported" where the tier
-    /// gave no input count.
-    nonisolated static func hitRate(cached: Int?, of input: Int?) -> String {
-        guard let input, input > 0 else { return "unreported" }
-        let cached = cached ?? 0
-        return "\(cached) of \(input) (\(cached * 100 / input)%)"
-    }
-
     /// One generation's stats, to the log and to `lastTurnStats`.
     private func logTurn(_ stats: AskTurnStats) {
         lastTurnStats = stats
@@ -2328,7 +2034,6 @@ public actor AskEngine<Domain: AskDomain> {
         temperature: Double,
         rowsAlreadyRecorded: Bool = false,
         schemaSent: Bool = false,
-        start: AskRequestStart = .answered,
         started: ContinuousClock.Instant,
         deadline: ContinuousClock.Instant,
         drawn: AskDrawn<Row>,
@@ -2340,41 +2045,15 @@ public actor AskEngine<Domain: AskDomain> {
         let tier = box.tier
         let session = box.session
         let isPCC = tier == .privateCloud
-        unsentOverflow = nil
-        // On device, every request sends the reply's schema
-        // (`AskContinuation.schemaRidesEveryOnDeviceRequest`, which says
-        // why: "Doing so improves the output quality, but requires that the
-        // model consumes more input tokens"). On Private Cloud Compute, a
-        // follow-up rides a session that has already seen the schema, and so
-        // does a seeded one, whose first prompt carries it: "If you've
-        // already made a similar request …, you can exclude the schema in
-        // subsequent requests" ("Analyzing the runtime performance of your
-        // Foundation Models app", *Reduce token consumption*).
-        var sendsSchema = (!isPCC && schemaRidesEveryOnDeviceRequest) || (!isFollowUp && !schemaSent)
-        // **Measured against the window before it is sent, on device**
-        // (`AskContinuation.requestFit`), before anything here changes: a
-        // request that fits only without the schema its session holds goes
-        // without it, and one that fits not even so isn't sent, as an
-        // overflow it would have been, which a kept or seeded session rolls
-        // over from and the grounded retry's re-ask moves to a session
-        // seeded to fit it (`attempt`).
-        if !isPCC, let measured = await measuredFit(
-            of: prompt, on: session, start: start, sendsSchema: sendsSchema, deadline: deadline
-        ) {
-            switch measured.fit {
-            case .fits:
-                break
-            case .fitsWithoutSchema:
-                sendsSchema = false
-                log.routing("\(tier.rawValue) sends a request without the reply's schema, which its session holds: \(measured.size) tokens with it, past the window of \(measured.window)")
-            case .overflows:
-                log.routing("\(tier.rawValue) didn't send a request of \(measured.size) tokens, past the window of \(measured.window)")
-                unsentOverflow = measured.prompt
-                throw AskError.contextTooLarge
-            }
-        }
+        // The reply's schema goes with a session's first request alone: a
+        // follow-up rides a session that has already seen it, and so does a
+        // seeded one, whose seed's first prompt carries it. "If you've
+        // already made a similar request or provided examples in your
+        // instructions, you can exclude the schema in subsequent requests"
+        // ("Analyzing the runtime performance of your Foundation Models app",
+        // *Reduce token consumption*).
+        let sendsSchema = !isFollowUp && !schemaSent
         stoppedReply = nil
-        ungroundedReply = nil
         // The rows a re-ask carries are recorded before its prompt exists,
         // and only its prompt carries the app's rows.
         drawn.ask(.init(prompt: recordedPrompt, session: session, collector: collector, appRetrieved: rowsAlreadyRecorded))
@@ -2522,7 +2201,6 @@ public actor AskEngine<Domain: AskDomain> {
             // Light reasoning on Private Cloud Compute, the level its
             // grounding was measured at; none is asked of the on-device model.
             reasoningLevel: isPCC ? .light : nil,
-            // As measured above.
             includeSchemaInPrompt: sendsSchema,
             // The domain's, the same on every turn of the session, so the
             // schema it saw is the one it answers in.
@@ -2532,33 +2210,31 @@ public actor AskEngine<Domain: AskDomain> {
         // policy that keeps no ungrounded answer, a request on a session that
         // has read nothing has to call a tool before it writes, so its answer
         // is grounded as it is written and there is no first answer to throw
-        // away. Every request there may make at most
-        // `onDeviceToolCallsPerRequest` calls, so a follow-up that looks
-        // titles up one at a time answers from what it found. A session that
-        // can't hold a request to either, a host's own or one built without a
-        // tool, streams it as before, and a first answer that read nothing
-        // still gets the grounded retry. Private Cloud Compute calls its
-        // tools of its own accord, and is asked neither.
+        // away: Apple's `RecipeDynamicProfile`, `.required` until the first
+        // call and `.allowed` after it (`AskToolCallingProfile`). Every
+        // request there may make at most `onDeviceToolCallsPerRequest` calls,
+        // so a follow-up that looks titles up one at a time answers from what
+        // it found. A session that can't hold a request to either, a host's
+        // own or one built without a tool, streams it as before, and a first
+        // answer that read nothing still gets the grounded retry. Private
+        // Cloud Compute calls its tools of its own accord, and is asked
+        // neither.
         //
         // **A follow-up on a session that holds the thread's rows** (a kept
         // conversation's, or a seed's that carried them, unless the app
-        // retrieved for it) is held to no call: the model decides whether to
-        // call, within the request's limit, as Apple's default is
-        // (`AskContinuation.threadFollowUpTools`, which says why, and which
-        // keeps `.disallowed` for the probe). An answer from it that calls
-        // nothing and names none of the thread's rows is asked again with a
-        // call (below), so a follow-up that changes the subject still reads.
+        // retrieved for it) runs in Apple's default mode: "By default, the
+        // model decides whether to call a tool based on the prompt", and
+        // `.allowed` "is the default behavior" ("Expanding generation with
+        // tool calling", *Configure the tool calling mode*). An answer from it
+        // that calls nothing and names none of the thread's rows is asked
+        // again with a call (below), so a follow-up that changes the subject
+        // still reads.
         let holdsThreadRows = !(await collector.rows.isEmpty)
         let onThreadRows = !isPCC && grounding != .notRequired && isFollowUp && !appRetrieved
             && !requiresToolCall && holdsThreadRows
-        let followUpTools = threadFollowUpTools
         if !isPCC, grounding != .notRequired {
             asked.requiresToolCall = requiresToolCall && !appRetrieved
-            asked.maximumToolCalls = onThreadRows && followUpTools == .disallowed
-                ? 0 : AskContinuation.onDeviceToolCallsPerRequest
-        }
-        if onThreadRows {
-            log.routing("\(tier.rawValue) asks a follow-up on the thread's rows, its tools \(followUpTools)")
+            asked.maximumToolCalls = AskContinuation.onDeviceToolCallsPerRequest
         }
         let request = asked
 
@@ -2728,7 +2404,7 @@ public actor AskEngine<Domain: AskDomain> {
             ? (await read(until: deadline) { await sessionCalls() } ?? nil) ?? transcribed.withLock { $0 }
             : transcribed.withLock { $0 }
         let calls = max(await collector.toolCallCount - callsBefore, sessionCallsAfter ?? 0)
-        if let limit = request.maximumToolCalls, limit > 0, calls >= limit {
+        if let limit = request.maximumToolCalls, calls >= limit {
             log.routing("\(tier.rawValue) made \(calls) tool calls, its limit for one request \(limit) — answering without its tools")
         }
         let rows = await collector.groundingRows
@@ -2775,33 +2451,6 @@ public actor AskEngine<Domain: AskDomain> {
             stats.outputTokens = usage.outputTokens
             stats.reasoningTokens = usage.reasoningTokens
         }
-        // **A follow-up on the thread's rows says what it did**: its tool
-        // calls, and its request's cache hit rate, the cached input over the
-        // whole ("Optimizing key-value caching in language model sessions",
-        // *Profile cache performance with Instruments*: "determine your cache
-        // hit rate by dividing the cached input tokens by the total input
-        // tokens"), since a request whose tool set differs from the turn
-        // before's is read from the cache only up to it: "Adding or removing
-        // tools midsession changes the token sequence at the beginning of the
-        // transcript" (*Consider model accuracy from transcript
-        // modification*). The `[usage]` line has the two counts; this line
-        // has the rate, for the rule run to read per kind of ask.
-        if onThreadRows {
-            log.routing(
-                "\(tier.rawValue) follow-up on the thread's rows, its tools \(followUpTools): "
-                    + "tool calls=\(calls) cache=\(Self.hitRate(cached: stats.cachedTokens, of: stats.inputTokens))"
-            )
-            // **A call written as text**: the model follows the pattern of
-            // the calls earlier in its transcript in its prose
-            // (`AskReplyResidue.toolCallsWritten(in:toolNames:)`), logged,
-            // not cut.
-            let raw = outcome?.answer ?? streamed.withLock { $0 }.answer ?? ""
-            let written = AskReplyResidue.toolCallsWritten(in: raw, toolNames: traits.toolNames)
-            if !written.isEmpty {
-                log.routing("\(tier.rawValue) follow-up on the thread's rows wrote a call to \(written.joined(separator: ", ")) as text")
-            }
-        }
-
         // The tiles: none for a kind whose answer is a number or a yes or no,
         // and otherwise the model's titles, resolved against this turn's rows
         // and then the thread's, so a follow-up can show a row an earlier turn
@@ -2967,7 +2616,6 @@ public actor AskEngine<Domain: AskDomain> {
             // other generation can replace it first.
             let kept = AskReplyReader.keptReply(outcome, read: reading)
             if stop != nil { stoppedReply = kept }
-            ungroundedReply = kept
             throw AskError.ungrounded
         }
 
@@ -3325,14 +2973,7 @@ public actor AskEngine<Domain: AskDomain> {
         if made.tier != tier {
             log.routing("asked for a \(tier.rawValue) session and was given a \(made.tier.rawValue) one")
         }
-        // Asked of the first session built on a tier, before it answers, so
-        // the warm knows whether a session there can carry a seed before it
-        // builds one (`seedsSessions`).
-        if seedsSessions[tier] == nil {
-            let session = made.session
-            if let seeds = await read(until: deadline, { await session.canSeed() }) { seedsSessions[tier] = seeds }
-        }
-        return (made, AskSessionTraits(answerLanguage: language, toolNames: tools.map(\.name)))
+        return (made, AskSessionTraits(answerLanguage: language))
     }
 
     /// Whether a follow-up's prose names something the thread has read — the
@@ -3390,68 +3031,14 @@ public actor AskEngine<Domain: AskDomain> {
     /// Whether the next turn should roll this conversation over rather than
     /// waiting for the overflow: the last response's input and output — the
     /// transcript the next request starts from — against the window, by the
-    /// kept tier's rule, with the next turn's schema where it sends one
-    /// (`AskContinuation.shouldRollOver(usedTokens:contextSize:tier:shape:schemaRidesEveryRequest:)`).
+    /// kept tier's rule
+    /// (`AskContinuation.shouldRollOver(usedTokens:contextSize:tier:)`).
     ///
     /// Both are read inside the turn's deadline. One that runs out of it
     /// reads as a tier that couldn't say, and the turn count decides alone,
     /// as that rule says: with the deadline gone there is no time to start a
     /// session over either, and the follow-up fails at once, leaving the
     /// session to be started fresh.
-    /// What a request of `prompt` on `session` comes to before it is sent,
-    /// and how that fits the session's window (`AskContinuation.requestFit`),
-    /// read inside the turn's deadline: what the session holds by `start`,
-    /// the prompt estimated from its characters, or counted by the session's
-    /// model (`AskSession.tokenCount(of:)`, as the seed counts) where the
-    /// estimate leaves the fit in doubt and it counts, and the schema where
-    /// the request sends it on top. Nil where it can't be measured: a session that
-    /// reports no window, or one that has answered and reports no usage.
-    ///
-    /// A response whose tools the request's limit turned off was sent no
-    /// tool definitions, so its usage reads short by them
-    /// (`AskContinuation.onDeviceTurnReserve`), and so does this.
-    private func measuredFit(
-        of prompt: String,
-        on session: any AskSession,
-        start: AskRequestStart,
-        sendsSchema: Bool,
-        deadline: ContinuousClock.Instant
-    ) async -> (fit: AskContinuation.RequestFit, size: Int, window: Int, prompt: Int)? {
-        guard let window = await read(until: deadline, { await session.contextSize() }) ?? nil else { return nil }
-        let shape = replyShape
-        let held: Int
-        let holdsSchema: Bool
-        switch start {
-        case .answered:
-            guard let usage = await read(until: deadline, { await session.usage() }) ?? nil,
-                  let input = usage.inputTokens else { return nil }
-            (held, holdsSchema) = (input + (usage.outputTokens ?? 0), true)
-        case .seeded(let tokens):
-            (held, holdsSchema) = (tokens, true)
-        case .fresh:
-            let fixed = await read(until: deadline) { await session.fixedTokenCost(for: shape) } ?? nil
-            (held, holdsSchema) = (fixed ?? AskContinuation.onDeviceSessionCost, false)
-        }
-        let schema = sendsSchema && holdsSchema ? AskContinuation.onDeviceSchemaTokens(shape) : nil
-        // **Counted only where the estimate leaves it in doubt**: a prompt
-        // that would fit at twice its estimate fits, and most do, so the
-        // request waits on no count; nearer the window, the session's own
-        // count decides, or the estimate where it counts nothing.
-        var promptTokens = AskContinuation.estimatedTokens(prompt)
-        if AskContinuation.requestFit(
-            held: held, prompt: 2 * promptTokens, schema: schema, schemaDroppable: false, window: window
-        ) != .fits {
-            let entry = AppleAskSession.prompt(prompt, shape: shape, includeSchemaInPrompt: false)
-            if let counted = await read(until: deadline, { await session.tokenCount(of: [entry]) }) ?? nil {
-                promptTokens = counted
-            }
-        }
-        let fit = AskContinuation.requestFit(
-            held: held, prompt: promptTokens, schema: schema, schemaDroppable: holdsSchema, window: window
-        )
-        return (fit, held + promptTokens + (schema ?? 0) + AskContinuation.onDeviceAnswerCap, window, promptTokens)
-    }
-
     private func shouldRollOver(_ kept: AskConversation<Row>, deadline: ContinuousClock.Instant) async -> Bool {
         let session = kept.box.session
         let usage = await read(until: deadline) { await session.usage() } ?? nil
@@ -3460,27 +3047,9 @@ public actor AskEngine<Domain: AskDomain> {
         return AskContinuation.shouldRollOver(
             usedTokens: usage.flatMap { ($0.inputTokens ?? 0) + ($0.outputTokens ?? 0) },
             contextSize: size,
-            tier: kept.box.tier,
-            shape: replyShape,
-            schemaRidesEveryRequest: schemaRidesEveryOnDeviceRequest
+            tier: kept.box.tier
         )
     }
-}
-
-/// What a session holds before a request on it, by which `AskEngine.stream`
-/// measures the request against the window before it sends it
-/// (`AskContinuation.requestFit`).
-nonisolated private enum AskRequestStart {
-    /// A session that has answered: its newest response's usage, its input
-    /// and output, says what it holds, the reply's schema included.
-    case answered
-    /// A session seeded and asked nothing: its fixed cost and its seed, in
-    /// the measure the seed was planned in, the schema included with the
-    /// seed's first prompt.
-    case seeded(tokens: Int)
-    /// A session built and asked nothing: its fixed cost, which counts the
-    /// schema its first request sends.
-    case fresh
 }
 
 /// What asked for a warm (`AskEngine.warmThread`): the draft beginning
@@ -3493,27 +3062,18 @@ nonisolated private enum AskWarmTrigger {
 /// A session built ahead of the question that takes it
 /// (`AskEngine.warmThread`), with everything that question needs of it: the
 /// tools' collector and relay it was built around, what it was built with,
-/// and which thread, record and seed it holds.
+/// and the seed it holds.
 nonisolated private struct AskWarm<Row: AskRow> {
     /// What the warm did with the thread's record.
     enum Seeding {
         /// Nothing: a warm for a thread that had said nothing, which the
         /// question that takes it seeds as any new session.
         case none
-        /// Offered it, and the session wouldn't take it (a host's session
-        /// that doesn't seed, or a newest exchange its window doesn't fit):
-        /// the question opens it with a recap, and never offers it again.
-        case refused
         /// Seeded with these exchanges, the rest left to a recap, and the
-        /// thread's rows carried into its collector; `tokens` is what the
-        /// session holds, its fixed cost and its seed.
-        case seeded(exchanges: [AskRecordedExchange], recapped: [AskThreadTail], tokens: Int)
+        /// thread's rows carried into its collector.
+        case seeded(exchanges: [AskRecordedExchange], recapped: [AskThreadTail])
     }
 
-    /// The number of the warm that made it (`AskEngine.warming`), so one
-    /// whose session's prewarm ran out of time drops itself and nothing
-    /// that replaced it.
-    let id: Int
     let startedAt: ContinuousClock.Instant
     /// The tier asked for, which the next question asks for and takes it by.
     let tier: AskTier
@@ -3521,10 +3081,6 @@ nonisolated private struct AskWarm<Row: AskRow> {
     let traits: AskSessionTraits
     let collector: AskCollector<Row>
     let relay: AskActivityRelay
-    /// The chat it was built in.
-    let chat: Int
-    /// The record it was built from.
-    let stamp: AskRecordStamp
     let seeding: Seeding
 }
 

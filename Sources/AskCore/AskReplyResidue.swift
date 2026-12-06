@@ -137,28 +137,6 @@ nonisolated enum AskReplyResidue {
         return kept.endIndex == text.endIndex ? text : String(kept)
     }
 
-    /// The names among `toolNames` that `prose` writes as a call, each
-    /// followed by `{` or `(`, spaces between allowed: a tool call the model
-    /// wrote into its answer as text (`search_my_things{"query":…}`), which a
-    /// follow-up on the thread's rows can do after a transcript whose
-    /// earlier turns called that tool ("Optimizing key-value caching in
-    /// language model sessions", *Consider model accuracy from transcript
-    /// modification*: "The model follows patterns established in earlier
-    /// turns"). Read from the session's own tool names, never from words
-    /// (house rule 7). The engine logs it and cuts nothing.
-    static func toolCallsWritten(in prose: String, toolNames: [String]) -> [String] {
-        toolNames.filter { name in
-            guard !name.isEmpty else { return false }
-            var rest = prose[...]
-            while let found = rest.range(of: name) {
-                let after = rest[found.upperBound...].drop { $0 == " " || $0 == "\t" }
-                if let next = after.first, next == "{" || next == "(" { return true }
-                rest = rest[found.upperBound...]
-            }
-            return false
-        }
-    }
-
     /// Where a partial answer's prose shows the reply's structure past all
     /// doubt, or nil where it doesn't: a cut `prose(_:finished:)` makes in
     /// it, decided by structure the text holds whole and only a runaway

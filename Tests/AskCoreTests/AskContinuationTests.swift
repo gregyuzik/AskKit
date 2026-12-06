@@ -216,33 +216,20 @@ import Testing
 
     // MARK: - Rollover by tier
 
-    /// The tier rule with the reply's shape and the schema's arm: the
-    /// shipped arm, `AskReply`, unless a test names another.
+    /// The tier rule with the reply's shape: `AskReply` unless a test names
+    /// another, the schema as `AskContinuation.schemaRidesEveryOnDeviceRequest`
+    /// sends it.
     private func rollsOver(
-        _ used: Int?, _ window: Int?, _ tier: AskTier = .onDevice,
-        shape: AskReplyShape = .full, schemaEveryRequest: Bool = true
+        _ used: Int?, _ window: Int?, _ tier: AskTier = .onDevice, shape: AskReplyShape = .full
     ) -> Bool {
-        AskContinuation.shouldRollOver(
-            usedTokens: used, contextSize: window, tier: tier, shape: shape, schemaRidesEveryRequest: schemaEveryRequest
-        )
+        AskContinuation.shouldRollOver(usedTokens: used, contextSize: window, tier: tier, shape: shape)
     }
 
-    @Test(arguments: [true, false])
-    func onDeviceRollsOverWhenTheNextTurnWouldEndPastItsCeiling(schemaEveryRequest: Bool) {
+    @Test func onDeviceRollsOverWhenTheNextTurnWouldEndPastItsCeiling() {
         // 5,300 used plus a worst follow-up (1,800, and 698 more with the
         // schema) ends past 85% of 8,192 (6,963), though 5,300 is only 65%
         // of the window.
-        #expect(rollsOver(5_300, 8_192, schemaEveryRequest: schemaEveryRequest))
-    }
-
-    @Test func onDeviceCarriesOnWhileTheNextTurnFitsWithTheSchemaOnce() {
-        // Measured on a domain with ten tools, the schema sent with the first
-        // request alone: a second on-device turn ended at 5,061 tokens, and a
-        // third fits behind it, up to the line at 5,163.
-        #expect(!rollsOver(5_061, 8_192, schemaEveryRequest: false))
-        #expect(!rollsOver(5_163, 8_192, schemaEveryRequest: false))
-        #expect(rollsOver(5_164, 8_192, schemaEveryRequest: false))
-        #expect(!rollsOver(5_163, 8_192, shape: .prose, schemaEveryRequest: false))
+        #expect(rollsOver(5_300, 8_192))
     }
 
     @Test func onDeviceReservesTheSchemaWhereEveryRequestSendsIt() {
@@ -256,18 +243,16 @@ import Testing
         #expect(rollsOver(4_978, 8_192, shape: .prose))
     }
 
-    @Test(arguments: [true, false])
-    func onDeviceStillRollsOverPastThreeQuarters(schemaEveryRequest: Bool) {
-        #expect(rollsOver(6_200, 8_192, schemaEveryRequest: schemaEveryRequest))
+    @Test func onDeviceStillRollsOverPastThreeQuarters() {
+        #expect(rollsOver(6_200, 8_192))
     }
 
-    @Test(arguments: [true, false])
-    func privateCloudKeepsItsThreeQuarterRule(schemaEveryRequest: Bool) {
+    @Test func privateCloudKeepsItsThreeQuarterRule() {
         // The reserve is the on-device tier's alone, the schema's included:
         // on Private Cloud Compute, 73% of the window carries on and 75%
         // rolls over.
-        #expect(!rollsOver(24_000, 32_768, .privateCloud, schemaEveryRequest: schemaEveryRequest))
-        #expect(rollsOver(24_600, 32_768, .privateCloud, schemaEveryRequest: schemaEveryRequest))
+        #expect(!rollsOver(24_000, 32_768, .privateCloud))
+        #expect(rollsOver(24_600, 32_768, .privateCloud))
     }
 
     @Test func theTierRuleLeavesAnUncountedTierToTheTurnCeiling() {
@@ -276,13 +261,12 @@ import Testing
         #expect(!rollsOver(9_000, 0))
     }
 
-    @Test(arguments: [true, false])
-    func theDevicesReserveAndCapFitItsWindow(schemaEveryRequest: Bool) {
+    @Test func theDevicesReserveAndCapFitItsWindow() {
         // A follow-up sent at the last used count that still carries on, whose
         // answer runs away to the response cap, still ends inside the window:
         // the cap is a guard against runaways, and the reserve leaves it room.
         let window = 8_192
-        let reserve = AskContinuation.onDeviceTurnReserve(shape: .full, schemaRidesEveryRequest: schemaEveryRequest)
+        let reserve = AskContinuation.onDeviceTurnReserve(shape: .full)
         let lastCarried = Int(Double(window) * AskContinuation.onDeviceCeiling) - reserve
         let worstInputGrowth = reserve - 300
         #expect(lastCarried + worstInputGrowth + AskContinuation.onDeviceAnswerCap < window)

@@ -134,7 +134,6 @@ nonisolated struct AskGatedSession: AskSession {
     /// Passed on, though a pass never seeds: it runs on a session that has
     /// answered.
     func seed(_ record: [AskExchange]) async -> Bool { await base.seed(record) }
-    func canSeed() async -> Bool { await base.canSeed() }
 
     func newestToolEntries() async -> [Transcript.Entry] { await base.newestToolEntries() }
 
