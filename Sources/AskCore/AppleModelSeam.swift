@@ -625,8 +625,10 @@ public actor AppleModelSeam: AskModelSeam {
     /// model isn't available, or the host holds inference. On device, an
     /// answer is capped at 1,024 tokens and a plan at 256
     /// (`AppleAskSession.onDeviceAnswerCap` and
-    /// `onDevicePlanCap`, which say what reaching each does); Private Cloud
-    /// Compute's sessions have no cap.
+    /// `onDevicePlanCap`, which say what reaching each does), and a session
+    /// with a tool to call is built from `AskToolCallingProfile`, so it holds
+    /// a request to the tool calling the engine asks; Private Cloud
+    /// Compute's sessions have no cap and no profile.
     public func makeSession(
         tier: AskTier,
         tools: [any Tool],

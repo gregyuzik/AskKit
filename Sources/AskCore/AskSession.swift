@@ -306,8 +306,8 @@ nonisolated extension AskSession {
 nonisolated public struct AskGenerationRequest: Sendable {
     /// The prompt's words, which open with the domain's byte-stable prefix.
     public var prompt: String
-    /// The photos sent after the words (`AskSession`'s photo stream says why
-    /// after).
+    /// The labelled photos, sent after the words: `AskSession`'s photo
+    /// stream says why.
     public var images: [AskImageAttachment]
     /// The sampling temperature.
     public var temperature: Double

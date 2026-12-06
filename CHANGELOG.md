@@ -51,7 +51,38 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   request yet. Both requirements are defaulted, to seed nothing and keep no tool entries, so a session
   of a host's own needs no change and opens with the recap, as before.
 
+- **`AskGenerationRequest` and `AskSession.stream(_:)`: a generation as one request, with the tool
+  calling the engine asks of it.** The engine streams every turn through `stream(_:)`, whose request
+  holds the prompt, its photos, the temperature, the reasoning level, the schema flag and the reply
+  shape, and two settings set after it is made: `requiresToolCall`, the request has to call a tool
+  before it answers (its tools required until its first call and allowed after it), and
+  `maximumToolCalls`, the calls it may make before its tools are off. The requirement is defaulted to
+  the shaped stream, which asks the model for neither, so a session of a host's own needs no change and
+  runs as before. `AppleAskSession` holds a request to them only on a session `AppleModelSeam` built on
+  device (Changed, below).
+
 ### Changed
+
+- **On device, a session's first answer is grounded as it is written** (plan.md §2A, step 4). Under
+  `.retrieval` and `.toolCall`, a request on an on-device session that has read nothing, a fresh
+  session's first or a seeded one's whose thread carried no rows (after a relaunch), has to call a tool
+  before it answers, so no first answer is thrown away and no planner runs; a seed that carried the
+  thread's rows is asked no call, since they ground a follow-up that names one. `AppleModelSeam` builds an
+  on-device session with a tool to call from a `LanguageModelSession.DynamicProfile`
+  (`AskToolCallingProfile`) whose tool calling is required until the request's first call and allowed
+  after it: asked per request instead, `.required` called tools until the turn's deadline, 23 and 26
+  times, and answered nothing. In plan.md's architecture trial and its re-measure, every first ask
+  called a tool and ended by itself (60 of 60), in 0.58× main's median time in Japanese and 0.95× in
+  English, with no copies. On that path the grounded retry's re-ask no longer runs, so #163, the
+  ordinary re-ask copying the app's rows into its answer, can't happen there; it still can where the
+  retry remains: a session of a host's own, one with no tool or on a model that calls none, Private
+  Cloud Compute, and a session seeded with the thread's rows whose answer names none of them and calls
+  nothing.
+- **On device, a request makes at most three tool calls.** Under `.retrieval` and `.toolCall`, an
+  on-device request's tools are off from its third call (`AskContinuation.onDeviceToolCallsPerRequest`),
+  so the model answers from what they found, and the routing log says when one reached them. A session
+  held to its first call looked the last answer's titles up one search at a time when asked a Japanese
+  follow-up, up to 22 calls and 23 s. Private Cloud Compute and `.notRequired` set no limit.
 
 - **After an answer the token cap cut, or a runaway the engine stopped, the next question starts a
   new session, seeded with the thread's record** (`AskSession.seed(_:)`, under Added), or opened with
@@ -86,7 +117,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   it keeps is what the finished reply would have kept: a finished answer, not `AskAnswer.isTruncated`,
   with the kind, tiles and chips the model had finished, and no refine pass. A runaway that stalls,
   sending nothing until the cap, is stopped after 3 s of silence where the turn would throw its answer
-  away anyway (an ungrounded answer on a fresh session under `.retrieval` or `.toolCall`), and the
+  away anyway (an ungrounded answer on a fresh session under `.retrieval` or `.toolCall`, which on device
+  is now only a session that can't be held to a tool call, Changed above), and the
   grounded retry runs at once, on a new session seeded with the stopped answer as its reader kept it,
   every field written (`AskSession.seed(_:)`, under Added); a kept answer that stalls still runs on to
   the cap, whose last snapshot carries the rest of its sentence. An answer the stop or the cap left with no

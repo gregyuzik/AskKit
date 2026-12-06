@@ -16,6 +16,14 @@ import Synchronization
 /// the photo prompt, the planner, the usage reading and the feedback
 /// attachment `AppleModelSeam` uses.
 ///
+/// **The tool calling a request asks is held only on a session the seam
+/// built.** On device, with a tool to call, `AppleModelSeam` builds its
+/// session from `AskToolCallingProfile`, which holds a request to a tool call
+/// until its first (`AskGenerationRequest.requiresToolCall`) and turns its
+/// tools off at its `maximumToolCalls`. A session wrapped through the public
+/// initializer, a host router's or Private Cloud Compute's, streams every
+/// request without them, as before.
+///
 /// Behind the Foundation Models platform gate alone, not the seam's stricter
 /// one: it names nothing the watch's SDK marks unavailable, so it builds on
 /// watchOS too, where `AppleModelSeam` doesn't.

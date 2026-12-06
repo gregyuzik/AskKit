@@ -110,6 +110,12 @@ model answers as if they held nothing.
 **The search is written once.** `search(_:context:)` runs the tool's own code, so the grounded retry reads
 and records the rows the tool would have.
 
+**On device, a first answer calls a tool before it is written.** Under `.retrieval` and `.toolCall`, a
+request on an on-device session that has read nothing has to call one of the session's tools before it
+answers, and every request there makes at most three calls. Any of the tools meets it, a proposing
+tool too, and that call grounds the answer as any call does: count, in your eval, which tool a session's
+first call goes to.
+
 The evals of the three apps built on AskKit measured these too, on Apple's on-device model:
 - **Counts before the total.** A stats tool that opened on the closet's total had counts answered with
   it, so each group's count goes on its own line, and the total after them.

@@ -53,6 +53,20 @@ import AskUI
         #expect(await SurfaceSession().newestToolEntries().isEmpty)
     }
 
+    /// A request is built, and its tool calling set, off any actor, and a
+    /// session of a host's own streams it as its words alone: the default
+    /// passes the prompt on and asks the model nothing of its tools.
+    @Test func aHostsSessionStreamsARequestAsItsWordsAlone() async throws {
+        var request = AskGenerationRequest(prompt: "How many?", temperature: 0.4, includeSchemaInPrompt: true)
+        #expect(!request.requiresToolCall && request.maximumToolCalls == nil)
+        #expect(request.images.isEmpty && request.reasoningLevel == nil && request.shape == .full)
+        request.requiresToolCall = true
+        request.maximumToolCalls = 3
+        var answers: [String?] = []
+        for try await snapshot in EchoSession().stream(request) { answers.append(snapshot.answer) }
+        #expect(answers == ["How many?"])
+    }
+
     /// An evaluation over the app's domain and seam, as a host's settings row
     /// builds one: it takes no engine, and builds its own.
     @Test func anEvaluationIsBuiltOverADomainAndASeam() async {
@@ -145,6 +159,42 @@ private struct SurfaceSession: AskSession {
         includeSchemaInPrompt: Bool
     ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         AsyncThrowingStream { $0.finish() }
+    }
+
+    func plan<Arguments: Generable & Sendable>(
+        _ type: Arguments.Type,
+        instructions: String,
+        prompt: String
+    ) async throws -> Arguments {
+        throw CancellationError()
+    }
+
+    func toolCallCount() async -> Int { 0 }
+
+    func respond<Content: Generable & Sendable>(
+        _ type: Content.Type,
+        images: [AskImageAttachment],
+        prompt: String,
+        temperature: Double,
+        reasoningLevel: AskReasoningLevel?
+    ) async throws -> Content {
+        throw CancellationError()
+    }
+}
+
+/// A session of a host's own that answers with its prompt, and implements
+/// nothing a default covers.
+private struct EchoSession: AskSession {
+    func stream(
+        prompt: String,
+        temperature: Double,
+        reasoningLevel: AskReasoningLevel?,
+        includeSchemaInPrompt: Bool
+    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(AskReplySnapshot(answer: prompt))
+            continuation.finish()
+        }
     }
 
     func plan<Arguments: Generable & Sendable>(
