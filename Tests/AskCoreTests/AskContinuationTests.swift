@@ -282,12 +282,13 @@ import Testing
     }
 
     /// A recap never sends back what the reply's structure left after an
-    /// answer's prose, which a chat an earlier build saved can still hold: a
-    /// finished answer's is cut as the engine cuts a finished reply, a
-    /// truncated one's as it cuts a partial, and an answer that is all
-    /// structure doesn't enter the tail, as one with no prose doesn't.
-    @Test func aRecapCarriesNoneOfTheRepliesResidue() {
-        let entries: [AskThreadEntry<FakeRow>] = [
+    /// answer's prose, which a chat an earlier build saved can still hold:
+    /// read back with no stamp, a finished answer's is cut as the engine cuts
+    /// a finished reply, a truncated one's as it cuts a partial, and an answer
+    /// that is all structure reads back as a failure, which doesn't enter the
+    /// tail (`AskReplyReader.readBack(_:)`).
+    @Test func aRecapCarriesNoneOfTheRepliesResidue() throws {
+        let saved: [AskThreadEntry<FakeRow>] = [
             AskThreadEntry(
                 question: "finished", text: "Two of them.\n\nquestionKind: count",
                 answer: AskAnswer(text: "Two of them.\n\nquestionKind: count"), tier: .onDevice
@@ -301,9 +302,15 @@ import Testing
                 answer: AskAnswer(text: "」}<ctrl46>", isTruncated: true), tier: .onDevice
             )
         ]
+        // As a build before the stamp wrote them.
+        let turns = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(saved)) as? [[String: Any]])
+        let unstamped = try JSONSerialization.data(withJSONObject: turns.map { $0.filter { $0.key != "replyReader" } })
+        let entries = try JSONDecoder().decode([AskThreadEntry<FakeRow>].self, from: unstamped)
         let tail = AskContinuation.tail(from: entries) { _ in [] }
         #expect(tail.map(\.question) == ["finished", "truncated"])
         #expect(tail.map(\.answer) == ["Two of them.", "これです。"])
+        // Stamped, as this build saves them, they are as a reader left them.
+        #expect(AskContinuation.tail(from: saved) { _ in [] }.map(\.answer) == saved.compactMap { $0.answer?.text })
     }
 
     @Test func wideningAddsEachReferentTitleOnce() {

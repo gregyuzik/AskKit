@@ -1094,17 +1094,23 @@ struct TurnRecording: Sendable {
         events.filter { if case .summarized = $0 { return true } else { return false } }.count
     }
     /// Whether what this turn drew on `tier` reads back from disk as it was
-    /// drawn (`AskThreadEntry.proseReadBack(text:answer:tier:)`): a truncated
-    /// answer as the store saves it, and every partial as the prose of a turn
-    /// that failed under it. The read cuts what an earlier build saved, so it
-    /// must change nothing this engine draws.
+    /// drawn, even read as a turn a build before the reader's stamp saved
+    /// (`AskReplyReader.readBack(_:)`), as a build that drops the stamp
+    /// writes it: every partial as the prose of a turn that failed under it,
+    /// and the answer, truncated or finished, as the store saves it. The read
+    /// cuts what an earlier build saved, so it must change nothing this
+    /// engine draws.
     func readsBackAsDrawn(on tier: AskTier) -> Bool {
-        let partialsKept = partials.allSatisfy { partial in
-            AskThreadEntry<FakeRow>.proseReadBack(text: partial, answer: nil, tier: tier).text == partial
+        func read(_ text: String, _ answer: AskAnswer<FakeRow>?) -> AskReplyReader.SavedTurn<FakeRow> {
+            AskReplyReader.readBack(AskReplyReader.SavedTurn(
+                text: text, answer: answer, failureMessage: nil, failure: answer == nil ? .couldNotAnswer : nil,
+                failureIsRetryable: answer == nil, stopped: false, tier: tier
+            ))
         }
-        guard let answer, answer.isTruncated else { return partialsKept }
-        let read = AskThreadEntry.proseReadBack(text: answer.text, answer: answer, tier: tier)
-        return partialsKept && read.text == answer.text && read.answer == answer
+        let partialsKept = partials.allSatisfy { read($0, nil).text == $0 }
+        guard let answer else { return partialsKept }
+        let saved = read(answer.text, answer)
+        return partialsKept && saved.text == answer.text && saved.answer == answer
     }
     /// What the stream said once it had given its first answer.
     var afterAnswer: [AskTurnEvent<FakeRow>] {

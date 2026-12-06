@@ -621,30 +621,32 @@ A domain whose `persistence` is `.thread` (the default) keeps the thread in
   again, and a chat set aside put back with its filing write an answer without the rows that didn't
   decode, as the screen shows it; only a proposal's late outcome leaves a filing holding such a row as
   it is, and the card reads back with the outcome unknown.
-- **Follow-ups read back.** A model's follow-ups lose, as they are read, what the reply's structure
-  left after a question, which builds before the engine cut it (step 9 of
-  [the life of a turn](#2-the-life-of-a-turn)) saved, and are held to the same guard; the chat's next
-  write keeps them so. Their Markdown isn't read again: every build since 0.1.0 saved them plain, and a
-  chip whose escape, entity or code span that clean took apart would read as Markdown a second time and
-  change as it is read back (`AskAnswer.followUpsReadBack(_:)`). Chips a build before 0.1.0 saved with
-  their Markdown keep it. A domain's own answer, which has no tier, keeps its follow-ups as given. The
-  store holds a tiered answer's follow-ups the same way as it takes the answer in, and again when the
-  tier arrives after the answer (`AskAnswer.keptOnAThread(answeredOn:)`), so an engine of a host's own,
-  whose chips no `AskEngine` cleaned, shows the chips it saves and reads back; `AskEngine`'s are already
-  clean and don't change.
-- **Prose read back.** A model's turn that didn't finish, a truncated answer or one that failed under
-  the prose it had drawn, reads its prose back without what the reply's structure left after it, which
-  builds before the engine cut it (step 7 of [the life of a turn](#2-the-life-of-a-turn)) saved, in the
-  turn's text and its answer's alike, and the chat's next write keeps it so. Such prose is the last
-  partial drawn, so the read draws it again (`AskPrompt.partialText`), which leaves every partial this
-  build draws as it was: the cut and the emphasis trim run until neither changes anything. A truncated
-  answer the cut would leave with no prose reads back as saved, rather than as an answer with no words.
-  A finished answer reads back as saved: its prose may be a refine pass's, the domain's own words, and
-  the engine tidies it after the cut, so the cut could still find something in prose this build wrote.
-  A recap sends every answer's prose cut as the engine cuts it now, a finished one's included, and
-  leaves out one with no prose before the structure (`AskContinuation.tail(from:referent:)`). A
-  domain's own answer, which has no tier, keeps its prose as given, and a truncated answer from an
-  engine of a host's own reads back held to the same cut (`AskThreadEntry.proseReadBack`).
+- **Read once, and stamped.** Every turn is saved with the stamp of the reply reader that read it
+  (`AskThreadEntry.replyReader`, `AskReplyReader.version`), and a stamped turn reads back as it was saved,
+  whatever it holds: the engine read its prose and follow-ups as the model wrote them (step 7 and 9 of
+  [the life of a turn](#2-the-life-of-a-turn)), and what was saved is what its reader was shown. The
+  store, the screen and the recap trust it, and nothing cleans it again. A newer build's stamp reads the
+  same way and is written back as it was. A turn with no stamp, which a build before it saved, or one
+  whose stamp this build can't read, is read once as it is decoded (`AskReplyReader.readBack(_:)`), then
+  stamped, so the chat's next write keeps what that read left:
+  - its follow-ups lose what the reply's structure left after a question, and are held to a chip's
+    guard. Their Markdown isn't read again: every build since 0.1.0 saved them plain, and a chip whose
+    escape, entity or code span that clean took apart would read as Markdown a second time
+    (`AskReplyReader.savedChips(_:)`). Chips a build before 0.1.0 saved with their Markdown keep it;
+  - a turn that didn't finish, a truncated answer or one that failed under the prose it had drawn, is
+    cut as its last partial was drawn (`AskReplyReader.partial(_:)`), in the turn's text and its
+    answer's alike;
+  - a finished answer is cut as a finished reply is, though not tidied again (`AskReplyReader.finished(_:)`).
+    Its prose may be a refine pass's, the domain's own words, and nothing on disk tells them from the
+    model's, so that prose is cut too where it holds the reply's structure (#155);
+  - an answer the cut leaves with no prose, the whole of it structure, reads back as a turn that failed
+    before its first words, as the engine fails an empty reply: a stop where the reader stopped it,
+    otherwise `AskError.couldNotAnswer`, either offering Try Again;
+  - a domain's own answer, which has no tier, keeps its prose and follow-ups as given.
+
+  Each cut runs until it changes nothing, so a turn read again is as the first read left it, and a turn
+  this build saves reads back as saved even by a build that drops its stamp. A store built on an engine
+  of a host's own shows and saves its answers as the engine gave them, and reads them back so.
 - **Never written over.** The store writes back only the turns it was handed, so a thread read in part
   is first kept whole beside the thread as `ask-thread-original-<id>.json`, and a launch that reads all
   of it puts the rest back into its chat. If the original can't be kept, the thread is unreadable rather

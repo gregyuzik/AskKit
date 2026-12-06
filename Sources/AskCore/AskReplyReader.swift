@@ -11,6 +11,12 @@ import Foundation
 /// a field is `AskReplyResidue`'s, and a chip's cut is
 /// `AskAnswer.withoutReplyResidue(_:)`.
 nonisolated enum AskReplyReader {
+    /// This reader's stamp, which every turn the thread saves carries
+    /// (`AskThreadEntry.replyReader`), so a turn it read is never read again.
+    /// Raised with a change to what it keeps that a turn an earlier reader
+    /// stamped should get too.
+    static let version = 1
+
     // MARK: - The prose
 
     /// A streaming snapshot as the thread may draw it, and a truncated
@@ -41,9 +47,9 @@ nonisolated enum AskReplyReader {
     /// and space wait for the words after them, and `」**}ctrl46` leaves a
     /// `」` that closes the field. So the prose drawn is as the cut leaves it,
     /// and a truncated answer, the last partial drawn, reads back as it was
-    /// saved, where the read cuts what an earlier build saved
-    /// (`AskThreadEntry.init(from:)`). Each pass only takes characters away,
-    /// so the passes end.
+    /// saved, even where the read cuts what an earlier build saved
+    /// (`readBack(_:)`). Each pass only takes characters away, so the passes
+    /// end.
     static func partial(_ text: String) -> String {
         var out = text
         while true {
@@ -160,6 +166,71 @@ nonisolated enum AskReplyReader {
     }
     #endif
 
+    // MARK: - A turn an earlier build saved
+
+    /// What a thread on disk holds of a turn that the read can change.
+    nonisolated struct SavedTurn<Row: AskRow>: Sendable {
+        var text: String
+        var answer: AskAnswer<Row>?
+        var failureMessage: String?
+        var failure: AskError?
+        var failureIsRetryable: Bool
+        var stopped: Bool
+        var tier: AskTier?
+    }
+
+    /// `turn`, which a build before the stamp saved (`AskThreadEntry.replyReader`),
+    /// read as this reader would have read it, once, so a restored chat
+    /// doesn't show what the reply's structure left in it, and a recap
+    /// doesn't send it back to the model. Only a model's turn, which has a
+    /// tier: a domain's own answer is the domain's, as it gave it.
+    ///
+    /// - **A turn that didn't finish**, a truncated answer or one that failed
+    ///   under the prose it had drawn, is cut as its last partial was drawn
+    ///   (`partial(_:)`).
+    /// - **A finished answer** is cut as a finished reply is (`finished(_:)`),
+    ///   though not tidied again. Its prose may be a refine pass's, the
+    ///   domain's own words: nothing on disk tells them from the model's, so
+    ///   that prose is cut too where it holds the reply's structure (#155).
+    /// - **An answer the cut leaves with no prose**, the whole of it
+    ///   structure, is a turn that failed before its first words, as the
+    ///   engine fails an empty reply: a stop where the reader stopped it, and
+    ///   otherwise one the app couldn't answer, either of which offers Try
+    ///   Again where the answer had no words to show.
+    /// - **Its follow-ups** are held as a saved chip is (`savedChips(_:)`).
+    ///
+    /// The turn's `text`, what a restored turn draws, and its answer's are
+    /// cut alike, as the store keeps them equal. Read again, a turn is as the
+    /// first read left it: each cut runs until it changes nothing, so a turn
+    /// this build saves, which these cuts made, reads back as saved even by a
+    /// build that dropped its stamp.
+    ///
+    /// Read back past what the reader of the chat once saw, which house rule
+    /// 5 doesn't forbid: it keeps a reader's session from taking back what it
+    /// has drawn, and a chat opened again is drawn afresh.
+    static func readBack<Row: AskRow>(_ turn: SavedTurn<Row>) -> SavedTurn<Row> {
+        guard turn.tier != nil else { return turn }
+        var read = turn
+        guard let answer = turn.answer else {
+            read.text = partial(turn.text)
+            return read
+        }
+        func cut(_ text: String) -> String { answer.isTruncated ? partial(text) : finished(text) }
+        let prose = cut(answer.text)
+        guard !prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            let failure: AskError = turn.stopped ? .stopped : .couldNotAnswer
+            read.text = ""
+            read.answer = nil
+            read.failure = failure
+            read.failureMessage = nil
+            read.failureIsRetryable = failure.isRetryable
+            return read
+        }
+        read.text = cut(turn.text)
+        read.answer = answer.replacing(text: prose).replacing(followUps: savedChips(answer.followUps))
+        return read
+    }
+
     // MARK: - The follow-ups
 
     /// A model's follow-ups as chips: `AskAnswer.cleanedFollowUps(_:)`,
@@ -179,11 +250,10 @@ nonisolated enum AskReplyReader {
         }
     }
 
-    /// A model's follow-ups as a build saved them, cleaned as a thread or a
-    /// filing is read back (`AskThreadEntry`), and as the store takes an
-    /// answer in (`AskAnswer.keptOnAThread(answeredOn:)`): without what the
-    /// reply's structure left after a question, which builds before the cut
-    /// saved (`AskAnswer.withoutReplyResidue(_:)`), and held to the same
+    /// A model's follow-ups as a build before the stamp saved them, cleaned
+    /// as a thread or a filing reads them back (`readBack(_:)`): without what
+    /// the reply's structure left after a question, which builds before the
+    /// cut saved (`AskAnswer.withoutReplyResidue(_:)`), and held to the same
     /// guard.
     ///
     /// **Cleaning again changes nothing.** Every build since 0.1.0 saved them

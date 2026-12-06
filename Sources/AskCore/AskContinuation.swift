@@ -154,44 +154,29 @@ nonisolated package enum AskContinuation {
     /// question, its answer's prose and its tiles' titles, the newest's
     /// widened with `referent` of its answer, as the engine keeps its own.
     ///
-    /// **The prose as the engine keeps it now** (`recapProse(of:)`), without
-    /// what the reply's structure left after it, which a chat an earlier
-    /// build saved can still hold, so the recap doesn't teach the model the
-    /// slip again. An answer with no prose before that structure doesn't
-    /// enter, as one with none at all doesn't.
+    /// **The prose as the thread holds it**, which the reader read, as the
+    /// turn was answered or, for a chat an earlier build saved, as it was
+    /// read back (`AskReplyReader.readBack(_:)`), so the recap doesn't teach
+    /// the model what the reply's structure left in it.
     package static func tail<Row: AskRow>(
         from entries: [AskThreadEntry<Row>],
         referent: (AskAnswer<Row>) -> [String]
     ) -> [AskThreadTail] {
         let answered = Array(
             entries
-                .compactMap { entry -> (question: String, answer: AskAnswer<Row>, prose: String)? in
-                    guard let answer = entry.answer else { return nil }
-                    let prose = recapProse(of: answer)
-                    guard entersTail(tier: entry.tier, prose: prose) else { return nil }
-                    return (entry.question, answer, prose)
+                .compactMap { entry -> (question: String, answer: AskAnswer<Row>)? in
+                    guard let answer = entry.answer, entersTail(tier: entry.tier, prose: answer.text) else { return nil }
+                    return (entry.question, answer)
                 }
                 .suffix(recapDepth)
         )
         return answered.enumerated().map { index, exchange in
             let titles = exchange.answer.tiles.map(\.displayTitle)
             return AskThreadTail(
-                question: exchange.question, answer: exchange.prose,
+                question: exchange.question, answer: exchange.answer.text,
                 rowTitles: index == answered.count - 1 ? widened(titles, with: referent(exchange.answer)) : titles
             )
         }
-    }
-
-    /// An answer's prose as a recap sends it: cut as the engine cuts a
-    /// finished reply (`AskReplyReader.finished(_:)`) or a truncated one's last
-    /// partial (`AskReplyReader.partial(_:)`). Prose this build kept is as either
-    /// cut leaves it. A finished answer an earlier build saved shows its
-    /// prose as saved, since that may be a refine pass's, the domain's own
-    /// words (`AskThreadEntry.proseReadBack(text:answer:tier:)`), but a
-    /// recap is no reader's to see, and a domain's words the cut would
-    /// shorten there cost the model nothing it needs.
-    static func recapProse<Row: AskRow>(of answer: AskAnswer<Row>) -> String {
-        answer.isTruncated ? AskReplyReader.partial(answer.text) : AskReplyReader.finished(answer.text)
     }
 
     /// `tail` with `exchange` as its newest, its titles widened with

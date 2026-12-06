@@ -241,22 +241,19 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
 
     /// The finished answer. It goes through `write` so a last snapshot that
     /// differs from the answer's tidied text still fades rather than pops.
-    /// Its follow-ups are held as the thread will read them back
-    /// (`AskAnswer.keptOnAThread(answeredOn:)`), so the chips shown are the
-    /// ones saved.
+    /// Shown and saved as the engine gave it: `AskEngine` has read it
+    /// (`AskReplyReader`), and the thread reads it back as saved.
     mutating func settle(_ answer: AskAnswer<Row>, at now: TimeInterval) {
         write(answer.text, at: now)
-        self.answer = answer.keptOnAThread(answeredOn: tier)
+        self.answer = answer
     }
 
     /// The tier the turn runs on, from `.tier`, or `.restarted` for the one
     /// taking over, and whether the answer saw the photo with it: a hand-down
-    /// moves both. An answer already settled is held to it as the thread
-    /// reads it back, for an engine that names its tier after its answer.
+    /// moves both.
     mutating func runs(on tier: AskTier) {
         self.tier = tier
         answerSawPhoto = photoImage != nil && tier.readsPhotos
-        answer = answer?.keptOnAThread(answeredOn: tier)
     }
 
     /// Whether any of the prose is still drawing in at `now`.
