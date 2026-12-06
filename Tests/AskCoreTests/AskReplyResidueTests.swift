@@ -152,7 +152,7 @@ import Testing
         for full in Self.streamed {
             var drawn: [String] = []
             for length in 0...full.count {
-                drawn.append(AskPrompt.partialText(String(full.prefix(length))))
+                drawn.append(AskReplyReader.partial(String(full.prefix(length))))
             }
             for (earlier, later) in zip(drawn, drawn.dropFirst()) {
                 let stripped = earlier.replacing("*", with: "")
@@ -169,8 +169,8 @@ import Testing
             + ["The single is 7\"", "知りたいですか？」", "You own **Abbey Road」}**"]
         for text in texts {
             #expect(AskReplyResidue.prose(text, finished: true).hasPrefix(AskReplyResidue.prose(text, finished: false)))
-            let finished = AskPrompt.finishedText(text).replacing("*", with: "")
-            let drawn = AskPrompt.partialText(text).replacing("*", with: "")
+            let finished = AskReplyReader.finished(text).replacing("*", with: "")
+            let drawn = AskReplyReader.partial(text).replacing("*", with: "")
             #expect(finished.hasPrefix(drawn), "\"\(finished)\" doesn't continue \"\(drawn)\"")
         }
     }
@@ -178,19 +178,19 @@ import Testing
     /// **A space waits for the word after it**, as a partial is drawn: the
     /// mark after it might be held back, and the space with it.
     @Test func aPartialsTrailingSpaceWaitsForTheWordAfterIt() {
-        #expect(AskPrompt.partialText("Your oldest is ") == "Your oldest is")
-        #expect(AskPrompt.partialText("Para.\nquestion ") == "Para.")
-        #expect(AskPrompt.partialText("Para.\nquestion is") == "Para.\nquestion is")
+        #expect(AskReplyReader.partial("Your oldest is ") == "Your oldest is")
+        #expect(AskReplyReader.partial("Para.\nquestion ") == "Para.")
+        #expect(AskReplyReader.partial("Para.\nquestion is") == "Para.\nquestion is")
     }
 
     /// A finished answer the cut parted from a `**`'s partner loses the one
     /// left open, as its partials did. One the cut didn't touch is as the
     /// model wrote it.
     @Test func aFinishedAnswerLosesABoldTheCutLeftOpen() {
-        #expect(AskPrompt.finishedText("You own **Abbey Road」}**") == "You own Abbey Road")
-        #expect(AskPrompt.finishedText("You own **Abbey Road**」}") == "You own **Abbey Road**")
-        #expect(AskPrompt.finishedText("You own **Abbey Road") == "You own **Abbey Road")
-        #expect(AskPrompt.finishedText("You own *Rumours*.  ") == "You own *Rumours*.")
+        #expect(AskReplyReader.finished("You own **Abbey Road」}**") == "You own Abbey Road")
+        #expect(AskReplyReader.finished("You own **Abbey Road**」}") == "You own **Abbey Road**")
+        #expect(AskReplyReader.finished("You own **Abbey Road") == "You own **Abbey Road")
+        #expect(AskReplyReader.finished("You own *Rumours*.  ") == "You own *Rumours*.")
     }
 
     /// **Cleaning again changes nothing**, in either form.
@@ -210,10 +210,10 @@ import Testing
     /// still be the reply's, so it waits for the words after it, and
     /// structure after it is cut.
     @Test func aPartialHoldsBackWhatItsEmphasisTrimLeavesAtItsEnd() {
-        #expect(AskPrompt.partialText("I have three, **") == "I have three")
-        #expect(AskPrompt.partialText("知りたいですか？」**") == "知りたいですか？")
-        #expect(AskPrompt.partialText("知りたいですか？」**}ctrl46") == "知りたいですか？")
-        #expect(AskPrompt.partialText("I have three, **rare") == "I have three, rare")
+        #expect(AskReplyReader.partial("I have three, **") == "I have three")
+        #expect(AskReplyReader.partial("知りたいですか？」**") == "知りたいですか？")
+        #expect(AskReplyReader.partial("知りたいですか？」**}ctrl46") == "知りたいですか？")
+        #expect(AskReplyReader.partial("I have three, **rare") == "I have three, rare")
     }
 
     /// **A partial is as the cut leaves it**, so a truncated answer, its last
@@ -225,9 +225,9 @@ import Testing
     @Test func aPartialIsAsTheCutLeavesIt() {
         for full in Self.streamed {
             for length in 0...full.count {
-                let drawn = AskPrompt.partialText(String(full.prefix(length)))
+                let drawn = AskReplyReader.partial(String(full.prefix(length)))
                 #expect(AskReplyResidue.prose(drawn, finished: false) == drawn, "\"\(drawn)\" is cut again")
-                #expect(AskPrompt.partialText(drawn) == drawn, "\"\(drawn)\" is trimmed again")
+                #expect(AskReplyReader.partial(drawn) == drawn, "\"\(drawn)\" is trimmed again")
             }
         }
     }
@@ -245,21 +245,20 @@ import Testing
                 .map { _ in pieces[Int.random(in: pieces.indices, using: &random)] }
                 .joined()
             for length in 0...text.count {
-                let drawn = AskPrompt.partialText(String(text.prefix(length)))
+                let drawn = AskReplyReader.partial(String(text.prefix(length)))
                 #expect(AskReplyResidue.prose(drawn, finished: false) == drawn, "\"\(drawn)\" is cut again")
             }
         }
     }
 
-    /// A finished answer's prose as the engine keeps it, cut and then tidied,
-    /// is as the finished cut leaves it, so the recap's
-    /// (`AskContinuation.tail(from:referent:)`) sends this build's as it was
-    /// saved.
+    /// A finished answer's prose as the engine keeps it, tidied and then
+    /// cut, is as the finished cut leaves it, so a turn this build saves
+    /// reads back as saved even with no stamp.
     @Test func aFinishedAnswerIsAsTheCutLeavesIt() {
         for full in Self.streamed {
             for length in 0...full.count {
-                let kept = AskPrompt.tidy(AskPrompt.finishedText(String(full.prefix(length))))
-                #expect(AskPrompt.finishedText(kept) == kept, "\"\(kept)\" is cut again")
+                let kept = AskReplyReader.reply(AskReplySnapshot(answer: String(full.prefix(length)), followUps: [])).text
+                #expect(AskReplyReader.finished(kept) == kept, "\"\(kept)\" is cut again")
             }
         }
     }
@@ -267,13 +266,16 @@ import Testing
     /// **A turn this build saves reads back byte for byte**: a truncated
     /// answer and a failed turn's prose, each the partial of every prefix of
     /// each text, as the engine draws and the store keeps them, and a
-    /// finished answer, as the engine keeps it.
+    /// finished answer, as the engine keeps it. Stamped, as this build
+    /// writes them, and without the stamp too, as a build that drops it
+    /// writes them, so the read that cuts what an earlier build saved changes
+    /// nothing this one keeps.
     @Test func aTurnThisBuildSavesReadsBackByteForByte() throws {
         var entries: [AskThreadEntry<FakeRow>] = []
         for full in Self.streamed {
             for length in 1...full.count {
-                let drawn = AskPrompt.partialText(String(full.prefix(length)))
-                let finished = AskPrompt.tidy(AskPrompt.finishedText(String(full.prefix(length))))
+                let drawn = AskReplyReader.partial(String(full.prefix(length)))
+                let finished = AskReplyReader.reply(AskReplySnapshot(answer: String(full.prefix(length)), followUps: [])).text
                 if !drawn.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     entries.append(AskThreadEntry(
                         question: full, text: drawn, answer: AskAnswer(text: drawn, isTruncated: true), tier: .onDevice
@@ -294,24 +296,118 @@ import Testing
         #expect(dropped == 0)
         #expect(read == entries)
         #expect(try encoder.encode(read) == written)
+        let turns = try #require(JSONSerialization.jsonObject(with: written) as? [[String: Any]])
+        let unstamped = try JSONSerialization.data(withJSONObject: turns.map { $0.filter { $0.key != "replyReader" } })
+        let (readUnstamped, _, _) = try AskThreadStore<FakeRow>.decodeEntries(from: unstamped)
+        #expect(readUnstamped == entries)
     }
 
     /// The partial drawn is cut where the reply's structure begins, then
     /// loses a dangling emphasis marker, so a `**` the cut left open is never
     /// drawn as two asterisks.
     @Test func aPartialIsCutBeforeItsEmphasisIsTrimmed() {
-        #expect(AskPrompt.partialText(Self.closedThenSeparated) == "どの**本**が最も人気があるか知りたいですか？")
-        #expect(AskPrompt.partialText("You own **Abbey Road」}**") == "You own Abbey Road")
+        #expect(AskReplyReader.partial(Self.closedThenSeparated) == "どの**本**が最も人気があるか知りたいですか？")
+        #expect(AskReplyReader.partial("You own **Abbey Road」}**") == "You own Abbey Road")
+    }
+
+    // MARK: - The decided cut
+
+    /// Partials whose structure is decided, whatever the stream writes next,
+    /// and the prose before it: each is a runaway a stop can end.
+    nonisolated static let decided: [(text: String, prose: String)] = [
+        (closedWithACorner, "どの本が最も人気があるか知りたいですか？"),
+        ("どの本が最も人気があるか知りたいですか？」}", "どの本が最も人気があるか知りたいですか？"),
+        (narratedFollowUps, "次の質問は、「どれが古い？」と、「どれが新しい？」です。"),
+        ("これです。<ctrl46>", "これです。"),
+        ("これです。」\n```json\n{", "これです。"),
+        ("Which is oldest?\"}", "Which is oldest?"),
+        // #145's cycling runaway, from its first `}` on.
+        ("全部で8冊です。}ctrl46}ctrl46}ctrl46}", "全部で8冊です。"),
+        // #160's: a `]` before the reply's brace, and a fence after it.
+        ("確認できますか？]}<ctrl46>", "確認できますか？")
+    ]
+
+    /// Partials that end in what could still be the prose's own, or the
+    /// reply's: a key, a mark, a separator or a token half-written, or a code
+    /// span still open. Never a reason to stop. `」`, `」, ` and `}` end 26
+    /// finished Japanese answers in #145's runs that went on to their kind,
+    /// tiles and two follow-ups.
+    nonisolated static let undecided: [String] = [
+        // A key the model wrote into its prose: twice in #145's pilot it
+        // went on from one to the reply's real kind, tiles and follow-ups.
+        keyOnALine,
+        "Two of them, \"questionKind\": \"count\"",
+        "これです。」{\"questionKind\": ",
+        // A fence whose line may yet take a backtick.
+        "これです。」```json",
+        "知りたいですか？」",
+        closedThenSeparated,
+        "これです。}",
+        "これらの道具は彼が所有するもののひとつです。,",
+        "The single is 7\"",
+        "Two records.\n\nquest",
+        "Two records.」<ctr",
+        "A`B。」}ctrl46```json",
+        "Type `」}` to close it.",
+        // #160's shapes after a sentence's end, which prose may yet follow.
+        "この道具は木工の作業に用いられます。{",
+        "説明しています。tiles=[",
+        "他にどんな服がありますか？}"
+    ]
+
+    @Test(arguments: decided) func aDecidedPartialIsCutWhereTheFinishedOneIs(_ text: String, prose: String) throws {
+        let cut = try #require(AskReplyResidue.decidedCut(in: text))
+        #expect(String(text[..<cut]).trimmingCharacters(in: .whitespacesAndNewlines) == prose)
+        #expect(AskReplyResidue.prose(text, finished: false) == prose)
+        #expect(AskReplyResidue.prose(text, finished: true) == prose)
+    }
+
+    @Test(arguments: undecided + kept) func anUndecidedPartialDecidesNothing(_ text: String) {
+        #expect(AskReplyResidue.decidedCut(in: text) == nil)
+    }
+
+    /// **A decided cut is the finished cut whatever follows it**: over every
+    /// prefix of texts made at random from the pieces the cut reads, a
+    /// prefix's decided cut stays where it is as the text grows, and the
+    /// finished text is cut there too. So a stream stopped on it keeps the
+    /// prose it would have kept had it run on. Seeded, so a run that fails
+    /// fails again.
+    @Test func aDecidedCutOnAPrefixIsTheFinishedCutOfAnyText() {
+        let pieces = [
+            "本", "Two", " ", "\n", ",", "」", "「", "\"", "}", "{", "*", "`", "```", "ctrl46", "<ctrl46>",
+            "<ctr", "questionKind:", "tiles\":", "]", "。", "？"
+        ]
+        var random = AskSeededRandom(seed: 145)
+        var decidedPrefixes = 0
+        for _ in 0..<600 {
+            let text = (0..<Int.random(in: 1...14, using: &random))
+                .map { _ in pieces[Int.random(in: pieces.indices, using: &random)] }
+                .joined()
+            for length in 0...text.count {
+                let prefix = String(text.prefix(length))
+                guard let cut = AskReplyResidue.decidedCut(in: prefix) else { continue }
+                decidedPrefixes += 1
+                let offset = prefix.distance(from: prefix.startIndex, to: cut)
+                let grown = AskReplyResidue.decidedCut(in: text).map { text.distance(from: text.startIndex, to: $0) }
+                #expect(grown == offset, "\"\(prefix)\" decided at \(offset), \"\(text)\" at \(grown.map(String.init) ?? "nil")")
+                #expect(
+                    AskReplyResidue.prose(text, finished: true) == AskReplyResidue.prose(prefix, finished: true),
+                    "\"\(text)\" is not cut where \"\(prefix)\" was"
+                )
+            }
+        }
+        #expect(decidedPrefixes > 100)
     }
 
     /// **A field the cap ended shows the model ended it** where the reply's
     /// structure follows its prose: the model took the prose for finished and
     /// closed the field, endings a stream holds back (`」, `) included, since
     /// nothing more is coming. A comma with nothing after it says so only
-    /// after the end of a sentence: after a word it is the prose's own. Prose
-    /// the cap cut mid-sentence says nothing of the kind, and nor does a `{`
-    /// with nothing after it. Each ending but the last few is one #145's runs
-    /// capped on device.
+    /// after the end of a sentence: after a word it is the prose's own, and
+    /// so are a `{`, a `[`, a `}` or a `]` there, which after a sentence's
+    /// end are the reply's (#160). Prose the cap cut mid-sentence says
+    /// nothing of the kind. Each ending but the last few is one #145's or
+    /// #160's runs capped on device.
     @Test func aCappedFieldShowsItEndedOnlyWhereTheStructureFollowsItsProse() {
         for text in Self.residue.map(\.text).filter({ !$0.isEmpty && AskReplyResidue.prose($0, finished: true) != "" }) + [
             "それぞれのレコードには異なる特徴があります。,",
@@ -320,7 +416,11 @@ import Testing
             "これは特定の年代のコレクションの一部です。\", ",
             "どんなものを持っていますか？}, ",
             "年代についても知りたいですか？」} {",
-            "The oldest is Rumours.,"
+            "The oldest is Rumours.,",
+            "他の種類の服も探してみますか？} {",
+            "오래된 디자인을 유지하고 있습니다. {",
+            "すべての道具について説明しています。tiles=[",
+            "リストをすべて確認できますか？]"
         ] {
             #expect(AskReplyResidue.showsTheFieldEnded(text), "\"\(text)\"")
         }
@@ -332,8 +432,8 @@ import Testing
             "知りたいですか？」",
             "彼が持っている本のすべてがリスト",
             "The single is 7\"",
-            "他の種類の服も探してみますか？} {",
-            "오래된 디자인을 유지하고 있습니다. {"
+            "Use the template {",
+            "Between 1969 and 1975]"
         ] + Self.kept {
             #expect(!AskReplyResidue.showsTheFieldEnded(text), "\"\(text)\"")
         }

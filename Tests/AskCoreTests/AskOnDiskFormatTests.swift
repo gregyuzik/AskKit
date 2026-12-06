@@ -410,16 +410,18 @@ import Testing
     }
 
     #if canImport(FoundationModels) && !os(tvOS)
-    /// The prose of a model's turn that didn't finish, as a build before the
-    /// prose's residue cut saved it, reads back as this build would have
-    /// drawn its last partial: without what the reply's structure left after
-    /// it, in the turn's `text` and the answer's alike, so a restored chat
-    /// doesn't show it above "Answer cut short". Read, written and read
-    /// again, as a launch and a save do, every turn is as the first read left
-    /// it. A truncated answer that is all structure reads back as saved, since
-    /// cut it would be an answer with no prose. A finished answer and a
-    /// domain's own read back as saved.
-    @Test func theProseOfAModelsTurnThatDidntFinishReadsBackWithoutTheRepliesResidue() throws {
+    /// The prose of a model's turn, as a build before the prose's residue cut
+    /// saved it, with no stamp, reads back as the reader would have read it
+    /// (`AskReplyReader.readBack`): a turn that didn't finish as this build
+    /// would have drawn its last partial, without what the reply's structure
+    /// left after it, in the turn's `text` and the answer's alike, so a
+    /// restored chat doesn't show it above "Answer cut short"; a finished
+    /// answer cut as a finished reply is (#155); and a truncated answer that
+    /// is all structure as a turn that failed before its first words, which
+    /// offers Try Again. Read, written and read again, as a launch and a save
+    /// do, every turn is as the first read left it. A domain's own answer
+    /// reads back as saved.
+    @Test func theProseOfAModelsTurnAnEarlierBuildSavedReadsBackWithoutTheRepliesResidue() throws {
         let data = Data(AskOnDiskFormatFixtures.truncatedAsSaved.utf8)
         let (entries, dropped, _) = try AskThreadStore<Row>.decodeEntries(from: data)
         #expect(dropped == 0)
@@ -430,27 +432,50 @@ import Testing
             "これらの道具は彼が所有するもののひとつです。",
             "次の質問は、「どれが古い？」と、「どれが新しい？」です。",
             "これです。",
-            "」}<ctrl46>",
-            "これらは特定の用途に使われる可能性があります。\n\nquestionKind:",
+            "",
+            "これらは特定の用途に使われる可能性があります。",
             "これです。」}ctrl46"
         ]
         #expect(entries.map(\.text) == read)
-        #expect(entries.map { $0.answer?.text } == read.enumerated().map { $0.offset == 5 ? nil : $0.element })
-        // Nothing else of a turn changes.
+        #expect(entries.map { $0.answer?.text } == read.enumerated().map { [5, 6].contains($0.offset) ? nil : $0.element })
+        // Nothing else of a turn changes, but for the answer that was all
+        // structure, which is now a failure.
         #expect(entries.map(\.stopped) == [false, false, false, false, true, false, false, false, false])
-        #expect(entries.map { $0.answer?.isTruncated } == [true, true, true, true, true, nil, true, false, true])
+        #expect(entries.map { $0.answer?.isTruncated } == [true, true, true, true, true, nil, nil, false, true])
         #expect(entries[5].failure == .contextTooLarge)
+        #expect(entries[6].failure == .couldNotAnswer)
+        #expect(entries[6].failureIsRetryable)
+        #expect(entries.allSatisfy { $0.replyReader == AskReplyReader.version })
 
         let written = try JSONEncoder().encode(entries)
         let (again, _, _) = try AskThreadStore<Row>.decodeEntries(from: written)
         #expect(again == entries)
     }
 
+    /// An answer an earlier build saved with no prose before the reply's
+    /// structure reads back as a turn that failed before its first words: a
+    /// truncated one the reader stopped as a stop, and a finished one as
+    /// one the app couldn't answer, as the engine fails an empty reply. One
+    /// that carries a proposal reads back as saved, its card and what the
+    /// reader did with it kept. None is handed to the next question.
+    @Test func anAnswerAnEarlierBuildSavedThatIsAllStructureReadsBackAsAFailure() throws {
+        let data = Data(AskOnDiskFormatFixtures.allStructureAsSaved.utf8)
+        let (entries, dropped, _) = try AskThreadStore<Row>.decodeEntries(from: data)
+        #expect(dropped == 0)
+        #expect(entries.map(\.text) == ["", "", "」}<ctrl46>"])
+        #expect(entries.map { $0.answer?.text } == [nil, nil, "」}<ctrl46>"])
+        #expect(entries.map(\.failure) == [.stopped, .couldNotAnswer, nil])
+        #expect(entries.map(\.stopped) == [true, false, false])
+        #expect(entries.map(\.failureIsRetryable) == [true, true, false])
+        #expect(entries[2].answer?.proposal?.title == "Mark Abbey Road as lent")
+        #expect(entries[2].proposalOutcome == .confirmed("Marked Abbey Road as lent."))
+        #expect(AskContinuation.tail(from: entries) { _ in [] }.isEmpty)
+    }
+
     /// A chat's next question is asked over a recap that carries none of what
-    /// the reply's structure left in an answer an earlier build saved: a
-    /// truncated answer's prose is cut as it reads back, a finished one's as
-    /// the recap is made (`AskContinuation.tail(from:referent:)`), and an
-    /// answer that is all structure is left out, as one with no prose is.
+    /// the reply's structure left in an answer an earlier build saved: every
+    /// answer is cut as it reads back, and an answer that was all structure
+    /// reads back as a failure, which enters no recap.
     @Test func aRecapOfAChatAnEarlierBuildSavedCarriesNoneOfTheRepliesResidue() throws {
         let data = Data(AskOnDiskFormatFixtures.truncatedAsSaved.utf8)
         let (entries, _, _) = try AskThreadStore<Row>.decodeEntries(from: data)
@@ -468,6 +493,75 @@ import Testing
         ])
     }
     #endif
+
+    /// A turn the reader stamped reads back byte for byte: a reader read it
+    /// once, so nothing is cut again, whatever in it reads as the reply's
+    /// structure, a chip's included, and written again it is the same JSON.
+    /// A newer build's stamp reads the same way, and is written back as it
+    /// was.
+    @Test func aStampedTurnReadsBackAsItWasSaved() throws {
+        let data = Data(AskOnDiskFormatFixtures.stampedAsSaved.utf8)
+        let (entries, dropped, _) = try AskThreadStore<Row>.decodeEntries(from: data)
+        #expect(dropped == 0)
+        #expect(entries.map(\.text) == [
+            "これらは特定の用途に使われる可能性があります。\n\nquestionKind:",
+            "」}<ctrl46>",
+            "これです。}ctrl46",
+            "これです。」}ctrl46"
+        ])
+        #expect(entries[0].answer?.followUps == ["「どの本が一番古いですか？」]}<ctrl46>}"])
+        #expect(entries[1].answer?.isTruncated == true)
+        #expect(entries.map(\.replyReader) == [1, 1, 1, 2])
+        // Written again with the stamps and the prose they were read with.
+        let written = try JSONEncoder().encode(entries)
+        let turns = try #require(JSONSerialization.jsonObject(with: written) as? [[String: Any]])
+        #expect(turns.map { $0["replyReader"] as? Int } == [1, 1, 1, 2])
+        #expect(turns.map { $0["text"] as? String } == entries.map(\.text))
+        let (again, _, _) = try AskThreadStore<Row>.decodeEntries(from: written)
+        #expect(again == entries)
+    }
+
+    /// A stamp this build can't read costs only itself: the turn is kept, and
+    /// read as one with no stamp.
+    @Test func aStampThisBuildCantReadReadsAsNone() throws {
+        let json = #"[{"question": "q", "replyReader": "two", "text": "これです。}ctrl46", "tier": "onDevice"}]"#
+        let (entries, dropped, _) = try AskThreadStore<Row>.decodeEntries(from: Data(json.utf8))
+        #expect(dropped == 0)
+        #expect(entries.map(\.text) == ["これです。"])
+        #expect(entries.map(\.replyReader) == [AskReplyReader.version])
+    }
+
+    /// A turn with no stamp is read once: written again, it carries the
+    /// stamp and reads back as the first read left it, and written by a build
+    /// before the stamp, which leaves it out, the read finds nothing more to
+    /// cut. The pinned thread, every turn of it clean, reads back the same
+    /// with its stamps or without them.
+    @Test func aTurnWithNoStampIsReadOnce() throws {
+        for fixture in [
+            AskOnDiskFormatFixtures.truncatedAsSaved, AskOnDiskFormatFixtures.followUpsAsSaved,
+            AskOnDiskFormatFixtures.allStructureAsSaved, AskOnDiskFormatFixtures.thread
+        ] {
+            let unstamped = try withoutStamps(Data(fixture.utf8))
+            let (entries, _, _) = try AskThreadStore<Row>.decodeEntries(from: unstamped)
+            let (stamped, _, _) = try AskThreadStore<Row>.decodeEntries(from: JSONEncoder().encode(entries))
+            #expect(stamped == entries)
+            let (readAgain, _, _) = try AskThreadStore<Row>.decodeEntries(
+                from: withoutStamps(JSONEncoder().encode(entries))
+            )
+            #expect(readAgain == entries)
+        }
+        let (current, _, _) = try AskThreadStore<Row>.decodeEntries(
+            from: withoutStamps(Data(AskOnDiskFormatFixtures.thread.utf8))
+        )
+        #expect(current == (try thread()))
+    }
+
+    /// `data`, a thread's JSON, with no turn's stamp, as a build before the
+    /// stamp wrote it.
+    private func withoutStamps(_ data: Data) throws -> Data {
+        let turns = try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        return try JSONSerialization.data(withJSONObject: turns.map { $0.filter { $0.key != "replyReader" } })
+    }
 
     /// An answer written before answers recorded what grounded them reads as
     /// recording nothing, and so does one written with none: the field is

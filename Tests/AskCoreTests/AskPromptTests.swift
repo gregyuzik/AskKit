@@ -1123,29 +1123,29 @@ import Testing
 
     @Test func tidyFlattensHeadingsAndBullets() {
         let messy = "## Heading\n- one\n* two\n• three\nplain"
-        #expect(AskPrompt.tidy(messy) == "Heading\none\ntwo\nthree\nplain")
+        #expect(AskReplyReader.tidy(messy) == "Heading\none\ntwo\nthree\nplain")
     }
 
     @Test func tidyKeepsAHashThatIsNotAHeadingMarker() {
         // A heading marker is one to six `#` and then a space. Any other `#`
         // is the answer's own, and the reader watched it arrive.
-        #expect(AskPrompt.tidy("#1 pick is Dune") == "#1 pick is Dune")
-        #expect(AskPrompt.tidy("#hashtag") == "#hashtag")
-        #expect(AskPrompt.tidy("####### Seven") == "####### Seven")
+        #expect(AskReplyReader.tidy("#1 pick is Dune") == "#1 pick is Dune")
+        #expect(AskReplyReader.tidy("#hashtag") == "#hashtag")
+        #expect(AskReplyReader.tidy("####### Seven") == "####### Seven")
     }
 
     @Test func tidyFlattensEveryHeadingLevel() {
-        #expect(AskPrompt.tidy("# One\n###### Six\n#\tTabbed") == "One\nSix\nTabbed")
+        #expect(AskReplyReader.tidy("# One\n###### Six\n#\tTabbed") == "One\nSix\nTabbed")
     }
 
     @Test func tidyDropsAnEmptyHeading() {
         // A marker with nothing after it is a heading with no words. The line
         // is trimmed before its marker is read, so "## " arrives as "##".
-        #expect(AskPrompt.tidy("Intro\n## \nBody\n#\nEnd") == "Intro\n\nBody\n\nEnd")
+        #expect(AskReplyReader.tidy("Intro\n## \nBody\n#\nEnd") == "Intro\n\nBody\n\nEnd")
     }
 
     @Test func tidyTrimsTheWhole() {
-        #expect(AskPrompt.tidy("\n\n  hello  \n\n") == "hello")
+        #expect(AskReplyReader.tidy("\n\n  hello  \n\n") == "hello")
     }
 
     // MARK: - Partials stay prefix-monotone
@@ -1155,17 +1155,17 @@ import Testing
         // lose them on the next snapshot — the reveal renderer's arrival stamps
         // assume the drawn text only ever grows. The space before it waits
         // for the word after it, as any trailing space does.
-        #expect(AskPrompt.partialText("The **") == "The")
-        #expect(AskPrompt.partialText("The *") == "The")
-        #expect(AskPrompt.partialText("The _") == "The")
+        #expect(AskReplyReader.partial("The **") == "The")
+        #expect(AskReplyReader.partial("The *") == "The")
+        #expect(AskReplyReader.partial("The _") == "The")
     }
 
     @Test func partialsDropAnUnclosedOpener() {
-        #expect(AskPrompt.partialText("The **Abbey") == "The Abbey")
+        #expect(AskReplyReader.partial("The **Abbey") == "The Abbey")
     }
 
     @Test func partialsKeepAClosedPair() {
-        #expect(AskPrompt.partialText("The **Abbey Road** record") == "The **Abbey Road** record")
+        #expect(AskReplyReader.partial("The **Abbey Road** record") == "The **Abbey Road** record")
     }
 
     @Test func partialsArePrefixMonotone() {
@@ -1174,7 +1174,7 @@ import Testing
         let full = "You own **Abbey Road** and **Rumours**."
         var drawn: [String] = []
         for length in 1...full.count {
-            drawn.append(AskPrompt.partialText(String(full.prefix(length))))
+            drawn.append(AskReplyReader.partial(String(full.prefix(length))))
         }
         for (earlier, later) in zip(drawn, drawn.dropFirst()) {
             let stripped = earlier.replacingOccurrences(of: "*", with: "")

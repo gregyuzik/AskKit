@@ -13,8 +13,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// (`AskReplyResidue.prose(_:finished:)`). A model's finished answer is
     /// tidied, with headings and bullets flattened to prose; a truncated
     /// one's is as far as the stream got, as its last partial drew it
-    /// (`AskPrompt.partialText`), and a thread reads back one an earlier build
-    /// saved as that would draw it (`AskThreadEntry.proseReadBack(text:answer:tier:)`).
+    /// (`AskReplyReader.partial(_:)`). A thread reads one an earlier build
+    /// saved as the reader would have read it (`AskReplyReader.readBack(_:)`).
     public let text: String
     /// The rows behind the answer, each once, in the order they were read:
     /// the rows this turn's tools read, or, for a follow-up that read none,
@@ -38,10 +38,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// are the domain's with only their duplicates dropped. Empty for a
     /// truncated answer, and for one the token cap cut after its prose. A
     /// reply its token cap cut in its follow-ups keeps
-    /// the ones the model finished (`isTruncated`). An answer on a tier that
-    /// an engine of a host's own
-    /// gave is held to the same guard as AskUI's store takes it in and as a
-    /// thread reads it back (`keptOnAThread(answeredOn:)`).
+    /// the ones the model finished (`isTruncated`). An engine of a host's own
+    /// gives them as it chooses, and AskUI shows and saves them so.
     public let followUps: [String]
     /// What kind of question this was, normalized to the domain's vocabulary
     /// (`AskDomain.questionKinds`), or nil when there is none, as for a
@@ -66,7 +64,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// **A reply the cap cut in its follow-ups isn't truncated.** Its prose,
     /// kind and tiles were finished before the cap, so it is kept as a
     /// finished answer, with the follow-ups the model finished
-    /// (`followUpsFinishedBeforeTheCap(_:)`) and no refine pass. On device
+    /// (`AskReplyReader.chipsFinishedBeforeTheCap(_:)`) and no refine pass. On device
     /// that is where about a third of the runaways that reach the cap happen
     /// (#145). Nor is one the cap cut in its prose after the model closed the
     /// field and wrote the reply's structure on as text
@@ -304,8 +302,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         )
     }
 
-    /// This answer with different prose: a truncated answer's an earlier build
-    /// saved, as a thread reads it back (`AskThreadEntry.init(from:)`).
+    /// This answer with different prose: one an earlier build saved, as the
+    /// thread reads it back (`AskReplyReader.readBack(_:)`).
     func replacing(text newText: String) -> AskAnswer<Row> {
         AskAnswer(
             text: newText, matches: matches, tiles: tiles, followUps: followUps,
@@ -405,88 +403,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// the follow-ups the engine's way with this: to tell whether a revision's
     /// survive before it chooses between them and the first answer's.
     public static func cleanedFollowUps(_ raw: [String]) -> [String] {
-        picking(raw) { candidate in
-            // Made visible before the Markdown is read, so a marker behind
-            // an invisible still reads as one, and again after: the parse
-            // turns an entity into the character it names, and `&#x202E;`
-            // names an invisible one. The reply's residue goes at both points
-            // too, for the same reason: none of it is Markdown, and
-            // `&lt;ctrl46&gt;` reads as a token.
-            let written = withoutReplyResidue(AskPrompt.droppingInvisibles(candidate))
-            return withoutReplyResidue(AskPrompt.droppingInvisibles(AskMarkdown.plainText(AskPrompt.tidy(written))))
-        }
-    }
-
-    /// A model's follow-ups as a build saved them, cleaned as a thread or a
-    /// filing is read back (`AskThreadEntry`), and as the store takes an
-    /// answer in (`keptOnAThread(answeredOn:)`): without what the reply's
-    /// structure left after a question, which builds before the cut saved
-    /// (`withoutReplyResidue(_:)`), and held to the same guard.
-    ///
-    /// **Cleaning again changes nothing.** Every build since 0.1.0 saved them
-    /// plain (`cleanedFollowUps(_:)`), so their Markdown isn't read again: a
-    /// chip whose code span, backslash escape or entity the first clean took
-    /// apart reads as Markdown a second time, and nothing on disk says which
-    /// build saved a chip, so a read would change such a chip from what the
-    /// reader was shown, and the next save would keep the change. The cut,
-    /// the invisibles and the guard leave a chip they kept as it was.
-    static func followUpsReadBack(_ saved: [String]) -> [String] {
-        picking(saved) { withoutReplyResidue(AskPrompt.droppingInvisibles($0)) }
-    }
-
-    /// The follow-ups of a reply its token cap cut once they had begun
-    /// (`AskReplySnapshot.reachedTokenCap`), as far as the model finished
-    /// them, before `cleanedFollowUps(_:)` cleans them: every one before the
-    /// last, since the model went on past it, and the last only where the
-    /// model closed it and wrote the reply's structure after it
-    /// (`withoutReplyResidue(_:)` cuts it), as an on-device runaway does
-    /// (`どれが一番古いですか？」]}```json{`, #145). A last one with nothing
-    /// after it is the one the cap cut part-way, or one nothing shows was
-    /// finished, and goes.
-    ///
-    /// Read from the text's shape alone, as the cut is, so it holds in every
-    /// script (house rule 7).
-    static func followUpsFinishedBeforeTheCap(_ raw: [String]) -> [String] {
-        guard let last = raw.last else { return [] }
-        let written = AskPrompt.droppingInvisibles(last)
-        return withoutReplyResidue(written) == written ? Array(raw.dropLast()) : raw
-    }
-
-    /// This answer as a thread keeps it, answered on `tier`: a model's, which
-    /// has a tier, with its follow-ups held to `followUpsReadBack(_:)`, and a
-    /// domain's own, which has none, as the domain gave them
-    /// (`dedupedFollowUps(_:)`).
-    ///
-    /// **One rule for the chips shown, saved and read back.** A thread or a
-    /// filing reads its turns back through it (`AskThreadEntry`), and AskUI's
-    /// store takes each answer in through it, whichever of the answer and its
-    /// tier arrives first. So an engine of a host's own, whose follow-ups no
-    /// `AskEngine` cleaned, shows the chips a relaunch reads back. Cleaning
-    /// `AskEngine`'s again changes nothing.
-    package func keptOnAThread(answeredOn tier: AskTier?) -> AskAnswer<Row> {
-        tier == nil ? self : replacing(followUps: Self.followUpsReadBack(followUps))
-    }
-
-    /// `raw`, each `clean`ed and then trimmed, kept only as a chip with a word
-    /// in it on one line of at most `maxFollowUpLength`, without repeats, and
-    /// `maxFollowUps` at most.
-    private static func picking(_ raw: [String], cleaningEach clean: (String) -> String) -> [String] {
-        var seen = Set<String>()
-        var picked: [String] = []
-        for candidate in raw {
-            let plain = clean(candidate).trimmingCharacters(in: .whitespacesAndNewlines)
-            // Without a letter or a digit it asks nothing: what is left of a
-            // chip that was only markup, or only punctuation.
-            guard plain.contains(where: { $0.isLetter || $0.isNumber }),
-                  plain.count <= maxFollowUpLength else { continue }
-            // A chip is one line: anything with a newline in it is the model
-            // writing a paragraph into a field meant for a question.
-            guard !plain.contains(where: \.isNewline) else { continue }
-            guard seen.insert(plain.lowercased()).inserted else { continue }
-            picked.append(plain)
-            if picked.count == maxFollowUps { break }
-        }
-        return picked
+        AskReplyReader.chips(raw)
     }
 
     /// `chip` without what followed its question once the model lost its place

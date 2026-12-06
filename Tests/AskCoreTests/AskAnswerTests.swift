@@ -171,16 +171,16 @@ import Testing
         // Cleaned again, as a refine pass's are, and read back with its chat,
         // it is as it was.
         #expect(Answer.cleanedFollowUps(cleaned) == cleaned)
-        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
+        #expect(AskReplyReader.savedChips(cleaned) == cleaned)
     }
 
     @Test(arguments: residue)
     func aChipSavedBeforeTheCutLosesTheResidueAsItIsReadBack(chip: String, kept: String?) {
         // As builds before the cut saved it: plain, residue and all.
-        let saved = AskPrompt.droppingInvisibles(AskMarkdown.plainText(AskPrompt.tidy(chip)))
-        let read = Answer.followUpsReadBack([saved])
+        let saved = AskPrompt.droppingInvisibles(AskMarkdown.plainText(AskReplyReader.tidy(chip)))
+        let read = AskReplyReader.savedChips([saved])
         #expect(read == Answer.cleanedFollowUps([chip]), "read back, it isn't what the engine makes of it now")
-        #expect(Answer.followUpsReadBack(read) == read, "reading it back again changes it")
+        #expect(AskReplyReader.savedChips(read) == read, "reading it back again changes it")
     }
 
     @Test func aBracketInACodeSpanOpensNothingTheReplyCloses() {
@@ -191,7 +191,7 @@ import Testing
         let cleaned = Answer.cleanedFollowUps(["Which notes mention `[`?\"]}```json"])
         #expect(cleaned == ["Which notes mention [?"])
         #expect(Answer.cleanedFollowUps(cleaned) == cleaned)
-        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
+        #expect(AskReplyReader.savedChips(cleaned) == cleaned)
     }
 
     @Test func aBracketBeforeAFenceIsTheRepliesWhateverFollowsTheFence() {
@@ -204,7 +204,7 @@ import Testing
         let cleaned = Answer.cleanedFollowUps(["Which is oldest?\"]}``` ``` Here are the books."])
         #expect(cleaned == ["Which is oldest?"])
         #expect(Answer.cleanedFollowUps(cleaned) == cleaned)
-        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
+        #expect(AskReplyReader.savedChips(cleaned) == cleaned)
     }
 
     @Test func aTokenSpelledAsEntitiesGoesAsWellAndCleaningAgainChangesNothing() {
@@ -214,7 +214,7 @@ import Testing
         let cleaned = Answer.cleanedFollowUps(["Which is oldest?&lt;ctrl46&gt;", "Which is newest?&#93;&#125;"])
         #expect(cleaned == ["Which is oldest?", "Which is newest?"])
         #expect(Answer.cleanedFollowUps(cleaned) == cleaned)
-        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
+        #expect(AskReplyReader.savedChips(cleaned) == cleaned)
     }
 
     @Test func aChipReadBackKeepsTheTextItsCleanTookOutOfMarkdown() {
@@ -225,7 +225,7 @@ import Testing
         let cleaned = Answer.cleanedFollowUps(["Which \\*rare\\* ones are R&amp;amp;B?", "`1. Which came out first?`"])
         #expect(cleaned == ["Which *rare* ones are R&amp;B?", "1. Which came out first?"])
         #expect(Answer.cleanedFollowUps(cleaned) != cleaned, "the engine's clean reads it again")
-        #expect(Answer.followUpsReadBack(cleaned) == cleaned)
+        #expect(AskReplyReader.savedChips(cleaned) == cleaned)
     }
 
     // MARK: - Follow-ups as plain text

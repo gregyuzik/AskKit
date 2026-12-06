@@ -41,13 +41,12 @@ import UIKit
 ///   - `.restarted` throws away the attempt on screen, and the store clears
 ///     its prose and the rows it read.
 ///   - `.answer` settles the turn. A later one replaces it
-///     (`AskTurn.revision`). On a turn with a tier, a model's, whichever of
-///     the two came first, its follow-ups are held as the thread reads them
-///     back: without what the reply's structure left after a question, then
-///     `AskAnswer.maxFollowUps` at most, each one line of at most
-///     `AskAnswer.maxFollowUpLength`, without repeats. So the chips shown are
-///     the ones saved and read back. `AskEngine`'s already are; a turn with
-///     no tier keeps its follow-ups as the engine gave them.
+///     (`AskTurn.revision`). It is shown and saved as the engine gave it, and
+///     the thread reads it back as saved: `AskEngine`'s prose and follow-ups
+///     are read once, as the model wrote them (`AskReplyReader`), and an
+///     engine of a host's own gives its own as it means them shown, its
+///     follow-ups `AskAnswer.maxFollowUps` at most, each one line
+///     (`AskAnswer.cleanedFollowUps(_:)` holds a model's to that).
 /// - The stream finishes after `.answer`, or ends by throwing:
 ///   - an `AskError`, which the turn shows as its failure, with the coaching
 ///     under a refused or ungrounded one;

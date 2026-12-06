@@ -1554,10 +1554,14 @@ public actor AskEngine<Domain: AskDomain> {
                     for try await snapshot in stream {
                         latest = snapshot
                         streamed.withLock { $0 = snapshot }
+                        // The prose as far as it can be drawn, read once
+                        // (`AskReplyReader.partial(_:)`): what is measured,
+                        // judged and drawn below.
+                        let partial = snapshot.answer.map(AskReplyReader.partial)
                         // Every snapshot; a *growth* is one that added prose.
                         // These feed the turn's `[stream]` log line: snapshots,
                         // growths, the first word and the prose's span.
-                        let length = snapshot.answer.map { AskPrompt.partialText($0).count } ?? 0
+                        let length = partial?.count ?? 0
                         let now = ContinuousClock().now
                         measuring.withLock {
                             $0.snapshots += 1
@@ -1589,7 +1593,7 @@ public actor AskEngine<Domain: AskDomain> {
                             // a mention the rest of the stream can't unmake.
                             grounded = recorded || called
                                 || (isFollowUp && (!rows.isEmpty || Self.partialNamesAThreadRow(
-                                    snapshot.answer.map(AskPrompt.partialText), rows: threadRows
+                                    partial, rows: threadRows
                                 )))
                         }
                         // **Prose that could be discarded is never drawn.**
@@ -1597,9 +1601,8 @@ public actor AskEngine<Domain: AskDomain> {
                         // something, unless the domain keeps answers nothing
                         // grounded (`.notRequired`), so a discarded answer has
                         // nothing on screen to take back.
-                        guard grounded, let answer = snapshot.answer, !answer.isEmpty else { continue }
-                        let partial = AskPrompt.partialText(answer)
-                        guard !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                        guard grounded, let partial,
+                              !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
                         outlet.send(.partial(partial))
                     }
                     return latest
@@ -1642,8 +1645,16 @@ public actor AskEngine<Domain: AskDomain> {
         let rows = await collector.groundingRows
         let turnRows = await collector.turnRows
         let threadRows = await collector.rows
+        // **The reply as the answer keeps it** (`AskReplyReader.reply(_:)`):
+        // its prose without what the reply's structure left after it, and
+        // where the cap cut it, whether it is finished. Nil where the
+        // deadline cut the stream, which keeps its last partial.
+        let reading = outcome.map(AskReplyReader.reply)
+        // The verdict reads the prose the turn keeps, never the raw field: a
+        // title only in what the reply's structure left names nothing shown.
+        let kept = reading?.text ?? AskReplyReader.partial(streamed.withLock { $0 }.answer ?? "")
         let isGrounded = appRetrieved || calls > 0
-            || (isFollowUp && (!turnRows.isEmpty || Self.namesAThreadRow(streamed.withLock { $0 }.answer, rows: rows)))
+            || (isFollowUp && (!turnRows.isEmpty || Self.namesAThreadRow(kept, rows: rows)))
         // What the domain's policy keeps: a grounded answer, or under
         // `.notRequired` any answer, which then records that nothing grounded
         // it. One rule for a finished answer and a truncated one.
@@ -1730,7 +1741,7 @@ public actor AskEngine<Domain: AskDomain> {
         }
 
         // The ceiling: the deadline cut the stream where `streamed` got to.
-        guard let outcome else {
+        guard let outcome, let reading else {
             // **Shut before the snapshot is taken.** The loop the deadline let
             // go of may still be running, and sets `streamed` before it sends
             // what it read: shut first, every partial that got out is of a
@@ -1739,7 +1750,7 @@ public actor AskEngine<Domain: AskDomain> {
             // rule 5).
             outlet.shut()
             let snapshot = streamed.withLock { $0 }
-            let partial = AskPrompt.partialText(snapshot.answer ?? "")
+            let partial = AskReplyReader.partial(snapshot.answer ?? "")
             guard isKept, !partial.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 log.discard(AskDiscard(tier: tier, reason: .deadlineWithNothingToKeep, text: partial))
                 logTurn(stats)
@@ -1789,22 +1800,8 @@ public actor AskEngine<Domain: AskDomain> {
         }
 
         let raw = outcome.answer ?? ""
-        // **Where the cap cut the reply.** In its follow-ups, after its prose,
-        // kind and tiles were finished, it is a finished answer with the
-        // follow-ups the model finished. Before them, it is finished too where
-        // the model closed the answer's field and wrote the reply's structure
-        // after it (`AskReplyResidue.showsTheFieldEnded(_:)`), as a runaway
-        // does (#145), with no kind, tiles or follow-ups, which it never
-        // began: only prose the cap cut with nothing to say so is truncated.
-        let cappedInItsProse = outcome.reachedTokenCap && outcome.followUps == nil
-        let cutInItsProse = cappedInItsProse && !AskReplyResidue.showsTheFieldEnded(raw)
-        // The prose without what the reply's structure left after it: an
-        // answer the cap cut as its partials drew it, and a finished one's
-        // where the model wrote that structure out (`AskPrompt.finishedText`),
-        // a reply the cap cut after its prose among them, since its prose
-        // was finished. A field that held only that structure held no answer.
-        let prose = cutInItsProse ? AskPrompt.partialText(raw) : AskPrompt.finishedText(raw)
-        guard !prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        // A field that held only the reply's structure held no answer.
+        guard !reading.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             log.discard(AskDiscard(tier: tier, reason: .empty, text: ""))
             logTurn(stats)
             throw AskError.couldNotAnswer
@@ -1821,35 +1818,32 @@ public actor AskEngine<Domain: AskDomain> {
         // answer: no refine pass revises it. Not abandoned, since its
         // generation has returned, so the conversation goes on from it as from
         // a finished one, and the rollover reads what it cost.
-        if cutInItsProse {
-            stats.characters = prose.count
+        if reading.isTruncated {
+            stats.characters = reading.text.count
             logTurn(stats)
-            let answer = await truncated(outcome, text: prose)
+            let answer = await truncated(outcome, text: reading.text)
             outlet.answer(answer)
             return (answer, false)
         }
 
-        let text = AskPrompt.tidy(prose)
+        let text = reading.text
         // A prose reply says no kind, so the answer's is `other`, which
         // decides nothing: no tiles to hold back, and no "Another pick". One
         // the cap ended after its prose chose neither.
         let kind = shape == .prose
-            ? AskQuestionKind.other : (cappedInItsProse ? nil : domain.normalizedKind(outcome.questionKind))
-        let tiles = cappedInItsProse
-            ? [] : chosenTiles(outcome.tiles, showsEveryMatch: outcome.showsEveryMatch, kind: kind, text: text)
+            ? AskQuestionKind.other : (reading.choseTheRest ? domain.normalizedKind(outcome.questionKind) : nil)
+        let tiles = reading.choseTheRest
+            ? chosenTiles(outcome.tiles, showsEveryMatch: outcome.showsEveryMatch, kind: kind, text: text) : []
         stats.characters = text.count
         logTurn(stats)
 
         // **A reply the cap cut in its follow-ups has a finished answer.** The
         // model writes them last, so its prose, its kind and its tiles were
         // done before the cap, and the answer is kept whole, not truncated,
-        // with the follow-ups it finished (`followUpsFinishedBeforeTheCap`).
-        let followUps = outcome.reachedTokenCap
-            ? AskAnswer<Row>.followUpsFinishedBeforeTheCap(outcome.followUps ?? [])
-            : outcome.followUps ?? []
+        // with the follow-ups it finished.
         var answer = AskAnswer<Row>(
             text: text, matches: rows, tiles: tiles,
-            followUps: AskAnswer<Row>.cleanedFollowUps(followUps),
+            followUps: reading.followUps,
             questionKind: kind,
             encodedPayload: await collector.turnPayload,
             proposal: await collector.turnProposal,

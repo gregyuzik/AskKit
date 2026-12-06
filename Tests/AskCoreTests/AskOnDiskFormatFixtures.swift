@@ -6,7 +6,8 @@
 /// it held before.
 nonisolated enum AskOnDiskFormatFixtures {
     /// `ask-thread.json` holding three turns, and a filing under `threads/`
-    /// holding the same: one answered, one failed, one handed to the app.
+    /// holding the same: one answered, one failed, one handed to the app,
+    /// each stamped with the reader that read it (`AskThreadEntry.replyReader`).
     static let thread = #"""
     [
       {
@@ -42,6 +43,7 @@ nonisolated enum AskOnDiskFormatFixtures {
         "photo": {"label": "A shelf of records", "reference": "photo-1"},
         "proposalOutcome": {"confirmed": {"_0": "Marked Abbey Road as lent."}},
         "question": "Which of my records are from 1969?",
+        "replyReader": 1,
         "stopped": false,
         "summarizedBefore": true,
         "text": "Two: Abbey Road and Let It Be.",
@@ -54,6 +56,7 @@ nonisolated enum AskOnDiskFormatFixtures {
         "failureIsRetryable": true,
         "failureMessage": "You've reached today's limit.",
         "question": "And the oldest?",
+        "replyReader": 1,
         "stopped": false,
         "summarizedBefore": false,
         "text": "The oldest is",
@@ -82,6 +85,7 @@ nonisolated enum AskOnDiskFormatFixtures {
         "feedback": "negative",
         "proposalOutcome": {"handedOff": {"_0": "Opened in the app."}},
         "question": "Can I add a note to Let It Be?",
+        "replyReader": 1,
         "stopped": false,
         "summarizedBefore": false,
         "text": "Open it to add one.",
@@ -202,6 +206,7 @@ nonisolated enum AskOnDiskFormatFixtures {
     [
       {
         "question": "Can I lend Abbey Road to Sam?",
+        "replyReader": 1,
         "text": "Abbey Road is on your shelf.",
         "answer": {
           "text": "Abbey Road is on your shelf.",
@@ -330,6 +335,88 @@ nonisolated enum AskOnDiskFormatFixtures {
         "answer": {"isTruncated": true, "text": "これです。」}ctrl46"},
         "question": "Which is it?",
         "text": "これです。」}ctrl46"
+      }
+    ]
+    """#
+
+    /// Three turns of a model's, as builds before the stamp saved them, each
+    /// an answer with no prose before the reply's structure: a truncated
+    /// answer the reader stopped, a finished one, and a truncated one that
+    /// carries a proposal the reader confirmed.
+    static let allStructureAsSaved = #"""
+    [
+      {
+        "answer": {"isTruncated": true, "text": "」}<ctrl46>"},
+        "question": "Which is it?",
+        "stopped": true,
+        "text": "」}<ctrl46>",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {"text": "questionKind: other"},
+        "question": "What is it?",
+        "text": "questionKind: other",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {
+          "isTruncated": true,
+          "proposal": {
+            "actionLabel": "Mark as lent",
+            "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+            "kind": "perform",
+            "payload": "",
+            "title": "Mark Abbey Road as lent"
+          },
+          "text": "」}<ctrl46>"
+        },
+        "proposalOutcome": {"confirmed": {"_0": "Marked Abbey Road as lent."}},
+        "question": "Can I lend Abbey Road to Sam?",
+        "text": "」}<ctrl46>",
+        "tier": "onDevice"
+      }
+    ]
+    """#
+
+    /// Four turns stamped with the reader that read them, each holding what
+    /// reads as the reply's structure: a finished answer with a key on a line
+    /// of its own and a chip the reply's structure ran into, a truncated
+    /// answer that is all structure, a turn that failed under prose with a
+    /// token after it, and a finished answer a newer build's reader stamped.
+    /// A reader stamped them, so they are as it left them.
+    static let stampedAsSaved = #"""
+    [
+      {
+        "answer": {
+          "followUps": ["「どの本が一番古いですか？」]}<ctrl46>}"],
+          "text": "これらは特定の用途に使われる可能性があります。\n\nquestionKind:"
+        },
+        "question": "What are these tools for?",
+        "replyReader": 1,
+        "text": "これらは特定の用途に使われる可能性があります。\n\nquestionKind:",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {"isTruncated": true, "text": "」}<ctrl46>"},
+        "question": "Which is it?",
+        "replyReader": 1,
+        "text": "」}<ctrl46>",
+        "tier": "onDevice"
+      },
+      {
+        "failure": {"contextTooLarge": {}},
+        "failureMessage": "That's too much to answer at once.",
+        "question": "And the rest?",
+        "replyReader": 1,
+        "text": "これです。}ctrl46",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {"text": "これです。」}ctrl46"},
+        "question": "Which is it?",
+        "replyReader": 2,
+        "text": "これです。」}ctrl46",
+        "tier": "onDevice"
       }
     ]
     """#
