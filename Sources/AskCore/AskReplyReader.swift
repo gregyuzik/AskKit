@@ -209,7 +209,10 @@ nonisolated enum AskReplyReader {
     ///   structure, is a turn that failed before its first words, as the
     ///   engine fails an empty reply: a stop where the reader stopped it, and
     ///   otherwise one the app couldn't answer, either of which offers Try
-    ///   Again where the answer had no words to show.
+    ///   Again where the answer had no words to show. One that carries a
+    ///   proposal reads back as saved, so its card, and what the reader did
+    ///   with it, stays; the recap leaves it out
+    ///   (`AskContinuation.tail(from:referent:)`).
     /// - **Its follow-ups** are held as a saved chip is (`savedChips(_:)`).
     ///
     /// The turn's `text`, what a restored turn draws, and its answer's are
@@ -231,6 +234,7 @@ nonisolated enum AskReplyReader {
         func cut(_ text: String) -> String { answer.isTruncated ? partial(text) : finished(text) }
         let prose = cut(answer.text)
         guard !prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            guard answer.proposal == nil else { return read }
             let failure: AskError = turn.stopped ? .stopped : .couldNotAnswer
             read.text = ""
             read.answer = nil

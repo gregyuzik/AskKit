@@ -195,8 +195,13 @@ nonisolated enum AskReplyResidue {
         var quotes = 0
         var braces = 0
         var squares = 0
-        // Whether the last mark read, past space, ends a sentence.
+        // Whether the last mark read, past space, ends a sentence, and
+        // whether space came after it: what opens the reply follows a Latin
+        // script's `.` only past space (`v1.tiles=` is a word), and `。`
+        // with none.
         var afterASentence = false
+        var needsSpace = false
+        var spaced = false
         var startsALine = true
         var index = text.startIndex
         while true {
@@ -209,8 +214,15 @@ nonisolated enum AskReplyResidue {
             // reply, or a key, is the reply's (#160). It decides no runaway:
             // prose may yet follow either.
             let followsASentence = afterASentence
-            if followsASentence, reading != .decided, opensTheReply(text[index...], reading) { return index }
-            if !character.isWhitespace { afterASentence = sentenceEnds.contains(character) }
+            if followsASentence, spaced || !needsSpace, reading != .decided,
+               opensTheReply(text[index...], reading) { return index }
+            if character.isWhitespace {
+                spaced = true
+            } else {
+                afterASentence = sentenceEnds.contains(character)
+                needsSpace = character.isASCII
+                spaced = false
+            }
             switch character {
             case "`":
                 // A code span the prose closes is its text; a run that closes

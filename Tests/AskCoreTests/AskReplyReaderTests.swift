@@ -83,6 +83,7 @@ import Testing
         ("確認したいですか？」{\"tiles\": [", "確認したいですか？"),
         ("また、他にどんな服がありますか？}", "また、他にどんな服がありますか？"),
         ("リストをすべて確認できますか？]", "リストをすべて確認できますか？"),
+        ("Which of them is the oldest?}", "Which of them is the oldest?"),
         ("リストをすべて確認できますか？}```jsonctrl46```}ctrl46{", "リストをすべて確認できますか？"),
         ("確認できますか？]}<ctrl46>```json<ctrl46>{", "確認できますか？")
     ]
@@ -107,6 +108,8 @@ import Testing
         "See the note. [1]",
         "Only (1969, 1975] counts.",
         "Done. tiles are blue.",
+        "Set it in v1.tiles=3 first.",
+        "Done.{name} is the placeholder.",
         "The set is {1, 2}",
         "Press } to close.",
         "Type `}```json` to see it."

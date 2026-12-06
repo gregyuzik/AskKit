@@ -157,7 +157,9 @@ nonisolated package enum AskContinuation {
     /// **The prose as the thread holds it**, which the reader read, as the
     /// turn was answered or, for a chat an earlier build saved, as it was
     /// read back (`AskReplyReader.readBack(_:)`), so the recap doesn't teach
-    /// the model what the reply's structure left in it.
+    /// the model what the reply's structure left in it. The one answer that
+    /// read keeps with no prose before that structure, an earlier build's
+    /// that carries a proposal, is left out, as one with no prose is.
     package static func tail<Row: AskRow>(
         from entries: [AskThreadEntry<Row>],
         referent: (AskAnswer<Row>) -> [String]
@@ -165,7 +167,8 @@ nonisolated package enum AskContinuation {
         let answered = Array(
             entries
                 .compactMap { entry -> (question: String, answer: AskAnswer<Row>)? in
-                    guard let answer = entry.answer, entersTail(tier: entry.tier, prose: answer.text) else { return nil }
+                    guard let answer = entry.answer, entersTail(tier: entry.tier, prose: answer.text),
+                          entersTail(tier: entry.tier, prose: AskReplyReader.partial(answer.text)) else { return nil }
                     return (entry.question, answer)
                 }
                 .suffix(recapDepth)

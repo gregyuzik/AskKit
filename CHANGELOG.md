@@ -53,8 +53,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   sentence's end), it is now a finished answer, not `AskAnswer.isTruncated`, with no kind, tiles or
   chips, which the model never began. Prose the cap cut mid-sentence, a trailing comma after a word
   included, is truncated as before. Of the 62 generations the cap cut in their prose in #145's latest
-  run on main's engine, 53 now read as finished: 51 end where their sentence did, and 2 keep a bracket or
-  a fence the residue cut misses, as they did truncated (#160).
+  run on main's engine, 53 now read as finished: 51 end where their sentence did, and 2 ended in a
+  bracket or a fence the residue cut missed, which it now takes too (#160, below).
 - **A follow-up the model closed with `」]}` keeps its question whatever it wrote after the brackets**
   (#158). A chip such as `どの本が一番古いですか？」]}``` ``` 質問の種類は…` lost its tail only where
   everything after the brackets was the reply's structure, so more than one code fence, or prose,
@@ -268,7 +268,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   is cut as a finished reply is, since nothing on disk tells a refine pass's prose from the model's, so
   a refine pass's is cut too where it holds the reply's structure (#155); and an answer that is all
   structure, such as `」}<ctrl46>` above "Answer cut short", reads back as a turn that failed before its
-  first words, offering Try Again, or as a stop where the reader stopped it (#155). Prose this build
+  first words, offering Try Again, or as a stop where the reader stopped it (#155), unless it carries
+  a proposal, whose card and outcome it keeps, as saved, out of the recap. Prose this build
   saves reads back byte for byte, even by a build that drops the stamp. A domain's own answer reads back
   as saved. The recap sends each answer's prose as the thread holds it, and leaves out a failure.
 - **A key the model wrote behind a bullet stays out of a finished answer.** The engine tidied an

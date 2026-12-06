@@ -339,9 +339,10 @@ nonisolated enum AskOnDiskFormatFixtures {
     ]
     """#
 
-    /// Two turns of a model's, as builds before the stamp saved them, each an
-    /// answer with no prose before the reply's structure: a truncated answer
-    /// the reader stopped, and a finished one.
+    /// Three turns of a model's, as builds before the stamp saved them, each
+    /// an answer with no prose before the reply's structure: a truncated
+    /// answer the reader stopped, a finished one, and a truncated one that
+    /// carries a proposal the reader confirmed.
     static let allStructureAsSaved = #"""
     [
       {
@@ -355,6 +356,23 @@ nonisolated enum AskOnDiskFormatFixtures {
         "answer": {"text": "questionKind: other"},
         "question": "What is it?",
         "text": "questionKind: other",
+        "tier": "onDevice"
+      },
+      {
+        "answer": {
+          "isTruncated": true,
+          "proposal": {
+            "actionLabel": "Mark as lent",
+            "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF",
+            "kind": "perform",
+            "payload": "",
+            "title": "Mark Abbey Road as lent"
+          },
+          "text": "」}<ctrl46>"
+        },
+        "proposalOutcome": {"confirmed": {"_0": "Marked Abbey Road as lent."}},
+        "question": "Can I lend Abbey Road to Sam?",
+        "text": "」}<ctrl46>",
         "tier": "onDevice"
       }
     ]

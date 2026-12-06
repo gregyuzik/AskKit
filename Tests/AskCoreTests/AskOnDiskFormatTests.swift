@@ -455,17 +455,20 @@ import Testing
     /// An answer an earlier build saved with no prose before the reply's
     /// structure reads back as a turn that failed before its first words: a
     /// truncated one the reader stopped as a stop, and a finished one as
-    /// one the app couldn't answer, as the engine fails an empty reply.
+    /// one the app couldn't answer, as the engine fails an empty reply. One
+    /// that carries a proposal reads back as saved, its card and what the
+    /// reader did with it kept. None is handed to the next question.
     @Test func anAnswerAnEarlierBuildSavedThatIsAllStructureReadsBackAsAFailure() throws {
         let data = Data(AskOnDiskFormatFixtures.allStructureAsSaved.utf8)
         let (entries, dropped, _) = try AskThreadStore<Row>.decodeEntries(from: data)
         #expect(dropped == 0)
-        #expect(entries.map(\.text) == ["", ""])
-        #expect(entries.map(\.answer) == [nil, nil])
-        #expect(entries.map(\.failure) == [.stopped, .couldNotAnswer])
-        #expect(entries.map(\.stopped) == [true, false])
-        #expect(entries.map(\.failureIsRetryable) == [true, true])
-        // Never handed to the next question as an exchange.
+        #expect(entries.map(\.text) == ["", "", "」}<ctrl46>"])
+        #expect(entries.map { $0.answer?.text } == [nil, nil, "」}<ctrl46>"])
+        #expect(entries.map(\.failure) == [.stopped, .couldNotAnswer, nil])
+        #expect(entries.map(\.stopped) == [true, false, false])
+        #expect(entries.map(\.failureIsRetryable) == [true, true, false])
+        #expect(entries[2].answer?.proposal?.title == "Mark Abbey Road as lent")
+        #expect(entries[2].proposalOutcome == .confirmed("Marked Abbey Road as lent."))
         #expect(AskContinuation.tail(from: entries) { _ in [] }.isEmpty)
     }
 

@@ -309,8 +309,9 @@ import Testing
         let tail = AskContinuation.tail(from: entries) { _ in [] }
         #expect(tail.map(\.question) == ["finished", "truncated"])
         #expect(tail.map(\.answer) == ["Two of them.", "これです。"])
-        // Stamped, as this build saves them, they are as a reader left them.
-        #expect(AskContinuation.tail(from: saved) { _ in [] }.map(\.answer) == saved.compactMap { $0.answer?.text })
+        // Stamped, as this build saves them, they are as a reader left them,
+        // but for an answer with no prose before the structure.
+        #expect(AskContinuation.tail(from: saved) { _ in [] }.map(\.answer) == saved.prefix(2).compactMap { $0.answer?.text })
     }
 
     @Test func wideningAddsEachReferentTitleOnce() {
