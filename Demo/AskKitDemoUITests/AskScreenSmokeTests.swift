@@ -155,6 +155,19 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertEqual(element.value as? String, value, message, file: file, line: line)
     }
 
+    /// Type a question into the composer and wait for it to land before the
+    /// test taps Send: a tap that beats the last keys sends a cut-off question,
+    /// or none, and the answer the test waits for never comes. Gate #27 lost
+    /// two turns this way under load. `wait(_:value:_:)` says why.
+    @MainActor
+    private func enter(
+        _ text: String, into field: XCUIElement,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        field.typeText(text)
+        wait(field, value: text, "The question landed before Send.", file: file, line: line)
+    }
+
     // MARK: What a test assumes of the device
 
     /// Whether the runner is on an iPad, whose tab bar hangs off the top at
@@ -520,7 +533,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        field.typeText("What records do I own?")
+        enter("What records do I own?", into: field)
         let send = app.buttons[Ids.send]
         send.tap()
         // Read once, not waited for, so the reader is gone before the first words.
@@ -802,7 +815,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         for index in 1...3 {
             face.tap()
             XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
-            field.typeText("Question \(index) about my things")
+            enter("Question \(index) about my things", into: field)
             app.buttons[Ids.send].tap()
             XCTAssertTrue(answers.element(boundBy: index - 1).waitForExistence(timeout: turnTimeout))
             wait(element(Ids.slotSend, in: app), label: "Write a question")
@@ -938,7 +951,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         _ = restingFrames(
             of: [pending, field], "The photo waits over the composer the face raised"
         ) { $0[0].maxY <= $0[1].minY }
-        field.typeText("What goes with this?")
+        enter("What goes with this?", into: field)
         app.buttons[Ids.send].tap()
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
         XCTAssertTrue(element(Ids.questionPhoto, in: app).exists, "The photo went with the question.")
@@ -1059,7 +1072,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
-        field.typeText("How many things do I own in total?")
+        enter("How many things do I own in total?", into: field)
 
         app.buttons[Ids.send].tap()
         XCTAssertTrue(
@@ -1552,7 +1565,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(pending.waitForExistence(timeout: uiTimeout))
         let field = app.textFields[Ids.field]
         field.tap()
-        field.typeText("What goes with this?")
+        enter("What goes with this?", into: field)
         app.buttons[Ids.send].tap()
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
@@ -1574,7 +1587,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        field.typeText("What should I read tonight?")
+        enter("What should I read tonight?", into: field)
         app.buttons[Ids.send].tap()
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
@@ -1601,7 +1614,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        field.typeText("Can I lend The Peregrine to Sam?")
+        enter("Can I lend The Peregrine to Sam?", into: field)
         app.buttons[Ids.send].tap()
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
@@ -1634,7 +1647,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        field.typeText("Remind me to water the plants at 6 PM")
+        enter("Remind me to water the plants at 6 PM", into: field)
         app.buttons[Ids.send].tap()
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
@@ -1668,7 +1681,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        field.typeText("Suggest a name for a houseplant")
+        enter("Suggest a name for a houseplant", into: field)
         app.buttons[Ids.send].tap()
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
@@ -1805,7 +1818,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        field.typeText(question)
+        enter(question, into: field)
         app.buttons[Ids.send].tap()
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
@@ -1851,7 +1864,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             }
             XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
             field.tap()
-            field.typeText(question)
+            enter(question, into: field)
             app.buttons[Ids.send].tap()
             XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
         }
@@ -1966,7 +1979,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             }
             XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
             field.tap()
-            field.typeText(question)
+            enter(question, into: field)
             app.buttons[Ids.send].tap()
             XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
         }
@@ -2058,7 +2071,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        field.typeText(openQuestion)
+        enter(openQuestion, into: field)
         app.buttons[Ids.send].tap()
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
@@ -2398,7 +2411,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        field.typeText("Can I lend The Peregrine to Sam?")
+        enter("Can I lend The Peregrine to Sam?", into: field)
         app.buttons[Ids.send].tap()
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
         XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: uiTimeout), "The answer offers to do it.")
