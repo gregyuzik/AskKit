@@ -635,7 +635,7 @@ A domain whose `persistence` is `.thread` (the default) keeps the thread in
   whatever it holds: the engine read its prose and follow-ups as the model wrote them (step 7 and 9 of
   [the life of a turn](#2-the-life-of-a-turn)), and what was saved is what its reader was shown. The
   store, the screen and the recap trust it, and nothing cleans it again. A newer build's stamp reads the
-  same way and is written back as it was. A turn with no stamp, which a build before it saved, or one
+  same way. A turn with no stamp, which a build before it saved, or one
   whose stamp this build can't read, is read once as it is decoded (`AskReplyReader.readBack(_:)`), then
   stamped, so the chat's next write keeps what that read left:
   - its follow-ups lose what the reply's structure left after a question, and are held to a chip's

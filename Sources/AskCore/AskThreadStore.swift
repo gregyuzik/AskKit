@@ -69,9 +69,10 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
     ///
     /// **A stamped turn reads back as it was saved**, whatever the number: a
     /// reader already read it, so nothing is cut again, and what was saved is
-    /// what its reader was shown. A newer build's stamp is kept as it was,
-    /// and a later reader that keeps prose differently decides then what an
-    /// older stamp gets. **A turn with none**, which a build before the
+    /// what its reader was shown. A newer build's stamp stays on the entry
+    /// as it was read, though AskUI saves a turn it shows again with this
+    /// build's, as an entry it makes; a later reader that keeps prose
+    /// differently decides then what an older stamp gets. **A turn with none**, which a build before the
     /// stamp saved, or one whose stamp this build can't read, is read once
     /// as it is decoded (`AskReplyReader.readBack(_:)`) and stamped with this
     /// build's, so the next save keeps what that read left. Every
