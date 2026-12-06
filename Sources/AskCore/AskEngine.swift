@@ -728,8 +728,8 @@ public actor AskEngine<Domain: AskDomain> {
             ticket = taken
             // **A question never waits on a warm** (`warmThread`): the warm
             // being made is stopped, not awaited, before the turn in flight is
-            // settled, so neither its seed nor its follow-ups request at the
-            // generation gate stands between this question and its answer.
+            // settled, so neither its build, its counts, its seed nor its
+            // prewarm stands between this question and its answer.
             warming?.task.cancel()
             await settleTurn(for: taken)
             // Overtaken while it waited. The newer question is the newer
@@ -2714,10 +2714,9 @@ public actor AskEngine<Domain: AskDomain> {
 
     /// The follow-ups `AskFollowUpsRequest` gives `answer` to `question`, on
     /// the device's model, through `session`'s planner, inside `deadline`,
-    /// through the generation gate as every generation goes: for an answer a
-    /// runaway left with none, and for a seed's newest exchange
-    /// (`warmThread`). None where the request fails or the deadline ends it;
-    /// a stop is rethrown.
+    /// through the generation gate as every generation goes, for an answer a
+    /// runaway left with none. None where the request fails or the deadline
+    /// ends it; a stop is rethrown.
     private func followUps(
         question: String, answer: String, session: any AskSession, deadline: ContinuousClock.Instant
     ) async throws -> [String] {
