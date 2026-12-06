@@ -200,9 +200,11 @@ nonisolated public protocol AskDomain: Sendable {
     /// refine pass, is the domain's to shape.
     ///
     /// **Per domain, and fixed for its life.** The engine reads it once, as
-    /// it is built: a follow-up isn't sent the reply's schema again, so a
-    /// session answers in the shape its first turn asked for, and the schema
-    /// is part of the prefix a session caches (house rule 6).
+    /// it is built: a follow-up on Private Cloud Compute isn't sent the
+    /// reply's schema again, so a session answers in the shape its first
+    /// turn asked for, and the schema is part of the prefix a session caches
+    /// (house rule 6). On device every request sends it, the cost the shape
+    /// sets on every turn: 698 tokens for `.full`, 186 for `.prose`.
     var replyShape: AskReplyShape { get }
     /// Whether `deterministicAnswer(for:)` answers the first screen's starters
     /// and a typed question with no model, so a device that can't serve keeps
