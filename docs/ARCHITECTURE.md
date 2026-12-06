@@ -1513,12 +1513,12 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   and the reply a stream ended on, once, in `AskEngine`; everything after it trusts what it kept. A
   saved turn carries its stamp (`AskThreadEntry.replyReader`), and one without, from a build before
   it, is read once as the thread is read.
-- **residue**: what the reply's structure leaves in a field once the model loses its place in the
-  reply: a closing mark, a brace or bracket, the next key, a control token or a code fence written as
-  text (`AskReplyResidue`).
 - **reply shape**: which of two static schemas a domain's turns ask the model to write
   (`AskReplyShape`): `.full`, `AskReply`, or `.prose`, `AskProseReply`, its answer and follow-ups alone,
   whose answers show no tiles. One per domain for its life.
+- **residue**: what the reply's structure leaves in a field once the model loses its place in the
+  reply: a closing mark, a brace or bracket, the next key, a control token or a code fence written as
+  text (`AskReplyResidue`).
 - **rests**, **raised**: the composer's two states under a host's slot: at rest, hidden while the face
   stands in (`askComposerRests`), and raised over the keyboard, or held up where none came.
 - **reveal**: the drawing-in of an answer's prose as it streams, chunk by chunk (`AskRevealRenderer`,

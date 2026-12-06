@@ -35,15 +35,13 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   other engines' reads of the tiers, the mirror's refreshes and the failures its sessions note. The
   protocol's signature is as it was, and the API check can't see the change: a body that read
   `#isolation` found the seam there, and finds nil now.
-- **A tiered answer's follow-ups from an engine of a host's own are held to a chip's guard.** A store
-  built with `init(domain:engine:)` on an `AskAnswering` of a host's own showed and saved a tiered
-  answer's follow-ups as the engine gave them. It now holds them as it takes the answer in, and again
-  when the tier arrives after it, as a chat is read back too: without what the reply's structure left
-  after the question, `AskAnswer.maxFollowUps` at most, each one line of at most
-  `AskAnswer.maxFollowUpLength`, without repeats. So the chips shown are the ones saved and read back. A
-  chat such an engine saved loses the chips past the guard as it is first read, and its next write
-  keeps that. `AskEngine`'s answers are already held so, and a turn with no tier keeps its follow-ups as
-  given.
+- **A saved turn carries the stamp of the reply reader that read it.** The engine reads a model's
+  reply in one place, `AskReplyReader`, and everything after it, AskUI's store, the thread on disk and
+  the recap, trusts what it kept. Each turn in `ask-thread.json` and the filings is written with a
+  `replyReader` number and reads back exactly as it was saved, a newer build's number included. A turn
+  with none, which an earlier build saved, is read once as the thread is read (Fixed, below) and stamped,
+  so the next write keeps what that read left. Builds before this one ignore the key. AskUI's store shows
+  and saves an answer as its engine gave it, a host's own engine's included, as 0.7.3 did.
 
 ### Fixed
 
@@ -218,9 +216,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   with nothing left. A bracket the chip opens, or goes on past, stays. It reads the text's shape alone,
   so it holds in every script. A model's follow-ups saved by earlier builds lose the same residue as a
   chat is read back, and are then saved without it. They are held to a chip's guard as they are read
-  too, which changes none that `AskEngine` saved, since it saved them within it; an engine of a host's
-  own has its chips held as they arrive (Changed, above). A domain's own answer, which has no tier,
-  keeps its follow-ups as the domain gave them.
+  too, which changes none that `AskEngine` saved, since it saved them within it. A domain's own answer,
+  which has no tier, keeps its follow-ups as the domain gave them.
 - **A follow-up loses a code fence the model wrote after the reply's brackets.** The on-device model
   wrote `「どの本が一番古いですか？」]}```」`, the reply's closing brackets and then a Markdown code fence, and the
   chip kept both, since a backtick wasn't among the reply's structure. After a `]` or `}` that closes
@@ -261,16 +258,40 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   `**` the cut left open, as it streamed. A field that held only that structure fails as an empty one
   does. A trailing space or mark that a dangling emphasis marker hid from the cut waits too: `three, **`
   draws `three`, where it drew `three, `.
-- **A truncated answer saved by an earlier build reads back, and is recapped, without the reply's
-  structure.** A chat saved before the cut above kept the tail in its prose, so a restored chat showed it
-  above "Answer cut short", and the chat's next question sent it back to the model in its recap. As a
-  thread or a filing is read, the prose of a model's turn that didn't finish, a truncated answer or one
-  that failed under the prose it had drawn, is now cut as its last partial is drawn, in the turn's text and
-  its answer's alike, and the chat's next write keeps it so. Prose this build saves reads back byte for
-  byte. A truncated answer that is all structure reads back as saved, and a finished answer, whose prose
-  may be a refine pass's, and a domain's own answer read back as saved. A recap sends every answer's prose
-  cut as the engine cuts it now, a finished one's included, and leaves out an answer with no prose before
-  the structure.
+- **A chat saved by an earlier build reads back, and is recapped, without the reply's structure.** A
+  chat saved before the cut above kept the tail in its prose, so a restored chat showed it, above
+  "Answer cut short" or under a finished answer (`これらは特定の用途に使われる可能性があります。\n\nquestionKind:`),
+  and the chat's next question sent it back to the model in its recap. A model's turn with no
+  reply-reader stamp is now read once as a thread or a filing is read, in the turn's text and its
+  answer's alike, and the chat's next write keeps it so: a turn that didn't finish, a truncated answer or
+  one that failed under the prose it had drawn, is cut as its last partial is drawn; a finished answer
+  is cut as a finished reply is, since nothing on disk tells a refine pass's prose from the model's, so
+  a refine pass's is cut too where it holds the reply's structure (#155); and an answer that is all
+  structure, such as `」}<ctrl46>` above "Answer cut short", reads back as a turn that failed before its
+  first words, offering Try Again, or as a stop where the reader stopped it (#155). Prose this build
+  saves reads back byte for byte, even by a build that drops the stamp. A domain's own answer reads back
+  as saved. The recap sends each answer's prose as the thread holds it, and leaves out a failure.
+- **A key the model wrote behind a bullet stays out of a finished answer.** The engine tidied an
+  answer's headings and bullets after the cut, so `- questionKind: other`, which the cut didn't read as
+  a key line, became one under the finished answer. The answer is now tidied first and then cut, and the
+  cut reads a line's key past a bullet or a heading marker, so a partial holds such a line back until its
+  words say it is prose, and nothing drawn is taken back (#155).
+- **An answer loses the reply's structure the cut missed.** The on-device model wrote `{` after its last
+  sentence (`この道具は木工の作業に用いられます。{`, `…있습니다. {`), a key with `=` (`説明しています。tiles=[`), a
+  `}` or `]` that closes nothing at its end (`ありますか？}`), a `]` before the reply's brace
+  (`確認できますか？]}<ctrl46>`) and a fence the cut read as a code span (`ですか？}```jsonctrl46```}`),
+  and the answer showed each. Now, after a sentence's end, a `{` or `[` that opens the reply or ends the
+  field and a key written with `:` or `=` are the reply's; so are a `}` or `]` that closes nothing at a
+  finished field's end straight after one, a `]` that closes nothing with the reply's structure after
+  it, as a `}` was, and three or more backticks after a mark that closes nothing, whatever their line
+  holds. A brace or bracket with words after it (`Done. {name} is…`, `[1]`), or after a word, is the
+  prose's. A reply the token cap cut there reads as a finished answer, as one cut after `」, ` does
+  (#160). Replayed over the 2,962 distinct finished replies recorded in #145's runs, 22 answers lose one
+  of these shapes; of the 62 replies the cap cut in their prose in its latest run, 7 now read as
+  finished rather than cut short, and of the 158 capped streams in all its runs, 23.
+- **A follow-up is grounded only by a row its kept prose names.** The verdict that keeps a follow-up
+  answered from the thread read the field as the model wrote it, so a title it wrote only in the reply's
+  structure after its prose grounded an answer that never named it. It reads the prose the answer keeps.
 - **What came of a yes no longer costs its chat's filing a row this build can't read.** A row a newer
   build wrote, or one a host's row type has outgrown, reads back left out of its answer, and writing
   what came of a yes into the chat's filing wrote the filing back without it. Such a filing is now left
