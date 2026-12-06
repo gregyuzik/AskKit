@@ -111,7 +111,9 @@ nonisolated enum DemoSearch {
     /// that names no thing (`stopWords`) matches nothing, and a query with no
     /// other word finds the whole shelf, as no query at all does, which is
     /// what "the oldest thing I have" needs to read. One that names something
-    /// no row has finds nothing, so "a typewriter" is a no.
+    /// no row has finds nothing here: the tool then reads the whole shelf
+    /// (`DemoSearchTool.call(arguments:)`), and its lead line tells the model
+    /// so, which still lets "a typewriter" be a no.
     static func rows(queries: [String], kinds: [DemoRow.Kind]) -> [DemoRow] {
         let terms = (queries.isEmpty ? [""] : queries).map { words($0).filter { $0.count > 1 && !stopWords.contains($0) } }
         return DemoRow.all.filter { row in
@@ -164,9 +166,13 @@ nonisolated enum DemoSearch {
     /// composes: the grounded retry puts this inside its own `<tool_result>`,
     /// sanitized, so a wrapper spelled with one of AskKit's tag names, such as
     /// `<rows>`, would reach the model as `[redacted]`.
-    static func render(_ rows: [DemoRow], limit: Int) -> String {
-        guard !rows.isEmpty else { return "No matches." }
-        var lines = rows.prefix(limit).map { row in
+    ///
+    /// `matched` false: the rows are the whole shelf a search that matched
+    /// nothing read instead, and a line ahead of them says so.
+    static func render(_ rows: [DemoRow], limit: Int, matched: Bool = true) -> String {
+        guard !rows.isEmpty else { return "The shelf is empty." }
+        var lines = matched ? [] : ["Nothing matched those words, so this is the whole shelf."]
+        lines += rows.prefix(limit).map { row in
             "\(AskPrompt.clamp(row.title, AskPrompt.shortClamp)) | \(row.kind.rawValue) | \(row.year) | "
                 + AskPrompt.clamp(row.note, AskPrompt.shortClamp)
         }
@@ -242,7 +248,18 @@ nonisolated struct DemoSearchTool: Tool {
         // body ends, and only then reports the phrase the body hands back, in
         // the order `AskToolContext` gives.
         return try await context.withToolCall(.searching(scope: scope)) { collector in
-            let rows = DemoSearch.rows(queries: arguments.queries, kinds: arguments.kinds)
+            // **Nothing matched reads the whole shelf of those kinds, and says
+            // so**, as the README's sample does. The search matches English
+            // words, never a year or a word in another language, and on
+            // device a first answer is held to a call: one that found nothing
+            // grounded "none". "Which records came out before 1975?" in
+            // Japanese searched the records for "1975", found nothing and was
+            // answered "none" 9 of 9 times, and follow-ups that changed the
+            // subject to planing wood or a summer wedding found nothing 5
+            // times in 6. Reading the shelf, they named what it held: 6 of 6
+            // and 6 of 6.
+            let matched = DemoSearch.rows(queries: arguments.queries, kinds: arguments.kinds)
+            let rows = matched.isEmpty ? DemoSearch.rows(queries: [], kinds: arguments.kinds) : matched
             // Only the rows the model is shown. An answer's tiles and the
             // count under it resolve against what is recorded, so a row past
             // the limit would be a tile the model never read.
@@ -252,7 +269,7 @@ nonisolated struct DemoSearchTool: Tool {
             // model never sees it; the answer carries it out of the turn.
             if let span = DemoYearSpan(rows) { try await collector.record(payload: span) }
             return (
-                DemoSearch.render(rows, limit: context.rowLimit),
+                DemoSearch.render(rows, limit: context.rowLimit, matched: !matched.isEmpty),
                 report: .reading(shown: shown.count, total: rows.count, scope: scope)
             )
         }

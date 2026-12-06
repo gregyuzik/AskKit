@@ -114,7 +114,10 @@ and records the rows the tool would have.
 request on an on-device session that has read nothing has to call one of the session's tools before it
 answers, and every request there makes at most three calls. Any of the tools meets it, a proposing
 tool too, and that call grounds the answer as any call does: count, in your eval, which tool a session's
-first call goes to.
+first call goes to. A call that reads nothing grounds an answer of none, so a search that matches nothing
+reads the whole shelf and says so, as the README's sample does. The demo's returned nothing for words its
+rows lack, and a Japanese question about records before 1975, searched as "1975", was answered "none" 9
+of 9 times; reading the whole shelf, it named records 6 of 6.
 
 **A search takes lists, so several things are one call.** Asked about several things, the model writes a
 call for each, all in one step, and a call past a request's three still costs the model its writing.

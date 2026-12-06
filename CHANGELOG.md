@@ -163,6 +163,15 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   title the turn had read, up to 8 calls in English and German and 15 in Japanese. With the lists, the
   demo's follow-ups made 1.08 calls each and none more than 2, against 3.20 and up to 14, and
   docs/ADOPTING.md's rules for tools asks the same of a host's search.
+- **The demo's search reads the whole shelf of the kinds asked when nothing matched, and says so**, as
+  README.md's sample does. It matches English words, never a year or a word in another language, and on
+  device a first answer is held to a call, so a call that read nothing grounded an answer of none: asked
+  "Which records came out before 1975?" in Japanese, the model searched the records for "1975" and said
+  there were none, 9 of 9 times, with the draft's warm and without, and follow-ups that changed the
+  subject to planing wood or a summer wedding read nothing 5 times in 6 and said there was nothing, over
+  an evidence line that counted the thread's earlier rows. With the whole shelf, the Japanese question
+  named records 6 of 6 times and those follow-ups named what they found 6 of 6. docs/ADOPTING.md's
+  first-call rule asks the same of a host's search.
 - **On device, a follow-up on the thread's rows that calls nothing and names none of them is asked
   again with a call.** Under `.retrieval` and `.toolCall`, a kept conversation's follow-up, or a seed's
   that carried the thread's rows, unless the app retrieved for the conversation, runs in Apple's default
