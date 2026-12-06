@@ -149,12 +149,18 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      line per photo, the scope line, "Another pick"'s steer when rerolling, the referent ("The answer you
      just gave was about these: …") when the last answer named rows, and the fenced question, but not
      the domain's `promptLines`; on device, the answer's language again after the question
-     ([Prompts and fences](#prompts-and-fences)).
-   - **Seeded.** Otherwise, when the thread has said something, a new session starts, a prewarmed one on
-     the same tier under 300 s old or one built now, and the engine writes the thread's **record** into
-     it before its first request (`AskSession.seed(_:)`): the newest exchanges that fit its window, each
-     its prompt as sent and its reply as the reader was shown it, the newest with the rows its tools read
-     ([Continuation](#continuation-tail-referent-recap-rollover)). Its collector takes the thread's rows,
+     ([Prompts and fences](#prompts-and-fences)). On device its session was warmed with that prompt's
+     opening, the referent's line, as the turn before ended or the draft began
+     ([the warm](#continuation-tail-referent-recap-rollover)).
+   - **Seeded.** Otherwise, when the thread has said something, a new session starts with the thread's
+     **record** written into it before its first request (`AskSession.seed(_:)`): the newest exchanges
+     that fit its window, each its prompt as sent and its reply as the reader was shown it, chips for the
+     seed alone where it showed none, the newest with the rows its tools read
+     ([Continuation](#continuation-tail-referent-recap-rollover)). Usually **the warm** built it, seeded
+     it and warmed it with this prompt's opening before the question came, as the turn before ended, as
+     the thread was read back or as the draft began, and the question takes it as it is: in the same chat,
+     on the same tier, under 300 s old and seeded from the record the thread still has. Otherwise a
+     prewarmed one under 300 s old, or one built now, is seeded here. Its collector takes the thread's rows,
      and its prompt is a follow-up's: a recap of any exchanges the seed left out (reported as
      `.summarized`, then only), a line per photo, the scope line, the steer when rerolling, the referent
      and the fenced question, with the answer's language after it on device. It runs the turn as a fresh session does, the grounded retry included, but
@@ -565,17 +571,22 @@ again") and runs at temperature 0.8 rather than 0.4.
 kept conversation keeps a **record** of the same exchanges (`AskExchange`): each its prompt as sent,
 without its photo lines, and its reply as the reader was shown it, every field of the reply shape
 written: the prose, the kind it used (`other` where it chose none), whether it showed every match, its
-tiles' titles and its chips, a follow-ups request's included. A runaway's text never enters, and no reply
+tiles' titles and its chips, a follow-ups request's included; a newest exchange the reader was shown
+with no chips (stopped, cut by the deadline, or read back from a chat saved before chips were kept) is
+given two before it is seeded, by the follow-ups request on the device, written into its reply for the
+seed alone and never shown ([the warm](#continuation-tail-referent-recap-rollover)). A runaway's text
+never enters, and no reply
 is answer-only: in #145's trial an answer-only response taught the next reply to write only an answer and
 close it with `」}<ctrl46>}`. The newest exchange also carries the rows its tools read, as its response's
 snapshots carried them (`AskSession.newestToolEntries()`), kept when the SDK rolls a stopped exchange back.
 A kept conversation ends when it rolls over, when a turn on it fails, is stopped, is abandoned by the
 deadline or is handed down, when a reply on it reaches its token cap or a runaway on it is stopped
 ([step 7](#2-the-life-of-a-turn): the runaway is on the session, or rolled back out of it with the turn
-the reader saw), and on relaunch. The next question builds a new session and **seeds** it before its
-first request (`AskSession.seed(_:)`; [house rule 6](#5-the-house-rules)), with the newest exchanges that
-fit (`AskContinuation.seeding(_:budget:)`), and carries the thread's rows into its collector, so it goes
-on as the session it replaces would have, from a follow-up's prompt. A thread read back from disk is
+the reader saw), and on relaunch. A new session is built and **seeded** before its first request
+(`AskSession.seed(_:)`; [house rule 6](#5-the-house-rules)), by the warm ahead of the next question or by
+that question, with the newest exchanges that fit (`AskContinuation.seeding(_:budget:)`), and takes the
+thread's rows into its collector, so it goes on as the session it replaces would have, from a follow-up's
+prompt. A thread read back from disk is
 seeded with its questions, fenced and, on device, ended with the answer language as a live prompt is, and
 each answer's prose, kind, chips and titles (no tiles for a count, a total or a yes-or-no, which showed
 none), with no rows: its rows went with its process. A reply written with no chips under a schema that
@@ -586,6 +597,43 @@ Japanese and 0.05 in English, against 0.93 and 0.45 for a fresh session with the
 0.11 for a session that went on, in about half a fresh session's time (4.75 s against 9.2 s in Japanese,
 where going on took 2.90 s); after a runaway, its next ask ran away 2 of 8 times against 7 of 8 on the
 session that ran away.
+
+**The warm.** The next question's session is made ready while the reader reads (`AskEngine.prewarm()`,
+house rule 6), by the predicate the question continues by: a kept conversation can go on when
+`AskContinuation.shouldContinue` holds and it isn't due to roll over.
+- **When.** As a thread's turn ends, whatever it ended in, while it is still the newest in its chat and
+  generated on the device; as a chat is read back (`resume(from:)`), on the device; and as the draft
+  begins, on either tier. A build on Private Cloud Compute spends a request of the daily quota, so only
+  the draft builds there. An evaluation warms only as a draft would (`AskEval`): its questions come back
+  to back.
+- **A conversation that can go on**, on the device's model: its own session is prewarmed with its next
+  follow-up's opening, the referent's line, and nothing is built beside it: "If you know a prefix for
+  the future prompt, passing it to `prewarm(promptPrefix:)` allows the system to process the prompt
+  eagerly and reduce latency for the future request" (`LanguageModelSession.prewarm(promptPrefix:)`).
+- **One that can't** (a turn that needs a fresh session, a rollover, a Stop, a hand-down, a chat read
+  back): a new session is built. Where the record's newest exchange has no chips, on the device, the
+  follow-ups request gives it two, first, since a seed can't be amended, and on a planner of its own,
+  which leaves the new transcript empty. Then it is seeded, takes the thread's rows and is prewarmed
+  with the opening the question's prompt will have, the recap of what the seed left out included.
+  `AskContinuation.followUpPromptOpening` builds both, so the prefix is that prompt's opening byte for
+  byte whenever the turn has no photo, scope or steer of its own. "The session starts without a KV
+  cache, so the model reprocesses the full transcript on the first call to `respond(to:options:)` or
+  `prewarm(promptPrefix:)`", and Apple's sample prewarms a restored session to "Begin rebuilding the
+  cache before the person's next prompt arrives --- at least one to two seconds in the future"
+  ("Optimizing key-value caching in language model sessions", *Restore sessions from saved
+  transcripts*). Built at the question instead, the seed's prefill sat between the question and its
+  first token: in plan.md's trial a seeded next ask took 4.75 s in Japanese, where going on took 2.90 s.
+- **A question never waits on one.** A thread's question stops the warm being made as it takes its
+  turn, without waiting for it. The warm asks after every suspension whether it may go on (the same
+  chat, no question asked since or in flight, the record it began from) and keeps nothing where it may
+  not, so it never warms in the same tick as a request. Its follow-ups request waits at the generation
+  gate as every on-device generation does; stopped, it leaves the queue, or, generating, ends as the
+  framework ends a generation whose task is cancelled. A standalone question, such as a Siri intent's,
+  doesn't stop it, and can wait behind that request.
+- **Taken or dropped.** The question that starts a new session takes a warm on its tier under 300 s
+  old: a seeded one only in the chat it was built in, for the record the thread still has, and without
+  seeding it again. A conversation that goes on after all lets a replacement go, and New Chat drops the
+  warm and stops one being made.
 
 **The seed's budget.** On device the session's fixed cost (instructions, ten tools and the schema, about
 3,210) and the seed end at the line a turn may start at. With the schema on every request that line is
@@ -626,7 +674,8 @@ titles, newest first, including exchanges too old to quote, then the last exchan
 | Private Cloud Compute | 3 | 200 characters | 1,200 characters |
 | On device | 2 | 200 characters | 400 characters |
 
-On New Chat the engine drops the conversation, the warm session and the tail; a question waiting for the
+On New Chat the engine drops the conversation, the warm session and the tail, and stops a warm being
+made; a question waiting for the
 old chat's turn stands down, and a turn from the old chat writes nothing into the new one. A thread
 restored from disk hands the engine its last three exchanges by the tail's rule, each answer's prose
 without what the reply's structure left after it, which a chat an earlier build saved can still hold
@@ -1027,8 +1076,11 @@ and persists, restores and archives the thread.
   draft's empty-to-non-empty edge: typed, or put back by Edit & Resend or by a Stop before it was asked.
   A prefill isn't that edge, since a link can come from anywhere, but the reader's first edit of it is.
   Opening the screen warms nothing, as a Private Cloud Compute warm spends a request of the reader's
-  daily quota. The engine holds a prewarm to the domain's turn deadline and drops one that lands after
-  the last screen has gone; one window closing doesn't release the warm another's questions will take.
+  daily quota. The engine holds a prewarm to the domain's turn deadline and drops one for a chat that has
+  said nothing that lands after the last screen has gone; one window closing doesn't release the warm
+  another's questions will take, and a warm for a kept chat stays while it is kept. On the device the
+  engine also warms on its own, as a turn ends and as a chat opens from history
+  ([the warm](#continuation-tail-referent-recap-rollover)).
 - **Shape.** It publishes the thread's shape apart from its contents, so a streaming answer re-renders
   one row, not the screen: measured, one turn went from 44 screen bodies to 5.
 
@@ -1531,17 +1583,28 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    `.retrieval`, which never draws ungrounded prose.
 
    *Why:* text that changes or vanishes while someone reads it teaches them to trust nothing on screen.
-6. **A session's tool set is fixed for its life, and a warm session only ever starts a conversation.
+6. **A session's tool set is fixed for its life, and a warm session only ever starts a new session.
    The engine may seed a session before its first request, and never edits one that has answered.** So
    anything that changes per turn reaches the tools through a stable object, as the wait row's listener
    is swapped inside `AskActivityRelay`. The reply shape is the domain's for its life
    (`AskDomain.replyShape`), so it never changes under a session either. A prewarmed session is taken
    only by a question that starts a new session on the same tier, and none is built beside a kept
-   conversation. A seed (`AskSession.seed(_:)`) writes the thread's record into a session just built; a
-   session that has answered goes on from its own transcript, or is replaced by a seeded one.
+   conversation that can go on, whose own session is warmed with its next follow-up's opening instead;
+   one that can't is replaced by a seeded warm, built when the turn that needs it ends, when a thread is
+   restored, or as the draft begins. A seed (`AskSession.seed(_:)`) writes the thread's record into a
+   session just built; a session that has answered goes on from its own transcript, or is replaced by a
+   seeded one.
 
    *Why:* the session caches its prefix (instructions, tool definitions, the reply schema,
-   `promptPrefix`), and changing any of it throws the cache away. A transcript edited under a session
+   `promptPrefix`), and changing any of it throws the cache away. A replacement's cache is its seed, which
+   a session built at the question prefills between the question and its first token: "The session
+   starts without a KV cache, so the model reprocesses the full transcript on the first call to
+   `respond(to:options:)` or `prewarm(promptPrefix:)`" ("Optimizing key-value caching in language model
+   sessions", *Restore sessions from saved transcripts*), and in plan.md's trial on device that prefill
+   took a seeded next ask to 4.75 s, where going on took 2.90 s. Built, seeded and prewarmed as the turn
+   that needs it ends, while the reader reads, it is cached before a question Apple puts "at least one
+   to two seconds in the future"; and a kept session is warmed rather than a second built beside it,
+   which would be thrown away. A transcript edited under a session
    that has answered loses that cache from the edit on, and races the SDK's own rollback of a stopped
    exchange: a transcript set before the rollback was rolled back with it in one trial of three (#145),
    so the put-back that did so waited for it, 10 ms at a time. A seed costs no cache, there being none
@@ -1749,8 +1812,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   holds for the exchanges its seed left out: the titles discussed and the last exchanges
   (`AskContinuation.recap`), marked in the thread by "Earlier in this chat is summarized".
 - **record**: the thread's last three exchanges as the engine keeps them (`AskExchange`): each its prompt
-  as sent, its reply as the reader was shown it, every field written, and, for the newest, the rows its
-  tools read. The tail is the record as a recap tells it.
+  as sent, its reply as the reader was shown it, every field written, chips for the seed alone where it
+  showed none, and, for the newest, the rows its tools read. The tail is the record as a recap tells it.
 - **referent**: the titles of the rows an answer was about (`AskDomain.referent(from:)`). The next
   follow-up's "those" or "it" resolves against them.
 - **reply reader**: `AskReplyReader`, the one code that reads a model's raw reply text, each snapshot
@@ -1797,6 +1860,9 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   one-shot that neither reads nor replaces the kept conversation, such as a Siri intent's
   (`answerOnce(_:)`). The store asks a turn whose **origin** is `.reroll` as `.reroll`, every other as
   `.conversation`.
+- **warm**: a session made ready ahead of the question that takes it (`AskEngine.prewarm()`): the kept
+  session, prewarmed with its next follow-up's opening, or a new one, seeded with the record where the
+  thread has one, as a turn ends, a chat is read back or the draft begins (house rule 6).
 
 ### Words kept to one meaning
 

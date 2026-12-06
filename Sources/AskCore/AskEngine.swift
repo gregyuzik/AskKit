@@ -78,9 +78,10 @@ public actor AskEngine<Domain: AskDomain> {
     /// thread read back from disk, or one whose session was dropped (a turn
     /// stopped, failed on a fresh session, or handed down to another tier).
     ///
-    /// A thread with no session starts a new one at its next question, and
-    /// this is what that session is seeded with (`AskSession.seed(_:)`), or
-    /// its recap made from where it can't be: "is it still on loan?" the next
+    /// A thread with no session starts a new one, built by the warm ahead of
+    /// its next question (`warmThread`) or by that question, and this is what
+    /// that session is seeded with (`AskSession.seed(_:)`), or its recap made
+    /// from where it can't be: "is it still on loan?" the next
     /// morning, or "which of those is on vinyl?" after a Stop, has to know
     /// what *it* and *those* were. Consumed by the next conversation built,
     /// which carries it in its own record from then on. New Chat drops it.
@@ -621,8 +622,8 @@ public actor AskEngine<Domain: AskDomain> {
     // MARK: - Lifecycle
 
     /// End the chat, for New Chat: the turn in flight is stopped, a question
-    /// waiting for it stands down, and the kept conversation, the warm session
-    /// and any recap are dropped. The stopped turn writes nothing back as it
+    /// waiting for it stands down, a warm being made is stopped, and the kept
+    /// conversation, the warm session and any recap are dropped. The stopped turn writes nothing back as it
     /// winds down, so the next question starts a new conversation, and no
     /// follow-up chip refers to the chat it ended.
     public func reset() async {
@@ -1201,7 +1202,8 @@ public actor AskEngine<Domain: AskDomain> {
     /// The exchange a stopped turn leaves in the record: its question, the
     /// prompt its generation was sent and the prose it had drawn, which the
     /// reader keeps as its answer, with no tiles and no chips, which they
-    /// were never shown, and the domain's referent of that prose among the
+    /// were never shown (the warm gives its reply two for the seed alone,
+    /// `warmThread`), and the domain's referent of that prose among the
     /// rows it had read, as AskUI's store keeps the stopped answer. Its tool
     /// entries are its session's, read when a seed is written. Nil when it
     /// drew nothing.

@@ -282,7 +282,8 @@ at once with `LanguageModelError` −1 (`ModelManagerError 1001`), at
 that hit it is handed down to the on-device model, and a banner says when the quota comes back. Where the
 on-device model can't serve either, a question fails at once with the quota's line, asking the tier
 nothing. Opening the screen warms no session, since a warm session there spends a request: AskKit warms
-one once the reader starts a question, by typing it or editing one a link left in the composer.
+one once the reader starts a question, by typing it or editing one a link left in the composer. On the
+device, which has no quota, the engine also warms as a turn ends and as a chat opens from history.
 
 **Holding every model call.** For a run that must not depend on a model, such as a store-screenshot
 capture, pass a closure to `AskInferenceHold.setHeld(_:)`. While it says so, no model is asked anything

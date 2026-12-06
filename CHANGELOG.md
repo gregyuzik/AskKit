@@ -104,6 +104,30 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Changed
 
+- **The next question's session is made ready while the reader reads** (house rule 6, amended). On
+  the device, as a thread's turn ends and as a chat opens from history (`resume(from:)`), and on either
+  tier as the draft begins (`prewarm()`): a kept conversation that can go on has its own session
+  prewarmed with its next follow-up's opening, the referent's line, and nothing built beside it; one that
+  can't (a runaway, the cap, a Stop, a failure, the deadline, a rollover, a hand-down, a relaunch) is
+  replaced by a session built, seeded with the record, given the thread's rows and prewarmed with the
+  opening of the prompt the next question sends on it, which that question takes without seeding again.
+  Apple: "The session starts without a KV cache, so the model reprocesses the full transcript on the
+  first call to `respond(to:options:)` or `prewarm(promptPrefix:)`", and a restored session is prewarmed
+  "before the person's next prompt arrives --- at least one to two seconds in the future" ("Optimizing
+  key-value caching in language model sessions"). In plan.md's trial the seed's prefill, at the question,
+  took a seeded next ask to 4.75 s in Japanese against going on's 2.90 s. A question never waits on a
+  warm: it stops the one being made, which then keeps nothing. Private Cloud Compute builds a warm only
+  as the draft begins, since a build there spends a request of the daily quota, and `AskEval` warms only
+  as a draft would, its questions coming back to back. A warm for a thread that has said nothing still
+  goes with the last screen (`forgetWarmIfEmpty()`); one for a kept thread stays while it is kept.
+
+- **A reply shown with no chips is seeded with two the reader never sees.** Where the newest exchange
+  of the record a new session is seeded with has none (stopped, cut by the deadline, or read back from a
+  chat saved before chips were kept), the warm asks the follow-ups request for two, on the device,
+  before it seeds, and writes them into the record's reply alone: "The model follows patterns
+  established in earlier turns" ("Optimizing key-value caching in language model sessions"). The
+  request waits at the generation gate as every on-device generation does, and a question stops it.
+
 - **On device, a session's first answer is grounded as it is written** (plan.md §2A, step 4). Under
   `.retrieval` and `.toolCall`, a request on an on-device session that has read nothing, a fresh
   session's first or a seeded one's whose thread carried no rows (after a relaunch), has to call a tool

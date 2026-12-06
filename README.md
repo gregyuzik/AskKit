@@ -433,7 +433,7 @@ Eight house rules govern the engine and the screen.
    clamped.
 4. Nothing animates on tokens or tool payloads.
 5. Nothing shown is taken back.
-6. A session's tool set is fixed for its life, and a warm session only starts a conversation.
+6. A session's tool set is fixed for its life, and a warm session only starts a new session.
 7. Every string ships in all 25 languages, and the model's question kind, never an English word list,
    decides whether an answer shows tiles.
 8. Reduce Motion has an answer in every animation, VoiceOver hears every terminal state, and Dynamic
@@ -444,7 +444,7 @@ Eight house rules govern the engine and the screen.
 ```mermaid
 flowchart TD
     question["Question"] --> tier["Tier choice:<br/>Private Cloud Compute first"]
-    tier --> session["Session: kept, prewarmed,<br/>or fresh with a recap"]
+    tier --> session["Session: kept, seeded with the thread,<br/>or fresh; warmed ahead of the question"]
     session --> model["Model streams and<br/>calls the domain's tools"]
     model --> verdict{"Grounded?"}
     verdict -->|"yes"| answer["Answer: prose, tiles,<br/>a card, follow-ups"]
