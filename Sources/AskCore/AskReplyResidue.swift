@@ -115,14 +115,31 @@ nonisolated enum AskReplyResidue {
     /// Cleaned again, the text is as it was: the cut runs until nothing more
     /// goes.
     static func prose(_ text: String, finished: Bool) -> String {
+        let reading: Reading = finished ? .finished : .partial
         var kept = Substring(text)
         while true {
-            var shorter = kept[..<(firstCut(in: kept, finished: finished) ?? kept.endIndex)]
+            var shorter = kept[..<(firstCut(in: kept, reading) ?? kept.endIndex)]
             while let last = shorter.last, last.isWhitespace { shorter.removeLast() }
             guard shorter.endIndex < kept.endIndex else { break }
             kept = shorter
         }
         return kept.endIndex == text.endIndex ? text : String(kept)
+    }
+
+    /// Where a partial answer's prose shows the reply's structure past all
+    /// doubt, or nil where it doesn't: a cut `prose(_:finished:)` makes in
+    /// it, decided by structure the text holds whole and only a runaway
+    /// writes (a `}` or `]` that closes nothing, a control token, a fence
+    /// whose line has ended), so that whatever the stream writes next, the
+    /// finished answer is cut there too. What a partial holds back (a
+    /// trailing `」`, `"` or `,`, a key half-written, a code span still open)
+    /// decides nothing yet, and nor does a key, which the model has written
+    /// into prose it then went on from (`decidesTheRunaway(_:)`).
+    /// The reply reader's cut for a stop: a generation can be stopped on it,
+    /// since the model has lost its place in the reply, and keep the prose
+    /// it would have kept had it run on. Nothing stops on it yet.
+    static func decidedCut(in text: String) -> String.Index? {
+        firstCut(in: Substring(text), .decided)
     }
 
     /// Whether `text`, an answer's field the token cap ended, holds the
@@ -136,7 +153,7 @@ nonisolated enum AskReplyResidue {
     /// sentence's end, which only a cap falling on exactly that comma meets.
     static func showsTheFieldEnded(_ text: String) -> Bool {
         let field = Substring(text)
-        guard let cut = firstCut(in: field, finished: true) else { return false }
+        guard let cut = firstCut(in: field, .finished) else { return false }
         guard field[cut] == ",", field[field.index(after: cut)...].allSatisfy(\.isWhitespace) else { return true }
         let before = field[..<cut].last { !$0.isWhitespace && !closers.contains($0) }
         return before.map(sentenceEnds.contains) ?? false
@@ -147,15 +164,29 @@ nonisolated enum AskReplyResidue {
     private static let sentenceEnds: Set<Character> = [".", "!", "?", "。", "！", "？", "…", "؟", "։", "।"]
     private static let closers: Set<Character> = ["」", "』", "\"", "”", "’", "'", ")", "）", "]", "»", "«"]
 
+    /// How far a text's end is the field's.
+    private nonisolated enum Reading {
+        /// A partial's: what could still be structure waits for what
+        /// follows, and is cut until then.
+        case partial
+        /// A finished field's: its end is the prose's.
+        case finished
+        /// A partial's, for a cut that nothing after it can undo, made only
+        /// by structure a runaway writes (`decidesTheRunaway(_:)`): what
+        /// could still be structure isn't cut, and nothing after a code span
+        /// still open is read.
+        case decided
+    }
+
     /// Where `prose(_:finished:)` cuts `text` first, or nil where it doesn't.
-    private static func firstCut(in text: Substring, finished: Bool) -> String.Index? {
+    private static func firstCut(in text: Substring, _ reading: Reading) -> String.Index? {
         var corners = AskOpenCorners()
         var quotes = 0
         var braces = 0
         var startsALine = true
         var index = text.startIndex
         while true {
-            if startsALine, opensWithAKey(text[index...], finished: finished) { return index }
+            if startsALine, opensWithAKey(text[index...], reading) { return index }
             guard index < text.endIndex else { return nil }
             let character = text[index]
             let next = text.index(after: index)
@@ -166,26 +197,30 @@ nonisolated enum AskReplyResidue {
                 // nothing is text too.
                 // A closing run at a partial's end may still grow into a
                 // longer one, which closes nothing, so it closes nothing yet.
+                // Read for a decided cut, a span still open may yet close,
+                // and what it holds would be text, so nothing after it is
+                // read.
                 let run = text[index...].prefix { $0 == "`" }
-                let end = endOfCodeSpan(openedBy: run, in: text)
-                index = end.flatMap { finished || $0 < text.endIndex ? $0 : nil } ?? run.endIndex
+                let end = endOfCodeSpan(openedBy: run, in: text).flatMap { reading == .finished || $0 < text.endIndex ? $0 : nil }
+                if end == nil, reading == .decided { return nil }
+                index = end ?? run.endIndex
                 continue
             case "<":
-                if decides(bracketedToken(text[index...]), finished: finished) { return index }
+                if decides(bracketedToken(text[index...]), reading) { return index }
             case "\"":
                 quotes += 1
                 if quotes % 2 == 1, closesAWord(before: index, in: text),
-                   endsTheField(text[next...], finished: finished) { return index }
+                   endsTheField(text[next...], reading) { return index }
             case "{":
                 braces += 1
             case "}" where braces > 0:
                 braces -= 1
             case "}":
-                if endsTheField(text[next...], finished: finished) { return index }
+                if endsTheField(text[next...], reading) { return index }
             case ",":
-                if separatesTheField(text[next...], finished: finished) { return index }
+                if separatesTheField(text[next...], reading) { return index }
             default:
-                if corners.closesNothing(character), endsTheField(text[next...], finished: finished) { return index }
+                if corners.closesNothing(character), endsTheField(text[next...], reading) { return index }
             }
             index = next
         }
@@ -205,11 +240,11 @@ nonisolated enum AskReplyResidue {
     }
 
     /// Whether a match ends the field: a whole one always, and one the text
-    /// ends inside only while the stream may still finish it.
-    private static func decides(_ match: Match, finished: Bool) -> Bool {
+    /// ends inside only in a partial, while the stream may still finish it.
+    private static func decides(_ match: Match, _ reading: Reading) -> Bool {
         switch match {
         case .whole: true
-        case .partial: !finished
+        case .partial: reading == .partial
         case .none: false
         }
     }
@@ -218,14 +253,39 @@ nonisolated enum AskReplyResidue {
     /// reply's structure: past its separators, the end of the text (a
     /// partial's, or a finished field's after a `,`), or a piece of the
     /// grammar.
-    private static func endsTheField(_ rest: Substring, finished: Bool) -> Bool {
+    private static func endsTheField(_ rest: Substring, _ reading: Reading) -> Bool {
         let (after, separated) = pastTheSeparators(rest)
-        guard !after.isEmpty else { return !finished || separated }
-        if after.first == "}" || after.first == "]" { return true }
-        if after.first == "{" { return decides(opensAKey(after.dropFirst()), finished: finished) }
-        for match in [bracketedToken(after), bareToken(after), angleRun(after), fence(after), key(after)] where match != .none {
-            return decides(match, finished: finished)
+        guard !after.isEmpty else {
+            switch reading {
+            case .partial: return true
+            case .finished: return separated
+            case .decided: return false
+            }
         }
+        if after.first == "}" || after.first == "]" { return true }
+        guard reading != .decided else { return decidesTheRunaway(after) }
+        if after.first == "{" { return decides(opensAKey(after.dropFirst()), reading) }
+        for match in [bracketedToken(after), bareToken(after), angleRun(after), fence(after), key(after)] where match != .none {
+            return decides(match, reading)
+        }
+        return false
+    }
+
+    /// Whether `after`, past a mark that closes nothing of the prose, is
+    /// structure only a runaway writes there, whatever follows it: a control
+    /// token, or a fence whose line has ended. A fence is its backticks and
+    /// the rest of their line with no backtick in it, so one whose line runs
+    /// to a partial's end may yet take one and be text.
+    ///
+    /// Not a key, a `{` or a run in angle brackets: on device the model
+    /// wrote `\n\nquestionKind:` into a finished answer's prose and then the
+    /// reply's real kind, tiles and follow-ups (#145's pilot, 2 of 962
+    /// finished Japanese replies), so one decides nothing while the stream
+    /// may go on.
+    private static func decidesTheRunaway(_ after: Substring) -> Bool {
+        if case .whole = bracketedToken(after) { return true }
+        if case .whole = bareToken(after) { return true }
+        if case .whole(let end) = fence(after) { return end < after.endIndex }
         return false
     }
 
@@ -233,11 +293,12 @@ nonisolated enum AskReplyResidue {
     /// separators, which makes the comma the reply's own, or a control token
     /// or a key. A `{` or a `}` after a comma is the prose's, as in
     /// `the template, {name}, …`.
-    private static func separatesTheField(_ rest: Substring, finished: Bool) -> Bool {
+    private static func separatesTheField(_ rest: Substring, _ reading: Reading) -> Bool {
         let after = pastTheSeparators(rest).rest
-        guard !after.isEmpty else { return true }
-        for match in [bracketedToken(after), bareToken(after), key(after)] where match != .none {
-            return decides(match, finished: finished)
+        guard !after.isEmpty else { return reading != .decided }
+        let matches = reading == .decided ? [bracketedToken(after), bareToken(after)] : [bracketedToken(after), bareToken(after), key(after)]
+        for match in matches where match != .none {
+            return decides(match, reading)
         }
         return false
     }
@@ -245,10 +306,11 @@ nonisolated enum AskReplyResidue {
     /// Whether the line `line` starts opens with a key of the reply's, quoted
     /// or not, or, in a partial, holds nothing yet, so a line break is drawn
     /// only with the words after it.
-    private static func opensWithAKey(_ line: Substring, finished: Bool) -> Bool {
+    private static func opensWithAKey(_ line: Substring, _ reading: Reading) -> Bool {
         let after = line.drop { $0.isWhitespace || $0 == "\"" }
-        guard !after.isEmpty else { return !finished }
-        return decides(key(after), finished: finished)
+        // A key decides no runaway (`decidesTheRunaway(_:)`).
+        guard !after.isEmpty, reading != .decided else { return reading == .partial }
+        return decides(key(after), reading)
     }
 
     /// `rest` past the separators and quotes the reply writes between its

@@ -6,10 +6,13 @@ import Foundation
 /// `AskEngine` reads each streamed snapshot's prose through `partial(_:)`,
 /// and the reply its stream ended on through `reply(_:)`, and everything
 /// after it, the store, the thread on disk, the recap, trusts what it gets.
-/// The cuts are read from the text's shape alone, so they hold in every
-/// script (house rule 7): the grammar of what the reply's structure leaves in
-/// a field is `AskReplyResidue`'s, and a chip's cut is
-/// `AskAnswer.withoutReplyResidue(_:)`.
+/// A turn a build before the reader saved is read once as it is decoded
+/// (`readBack(_:)`), and one it read is stamped (`version`) and never read
+/// again. The cuts are read from the text's shape alone, so they hold in
+/// every script (house rule 7): the grammar of what the reply's structure
+/// leaves in a field, and the cut a stop on a runaway would make
+/// (`AskReplyResidue.decidedCut(in:)`), are `AskReplyResidue`'s, and a chip's
+/// cut is `AskAnswer.withoutReplyResidue(_:)`.
 nonisolated enum AskReplyReader {
     /// This reader's stamp, which every turn the thread saves carries
     /// (`AskThreadEntry.replyReader`), so a turn it read is never read again.

@@ -304,6 +304,89 @@ import Testing
         #expect(AskReplyReader.partial("You own **Abbey Road」}**") == "You own Abbey Road")
     }
 
+    // MARK: - The decided cut
+
+    /// Partials whose structure is decided, whatever the stream writes next,
+    /// and the prose before it: each is a runaway a stop can end.
+    nonisolated static let decided: [(text: String, prose: String)] = [
+        (closedWithACorner, "どの本が最も人気があるか知りたいですか？"),
+        ("どの本が最も人気があるか知りたいですか？」}", "どの本が最も人気があるか知りたいですか？"),
+        (narratedFollowUps, "次の質問は、「どれが古い？」と、「どれが新しい？」です。"),
+        ("これです。<ctrl46>", "これです。"),
+        ("これです。」\n```json\n{", "これです。"),
+        ("Which is oldest?\"}", "Which is oldest?"),
+        // #145's cycling runaway, from its first `}` on.
+        ("全部で8冊です。}ctrl46}ctrl46}ctrl46}", "全部で8冊です。")
+    ]
+
+    /// Partials that end in what could still be the prose's own, or the
+    /// reply's: a key, a mark, a separator or a token half-written, or a code
+    /// span still open. Never a reason to stop. `」`, `」, ` and `}` end 26
+    /// finished Japanese answers in #145's runs that went on to their kind,
+    /// tiles and two follow-ups.
+    nonisolated static let undecided: [String] = [
+        // A key the model wrote into its prose: twice in #145's pilot it
+        // went on from one to the reply's real kind, tiles and follow-ups.
+        keyOnALine,
+        "Two of them, \"questionKind\": \"count\"",
+        "これです。」{\"questionKind\": ",
+        // A fence whose line may yet take a backtick.
+        "これです。」```json",
+        "知りたいですか？」",
+        closedThenSeparated,
+        "これです。}",
+        "これらの道具は彼が所有するもののひとつです。,",
+        "The single is 7\"",
+        "Two records.\n\nquest",
+        "Two records.」<ctr",
+        "A`B。」}ctrl46```json",
+        "Type `」}` to close it."
+    ]
+
+    @Test(arguments: decided) func aDecidedPartialIsCutWhereTheFinishedOneIs(_ text: String, prose: String) throws {
+        let cut = try #require(AskReplyResidue.decidedCut(in: text))
+        #expect(String(text[..<cut]).trimmingCharacters(in: .whitespacesAndNewlines) == prose)
+        #expect(AskReplyResidue.prose(text, finished: false) == prose)
+        #expect(AskReplyResidue.prose(text, finished: true) == prose)
+    }
+
+    @Test(arguments: undecided + kept) func anUndecidedPartialDecidesNothing(_ text: String) {
+        #expect(AskReplyResidue.decidedCut(in: text) == nil)
+    }
+
+    /// **A decided cut is the finished cut whatever follows it**: over every
+    /// prefix of texts made at random from the pieces the cut reads, a
+    /// prefix's decided cut stays where it is as the text grows, and the
+    /// finished text is cut there too. So a stream stopped on it keeps the
+    /// prose it would have kept had it run on. Seeded, so a run that fails
+    /// fails again.
+    @Test func aDecidedCutOnAPrefixIsTheFinishedCutOfAnyText() {
+        let pieces = [
+            "本", "Two", " ", "\n", ",", "」", "「", "\"", "}", "{", "*", "`", "```", "ctrl46", "<ctrl46>",
+            "<ctr", "questionKind:", "tiles\":", "]", "。", "？"
+        ]
+        var random = AskSeededRandom(seed: 145)
+        var decidedPrefixes = 0
+        for _ in 0..<600 {
+            let text = (0..<Int.random(in: 1...14, using: &random))
+                .map { _ in pieces[Int.random(in: pieces.indices, using: &random)] }
+                .joined()
+            for length in 0...text.count {
+                let prefix = String(text.prefix(length))
+                guard let cut = AskReplyResidue.decidedCut(in: prefix) else { continue }
+                decidedPrefixes += 1
+                let offset = prefix.distance(from: prefix.startIndex, to: cut)
+                let grown = AskReplyResidue.decidedCut(in: text).map { text.distance(from: text.startIndex, to: $0) }
+                #expect(grown == offset, "\"\(prefix)\" decided at \(offset), \"\(text)\" at \(grown.map(String.init) ?? "nil")")
+                #expect(
+                    AskReplyResidue.prose(text, finished: true) == AskReplyResidue.prose(prefix, finished: true),
+                    "\"\(text)\" is not cut where \"\(prefix)\" was"
+                )
+            }
+        }
+        #expect(decidedPrefixes > 100)
+    }
+
     /// **A field the cap ended shows the model ended it** where the reply's
     /// structure follows its prose: the model took the prose for finished and
     /// closed the field, endings a stream holds back (`」, `) included, since
