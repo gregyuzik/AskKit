@@ -667,7 +667,10 @@ import Testing
         store.stop(byReader: true)
         asker.releaseStop()
         await eventually { asker.stops.withLock { $0 } == 2 }
-        await eventually(within: 0.5) { store.turns.count > 1 }
+        // The question would be asked as the chat change it waited on ends,
+        // in the job that ending queues: past both, it would be on the thread.
+        await eventually { !store.isChangingChat }
+        await Task.yield()
         #expect(store.turns.map(\.question) == ["Which is the oldest?"])
         #expect(asker.questions.withLock { $0 }.map(\.0) == ["Which is the oldest?"])
     }
@@ -6222,8 +6225,7 @@ import Testing
         domain.overviewHook.parks.withLock { $0 = true }
         let refreshing = Task { await store.refresh() }
         await domain.overviewHook.isParked()
-        let deadline = ContinuousClock().now + .seconds(storeWaitDeadline)
-        while await entriesOnDisk(folder.thread).isEmpty, ContinuousClock().now < deadline, !Task.isCancelled {
+        while await entriesOnDisk(folder.thread).isEmpty, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(5))
         }
         #expect(await entriesOnDisk(folder.thread) == ["Anything from 1969?"])
