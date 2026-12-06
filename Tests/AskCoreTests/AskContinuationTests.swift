@@ -240,7 +240,7 @@ import Testing
             collector: AskCollector<FakeRow>(),
             relay: AskActivityRelay()
         )
-        for entry in tail(10) { conversation.remember(entry) }
+        for entry in tail(10) { conversation.remember(AskRecordedExchange(restoring: entry, shape: .full)) }
         #expect(conversation.tail.count == AskContinuation.recapDepth)
         #expect(conversation.tail.last?.question == "q9")
     }
@@ -317,8 +317,10 @@ import Testing
     @Test func wideningAddsEachReferentTitleOnce() {
         #expect(AskContinuation.widened(["Rumours"], with: ["Rumours", "Go", "Go"]) == ["Rumours", "Go"])
         let appended = AskContinuation.appending(
-            AskThreadTail(question: "q3", answer: "a3", rowTitles: []), widenedWith: ["Go"], to: tail(3)
-        )
+            AskRecordedExchange(restoring: AskThreadTail(question: "q3", answer: "a3", rowTitles: []), shape: .full),
+            widenedWith: ["Go"],
+            to: tail(3).map { AskRecordedExchange(restoring: $0, shape: .full) }
+        ).map(\.tail)
         #expect(appended.map(\.question) == ["q1", "q2", "q3"])
         #expect(appended.last?.rowTitles == ["Go"])
     }

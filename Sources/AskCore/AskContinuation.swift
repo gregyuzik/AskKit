@@ -1,6 +1,7 @@
 #if canImport(FoundationModels) && !os(tvOS)
 
 import Foundation
+import FoundationModels
 
 /// One exchange the thread has already had, kept so a session that has to
 /// start over can be told what came before it. A host hands an engine the
@@ -43,11 +44,18 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     /// one no tool holds and a follow-up's wait row goes silent.
     let relay: AskActivityRelay
     var turns: Int
-    /// Newest last, capped at `AskContinuation.recapDepth`. Each exchange
-    /// holds its tiles' titles; `recapTail` widens the newest.
-    var tail: [AskThreadTail]
+    /// What the thread has said, newest last, capped at
+    /// `AskContinuation.recapDepth`: each exchange as a recap tells it and as
+    /// a seed writes it (`AskRecordedExchange`). A cut reply enters it, by
+    /// `AskContinuation.entersTail(tier:prose:)`; a runaway's text never
+    /// does, since each reply is the one the reader was shown.
+    var record: [AskRecordedExchange]
+    /// The record as a recap tells it. Each exchange holds its tiles' titles;
+    /// `recapTail` widens the newest.
+    var tail: [AskThreadTail] { record.map(\.tail) }
     /// The app searched for the model on this conversation, so it is grounded
-    /// for as long as the conversation lives.
+    /// for as long as the conversation lives, a session seeded with the
+    /// exchange that holds the app's rows included.
     ///
     /// For its whole life, not one turn: the rows the app found sit in this
     /// session's transcript, and its model has already answered once without
@@ -74,7 +82,7 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
         collector: AskCollector<Row>,
         relay: AskActivityRelay,
         turns: Int = 0,
-        tail: [AskThreadTail] = [],
+        record: [AskRecordedExchange] = [],
         appRetrieved: Bool = false,
         needsFreshSession: Bool = false,
         lastReferent: [String] = []
@@ -84,17 +92,14 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
         self.collector = collector
         self.relay = relay
         self.turns = turns
-        self.tail = tail
+        self.record = record
         self.appRetrieved = appRetrieved
         self.needsFreshSession = needsFreshSession
         self.lastReferent = lastReferent
     }
 
-    mutating func remember(_ entry: AskThreadTail) {
-        tail.append(entry)
-        if tail.count > AskContinuation.recapDepth {
-            tail.removeFirst(tail.count - AskContinuation.recapDepth)
-        }
+    mutating func remember(_ entry: AskRecordedExchange) {
+        record = AskContinuation.appending(entry, to: record)
     }
 
     /// The tail as a recap, or a hand-down, is told it: the newest exchange's
@@ -104,12 +109,18 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     /// titles it has: kept to the tiles, the recap after a stop, a rollover
     /// or a hand-down would name none of them, where the same thread after a
     /// relaunch names them all.
-    var recapTail: [AskThreadTail] {
-        guard let newest = tail.last else { return tail }
-        return tail.dropLast() + [AskThreadTail(
-            question: newest.question, answer: newest.answer,
-            rowTitles: AskContinuation.widened(newest.rowTitles, with: lastReferent)
-        )]
+    var recapTail: [AskThreadTail] { recapRecord.map(\.tail) }
+
+    /// The record with its newest exchange's titles widened as `recapTail`
+    /// widens them: what a seed or a recap is made from once this
+    /// conversation's session is gone.
+    var recapRecord: [AskRecordedExchange] {
+        guard var newest = record.last else { return record }
+        newest.tail = AskThreadTail(
+            question: newest.tail.question, answer: newest.tail.answer,
+            rowTitles: AskContinuation.widened(newest.tail.rowTitles, with: lastReferent)
+        )
+        return record.dropLast() + [newest]
     }
 }
 
@@ -184,15 +195,30 @@ nonisolated package enum AskContinuation {
         }
     }
 
-    /// `tail` with `exchange` as its newest, its titles widened with
-    /// `referent`, held to `recapDepth`: a stopped exchange joining a tail
+    /// `record` with `exchange` as its newest, held to `recapDepth`. Only
+    /// the newest keeps the session its tool entries are read from: a seed
+    /// carries the newest exchange's alone.
+    static func appending(_ exchange: AskRecordedExchange, to record: [AskRecordedExchange]) -> [AskRecordedExchange] {
+        let older = record.map { entry in
+            var entry = entry
+            entry.session = nil
+            return entry
+        }
+        return Array((older + [exchange]).suffix(recapDepth))
+    }
+
+    /// `record` with `exchange` as its newest, its titles widened with
+    /// `referent`, held to `recapDepth`: a stopped exchange joining a record
     /// with no kept conversation to remember it.
-    static func appending(_ exchange: AskThreadTail, widenedWith referent: [String], to tail: [AskThreadTail]) -> [AskThreadTail] {
-        let newest = AskThreadTail(
-            question: exchange.question, answer: exchange.answer,
-            rowTitles: widened(exchange.rowTitles, with: referent)
+    static func appending(
+        _ exchange: AskRecordedExchange, widenedWith referent: [String], to record: [AskRecordedExchange]
+    ) -> [AskRecordedExchange] {
+        var newest = exchange
+        newest.tail = AskThreadTail(
+            question: exchange.tail.question, answer: exchange.tail.answer,
+            rowTitles: widened(exchange.tail.rowTitles, with: referent)
         )
-        return Array((tail + [newest]).suffix(recapDepth))
+        return appending(newest, to: record)
     }
 
     /// Roll a session over before the next turn would pass this share of the
@@ -221,25 +247,53 @@ nonisolated package enum AskContinuation {
         return turns < maxTurns
     }
 
+    /// Titles as every prompt line that names rows carries them: at most
+    /// twelve, the count `onDeviceTurnReserve` allows for, each clamped and
+    /// fenced like any other untrusted text, since they came from the app's
+    /// own data but a model chose them. The caller puts them in `<rows>`.
+    static func titleList(_ titles: [String]) -> String {
+        titles
+            .prefix(12)
+            .map { AskPrompt.sanitizeForFence(AskPrompt.clamp($0, AskPrompt.shortClamp)) }
+            .joined(separator: ", ")
+    }
+
+    /// What a word like "those" resolves against, said after the line that
+    /// names the rows.
+    private static let pronounLine = "A word like \"those\", \"it\" or \"them\" in the next question refers to them.\n"
+
     /// The prompt a follow-up sends: the question, and the titles the last
     /// answer was about, so "which of those…" has a list behind it rather
-    /// than an inference.
-    ///
-    /// At most twelve titles, the count `onDeviceTurnReserve` allows for. They
-    /// are fenced and clamped like any other untrusted text: they came from the
-    /// app's own data, but the model wrote the answer they were chosen for.
+    /// than an inference. A kept session's follow-up sends it, and so does a
+    /// seeded session's first (`AskSession.seed(_:)`), the referent straight
+    /// before the question.
     static func followUpPrompt(question: String, referentTitles: [String]) -> String {
         var text = ""
         if !referentTitles.isEmpty {
-            let list = referentTitles
-                .prefix(12)
-                .map { AskPrompt.sanitizeForFence(AskPrompt.clamp($0, AskPrompt.shortClamp)) }
-                .joined(separator: ", ")
-            text += "The answer you just gave was about these: <rows>\(list)</rows>\n"
-            text += "A word like \"those\", \"it\" or \"them\" in the next question refers to them.\n"
+            text += "The answer you just gave was about these: <rows>\(titleList(referentTitles))</rows>\n"
+            text += pronounLine
         }
         text += AskPrompt.fencedQuestion(question)
         return text
+    }
+
+    /// What the grounded retry's planner is told the last answer was about,
+    /// when the thread has one: the newest exchange's titles, widened with
+    /// its referent (`AskConversation.recapTail`), or nil when it named none.
+    ///
+    /// **The follow-up's referent, for a session that sees no transcript.**
+    /// The planner is a session of its own, asked with the domain's lines and
+    /// the question alone. Without this, "which of those is the oldest?"
+    /// plans a search of the whole collection and is answered about all of
+    /// it (#159). The titles alone, not the thread's prose, which the planner
+    /// doesn't need to choose a search. Said whatever the question, as the
+    /// follow-up's line is: whether a question refers back is the model's to
+    /// read, never a word list's (house rule 7). In #159's pilot the line in
+    /// the first prompt and the re-ask as well kept no more referents than
+    /// the planner's alone, so only the planner takes it.
+    static func referentLine(_ titles: [String]) -> String? {
+        guard !titles.isEmpty else { return nil }
+        return "The previous answer was about these: <rows>\(titleList(titles))</rows>\n" + pronounLine
     }
 
     /// The steer "Another pick" sends ahead of the question: the reader wants
@@ -252,11 +306,7 @@ nonisolated package enum AskContinuation {
         guard !titles.isEmpty else {
             return "The reader wants a different pick from the one you just gave. Choose another.\n"
         }
-        let list = titles
-            .prefix(12)
-            .map { AskPrompt.sanitizeForFence(AskPrompt.clamp($0, AskPrompt.shortClamp)) }
-            .joined(separator: ", ")
-        return "The reader wants a different pick. Do not choose these again: <rows>\(list)</rows>\n"
+        return "The reader wants a different pick. Do not choose these again: <rows>\(titleList(titles))</rows>\n"
     }
 
     /// What a fresh session is told about the thread it is joining: the titles
@@ -290,11 +340,7 @@ nonisolated package enum AskContinuation {
 
         var text = "Earlier in this conversation.\n"
         if !titles.isEmpty {
-            text += "Already discussed: <rows>"
-                + titles.prefix(12)
-                    .map { AskPrompt.sanitizeForFence(AskPrompt.clamp($0, AskPrompt.shortClamp)) }
-                    .joined(separator: ", ")
-                + "</rows>\n"
+            text += "Already discussed: <rows>\(titleList(titles))</rows>\n"
         }
         for entry in kept {
             // The question as the reader saw it, as the engine asks it: a
@@ -402,6 +448,127 @@ nonisolated package enum AskContinuation {
         guard shouldRollOver(usedTokens: usedTokens, contextSize: contextSize) == false else { return true }
         guard tier == .onDevice, let usedTokens, let contextSize, contextSize > 0 else { return false }
         return Double(usedTokens + onDeviceTurnReserve) > Double(contextSize) * onDeviceCeiling
+    }
+
+    // MARK: - The seed
+
+    /// An on-device session's fixed cost before its first prompt, in tokens,
+    /// measured on a domain with ten tools: instructions 612, the tools
+    /// 1,898 and `AskReply`'s schema 698. A seed's first prompt carries the
+    /// schema, as a session's first request does (`AskSession.seed(_:)`).
+    static let onDeviceSessionCost = 3_210
+
+    /// What one on-device follow-up added to its session, in tokens, at the
+    /// most of three measured: 712, 789 and 847.
+    static let onDeviceMeasuredTurn = 850
+
+    /// The most a seed may hold, in estimated tokens
+    /// (`estimatedTokens(_:withToolEntries:)`), for a session on `tier` whose
+    /// window is `contextSize`, or nil where the window is unknown, when the
+    /// record is the only bound.
+    ///
+    /// **On device, where a seeded session starts no fuller than a kept one
+    /// can go on from**: the session's fixed cost, the seed and one measured
+    /// follow-up end at the line a turn may start at (85% of the window less
+    /// the reserve, 5,163 of 8,192), so the seeded session takes a second
+    /// turn before it rolls over, and seeds again only then. That leaves
+    /// 1,103 tokens, which also bounds the worst turn a seeded session can
+    /// take: its follow-up prompt (about 220), a first reply to the answer
+    /// cap (1,024), the app's rows for the grounded retry (about 1,200) and
+    /// the re-ask to the cap again come to 7,781 with the session's cost.
+    ///
+    /// **On Private Cloud Compute, half of what a session may reach before
+    /// it rolls over**, the other half for its turns: a record of three
+    /// exchanges fits it many times over.
+    static func seedBudget(contextSize: Int?, tier: AskTier) -> Int? {
+        guard let contextSize, contextSize > 0 else { return nil }
+        switch tier {
+        case .onDevice:
+            return max(
+                0,
+                Int(Double(contextSize) * onDeviceCeiling) - onDeviceTurnReserve - onDeviceSessionCost
+                    - onDeviceMeasuredTurn
+            )
+        case .privateCloud:
+            return Int(Double(contextSize) * rolloverFraction) / 2
+        }
+    }
+
+    /// `text`'s tokens, estimated from its characters rather than counted:
+    /// one for every four ASCII characters, about what the on-device
+    /// tokenizer gives English, and one for every other character, about
+    /// what it gives kana and kanji. Only the device's model has a tokenizer
+    /// a session can ask, and not before the session exists.
+    static func estimatedTokens(_ text: String) -> Int {
+        var ascii = 0
+        var other = 0
+        for scalar in text.unicodeScalars {
+            if scalar.isASCII { ascii += 1 } else { other += 1 }
+        }
+        return (ascii + 3) / 4 + other
+    }
+
+    /// `exchange`'s estimated tokens as a seed writes it: its prompt, its
+    /// reply's fields and their names, and, `withToolEntries`, its tool
+    /// calls' arguments and outputs.
+    static func estimatedTokens(_ exchange: AskExchange, withToolEntries: Bool) -> Int {
+        let reply = exchange.reply
+        var text = exchange.prompt + (reply.answer ?? "") + (reply.questionKind ?? "")
+        text += (reply.tiles ?? []).joined(separator: "\",\"") + (reply.followUps ?? []).joined(separator: "\",\"")
+        // Each field's name, its quotes and its punctuation.
+        var tokens = estimatedTokens(text) + 8 * 5
+        if withToolEntries {
+            for entry in exchange.toolEntries {
+                switch entry {
+                case .toolCalls(let calls):
+                    for call in calls { tokens += estimatedTokens(call.toolName + call.arguments.jsonString) }
+                case .toolOutput(let output):
+                    tokens += estimatedTokens(output.toolName)
+                    for segment in output.segments {
+                        if case .text(let written) = segment { tokens += estimatedTokens(written.content) }
+                        if case .structure(let structure) = segment { tokens += estimatedTokens(structure.content.jsonString) }
+                    }
+                default: break
+                }
+            }
+        }
+        return tokens
+    }
+
+    /// What a session just built is seeded with, and what its first prompt
+    /// recaps: the newest exchanges of `record` whose estimated tokens fit
+    /// `budget`, oldest first, the newest with its tool entries where they
+    /// fit too, and the older exchanges that don't, as a recap tells them.
+    ///
+    /// The newest goes first, since a follow-up's "those" is about it: with
+    /// its tool entries, or without them where only that fits. Then each
+    /// older one while it fits, without its tool entries, as every earlier
+    /// exchange of a seed is. An exchange that doesn't fit ends the seed, so
+    /// what is seeded is the record's end and what is recapped its start. A
+    /// newest exchange that doesn't fit alone leaves nothing to seed, and the
+    /// whole record is recapped.
+    static func seeding(
+        _ record: [AskRecordedExchange], budget: Int?
+    ) -> (seeded: [AskRecordedExchange], recapped: [AskThreadTail]) {
+        guard var newest = record.last else { return ([], []) }
+        let limit = budget ?? .max
+        var spent = estimatedTokens(newest.exchange, withToolEntries: true)
+        if spent > limit {
+            newest.exchange = newest.exchange.carrying([])
+            spent = estimatedTokens(newest.exchange, withToolEntries: false)
+        }
+        guard spent <= limit else { return ([], record.map(\.tail)) }
+        var seeded = [newest]
+        var older = record.dropLast()
+        while var next = older.last {
+            next.exchange = next.exchange.carrying([])
+            let cost = estimatedTokens(next.exchange, withToolEntries: false)
+            guard spent + cost <= limit else { break }
+            spent += cost
+            seeded.insert(next, at: 0)
+            older.removeLast()
+        }
+        return (seeded, older.map(\.tail))
     }
 }
 

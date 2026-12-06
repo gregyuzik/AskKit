@@ -124,6 +124,12 @@ nonisolated struct AskGatedSession: AskSession {
         await base.feedbackAttachment(sentiment: sentiment)
     }
 
+    /// Passed on, though a pass never seeds: it runs on a session that has
+    /// answered.
+    func seed(_ record: [AskExchange]) async -> Bool { await base.seed(record) }
+
+    func newestToolEntries() async -> [Transcript.Entry] { await base.newestToolEntries() }
+
     /// A generation's snapshots, begun once the generation gate lets it
     /// through, and ended before it lets the next one in. A reader that
     /// lets the stream go ends the generation with it, and the generation

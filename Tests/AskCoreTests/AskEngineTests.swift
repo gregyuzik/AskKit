@@ -51,7 +51,7 @@ extension Trait where Self == ConditionTrait {
 /// rollovers and tile resolution are all exercised deterministically.
 @Suite(.timeLimit(.minutes(1))) @MainActor struct AskEngineTests {
 
-    private func makeEngine(
+    func makeEngine(
         domain: FakeDomain = FakeDomain(),
         states: [AskTierState] = [.serving(.privateCloud), .serving(.onDevice)],
         gate: AskGenerationGate? = nil,
@@ -66,7 +66,7 @@ extension Trait where Self == ConditionTrait {
     }
 
     /// A session that answers, having called a tool.
-    private func grounded(
+    func grounded(
         _ text: String, kind: AskQuestionKind? = nil, tiles: [String]? = nil,
         showsEveryMatch: Bool? = nil, followUps: [String]? = nil
     ) -> FakeSession.Script {
@@ -1198,7 +1198,7 @@ extension Trait where Self == ConditionTrait {
 
     /// An engine whose turns run on device, the tier whose sessions are
     /// capped.
-    private func makeOnDeviceEngine(domain: FakeDomain = FakeDomain()) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink) {
+    func makeOnDeviceEngine(domain: FakeDomain = FakeDomain()) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink) {
         let (engine, seam, log) = makeEngine(
             domain: domain, states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)]
         )
@@ -1393,18 +1393,19 @@ extension Trait where Self == ConditionTrait {
         #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
-    /// **A stopped answer goes back into the transcript before the re-ask**
-    /// (#145, #114). The session rolled the stopped exchange out, so the rows
-    /// the grounded retry carries would be the session's first prompt, which
-    /// the on-device model copies into its answer. A session that can put
-    /// the exchange back gets the answer as its reader kept it, before
-    /// the re-ask, and the re-ask is the one a kept exchange gets: no recap,
-    /// steer or photo sent again, since the first prompt, put back, holds
-    /// them.
-    @Test func aStoppedAnswerGoesBackIntoTheTranscriptBeforeTheReAsk() async throws {
-        let (engine, session, log) = makeOnDeviceEngine()
-        await engine.stallingAfter(.milliseconds(50))
-        session.restoresStoppedExchanges.withLock { $0 = true }
+    /// **A stopped answer enters the record, and the re-ask runs on a new
+    /// session seeded with it** (#145, #114). The session rolled the stopped
+    /// exchange out, so the rows the grounded retry carries would follow
+    /// nothing of the model's own, and the on-device model copies rows it
+    /// meets so. So the stopped exchange joins what the session was seeded
+    /// with, its prompt as sent and its answer as its reader kept it, every
+    /// field written, and a new session seeded with that takes the re-ask:
+    /// no recap, steer or photo sent again, since the seeded prompt holds
+    /// them, and no wait on the SDK's rollback.
+    @Test func aStoppedAnswerIsSeededIntoANewSessionForTheReAsk() async throws {
+        let (engine, seam, log) = makeEngine(states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)])
+        let session = seam.session(for: .onDevice)
+        session.seeds.withLock { $0 = true }
         session.scripts([
             FakeSession.Script(
                 snapshots: [.answering(
@@ -1413,43 +1414,55 @@ extension Trait where Self == ConditionTrait {
                 )],
                 toolCallsAfter: 1
             ),
-            FakeSession.Script(snapshots: [.answering("全部で8冊です。これは")], hangsAfterSnapshots: true),
+            FakeSession.Script(snapshots: [.answering("全部で8冊です。」}ctrl46```json")], hangsAfterSnapshots: true),
             FakeSession.Script(snapshots: [.answering("From the search.")])
         ])
         _ = await record(engine.ask("what should I play?"))
         let recording = await record(engine.ask("何冊ありますか？"))
         #expect(recording.answer?.text == "From the search.")
         #expect(!recording.partials.contains { $0.contains("全部") }, "an ungrounded answer is never drawn")
-        let restored = session.restoredExchanges.withLock { $0 }
-        try #require(restored.count == 1)
-        #expect(restored[0].reply == AskReplySnapshot(answer: "全部で8冊です。これは"))
-        #expect(restored[0].afterGenerations == 2, "put back before the re-ask")
-        #expect(log.routings.withLock { $0 }.contains("onDevice put the answer it stopped back before re-asking"))
+        #expect(recording.summarizedCount == 0, "the whole record is seeded, and nothing recapped")
+        let seeded = session.seededRecords.withLock { $0 }
+        try #require(seeded.count == 2)
+        #expect(seeded[0].afterGenerations == 1 && seeded[0].record.count == 1)
+        #expect(seeded[1].afterGenerations == 2, "seeded before the re-ask")
+        #expect(seeded[1].record.count == 2)
         let prompts = session.prompts.withLock { $0 }
         try #require(prompts.count == 3)
-        #expect(prompts[1].contains("Earlier in this conversation."))
-        #expect(!prompts[2].contains("Earlier in this conversation."), "the first prompt, put back, holds the recap")
+        #expect(seeded[1].record[1].prompt == prompts[1], "the prompt as it was sent")
+        #expect(seeded[1].record[1].reply == AskReplySnapshot(
+            answer: "全部で8冊です。", questionKind: "other", showsEveryMatch: false, tiles: [], followUps: []
+        ))
+        #expect(seam.instructionsSeen.withLock { $0 }.count == 3, "a session for each question, and one for the re-ask")
+        #expect(log.routings.withLock { $0 }.contains("onDevice seeded a new session with the answer it stopped before re-asking"))
+        #expect(prompts[1].contains("The answer you just gave was about these: <rows>Rumours</rows>"))
+        #expect(!prompts[1].contains("Earlier in this conversation."))
+        #expect(!prompts[2].contains("Earlier in this conversation."))
         #expect(prompts[2].contains("<tool_result>"))
         #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
-    /// **What goes back is the reply as the reader kept it, never the
-    /// runaway**: stopped in its prose, the prose before the reply's
-    /// structure; stopped in its follow-ups, the prose, the kind, the tiles
+    /// **The stopped answer enters the record as its reader kept it, never
+    /// the runaway, and every field written** (#145's trial: an answer-only
+    /// response taught the next reply to write only an answer): stopped in
+    /// its prose, the prose before the reply's structure and every other
+    /// field empty; stopped in its follow-ups, the prose, the kind, the tiles
     /// and the follow-ups the model finished.
-    @Test func aStoppedAnswerGoesBackWithoutItsRunaway() async throws {
+    @Test func aStoppedAnswerEntersTheRecordWithoutItsRunawayEveryFieldWritten() async throws {
         let prose = "全部で8冊です。"
         let (inProse, inProseSession, _) = makeOnDeviceEngine()
-        inProseSession.restoresStoppedExchanges.withLock { $0 = true }
+        inProseSession.seeds.withLock { $0 = true }
         inProseSession.scripts([
             FakeSession.Script(snapshots: [.answering(prose + "」}ctrl46```json")], hangsAfterSnapshots: true),
             FakeSession.Script(snapshots: [.answering("From the search.")])
         ])
         #expect(await record(inProse.ask("何冊ありますか？")).answer?.text == "From the search.")
-        #expect(inProseSession.restoredExchanges.withLock { $0 }.map(\.reply) == [AskReplySnapshot(answer: prose)])
+        #expect(inProseSession.seededRecords.withLock { $0 }.map { $0.record.map(\.reply) } == [[AskReplySnapshot(
+            answer: prose, questionKind: "other", showsEveryMatch: false, tiles: [], followUps: []
+        )]])
 
         let (inFollowUps, inFollowUpsSession, _) = makeOnDeviceEngine()
-        inFollowUpsSession.restoresStoppedExchanges.withLock { $0 = true }
+        inFollowUpsSession.seeds.withLock { $0 = true }
         inFollowUpsSession.scripts([
             FakeSession.Script(
                 snapshots: [.answering(
@@ -1461,23 +1474,23 @@ extension Trait where Self == ConditionTrait {
             FakeSession.Script(snapshots: [.answering("From the search.")])
         ])
         #expect(await record(inFollowUps.ask("何冊ありますか？")).answer?.text == "From the search.")
-        let reply = try #require(inFollowUpsSession.restoredExchanges.withLock { $0 }.first?.reply)
-        #expect(reply.answer == prose)
-        #expect(reply.questionKind == AskQuestionKind.count.rawValue)
-        #expect(reply.showsEveryMatch == false)
-        #expect(reply.tiles == ["Go"])
-        #expect(reply.followUps == ["一番古いのは？", "他には？"])
+        let reply = try #require(inFollowUpsSession.seededRecords.withLock { $0 }.first?.record.last?.reply)
+        #expect(reply == AskReplySnapshot(
+            answer: prose, questionKind: AskQuestionKind.count.rawValue, showsEveryMatch: false, tiles: ["Go"],
+            followUps: ["一番古いのは？", "他には？"]
+        ))
     }
 
     /// **A re-ask that writes its answer alone and runs on is stopped there
     /// too** (#145's trial: after a put-back that held only an answer, the
     /// re-ask wrote the answer field alone and closed it with `」}<ctrl46>}`).
     /// Its answer lands finished, with none of that residue, and with the
-    /// follow-ups a request of their own gives; the next question starts a
-    /// fresh session with the recap.
+    /// follow-ups a request of their own gives; it enters the record so, the
+    /// chips that request gave included, and the next question is seeded
+    /// with it.
     @Test func aReAskThatRunsAwayInItsAnswerAfterAPutBackIsStoppedAndGetsItsFollowUps() async throws {
         let (engine, session, _) = makeOnDeviceEngine()
-        session.restoresStoppedExchanges.withLock { $0 = true }
+        session.seeds.withLock { $0 = true }
         session.followUpsReply.withLock { $0 = ["一番古いのは？", "他には？"] }
         session.scripts([
             FakeSession.Script(snapshots: [.answering("全部で8冊です。」}ctrl46```json")], hangsAfterSnapshots: true),
@@ -1485,7 +1498,7 @@ extension Trait where Self == ConditionTrait {
             grounded("Fresh.")
         ])
         let recording = await record(engine.ask("何冊ありますか？"))
-        #expect(session.restoredExchanges.withLock { $0 }.map(\.reply) == [AskReplySnapshot(answer: "全部で8冊です。")])
+        #expect(session.seededRecords.withLock { $0 }.first?.record.map(\.reply.answer) == ["全部で8冊です。"])
         let answer = try #require(recording.answer)
         #expect(answer.text == "見つかったのは8冊です。")
         #expect(!answer.isTruncated)
@@ -1495,17 +1508,24 @@ extension Trait where Self == ConditionTrait {
         #expect(recording.readsBackAsDrawn(on: .onDevice))
         let next = await record(engine.ask("一番古いのは？"))
         #expect(next.answer?.text == "Fresh.")
-        #expect(next.summarizedCount == 1)
+        #expect(next.summarizedCount == 0)
+        let seed = try #require(session.seededRecords.withLock { $0 }.last?.record)
+        #expect(seed.map(\.reply) == [AskReplySnapshot(
+            answer: "見つかったのは8冊です。", questionKind: "other", showsEveryMatch: false, tiles: [],
+            followUps: ["一番古いのは？", "他には？"]
+        )])
+        #expect(seed.first?.prompt.contains("<tool_result>") == true, "the re-ask's prompt, with the app's rows")
+        #expect(next.readsBackAsDrawn(on: .onDevice))
     }
 
-    /// **What goes back is each field as the answer keeps it**
-    /// (`AskReplyReader.keptReply(_:read:)`): stalled in its tiles, before
-    /// its follow-ups, the answer keeps no kind or tiles, so the prose goes
-    /// back alone, never a kind or tiles the model hadn't finished.
-    @Test func aReplyStalledBeforeItsFollowUpsGoesBackAsItsAnswerAlone() async throws {
+    /// **A reply stalled before its follow-ups enters the record as its
+    /// answer, every other field empty** (`AskReplyReader.keptReply(_:read:)`):
+    /// stalled in its tiles, the answer keeps no kind or tiles the model
+    /// hadn't finished, and the record writes none, never leaves them out.
+    @Test func aReplyStalledBeforeItsFollowUpsEntersTheRecordWithEmptyFields() async throws {
         let (engine, session, _) = makeOnDeviceEngine()
         await engine.stallingAfter(.milliseconds(50))
-        session.restoresStoppedExchanges.withLock { $0 = true }
+        session.seeds.withLock { $0 = true }
         session.scripts([
             FakeSession.Script(
                 snapshots: [.answering("全部で8冊です。", kind: .count, tiles: ["G"], showsEveryMatch: false)],
@@ -1515,7 +1535,9 @@ extension Trait where Self == ConditionTrait {
         ])
         let recording = await record(engine.ask("何冊ありますか？"))
         #expect(recording.answer?.text == "From the search.")
-        #expect(session.restoredExchanges.withLock { $0 }.map(\.reply) == [AskReplySnapshot(answer: "全部で8冊です。")])
+        #expect(session.seededRecords.withLock { $0 }.map { $0.record.map(\.reply) } == [[AskReplySnapshot(
+            answer: "全部で8冊です。", questionKind: "other", showsEveryMatch: false, tiles: [], followUps: []
+        )]])
         #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 

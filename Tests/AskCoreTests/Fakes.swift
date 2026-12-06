@@ -408,18 +408,26 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         }
     }
 
-    /// Whether this session puts a stopped generation's exchange back into
-    /// its transcript (`restoreStoppedExchange(reply:)`), as
-    /// `AppleAskSession` does. False by default, as a host's session that
-    /// can't is.
-    let restoresStoppedExchanges = Mutex(false)
-    /// Each reply the engine asked to put back, with how many generations it
-    /// had asked for by then.
-    let restoredExchanges = Mutex<[(reply: AskReplySnapshot, afterGenerations: Int)]>([])
+    /// Whether this session writes a record it is seeded with
+    /// (`seed(_:)`), as `AppleAskSession` does. False by default, as a host's
+    /// session that can't is, so the engine opens it with a recap.
+    let seeds = Mutex(false)
+    /// Each record the engine seeded this session with, with how many
+    /// generations it had asked for by then. `FakeSeam` hands back one
+    /// session per tier, so a seed is told from a continuation by this, and
+    /// a session build by `FakeSeam.instructionsSeen`.
+    let seededRecords = Mutex<[(record: [AskExchange], afterGenerations: Int)]>([])
+    /// What `newestToolEntries()` reports: the rows the newest generation
+    /// read, as a transcript holds them.
+    let toolEntries = Mutex<[Transcript.Entry]>([])
 
-    func restoreStoppedExchange(reply: AskReplySnapshot) async -> Bool {
-        restoredExchanges.withLock { $0.append((reply, prompts.withLock { $0.count })) }
-        return restoresStoppedExchanges.withLock { $0 }
+    func seed(_ record: [AskExchange]) async -> Bool {
+        seededRecords.withLock { $0.append((record, prompts.withLock { $0.count })) }
+        return seeds.withLock { $0 }
+    }
+
+    func newestToolEntries() async -> [Transcript.Entry] {
+        toolEntries.withLock { $0 }
     }
 
     /// Returns once a held generation is waiting, however long a loaded run
@@ -622,6 +630,8 @@ nonisolated struct ShapelessSession: AskSession {
     func toolCallCount() async -> Int { await base.toolCallCount() }
     func usage() async -> AskUsage? { await base.usage() }
     func contextSize() async -> Int? { await base.contextSize() }
+    func seed(_ record: [AskExchange]) async -> Bool { await base.seed(record) }
+    func newestToolEntries() async -> [Transcript.Entry] { await base.newestToolEntries() }
 
     func respond<Content: Generable & Sendable>(
         _ type: Content.Type,

@@ -197,10 +197,10 @@ nonisolated enum AskReplyReader {
 
     /// The reply `snapshot` as the reader kept it, `reading` being what
     /// `reply(_:stoppedBy:)` read of it: each field as the answer keeps it,
-    /// in the reply's order. What a stopped exchange puts back into its
-    /// session (`AskSession.restoreStoppedExchange(reply:)`), so the model's
-    /// own reply ahead of the re-ask holds no runaway and no field
-    /// half-written.
+    /// in the reply's order. What a stopped exchange the grounded retry throws
+    /// away enters the record with (`AskExchange`), which the re-ask's new
+    /// session is seeded with, so the model's own reply ahead of the re-ask
+    /// holds no runaway and no field half-written.
     ///
     /// - **The prose** as the answer keeps it (`Reading.text`): without what
     ///   the reply's structure left after it, and as far as a partial draws
@@ -212,11 +212,10 @@ nonisolated enum AskReplyReader {
     /// - **The follow-ups** the model finished, as chips (`Reading.followUps`),
     ///   once they began.
     ///
-    /// So a reply that ended before its follow-ups puts back its answer
-    /// alone. #145's trial saw a response that held only an answer teach the
-    /// next reply to write only one, and close it with `」}<ctrl46>}`; what
-    /// would fill the rest is unmeasured, so nothing here invents it, and
-    /// the engine stops such a reply where its structure shows.
+    /// A field left out here is written empty in the record, never left out
+    /// (`AskExchange.reply`): #145's trial saw a response that held only an
+    /// answer teach the next reply to write only one, and close it with
+    /// `」}<ctrl46>}`.
     static func keptReply(_ snapshot: AskReplySnapshot, read reading: Reading) -> AskReplySnapshot {
         guard reading.choseTheRest else { return AskReplySnapshot(answer: reading.text) }
         return AskReplySnapshot(

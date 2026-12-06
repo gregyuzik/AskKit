@@ -68,12 +68,17 @@ public actor AskEngine<Domain: AskDomain> {
     /// thread read back from disk, or one whose session was dropped (a turn
     /// stopped, failed on a fresh session, or handed down to another tier).
     ///
-    /// A thread with no session starts a fresh one at its next question, and
-    /// this is what that session's recap is made from: "is it still on loan?"
-    /// the next morning, or "which of those is on vinyl?" after a Stop, has to
-    /// know what *it* and *those* were. Consumed by the next conversation
-    /// built, which carries it in its own tail from then on. New Chat drops it.
-    private var restoredTail: [AskThreadTail] = []
+    /// A thread with no session starts a new one at its next question, and
+    /// this is what that session is seeded with (`AskSession.seed(_:)`), or
+    /// its recap made from where it can't be: "is it still on loan?" the next
+    /// morning, or "which of those is on vinyl?" after a Stop, has to know
+    /// what *it* and *those* were. Consumed by the next conversation built,
+    /// which carries it in its own record from then on. New Chat drops it.
+    private var restoredRecord: [AskRecordedExchange] = []
+    /// The collector of the session `restoredRecord` was said on, whose
+    /// thread rows a seeded session carries on from (`AskCollector.carry`).
+    /// Nil for a thread read back from disk, whose rows went with its process.
+    private var restoredCollector: AskCollector<Row>?
     /// Which chat the thread's state belongs to. `reset()` moves it on, and a
     /// turn begun in an earlier chat writes nothing back: not its session and
     /// not its recap, which the next chat's first question would otherwise
@@ -227,7 +232,7 @@ public actor AskEngine<Domain: AskDomain> {
     /// scenario: whatever another engine on the seam does leaves this one's
     /// answer alone.
     public var hasKeptConversation: Bool {
-        conversation != nil || !restoredTail.isEmpty
+        conversation != nil || !restoredRecord.isEmpty
     }
 
     // MARK: - Prewarm
@@ -350,12 +355,15 @@ public actor AskEngine<Domain: AskDomain> {
         newestQuestion &+= 1
         conversation = nil
         warm = nil
-        restoredTail = []
+        restoredRecord = []
+        restoredCollector = nil
     }
 
     /// Carry a thread read back from disk into the next session: its last
-    /// three exchanges, newest last, which the first fresh session is told as
-    /// a recap. Older ones are dropped.
+    /// three exchanges, newest last, which the first new session is seeded
+    /// with (`AskSession.seed(_:)`), each its question and its answer's prose
+    /// and titles, with none of the rows it read, or told as a recap where
+    /// the session can't be seeded. Older ones are dropped.
     ///
     /// Ignored once a conversation exists: its own tail is newer than anything
     /// on disk. Otherwise a conversation reads as kept from here
@@ -363,12 +371,16 @@ public actor AskEngine<Domain: AskDomain> {
     /// follow-up chips before its next turn.
     public func resume(from tail: [AskThreadTail]) async {
         guard conversation == nil else { return }
-        restoredTail = Array(tail.suffix(AskContinuation.recapDepth))
+        restoredRecord = tail.suffix(AskContinuation.recapDepth).map {
+            AskRecordedExchange(restoring: $0, shape: replyShape)
+        }
+        restoredCollector = nil
     }
 
     /// Cancel the turn in flight, if any. Its session is dropped and what the
-    /// thread said is kept, so the next question starts a fresh session with a
-    /// recap. A standalone turn is not the turn in flight: its caller stops it
+    /// thread said is kept, the words the reader saw of this turn included,
+    /// so the next question starts a new session seeded with it, or with a
+    /// recap of it. A standalone turn is not the turn in flight: its caller stops it
     /// by cancelling the task that reads it.
     public func stop() {
         inFlight?.task.cancel()
@@ -677,7 +689,8 @@ public actor AskEngine<Domain: AskDomain> {
         // either path the first attempt takes gives it up before a hand-down
         // can ask: a kept session is dropped with it, and a fresh one drops the
         // kept session before it streams.
-        let threadTail = mode.joinsThread ? (conversation?.recapTail ?? restoredTail) : []
+        let threadRecord = mode.joinsThread ? (conversation?.recapRecord ?? restoredRecord) : []
+        let threadCollector = mode.joinsThread ? (conversation?.collector ?? restoredCollector) : nil
         // What the turn has on the reader's screen: the prose and the rows its
         // attempt has sent since the last `.restarted`.
         let drawn = AskDrawn<Row>()
@@ -725,7 +738,8 @@ public actor AskEngine<Domain: AskDomain> {
             // A standalone turn never held the thread's session, so it has none
             // to give up.
             if mode.joinsThread, isCurrent(chat) {
-                restoredTail = threadTail
+                restoredRecord = threadRecord
+                restoredCollector = threadCollector
                 conversation = nil
             }
             refreshStatusAside(notingTransportFailureOn: cools)
@@ -762,8 +776,9 @@ public actor AskEngine<Domain: AskDomain> {
     ///
     /// A generation cut off mid-stream leaves a transcript the next turn
     /// can't build on, so the session goes. What the thread said stays, for
-    /// the fresh session the next question starts, and so does what the
-    /// reader saw of this turn, which they keep as its answer. A standalone
+    /// the session the next question builds and seeds, and so does what the
+    /// reader saw of this turn, which they keep as its answer: its prompt as
+    /// sent, and its prose as the reply. A standalone
     /// turn's generation was on a session of its own, and a turn from a chat
     /// that has ended leaves the next chat alone.
     private func stopped(
@@ -776,7 +791,7 @@ public actor AskEngine<Domain: AskDomain> {
     ) -> CancellationError {
         logIfCancelledFromBelow(stop, on: tier)
         if mode.joinsThread, isCurrent(chat) {
-            dropSession(adding: stoppedExchange(question, on: tier, drawn: drawn))
+            dropSession(adding: stoppedExchange(question, on: tier, drawn: drawn), collector: drawn.asked?.collector)
         }
         return CancellationError()
     }
@@ -837,38 +852,59 @@ public actor AskEngine<Domain: AskDomain> {
         self.chat == chat
     }
 
-    /// Drop the kept session and keep what the thread said: its tail moves to
-    /// `restoredTail`, and the next session starts with a recap of it.
+    /// Drop the kept session and keep what the thread said: its record
+    /// moves to `restoredRecord`, and its collector to `restoredCollector`,
+    /// and the next session is seeded with it, or starts with a recap of it.
     ///
-    /// `stopped` is a stopped turn's exchange, which joins the tail as its
+    /// `stopped` is a stopped turn's exchange, which joins the record as its
     /// newest (`AskContinuation.entersTail(tier:prose:)`): remembered by the
-    /// kept conversation when there is one, or added to `restoredTail` when
-    /// a fresh session's attempt had already dropped it.
-    private func dropSession(adding stopped: (tail: AskThreadTail, referent: [String])? = nil) {
+    /// kept conversation when there is one, or added to `restoredRecord` when
+    /// a fresh session's attempt had already dropped it. `collector` is the
+    /// one its generation recorded into, which holds the thread's rows as far
+    /// as that turn read them.
+    private func dropSession(
+        adding stopped: (exchange: AskRecordedExchange, referent: [String])? = nil,
+        collector: AskCollector<Row>? = nil
+    ) {
         if var kept = conversation {
             if let stopped {
-                kept.remember(stopped.tail)
+                kept.remember(stopped.exchange)
                 kept.lastReferent = stopped.referent
             }
-            restoredTail = kept.recapTail
+            restoredRecord = kept.recapRecord
+            restoredCollector = collector ?? kept.collector
         } else if let stopped {
-            restoredTail = AskContinuation.appending(stopped.tail, widenedWith: stopped.referent, to: restoredTail)
+            restoredRecord = AskContinuation.appending(stopped.exchange, widenedWith: stopped.referent, to: restoredRecord)
+            if let collector { restoredCollector = collector }
         }
         conversation = nil
     }
 
-    /// The exchange a stopped turn leaves in the tail: its question and the
-    /// prose it had drawn, which the reader keeps as its answer, with no
-    /// tiles, and the domain's referent of that prose among the rows it had
-    /// read, as AskUI's store keeps the stopped answer. Nil when it drew
-    /// nothing.
+    /// The exchange a stopped turn leaves in the record: its question, the
+    /// prompt its generation was sent and the prose it had drawn, which the
+    /// reader keeps as its answer, with no tiles and no chips, which they
+    /// were never shown, and the domain's referent of that prose among the
+    /// rows it had read, as AskUI's store keeps the stopped answer. Its tool
+    /// entries are its session's, read when a seed is written. Nil when it
+    /// drew nothing.
     private func stoppedExchange(
         _ question: String, on tier: AskTier, drawn: AskDrawn<Row>
-    ) -> (tail: AskThreadTail, referent: [String])? {
+    ) -> (exchange: AskRecordedExchange, referent: [String])? {
         let prose = drawn.prose
         guard AskContinuation.entersTail(tier: tier, prose: prose) else { return nil }
         let answer = AskAnswer<Row>(text: prose, matches: drawn.rows, isTruncated: true)
-        return (AskThreadTail(question: question, answer: prose, rowTitles: []), domain.referent(from: answer))
+        let asked = drawn.asked
+        let exchange = AskRecordedExchange(
+            tail: AskThreadTail(question: question, answer: prose, rowTitles: []),
+            exchange: AskExchange(
+                prompt: asked?.prompt ?? AskPrompt.fencedQuestion(question),
+                reply: AskExchange.shown(answer, showsEveryMatch: false),
+                shape: replyShape
+            ),
+            session: asked?.session,
+            appRetrieved: asked?.appRetrieved ?? false
+        )
+        return (exchange, domain.referent(from: answer))
     }
 
     /// What a session on `tier` is sent of the question's photos: a line in
@@ -930,9 +966,9 @@ public actor AskEngine<Domain: AskDomain> {
     /// The reply of the last generation `stream` ran, as the reader kept it
     /// (`AskReplyReader.keptReply(_:read:)`), when it was stopped as a
     /// runaway and thrown away as ungrounded, or nil. The session rolled its
-    /// exchange back, so the grounded retry takes it and puts it back before
-    /// re-asking (`AskSession.restoreStoppedExchange(reply:)`), or, on a
-    /// session that can't, re-sends what its prompt carried.
+    /// exchange back, so the grounded retry takes it into the record and
+    /// re-asks on a new session seeded with it (`AskSession.seed(_:)`), or,
+    /// on a session that can't be seeded, re-sends what its prompt carried.
     private var stoppedReply: AskReplySnapshot?
 
     /// Whether a generation on `tier` that the deadline gave up on, asked at
@@ -986,7 +1022,9 @@ public actor AskEngine<Domain: AskDomain> {
     }
 
     /// One attempt on one tier: continue the kept conversation, or build a
-    /// fresh session and stream it.
+    /// new session, seed it with the thread's record or open it with a recap,
+    /// and stream it. `seeds` false opens it with a recap whatever the
+    /// session can do: the second try of a seed that overflowed.
     private func attempt(
         _ question: String,
         tier: AskTier,
@@ -997,7 +1035,8 @@ public actor AskEngine<Domain: AskDomain> {
         started: ContinuousClock.Instant,
         deadline: ContinuousClock.Instant,
         drawn: AskDrawn<Row>,
-        continuation: AsyncThrowingStream<Event, any Error>.Continuation
+        continuation: AsyncThrowingStream<Event, any Error>.Continuation,
+        seeds: Bool = true
     ) async throws {
         let scopeLine = scope.flatMap { domain.scopeLine(for: $0) }
 
@@ -1025,10 +1064,11 @@ public actor AskEngine<Domain: AskDomain> {
             // Ahead of the question, as it rides a fresh prompt: a shelf's
             // question asked into a kept conversation is still that shelf's.
             if let scopeLine { prompt = scopeLine + "\n" + prompt }
+            let unpictured = prompt
             prompt = photoLines.map { $0 + "\n" }.joined() + prompt
             do {
-                let (answer, needsFreshSession) = try await stream(
-                    question: question, prompt: prompt, images: sentPhotos,
+                let (answer, needsFreshSession, showsEveryMatch) = try await stream(
+                    question: question, prompt: prompt, recordedPrompt: unpictured, images: sentPhotos,
                     box: kept.box, collector: kept.collector, relay: kept.relay,
                     isFollowUp: true, appRetrieved: kept.appRetrieved,
                     temperature: Self.temperature(for: mode),
@@ -1036,25 +1076,27 @@ public actor AskEngine<Domain: AskDomain> {
                 )
                 kept.turns += 1
                 kept.lastReferent = domain.referent(from: answer)
-                kept.remember(AskThreadTail(
-                    question: question, answer: answer.text,
-                    rowTitles: answer.tiles.map(\.displayTitle)
+                kept.remember(recorded(
+                    question, prompt: unpictured, answer: answer, showsEveryMatch: showsEveryMatch,
+                    session: kept.box.session, appRetrieved: false
                 ))
                 // A generation the deadline gave up on may still be writing on
                 // this session, and a second request on it throws
                 // `concurrentRequests`; a runaway's is on it, or, stopped,
                 // rolled back out of it with the turn it answered
-                // (`AskRunaway`): the next question starts fresh.
+                // (`AskRunaway`): the next question builds a new session and
+                // seeds it with the record, which holds the reply the reader
+                // saw and never the runaway.
                 if needsFreshSession { kept.needsFreshSession = true }
                 if isCurrent(chat) { conversation = kept }
                 return
             } catch is CancellationError {
-                // `turn` drops the session and keeps the thread's tail.
+                // `turn` drops the session and keeps the thread's record.
                 throw CancellationError()
             } catch let error as AskError where error == .contextTooLarge {
                 // Reactive rollover: the transcript outgrew the window. Start
-                // over below with this question as the first of a new
-                // conversation, once, unasked. What the overflowing generation
+                // over below with this question on a new session, seeded with
+                // what of the record fits, once, unasked. What the overflowing generation
                 // drew is thrown away with it, so the stream says so, as the
                 // grounded retry does: unsaid, that prose would stay on screen
                 // until the fresh session's first words replaced it, and be
@@ -1072,7 +1114,7 @@ public actor AskEngine<Domain: AskDomain> {
                 continuation.yield(.restarted(tier))
             } catch {
                 // A failed follow-up leaves the conversation standing, marked
-                // so the next turn starts a fresh session with a recap of it.
+                // so the next turn starts a new session seeded with its record.
                 // A tier outage goes further: `turn` drops the conversation to
                 // hand the turn down.
                 if isCurrent(chat) { conversation?.needsFreshSession = true }
@@ -1080,22 +1122,24 @@ public actor AskEngine<Domain: AskDomain> {
             }
         }
 
-        // A fresh session on this tier — the thread's first, one whose window
-        // filled, or one whose last turn failed — carrying what the thread has
-        // said so far. The tail survives the session it was built on, and a
-        // thread read back from disk carries the tail it had before this
+        // A new session on this tier: the thread's first, one whose window
+        // filled, or one the thread can't go on from (a runaway, a stop, the
+        // cap, a failure, the deadline, a hand-down, a relaunch). It is
+        // seeded with the thread's record where it can be, and otherwise told
+        // a recap of it. The record survives the session it was said on, and
+        // a thread read back from disk carries the one it had before this
         // process began.
-        let carried = mode.joinsThread ? (conversation?.recapTail ?? restoredTail) : []
-        let recap = AskContinuation.recap(from: carried, tier: tier)
-        let wasSummarized = recap != nil
-        // The session goes before the fresh one is built, and the tail it
-        // carried waits in `restoredTail`: if the fresh one fails, Try Again
+        let carried = mode.joinsThread ? (conversation?.recapRecord ?? restoredRecord) : []
+        let carriedRows = mode.joinsThread ? (conversation?.collector ?? restoredCollector) : nil
+        let carriedTail = carried.map(\.tail)
+        // The session goes before the new one is built, and the record it
+        // carried waits in `restoredRecord`: if the new one fails, Try Again
         // still starts from what the thread said.
         if mode.joinsThread, isCurrent(chat) { dropSession() }
 
         let collector: AskCollector<Row>
         let relay: AskActivityRelay
-        let box: AskSessionBox
+        var box: AskSessionBox
         if mode.joinsThread, isCurrent(chat), let warmed = takeWarm(for: tier) {
             // The warm session's tools hold the warm session's relay. Minting a
             // new one here would leave every tool reporting into an object
@@ -1133,57 +1177,118 @@ public actor AskEngine<Domain: AskDomain> {
         if served != tier { continuation.yield(.tier(served)) }
         let (photoLines, sentPhotos) = photos(images, for: served)
 
-        // **Read here, not at the top of `attempt`.** A follow-up's prompt is
-        // its question and its referent and never reads the overview, so it
-        // shouldn't wait on one before its first token: a domain's overview can
-        // be a count of every category in its store. A follow-up that rolls
-        // over reaches this line and reads it then. Inside the turn's
-        // deadline, as every hook of the host's that awaits is.
-        let domain = self.domain
-        guard let overview = try await AskDeadline.run(until: deadline, { await domain.overview() }) else {
-            log.routing("ran out of time reading the domain's overview")
-            throw AskError.couldNotAnswer
-        }
-        // Once for the whole attempt: the grounded retry plans with these and
-        // re-asks with them. The scope's line goes with them, so the planner
-        // choosing the search is told the shelf too: it is the choice the
-        // scope is there to steer.
-        guard var domainLines = try await AskDeadline.run(until: deadline, {
-            await domain.promptLines(question: question, overview: overview)
-        }) else {
-            log.routing("ran out of time reading the domain's prompt lines")
-            throw AskError.couldNotAnswer
-        }
-        if let scopeLine { domainLines.append(scopeLine) }
-        var lines = domainLines
-        if let recap { lines.insert(recap, at: 0) }
-        // "Another pick" on a session that could not be continued: the steer
-        // rides the fresh prompt instead, naming what the last answer chose —
-        // and still asking for another when nothing it chose was carried.
-        if mode == .reroll {
-            lines.append(AskContinuation.rerollSteer(excluding: carried.last?.rowTitles ?? []))
-        }
-        lines.append(contentsOf: photoLines)
-        let prompt = AskPrompt.promptText(prefix: domain.promptPrefix, lines: lines, question: question)
+        // **The seed** (`AskSession.seed(_:)`): what of the record fits the
+        // window, the older exchanges recapped, and the thread's rows carried
+        // into this session's collector, so it goes on as the session it
+        // replaces would have. A session that doesn't seed, a host's own, or
+        // one past the overflow's fallback, gets today's recap instead.
+        let seeded = seeds && !carried.isEmpty
+            ? await seed(box.session, on: served, with: carried, deadline: deadline) : nil
+        if seeded != nil, let carriedRows { await collector.carry(threadRows: await carriedRows.rows) }
+        let recap = AskContinuation.recap(from: seeded?.recapped ?? carriedTail, tier: tier)
+        // What a follow-up's "those" is: the newest exchange's titles widened
+        // with its referent. A seeded prompt names it as a kept follow-up
+        // does, and the grounded retry's planner, which sees no transcript,
+        // is told it too (#159).
+        let referent = carriedTail.last?.rowTitles ?? []
+        let seededAppRetrieved = seeded?.exchanges.contains(where: \.appRetrieved) ?? false
 
-        var appRetrieved = false
+        // **Read only for a prompt that carries them.** A seeded session's
+        // prompt is a follow-up's, its question and its referent, and never
+        // reads the overview, so it shouldn't wait on one before its first
+        // token: a domain's overview can be a count of every category in its
+        // store. A fresh prompt reads them here, and a seeded session's
+        // grounded retry reads them when it plans. Inside the turn's
+        // deadline, as every hook of the host's that awaits is. The scope's
+        // line goes with them, so the planner choosing the search is told the
+        // shelf too: it is the choice the scope is there to steer.
+        let domain = self.domain
+        let readDomainLines: () async throws -> [String] = { [log] in
+            guard let overview = try await AskDeadline.run(until: deadline, { await domain.overview() }) else {
+                log.routing("ran out of time reading the domain's overview")
+                throw AskError.couldNotAnswer
+            }
+            guard var lines = try await AskDeadline.run(until: deadline, {
+                await domain.promptLines(question: question, overview: overview)
+            }) else {
+                log.routing("ran out of time reading the domain's prompt lines")
+                throw AskError.couldNotAnswer
+            }
+            if let scopeLine { lines.append(scopeLine) }
+            return lines
+        }
+        // The prompt, and the prompt as the record keeps it, without its
+        // photo lines (`AskExchange.prompt`).
+        let prompt: String
+        let recordedPrompt: String
+        var domainLines: [String]?
+        if seeded != nil {
+            // A kept follow-up's prompt, after the recap of what the seed
+            // left out: "Another pick"'s steer, the scope's line, the
+            // referent and the question, with the photo lines ahead of them.
+            var text = AskContinuation.followUpPrompt(question: question, referentTitles: referent)
+            if mode == .reroll { text = AskContinuation.rerollSteer(excluding: referent) + text }
+            if let scopeLine { text = scopeLine + "\n" + text }
+            recordedPrompt = (recap ?? "") + text
+            prompt = (recap ?? "") + photoLines.map { $0 + "\n" }.joined() + text
+        } else {
+            let lines = try await readDomainLines()
+            domainLines = lines
+            var told = lines
+            if let recap { told.insert(recap, at: 0) }
+            // "Another pick" on a session that could not be continued: the
+            // steer rides the fresh prompt instead, naming what the last
+            // answer chose — and still asking for another when nothing it
+            // chose was carried.
+            if mode == .reroll { told.append(AskContinuation.rerollSteer(excluding: referent)) }
+            recordedPrompt = AskPrompt.promptText(prefix: domain.promptPrefix, lines: told, question: question)
+            prompt = AskPrompt.promptText(prefix: domain.promptPrefix, lines: told + photoLines, question: question)
+        }
+
+        var appRetrieved = seededAppRetrieved
         var answer: AskAnswer<Row>
         var needsFreshSession: Bool
+        var showsEveryMatch: Bool
+        // The prompt the kept answer was given, and the session it was
+        // written on, for its exchange in the record.
+        var answeredPrompt = recordedPrompt
+        var answeredRetrieved = seededAppRetrieved
         // Said once the recap is in a prompt about to be sent, and not as it
         // is built: the session, the overview or the domain's lines can fail
         // the attempt first, and a turn whose recap no model saw would draw
         // the hairline saying the chat was summarized, and keep it on disk.
         // Ahead of the stream, so ahead of its first words; the grounded
-        // retry re-asks on this session, whose transcript has the recap.
-        if wasSummarized { continuation.yield(.summarized) }
+        // retry re-asks on this session, whose transcript has the recap. A
+        // seed that held the whole record told no recap.
+        if recap != nil { continuation.yield(.summarized) }
         do {
-            (answer, needsFreshSession) = try await stream(
-                question: question, prompt: prompt, images: sentPhotos,
+            (answer, needsFreshSession, showsEveryMatch) = try await stream(
+                question: question, prompt: prompt, recordedPrompt: recordedPrompt, images: sentPhotos,
                 box: box, collector: collector, relay: relay,
-                isFollowUp: false, appRetrieved: false,
+                // A seeded session's first request is a follow-up's: the
+                // thread's rows, carried into its collector, ground what
+                // names them, and the seed's first prompt has the schema.
+                isFollowUp: seeded != nil, appRetrieved: seededAppRetrieved,
                 temperature: Self.temperature(for: mode),
                 started: started, deadline: deadline, drawn: drawn, continuation: continuation
             )
+        } catch let error as AskError where error == .contextTooLarge && seeded != nil {
+            // **A seed the estimate let past the window** (`AskContinuation
+            // .estimatedTokens`): asked again at once, once, on a session
+            // opened with a recap, as an overflowing follow-up is, unless it
+            // had drawn prose with too little time left to draw new.
+            if !drawn.prose.isEmpty, deadline - ContinuousClock().now < Self.restartFloor {
+                log.routing("a seeded \(served.rawValue) session outgrew its window with too little time left to start over — keeping what it drew")
+                throw error
+            }
+            log.routing("a seeded \(served.rawValue) session outgrew its window — starting over with a recap")
+            drawn.restart()
+            continuation.yield(.restarted(served))
+            try await attempt(
+                question, tier: tier, mode: mode, images: images, scope: scope, chat: chat,
+                started: started, deadline: deadline, drawn: drawn, continuation: continuation, seeds: false
+            )
+            return
         } catch let error as AskError where error == .ungrounded && grounding == .retrieval {
             // Taken before anything here suspends: `stream` set it just before
             // it threw, and a later generation's would replace it.
@@ -1207,67 +1312,149 @@ public actor AskEngine<Domain: AskDomain> {
             drawn.restart()
             continuation.yield(.restarted(served))
             appRetrieved = true
+            let lines: [String]
+            if let domainLines { lines = domainLines } else { lines = try await readDomainLines() }
             // **A stopped first generation took its exchange with it.** The
             // session rolls a stopped exchange back out of its transcript
             // (`AskRunaway`), which would leave the rows the re-ask carries
-            // as the session's first prompt, and on device the model copies
-            // rows it meets so, with no answer of its own before them (#114).
-            // So the stopped answer goes back first, as far as the model wrote
-            // it, and the re-ask is the one a kept exchange gets. A session
-            // that can't put it back gets a re-ask that carries the recap, the
-            // steer and the photo the first prompt did instead.
+            // with nothing of the model's own ahead of them, and on device
+            // the model copies rows it meets so (#114). So the stopped
+            // exchange enters the record as the reader kept it, every field
+            // of its reply, and the re-ask runs on a new session seeded with
+            // it. A session that can't be seeded gets a re-ask, on the session
+            // it has, that carries the recap, the steer and the photo the
+            // first prompt did instead.
             var rolledBack = false
+            var reseeded = seeded != nil
             if let stopped {
-                let session = box.session
-                let restored = await Self.read(until: deadline) {
-                    await session.restoreStoppedExchange(reply: stopped)
-                } ?? false
-                if restored { log.routing("\(served.rawValue) put the answer it stopped back before re-asking") }
-                rolledBack = !restored
+                let exchange = AskRecordedExchange(
+                    tail: AskThreadTail(question: question, answer: stopped.answer ?? "", rowTitles: []),
+                    exchange: AskExchange(prompt: recordedPrompt, reply: stopped, shape: replyShape),
+                    session: box.session,
+                    appRetrieved: seededAppRetrieved
+                )
+                let record = (seeded?.exchanges ?? []) + [exchange]
+                if let made = try await makeSession(
+                    tier: tier, collector: collector, relay: relay, isConversation: mode.joinsThread, deadline: deadline
+                ), await seed(made.session, on: made.tier, with: record, deadline: deadline) != nil {
+                    log.routing("\(made.tier.rawValue) seeded a new session with the answer it stopped before re-asking")
+                    box = made
+                    reseeded = true
+                } else {
+                    rolledBack = true
+                    reseeded = false
+                }
             }
-            let retryPrompt = try await plannedPrompt(
-                question: question, domainLines: domainLines,
+            let retry = try await plannedPrompt(
+                question: question, domainLines: lines,
+                referentLine: AskContinuation.referentLine(referent),
                 rolledBack: rolledBack ? (
                     recap: recap,
-                    steer: mode == .reroll ? AskContinuation.rerollSteer(excluding: carried.last?.rowTitles ?? []) : nil,
+                    steer: mode == .reroll ? AskContinuation.rerollSteer(excluding: referent) : nil,
                     photoLines: photoLines
                 ) : nil,
-                tier: served,
+                tier: box.tier,
                 isConversation: mode.joinsThread,
                 box: box, collector: collector, relay: relay,
                 deadline: deadline, continuation: continuation
             )
-            // No photo this time, unless the first generation was stopped.
-            // This one runs on the session whose transcript took the photo
-            // with the first, so it is not sent twice; whether the model reads
-            // it back from there is measured on a device, not here.
-            (answer, needsFreshSession) = try await stream(
-                question: question, prompt: retryPrompt, images: rolledBack ? sentPhotos : [],
+            answeredPrompt = retry.recorded
+            answeredRetrieved = true
+            // No photo this time, unless the first generation's exchange is
+            // gone: this one runs on the session whose transcript took the
+            // photo with the first, so it is not sent twice; whether the
+            // model reads it back from there is measured on a device, not
+            // here. A seeded session's prompts carry no photo, so its re-ask
+            // after a stop sends it again, as a rolled-back one's does.
+            let resends = stopped != nil
+            (answer, needsFreshSession, showsEveryMatch) = try await stream(
+                question: question, prompt: retry.prompt, recordedPrompt: retry.recorded,
+                images: resends ? sentPhotos : [],
                 box: box, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: true,
                 temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
+                // A seeded session has the schema in its first prompt.
+                schemaSent: reseeded,
                 started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
             )
         }
 
         if mode.joinsThread, isCurrent(chat) {
-            // Kept for its tail even when the deadline gave up on a generation
-            // on it: the next question starts a fresh session with the recap.
-            // Kept under the tier asked for, which is what the next turn asks
-            // for and continues by; the box says what the session runs on.
+            // Kept for its record even when the deadline gave up on a
+            // generation on it: the next question builds a new session and
+            // seeds it. Kept under the tier asked for, which is what the next
+            // turn asks for and continues by; the box says what the session
+            // runs on.
             var fresh = AskConversation(
-                tier: tier, box: box, collector: collector, relay: relay, turns: 1, tail: carried,
+                tier: tier, box: box, collector: collector, relay: relay, turns: 1, record: carried,
                 appRetrieved: appRetrieved, needsFreshSession: needsFreshSession,
                 lastReferent: domain.referent(from: answer)
             )
-            fresh.remember(AskThreadTail(
-                question: question, answer: answer.text,
-                rowTitles: answer.tiles.map(\.displayTitle)
+            fresh.remember(recorded(
+                question, prompt: answeredPrompt, answer: answer, showsEveryMatch: showsEveryMatch,
+                session: box.session, appRetrieved: answeredRetrieved
             ))
             conversation = fresh
-            // The restored tail lives on in this conversation's own now.
-            restoredTail = []
+            // The restored record lives on in this conversation's own now.
+            restoredRecord = []
+            restoredCollector = nil
         }
+    }
+
+    /// `answer`'s exchange as the record keeps it (`AskRecordedExchange`):
+    /// its question, prose and tiles' titles for a recap, and for a seed the
+    /// prompt it was given, as the record keeps prompts, and the reply the
+    /// reader was shown, every field of the domain's shape. Its tool
+    /// entries are `session`'s, read when a seed is written.
+    private func recorded(
+        _ question: String,
+        prompt: String,
+        answer: AskAnswer<Row>,
+        showsEveryMatch: Bool,
+        session: any AskSession,
+        appRetrieved: Bool
+    ) -> AskRecordedExchange {
+        AskRecordedExchange(
+            tail: AskThreadTail(question: question, answer: answer.text, rowTitles: answer.tiles.map(\.displayTitle)),
+            exchange: AskExchange(
+                prompt: prompt, reply: AskExchange.shown(answer, showsEveryMatch: showsEveryMatch), shape: replyShape
+            ),
+            session: session,
+            appRetrieved: appRetrieved
+        )
+    }
+
+    /// `session`, a session on `tier` just built, seeded with what of
+    /// `record` fits its window (`AskContinuation.seeding(_:budget:)`): the
+    /// newest exchange's tool entries read from the session it ran on, the
+    /// window from the new one, and both, and the seed, inside the turn's
+    /// deadline, as every read of a session is. The exchanges seeded and the
+    /// tails left to a recap, or nil where nothing was seeded: the record
+    /// fits nothing, or the session doesn't seed (`AskSession.seed(_:)`'s
+    /// default).
+    private func seed(
+        _ session: any AskSession,
+        on tier: AskTier,
+        with record: [AskRecordedExchange],
+        deadline: ContinuousClock.Instant
+    ) async -> (exchanges: [AskRecordedExchange], recapped: [AskThreadTail])? {
+        guard !record.isEmpty else { return nil }
+        var record = record
+        if let source = record[record.count - 1].session {
+            let entries = await Self.read(until: deadline) { await source.newestToolEntries() } ?? []
+            record[record.count - 1].exchange = record[record.count - 1].exchange.carrying(entries)
+        }
+        let window = await Self.read(until: deadline) { await session.contextSize() } ?? nil
+        let plan = AskContinuation.seeding(record, budget: AskContinuation.seedBudget(contextSize: window, tier: tier))
+        guard !plan.seeded.isEmpty else {
+            log.routing("\(tier.rawValue) can't seed a session: the newest exchange doesn't fit its window")
+            return nil
+        }
+        let exchanges = plan.seeded.map(\.exchange)
+        guard await Self.read(until: deadline, { await session.seed(exchanges) }) == true else { return nil }
+        let rows = exchanges.last?.toolEntries.isEmpty == false ? " and its rows" : ""
+        log.routing("\(tier.rawValue) seeded a new session with \(exchanges.count) exchanges\(rows), \(plan.recapped.count) recapped")
+        return (plan.seeded, plan.recapped)
     }
 
     /// The prompt for the second half of a grounded retry: the planner picks
@@ -1282,9 +1469,18 @@ public actor AskEngine<Domain: AskDomain> {
     /// added to its first prompt: the planner is a session of its own that
     /// wants none of those, and the re-ask runs on the session whose
     /// transcript already holds them. Unless the first generation was
-    /// stopped (`AskRunaway`): the session rolled that exchange back, so
-    /// `rolledBack` carries the recap, the steer and the photo lines into the
-    /// re-ask.
+    /// stopped (`AskRunaway`) on a session that can't be seeded: the session
+    /// rolled that exchange back, so `rolledBack` carries the recap, the
+    /// steer and the photo lines into the re-ask.
+    ///
+    /// `referentLine` is what the thread's last answer was about
+    /// (`AskContinuation.referentLine(_:)`), nil for a thread with none. The
+    /// planner takes it ahead of the question: it sees no transcript, and
+    /// without it a "which of those…" plans a search of everything the
+    /// reader owns, and the re-ask answers about all of it (#159).
+    ///
+    /// The prompt, and the prompt as the record keeps it, without its photo
+    /// lines (`AskExchange.prompt`).
     ///
     /// `isConversation` is the flag the turn's session was built with, so the
     /// search keeps the rules its tools keep: a standalone answer has no card
@@ -1292,6 +1488,7 @@ public actor AskEngine<Domain: AskDomain> {
     private func plannedPrompt(
         question: String,
         domainLines: [String],
+        referentLine: String?,
         rolledBack: (recap: String?, steer: String?, photoLines: [String])? = nil,
         tier: AskTier,
         isConversation: Bool,
@@ -1300,12 +1497,14 @@ public actor AskEngine<Domain: AskDomain> {
         relay: AskActivityRelay,
         deadline: ContinuousClock.Instant,
         continuation: AsyncThrowingStream<Event, any Error>.Continuation
-    ) async throws -> String {
+    ) async throws -> (prompt: String, recorded: String) {
         let context = AskToolContext(
             collector: collector, relay: relay,
             rowLimit: domain.rowLimit(for: tier), tier: tier, isConversation: isConversation
         )
-        let planPrompt = AskPrompt.promptText(prefix: "", lines: domainLines, question: question)
+        let planPrompt = AskPrompt.promptText(
+            prefix: "", lines: domainLines + [referentLine].compactMap(\.self), question: question
+        )
         let session = box.session
         let planInstructions = domain.searchPlanInstructions
         let seam = self.seam
@@ -1405,9 +1604,8 @@ public actor AskEngine<Domain: AskDomain> {
         // The recap, the steer and the photo lines, in the first prompt's
         // order, when the first generation was stopped and its exchange
         // rolled back out of the transcript the re-ask runs on (`AskRunaway`).
-        var lines = [rolledBack?.recap].compactMap(\.self) + domainLines
-            + [rolledBack?.steer].compactMap(\.self) + (rolledBack?.photoLines ?? [])
-        lines.append(
+        let lines = [rolledBack?.recap].compactMap(\.self) + domainLines + [rolledBack?.steer].compactMap(\.self)
+        let found = (
             "These are the things the app found for this question — answer only from them, "
             + "and do not search again: <tool_result>"
             // Both, and in this order: `sanitizeForFence` drops what a reader
@@ -1422,7 +1620,12 @@ public actor AskEngine<Domain: AskDomain> {
             + AskPrompt.neuteringTags(AskPrompt.sanitizeForFence(rows))
             + "</tool_result>"
         )
-        return AskPrompt.promptText(prefix: domain.promptPrefix, lines: lines, question: question)
+        return (
+            AskPrompt.promptText(
+                prefix: domain.promptPrefix, lines: lines + (rolledBack?.photoLines ?? []) + [found], question: question
+            ),
+            AskPrompt.promptText(prefix: domain.promptPrefix, lines: lines + [found], question: question)
+        )
     }
 
     /// One generation's stats, to the log and to `lastTurnStats`.
@@ -1433,9 +1636,16 @@ public actor AskEngine<Domain: AskDomain> {
 
     // MARK: - Streaming one generation
 
+    /// One generation on `box`'s session, and the answer it gives the reader:
+    /// with whether the next question has to start a new session, and
+    /// whether the answer shows every match, which its exchange in the record
+    /// says (`AskExchange.shown`). `recordedPrompt` is `prompt` as the record
+    /// keeps it, without its photo lines; `schemaSent` says the session has
+    /// the reply's schema already, from a seed's first prompt.
     private func stream(
         question: String,
         prompt: String,
+        recordedPrompt: String,
         images: [AskImageAttachment],
         box: AskSessionBox,
         collector: AskCollector<Row>,
@@ -1444,17 +1654,19 @@ public actor AskEngine<Domain: AskDomain> {
         appRetrieved: Bool,
         temperature: Double,
         rowsAlreadyRecorded: Bool = false,
+        schemaSent: Bool = false,
         started: ContinuousClock.Instant,
         deadline: ContinuousClock.Instant,
         drawn: AskDrawn<Row>,
         continuation: AsyncThrowingStream<Event, any Error>.Continuation,
         retried: Bool = false
-    ) async throws -> (answer: AskAnswer<Row>, needsFreshSession: Bool) {
+    ) async throws -> (answer: AskAnswer<Row>, needsFreshSession: Bool, showsEveryMatch: Bool) {
         // The tier the box's session runs on, which is the one it generates
         // on, whatever tier was asked for.
         let tier = box.tier
         let session = box.session
         stoppedReply = nil
+        drawn.ask(.init(prompt: recordedPrompt, session: session, collector: collector, appRetrieved: appRetrieved))
         if !rowsAlreadyRecorded { await collector.beginTurn() }
         // Two counters, and the session's is the authority.
         //
@@ -1619,8 +1831,9 @@ public actor AskEngine<Domain: AskDomain> {
                         // on-device model.
                         reasoningLevel: isPCC ? .light : nil,
                         // A follow-up rides a session that has already seen the
-                        // schema. Re-sending it is tokens spent on nothing.
-                        includeSchemaInPrompt: !isFollowUp,
+                        // schema, and so does a seeded one, whose first prompt
+                        // carries it. Re-sending it is tokens spent on nothing.
+                        includeSchemaInPrompt: !isFollowUp && !schemaSent,
                         // The domain's, the same on every turn of the session,
                         // so the schema it saw is the one it answers in.
                         shape: shape
@@ -1884,7 +2097,7 @@ public actor AskEngine<Domain: AskDomain> {
             outlet.answer(answer)
             // Abandoned, not stopped: the generation may still be writing on
             // the session.
-            return (answer, true)
+            return (answer, true, !answer.tiles.isEmpty && snapshot.showsEveryMatch == true)
         }
 
         // **The token cap.** The SDK ends a response that reaches the cap
@@ -1925,11 +2138,12 @@ public actor AskEngine<Domain: AskDomain> {
         guard isKept else {
             log.discard(AskDiscard(tier: tier, reason: .ungrounded, text: raw))
             logTurn(stats)
-            // What the re-ask puts back where the session rolled the stopped
-            // exchange out (`AskSession.restoreStoppedExchange(reply:)`): the
-            // reply as the reader kept it. Set here and taken by the grounded
-            // retry straight after this throw, with no suspension between
-            // them on this actor, so no other generation can replace it first.
+            // What the stopped exchange enters the record with, which the
+            // re-ask's new session is seeded with, since the session rolled
+            // it out (`AskSession.seed(_:)`): the reply as the reader kept it.
+            // Set here and taken by the grounded retry straight after this
+            // throw, with no suspension between them on this actor, so no
+            // other generation can replace it first.
             if stop != nil { stoppedReply = AskReplyReader.keptReply(outcome, read: reading) }
             throw AskError.ungrounded
         }
@@ -1945,7 +2159,7 @@ public actor AskEngine<Domain: AskDomain> {
             logTurn(stats)
             let answer = await truncated(outcome, text: reading.text)
             outlet.answer(answer)
-            return (answer, true)
+            return (answer, true, false)
         }
 
         let text = reading.text
@@ -1963,6 +2177,10 @@ public actor AskEngine<Domain: AskDomain> {
         // answer.** The model writes them last, so its prose, its kind and its
         // tiles were done, and the answer is kept whole, not truncated, with
         // the follow-ups it finished.
+        // Whether the answer shows every match, as its exchange in the record
+        // says: the model's choice, where it made one the answer keeps.
+        let showsEveryMatch = shape == .full && reading.choseTheRest && outcome.showsEveryMatch == true
+            && !tiles.isEmpty
         var answer = AskAnswer<Row>(
             text: text, matches: rows, tiles: tiles,
             followUps: reading.followUps,
@@ -1985,7 +2203,7 @@ public actor AskEngine<Domain: AskDomain> {
                 answer = try await askingForFollowUps(of: answer, question: question, session: session, deadline: deadline)
             }
             outlet.answer(answer)
-            return (answer, true)
+            return (answer, true, showsEveryMatch)
         }
 
         // A second pass the domain may want, such as a look at photos of the
@@ -2044,7 +2262,8 @@ public actor AskEngine<Domain: AskDomain> {
             log.routing("the domain's refine pass failed: \(AskTriage.tag(for: error))")
         }
         outlet.answer(answer)
-        return (answer, abandoned)
+        // A refine pass that changed the tiles chose them itself.
+        return (answer, abandoned, showsEveryMatch && answer.tiles.map(\.id) == tiles.map(\.id))
     }
 
     /// `answer` with the follow-ups `AskFollowUpsRequest` gives it, on the
@@ -2413,6 +2632,27 @@ nonisolated final class AskDrawn<Row: AskRow>: Sendable {
     /// The attempt that drew them was thrown away (`AskTurnEvent.restarted`).
     func restart() {
         state.withLock { $0 = ("", []) }
+    }
+
+    /// The generation the turn has in flight, or last had: its prompt as the
+    /// record keeps it, the session and collector it runs on, and whether
+    /// its prompt carries rows the app found. A stopped turn's exchange
+    /// enters the record with them (`AskEngine.stoppedExchange`).
+    struct Asked: Sendable {
+        let prompt: String
+        let session: any AskSession
+        let collector: AskCollector<Row>
+        let appRetrieved: Bool
+    }
+
+    private let asking = Mutex<Asked?>(nil)
+
+    /// The generation the turn has in flight, or last had.
+    var asked: Asked? { asking.withLock { $0 } }
+
+    /// A generation is asked.
+    func ask(_ asked: Asked) {
+        asking.withLock { $0 = asked }
     }
 }
 

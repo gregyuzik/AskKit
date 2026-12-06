@@ -37,11 +37,20 @@ import AskUI
         }
     }
 
-    /// A session of a host's own puts no stopped exchange back unless it says
-    /// how: the default, called off any actor, says it put nothing back, so
-    /// the engine's re-ask carries what the first prompt did.
-    @Test func aHostsSessionPutsNoStoppedExchangeBackByDefault() async {
-        #expect(await SurfaceSession().restoreStoppedExchange(reply: AskReplySnapshot(answer: "Cut sh")) == false)
+    /// A session of a host's own seeds nothing unless it says how: the
+    /// defaults, called off any actor, write nothing and keep no tool
+    /// entries, so the engine opens the session with a recap. An exchange is
+    /// built off any actor, its reply written with every field of its shape.
+    @Test func aHostsSessionSeedsNothingByDefault() async {
+        let exchange = AskExchange(prompt: "How many?", reply: AskReplySnapshot(answer: "Two."), shape: .full)
+        #expect(exchange.reply == AskReplySnapshot(
+            answer: "Two.", questionKind: "other", showsEveryMatch: false, tiles: [], followUps: []
+        ))
+        #expect(exchange.toolEntries.isEmpty && exchange.shape == .full && exchange.prompt == "How many?")
+        let prose = AskExchange(prompt: "How many?", reply: AskReplySnapshot(answer: "Two.", tiles: ["Dune"]), shape: .prose)
+        #expect(prose.reply == AskReplySnapshot(answer: "Two.", followUps: []))
+        #expect(await SurfaceSession().seed([exchange]) == false)
+        #expect(await SurfaceSession().newestToolEntries().isEmpty)
     }
 
     /// An evaluation over the app's domain and seam, as a host's settings row

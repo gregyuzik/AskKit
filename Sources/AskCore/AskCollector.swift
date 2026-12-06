@@ -252,6 +252,21 @@ public actor AskCollector<Row: AskRow> {
         }
     }
 
+    /// Take `threadRows`, what an earlier session of the thread read, as
+    /// this one's own, ahead of anything it has read, held to
+    /// `maxThreadRows`: a session the engine seeded goes on from the thread
+    /// (`AskSession.seed(_:)`), so a follow-up on it is grounded by naming a
+    /// row the thread read, as on the session it replaced. This turn's rows
+    /// are left as they are.
+    func carry(threadRows: [Row]) {
+        let own = rows
+        rows = []
+        seen = []
+        for row in threadRows + own where rows.count < Self.maxThreadRows && seen.insert(row.id).inserted {
+            rows.append(row)
+        }
+    }
+
     /// The rows behind an answer: this turn's, or, for a follow-up the model
     /// answered from rows an earlier turn read, everything the thread has read.
     public var groundingRows: [Row] {

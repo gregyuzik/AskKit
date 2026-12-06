@@ -57,9 +57,9 @@ nonisolated public protocol AskSession: Sendable {
     ///
     /// Letting go of the stream ends the generation behind it: the engine
     /// lets go of a turn that is stopped, and of an on-device runaway where
-    /// it shows (`AskRunaway`), and starts the next question on a fresh
-    /// session, since the on-device session rolls a stopped exchange back out
-    /// of its transcript.
+    /// it shows (`AskRunaway`), and goes on from its own record of the
+    /// thread on a session it builds and seeds (`seed(_:)`), since the
+    /// on-device session rolls a stopped exchange back out of its transcript.
     func stream(
         prompt: String,
         temperature: Double,
@@ -180,26 +180,33 @@ nonisolated public protocol AskSession: Sendable {
     /// give. Defaulted, so a session built outside AskKit needs no change.
     func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data?
 
-    /// Puts the generation the engine just let go back into this session's
-    /// transcript, its prompt as sent and `reply` as the model's response,
-    /// and says whether it did.
+    /// Writes `record` into this session's transcript, after its
+    /// instructions, and says whether it did: each exchange's prompt as the
+    /// engine sent it, the newest one's tool entries, and its reply, every
+    /// field of its shape, as the model's response. Asked only of a session
+    /// the engine has just built, before its first request.
     ///
-    /// **Why the engine asks.** The on-device session rolls a generation it
-    /// was let go of back out of its transcript, prompt and all
-    /// (`AskRunaway`). When the engine stops a first answer the turn won't
-    /// keep, the grounded retry re-asks on that session, and with nothing of
-    /// the model's own ahead of the rows it is handed, the on-device model
-    /// copies them into its answer (#114, #145). Its own earlier answer ahead
-    /// of them is what keeps it writing prose, so the engine hands back the
-    /// reply as its reader kept it: the prose without the runaway, and the
-    /// kind, tiles and finished follow-ups where the answer keeps them
-    /// (`AskReplyReader.keptReply(_:read:)`). Write every field it holds, in
-    /// the schema's order.
+    /// **Why the engine asks.** A session that can't be continued (after a
+    /// runaway, a stop, the token cap, a failure, the deadline, a rollover, a
+    /// hand-down or a relaunch) used to be replaced by one whose first prompt
+    /// held a recap of the thread, which loses what "those" refers to (#159).
+    /// A seeded session goes on from the thread as the reader saw it, and the
+    /// next prompt is a follow-up's (`AskExchange` says what each holds).
     ///
-    /// False by default: a session of a host's own keeps its transcript as it
-    /// is, and the re-ask carries what the first prompt did instead (the
-    /// recap, the steer and the photo).
-    func restoreStoppedExchange(reply: AskReplySnapshot) async -> Bool
+    /// **The schema goes with the first prompt.** The engine's request after a
+    /// seed is a follow-up's, which doesn't send the reply's schema again, so
+    /// a session that writes a schema with a prompt writes it with the
+    /// first exchange's, as its first request would have.
+    ///
+    /// False by default: a session of a host's own starts empty, and the
+    /// engine's first prompt carries a recap of the thread, as it always has.
+    func seed(_ record: [AskExchange]) async -> Bool
+
+    /// The tool calls and outputs of the generation this session streamed
+    /// last, in its transcript's order, kept even once a generation the engine
+    /// let go of is rolled back out of it: the rows the newest exchange read,
+    /// which a seed carries (`AskExchange.toolEntries`). Empty by default.
+    func newestToolEntries() async -> [Transcript.Entry]
 }
 
 nonisolated extension AskSession {
@@ -215,8 +222,11 @@ nonisolated extension AskSession {
     /// Nothing warmed.
     public func prewarm(promptPrefix: String) async {}
 
-    /// Nothing put back: the re-ask carries what the first prompt did.
-    public func restoreStoppedExchange(reply: AskReplySnapshot) async -> Bool { false }
+    /// Nothing written: the engine's first prompt carries a recap.
+    public func seed(_ record: [AskExchange]) async -> Bool { false }
+
+    /// None kept.
+    public func newestToolEntries() async -> [Transcript.Entry] { [] }
 
     /// The words alone when there are no photos, and a refusal when there are.
     public func stream(
