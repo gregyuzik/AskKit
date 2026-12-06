@@ -67,7 +67,7 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   `.retrieval` and `.toolCall`, a request on an on-device session that has read nothing, a fresh
   session's first or a seeded one's whose thread carried no rows (after a relaunch), has to call a tool
   before it answers, so no first answer is thrown away and no planner runs; a seed that carried the
-  thread's rows is asked no call, since they ground a follow-up that names one. `AppleModelSeam` builds an
+  thread's rows answers from them (below). `AppleModelSeam` builds an
   on-device session with a tool to call from a `LanguageModelSession.DynamicProfile`
   (`AskToolCallingProfile`) whose tool calling is required until the request's first call and allowed
   after it: asked per request instead, `.required` called tools until the turn's deadline, 23 and 26
@@ -82,7 +82,19 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   on-device request's tools are off from its third call (`AskContinuation.onDeviceToolCallsPerRequest`),
   so the model answers from what they found, and the routing log says when one reached them. A session
   held to its first call looked the last answer's titles up one search at a time when asked a Japanese
-  follow-up, up to 22 calls and 23 s. Private Cloud Compute and `.notRequired` set no limit.
+  follow-up, up to 22 calls and 23 s. The limit binds where the calls run: a call past it, one of a
+  step's parallel calls included, never reaches the host's tool, and the model reads a fixed line saying
+  the limit is reached in its place (one step made 19 calls in 21.9 s in the final rule run). A tool of
+  such a session therefore reaches the model wrapped, with its name, description and arguments
+  unchanged. Private Cloud Compute and `.notRequired` set no limit.
+- **On device, a follow-up on a session that holds the thread's rows answers from them, its tools
+  off.** Under `.retrieval` and `.toolCall`, a kept conversation's follow-up, or a seed's that carried
+  the thread's rows, is asked to make no call (`maximumToolCalls` 0), unless the app retrieved for the
+  conversation. Offered its tools, the model searched on every such follow-up (77 of 77 in the final
+  rule run), about 13% slower than an answer from the transcript. One whose prose names none of the
+  thread's rows, such as a follow-up that changes the subject, is thrown away unseen and asked again,
+  once, on the same session, held to a call, where it used to fail with coaching on a kept conversation
+  and get the grounded retry on a seeded one.
 
 - **After an answer the token cap cut, or a runaway the engine stopped, the next question starts a
   new session, seeded with the thread's record** (`AskSession.seed(_:)`, under Added), or opened with

@@ -243,11 +243,13 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      told what the thread's last answer was about (#159). The conversation counts as retrieved by the
      app from then on, and so does one seeded with the exchange that holds the app's rows. An ungrounded follow-up on a kept conversation fails with coaching.
      On device the retry is the fallback: a session that holds its first request to a tool call
-     ([retrieval before the answer](#tiers-and-the-seam)) has no ungrounded first answer, so the retry
-     runs where a session can't (a host's own, or one with no tool), on Private Cloud Compute, and on a
-     session seeded with the thread's rows whose answer names none of them and calls nothing.
+     ([retrieval before the answer](#tiers-and-the-seam)) has no ungrounded first answer, and a follow-up
+     answered from the thread's rows that names none of them is asked again with a call, so the retry
+     runs where a session can't hold a request to a call (a host's own, or one with no tool), on Private
+     Cloud Compute, and on a seeded session whose re-ask names nothing either.
    - **`.toolCall`**: the same without the retry, so an ungrounded answer fails with coaching at once,
-     on a fresh session as on a kept conversation.
+     on a fresh session as on a kept conversation, bar the on-device re-ask with a call of a follow-up
+     answered from the thread, which is a tool call too.
    - **`.notRequired`**: it is kept, so no turn fails as ungrounded.
 
    The answer records what grounded it: a tool call, the app's search, the thread's rows on a follow-up,
@@ -395,16 +397,28 @@ an answer may show to about 1,640. A higher cap could overflow the window it is 
 that has read nothing has to call a tool before it writes (`AskGenerationRequest.requiresToolCall`): a
 fresh session's first request, and a seeded one's whose thread carried no rows, as after a relaunch. Its
 tools are required until its first call and allowed after it, so its answer is grounded as it is
-written, and there is no first answer to throw away and no planner. A seed that carried the thread's
-rows is asked no call: they ground a follow-up that names one, as on a kept conversation. Every
-on-device request under those policies makes at most three calls (`maximumToolCalls`,
-`AskContinuation.onDeviceToolCallsPerRequest`), its tools off from the third, so the model answers from
-what they found, and the routing log says when a request reached them. The step whose tools are off is
-sent no tool definitions, so the usage such a request ends on reads short by them (about 1,900 tokens for
-ten tools), and the next request sends them again: unmeasured. The mode can change inside a
-request only on a session built from a `LanguageModelSession.DynamicProfile`, which reads it before each
-step: `AppleAskSession` writes each request's (`AskToolCalling`) into a session property before sending
-it, and the profile counts the request's calls into it as they are made. Asked per request instead,
+written, and there is no first answer to throw away and no planner. **A follow-up on a session that
+holds the thread's rows answers from them, its tools off** (`maximumToolCalls` 0): a kept conversation's,
+or a seed's that carried them, unless the app retrieved for it, whose rows are in its prompts and which
+keeps its tools as before. Offered its tools there, the model searched on every follow-up (77 of 77 in
+the final rule run), about 13% over an answer from the transcript, which is what main's follow-ups were;
+the routing log says when one answers from the thread. One whose prose names none of the thread's rows,
+such as a follow-up that changes the subject, is thrown away unseen and asked again, once, on the same
+session, with a call, so it reads what it is about in its own words; a stopped one takes the path any
+stopped answer does. Every other on-device request under those policies makes at most three calls
+(`maximumToolCalls`, `AskContinuation.onDeviceToolCallsPerRequest`), its tools off from the third, so the
+model answers from what they found, and the routing log says when a request reached them. **The limit
+binds where the calls run**: every tool of such a session is wrapped (`AskLimitedTool`), and a call past
+the limit, one of a step's parallel calls included, never reaches the host's tool and returns a fixed line
+saying the limit is reached (`AskContinuation.toolCallLimitLine`), since the mode changes only between
+steps and one step made 19 calls in the final rule run. A step whose tools are off is sent no tool
+definitions, so the usage such a request ends on reads short by them (about 1,900 tokens for ten tools),
+and the next request sends them again; the final rule run's capped steps were still mostly read from the
+cache. The mode can change inside a request only on a session built from a
+`LanguageModelSession.DynamicProfile`, which reads it before each step: `AppleAskSession` writes each
+request's (`AskToolCalling`) into a session property before sending it, and the profile reads the
+request's calls so far from a count kept under one lock (`AskToolCallBudget`), since a step's parallel
+calls are reported at once and an increment of the property from each loses some. Asked per request instead,
 `GenerationOptions(toolCallingMode: .required)` calls tools until the turn's deadline (23 and 26 calls
 and no answer in plan.md's architecture trial). In that trial and its re-measure on a Japanese shelf,
 every first ask called a tool and ended by itself (60 of 60), in 0.58× main's median in Japanese and
@@ -1411,9 +1425,10 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
      `AskAnswer.grounding` what grounded it, or that nothing did (`AskGrounding.nothing`).
 
    On device, under `.retrieval` and `.toolCall`, a request on a session that has read nothing has to
-   call a tool before it writes, so its answer is grounded as it is written; the grounded retry and the
-   coaching are what a session that can't be held to one gets ([retrieval before the
-   answer](#tiers-and-the-seam)). A guardrail verdict is final under every policy: a refusal shows as
+   call a tool before it writes, so its answer is grounded as it is written, and a follow-up on a
+   session that holds the thread's rows answers from them with its tools off, asked again with a call
+   when its prose names none of them; the grounded retry and the coaching are what a session that
+   can't be held to a call gets ([retrieval before the answer](#tiers-and-the-seam)). A guardrail verdict is final under every policy: a refusal shows as
    one, never retried.
 
    *Why:* an answer about the reader's own things that didn't read them is invented, and reads exactly
@@ -1699,8 +1714,9 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   starts.
 - **tool calling**: what a request asks of its model's tools (`AskGenerationRequest.requiresToolCall` and
   `maximumToolCalls`): on device, under `.retrieval` and `.toolCall`, required until the first call of a
-  request on a session that has read nothing, then allowed, and off from a request's third call. Held
-  only by a session built from `AskToolCallingProfile`.
+  request on a session that has read nothing, then allowed, off for a follow-up on a session that holds
+  the thread's rows, and off from a request's third call otherwise, no call past it running. Held only
+  by a session built from `AskToolCallingProfile`.
 - **turn mode**: how the engine runs a turn (`AskTurnMode`): `.conversation`, on the thread's kept
   conversation; `.reroll`, the same with Another pick's steer at temperature 0.8; or `.standalone`, a
   one-shot that neither reads nor replaces the kept conversation, such as a Siri intent's

@@ -115,7 +115,8 @@ nonisolated public protocol AskSession: Sendable {
     /// `.retrieval` and `.toolCall` policies, the engine asks a fresh
     /// session's first request to call a tool before it answers
     /// (`AskGenerationRequest.requiresToolCall`), so the answer is grounded
-    /// as it is written, and every request there to make at most
+    /// as it is written, a follow-up on a session that holds the thread's
+    /// rows to make none, and every other request there to make at most
     /// `maximumToolCalls` calls. A session that can't hold a request to
     /// either streams it as it would without them: a first answer that read
     /// nothing then gets the grounded retry, as it always has.
@@ -330,8 +331,10 @@ nonisolated public struct AskGenerationRequest: Sendable {
     /// request to this lets its tools go once one is called.
     public var requiresToolCall = false
     /// The most tool calls the request may make: from that many on, its
-    /// tools are off and the model answers from what they found. Nil, the
-    /// default, sets no limit.
+    /// tools are off and the model answers from what they found, and a call
+    /// past it, one of a step's parallel calls included, doesn't run. Zero
+    /// turns its tools off from the start, so it answers from the
+    /// conversation. Nil, the default, sets no limit.
     public var maximumToolCalls: Int?
 
     /// A request with no tool calling asked: `requiresToolCall` and

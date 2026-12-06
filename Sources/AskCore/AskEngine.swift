@@ -1194,7 +1194,8 @@ public actor AskEngine<Domain: AskDomain> {
         // carried no rows, as after a relaunch, since the record grounds
         // nothing a follow-up names. A seed that carried the thread's rows
         // grounds a follow-up that names one, as a kept conversation's
-        // does, so its request is asked no call, only the limit.
+        // does, so its request answers from them with its tools off
+        // (`stream`).
         let requiresToolCall = if seeded == nil { true } else { await collector.rows.isEmpty }
         let recap = AskContinuation.recap(from: seeded?.recapped ?? carriedTail, tier: tier)
         // What a follow-up's "those" is: the newest exchange's titles widened
