@@ -657,8 +657,9 @@ public actor AskEngine<Domain: AskDomain> {
     ///
     /// A `.standalone` turn stands apart: it doesn't stop the turn in flight,
     /// and `stop()`, `reset()` and a newer question don't stop it. Only
-    /// letting its stream go does. It does stop a warm being made, which is
-    /// begun again once it ends (`prewarm()`).
+    /// letting its stream go does. It leaves the thread's warm alone, one
+    /// being made or one waiting (`warmThread`): it builds a session of its
+    /// own and records nothing the warm was built from.
     public nonisolated func ask(
         _ question: String,
         mode: AskTurnMode = .conversation
