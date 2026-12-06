@@ -98,9 +98,22 @@ public actor AskEngine<Domain: AskDomain> {
     /// A session built ahead of the question that takes it (`warmThread`).
     private var warm: AskWarm<Row>?
     /// The warm being made, if any: its task, which a question, New Chat
-    /// and `settledWarm()` reach, and its number, so one replaced or stopped
-    /// never writes over what came after it. Cleared by the warm as it ends.
-    private var warming: (id: Int, task: Task<Void, Never>)?
+    /// and `settledWarm()` reach, its number, so one replaced or stopped
+    /// never writes over what came after it, and what asked for it, so a
+    /// standalone turn that stops it can begin it again. Cleared by the warm
+    /// as it ends.
+    private var warming: (id: Int, trigger: AskWarmTrigger, task: Task<Void, Never>)?
+    /// The standalone turns running (`AskTurnMode.standalone`). No warm is
+    /// made while one is: a warm's follow-ups request would queue at the
+    /// device's generation gate ahead of the standalone answer, and its
+    /// session's prewarm would load the model beside that answer's
+    /// generation (`run`).
+    private var standalonesInFlight = 0
+    /// The warm a standalone turn stopped, or one asked for while a
+    /// standalone turn ran: its trigger, and the chat and newest question it
+    /// was for. Begun again once the last standalone turn ends, unless the
+    /// thread has moved on since.
+    private var warmAfterStandalones: (trigger: AskWarmTrigger, chat: Int, asked: Int)?
     /// The number the next warm takes.
     private var warmCount = 0
     /// Whether a turn's end and `resume(from:)` warm the thread
@@ -396,16 +409,47 @@ public actor AskEngine<Domain: AskDomain> {
 
     /// Start a warm (`warmThread`) in a task of the engine's own, which a
     /// question stops without waiting for it, replacing any being made.
+    /// While a standalone turn runs, the warm is put off until the last
+    /// one ends (`standalonesInFlight`), and the task handed back does
+    /// nothing.
     @discardableResult
     private func startWarm(_ trigger: AskWarmTrigger) -> Task<Void, Never> {
         warming?.task.cancel()
+        guard standalonesInFlight == 0 else {
+            warmAfterStandalones = (trigger, chat, newestQuestion)
+            return Task {}
+        }
         warmCount &+= 1
         let id = warmCount
         let chat = self.chat
         let asked = newestQuestion
         let task = Task { await self.warmThread(trigger, id: id, chat: chat, asked: asked) }
-        warming = (id, task)
+        warming = (id, trigger, task)
         return task
+    }
+
+    /// A standalone turn begins: the warm being made is stopped, as a
+    /// thread's question stops it, and kept to begin again as the last
+    /// standalone turn ends (`standaloneEnded()`).
+    private func standaloneBegan() {
+        standalonesInFlight += 1
+        if let current = warming, !current.task.isCancelled {
+            warmAfterStandalones = (current.trigger, chat, newestQuestion)
+        }
+        warming?.task.cancel()
+    }
+
+    /// A standalone turn ends, however it ended. The last one to end begins
+    /// again the warm a standalone turn stopped or put off, for the chat and
+    /// the question it was for: a question asked since, or one in flight,
+    /// warms the thread as it ends, and a chat ended wants none.
+    private func standaloneEnded() {
+        standalonesInFlight -= 1
+        guard standalonesInFlight == 0, let put = warmAfterStandalones else { return }
+        warmAfterStandalones = nil
+        guard put.chat == chat, put.asked == newestQuestion, inFlight == nil else { return }
+        if let warming, !warming.task.isCancelled { return }
+        startWarm(put.trigger)
     }
 
     /// Whether the warm numbered `id` may go on: still the warm being made,
@@ -415,7 +459,8 @@ public actor AskEngine<Domain: AskDomain> {
     /// prewarm and again as it lands, so no warm ever runs in the same tick
     /// as a question's request.
     private func warmMayGoOn(_ id: Int, chat: Int, asked: Int, stamp: AskRecordStamp? = nil) -> Bool {
-        guard warming?.id == id, !Task.isCancelled, isCurrent(chat), newestQuestion == asked, inFlight == nil
+        guard warming?.id == id, !Task.isCancelled, isCurrent(chat), newestQuestion == asked, inFlight == nil,
+              standalonesInFlight == 0
         else { return false }
         return stamp.map { AskRecordStamp(threadRecord) == $0 } ?? true
     }
@@ -636,6 +681,7 @@ public actor AskEngine<Domain: AskDomain> {
         newestQuestion &+= 1
         conversation = nil
         warm = nil
+        warmAfterStandalones = nil
         restoredRecord = []
         restoredCollector = nil
     }
@@ -726,7 +772,8 @@ public actor AskEngine<Domain: AskDomain> {
     ///
     /// A `.standalone` turn stands apart: it doesn't stop the turn in flight,
     /// and `stop()`, `reset()` and a newer question don't stop it. Only
-    /// letting its stream go does.
+    /// letting its stream go does. It does stop a warm being made, which is
+    /// begun again once it ends (`prewarm()`).
     public nonisolated func ask(
         _ question: String,
         mode: AskTurnMode = .conversation
@@ -789,6 +836,12 @@ public actor AskEngine<Domain: AskDomain> {
             continuation.finish(throwing: CancellationError())
             return
         }
+        // **A standalone turn stops a warm as well** (a Siri intent's,
+        // `answerOnce`): a warm's follow-ups request at the device's
+        // generation gate would hold its generation there as it would a
+        // thread's question's. The warm is begun again once it ends.
+        if !mode.joinsThread { standaloneBegan() }
+        defer { if !mode.joinsThread { standaloneEnded() } }
         var ticket: Int?
         if mode.joinsThread {
             newestQuestion &+= 1

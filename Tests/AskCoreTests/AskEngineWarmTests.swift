@@ -576,6 +576,65 @@ extension AskEngineTests {
         #expect(session.followUpsRequests.withLock { $0 }.isEmpty, "the warm's request never ran")
         await engine.settledWarm()
     }
+
+    // MARK: - A standalone turn and the warm
+
+    /// **A standalone turn stops a warm as a thread's question does**
+    /// (`answerOnce`, as a Siri intent asks): the warm's follow-ups request
+    /// holding the generation gate is stopped, so the standalone answer
+    /// never queues behind it, and the warm is begun again once the
+    /// standalone turn ends, the thread having asked nothing since.
+    @Test func aStandaloneTurnStopsAWarmAndItIsBegunAgainAfter() async throws {
+        let gate = AskGenerationGate()
+        let (engine, _, session, _) = makeWarmingEngine(gate: gate)
+        session.followUpsReply.withLock { $0 = Self.chips }
+        session.scripts([
+            grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Why?", "And then?"]),
+            drawsAndHangs("Partly drawn"),
+            grounded("Four.")
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        await engine.settledWarm()
+        session.followUpsHold.arm()
+        _ = try await stoppedAfterItsFirstWords(engine, "and then?")
+        await session.followUpsHold.isReached()
+
+        // Bounded, so a standalone answer queued behind the warm fails the
+        // test rather than holding the run.
+        let answered = try await AskDeadline.run(.seconds(10)) { try await engine.answerOnce("how many?") }
+        #expect(answered?.text == "Four.")
+        #expect(session.followUpsHold.cancellations == 1)
+        session.followUpsHold.release()
+        await engine.settledWarm()
+        #expect(await engine.hasSeededWarm, "begun again once the standalone turn ended")
+        #expect(session.followUpsRequests.withLock { $0 }.count == 2)
+        let seeded = try #require(session.seededRecords.withLock { $0 }.last?.record)
+        #expect(seeded.map(\.reply.answer) == ["Play **Rumours**.", "Partly drawn"])
+        #expect(seeded.last?.reply.followUps == Self.chips)
+    }
+
+    /// **No warm is made beside a standalone turn**: a thread read back
+    /// while one generates builds nothing until it ends, and is warmed then.
+    @Test func aWarmAskedForDuringAStandaloneTurnWaitsForItsEnd() async throws {
+        let (engine, seam, session, _) = makeWarmingEngine()
+        session.followUpsReply.withLock { $0 = Self.chips }
+        session.script(FakeSession.Script(snapshots: [.answering("Four.")], holdsAfterSnapshots: true, toolCallsAfter: 1))
+        let standalone = Task { try await engine.answerOnce("how many?") }
+        try await session.generationIsHeld()
+        let builds = seam.built(.onDevice).count
+
+        await engine.resume(from: [AskThreadTail(question: "what should I play?", answer: "Rumours.", rowTitles: ["Rumours"])])
+        await engine.settledWarm()
+        #expect(seam.built(.onDevice).count == builds, "nothing built beside the standalone turn")
+        #expect(session.followUpsRequests.withLock { $0 }.isEmpty)
+        #expect(await !engine.hasWarm)
+
+        session.releaseGeneration()
+        #expect(try await standalone.value.text == "Four.")
+        await engine.settledWarm()
+        #expect(await engine.hasSeededWarm, "warmed once it ended")
+        #expect(seam.built(.onDevice).count == builds + 1)
+    }
 }
 
 #endif
