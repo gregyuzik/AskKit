@@ -473,10 +473,12 @@ nonisolated package enum AskContinuation {
     /// follow-up end at the line a turn may start at (85% of the window less
     /// the reserve, 5,163 of 8,192), so the seeded session takes a second
     /// turn before it rolls over, and seeds again only then. That leaves
-    /// 1,103 tokens, which also bounds the worst turn a seeded session can
-    /// take: its follow-up prompt (about 220), a first reply to the answer
-    /// cap (1,024), the app's rows for the grounded retry (about 1,200) and
-    /// the re-ask to the cap again come to 7,781 with the session's cost.
+    /// 1,103 tokens. The worst turn a seeded session can take, its follow-up
+    /// prompt (about 220), a first reply to the answer cap (1,024), the
+    /// app's rows for the grounded retry (about 1,200) and the re-ask to the
+    /// cap again, comes to 7,781 with the session's cost, before a recap of
+    /// what the seed left out and the re-ask's domain lines, which can take
+    /// it past the window; a re-ask that overflows fails the turn.
     ///
     /// **On Private Cloud Compute, half of what a session may reach before
     /// it rolls over**, the other half for its turns: a record of three

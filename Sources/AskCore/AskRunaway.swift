@@ -29,8 +29,8 @@ import Synchronization
 /// starts at its usual speed, and the session rolls the stopped exchange back
 /// out of its transcript, prompt, tool calls and all, within 200 ms. So a
 /// stopped turn's session no longer holds the turn the reader saw, and the
-/// next question starts a fresh session with the recap
-/// (`AskConversation.needsFreshSession`).
+/// next question starts a new session seeded with the engine's record of the
+/// thread (`AskConversation.needsFreshSession`, `AskSession.seed(_:)`).
 nonisolated enum AskRunaway {
     /// Where a snapshot shows the model lost its place in the reply.
     nonisolated enum Site: Equatable {

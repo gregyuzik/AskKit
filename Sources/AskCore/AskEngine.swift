@@ -1076,9 +1076,9 @@ public actor AskEngine<Domain: AskDomain> {
                 )
                 kept.turns += 1
                 kept.lastReferent = domain.referent(from: answer)
-                kept.remember(recorded(
+                kept.remember(await recorded(
                     question, prompt: unpictured, answer: answer, showsEveryMatch: showsEveryMatch,
-                    session: kept.box.session, appRetrieved: false
+                    session: kept.box.session, appRetrieved: false, deadline: deadline
                 ))
                 // A generation the deadline gave up on may still be writing on
                 // this session, and a second request on it throws
@@ -1347,11 +1347,13 @@ public actor AskEngine<Domain: AskDomain> {
             let retry = try await plannedPrompt(
                 question: question, domainLines: lines,
                 referentLine: AskContinuation.referentLine(referent),
+                // A seeded session's prompts carry no photo, so its re-ask after
+                // a stop carries the photo lines, as a rolled-back one's does.
                 rolledBack: rolledBack ? (
                     recap: recap,
                     steer: mode == .reroll ? AskContinuation.rerollSteer(excluding: referent) : nil,
                     photoLines: photoLines
-                ) : nil,
+                ) : (stopped != nil ? (recap: nil, steer: nil, photoLines: photoLines) : nil),
                 tier: box.tier,
                 isConversation: mode.joinsThread,
                 box: box, collector: collector, relay: relay,
@@ -1389,9 +1391,9 @@ public actor AskEngine<Domain: AskDomain> {
                 appRetrieved: appRetrieved, needsFreshSession: needsFreshSession,
                 lastReferent: domain.referent(from: answer)
             )
-            fresh.remember(recorded(
+            fresh.remember(await recorded(
                 question, prompt: answeredPrompt, answer: answer, showsEveryMatch: showsEveryMatch,
-                session: box.session, appRetrieved: answeredRetrieved
+                session: box.session, appRetrieved: answeredRetrieved, deadline: deadline
             ))
             conversation = fresh
             // The restored record lives on in this conversation's own now.
@@ -1403,30 +1405,37 @@ public actor AskEngine<Domain: AskDomain> {
     /// `answer`'s exchange as the record keeps it (`AskRecordedExchange`):
     /// its question, prose and tiles' titles for a recap, and for a seed the
     /// prompt it was given, as the record keeps prompts, and the reply the
-    /// reader was shown, every field of the domain's shape. Its tool
-    /// entries are `session`'s, read when a seed is written.
+    /// reader was shown, every field of the domain's shape, and its tool
+    /// entries, read from `session` now, while its newest generation is the
+    /// one that answered: a later one, a follow-up that fails or a Stop
+    /// before any prose, would replace them. Read inside the turn's
+    /// deadline; past it, read from `session` when a seed is written.
     private func recorded(
         _ question: String,
         prompt: String,
         answer: AskAnswer<Row>,
         showsEveryMatch: Bool,
         session: any AskSession,
-        appRetrieved: Bool
-    ) -> AskRecordedExchange {
-        AskRecordedExchange(
+        appRetrieved: Bool,
+        deadline: ContinuousClock.Instant
+    ) async -> AskRecordedExchange {
+        let entries = await Self.read(until: deadline) { await session.newestToolEntries() }
+        return AskRecordedExchange(
             tail: AskThreadTail(question: question, answer: answer.text, rowTitles: answer.tiles.map(\.displayTitle)),
             exchange: AskExchange(
-                prompt: prompt, reply: AskExchange.shown(answer, showsEveryMatch: showsEveryMatch), shape: replyShape
+                prompt: prompt, toolEntries: entries ?? [],
+                reply: AskExchange.shown(answer, showsEveryMatch: showsEveryMatch), shape: replyShape
             ),
-            session: session,
+            session: entries == nil ? session : nil,
             appRetrieved: appRetrieved
         )
     }
 
     /// `session`, a session on `tier` just built, seeded with what of
     /// `record` fits its window (`AskContinuation.seeding(_:budget:)`): the
-    /// newest exchange's tool entries read from the session it ran on, the
-    /// window from the new one, and both, and the seed, inside the turn's
+    /// newest exchange's tool entries read from the session it ran on where
+    /// they weren't read as it was remembered (a stopped turn's), the window
+    /// from the new one, and both, and the seed, inside the turn's
     /// deadline, as every read of a session is. The exchanges seeded and the
     /// tails left to a recap, or nil where nothing was seeded: the record
     /// fits nothing, or the session doesn't seed (`AskSession.seed(_:)`'s
@@ -2196,7 +2205,7 @@ public actor AskEngine<Domain: AskDomain> {
         // session the runaway is in, or, stopped, on one that no longer holds
         // this turn, and one that reaches the cap only keeps this answer,
         // after spending the time a runaway takes. Either way the next
-        // question starts a fresh session with the recap. One the stop or the
+        // question starts a new session seeded with the record. One the stop or the
         // cap left with no follow-ups asks for them on their own, on device,
         // where the stop and the cap are (`AskFollowUpsRequest`).
         if reading.endedShort {

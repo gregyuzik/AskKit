@@ -42,7 +42,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   carries the thread's rows, so a follow-up naming one is grounded as on the session it replaced, and
   an ungrounded answer on it gets the grounded retry, whose planner is told what the last answer was
   about. A relaunched thread is seeded with its questions, prose and titles, and no rows. In plan.md's
-  trial on device, a seeded next ask lost the referent 0.28 of the time in Japanese and 0.05 in
+  trial on device, whose seed was the whole record (about 2,100 tokens, the SDK's own prompts and every
+  exchange's tool entries), a seeded next ask lost the referent 0.28 of the time in Japanese and 0.05 in
   English, against 0.93 and 0.45 for a fresh session with the recap, in about half its time; after a
   runaway, it ran away 2 times in 8 against 7 in 8 on the session that ran away. `AppleAskSession`
   writes each exchange as a prompt in its shape's response format, the first carrying the schema, the

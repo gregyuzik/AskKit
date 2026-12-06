@@ -235,6 +235,10 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         /// releases `countRead`: a snapshot loop caught between two hops when
         /// the deadline gives up on it.
         var holdsCountReadMidStream = false
+        /// The tool calls and outputs this generation's transcript holds,
+        /// which `newestToolEntries()` reports from its start, as
+        /// `AppleAskSession` keeps the newest generation's.
+        var toolEntries: [Transcript.Entry] = []
     }
 
     private let state = Mutex(Script())
@@ -344,6 +348,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         temperatures.withLock { $0.append(temperature) }
         let script = queued.withLock { $0.isEmpty ? nil : $0.removeFirst() } ?? state.withLock { $0 }
         observedCalls.withLock { $0 += script.toolCallsAfter + script.hostToolCalls }
+        toolEntries.withLock { $0 = script.toolEntries }
         return AsyncThrowingStream { [bridge] continuation in
             let task = Task {
                 if let payload = script.payload { await bridge.recordPayload(payload) }
@@ -418,7 +423,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// a session build by `FakeSeam.instructionsSeen`.
     let seededRecords = Mutex<[(record: [AskExchange], afterGenerations: Int)]>([])
     /// What `newestToolEntries()` reports: the rows the newest generation
-    /// read, as a transcript holds them.
+    /// read, as a transcript holds them, its script's from its start.
     let toolEntries = Mutex<[Transcript.Entry]>([])
 
     func seed(_ record: [AskExchange]) async -> Bool {

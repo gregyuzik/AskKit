@@ -6,7 +6,8 @@ import Foundation
 /// `AskEngine` reads each streamed snapshot's prose through `partial(_:)`,
 /// and the reply its stream ended on through `reply(_:stoppedBy:)`, and
 /// everything after it, the store, the thread on disk, the recap, the stopped
-/// exchange put back and the follow-ups request, trusts what it gets.
+/// record a new session is seeded with and the follow-ups request, trusts
+/// what it gets.
 /// A turn a build before the reader saved is read once as it is decoded
 /// (`readBack(_:)`), and one it read is stamped (`version`) and never read
 /// again. The cuts are read from the text's shape alone, so they hold in

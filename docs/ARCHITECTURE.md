@@ -509,7 +509,8 @@ first request (`AskSession.seed(_:)`; [house rule 6](#5-the-house-rules)), with 
 fit (`AskContinuation.seeding(_:budget:)`), and carries the thread's rows into its collector, so it goes
 on as the session it replaces would have, from a follow-up's prompt. A thread read back from disk is
 seeded with its questions, fenced, and its prose and titles, with no kind, chips or rows: its rows went
-with its process. In plan.md's trial on device, a seeded next ask lost the referent 0.28 of the time in
+with its process. In plan.md's trial on device, whose seed was the whole record (about 2,100 tokens, the
+SDK's own prompts and every exchange's tool entries), a seeded next ask lost the referent 0.28 of the time in
 Japanese and 0.05 in English, against 0.93 and 0.45 for a fresh session with the recap and 0.37 and
 0.11 for a session that went on, in about half a fresh session's time (4.75 s against 9.2 s in Japanese,
 where going on took 2.90 s); after a runaway, its next ask ran away 2 of 8 times against 7 of 8 on the
@@ -518,8 +519,9 @@ session that ran away.
 **The seed's budget.** On device a seed holds at most 1,103 estimated tokens: the session's fixed cost
 (instructions, ten tools and the schema, about 3,210), the seed and one measured follow-up (850) end at
 the line a turn may start at (5,163), so the seeded session takes a second turn before it rolls over and
-seeds again; its worst turn (a follow-up prompt, a reply to the cap, the app's rows and a re-ask to the
-cap) ends at 7,781. The newest exchange goes first, with its rows where they fit and without them where
+seeds again. Its worst turn (a follow-up prompt, a reply to the cap, the app's rows and a re-ask to the
+cap) ends at 7,781 before a recap of what the seed left out and the re-ask's domain lines, which can take
+it past the window, and a re-ask that overflows fails the turn. The newest exchange goes first, with its rows where they fit and without them where
 only it fits, then each older one while it fits; what doesn't is recapped ahead of the follow-up's
 prompt. On Private Cloud Compute the budget is half the rollover line. Tokens are estimated from
 characters, four ASCII characters or one other character a token (`AskContinuation.estimatedTokens`):

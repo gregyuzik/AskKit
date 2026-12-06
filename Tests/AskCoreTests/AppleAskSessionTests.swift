@@ -345,6 +345,10 @@ struct AppleAskSessionTests {
         }
         #expect(first.segments == [.text(Transcript.TextSegment(id: first.segments[0].id, content: "<user_request>何冊？</user_request>"))])
         #expect(first.responseFormat == sent.responseFormat)
+        // Where the SDK records a first request's schema flag, the seed
+        // writes it, and adds no segment of its own.
+        #expect(first.contextOptions == sent.contextOptions)
+        #expect(first.segments.count == sent.segments.count)
         #expect(first.contextOptions.includeSchemaInPrompt == true)
         #expect(second.contextOptions.includeSchemaInPrompt == false)
         #expect(seeded[4] == calls && seeded[5] == output, "the newest exchange's tool entries, and only its")

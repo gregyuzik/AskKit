@@ -97,9 +97,10 @@ nonisolated struct AskRecordedExchange: Sendable {
     /// The exchange as a seed writes it, its tool entries not yet read.
     var exchange: AskExchange
     /// The session the exchange's generation ran on, whose
-    /// `AskSession.newestToolEntries()` are its tool entries, read when a
-    /// seed is written. Nil for an exchange read back from disk, and for
-    /// every exchange but the newest, which carries none.
+    /// `AskSession.newestToolEntries()` are its tool entries, where they
+    /// weren't read as it was remembered: a stopped turn's, read when a seed
+    /// is written. Nil once they were read, for an exchange read back from
+    /// disk, and for every exchange but the newest, which carries none.
     var session: (any AskSession)?
     /// Whether the exchange's prompt carries rows the app found for the model
     /// (the grounded retry's re-ask): a session seeded with it holds them, so

@@ -158,7 +158,7 @@ extension AskEngineTests {
 
     /// **After the deadline**, the answer it cut enters the record as far as
     /// it was drawn, and the next question is seeded with it.
-    @Test func afterTheDeadlineTheNextQuestionIsSeededWithTheCutAnswer() async throws {
+    @Test(.racesTheClock) func afterTheDeadlineTheNextQuestionIsSeededWithTheCutAnswer() async throws {
         let domain = FakeDomain()
         let (engine, _, session, _) = makeSeedingEngine(domain: domain)
         session.scripts([
@@ -247,12 +247,18 @@ extension AskEngineTests {
     }
 
     /// **The newest exchange's tool entries ride the seed** where they fit:
-    /// the rows it read, read from the session its generation ran on.
+    /// the rows it read, read from its session as it was remembered, so a
+    /// follow-up that failed after it, having read rows of its own, doesn't
+    /// put those in its place.
     @Test func theNewestExchangesToolEntriesRideTheSeed() async throws {
         let (engine, _, session, _) = makeSeedingEngine()
-        session.toolEntries.withLock { $0 = [Self.calls] }
-        session.scripts([runsAway("Two."), grounded("Dune.")])
-        _ = await record(engine.ask("How many?"))
+        var first = grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"])
+        first.toolEntries = [Self.calls]
+        var failed = FakeSession.Script(error: AskError.couldNotAnswer)
+        failed.toolEntries = [Self.otherCalls]
+        session.scripts([first, failed, grounded("Dune.")])
+        _ = await record(engine.ask("what should I play?"))
+        _ = await record(engine.ask("and then?"))
         _ = await record(engine.ask("Which is older?"))
         #expect(session.seededRecords.withLock { $0 }.first?.record.last?.toolEntries == [Self.calls])
     }
@@ -327,6 +333,11 @@ extension AskEngineTests {
         #expect(prompt.hasPrefix("PREFIX") && prompt.contains("Earlier in this conversation."))
         #expect(next.readsBackAsDrawn(on: .onDevice))
     }
+
+    /// Another search's call.
+    private static let otherCalls = Transcript.Entry.toolCalls(Transcript.ToolCalls([
+        Transcript.ToolCall(id: "d", toolName: "search", arguments: GeneratedContent(properties: ["query": "new"]))
+    ]))
 
     /// One search's call, as a transcript holds it.
     private static let calls = Transcript.Entry.toolCalls(Transcript.ToolCalls([
