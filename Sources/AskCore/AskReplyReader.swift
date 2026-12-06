@@ -196,34 +196,35 @@ nonisolated enum AskReplyReader {
     }
 
     /// The reply `snapshot` as the reader kept it, `reading` being what
-    /// `reply(_:stoppedBy:)` read of it: every field the model finished, in
-    /// the reply's order, each as the answer keeps it, and none it hadn't.
-    /// What a stopped exchange puts back into its session
-    /// (`AskSession.restoreStoppedExchange(reply:)`), so the model's own
-    /// reply ahead of the re-ask holds no runaway and no field half-written.
+    /// `reply(_:stoppedBy:)` read of it: each field as the answer keeps it,
+    /// in the reply's order. What a stopped exchange puts back into its
+    /// session (`AskSession.restoreStoppedExchange(reply:)`), so the model's
+    /// own reply ahead of the re-ask holds no runaway and no field
+    /// half-written.
     ///
     /// - **The prose** as the answer keeps it (`Reading.text`): without what
     ///   the reply's structure left after it, and as far as a partial draws
     ///   it where a stall or the cap cut it.
-    /// - **The kind** once the model went on past it, since a kind half
-    ///   written is no kind (`cou`); **`showsEveryMatch`** once written;
-    ///   **the tiles** once the follow-ups began.
+    /// - **The kind, `showsEveryMatch` and the tiles** only where the answer
+    ///   keeps them (`Reading.choseTheRest`): a reply that ended before its
+    ///   follow-ups, at the cap or a stop, kept none, the model never having
+    ///   finished them.
     /// - **The follow-ups** the model finished, as chips (`Reading.followUps`),
-    ///   once they began: none the model was still writing.
+    ///   once they began.
     ///
-    /// A reply that ended in its answer keeps the answer alone, since the
-    /// model wrote nothing else (#145's trial: a response that holds only an
-    /// answer can teach the next reply to write only one; nothing here
-    /// invents the rest).
+    /// So a reply that ended before its follow-ups puts back its answer
+    /// alone. #145's trial saw a response that held only an answer teach the
+    /// next reply to write only one, and close it with `」}<ctrl46>}`; what
+    /// would fill the rest is unmeasured, so nothing here invents it, and
+    /// the engine stops such a reply where its structure shows.
     static func keptReply(_ snapshot: AskReplySnapshot, read reading: Reading) -> AskReplySnapshot {
-        let followUpsBegan = snapshot.followUps != nil
-        let kindFinished = snapshot.showsEveryMatch != nil || snapshot.tiles != nil || followUpsBegan
+        guard reading.choseTheRest else { return AskReplySnapshot(answer: reading.text) }
         return AskReplySnapshot(
             answer: reading.text,
-            questionKind: kindFinished ? snapshot.questionKind : nil,
+            questionKind: snapshot.questionKind,
             showsEveryMatch: snapshot.showsEveryMatch,
-            tiles: followUpsBegan ? snapshot.tiles : nil,
-            followUps: followUpsBegan ? reading.followUps : nil
+            tiles: snapshot.tiles,
+            followUps: snapshot.followUps == nil ? nil : reading.followUps
         )
     }
     #endif

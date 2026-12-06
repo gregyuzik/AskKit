@@ -185,13 +185,13 @@ import Testing
         #expect(!reading.endedShort && reading.choseTheRest && reading.followUps == ["Which?", "And?"])
     }
 
-    /// **The reply as the reader kept it holds every field the model
-    /// finished, and nothing half-written** (#145's trial: a response with
-    /// fewer fields than the model wrote teaches the next reply to drop
-    /// them): the prose as read; the kind once the model went on past it,
-    /// `showsEveryMatch` once written, the tiles once the follow-ups began,
-    /// and the follow-ups the model finished, as chips.
-    @Test func theReplyAsKeptHoldsEveryFieldTheModelFinished() {
+    /// **The reply as the reader kept it holds each field as the answer
+    /// keeps it, and nothing half-written**: stopped in its follow-ups, the
+    /// prose, the kind, `showsEveryMatch`, the tiles and the follow-ups the
+    /// model finished, as chips; ended before them, by a stall or a stop in
+    /// its answer, the answer alone, since the answer keeps no kind or tiles
+    /// the model never finished, and nothing is invented for them.
+    @Test func theReplyAsKeptHoldsEachFieldAsTheAnswerKeepsIt() {
         let whole = AskReplySnapshot(
             answer: "全部で8冊です。", questionKind: "count", showsEveryMatch: false, tiles: ["Go"],
             followUps: ["一番古いのは？", "他には？」]}ctrl46```json"]
@@ -201,21 +201,19 @@ import Testing
             answer: "全部で8冊です。", questionKind: "count", showsEveryMatch: false, tiles: ["Go"],
             followUps: ["一番古いのは？", "他には？"]
         ))
-        // Stalled in its tiles: the kind and `showsEveryMatch` were finished,
-        // the tiles weren't, and no follow-up began.
-        let inItsTiles = AskReplySnapshot(answer: "全部で8冊です。", questionKind: "count", showsEveryMatch: false, tiles: ["G"])
-        #expect(AskReplyReader.keptReply(inItsTiles, read: AskReplyReader.reply(inItsTiles, stoppedBy: .stall))
-            == AskReplySnapshot(answer: "全部で8冊です。", questionKind: "count", showsEveryMatch: false))
-        // Stalled in its kind: a kind half-written is no kind.
-        let inItsKind = AskReplySnapshot(answer: "全部で8冊です。", questionKind: "cou")
-        #expect(AskReplyReader.keptReply(inItsKind, read: AskReplyReader.reply(inItsKind, stoppedBy: .stall))
-            == AskReplySnapshot(answer: "全部で8冊です。"))
-        // Stopped in its answer: the model wrote nothing else, and nothing is
-        // invented for it.
-        let inItsAnswer = AskReplySnapshot(answer: "全部で8冊です。」}ctrl46")
-        #expect(AskReplyReader.keptReply(
-            inItsAnswer, read: AskReplyReader.reply(inItsAnswer, stoppedBy: .structure(.answer))
-        ) == AskReplySnapshot(answer: "全部で8冊です。"))
+        for (snapshot, stop) in [
+            // Stalled in its tiles, after its kind.
+            (AskReplySnapshot(answer: "全部で8冊です。", questionKind: "count", showsEveryMatch: false, tiles: ["G"]),
+             AskRunaway.Stop.stall),
+            // Stalled in its kind: a kind half-written is no kind.
+            (AskReplySnapshot(answer: "全部で8冊です。", questionKind: "cou"), .stall),
+            // Stopped in its answer: the model wrote nothing else.
+            (AskReplySnapshot(answer: "全部で8冊です。」}ctrl46"), .structure(.answer))
+        ] {
+            let read = AskReplyReader.reply(snapshot, stoppedBy: stop)
+            #expect(AskReplyReader.keptReply(snapshot, read: read) == AskReplySnapshot(answer: read.text))
+            #expect(read.text == "全部で8冊です。")
+        }
     }
 
     // MARK: - Properties

@@ -1397,7 +1397,7 @@ extension Trait where Self == ConditionTrait {
     /// (#145, #114). The session rolled the stopped exchange out, so the rows
     /// the grounded retry carries would be the session's first prompt, which
     /// the on-device model copies into its answer. A session that can put
-    /// the exchange back gets the answer as far as the model wrote it, before
+    /// the exchange back gets the answer as its reader kept it, before
     /// the re-ask, and the re-ask is the one a kept exchange gets: no recap,
     /// steer or photo sent again, since the first prompt, put back, holds
     /// them.
@@ -1433,7 +1433,7 @@ extension Trait where Self == ConditionTrait {
         #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
-    /// **What goes back is the answer as the engine read it, never the
+    /// **What goes back is the reply as the reader kept it, never the
     /// runaway**: stopped in its prose, the prose before the reply's
     /// structure; stopped in its follow-ups, the prose, the kind, the tiles
     /// and the follow-ups the model finished.
@@ -1469,13 +1469,40 @@ extension Trait where Self == ConditionTrait {
         #expect(reply.followUps == ["一番古いのは？", "他には？"])
     }
 
-    /// **What goes back is every field the model finished** (#145's trial:
-    /// a response that held only its answer taught the next reply to write
-    /// only an answer, and close it with `」}<ctrl46>}`), each as the reader
-    /// kept it (`AskReplyReader.keptReply(_:read:)`): stalled in its tiles,
-    /// the prose, the kind and `showsEveryMatch`, finished before them, and
-    /// not the tiles it was still writing.
-    @Test func aStoppedReplyGoesBackWithEveryFieldTheModelFinished() async throws {
+    /// **A re-ask that writes its answer alone and runs on is stopped there
+    /// too** (#145's trial: after a put-back that held only an answer, the
+    /// re-ask wrote the answer field alone and closed it with `」}<ctrl46>}`).
+    /// Its answer lands finished, with none of that residue, and with the
+    /// follow-ups a request of their own gives; the next question starts a
+    /// fresh session with the recap.
+    @Test func aReAskThatRunsAwayInItsAnswerAfterAPutBackIsStoppedAndGetsItsFollowUps() async throws {
+        let (engine, session, _) = makeOnDeviceEngine()
+        session.restoresStoppedExchanges.withLock { $0 = true }
+        session.followUpsReply.withLock { $0 = ["一番古いのは？", "他には？"] }
+        session.scripts([
+            FakeSession.Script(snapshots: [.answering("全部で8冊です。」}ctrl46```json")], hangsAfterSnapshots: true),
+            FakeSession.Script(snapshots: [.answering("見つかったのは8冊です。」}<ctrl46>}")], hangsAfterSnapshots: true),
+            grounded("Fresh.")
+        ])
+        let recording = await record(engine.ask("何冊ありますか？"))
+        #expect(session.restoredExchanges.withLock { $0 }.map(\.reply) == [AskReplySnapshot(answer: "全部で8冊です。")])
+        let answer = try #require(recording.answer)
+        #expect(answer.text == "見つかったのは8冊です。")
+        #expect(!answer.isTruncated)
+        #expect(answer.followUps == ["一番古いのは？", "他には？"])
+        #expect(!recording.partials.contains { $0.contains("ctrl") || $0.contains("}") })
+        #expect(session.generationsCancelled.withLock { $0 } == 2)
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
+        let next = await record(engine.ask("一番古いのは？"))
+        #expect(next.answer?.text == "Fresh.")
+        #expect(next.summarizedCount == 1)
+    }
+
+    /// **What goes back is each field as the answer keeps it**
+    /// (`AskReplyReader.keptReply(_:read:)`): stalled in its tiles, before
+    /// its follow-ups, the answer keeps no kind or tiles, so the prose goes
+    /// back alone, never a kind or tiles the model hadn't finished.
+    @Test func aReplyStalledBeforeItsFollowUpsGoesBackAsItsAnswerAlone() async throws {
         let (engine, session, _) = makeOnDeviceEngine()
         await engine.stallingAfter(.milliseconds(50))
         session.restoresStoppedExchanges.withLock { $0 = true }
@@ -1488,9 +1515,7 @@ extension Trait where Self == ConditionTrait {
         ])
         let recording = await record(engine.ask("何冊ありますか？"))
         #expect(recording.answer?.text == "From the search.")
-        #expect(session.restoredExchanges.withLock { $0 }.map(\.reply) == [AskReplySnapshot(
-            answer: "全部で8冊です。", questionKind: AskQuestionKind.count.rawValue, showsEveryMatch: false
-        )])
+        #expect(session.restoredExchanges.withLock { $0 }.map(\.reply) == [AskReplySnapshot(answer: "全部で8冊です。")])
         #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 

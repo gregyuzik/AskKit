@@ -191,7 +191,10 @@ nonisolated public protocol AskSession: Sendable {
     /// the model's own ahead of the rows it is handed, the on-device model
     /// copies them into its answer (#114, #145). Its own earlier answer ahead
     /// of them is what keeps it writing prose, so the engine hands back the
-    /// answer as far as the model wrote it, without the runaway.
+    /// reply as its reader kept it: the prose without the runaway, and the
+    /// kind, tiles and finished follow-ups where the answer keeps them
+    /// (`AskReplyReader.keptReply(_:read:)`). Write every field it holds, in
+    /// the schema's order.
     ///
     /// False by default: a session of a host's own keeps its transcript as it
     /// is, and the re-ask carries what the first prompt did instead (the

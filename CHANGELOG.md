@@ -33,9 +33,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   the engine stops a first answer it won't keep, the grounded retry's rows would be the session's first
   prompt, and on device the model copies rows it meets so (#114). `AppleAskSession` puts back the prompt
   as the SDK wrote it and the reply as the engine's reader kept it, once the SDK's rollback is done: its
-  prose without the runaway, and every later field the model finished (kind, `showsEveryMatch`, tiles,
-  the follow-ups it finished), none half-written, in the schema's order. Measured on device under a forced stall in Japanese and Korean, the re-ask copied rows, notes
-  or titles outside the question's key in 0 of 40 asks, against 23 of 40 with the recap re-sent instead.
+  prose without the runaway, and, where it was stopped in its follow-ups, its kind, `showsEveryMatch`,
+  tiles and the follow-ups it finished, in the schema's order. Measured on device under a forced stall
+  in Japanese and Korean, the re-ask copied rows, notes or titles outside the question's key in 0 of 40
+  asks, against 23 of 40 with the recap re-sent instead.
   Defaulted to put nothing back, so a session of a host's own needs no change: its re-ask carries the
   recap, steer and photo the first prompt did, as before.
 

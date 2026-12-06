@@ -206,9 +206,9 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      generation returning. So the stopped turn's tool calls are counted as the stop fires, and the next
      question starts a fresh session with the recap. The grounded retry puts a stopped first answer back
      before it re-asks (`AskSession.restoreStoppedExchange(reply:)`): its prompt as the SDK wrote it,
-     and the reply as the reader kept it (`AskReplyReader.keptReply(_:read:)`), its prose without the
-     runaway and the kind, tiles and finished follow-ups only where the model had gone on past them, so
-     no field half-written goes back. Rolled out, it would leave the rows the
+     and the reply as the reader kept it (`AskReplyReader.keptReply(_:read:)`): its prose without the
+     runaway, and, stopped in its follow-ups, its kind, tiles and the follow-ups it finished; stopped
+     before them, the prose alone, as the answer keeps no kind or tiles then. Rolled out, it would leave the rows the
      re-ask carries as the session's first prompt, and on device the model copies rows it meets so, with
      no answer of its own before them (#114; 2 of 10 such re-asks in #145's first run). A session that
      can't put it back gets a re-ask that carries the recap, steer and photo the first prompt did.
