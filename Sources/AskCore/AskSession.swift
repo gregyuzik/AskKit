@@ -213,10 +213,12 @@ nonisolated public protocol AskSession: Sendable {
     /// A seeded session goes on from the thread as the reader saw it, and the
     /// next prompt is a follow-up's (`AskExchange` says what each holds).
     ///
-    /// **The schema goes with the first prompt.** The engine's request after a
-    /// seed is a follow-up's, which doesn't send the reply's schema again, so
-    /// a session that writes a schema with a prompt writes it with the
-    /// first exchange's, as its first request would have.
+    /// **The schema goes with the first prompt alone.** A session that writes
+    /// a schema with a prompt writes it with the first exchange's, as its
+    /// first request would have. The engine's request after a seed is a
+    /// follow-up's, which on Private Cloud Compute doesn't send the reply's
+    /// schema again, and on device sends it, as every request there does
+    /// (`AskGenerationRequest.includeSchemaInPrompt`).
     ///
     /// False by default: a session of a host's own starts empty, and the
     /// engine's first prompt carries a recap of the thread, as it always has.
@@ -337,9 +339,13 @@ nonisolated public struct AskGenerationRequest: Sendable {
     public var temperature: Double
     /// How much the tier should reason, or nil for none asked.
     public var reasoningLevel: AskReasoningLevel?
-    /// Whether the prompt carries the reply's schema: a session's first
-    /// request does, and a follow-up on it, or a seeded session's request,
-    /// doesn't send it again.
+    /// Whether the prompt carries the reply's schema. On device every
+    /// request the engine streams does: "Doing so improves the output
+    /// quality, but requires that the model consumes more input tokens"
+    /// ("Analyzing the runtime performance of your Foundation Models app",
+    /// *Reduce token consumption*). On Private Cloud Compute a session's
+    /// first request does, and a follow-up on it, or a seeded session's
+    /// request, whose seed's first prompt carries it, doesn't send it again.
     public var includeSchemaInPrompt: Bool
     /// The reply the request asks for: `AskReply` for `.full`,
     /// `AskProseReply` for `.prose`.

@@ -989,6 +989,17 @@ public actor AskEngine<Domain: AskDomain> {
         threadFollowUpTools = tools
     }
 
+    /// Whether every on-device request sends the reply's schema:
+    /// `AskContinuation.schemaRidesEveryOnDeviceRequest`, unless a test asks
+    /// for the other arm.
+    private(set) var schemaRidesEveryOnDeviceRequest = AskContinuation.schemaRidesEveryOnDeviceRequest
+
+    /// A test's choice of `schemaRidesEveryOnDeviceRequest`, so each arm, its
+    /// requests and its window, is proved.
+    func sendingTheSchemaOnEveryOnDeviceRequest(_ sends: Bool) {
+        schemaRidesEveryOnDeviceRequest = sends
+    }
+
     /// The reply of the last generation `stream` ran, as the reader kept it
     /// (`AskReplyReader.keptReply(_:read:)`), when it was stopped as a
     /// runaway and thrown away as ungrounded, or nil. The session rolled its
@@ -1312,7 +1323,9 @@ public actor AskEngine<Domain: AskDomain> {
                 box: box, traits: traits, collector: collector, relay: relay,
                 // A seeded session's first request is a follow-up's: the
                 // thread's rows, carried into its collector, ground what
-                // names them, and the seed's first prompt has the schema.
+                // names them, and the seed's first prompt has the schema,
+                // which on device the request sends again, as every request
+                // there does.
                 isFollowUp: seeded != nil, appRetrieved: seededAppRetrieved,
                 requiresToolCall: requiresToolCall,
                 temperature: Self.temperature(for: mode),
@@ -1423,7 +1436,9 @@ public actor AskEngine<Domain: AskDomain> {
                 box: box, traits: traits, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: true,
                 temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
-                // A seeded session has the schema in its first prompt.
+                // A seeded session has the schema in its first prompt. On
+                // device every request sends it again regardless
+                // (`AskContinuation.schemaRidesEveryOnDeviceRequest`).
                 schemaSent: reseeded,
                 started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
             )
@@ -1502,7 +1517,10 @@ public actor AskEngine<Domain: AskDomain> {
             record[record.count - 1].exchange = record[record.count - 1].exchange.carrying(entries)
         }
         let window = await read(until: deadline) { await session.contextSize() } ?? nil
-        let plan = AskContinuation.seeding(record, budget: AskContinuation.seedBudget(contextSize: window, tier: tier))
+        let plan = AskContinuation.seeding(record, budget: AskContinuation.seedBudget(
+            contextSize: window, tier: tier, shape: replyShape,
+            schemaRidesEveryRequest: schemaRidesEveryOnDeviceRequest
+        ))
         guard !plan.seeded.isEmpty else {
             log.routing("\(tier.rawValue) can't seed a session: the newest exchange doesn't fit its window")
             return nil
@@ -1707,7 +1725,10 @@ public actor AskEngine<Domain: AskDomain> {
     /// whether the answer shows every match, which its exchange in the record
     /// says (`AskExchange.shown`). `recordedPrompt` is `prompt` as the record
     /// keeps it, without its photo lines; `schemaSent` says the session has
-    /// the reply's schema already, from a seed's first prompt.
+    /// the reply's schema already, from a seed's first prompt, so a request
+    /// that sends it only where the session hasn't, on Private Cloud Compute
+    /// or on device where only a first request sends it
+    /// (`AskContinuation.schemaRidesEveryOnDeviceRequest`), doesn't.
     private func stream(
         question: String,
         prompt: String,
@@ -1882,10 +1903,17 @@ public actor AskEngine<Domain: AskDomain> {
             // Light reasoning on Private Cloud Compute, the level its
             // grounding was measured at; none is asked of the on-device model.
             reasoningLevel: isPCC ? .light : nil,
-            // A follow-up rides a session that has already seen the schema,
-            // and so does a seeded one, whose first prompt carries it.
-            // Re-sending it is tokens spent on nothing.
-            includeSchemaInPrompt: !isFollowUp && !schemaSent,
+            // On device, every request sends it
+            // (`AskContinuation.schemaRidesEveryOnDeviceRequest`, which says
+            // why: "Doing so improves the output quality, but requires that
+            // the model consumes more input tokens"). On Private Cloud
+            // Compute, a follow-up rides a session that has already seen the
+            // schema, and so does a seeded one, whose first prompt carries
+            // it: "If you've already made a similar request …, you can
+            // exclude the schema in subsequent requests" ("Analyzing the
+            // runtime performance of your Foundation Models app", *Reduce
+            // token consumption*).
+            includeSchemaInPrompt: (!isPCC && schemaRidesEveryOnDeviceRequest) || (!isFollowUp && !schemaSent),
             // The domain's, the same on every turn of the session, so the
             // schema it saw is the one it answers in.
             shape: shape
@@ -2729,13 +2757,14 @@ public actor AskEngine<Domain: AskDomain> {
     /// Whether the next turn should roll this conversation over rather than
     /// waiting for the overflow: the last response's input and output — the
     /// transcript the next request starts from — against the window, by the
-    /// kept tier's rule (`AskContinuation.shouldRollOver(usedTokens:contextSize:tier:)`).
+    /// kept tier's rule, with the next turn's schema where it sends one
+    /// (`AskContinuation.shouldRollOver(usedTokens:contextSize:tier:shape:schemaRidesEveryRequest:)`).
     ///
     /// Both are read inside the turn's deadline. One that runs out of it
     /// reads as a tier that couldn't say, and the turn count decides alone,
-    /// as `shouldRollOver(usedTokens:contextSize:tier:)` says: with the
-    /// deadline gone there is no time to start a session over either, and
-    /// the follow-up fails at once, leaving the session to be started fresh.
+    /// as that rule says: with the deadline gone there is no time to start a
+    /// session over either, and the follow-up fails at once, leaving the
+    /// session to be started fresh.
     private func shouldRollOver(_ kept: AskConversation<Row>, deadline: ContinuousClock.Instant) async -> Bool {
         let session = kept.box.session
         let usage = await read(until: deadline) { await session.usage() } ?? nil
@@ -2744,7 +2773,9 @@ public actor AskEngine<Domain: AskDomain> {
         return AskContinuation.shouldRollOver(
             usedTokens: usage.flatMap { ($0.inputTokens ?? 0) + ($0.outputTokens ?? 0) },
             contextSize: size,
-            tier: kept.box.tier
+            tier: kept.box.tier,
+            shape: replyShape,
+            schemaRidesEveryRequest: schemaRidesEveryOnDeviceRequest
         )
     }
 }

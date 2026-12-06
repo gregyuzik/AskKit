@@ -441,13 +441,18 @@ request streams as before, and a first answer that read nothing gets the grounde
 Compute calls its tools of its own accord, and is asked neither.
 
 **The reply's shape.** Every generation streams through `AskSession.stream(_:)` in the domain's
-`replyShape`, the same on every turn of a session, since a follow-up isn't sent the schema again.
-`AppleAskSession` streams `AskReply` for `.full` and `AskProseReply` for `.prose`, static `@Generable`
-schemas sharing their `answer` and `followUps` guides. A session built outside AskKit without its own
-shaped stream gets a default streaming the full reply for either shape; the engine reads only a prose
-turn's answer and follow-ups, so its answers are the same, without the saving. By the on-device model's
-count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 698 tokens and `AskProseReply`'s
-186, so a prose session's first turn saves 512.
+`replyShape`, the same on every turn of a session, since a follow-up on Private Cloud Compute isn't sent
+the schema again. `AppleAskSession` streams `AskReply` for `.full` and `AskProseReply` for `.prose`,
+static `@Generable` schemas sharing their `answer` and `followUps` guides. A session built outside AskKit
+without its own shaped stream gets a default streaming the full reply for either shape; the engine reads
+only a prose turn's answer and follow-ups, so its answers are the same, without the saving. By the
+on-device model's count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 698 tokens and
+`AskProseReply`'s 186, counted before `tiles` took its bound, which adds a few. On device every request
+sends it (`AskContinuation.schemaRidesEveryOnDeviceRequest`): "Doing so improves the output quality, but
+requires that the model consumes more input tokens" ("Analyzing the runtime performance of your
+Foundation Models app", *Reduce token consumption*), and on device the format failed on follow-ups as
+well (continuing next asks ran away 7 of 39 in Japanese, #145). So a prose session saves 512 on every
+on-device turn, and on Private Cloud Compute on its first.
 
 ### Entitlements
 
@@ -579,14 +584,20 @@ Japanese and 0.05 in English, against 0.93 and 0.45 for a fresh session with the
 where going on took 2.90 s); after a runaway, its next ask ran away 2 of 8 times against 7 of 8 on the
 session that ran away.
 
-**The seed's budget.** On device a seed holds at most 1,103 estimated tokens: the session's fixed cost
-(instructions, ten tools and the schema, about 3,210), the seed and one measured follow-up (850) end at
-the line a turn may start at (5,163), so the seeded session takes a second turn before it rolls over and
-seeds again. Its worst turn (a follow-up prompt, a reply to the cap, the app's rows and a re-ask to the
-cap) ends at 7,781 before a recap of what the seed left out and the re-ask's domain lines, which can take
-it past the window, and a re-ask that overflows fails the turn. The newest exchange goes first, with its rows where they fit and without them where
-only it fits, then each older one while it fits; what doesn't is recapped ahead of the follow-up's
-prompt. On Private Cloud Compute the budget is half the rollover line. Tokens are estimated from
+**The seed's budget.** On device the session's fixed cost (instructions, ten tools and the schema, about
+3,210) and the seed end at the line a turn may start at. With the schema on every request that line is
+4,465 for `AskReply` (85% of the window, 6,963, less a 2,498-token reserve that holds the next turn's
+schema), so a seed holds at most 1,255 tokens, and the seeded session rolls over after its first turn: a
+second turn's allowance (850, 1,548 with the schema) would leave nothing to seed. For `AskProseReply` the
+reserve is 1,986 and the budget 1,767, its fixed cost still taken as `AskReply`'s. Its worst turn (a
+follow-up prompt, a reply to the cap, the app's rows and a re-ask to the cap, each request with the
+schema) ends at 9,329, past the window, and a re-ask that overflows fails the turn. Where only a
+session's first request sends the schema (the probe's other arm), the line is 5,163, a seed holds 1,103
+and leaves room for one measured follow-up, so the seeded session takes a second turn before it rolls
+over, and its worst turn ends at 7,781, before a recap of what the seed left out and the re-ask's domain
+lines. The newest exchange goes first, with its rows where they fit and without them where only it
+fits, then each older one while it fits; what doesn't is recapped ahead of the follow-up's prompt. On
+Private Cloud Compute the budget is half the rollover line. Tokens are estimated from
 characters, four ASCII characters or one other character a token (`AskContinuation.estimatedTokens`),
 one estimate for every tier: Private Cloud Compute and a host's model have no tokenizer AskKit can ask,
 and the device's, which counts without a session (`SystemLanguageModel.tokenCount(for:)`), is
@@ -610,7 +621,8 @@ without what the reply's structure left after it, which a chat an earlier build 
 
 **Rollover.** A kept conversation rolls over at the domain's turn limit (8 on Private Cloud Compute and
 3 on device by default), when the last response used 75% of the window, or, on device, when the last
-response plus a 1,800-token reserve for the next turn would pass 85% of it. A session that reports no
+response plus a reserve for the next turn would pass 85% of it: 1,800 tokens, and the schema's 698 for
+`AskReply` or 186 for `AskProseReply`, which every on-device request sends. A session that reports no
 window size or no usage rolls over on the turn limit alone. A follow-up that overflows the window is
 asked again at once, once, on a new session, seeded, and a seeded session's first request that
 overflows on one opened with a recap; the stream reports `.restarted` on the same tier, its prose thrown away, unless it had drawn prose with less than
@@ -619,19 +631,21 @@ under the prose.
 
 The on-device numbers are measured. Before any tool runs, a session's fixed cost is about 3,560 of its
 8,192 tokens: instructions 612, ten tools 1,898, `AskReply`'s schema 698 and a first prompt about 350.
-Three turns ended at 4,272, 5,061 and 5,908 tokens, with replies of 130 to 300 tokens, under the cap.
-A turn starts at 5,163 tokens at most (85% of the window less the reserve), so one whose reply runs to
-the 1,024-token cap still ends inside the window: its prompt and tool results take about 1,420 of the
-reserve, and 5,163 + 1,420 + 1,024 is 7,607. The reserve counts two tool calls, and an on-device request
+Three turns ended at 4,272, 5,061 and 5,908 tokens, with replies of 130 to 300 tokens, under the cap,
+the schema sent with the first alone; with it on every request, each follow-up adds its 698 too, and the
+5,061 a second turn ended at rolls over. A turn starts at 4,465 tokens at most (85% of the window less
+the reserve; 5,163 where only a first request sends the schema), so one whose reply runs to the
+1,024-token cap still ends inside the window: its prompt and tool results take about 1,420 of the
+reserve, and 4,465 + 1,420 + 698 + 1,024 is 7,607. The reserve counts two tool calls, and an on-device request
 may make three (`AskContinuation.onDeviceToolCallsPerRequest`): a third twelve-row listing can pass it,
 and a follow-up that overflows rolls over as any does. A fresh session whose first reply and grounded
 re-ask both run to the cap doesn't quite fit: the fixed cost about 3,560, a recap of up to about 400, the
 first reply 1,024, the re-ask's own prefix, lines and question about 350, the app's rows about 1,200,
-`AskReply`'s schema again (698, which a re-ask on a session no seed wrote sends with its prompt) and the
-re-ask 1,024 come to about 8,250, some 60 past the window, and a re-ask that overflows fails the turn,
-with Try Again. It takes a first reply that ran to the cap unstopped: a runaway is stopped where it shows
-or where it stalls (step 7), and its re-ask runs on a new session seeded with the reply as kept, whose
-first prompt has the schema. And on a session that holds its first request to a tool call
+`AskReply`'s schema again (698, which a re-ask sends with its prompt) and the re-ask 1,024 come to about
+8,250, some 60 past the window, and a re-ask that overflows fails the turn, with Try Again. It takes a
+first reply that ran to the cap unstopped: a runaway is stopped where it shows or where it stalls (step
+7), and its re-ask runs on a new session seeded with the reply as kept, whose first prompt has the
+schema, as the re-ask's own does. And on a session that holds its first request to a tool call
 ([retrieval before the answer](#tiers-and-the-seam)) there is no first reply to throw away: that turn
 is the fixed cost, a recap, at most three calls' results and one reply. The same turn takes under 6% of
 Private Cloud Compute's window.

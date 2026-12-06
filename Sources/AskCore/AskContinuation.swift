@@ -424,29 +424,76 @@ nonisolated package enum AskContinuation {
     /// headroom for an answer longer than the ones measured.
     static let onDeviceCeiling = 0.85
 
-    /// What one more on-device follow-up adds at its worst, in tokens: the
-    /// follow-up prompt (~220 with twelve referent titles and a clamped
-    /// question), two tool calls and their results (~1,200 when one of them
-    /// is a twelve-row listing), and the reply (up to 311 measured). A reply
-    /// that runs to `onDeviceAnswerCap` instead takes the ceiling's headroom:
-    /// a turn starts at 5,163 of 8,192 at most, and 5,163 + 1,420 + 1,024 is
-    /// 7,607. A request may make three calls
-    /// (`onDeviceToolCallsPerRequest`), and a third twelve-row listing can
-    /// pass this; a follow-up that overflows rolls over as any does. A
-    /// request whose tools the limit turned off ends on a response sent no
-    /// tool definitions, so the usage it leaves reads short by them, and the
-    /// next turn can start fuller than this allows.
+    /// What one more on-device follow-up adds at its worst, in tokens, less
+    /// the reply's schema, which `onDeviceTurnReserve(shape:schemaRidesEveryRequest:)`
+    /// adds where every request sends it: the follow-up prompt (~220 with
+    /// twelve referent titles and a clamped question), two tool calls and
+    /// their results (~1,200 when one of them is a twelve-row listing), and
+    /// the reply (up to 311 measured). A reply that runs to
+    /// `onDeviceAnswerCap` instead takes the ceiling's headroom: a turn
+    /// starts at 4,465 of 8,192 at most with `AskReply`'s schema on every
+    /// request (5,163 without it), and 4,465 + 1,420 + 698 + 1,024 is 7,607.
+    /// A request may make three calls (`onDeviceToolCallsPerRequest`), and a
+    /// third twelve-row listing can pass this; a follow-up that overflows
+    /// rolls over as any does. A request whose tools the limit turned off
+    /// ends on a response sent no tool definitions, so the usage it leaves
+    /// reads short by them, and the next turn can start fuller than this
+    /// allows.
     ///
     /// **Why the 75% rule isn't enough on device.** Measured on a domain with
     /// ten tools: a session's fixed cost is ~3,560 of the 8,192 tokens before
     /// any tool runs (instructions 612, ten tools 1,898, `AskReply`'s schema
     /// 698, or `AskProseReply`'s 186, the first prompt ~350), and three turns
-    /// ended at 4,272, 5,061 and 5,908. A turn that starts at 74% passes the
-    /// 75% rule and can end past the window, and an overflow throws away
-    /// everything the turn wrote.
+    /// ended at 4,272, 5,061 and 5,908, the schema sent with the first alone.
+    /// A turn that starts at 74% passes the 75% rule and can end past the
+    /// window, and an overflow throws away everything the turn wrote.
     /// Private Cloud Compute's 32K window absorbs the same turn in under 6%, so
     /// its rule is the 75% alone.
     static let onDeviceTurnReserve = 1_800
+
+    /// **Whether every on-device request sends the reply's schema**
+    /// (`AskGenerationRequest.includeSchemaInPrompt`), not only a session's
+    /// first. One switch, so the probe can run the other arm
+    /// (`AskEngine.sendingTheSchemaOnEveryOnDeviceRequest(_:)` in a test).
+    /// Private Cloud Compute's requests are as they were: its first sends the
+    /// schema, and a follow-up rides it.
+    ///
+    /// **Why.** "Analyzing the runtime performance of your Foundation Models
+    /// app", *Reduce token consumption*: `includeSchemaInPrompt` "tells the
+    /// framework to include information about `Generable` types in your
+    /// prompts before processing the request. Doing so improves the output
+    /// quality, but requires that the model consumes more input tokens." On
+    /// device the format fails on follow-ups as well: continuing next asks
+    /// ran away 7 of 39 in Japanese, and 7 of 9 after a runaway (#145). The
+    /// cost is the schema on every turn, 698 tokens for `AskReply` and 186
+    /// for `AskProseReply`, which the reserve and the seed's budget take
+    /// (`onDeviceTurnReserve(shape:schemaRidesEveryRequest:)`,
+    /// `seedBudget(contextSize:tier:shape:schemaRidesEveryRequest:sessionCost:)`),
+    /// so a conversation rolls over sooner. A seed writes it with its first
+    /// prompt alone, as a session's first request would (`AskSession.seed(_:)`).
+    static let schemaRidesEveryOnDeviceRequest = true
+
+    /// `shape`'s schema on device, in tokens, by the on-device model's count
+    /// (`SystemLanguageModel.tokenCount(for:)`): `AskReply`'s 698 and
+    /// `AskProseReply`'s 186. Measured before `AskReply.tiles` took its
+    /// bound (`maximumCount`), which adds a few tokens these don't count;
+    /// `swift test` can't reach the on-device model to count them again.
+    static func onDeviceSchemaTokens(_ shape: AskReplyShape) -> Int {
+        switch shape {
+        case .full: 698
+        case .prose: 186
+        }
+    }
+
+    /// What one more on-device follow-up adds at its worst, in tokens:
+    /// `onDeviceTurnReserve`, and the reply's schema where every request
+    /// sends it (`schemaRidesEveryOnDeviceRequest`): 2,498 for `AskReply`,
+    /// 1,986 for `AskProseReply`, and 1,800 where only a session's first
+    /// request sends it. The documented counts, never a counted one: the
+    /// rollover check reads this before every follow-up.
+    static func onDeviceTurnReserve(shape: AskReplyShape, schemaRidesEveryRequest: Bool) -> Int {
+        onDeviceTurnReserve + (schemaRidesEveryRequest ? onDeviceSchemaTokens(shape) : 0)
+    }
 
     /// The longest on-device answer, in tokens: a guard against a runaway, not
     /// a length rule. The SDK stops a response at the cap without throwing,
@@ -485,9 +532,11 @@ nonisolated package enum AskContinuation {
     /// each, with eight tiles of such titles and two 80-character follow-ups,
     /// is about 880 tokens in kanji or Traditional Chinese and 810 in
     /// Japanese; with no tiles, 455 to 493; with the 24 tiles an answer may
-    /// show, about 1,640, past this cap already. **Why not higher:** a turn may start at 5,163
-    /// of 8,192 (`onDeviceTurnReserve`), and a cap past about 1,600 could
-    /// overflow the window that the cap is there to protect.
+    /// show, about 1,640, past this cap already. **Why not higher:** a turn may start at 4,465
+    /// of 8,192 with `AskReply`'s schema on every request, 5,163 without
+    /// (`onDeviceTurnReserve(shape:schemaRidesEveryRequest:)`), and either
+    /// way a cap past about 1,600 could overflow the window that the cap is
+    /// there to protect.
     static let onDeviceAnswerCap = 1_024
 
     /// The longest on-device planner reply, in tokens. The planner writes a
@@ -564,13 +613,17 @@ nonisolated package enum AskContinuation {
     ///
     /// Private Cloud Compute rolls over at three quarters of its window. On
     /// the device the same rule stands, and a session also rolls over when one
-    /// more worst-case turn (`onDeviceTurnReserve`) would end past
+    /// more worst-case turn in `shape`
+    /// (`onDeviceTurnReserve(shape:schemaRidesEveryRequest:)`) would end past
     /// `onDeviceCeiling`: an early, cheap rollover beats an overflow that costs
     /// the whole turn.
-    static func shouldRollOver(usedTokens: Int?, contextSize: Int?, tier: AskTier) -> Bool {
+    static func shouldRollOver(
+        usedTokens: Int?, contextSize: Int?, tier: AskTier, shape: AskReplyShape, schemaRidesEveryRequest: Bool
+    ) -> Bool {
         guard shouldRollOver(usedTokens: usedTokens, contextSize: contextSize) == false else { return true }
         guard tier == .onDevice, let usedTokens, let contextSize, contextSize > 0 else { return false }
-        return Double(usedTokens + onDeviceTurnReserve) > Double(contextSize) * onDeviceCeiling
+        let reserve = onDeviceTurnReserve(shape: shape, schemaRidesEveryRequest: schemaRidesEveryRequest)
+        return Double(usedTokens + reserve) > Double(contextSize) * onDeviceCeiling
     }
 
     // MARK: - The seed
@@ -582,38 +635,52 @@ nonisolated package enum AskContinuation {
     static let onDeviceSessionCost = 3_210
 
     /// What one on-device follow-up added to its session, in tokens, at the
-    /// most of three measured: 712, 789 and 847.
+    /// most of three measured: 712, 789 and 847, each sent without the
+    /// reply's schema.
     static let onDeviceMeasuredTurn = 850
 
     /// The most a seed may hold, in estimated tokens
     /// (`estimatedTokens(_:withToolEntries:)`), for a session on `tier` whose
-    /// window is `contextSize`, or nil where the window is unknown, when the
-    /// record is the only bound.
+    /// window is `contextSize` and whose turns ask for `shape`, or nil where
+    /// the window is unknown, when the record is the only bound.
     ///
     /// **On device, where a seeded session starts no fuller than a kept one
-    /// can go on from**: the session's fixed cost, the seed and one measured
-    /// follow-up end at the line a turn may start at (85% of the window less
-    /// the reserve, 5,163 of 8,192), so the seeded session takes a second
-    /// turn before it rolls over, and seeds again only then. That leaves
-    /// 1,103 tokens. The worst turn a seeded session can take, its follow-up
-    /// prompt (about 220), a first reply to the answer cap (1,024), the
-    /// app's rows for the grounded retry (about 1,200) and the re-ask to the
-    /// cap again, comes to 7,781 with the session's cost, before a recap of
-    /// what the seed left out and the re-ask's domain lines, which can take
-    /// it past the window; a re-ask that overflows fails the turn.
+    /// can go on from**: the session's fixed cost and the seed end at the
+    /// line a turn may start at (85% of the window less the reserve,
+    /// `onDeviceTurnReserve(shape:schemaRidesEveryRequest:)`). Where every
+    /// request sends the reply's schema (`schemaRidesEveryOnDeviceRequest`),
+    /// that is 6,963 − 2,498 − 3,210 = 1,255 tokens for `AskReply` on 8,192
+    /// (1,767 for `AskProseReply`, whose fixed cost this still takes as
+    /// `AskReply`'s, 512 more than it is), and the seeded session rolls over
+    /// after its first turn. Allowing for a second turn as well
+    /// (`onDeviceMeasuredTurn`, 850 without the schema, 1,548 with it) would
+    /// leave −293, nothing to seed. Where only a session's first request
+    /// sends it, one measured follow-up fits too: 6,963 − 1,800 − 3,210 −
+    /// 850 = 1,103, and the seeded session takes a second turn before it
+    /// rolls over and seeds again.
+    ///
+    /// **Its worst turn doesn't fit with the schema on every request.** Its
+    /// follow-up prompt (about 220), a first reply to the answer cap (1,024),
+    /// the app's rows for the grounded retry (about 1,200) and the re-ask to
+    /// the cap again come to 7,781 with the session's cost and a 1,103 seed;
+    /// with a 1,255 seed and the schema on both requests (698 each), 9,329,
+    /// past the window. Each before a recap of what the seed left out and the
+    /// re-ask's domain lines. A re-ask that overflows fails the turn.
     ///
     /// **On Private Cloud Compute, half of what a session may reach before
     /// it rolls over**, the other half for its turns: a record of three
     /// exchanges fits it many times over.
-    static func seedBudget(contextSize: Int?, tier: AskTier) -> Int? {
+    static func seedBudget(
+        contextSize: Int?, tier: AskTier, shape: AskReplyShape, schemaRidesEveryRequest: Bool
+    ) -> Int? {
         guard let contextSize, contextSize > 0 else { return nil }
         switch tier {
         case .onDevice:
-            return max(
-                0,
-                Int(Double(contextSize) * onDeviceCeiling) - onDeviceTurnReserve - onDeviceSessionCost
-                    - onDeviceMeasuredTurn
-            )
+            let reserve = onDeviceTurnReserve(shape: shape, schemaRidesEveryRequest: schemaRidesEveryRequest)
+            // A second turn is allowed for only where it fits beside the
+            // schema's cost on the first.
+            let secondTurn = schemaRidesEveryRequest ? 0 : onDeviceMeasuredTurn
+            return max(0, Int(Double(contextSize) * onDeviceCeiling) - reserve - onDeviceSessionCost - secondTurn)
         case .privateCloud:
             return Int(Double(contextSize) * rolloverFraction) / 2
         }

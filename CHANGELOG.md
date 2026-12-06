@@ -131,9 +131,20 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   it ran away too 24 times in 28 in #145's runs; a stopped one is rolled back out of the session's
   transcript, the turn the reader saw with it. The stream reports `.summarized` only when a recap is
   in the prompt: a seed that holds the whole record tells none.
-- **A seeded session's requests send no schema.** The seed's first prompt carries the reply's schema,
-  as a session's first request does, so neither the request after it nor the grounded retry's re-ask on
-  it sends the schema again.
+- **A seeded session writes the reply's schema with its first prompt alone.** The seed's first prompt
+  carries it, as a session's first request does, so on Private Cloud Compute neither the request after
+  it nor the grounded retry's re-ask on it sends the schema again. On device every request sends it
+  (below).
+- **On device, every request sends the reply's schema** (`includeSchemaInPrompt`), not only a session's
+  first: a kept follow-up, a seeded session's requests and the grounded retry's re-ask too. Apple:
+  "Doing so improves the output quality, but requires that the model consumes more input tokens"
+  ("Analyzing the runtime performance of your Foundation Models app"), and on device the format failed
+  on follow-ups as well: continuing next asks ran away 7 of 39 in Japanese, and 7 of 9 after a runaway
+  (#145). The schema costs 698 tokens a turn for `AskReply` and 186 for `AskProseReply`, which the
+  next turn's reserve now holds: an on-device turn may start at 4,465 tokens of 8,192 rather than 5,163
+  (4,977 for the prose shape), so a conversation rolls over sooner. A seed holds at most 1,255 tokens
+  rather than 1,103 (1,767 for the prose shape), allowing for the seeded session's first turn and not a
+  second, so it rolls over after one. Private Cloud Compute's requests are as they were.
 - **`AppleModelSeam.withGeneration(onDevice:_:)` runs its body on no actor.** It ran on the seam's, so
   an engine's work on each snapshot of a generation held every other caller of the seam through it:
   other engines' reads of the tiers, the mirror's refreshes and the failures its sessions note. The

@@ -208,7 +208,7 @@ extension AskEngineTests {
     /// prompt, which reports `.summarized`.
     @Test func aRolloverSeedsTheNewestExchangesThatFitAndRecapsTheRest() async throws {
         let (engine, _, session, _) = makeSeedingEngine()
-        let long = String(repeating: "Play it loud. ", count: 150)
+        let long = String(repeating: "Play it loud. ", count: 180)
         // Every turn past the device's line, so each rolls over.
         session.script(FakeSession.Script(usage: AskUsage(inputTokens: 5_000, outputTokens: 200), contextSize: 8_192))
         session.scripts([grounded(long + "One."), grounded(long + "Two."), grounded("Three.")])
@@ -278,12 +278,17 @@ extension AskEngineTests {
 
     /// **A seeded session's ungrounded answer gets the grounded retry**, as
     /// a fresh one's does: its planner told what the last answer was about
-    /// (#159), and its re-ask sending no schema again, since the seed's first
-    /// prompt carries it. The seed carried the thread's rows, so its answer
-    /// from them that named none was first asked again with a call, which a
-    /// session that can't hold a request to one answered from nothing again.
-    @Test func aSeededSessionsUngroundedAnswerGetsTheGroundedRetry() async throws {
+    /// (#159). Where every on-device request sends the reply's schema
+    /// (`AskContinuation.schemaRidesEveryOnDeviceRequest`), all four do;
+    /// where only a first request does, the seeded session's three send none,
+    /// since the seed's first prompt carries it. The seed carried the
+    /// thread's rows, so its answer from them that named none was first asked
+    /// again with a call, which a session that can't hold a request to one
+    /// answered from nothing again.
+    @Test(arguments: [true, false])
+    func aSeededSessionsUngroundedAnswerGetsTheGroundedRetry(schemaEveryRequest: Bool) async throws {
         let (engine, _, session, log) = makeSeedingEngine()
+        await engine.sendingTheSchemaOnEveryOnDeviceRequest(schemaEveryRequest)
         session.scripts([
             FakeSession.Script(
                 snapshots: [.answering(
@@ -302,9 +307,44 @@ extension AskEngineTests {
         #expect(session.planPrompts.withLock { $0 }.first?.contains(
             "The previous answer was about these: <rows>Rumours</rows>"
         ) == true)
-        #expect(session.schemaFlags.withLock { $0 } == [true, false, false, false])
+        #expect(session.schemaFlags.withLock { $0 } == [true, schemaEveryRequest, schemaEveryRequest, schemaEveryRequest])
         #expect(log.discards.withLock { $0 }.map(\.reason) == [.ungrounded, .ungrounded])
         #expect(next.readsBackAsDrawn(on: .onDevice))
+    }
+
+    // MARK: - The reply's schema on every on-device request
+
+    /// **On device every request sends the reply's schema**
+    /// (`AskContinuation.schemaRidesEveryOnDeviceRequest`): a fresh first
+    /// ask, a kept follow-up, and a seeded session's first request, whose
+    /// seed writes the schema with its first prompt alone. The other arm
+    /// sends it with a session's first request alone.
+    @Test(arguments: [true, false])
+    func everyOnDeviceRequestSendsTheSchema(schemaEveryRequest: Bool) async throws {
+        #expect(AskContinuation.schemaRidesEveryOnDeviceRequest, "the arm that ships")
+        let (engine, _, session, _) = makeSeedingEngine()
+        await engine.sendingTheSchemaOnEveryOnDeviceRequest(schemaEveryRequest)
+        session.scripts([grounded("Two."), runsAway("Three."), grounded("Dune.")])
+        _ = await record(engine.ask("How many?"))
+        _ = await record(engine.ask("And now?"))
+        let next = await record(engine.ask("Which is older?"))
+        #expect(next.answer?.text == "Dune.")
+        #expect(session.seededRecords.withLock { $0 }.count == 1)
+        #expect(session.schemaFlags.withLock { $0 } == [true, schemaEveryRequest, schemaEveryRequest])
+    }
+
+    /// **Private Cloud Compute's requests are as they were**: its first
+    /// sends the schema, and a kept follow-up rides it, whichever arm the
+    /// device runs.
+    @Test(arguments: [true, false])
+    func privateCloudSendsTheSchemaWithItsFirstRequestAlone(schemaEveryRequest: Bool) async throws {
+        let (engine, seam, _) = makeEngine()
+        await engine.sendingTheSchemaOnEveryOnDeviceRequest(schemaEveryRequest)
+        let session = seam.session(for: .privateCloud)
+        session.scripts([grounded("Two."), grounded("Dune.")])
+        _ = await record(engine.ask("How many?"))
+        _ = await record(engine.ask("Which is older?"))
+        #expect(session.schemaFlags.withLock { $0 } == [true, false])
     }
 
     // MARK: - The answer language, restated at every on-device prompt's end
@@ -413,7 +453,7 @@ extension AskEngineTests {
 }
 
 /// What a seed holds of the record (`AskContinuation.seeding(_:budget:)`),
-/// and the budget it fits (`AskContinuation.seedBudget(contextSize:tier:)`).
+/// and the budget it fits (`AskContinuation.seedBudget(contextSize:tier:shape:schemaRidesEveryRequest:)`).
 @Suite struct AskSeedPlanTests {
     private func exchange(_ index: Int, answer: String = "Short.", tools: [Transcript.Entry] = []) -> AskRecordedExchange {
         AskRecordedExchange(
@@ -427,18 +467,72 @@ extension AskEngineTests {
     ))
 
     /// **On device, a seeded session starts where a kept one can go on
-    /// from**, and its worst turn still fits the window.
-    @Test func theDevicesSeedFitsItsWindowAndLeavesATurn() throws {
+    /// from**, at the documented costs: a fixed cost of 3,210, a reserve of
+    /// 1,800, one measured follow-up of 850, and `AskReply`'s schema 698 or
+    /// `AskProseReply`'s 186. With the schema on every request, the reserve
+    /// takes it, the seed leaves no second turn, and the seeded session rolls
+    /// over after its first; without it, it takes a second.
+    @Test func theDevicesSeedFitsItsWindowWithTheSchemaOnEveryRequest() throws {
         let window = 8_192
-        let budget = try #require(AskContinuation.seedBudget(contextSize: window, tier: .onDevice))
-        #expect(budget == 1_103)
+        #expect(AskContinuation.onDeviceSessionCost == 3_210 && AskContinuation.onDeviceTurnReserve == 1_800)
+        #expect(AskContinuation.onDeviceMeasuredTurn == 850)
+        #expect(AskContinuation.onDeviceSchemaTokens(.full) == 698 && AskContinuation.onDeviceSchemaTokens(.prose) == 186)
+        let ceiling = Int(Double(window) * AskContinuation.onDeviceCeiling)
+        #expect(ceiling == 6_963)
+
+        #expect(AskContinuation.onDeviceTurnReserve(shape: .full, schemaRidesEveryRequest: true) == 2_498)
+        #expect(AskContinuation.onDeviceTurnReserve(shape: .prose, schemaRidesEveryRequest: true) == 1_986)
+        let budget = try #require(AskContinuation.seedBudget(
+            contextSize: window, tier: .onDevice, shape: .full, schemaRidesEveryRequest: true
+        ))
+        #expect(budget == 1_255)
+        #expect(AskContinuation.seedBudget(contextSize: window, tier: .onDevice, shape: .prose, schemaRidesEveryRequest: true) == 1_767)
+        // The line a turn may start at, which the fixed cost and the seed
+        // reach exactly: the seeded session rolls over after its first turn.
+        let line = ceiling - 2_498
+        #expect(line == 4_465 && AskContinuation.onDeviceSessionCost + budget == line)
+        // A second measured turn, with the schema, leaves nothing to seed.
+        #expect(ceiling - 2_498 - 3_210 - (850 + 698) == -293)
+        // A turn from the line, its prompt and tool results, the schema and a
+        // reply to the cap, still ends inside the window.
+        #expect(line + 1_420 + 698 + AskContinuation.onDeviceAnswerCap == 7_607)
+        // The worst seeded turn doesn't: a follow-up prompt, a reply to the
+        // cap, the app's rows and a re-ask to the cap, each request with the
+        // schema. A re-ask that overflows fails the turn.
+        let worst = AskContinuation.onDeviceSessionCost + budget + 220 + 698 + AskContinuation.onDeviceAnswerCap
+            + 1_200 + 698 + AskContinuation.onDeviceAnswerCap
+        #expect(worst == 9_329 && worst > window)
+    }
+
+    /// **The other arm: the schema with a session's first request alone.**
+    /// The seed leaves room for a second measured turn, and its worst turn
+    /// fits the window.
+    @Test func theDevicesSeedFitsItsWindowAndLeavesATurnWithTheSchemaOnce() throws {
+        let window = 8_192
+        for shape in [AskReplyShape.full, .prose] {
+            #expect(AskContinuation.onDeviceTurnReserve(shape: shape, schemaRidesEveryRequest: false) == 1_800)
+            #expect(AskContinuation.seedBudget(contextSize: window, tier: .onDevice, shape: shape, schemaRidesEveryRequest: false) == 1_103)
+        }
+        let budget = 1_103
         let line = Int(Double(window) * AskContinuation.onDeviceCeiling) - AskContinuation.onDeviceTurnReserve
+        #expect(line == 5_163)
         #expect(AskContinuation.onDeviceSessionCost + budget + AskContinuation.onDeviceMeasuredTurn <= line)
+        #expect(line + 1_420 + AskContinuation.onDeviceAnswerCap == 7_607)
         let worst = AskContinuation.onDeviceSessionCost + budget + 220 + AskContinuation.onDeviceAnswerCap
             + 1_200 + AskContinuation.onDeviceAnswerCap
-        #expect(worst < window)
-        #expect(AskContinuation.seedBudget(contextSize: 32_768, tier: .privateCloud) == 12_288)
-        #expect(AskContinuation.seedBudget(contextSize: nil, tier: .onDevice) == nil)
+        #expect(worst == 7_781 && worst < window)
+    }
+
+    /// Private Cloud Compute's budget is half its rollover line, whatever
+    /// the arm or the shape; an unknown window leaves the record the only
+    /// bound.
+    @Test func privateCloudsSeedIsHalfItsRolloverLine() {
+        for every in [true, false] {
+            for shape in [AskReplyShape.full, .prose] {
+                #expect(AskContinuation.seedBudget(contextSize: 32_768, tier: .privateCloud, shape: shape, schemaRidesEveryRequest: every) == 12_288)
+                #expect(AskContinuation.seedBudget(contextSize: nil, tier: .onDevice, shape: shape, schemaRidesEveryRequest: every) == nil)
+            }
+        }
     }
 
     @Test func tokensAreEstimatedFromCharacters() {
