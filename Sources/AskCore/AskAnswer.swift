@@ -302,8 +302,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         )
     }
 
-    /// This answer with different prose: a truncated answer's an earlier build
-    /// saved, as a thread reads it back (`AskThreadEntry.init(from:)`).
+    /// This answer with different prose: one an earlier build saved, as the
+    /// thread reads it back (`AskReplyReader.readBack(_:)`).
     func replacing(text newText: String) -> AskAnswer<Row> {
         AskAnswer(
             text: newText, matches: matches, tiles: tiles, followUps: followUps,
