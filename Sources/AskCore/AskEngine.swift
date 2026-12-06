@@ -465,7 +465,7 @@ public actor AskEngine<Domain: AskDomain> {
         if let warm, clock.now() - warm.startedAt < Self.warmMaxAge { return }
         let collector = AskCollector<Row>()
         let relay = AskActivityRelay()
-        let made: (box: AskSessionBox, traits: AskSessionTraits)?
+        let made: (box: AskSessionBox, answerLanguage: String?)?
         do {
             made = try await makeSession(
                 tier: tier, collector: collector, relay: relay, isConversation: true, deadline: deadline
@@ -480,7 +480,7 @@ public actor AskEngine<Domain: AskDomain> {
             }
             return
         }
-        guard let (box, traits) = made, warmMayGoOn(id) else { return }
+        guard let (box, answerLanguage) = made, warmMayGoOn(id) else { return }
 
         var seeding = AskWarm<Row>.Seeding.none
         var prefix = domain.promptPrefix
@@ -491,7 +491,7 @@ public actor AskEngine<Domain: AskDomain> {
             // were kept) is seeded with none. The final rule run seeded them
             // so and passed its chips criterion, 1 Japanese ask in 156 with
             // fewer than two against main's 22 (`final/result.md`, 2(b)).
-            guard let seeded = await seed(box.session, on: box.tier, traits: traits, with: record, deadline: deadline),
+            guard let seeded = await seed(box.session, on: box.tier, answerLanguage: answerLanguage, with: record, deadline: deadline),
                   warmMayGoOn(id)
             else { return }
             if let rows = conversation?.collector ?? restoredCollector {
@@ -525,7 +525,7 @@ public actor AskEngine<Domain: AskDomain> {
         guard warmMayGoOn(id) else { return }
         if case .none = seeding, !warmIsWanted { return }
         warm = AskWarm(
-            startedAt: started, tier: tier, box: box, traits: traits, collector: collector, relay: relay,
+            startedAt: started, tier: tier, box: box, answerLanguage: answerLanguage, collector: collector, relay: relay,
             seeding: seeding
         )
     }
@@ -1304,7 +1304,7 @@ public actor AskEngine<Domain: AskDomain> {
             // (`AskContinuation.languageLine(_:tier:)`).
             let lead = Self.followUpLead(scopeLine: scopeLine, rerollingAway: mode == .reroll ? kept.lastReferent : nil)
             let asked = AskPrompt.fencedQuestion(question)
-                + AskContinuation.languageLine(kept.traits.answerLanguage, tier: kept.box.tier)
+                + AskContinuation.languageLine(kept.answerLanguage, tier: kept.box.tier)
             let unpictured = AskContinuation.followUpPromptOpening(
                 recap: nil, lead: lead, referentTitles: kept.lastReferent
             ) + asked
@@ -1314,7 +1314,7 @@ public actor AskEngine<Domain: AskDomain> {
             do {
                 let (answer, needsFreshSession, showsEveryMatch) = try await stream(
                     question: question, prompt: prompt, recordedPrompt: unpictured, images: sentPhotos,
-                    box: kept.box, traits: kept.traits, collector: kept.collector, relay: kept.relay,
+                    box: kept.box, answerLanguage: kept.answerLanguage, collector: kept.collector, relay: kept.relay,
                     isFollowUp: true, appRetrieved: kept.appRetrieved,
                     temperature: Self.temperature(for: mode),
                     started: started, deadline: deadline, drawn: drawn, continuation: continuation
@@ -1385,7 +1385,7 @@ public actor AskEngine<Domain: AskDomain> {
         let collector: AskCollector<Row>
         let relay: AskActivityRelay
         var box: AskSessionBox
-        var traits: AskSessionTraits
+        var answerLanguage: String?
         // What a warm taken here did to its session: seeded it with this
         // record and carried the thread's rows, or nothing.
         var warmed = AskWarm<Row>.Seeding.none
@@ -1393,7 +1393,7 @@ public actor AskEngine<Domain: AskDomain> {
             // The warm session's tools hold the warm session's relay. Minting a
             // new one here would leave every tool reporting into an object
             // nobody listens to.
-            (box, traits, collector, relay) = (warm.box, warm.traits, warm.collector, warm.relay)
+            (box, answerLanguage, collector, relay) = (warm.box, warm.answerLanguage, warm.collector, warm.relay)
             warmed = warm.seeding
         } else {
             let fresh = AskCollector<Row>()
@@ -1416,7 +1416,7 @@ public actor AskEngine<Domain: AskDomain> {
                 log.routing("\(tier.rawValue) reported servable and made no session")
                 throw AskError.couldNotAnswer
             }
-            (box, traits, collector, relay) = (made.box, made.traits, fresh, freshRelay)
+            (box, answerLanguage, collector, relay) = (made.box, made.answerLanguage, fresh, freshRelay)
         }
         // **The box's tier is the one the turn runs on.** A host's seam may
         // answer a request for one tier with a session on another, and the
@@ -1428,7 +1428,7 @@ public actor AskEngine<Domain: AskDomain> {
         let (photoLines, sentPhotos) = photos(images, for: served)
         // What every prompt on this session ends with, on device: the answer
         // language its instructions name (`AskContinuation.languageLine`).
-        let languageLine = AskContinuation.languageLine(traits.answerLanguage, tier: served)
+        let languageLine = AskContinuation.languageLine(answerLanguage, tier: served)
 
         // **The seed** (`AskSession.seed(_:)`): what of the record fits the
         // window, the older exchanges recapped, and the thread's rows carried
@@ -1443,7 +1443,7 @@ public actor AskEngine<Domain: AskDomain> {
             seeded = (exchanges, recapped)
         case .none:
             seeded = seeds && !carried.isEmpty
-                ? await seed(box.session, on: served, traits: traits, with: carried, deadline: deadline) : nil
+                ? await seed(box.session, on: served, answerLanguage: answerLanguage, with: carried, deadline: deadline) : nil
             if seeded != nil, let carriedRows { await collector.carry(threadRows: await carriedRows.rows) }
         }
         // **Whether the first request has to call a tool before it answers**
@@ -1542,7 +1542,7 @@ public actor AskEngine<Domain: AskDomain> {
         do {
             (answer, needsFreshSession, showsEveryMatch) = try await stream(
                 question: question, prompt: prompt, recordedPrompt: recordedPrompt, images: sentPhotos,
-                box: box, traits: traits, collector: collector, relay: relay,
+                box: box, answerLanguage: answerLanguage, collector: collector, relay: relay,
                 // A seeded session's first request is a follow-up's: the
                 // thread's rows, carried into its collector, ground what
                 // names them, and the seed's first prompt has the schema.
@@ -1620,10 +1620,10 @@ public actor AskEngine<Domain: AskDomain> {
                 if let made = try await makeSession(
                     tier: tier, collector: collector, relay: relay, isConversation: mode.joinsThread, deadline: deadline
                 ), await seed(
-                    made.box.session, on: made.box.tier, traits: made.traits, with: record, deadline: deadline
+                    made.box.session, on: made.box.tier, answerLanguage: made.answerLanguage, with: record, deadline: deadline
                 ) != nil {
                     log.routing("\(made.box.tier.rawValue) seeded a new session with the answer it stopped before re-asking")
-                    (box, traits) = made
+                    (box, answerLanguage) = made
                     reseeded = true
                 } else {
                     rolledBack = true
@@ -1647,7 +1647,7 @@ public actor AskEngine<Domain: AskDomain> {
             )
             // On device, ended with the answer language, as the first prompt
             // was, by the session it now runs on.
-            let retryLanguageLine = AskContinuation.languageLine(traits.answerLanguage, tier: box.tier)
+            let retryLanguageLine = AskContinuation.languageLine(answerLanguage, tier: box.tier)
             answeredPrompt = retry.recorded + retryLanguageLine
             answeredRetrieved = true
             // No photo this time, unless the first generation's exchange is
@@ -1660,7 +1660,7 @@ public actor AskEngine<Domain: AskDomain> {
             (answer, needsFreshSession, showsEveryMatch) = try await stream(
                 question: question, prompt: retry.prompt + retryLanguageLine, recordedPrompt: answeredPrompt,
                 images: resends ? sentPhotos : [],
-                box: box, traits: traits, collector: collector, relay: relay,
+                box: box, answerLanguage: answerLanguage, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: true,
                 temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
                 // A seeded session has the schema in its first prompt, and so
@@ -1677,7 +1677,7 @@ public actor AskEngine<Domain: AskDomain> {
             // turn asks for and continues by; the box says what the session
             // runs on.
             var fresh = AskConversation(
-                tier: tier, box: box, traits: traits, collector: collector, relay: relay, turns: 1, record: carried,
+                tier: tier, box: box, answerLanguage: answerLanguage, collector: collector, relay: relay, turns: 1, record: carried,
                 appRetrieved: appRetrieved, needsFreshSession: needsFreshSession,
                 lastReferent: domain.referent(from: answer)
             )
@@ -1724,9 +1724,10 @@ public actor AskEngine<Domain: AskDomain> {
         )
     }
 
-    /// `session`, a session on `tier` just built with `traits`, seeded with
-    /// what of `record` fits its window (`AskContinuation.seeding(_:budget:)`):
-    /// the newest exchange's tool entries read from the session it ran on
+    /// `session`, a session on `tier` just built to answer in
+    /// `answerLanguage`, seeded with what of `record` fits its window
+    /// (`AskContinuation.seeding(_:budget:)`): the newest exchange's tool
+    /// entries read from the session it ran on
     /// where they weren't read as it was remembered (a stopped turn's), the
     /// window from the new one, and both, and the seed, inside the turn's
     /// deadline, as every read of a session is. An exchange read back from
@@ -1739,12 +1740,12 @@ public actor AskEngine<Domain: AskDomain> {
     private func seed(
         _ session: any AskSession,
         on tier: AskTier,
-        traits: AskSessionTraits,
+        answerLanguage: String?,
         with record: [AskRecordedExchange],
         deadline: ContinuousClock.Instant
     ) async -> (exchanges: [AskRecordedExchange], recapped: [AskThreadTail])? {
         guard !record.isEmpty else { return nil }
-        let languageLine = AskContinuation.languageLine(traits.answerLanguage, tier: tier)
+        let languageLine = AskContinuation.languageLine(answerLanguage, tier: tier)
         var record = record.map { $0.seeded(endingWith: languageLine) }
         if let source = record[record.count - 1].session {
             let entries = await read(until: deadline) { await source.newestToolEntries() ?? [] } ?? []
@@ -2015,7 +2016,7 @@ public actor AskEngine<Domain: AskDomain> {
         recordedPrompt: String,
         images: [AskImageAttachment],
         box: AskSessionBox,
-        traits: AskSessionTraits,
+        answerLanguage: String?,
         collector: AskCollector<Row>,
         relay: AskActivityRelay,
         isFollowUp: Bool,
@@ -2562,7 +2563,7 @@ public actor AskEngine<Domain: AskDomain> {
                 continuation.yield(.restarted(tier))
                 return try await stream(
                     question: question, prompt: prompt, recordedPrompt: recordedPrompt, images: [],
-                    box: box, traits: traits, collector: collector, relay: relay,
+                    box: box, answerLanguage: answerLanguage, collector: collector, relay: relay,
                     isFollowUp: isFollowUp, appRetrieved: appRetrieved, requiresToolCall: true,
                     temperature: temperature, schemaSent: schemaSent,
                     started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
@@ -2884,7 +2885,7 @@ public actor AskEngine<Domain: AskDomain> {
         relay: AskActivityRelay,
         isConversation: Bool,
         deadline: ContinuousClock.Instant
-    ) async throws -> (box: AskSessionBox, traits: AskSessionTraits)? {
+    ) async throws -> (box: AskSessionBox, answerLanguage: String?)? {
         let context = AskToolContext(
             collector: collector, relay: relay,
             rowLimit: domain.rowLimit(for: tier), tier: tier, isConversation: isConversation
@@ -2933,7 +2934,7 @@ public actor AskEngine<Domain: AskDomain> {
         if made.tier != tier {
             log.routing("asked for a \(tier.rawValue) session and was given a \(made.tier.rawValue) one")
         }
-        return (made, AskSessionTraits(answerLanguage: language))
+        return (made, language)
     }
 
     /// Whether a follow-up's prose names something the thread has read — the
@@ -3021,8 +3022,8 @@ nonisolated private enum AskWarmTrigger {
 
 /// A session built ahead of the question that takes it
 /// (`AskEngine.warmThread`), with everything that question needs of it: the
-/// tools' collector and relay it was built around, what it was built with,
-/// and the seed it holds.
+/// tools' collector and relay it was built around, the language it was
+/// built to answer in, and the seed it holds.
 nonisolated private struct AskWarm<Row: AskRow> {
     /// What the warm did with the thread's record.
     enum Seeding {
@@ -3038,7 +3039,7 @@ nonisolated private struct AskWarm<Row: AskRow> {
     /// The tier asked for, which the next question asks for and takes it by.
     let tier: AskTier
     let box: AskSessionBox
-    let traits: AskSessionTraits
+    let answerLanguage: String?
     let collector: AskCollector<Row>
     let relay: AskActivityRelay
     let seeding: Seeding

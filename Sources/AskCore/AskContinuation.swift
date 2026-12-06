@@ -67,24 +67,19 @@ nonisolated public struct AskThreadTail: Sendable, Equatable {
     }
 }
 
-/// What the engine built a session with that its turns still read: the
-/// answer language its instructions name, which every on-device prompt on it
-/// restates at its end (`AskContinuation.languageLine(_:tier:)`). Read where the session is built (`AskEngine.makeSession`) and carried with
-/// its box, on the conversation and the warm, so a session taken up later is
-/// read as it was built.
-nonisolated struct AskSessionTraits: Sendable, Equatable {
-    /// The language the session's instructions tell it to answer in
-    /// (`AskModelSeam.answerLanguage(for:)`), nil where the seam named none.
-    var answerLanguage: String?
-}
-
 /// One open thread: the tier it runs on, the session its turns append to, the
 /// collector each turn records into, and what has been said.
 nonisolated struct AskConversation<Row: AskRow>: Sendable {
     let tier: AskTier
     let box: AskSessionBox
-    /// What `box`'s session was built with (`AskSessionTraits`).
-    let traits: AskSessionTraits
+    /// The language `box`'s session's instructions tell it to answer in
+    /// (`AskModelSeam.answerLanguage(for:)`), nil where the seam named none,
+    /// which every on-device prompt on it restates at its end
+    /// (`AskContinuation.languageLine(_:tier:)`). Read where the session is
+    /// built (`AskEngine.makeSession`) and carried with its box, on the
+    /// conversation and the warm, so a session taken up later is read as it
+    /// was built.
+    let answerLanguage: String?
     let collector: AskCollector<Row>
     /// The relay THIS session's tools were built around. It can't be minted per
     /// turn: the tool set is fixed for the session's life, so a fresh relay is
@@ -127,7 +122,7 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     init(
         tier: AskTier,
         box: AskSessionBox,
-        traits: AskSessionTraits = AskSessionTraits(),
+        answerLanguage: String? = nil,
         collector: AskCollector<Row>,
         relay: AskActivityRelay,
         turns: Int = 0,
@@ -138,7 +133,7 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     ) {
         self.tier = tier
         self.box = box
-        self.traits = traits
+        self.answerLanguage = answerLanguage
         self.collector = collector
         self.relay = relay
         self.turns = turns
