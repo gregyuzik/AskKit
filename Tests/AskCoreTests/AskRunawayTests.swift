@@ -116,15 +116,28 @@ import Testing
         return (stream, feed, letGo)
     }
 
+    /// The stall's length the watches below wait for, on a clock the test
+    /// moves (`TestClock`), so a stall is the test's to make and a loaded
+    /// run can't make one.
+    private static let stall = AskRunaway.stall
+
     /// **A stall a runaway's ends the stream**: no snapshot for the stall's
     /// length after one the turn arms, so the stream finishes with what came,
-    /// says it stalled, and lets the generation go, which cancels it.
+    /// says it stalled, and lets the generation go, which cancels it. Short
+    /// of the stall's length, it goes on.
     @Test func aStallTheTurnArmsEndsTheStreamAndLetsTheGenerationGo() async throws {
+        let clock = TestClock()
         let (stream, feed, letGo) = source()
-        let watched = AskRunaway.watching(stream, stallingAfter: .milliseconds(20)) { _ in true }
+        let watched = AskRunaway.watching(stream, stallingAfter: Self.stall, on: AskClock(clock)) { _ in true }
         feed.yield(.answering("全部で8冊です。これは"))
         var seen: [String?] = []
-        for try await snapshot in watched.stream { seen.append(snapshot.answer) }
+        for try await snapshot in watched.stream {
+            seen.append(snapshot.answer)
+            clock.advance(by: Self.stall - .milliseconds(1))
+            try await spin("the watch to wait again") { clock.sleepers == 1 }
+            #expect(!watched.stalled())
+            clock.advance(by: .milliseconds(1))
+        }
         #expect(seen == ["全部で8冊です。これは"])
         #expect(watched.stalled())
         try await spin("the generation to be let go") { letGo.happened }
@@ -134,17 +147,21 @@ import Testing
     /// judges again once another snapshot comes: here one it arms, so that
     /// stall ends the stream.
     @Test func aStallTheTurnDoesNotArmGoesOnUntilOneItDoes() async throws {
+        let clock = TestClock()
         let (stream, feed, _) = source()
-        let watched = AskRunaway.watching(stream, stallingAfter: .milliseconds(10)) { $0.answer != "" }
+        let watched = AskRunaway.watching(stream, stallingAfter: Self.stall, on: AskClock(clock)) { $0.answer != "" }
         feed.yield(.answering(""))
         var seen: [String?] = []
         for try await snapshot in watched.stream {
             seen.append(snapshot.answer)
             if seen.count == 1 {
                 // Many stalls' length unarmed, then a snapshot it arms.
-                try await Task.sleep(for: .milliseconds(100))
+                clock.advance(by: Self.stall * 10)
+                try await spin("the watch to wait again") { clock.sleepers == 1 }
                 #expect(!watched.stalled())
                 feed.yield(.answering("Two"))
+            } else {
+                clock.advance(by: Self.stall)
             }
         }
         #expect(seen == ["", "Two"])
@@ -155,15 +172,17 @@ import Testing
     /// stalled, and a stream that never stalls passes through as it is: its
     /// snapshots, its end and its error.
     @Test func aStreamThatNeverStallsPassesThroughAsItIs() async throws {
+        let clock = TestClock()
         let (quiet, quietFeed, _) = source()
-        let waiting = AskRunaway.watching(quiet, stallingAfter: .milliseconds(5)) { _ in true }
-        try await Task.sleep(for: .milliseconds(50))
+        let waiting = AskRunaway.watching(quiet, stallingAfter: Self.stall, on: AskClock(clock)) { _ in true }
+        clock.advance(by: Self.stall * 10)
+        try await spin("the watch to wait again") { clock.sleepers == 1 }
         quietFeed.finish()
         for try await _ in waiting.stream {}
         #expect(!waiting.stalled())
 
         let (stream, feed, _) = source()
-        let watched = AskRunaway.watching(stream, stallingAfter: .seconds(60)) { _ in true }
+        let watched = AskRunaway.watching(stream, stallingAfter: Self.stall, on: AskClock(clock)) { _ in true }
         feed.yield(.answering("One"))
         feed.yield(.answering("One two"))
         feed.finish(throwing: AskError.couldNotAnswer)
@@ -185,7 +204,7 @@ import Testing
         do {
             // Let go as the engine lets go of it: the stream and its reader
             // both gone.
-            let watched = AskRunaway.watching(stream, stallingAfter: .seconds(60)) { _ in true }
+            let watched = AskRunaway.watching(stream, stallingAfter: Self.stall, on: AskClock(TestClock())) { _ in true }
             stalled = watched.stalled
             feed.yield(.answering("One"))
             for try await _ in watched.stream { break }

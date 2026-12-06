@@ -92,9 +92,14 @@ nonisolated enum AskRunaway {
     ///
     /// Nothing changes for a stream that never stalls: its snapshots, its
     /// end and its error pass through as they come.
+    ///
+    /// Counted on `clock`, the engine's, as the turn's deadline is: a test
+    /// moves it past a stall by hand, rather than wait one out on the wall
+    /// clock.
     static func watching(
         _ stream: AsyncThrowingStream<AskReplySnapshot, any Error>,
         stallingAfter stall: Duration,
+        on clock: AskClock,
         isArmed: @escaping @Sendable (AskReplySnapshot) -> Bool
     ) -> (stream: AsyncThrowingStream<AskReplySnapshot, any Error>, stalled: @Sendable () -> Bool) {
         let stalled = Mutex(false)
@@ -104,7 +109,7 @@ nonisolated enum AskRunaway {
         let relay = Task {
             do {
                 for try await snapshot in stream {
-                    newest.withLock { $0 = (snapshot, ContinuousClock().now) }
+                    newest.withLock { $0 = (snapshot, clock.now()) }
                     continuation.yield(snapshot)
                 }
                 continuation.finish()
@@ -117,11 +122,15 @@ nonisolated enum AskRunaway {
             // it is judged again only after another stall's length.
             var unarmedAt: ContinuousClock.Instant?
             while !Task.isCancelled {
+                // The time before the snapshot, so a snapshot that comes
+                // between the two reads is judged no later than a stall's
+                // length after it.
+                let now = clock.now()
                 let latest = newest.withLock { $0 }
-                let due = latest.flatMap { $0.at == unarmedAt ? nil : $0.at + stall } ?? ContinuousClock().now + stall
-                try? await Task.sleep(until: due, clock: .continuous)
+                let due = latest.flatMap { $0.at == unarmedAt ? nil : $0.at + stall } ?? now + stall
+                try? await clock.sleep(due)
                 guard !Task.isCancelled else { return }
-                guard let latest = newest.withLock({ $0 }), ContinuousClock().now - latest.at >= stall else { continue }
+                guard let latest = newest.withLock({ $0 }), clock.now() - latest.at >= stall else { continue }
                 guard isArmed(latest.snapshot) else {
                     unarmedAt = latest.at
                     continue

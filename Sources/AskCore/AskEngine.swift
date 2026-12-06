@@ -1881,7 +1881,7 @@ public actor AskEngine<Domain: AskDomain> {
                     var shown = 0
                     var stream = session.stream(request)
                     if stalls {
-                        let watched = AskRunaway.watching(stream, stallingAfter: stallLimit) { latest in
+                        let watched = AskRunaway.watching(stream, stallingAfter: stallLimit, on: clock) { latest in
                             !grounds.withLock { $0 } && !(latest.answer ?? "").isEmpty
                         }
                         stream = watched.stream
