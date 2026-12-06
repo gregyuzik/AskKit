@@ -674,7 +674,7 @@ public actor AppleModelSeam: AskModelSeam {
         // From `AskToolCallingProfile` where there is a tool to call, so the
         // engine can ask a request to call one before it answers
         // (`AskGenerationRequest.requiresToolCall`).
-        let (session, followsToolCalling) = AppleAskSession.makeLanguageModelSession(
+        let (session, toolCalls) = AppleAskSession.makeLanguageModelSession(
             model: SystemLanguageModel.default, tools: tools, instructions: instructions
         )
         // Capped, where Private Cloud Compute's session is not: a runaway
@@ -683,7 +683,7 @@ public actor AppleModelSeam: AskModelSeam {
         return AskSessionBox(
             session: AppleAskSession(
                 session: revertingOnFailure(session),
-                followsToolCalling: followsToolCalling,
+                toolCalls: toolCalls,
                 contextSize: SystemLanguageModel.default.contextSize,
                 answerCap: AskContinuation.onDeviceAnswerCap,
                 planCap: AskContinuation.onDevicePlanCap

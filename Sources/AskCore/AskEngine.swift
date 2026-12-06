@@ -2199,6 +2199,33 @@ public actor AskEngine<Domain: AskDomain> {
         guard isKept else {
             log.discard(AskDiscard(tier: tier, reason: .ungrounded, text: raw))
             logTurn(stats)
+            // **A follow-up answered from the thread that names none of its
+            // rows is asked again, once, on the same session, with a call**:
+            // it is about something the thread hasn't read, such as a
+            // follow-up that changes the subject, and the model searches for
+            // it in its own words, as a fresh session's first request does,
+            // under `.toolCall` as under `.retrieval`. Its prose was never
+            // drawn (house rule 2), so nothing is taken back, and its photo,
+            // already in the session's transcript, isn't sent twice, as the
+            // grounded retry's re-ask doesn't send it. One that was stopped
+            // is rolled back out of the session, which the next question
+            // rebuilds, so it takes the path any stopped answer does. A
+            // session that can't hold a request to a call answers the re-ask
+            // as it chooses, and if that names nothing either, the path's own
+            // verdict stands: the grounded retry on a seeded session, the
+            // coaching on a kept one.
+            if answersFromThread, stop == nil {
+                log.routing("\(tier.rawValue)'s answer from the thread named none of its rows — asking again with a call")
+                drawn.restart()
+                continuation.yield(.restarted(tier))
+                return try await stream(
+                    question: question, prompt: prompt, recordedPrompt: recordedPrompt, images: [],
+                    box: box, collector: collector, relay: relay,
+                    isFollowUp: isFollowUp, appRetrieved: appRetrieved, requiresToolCall: true,
+                    temperature: temperature, schemaSent: schemaSent,
+                    started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
+                )
+            }
             // What the stopped exchange enters the record with, which the
             // re-ask's new session is seeded with, since the session rolled
             // it out (`AskSession.seed(_:)`): the reply as the reader kept it.

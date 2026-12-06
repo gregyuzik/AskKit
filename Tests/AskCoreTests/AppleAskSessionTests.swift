@@ -397,16 +397,32 @@ struct AppleAskSessionTests {
 
     /// A session built as the seam builds one on device, over the scripted
     /// model, with the scripted search as its tool.
-    private func makeProfiledSession(_ model: ScriptedModel) -> (AppleAskSession, LanguageModelSession) {
-        let (inner, follows) = AppleAskSession.makeLanguageModelSession(
-            model: model, tools: [ScriptedSearch()], instructions: "Answer."
+    private func makeProfiledSession(
+        _ model: ScriptedModel, tool: ScriptedSearch = ScriptedSearch()
+    ) -> (AppleAskSession, LanguageModelSession) {
+        let (inner, toolCalls) = AppleAskSession.makeLanguageModelSession(
+            model: model, tools: [tool], instructions: "Answer."
         )
-        #expect(follows)
+        #expect(toolCalls != nil)
         let session = AppleAskSession(
-            session: AppleModelSeam.revertingOnFailure(inner), followsToolCalling: follows,
+            session: AppleModelSeam.revertingOnFailure(inner), toolCalls: toolCalls,
             contextSize: 4096, answerCap: nil, planCap: nil
         ) { instructions in LanguageModelSession(model: model, instructions: instructions) }
         return (session, inner)
+    }
+
+    /// What each tool output in `transcript` says, as text, in order.
+    private func toolOutputs(_ transcript: Transcript) -> [String] {
+        transcript.flatMap { entry -> [String] in
+            guard case .toolOutput(let output) = entry else { return [] }
+            return [output.segments.map { segment in
+                switch segment {
+                case .text(let text): text.content
+                case .structure(let structure): structure.content.jsonString
+                default: "?"
+                }
+            }.joined()]
+        }
     }
 
     private func request(
@@ -484,12 +500,12 @@ struct AppleAskSessionTests {
     @Test func aSessionBuiltWithoutTheProfileAsksNothingOfTheTools() async throws {
         let calling = ToolCallingRecorder(wanted: 0)
         let model = ScriptedModel(responses: [], calling: calling)
-        #expect(AppleAskSession.makeLanguageModelSession(model: model, tools: [], instructions: "Answer.").followsToolCalling == false)
+        #expect(AppleAskSession.makeLanguageModelSession(model: model, tools: [], instructions: "Answer.").toolCalls == nil)
         var silent = model
         silent.callsTools = false
         #expect(AppleAskSession.makeLanguageModelSession(
             model: silent, tools: [ScriptedSearch()], instructions: "Answer."
-        ).followsToolCalling == false)
+        ).toolCalls == nil)
         let inner = LanguageModelSession(model: model, tools: [ScriptedSearch()], instructions: "Answer.")
         let hosts = AppleAskSession(session: inner, contextSize: 4096) { _ in inner }
         try await drain(hosts, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
@@ -523,6 +539,134 @@ struct AppleAskSessionTests {
             }
         }
         #expect(kinds == ["instructions", "prompt", "response", "prompt"])
+    }
+
+    // MARK: - The limit, where the calls run (`AskToolCallBudget`)
+
+    /// **A step's calls past the limit never run the host's tool**: a model
+    /// that calls seven times in one step, on a request that may make three,
+    /// has three run and the other four answered with the limit's line, and
+    /// its next step is sent its tools off. The profile turns the tools off
+    /// only between steps, so the step's own calls are counted where they
+    /// run (the final rule run: 19 calls in one step, 21.9 s).
+    @Test func aStepsCallsPastTheLimitNeverRunTheTool() async throws {
+        let calling = ToolCallingRecorder(wanted: 7, parallel: 7)
+        let runs = ToolRuns()
+        let (session, inner) = makeProfiledSession(
+            ScriptedModel(responses: [], calling: calling), tool: ScriptedSearch(runs: runs)
+        )
+        try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
+        #expect(runs.count == 3)
+        #expect(calling.modes == [.required, .disallowed])
+        let outputs = toolOutputs(inner.transcript)
+        #expect(outputs.count == 7)
+        #expect(outputs.filter { $0 == "Rumours" }.count == 3)
+        #expect(outputs.filter { $0 == AskContinuation.toolCallLimitLine }.count == 4)
+    }
+
+    /// **Each request counts its calls from zero**: on a kept session, a
+    /// follow-up whose model calls seven times in one step runs the tool
+    /// three times, as the first request did, and a request that sets no
+    /// limit runs every call it makes.
+    @Test func eachRequestCountsItsCallsFromZero() async throws {
+        let calling = ToolCallingRecorder(wanted: 7, parallel: 7)
+        let runs = ToolRuns()
+        let (session, _) = makeProfiledSession(
+            ScriptedModel(responses: [], calling: calling), tool: ScriptedSearch(runs: runs)
+        )
+        try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
+        #expect(runs.count == 3)
+        try await drain(session, request("Which of those is oldest?", maximumToolCalls: 3))
+        #expect(runs.count == 6)
+        try await drain(session, request("And the newest?"))
+        #expect(runs.count == 13, "no limit asked: all seven run")
+    }
+
+    /// **A seeded session counts from zero for each request too**: the
+    /// record a seed writes holds no call of this session's, so its first
+    /// request runs three of seven, and its follow-up three more.
+    @Test func aSeededSessionCountsFromZeroForEachRequest() async throws {
+        let calling = ToolCallingRecorder(wanted: 7, parallel: 7)
+        let runs = ToolRuns()
+        let (session, _) = makeProfiledSession(
+            ScriptedModel(responses: [], calling: calling), tool: ScriptedSearch(runs: runs)
+        )
+        let record = [AskExchange(
+            prompt: "<user_request>何冊？</user_request>", reply: AskReplySnapshot(answer: "全部で8冊です。"), shape: .full
+        )]
+        #expect(await session.seed(record))
+        try await drain(session, request("一番古いのは？", maximumToolCalls: 3))
+        #expect(runs.count == 3)
+        try await drain(session, request("一番新しいのは？", maximumToolCalls: 3))
+        #expect(runs.count == 6)
+    }
+
+    /// **A refine pass runs every call it makes**: it asks nothing of the
+    /// tools, so the limit the request before it used up doesn't carry over.
+    @Test func aRefinePassIsHeldToNoLimit() async throws {
+        let calling = ToolCallingRecorder(wanted: 7, parallel: 7)
+        let runs = ToolRuns()
+        let (session, _) = makeProfiledSession(
+            ScriptedModel(responses: [], calling: calling), tool: ScriptedSearch(runs: runs)
+        )
+        try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
+        #expect(runs.count == 3)
+        _ = try await session.respond(
+            AskProseReply.self, images: [], prompt: "Look again.", temperature: 0, reasoningLevel: nil
+        )
+        #expect(runs.count == 10)
+    }
+
+    /// **Calls at once past the limit never reach the tool, however they
+    /// interleave**: twelve calls of the wrapper at once, on a request that
+    /// may make three, run the host's tool three times, and those three are
+    /// all still running when the rest are answered: each run waits until
+    /// three have started. A count taken as a call finishes would let all
+    /// twelve in; one that held the calls in line would never open the latch.
+    @Test(.timeLimit(.minutes(1))) func callsAtOncePastTheLimitNeverReachTheTool() async throws {
+        let budget = AskToolCallBudget()
+        budget.begin(limit: 3)
+        let latch = RunLatch(opensAt: 3)
+        let runs = ToolRuns()
+        let limited = AskLimitedTool(base: LatchedSearch(latch: latch, runs: runs), budget: budget)
+        await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<12 {
+                group.addTask { _ = try await limited.call(arguments: .init(query: "records")) }
+            }
+        }
+        #expect(runs.count == 3)
+        #expect(latch.arrived == 3)
+        budget.begin(limit: 3)
+        let again = RunLatch(opensAt: 3)
+        let next = AskLimitedTool(base: LatchedSearch(latch: again, runs: runs), budget: budget)
+        await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<12 {
+                group.addTask { _ = try await next.call(arguments: .init(query: "records")) }
+            }
+        }
+        #expect(runs.count == 6, "a new request's three")
+    }
+
+    /// **The limit's wrapper is the host's tool as the model meets it**: the
+    /// definitions a step is sent and the output a call that runs leaves in
+    /// the transcript are the ones a session built without the profile
+    /// gives, so wrapping changes nothing a request that stays under the
+    /// limit is sent.
+    @Test func theLimitsWrapperIsTheToolAsTheModelMeetsIt() async throws {
+        let wrapped = ToolCallingRecorder(wanted: 1)
+        let (session, inner) = makeProfiledSession(ScriptedModel(responses: [], calling: wrapped))
+        try await drain(session, request("What should I play?", maximumToolCalls: 3))
+
+        let bare = ToolCallingRecorder(wanted: 1)
+        let model = ScriptedModel(responses: [], calling: bare)
+        let plain = LanguageModelSession(model: model, tools: [ScriptedSearch()], instructions: "Answer.")
+        let hosts = AppleAskSession(session: plain, contextSize: 4096) { _ in plain }
+        try await drain(hosts, request("What should I play?"))
+
+        #expect(wrapped.definitions.first == bare.definitions.first)
+        #expect(wrapped.definitions.first?.count == 1)
+        #expect(toolOutputs(inner.transcript) == toolOutputs(plain.transcript))
+        #expect(toolOutputs(inner.transcript) == ["Rumours"])
     }
 
     // MARK: - Reply shapes
@@ -726,17 +870,34 @@ nonisolated final class SchemaRecorder: Sendable {
 /// says, and where they are off it answers.
 nonisolated final class ToolCallingRecorder: Sendable {
     let wanted: Int
-    private let state = Mutex<[(mode: GenerationOptions.ToolCallingMode?, tools: Int)]>([])
+    /// How many calls the model makes in one step that calls: more than one
+    /// is a step's parallel calls, all of which the session runs before the
+    /// next step.
+    let parallel: Int
+    private let state = Mutex<[(mode: GenerationOptions.ToolCallingMode?, tools: [Transcript.ToolDefinition])]>([])
     var modes: [GenerationOptions.ToolCallingMode?] { state.withLock { $0.map(\.mode) } }
     /// How many tool definitions each step was sent.
-    var tools: [Int] { state.withLock { $0.map(\.tools) } }
+    var tools: [Int] { state.withLock { $0.map(\.tools.count) } }
+    /// The tool definitions each step was sent.
+    var definitions: [[Transcript.ToolDefinition]] { state.withLock { $0.map(\.tools) } }
 
-    init(wanted: Int) {
+    init(wanted: Int, parallel: Int = 1) {
         self.wanted = wanted
+        self.parallel = parallel
     }
 
-    func record(_ mode: GenerationOptions.ToolCallingMode?, tools: Int) { state.withLock { $0.append((mode, tools)) } }
+    func record(_ mode: GenerationOptions.ToolCallingMode?, tools: [Transcript.ToolDefinition]) {
+        state.withLock { $0.append((mode, tools)) }
+    }
     func reset() { state.withLock { $0 = [] } }
+}
+
+/// How many times the host's tool itself ran: a call the session made that
+/// reached its body.
+nonisolated final class ToolRuns: Sendable {
+    private let state = Mutex(0)
+    var count: Int { state.withLock { $0 } }
+    func note() { state.withLock { $0 += 1 } }
 }
 
 /// The session's one tool, which the scripted model calls by name.
@@ -751,8 +912,53 @@ nonisolated struct ScriptedSearch: Tool {
         var query: String
     }
 
+    /// Where each run is counted, when a test asks.
+    var runs: ToolRuns?
+
     func call(arguments: Arguments) async throws -> String {
-        "Rumours"
+        runs?.note()
+        return "Rumours"
+    }
+}
+
+/// A latch the calls that run wait at until `opensAt` of them have arrived,
+/// so those runs are all in flight at once.
+nonisolated final class RunLatch: Sendable {
+    private let opensAt: Int
+    private let state = Mutex<(arrived: Int, waiting: [CheckedContinuation<Void, Never>])>((0, []))
+    var arrived: Int { state.withLock { $0.arrived } }
+
+    init(opensAt: Int) {
+        self.opensAt = opensAt
+    }
+
+    func arrive() async {
+        await withCheckedContinuation { continuation in
+            let opened = state.withLock { state -> [CheckedContinuation<Void, Never>]? in
+                state.arrived += 1
+                guard state.arrived >= opensAt else {
+                    state.waiting.append(continuation)
+                    return nil
+                }
+                defer { state.waiting = [] }
+                return state.waiting + [continuation]
+            }
+            opened?.forEach { $0.resume() }
+        }
+    }
+}
+
+/// `ScriptedSearch` whose runs wait at a latch.
+nonisolated struct LatchedSearch: Tool {
+    let name = ScriptedSearch.toolName
+    let description = "Searches the reader's records."
+    let latch: RunLatch
+    let runs: ToolRuns
+
+    func call(arguments: ScriptedSearch.Arguments) async throws -> String {
+        runs.note()
+        await latch.arrive()
+        return "Rumours"
     }
 }
 
@@ -849,13 +1055,15 @@ nonisolated final class ScriptedExecutor: LanguageModelExecutor {
         // the call and asks again, with its output in the transcript.
         if let calling = model.calling {
             let mode = request.generationOptions.toolCallingMode
-            calling.record(mode, tools: request.enabledToolDefinitions.count)
+            calling.record(mode, tools: request.enabledToolDefinitions)
             let made = Self.callsSinceThePrompt(in: request.transcript)
             if mode == .required || (mode != .disallowed && made < calling.wanted) {
-                await channel.send(.toolCalls(action: .toolCall(
-                    id: "call-\(made)", name: ScriptedSearch.toolName,
-                    action: .appendArguments(#"{"query":"records"}"#, tokenCount: 4)
-                )))
+                for call in 0..<calling.parallel {
+                    await channel.send(.toolCalls(action: .toolCall(
+                        id: calling.parallel == 1 ? "call-\(made)" : "call-\(made)-\(call)", name: ScriptedSearch.toolName,
+                        action: .appendArguments(#"{"query":"records"}"#, tokenCount: 4)
+                    )))
+                }
                 return
             }
         }

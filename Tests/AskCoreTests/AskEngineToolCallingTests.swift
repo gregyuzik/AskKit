@@ -10,6 +10,9 @@ import Testing
 /// `.retrieval` and `.toolCall`, a request on a session that has read nothing
 /// has to call a tool before it answers, and every on-device request there
 /// may make at most `AskContinuation.onDeviceToolCallsPerRequest` calls. A
+/// follow-up on a session that holds the thread's rows answers from them
+/// with its tools off, and is asked again with a call when its prose names
+/// none of them. A
 /// session that follows it (`AppleAskSession` built from
 /// `AskToolCallingProfile`) answers grounded, so no first answer is thrown
 /// away and no planner runs; one that doesn't, a host's own, and Private
@@ -52,6 +55,11 @@ extension AskEngineTests {
         "onDevice made \(calls) tool calls, its limit for one request \(AskContinuation.onDeviceToolCallsPerRequest) — answering without its tools"
     }
 
+    /// The routing line of a follow-up answered from the thread's rows.
+    private var fromThreadLine: String { "onDevice answers from the thread's rows, its tools off" }
+    /// The routing line of one asked again because it named none of them.
+    private var askedAgainLine: String { "onDevice's answer from the thread named none of its rows — asking again with a call" }
+
     // MARK: - The first request
 
     /// **A fresh session's first request calls a tool before it answers**:
@@ -93,22 +101,28 @@ extension AskEngineTests {
 
     /// **The limit turns a request's tools off at its third call, and the
     /// next request starts over**: a model that would search 22 times is
-    /// stopped at 3 on its first ask and again on its follow-up, which is
-    /// asked no call, and each time the routing log says so.
+    /// stopped at 3 on its first ask, makes none on a follow-up answered
+    /// from the thread, and is stopped at 3 again when that follow-up,
+    /// naming none of the thread's rows, is asked again with a call; each
+    /// time the routing log says so.
     @Test func theLimitStopsEachRequestAtThreeCalls() async throws {
         let (engine, _, session, log) = makeFollowingEngine()
         session.scripts([
             wanting(22, "Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
-            wanting(22, "**Rumours** is older.")
+            wanting(22, "None of your books."),
+            wanting(22, "**Go** is your book.")
         ])
         let first = await record(engine.ask("what should I play?"))
-        let next = await record(engine.ask("which of those is oldest?"))
+        let next = await record(engine.ask("and my books?"))
         #expect(first.answer?.text == "Play **Rumours**.")
-        #expect(next.answer?.text == "**Rumours** is older.")
-        #expect(session.toolCallingAsked.withLock { $0 } == [asked(requiring: true), asked(requiring: false)])
+        #expect(next.answer?.text == "**Go** is your book.")
+        #expect(session.toolCallingAsked.withLock { $0 } == [
+            asked(requiring: true), asked(requiring: false, limit: 0), asked(requiring: true)
+        ])
         #expect(session.toolCallingModes.withLock { $0 } == [
             [.required, .allowed, .allowed, .disallowed],
-            [nil, nil, nil, .disallowed]
+            [.disallowed],
+            [.required, .allowed, .allowed, .disallowed]
         ])
         #expect(log.routings.withLock { $0 }.filter { $0 == limitLine(3) }.count == 2)
         for recording in [first, next] { #expect(recording.readsBackAsDrawn(on: .onDevice)) }
@@ -124,14 +138,127 @@ extension AskEngineTests {
         #expect(!log.routings.withLock { $0 }.contains { $0.contains("its limit for one request") })
     }
 
+    // MARK: - Follow-ups on a session that holds the thread's rows
+
+    /// **A kept follow-up answers from the thread's rows, its tools off**: a
+    /// model that would search five times makes no call, its answer names a
+    /// row the thread read, and it is kept as grounded by the thread, in one
+    /// generation.
+    @Test func aKeptFollowUpAnswersFromTheThreadsRows() async throws {
+        let (engine, _, session, log) = makeFollowingEngine()
+        session.scripts([
+            wanting(1, "Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
+            wanting(5, "**Rumours** is older.")
+        ])
+        let first = await record(engine.ask("what should I play?"))
+        let next = await record(engine.ask("which of those is oldest?"))
+        #expect(next.answer?.text == "**Rumours** is older.")
+        #expect(next.answer?.grounding == .followUp)
+        #expect(session.toolCallingAsked.withLock { $0 } == [asked(requiring: true), asked(requiring: false, limit: 0)])
+        #expect(session.toolCallingModes.withLock { $0 } == [[.required, .allowed], [.disallowed]])
+        #expect(session.prompts.withLock { $0 }.count == 2)
+        #expect(next.restarts.isEmpty)
+        #expect(log.routings.withLock { $0 }.filter { $0 == fromThreadLine }.count == 1)
+        #expect(!log.routings.withLock { $0 }.contains { $0.contains("its limit for one request") })
+        for recording in [first, next] { #expect(recording.readsBackAsDrawn(on: .onDevice)) }
+    }
+
+    /// **A kept follow-up that names none of the thread's rows is asked
+    /// again, once, with a call**: "and my books?" after a question about
+    /// records reads something new. The answer from the thread is thrown away
+    /// unseen, the same session is asked again held to a call, and that
+    /// answer is the turn's, grounded by the call; no planner runs.
+    @Test func aKeptFollowUpThatNamesNoRowIsAskedAgainWithACall() async throws {
+        let (engine, _, session, log) = makeFollowingEngine()
+        session.scripts([
+            wanting(1, "Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
+            wanting(0, "You have no books."),
+            wanting(0, "**Go** is your book.")
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        let next = await record(engine.ask("and my books?"))
+        let answer = try #require(next.answer)
+        #expect(answer.text == "**Go** is your book.")
+        #expect(answer.grounding == .toolCall)
+        #expect(!next.partials.contains("You have no books."), "the thrown-away answer never drew")
+        #expect(next.restarts == [.onDevice])
+        #expect(session.toolCallingAsked.withLock { $0 } == [
+            asked(requiring: true), asked(requiring: false, limit: 0), asked(requiring: true)
+        ])
+        #expect(session.toolCallingModes.withLock { $0 }.last == [.required, .allowed])
+        #expect(session.prompts.withLock { $0 }.suffix(2).allSatisfy { $0 == session.prompts.withLock { $0 }.last })
+        #expect(session.planCalls.withLock { $0 } == 0)
+        #expect(log.discards.withLock { $0 }.map(\.reason) == [.ungrounded])
+        #expect(log.routings.withLock { $0 }.contains(askedAgainLine))
+        #expect(next.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// **Under `.toolCall` too**: the re-ask is a call, which the policy
+    /// keeps, where the answer from the thread alone would fail the turn.
+    @Test func underToolCallAKeptFollowUpThatNamesNoRowIsAskedAgain() async throws {
+        var domain = FakeDomain()
+        domain.grounding = .toolCall
+        let (engine, _, session, _) = makeFollowingEngine(domain: domain)
+        session.scripts([
+            wanting(1, "Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
+            wanting(0, "You have no books."),
+            wanting(0, "**Go** is your book.")
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        let next = await record(engine.ask("and my books?"))
+        #expect(next.askError == nil)
+        #expect(next.answer?.text == "**Go** is your book.")
+        #expect(session.toolCallingAsked.withLock { $0 }.last == asked(requiring: true))
+    }
+
+    /// **A session that doesn't hold a request to a call is asked again once,
+    /// then fails as a kept follow-up always has**: its model answers the
+    /// re-ask as it chooses, and one that names nothing again is the turn's
+    /// ungrounded failure, with coaching.
+    @Test func aSessionThatDoesntFollowItIsAskedAgainOnceThenFails() async throws {
+        let (engine, _, session, log) = makeFollowingEngine()
+        session.scripts([
+            wanting(1, "Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
+            wanting(0, "You have no books."),
+            wanting(0, "Still no books.")
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        session.followsToolCalling.withLock { $0 = false }
+        let next = await record(engine.ask("and my books?"))
+        #expect(next.askError == .ungrounded)
+        #expect(session.toolCallingAsked.withLock { $0 } == [
+            asked(requiring: true), asked(requiring: false, limit: 0), asked(requiring: true)
+        ])
+        #expect(log.discards.withLock { $0 }.map(\.reason) == [.ungrounded, .ungrounded])
+        #expect(session.planCalls.withLock { $0 } == 0)
+    }
+
+    /// **A conversation the app retrieved for keeps its tools**: its rows
+    /// came as prompt text from the grounded retry, so its follow-ups are
+    /// grounded by that and are asked only the limit, as before.
+    @Test func aConversationTheAppRetrievedForKeepsItsTools() async throws {
+        let (engine, _, session, log) = makeFollowingEngine()
+        session.followsToolCalling.withLock { $0 = false }
+        session.scripts([
+            wanting(0, "From nothing."),
+            wanting(0, "Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
+            wanting(0, "**Rumours** is older.")
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        let next = await record(engine.ask("which is older?"))
+        #expect(next.answer?.grounding == .appRetrieved)
+        #expect(session.toolCallingAsked.withLock { $0 }.last == asked(requiring: false))
+        #expect(!log.routings.withLock { $0 }.contains(fromThreadLine))
+    }
+
     // MARK: - Seeded sessions
 
-    /// **A seed that carries the thread's rows asks no call**: the rows the
-    /// thread read ground a follow-up that names one, as on a kept
-    /// conversation, so the seeded session's first request is asked only the
-    /// limit. Here the first answer reached the token cap, so the next
+    /// **A seed that carries the thread's rows answers from them, its tools
+    /// off**: the rows the thread read ground a follow-up that names one, as
+    /// on a kept conversation, so the seeded session's first request makes
+    /// no call. Here the first answer reached the token cap, so the next
     /// question is seeded with the record.
-    @Test func aSeedThatCarriesTheThreadsRowsAsksNoCall() async throws {
+    @Test func aSeedThatCarriesTheThreadsRowsAnswersFromThem() async throws {
         let (engine, _, session, _) = makeFollowingEngine()
         session.scripts([
             FakeSession.Script(
@@ -141,16 +268,48 @@ extension AskEngineTests {
                 )],
                 toolCallsAfter: 1
             ),
-            wanting(0, "**Rumours** is older.")
+            wanting(3, "**Rumours** is older.")
         ])
         let first = await record(engine.ask("what should I play?"))
         let next = await record(engine.ask("which is older?"))
         #expect(session.seededRecords.withLock { $0 }.count == 1)
-        #expect(session.toolCallingAsked.withLock { $0 } == [asked(requiring: true), asked(requiring: false)])
-        #expect(session.toolCallingModes.withLock { $0 }.last == [nil])
+        #expect(session.toolCallingAsked.withLock { $0 } == [asked(requiring: true), asked(requiring: false, limit: 0)])
+        #expect(session.toolCallingModes.withLock { $0 }.last == [.disallowed])
         #expect(next.answer?.text == "**Rumours** is older.")
         #expect(next.answer?.grounding == .followUp)
         for recording in [first, next] { #expect(recording.readsBackAsDrawn(on: .onDevice)) }
+    }
+
+    /// **A seed's answer from the thread that names none of its rows is
+    /// asked again with a call, not planned for**: the re-ask runs on the
+    /// seeded session, held to a call, and no planner runs and no row goes
+    /// into a prompt as text.
+    @Test func aSeedsAnswerThatNamesNoRowIsAskedAgainWithACall() async throws {
+        let (engine, _, session, log) = makeFollowingEngine()
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(
+                    "Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Which?", "And th"],
+                    reachedTokenCap: true
+                )],
+                toolCallsAfter: 1
+            ),
+            wanting(0, "None of your books."),
+            wanting(0, "**Go** is your book.")
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        let next = await record(engine.ask("and my books?"))
+        #expect(session.seededRecords.withLock { $0 }.count == 1)
+        #expect(next.answer?.text == "**Go** is your book.")
+        #expect(next.answer?.grounding == .toolCall)
+        #expect(session.toolCallingAsked.withLock { $0 } == [
+            asked(requiring: true), asked(requiring: false, limit: 0), asked(requiring: true)
+        ])
+        #expect(session.planCalls.withLock { $0 } == 0)
+        #expect(next.restarts == [.onDevice])
+        #expect(log.discards.withLock { $0 }.map(\.reason) == [.ungrounded])
+        #expect(log.routings.withLock { $0 }.contains(askedAgainLine))
+        #expect(next.readsBackAsDrawn(on: .onDevice))
     }
 
     /// **A seed with no rows, after a relaunch, asks a call**: a thread read

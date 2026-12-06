@@ -19,8 +19,9 @@ import Synchronization
 /// **The tool calling a request asks is held only on a session the seam
 /// built.** On device, with a tool to call, `AppleModelSeam` builds its
 /// session from `AskToolCallingProfile`, which holds a request to a tool call
-/// until its first (`AskGenerationRequest.requiresToolCall`) and turns its
-/// tools off at its `maximumToolCalls`. A session wrapped through the public
+/// until its first (`AskGenerationRequest.requiresToolCall`), turns its
+/// tools off at its `maximumToolCalls`, and runs no call past them, a step's
+/// parallel calls included (`AskLimitedTool`). A session wrapped through the public
 /// initializer, a host router's or Private Cloud Compute's, streams every
 /// request without them, as before.
 ///
@@ -50,12 +51,14 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// The tool calls and outputs of the newest streamed generation, as the
     /// transcript held them while it streamed — see `newestToolEntries()`.
     private let toolEntries = Mutex<[Transcript.Entry]>([])
-    /// Whether `session` was built from `AskToolCallingProfile`, so a
-    /// request's tool calling (`AskGenerationRequest.requiresToolCall` and
-    /// `maximumToolCalls`) is asked of the model: only for a session the
-    /// seam built on device. One built any other way, Private Cloud
-    /// Compute's or a host router's, streams every request as it did before.
-    private let followsToolCalling: Bool
+    /// Where the calls of a session built from `AskToolCallingProfile` are
+    /// counted against their request's limit (`AskToolCallBudget`): non-nil
+    /// only for such a session, so a request's tool calling
+    /// (`AskGenerationRequest.requiresToolCall` and `maximumToolCalls`) is
+    /// asked of the model, and held, only on a session the seam built on
+    /// device. One built any other way, Private Cloud Compute's or a host
+    /// router's, streams every request as it did before.
+    private let toolCalls: AskToolCallBudget?
 
     /// The on-device answer cap `AppleModelSeam` gives its sessions, in
     /// tokens: a guard against a runaway answer in the device's small window,
@@ -105,14 +108,14 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         self.planCap = planCap
         self.noteFailure = noteFailure
         self.makePlanner = makePlanner
-        self.followsToolCalling = false
+        self.toolCalls = nil
     }
 
-    /// A session the seam built, `followsToolCalling` where it was built
-    /// from `AskToolCallingProfile` (`makeLanguageModelSession`).
+    /// A session the seam built, with the count of its calls where it was
+    /// built from `AskToolCallingProfile` (`makeLanguageModelSession`).
     init(
         session: LanguageModelSession,
-        followsToolCalling: Bool,
+        toolCalls: AskToolCallBudget?,
         contextSize: Int?,
         answerCap: Int?,
         planCap: Int?,
@@ -124,21 +127,24 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         self.planCap = planCap
         self.noteFailure = nil
         self.makePlanner = makePlanner
-        self.followsToolCalling = followsToolCalling
+        self.toolCalls = toolCalls
     }
 
     /// A session on `model` with `tools` and `instructions`, built from
     /// `AskToolCallingProfile` where it applies (a tool to call, on a model
-    /// that calls tools), and whether it was: `followsToolCalling` for the
-    /// session that wraps it. Its transcript is put back as it was before a
-    /// request that fails (`AppleModelSeam.revertingOnFailure`).
+    /// that calls tools), and, where it was, the count its tools take their
+    /// places from, for the session that wraps it; nil where it wasn't. Its
+    /// transcript is put back as it was before a request that fails
+    /// (`AppleModelSeam.revertingOnFailure`).
     nonisolated static func makeLanguageModelSession(
         model: some LanguageModel, tools: [any Tool], instructions: String
-    ) -> (session: LanguageModelSession, followsToolCalling: Bool) {
+    ) -> (session: LanguageModelSession, toolCalls: AskToolCallBudget?) {
         guard AskToolCallingProfile.applies(to: model, tools: tools) else {
-            return (LanguageModelSession(model: model, tools: tools, instructions: instructions), false)
+            return (LanguageModelSession(model: model, tools: tools, instructions: instructions), nil)
         }
-        return (LanguageModelSession(profile: AskToolCallingProfile(model: model, tools: tools, instructions: instructions)), true)
+        let budget = AskToolCallBudget()
+        let profile = AskToolCallingProfile(model: model, tools: tools, instructions: instructions, budget: budget)
+        return (LanguageModelSession(profile: profile), budget)
     }
 
     /// One generation of `AskReply`, with no photos.
@@ -324,11 +330,13 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     }
 
     /// A request's tool calling, written where the profile reads it before
-    /// the request is sent, the count of its calls at zero: only on a session
-    /// built from `AskToolCallingProfile`.
+    /// the request is sent, and its counts begun at zero under its limit
+    /// (`AskToolCallBudget`): only on a session built from
+    /// `AskToolCallingProfile`.
     private func beginToolCalling(_ calling: AskToolCalling) {
-        guard followsToolCalling else { return }
+        guard let toolCalls else { return }
         session.properties.askToolCalling = calling
+        toolCalls.begin(limit: calling.maximumToolCalls)
     }
 
     private static func level(_ level: AskReasoningLevel?) -> ContextOptions.ReasoningLevel? {

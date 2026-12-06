@@ -279,9 +279,11 @@ extension AskEngineTests {
     /// **A seeded session's ungrounded answer gets the grounded retry**, as
     /// a fresh one's does: its planner told what the last answer was about
     /// (#159), and its re-ask sending no schema again, since the seed's first
-    /// prompt carries it.
+    /// prompt carries it. The seed carried the thread's rows, so its answer
+    /// from them that named none was first asked again with a call, which a
+    /// session that can't hold a request to one answered from nothing again.
     @Test func aSeededSessionsUngroundedAnswerGetsTheGroundedRetry() async throws {
-        let (engine, _, session, _) = makeSeedingEngine()
+        let (engine, _, session, log) = makeSeedingEngine()
         session.scripts([
             FakeSession.Script(
                 snapshots: [.answering(
@@ -291,6 +293,7 @@ extension AskEngineTests {
                 toolCallsAfter: 1
             ),
             FakeSession.Script(snapshots: [.answering("None, I think.")]),
+            FakeSession.Script(snapshots: [.answering("Still none.")]),
             FakeSession.Script(snapshots: [.answering("From the search.")])
         ])
         _ = await record(engine.ask("what should I play?"))
@@ -299,7 +302,8 @@ extension AskEngineTests {
         #expect(session.planPrompts.withLock { $0 }.first?.contains(
             "The previous answer was about these: <rows>Rumours</rows>"
         ) == true)
-        #expect(session.schemaFlags.withLock { $0 } == [true, false, false])
+        #expect(session.schemaFlags.withLock { $0 } == [true, false, false, false])
+        #expect(log.discards.withLock { $0 }.map(\.reason) == [.ungrounded, .ungrounded])
         #expect(next.readsBackAsDrawn(on: .onDevice))
     }
 

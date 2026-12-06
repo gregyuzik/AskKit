@@ -457,7 +457,16 @@ nonisolated package enum AskContinuation {
     /// of the demo's four kinds in turn, which this cuts to 3. The rule run
     /// that judges the whole change measures whether 3 holds, and this is the
     /// one place it is set.
+    ///
+    /// **It binds where the calls run** (`AskLimitedTool`): a step's
+    /// parallel calls past it never reach the host's tool.
     static let onDeviceToolCallsPerRequest = 3
+
+    /// What a tool call past its request's limit returns to the model, in
+    /// place of the host's tool, which it never runs (`AskLimitedTool`).
+    /// Bare, as a tool's own lines are, and in no fence: the model reads it
+    /// as that call's output, beside the outputs of the calls that ran.
+    static let toolCallLimitLine = "Not run: this request has reached its limit of tool calls. Answer from what the calls before it returned."
 
     /// Whether the next turn should roll the session over before sending, by
     /// the tier's own window.
