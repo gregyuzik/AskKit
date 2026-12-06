@@ -238,7 +238,7 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
     let parksKeptConversationRead = Mutex(false)
     private let parkedKeptConversationRead = TestPark()
 
-    /// Returns once a read is parked, or once `yieldUntil` gives up.
+    /// Returns once a read is parked.
     func keptConversationReadIsParked() async {
         await yieldUntil { parkedKeptConversationRead.isWaiting }
     }
@@ -253,7 +253,7 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
     let parksStop = Mutex(false)
     private let parkedStop = TestPark()
 
-    /// Returns once a stop is parked, or once `yieldUntil` gives up.
+    /// Returns once a stop is parked.
     func stopIsParked() async {
         await yieldUntil { parkedStop.isWaiting }
     }
@@ -268,7 +268,7 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
     let parksReset = Mutex(false)
     private let parkedReset = TestPark()
 
-    /// Returns once a parked reset is waiting, or once `yieldUntil` gives up.
+    /// Returns once a parked reset is waiting.
     func resetIsParked() async {
         await yieldUntil { parkedReset.isWaiting }
     }
@@ -310,7 +310,7 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
     let parksRefresh = Mutex(false)
     private let parkedRefresh = TestPark()
 
-    /// Returns once a parked refresh is waiting, or once `yieldUntil` gives up.
+    /// Returns once a parked refresh is waiting.
     func refreshIsParked() async {
         await yieldUntil { parkedRefresh.isWaiting }
     }
@@ -441,7 +441,7 @@ nonisolated class Park: @unchecked Sendable {
         await parked.wait(if: { parks.withLock { $0 } })
     }
 
-    /// Returns once a wait is parked, or once `yieldUntil` gives up.
+    /// Returns once a wait is parked.
     func isParked() async {
         await yieldUntil { parked.isWaiting }
     }
@@ -608,56 +608,85 @@ func makeStore(
     )
 }
 
-/// How long `settle`, `eventually` and `yieldUntil` wait before giving up.
-///
-/// **Long, because only a failing test ever waits it out.** All three return the
-/// moment their condition holds, so the deadline costs a passing run nothing.
-/// Two seconds is too short: on a machine shared with a simulator, an
-/// on-device model run and another build, at a load average of 170, the fake
-/// engine's turn went unscheduled that long, and twenty store assertions
-/// failed with nothing wrong. No test waits for one of these to run out on
-/// purpose.
-nonisolated let storeWaitDeadline: Double = 15
+// MARK: - Waiting
 
-/// Wait for the store's in-flight turn to settle, or give up.
+// **Every wait here lasts until what it waits for comes, with no deadline of
+// its own.** Swift Testing starts every test in the target at once, and the
+// store, its turns and these tests all run on the main actor, so the time a
+// wait takes is the whole target's queue, not the one turn it waits on: each
+// test of a run of AskUITests alone takes about as long as the run, 3 s.
+// Starved of CPU, the run stretches, and any deadline is a bound it outgrows.
+// At four runs at once beside 120 busy processes, each took 45 s, and a 15 s
+// give-up recorded 144 to 167 issues a run, on turns still coming; with the
+// main actor held in 2 s bursts, eight tests that wait on a park never ended,
+// nor did the run. So a wait ends only when its condition holds or its test is
+// cancelled, which is what the suites' time limit does to a test that runs
+// past it: the one bound left, a backstop for a hang, which reports the wait
+// it stopped (`stoppedWaiting`).
+
+/// Wait for the store's in-flight turn to settle: until it stops thinking.
 ///
-/// Every wait here also stops when the test is cancelled, which is what the
-/// suites' time limit does to a test that runs past it. A cancelled
-/// `Task.sleep` returns at once, so a loop that doesn't look spins hot to its
-/// deadline.
+/// **Heard, not polled.** `isThinking` is observed, so this waits for its next
+/// write and reads it again, and adds nothing to the main actor's queue
+/// meanwhile, where a 5 ms poll from each of a few hundred waiting tests was a
+/// queue of its own. Read again after the write, which `onChange` runs ahead
+/// of.
 @MainActor
-func settle(_ store: AskConversationStore<UIDomain>, within seconds: Double = storeWaitDeadline) async {
-    let deadline = ContinuousClock().now + .seconds(seconds)
-    while store.isThinking, !Task.isCancelled, ContinuousClock().now < deadline {
-        try? await Task.sleep(for: .milliseconds(5))
+func settle(_ store: AskConversationStore<UIDomain>, sourceLocation: SourceLocation = #_sourceLocation) async {
+    while store.isThinking {
+        guard !Task.isCancelled else { return stoppedWaiting(at: sourceLocation) }
+        await nextWrite { _ = store.isThinking }
     }
 }
 
 /// Wait for what a store does in a task of its own — the engine's reset and
-/// warm as a chat ends — up to a deadline. The caller still asserts: this only
-/// stops waiting.
+/// warm as a chat ends — polling 5 ms apart, since much of what it waits for
+/// is a fake's count behind a `Mutex`, which publishes nothing.
 @MainActor
-func eventually(within seconds: Double = storeWaitDeadline, _ condition: () -> Bool) async {
-    let deadline = ContinuousClock().now + .seconds(seconds)
-    while !condition(), !Task.isCancelled, ContinuousClock().now < deadline {
+func eventually(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async {
+    while !condition() {
+        guard !Task.isCancelled else { return stoppedWaiting(at: sourceLocation) }
         try? await Task.sleep(for: .milliseconds(5))
     }
 }
 
 /// Yield until a turn reaches the point a test acts at — its first words,
-/// its tier — or give up.
+/// its tier — or a fake's call reaches its park.
 ///
 /// **Yielding, not sleeping like `eventually`,** because the test acts the
 /// moment the condition holds: a turn stopped mid-stream has to be stopped
-/// while it is mid-stream. **Bounded and cancellable,** because a bare
+/// while it is mid-stream. **Cancellable,** because a bare
 /// `while … { await Task.yield() }` whose condition never comes true hangs the
 /// run: the suite's time limit cancels the test, and a loop that never looks
 /// at cancellation spins on past it, the process with it.
-nonisolated func yieldUntil(within seconds: Double = storeWaitDeadline, _ condition: () -> Bool) async {
-    let deadline = ContinuousClock().now + .seconds(seconds)
-    while !condition(), !Task.isCancelled, ContinuousClock().now < deadline {
+nonisolated func yieldUntil(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async {
+    while !condition() {
+        guard !Task.isCancelled else { return stoppedWaiting(at: sourceLocation) }
         await Task.yield()
     }
+}
+
+/// Return at the next write to anything `reads` reads, or once the test is
+/// cancelled.
+///
+/// A `TestPark` is the signal: the write lets it go, and so does the
+/// cancellation, and a let-go that comes before the wait is kept, so neither
+/// can be missed.
+@MainActor
+func nextWrite(to reads: () -> Void) async {
+    let written = TestPark()
+    withObservationTracking(reads) { written.letGo() }
+    await withTaskCancellationHandler {
+        await written.wait()
+    } onCancel: {
+        written.letGo()
+    }
+}
+
+/// What a wait records when its test is cancelled first: where it waited,
+/// which the time limit's own issue doesn't say.
+nonisolated func stoppedWaiting(at sourceLocation: SourceLocation) {
+    Issue.record("Stopped waiting: the test was cancelled first, by its suite's time limit", sourceLocation: sourceLocation)
 }
 
 // MARK: - Observation
