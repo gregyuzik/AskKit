@@ -99,6 +99,27 @@ extension AskEngineTests {
         #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
+    /// **A draft's warm doesn't loosen the first request**: the screen
+    /// warms a thread that has said nothing as its draft begins
+    /// (`prewarm()`), and the question takes that warm, unseeded, so its
+    /// first request is still held to a call, as one on a session built at
+    /// the question is. After New Chat too, whose draft warms again.
+    @Test func aDraftsWarmLeavesTheFirstRequestHeldToACall() async throws {
+        let (engine, _, session, _) = makeFollowingEngine()
+        session.scripts([wanting(0, "Play **Rumours**.", kind: .pick, tiles: ["Rumours"]), wanting(0, "Play **Go**.")])
+        await engine.prewarm()
+        #expect(await engine.hasWarm)
+        let first = await record(engine.ask("what should I play?"))
+        await engine.reset()
+        await engine.prewarm()
+        #expect(await engine.hasWarm)
+        let again = await record(engine.ask("what should I play?"))
+        #expect(first.answer?.grounding == .toolCall)
+        #expect(again.answer?.grounding == .toolCall)
+        #expect(session.toolCallingAsked.withLock { $0 } == [asked(requiring: true), asked(requiring: true)])
+        #expect(session.toolCallingModes.withLock { $0 } == [[.required, .allowed], [.required, .allowed]])
+    }
+
     // MARK: - The limit
 
     /// **The limit turns a request's tools off at its third call, and the
