@@ -575,8 +575,10 @@ cap) ends at 7,781 before a recap of what the seed left out and the re-ask's dom
 it past the window, and a re-ask that overflows fails the turn. The newest exchange goes first, with its rows where they fit and without them where
 only it fits, then each older one while it fits; what doesn't is recapped ahead of the follow-up's
 prompt. On Private Cloud Compute the budget is half the rollover line. Tokens are estimated from
-characters, four ASCII characters or one other character a token (`AskContinuation.estimatedTokens`):
-only the device's model has a tokenizer, and not before the session exists.
+characters, four ASCII characters or one other character a token (`AskContinuation.estimatedTokens`),
+one estimate for every tier: Private Cloud Compute and a host's model have no tokenizer AskKit can ask,
+and the device's, which counts without a session (`SystemLanguageModel.tokenCount(for:)`), is
+unavailable on watchOS and tvOS.
 
 **The recap.** A session that can't be seeded (a host's own, whose `seed(_:)` is the default) opens with
 a **recap** instead, and so do the exchanges a seed leaves out: "Already discussed:" with up to twelve
@@ -1600,6 +1602,30 @@ Each is the obvious thing to try, ruled out for the reason given.
   every step of such a request, so it never answers: on device it called the search 23 and 26 times,
   wrote nothing, and ended at the turn's deadline (plan.md's architecture trial). Only a session built
   from a profile can switch the mode inside a request, after its first call (`AskToolCallingProfile`).
+- **Retrieving the rows before the model asks, and putting them in its first prompt** (search-first).
+  "Managing the context window", *Use tool calling efficiently*: "Skip tool calling when you don't need
+  the model to make decisions. If the model always needs specific information, retrieve it directly and
+  include it in your prompt rather than relying on tool calling." Here the model makes the decision,
+  what to search for, and on device it copies rows it meets with no answer of its own before them
+  (#114): search-first copied rows into the answer in 4 of 4 runs (plan.md, RC3); the grounded retry's
+  re-ask, which carries the app's rows, copied them in 23 of 40 until the stopped answer was put back
+  before it, then in 0 of 40; and rows delivered after a discarded answer (the architecture trial's arm
+  E) were copied in 1 of 20. A first request held to a tool call (`AskToolCallingProfile`, arm Tp) made
+  no copies, at 0.57× main's first-ask median in Japanese and 0.62× in German. The grounded retry stays
+  as the fallback for a session that can't be held to a call, and it is the section's other half: "When
+  you need the model to generate tool arguments, consider asking the model to generate those in one
+  session, execute the tool in your code, then have the model process the tool's output in a new
+  session."
+- **Persisting the session's transcript across a relaunch**, to resume from it (`Transcript` is
+  `Codable`; `LanguageModelSession.init(model:tools:transcript:)`: "Creates a session that resumes from
+  an existing transcript"). The transcript holds the tools' outputs, so a relaunched thread would answer
+  a next-morning "is it still on loan?" from yesterday's rows: grounded by the letter of house rule 2,
+  and wrong in fact. Nor would it be faster: "Optimizing key-value caching in language model sessions",
+  *Restore sessions from saved transcripts*: "The session starts without a KV cache, so the model
+  reprocesses the full transcript on the first call to `respond(to:options:)` or
+  `prewarm(promptPrefix:)`." AskKit keeps the rows with the process and persists the reply's fields
+  instead: a restored thread seeds its tail with no rows (`AskEngine.resume(from:)`), so its first
+  follow-up calls a tool and reads today's.
 - **`UserDefaults.standard.bool(forKey:)` for the park's launch argument.** It also reads a value an
   earlier run persisted, so a flag left in a simulator's defaults would unpark every later run on it.
   `AskDevelopmentPark` reads the argument domain alone.

@@ -531,8 +531,13 @@ nonisolated package enum AskContinuation {
     /// `text`'s tokens, estimated from its characters rather than counted:
     /// one for every four ASCII characters, about what the on-device
     /// tokenizer gives English, and one for every other character, about
-    /// what it gives kana and kanji. Only the device's model has a tokenizer
-    /// a session can ask, and not before the session exists.
+    /// what it gives kana and kanji. One estimate serves every tier: Private
+    /// Cloud Compute and a host's own model have no tokenizer AskKit can ask.
+    /// The device's model has one, and it needs no session ("Managing the
+    /// context window", *Understand tokens and the context window*: "Use
+    /// `tokenCount(for:)` to understand how many tokens your prompt,
+    /// instruction, or tool uses"), but `SystemLanguageModel.tokenCount(for:)`
+    /// is unavailable on watchOS and tvOS.
     static func estimatedTokens(_ text: String) -> Int {
         var ascii = 0
         var other = 0

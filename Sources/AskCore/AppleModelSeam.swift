@@ -695,10 +695,17 @@ public actor AppleModelSeam: AskModelSeam {
     }
 
     /// `session`, set to put its transcript back as it was before a request
-    /// that fails. The framework's default is undocumented, so it is said
-    /// here: the engine starts a fresh session after any failed turn anyway,
-    /// and a transcript that never holds half a failed exchange is the one a
-    /// host's own reuse of the session can trust.
+    /// that fails. That is the framework's default ("FoundationModels Extended
+    /// API Documentation", *Tool Calling Mode and Transcript Error Handling*:
+    /// "`.revertTranscript` (the default) rolls back partial entries from the
+    /// failed request, restoring the transcript to its pre-request state"),
+    /// set anyway so what the engine relies on is said where the session is
+    /// built: the engine starts a fresh session after any failed turn, and a
+    /// transcript that never holds half a failed exchange is the one a host's
+    /// own reuse of the session can trust. The same page: "Profile-level
+    /// settings take precedence over session-level settings when both are
+    /// specified." `AskToolCallingProfile` sets no policy, so a session built
+    /// from it keeps this one.
     nonisolated static func revertingOnFailure(_ session: LanguageModelSession) -> LanguageModelSession {
         session.transcriptErrorHandlingPolicy = .revertTranscript
         return session
