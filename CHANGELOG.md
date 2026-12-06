@@ -161,7 +161,7 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   once. With one query, the model asked about several things wrote a call for each, all in one step, and
   a call past the request's three still cost its writing: "Which of those is the oldest?" searched each
   title the turn had read, up to 8 calls in English and German and 15 in Japanese. With the lists, the
-  demo's follow-ups made 1.08 calls each and none more than 2, against 2.64 and up to 8, and
+  demo's follow-ups made 1.08 calls each and none more than 2, against 3.20 and up to 14, and
   docs/ADOPTING.md's rules for tools asks the same of a host's search.
 - **On device, a follow-up on the thread's rows that calls nothing and names none of them is asked
   again with a call.** Under `.retrieval` and `.toolCall`, a kept conversation's follow-up, or a seed's

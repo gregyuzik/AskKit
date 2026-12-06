@@ -209,7 +209,7 @@ nonisolated struct DemoYearSpan: Codable, Sendable, Equatable {
 /// `Arguments` property" ("Expanding generation with tool calling"), and
 /// `maximumCount(_:)` bounds a list. With the lists, 25 follow-ups in
 /// English, German and Japanese made 1.08 calls each and none more than 2,
-/// against 2.64 and up to 8 with one query, the titles listed in one call
+/// against 3.20 and up to 14 with one query, the titles listed in one call
 /// (the burst probe on `on-device`, 2026-12-06).
 @Generable
 nonisolated struct DemoSearchArguments: Sendable {
