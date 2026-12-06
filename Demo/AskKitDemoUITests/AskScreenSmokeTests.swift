@@ -135,6 +135,26 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         wait(for: [matched], timeout: uiTimeout)
     }
 
+    /// Wait for an element's value to become `value`, then assert it, so a
+    /// failure still says what the field held.
+    ///
+    /// **`typeText` returns before the text has landed.** It returns once the
+    /// app is idle, and the keyboard's last keys can reach the field after
+    /// that: under load the gate read "ke" of "kept", while its recording
+    /// showed all four letters land in the host's field a moment later, the
+    /// caret and the keyboard still there. A value read once races the keys.
+    /// Waited for, it still fails when it should: keys sent to a field that
+    /// has lost focus never arrive.
+    @MainActor
+    private func wait(
+        _ element: XCUIElement, value: String, _ message: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let matched = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: element)
+        _ = XCTWaiter.wait(for: [matched], timeout: uiTimeout)
+        XCTAssertEqual(element.value as? String, value, message, file: file, line: line)
+    }
+
     // MARK: What a test assumes of the device
 
     /// Whether the runner is on an iPad, whose tab bar hangs off the top at
@@ -741,7 +761,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: uiTimeout))
         wait(field, hittable: false, "The composer goes back down with the keyboard.")
         wait(face, hittable: true, "The face is back in reach.")
-        XCTAssertEqual(face.value as? String, question, "The face carries the draft.")
+        wait(face, value: question, "The face carries the draft.")
 
         element(Ids.slotSend, in: app).tap()
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout), "The face's send asks it.")
@@ -1124,7 +1144,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             "Done puts the keyboard away."
         )
         XCTAssertTrue(done.waitForNonExistence(timeout: uiTimeout))
-        XCTAssertEqual(field.value as? String, "a draft", "and it keeps the draft.")
+        wait(field, value: "a draft", "and it keeps the draft.")
     }
 
     /// A field of the host's own in the thread keeps the keyboard a tap gives
@@ -1162,7 +1182,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         answer.tap()
         XCTAssertFalse(keyboard.waitForNonExistence(timeout: 3), "and a tap on the prose leaves it there.")
         note.typeText("kept")
-        XCTAssertEqual(note.value as? String, "kept", "The keyboard is the host's field's.")
+        wait(note, value: "kept", "The keyboard is the host's field's.")
     }
 
     /// On a phone, whose bars run along the top, History stays in the bar
@@ -1487,7 +1507,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout), "The field takes focus.")
-        XCTAssertEqual(field.value as? String, question)
+        wait(field, value: question, "The link's question is in the composer, apostrophe and all.")
         XCTAssertFalse(element(Ids.question, in: app).exists, "A prefill never sends.")
     }
 
