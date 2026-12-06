@@ -56,18 +56,19 @@ extension Trait where Self == ConditionTrait {
 /// rollovers and tile resolution are all exercised deterministically.
 @Suite(.timeLimit(.minutes(1))) @MainActor struct AskEngineTests {
 
-    /// An engine on fakes. **No warm between turns unless asked**
-    /// (`warmsBetweenTurns`): a turn's end and `resume(from:)` start a warm
-    /// in the background, on device, which builds, seeds and asks on the
-    /// one `FakeSession` a tier has, and a test that asks again at once
-    /// would count whatever of it had run. The warm's own tests turn it on
-    /// and wait for it (`AskEngine.settledWarm()`).
+    /// An engine on fakes, which **warms between turns as it does in an
+    /// app** (`warmsBetweenTurns`): a turn's end and `resume(from:)` start a
+    /// warm on device, which builds its own session (`FakeSeam` builds one a
+    /// build, `FakeBuiltSession`), seeds it and asks its follow-ups request,
+    /// and the next question stops or takes it. A test that counts what a
+    /// warm does waits for it (`AskEngine.settledWarm()`); one about the
+    /// draft's warm alone turns it off.
     func makeEngine(
         domain: FakeDomain = FakeDomain(),
         states: [AskTierState] = [.serving(.privateCloud), .serving(.onDevice)],
         gate: AskGenerationGate? = nil,
         clock: TestClock? = nil,
-        warmsBetweenTurns: Bool = false
+        warmsBetweenTurns: Bool = true
     ) -> (AskEngine<FakeDomain>, FakeSeam, FakeLogSink) {
         // One bridge, so the session's scripted tool call records into the
         // collector the domain was handed.

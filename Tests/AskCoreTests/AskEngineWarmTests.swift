@@ -101,9 +101,10 @@ extension AskEngineTests {
     }
 
     /// **Item 2, as the draft begins** (`prewarm()`): the same warm of the
-    /// kept session, and still nothing built.
+    /// kept session, still nothing built; and after a turn's end warmed it
+    /// with that opening, not asked again.
     @Test func aDraftBesideAConversationThatCanGoOnWarmsItsSessionAndBuildsNothing() async {
-        let (engine, seam, _) = makeEngine(states: Self.device)
+        let (engine, seam, _) = makeEngine(states: Self.device, warmsBetweenTurns: false)
         let session = seam.session(for: .onDevice)
         session.script(grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]))
         _ = await record(engine.ask("what should I play?"))
@@ -111,6 +112,18 @@ extension AskEngineTests {
         #expect(session.prewarmCalls.withLock { $0 } == [opening(["Rumours"])])
         #expect(seam.instructionsSeen.withLock { $0 }.count == 1)
         #expect(await !engine.hasWarm)
+    }
+
+    @Test func aDraftAfterATurnsEndWarmedTheKeptSessionAsksNothingAgain() async {
+        let (engine, seam, _) = makeEngine(states: Self.device)
+        let session = seam.session(for: .onDevice)
+        session.script(grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]))
+        _ = await record(engine.ask("what should I play?"))
+        await engine.settledWarm()
+        await engine.prewarm()
+        await engine.settledWarm()
+        #expect(session.prewarmCalls.withLock { $0 } == [opening(["Rumours"])], "once, as the turn ended")
+        #expect(seam.built(.onDevice).count == 1)
     }
 
     // MARK: - A conversation that can't: a seeded warm, taken without a second seed

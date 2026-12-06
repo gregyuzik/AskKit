@@ -546,8 +546,13 @@ public actor AskEngine<Domain: AskDomain> {
             guard kept.box.tier == .onDevice, warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
             let session = kept.box.session
             let prefix = AskContinuation.followUpPromptOpening(recap: nil, lead: "", referentTitles: kept.lastReferent)
-            if await read(until: deadline, { await session.prewarm(promptPrefix: prefix) }) == nil, !Task.isCancelled {
-                log.routing("prewarm ran out of time warming the kept \(tier.rawValue) session")
+            // Warmed with it already since its last turn, as that turn
+            // ended, before the draft began: not asked again.
+            guard kept.warmedOpening != prefix else { return }
+            if await read(until: deadline, { await session.prewarm(promptPrefix: prefix) }) == nil {
+                if !Task.isCancelled { log.routing("prewarm ran out of time warming the kept \(tier.rawValue) session") }
+            } else if conversation?.turns == kept.turns, isCurrent(chat) {
+                conversation?.warmedOpening = prefix
             }
             return
         }
@@ -1539,6 +1544,7 @@ public actor AskEngine<Domain: AskDomain> {
                     started: started, deadline: deadline, drawn: drawn, continuation: continuation
                 )
                 kept.turns += 1
+                kept.warmedOpening = nil
                 kept.lastReferent = domain.referent(from: answer)
                 kept.remember(await recorded(
                     question, prompt: unpictured, answer: answer, showsEveryMatch: showsEveryMatch,

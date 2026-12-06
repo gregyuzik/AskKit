@@ -128,6 +128,10 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     /// rather than re-derived from the tail, where the engine records only the
     /// tiles' titles.
     var lastReferent: [String]
+    /// The opening its session was warmed with since its last turn
+    /// (`AskEngine.warmThread`), so a turn's end and the draft after it
+    /// don't both ask it.
+    var warmedOpening: String?
 
     init(
         tier: AskTier,

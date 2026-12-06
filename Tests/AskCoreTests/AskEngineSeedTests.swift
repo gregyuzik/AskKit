@@ -559,8 +559,9 @@ extension AskEngineTests {
     @Test func aReAskThatFitsOnlyWithoutTheSchemaIsSentWithoutIt() async throws {
         let (engine, seam, session, log) = ungroundedOnAFullSession(held: 6_400, reAsk: 500)
         let answer = await record(engine.ask("what should I play?"))
+        await engine.settledWarm()
         #expect(answer.answer?.text == "Two.")
-        #expect(seam.built(.onDevice).count == 1)
+        #expect(seam.built(.onDevice).first?.prompts.withLock { $0 }.count == 2, "both on the one session")
         #expect(session.schemaFlags.withLock { $0 } == [true, false])
         #expect(log.routings.withLock { $0 }.contains(
             "onDevice sends a request without the reply's schema, which its session holds: 8622 tokens with it, past the window of 8192"
@@ -574,14 +575,18 @@ extension AskEngineTests {
     @Test func aReAskThatCantFitIsAskedOnASessionSeededToFitIt() async throws {
         let (engine, seam, session, log) = ungroundedOnAFullSession(held: 6_407, reAsk: 1_200)
         let answer = await record(engine.ask("what should I play?"))
+        await engine.settledWarm()
         #expect(answer.answer?.text == "Two.")
         let built = seam.built(.onDevice)
-        try #require(built.count == 2)
+        // The turn's, the re-ask's, and the warm its end built, the
+        // re-ask's session too full to go on from.
+        try #require(built.count == 3)
         #expect(built[0].prompts.withLock { $0 }.count == 1, "the re-ask never sent on the full session")
         #expect(built[1].wasSeeded.withLock { $0 })
         #expect(built[1].prompts.withLock { $0 }.count == 1)
         #expect(session.schemaFlags.withLock { $0 } == [true, true])
-        let seeded = try #require(session.seededRecords.withLock { $0 }.last?.record)
+        // The re-ask's seed, ahead of the warm's.
+        let seeded = try #require(session.seededRecords.withLock { $0 }.first?.record)
         #expect(seeded.map(\.reply.answer) == ["Probably Rumours."])
         let routings = log.routings.withLock { $0 }
         #expect(routings.contains("onDevice didn't send a request of 9329 tokens, past the window of 8192"))
@@ -630,9 +635,10 @@ extension AskEngineTests {
         #expect(!log.routings.withLock { $0 }.contains { $0.contains("planned the seed from") })
     }
 
-    /// **A count that waits on the model past the turn's deadline is read as
+    /// **A count that waits on the model past the deadline is read as
     /// none** (`read(until:)`), and the seed is planned from the estimate,
-    /// rather than the count holding the turn.
+    /// rather than the count holding it: here the warm's, as the runaway's
+    /// turn ends, whose deadline is the domain's, counted from its start.
     @Test func aCountHeldPastTheDeadlineIsReadAsNone() async throws {
         let clock = TestClock()
         let domain = FakeDomain()
@@ -645,14 +651,13 @@ extension AskEngineTests {
         session.tokenCounter.withLock { $0 = { _ in 50 } }
         session.script(FakeSession.Script(contextSize: 8_192))
         session.scripts([runsAway("Two."), grounded("Dune.")])
-        _ = await record(engine.ask("How many?"))
         domain.deadlineOverride.set(.milliseconds(200))
         session.tokenCountHold.arm()
         defer { session.tokenCountHold.release() }
-        async let asked = record(engine.ask("Which is older?"))
+        _ = await record(engine.ask("How many?"))
         try await spin("the count to be held") { session.tokenCountHold.waiters > 0 }
         clock.advance(by: .milliseconds(200))
-        _ = await asked
+        await engine.settledWarm()
         #expect(log.routings.withLock { $0 }.contains("onDevice planned the seed from estimated tokens: budget 1255"))
     }
 
