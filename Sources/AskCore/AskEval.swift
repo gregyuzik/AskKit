@@ -252,8 +252,17 @@ nonisolated public struct AskEval<Domain: AskDomain>: Sendable {
     /// on the app's tiers and generation gate. Whether a conversation is kept
     /// is each engine's own (`AskEngine.hasKeptConversation`), so the
     /// evaluation's resets never hide the thread's follow-up chips.
+    ///
+    /// **No warm between its turns** (`AskEngine.prewarm()`): a scenario's
+    /// question is asked the moment the last ended, or the engine reset, so
+    /// a warm built at a turn's end would be stopped before it served
+    /// anything, after asking the device's model, through the generation
+    /// gate, while the next scenario is timed. Apple: "Prewarm the model
+    /// when you know usage is at least one or two seconds in the future"
+    /// ("Optimizing key-value caching in language model sessions", *Set up a
+    /// stable session foundation*).
     public init(domain: Domain, seam: any AskModelSeam, log: (any AskLogSink)? = nil) {
-        engine = AskEngine(domain: domain, seam: seam, log: log)
+        engine = AskEngine(domain: domain, seam: seam, log: log, clock: .continuous, warmsBetweenTurns: false)
     }
 
     /// Run one scenario through the real engine on whatever tier serves.

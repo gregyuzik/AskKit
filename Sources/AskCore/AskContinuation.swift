@@ -350,6 +350,25 @@ nonisolated package enum AskContinuation {
         return "The answer you just gave was about these: <rows>\(titleList(referentTitles))</rows>\n" + pronounLine
     }
 
+    /// Everything a follow-up's prompt sends ahead of its fenced question, a
+    /// kept session's and a seeded one's alike: the recap of what a seed
+    /// left out, then `lead` (the photo lines, the scope's line and "Another
+    /// pick"'s steer, the turn's own), then the head
+    /// (`followUpPromptHead(referentTitles:)`).
+    ///
+    /// **One builder for the prompt and its prewarm.** `AskEngine` builds a
+    /// follow-up's prompt with it, and the warm builds the prefix it passes
+    /// `AskSession.prewarm(promptPrefix:)` with it, with no lead, since the
+    /// turn's own lines are unknown until it is asked: so the prefix is the
+    /// prompt's opening byte for byte whenever the turn has none. "If you
+    /// know a prefix for the future prompt, passing it to
+    /// `prewarm(promptPrefix:)` allows the system to process the prompt
+    /// eagerly and reduce latency for the future request"
+    /// (`LanguageModelSession.prewarm(promptPrefix:)`).
+    static func followUpPromptOpening(recap: String?, lead: String, referentTitles: [String]) -> String {
+        (recap ?? "") + lead + followUpPromptHead(referentTitles: referentTitles)
+    }
+
     /// What every prompt an on-device session streams ends with when the
     /// seam names an answer language: the instructions' own "You MUST respond
     /// in …" (`AskPrompt.instructions`), after the fenced question. Nothing

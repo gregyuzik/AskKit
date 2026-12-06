@@ -56,6 +56,15 @@ nonisolated public struct AskExchange: Sendable, Equatable {
         AskExchange(prompt: prompt, toolEntries: entries, reply: reply, shape: shape)
     }
 
+    /// This exchange with `followUps` as its reply's chips, every other field
+    /// kept: the chips a follow-ups request gave a reply the reader was shown
+    /// with none, for the seed alone (`AskEngine.warmThread`).
+    func replying(followUps: [String]) -> AskExchange {
+        var reply = reply
+        reply.followUps = followUps
+        return AskExchange(prompt: prompt, toolEntries: toolEntries, reply: reply, shape: shape)
+    }
+
     /// `reply` with every field of `shape`: one it never reached is written
     /// empty (a kind of `other`, no every-match, no tiles, no follow-ups),
     /// and a `.prose` reply keeps its answer and follow-ups alone.
@@ -169,6 +178,22 @@ nonisolated struct AskRecordedExchange: Sendable {
         )
         copy.restored = false
         return copy
+    }
+}
+
+/// Which record a warm session was seeded from (`AskEngine.warmThread`): each
+/// exchange's tail and its prompt as the record keeps it. A turn, a stop, a
+/// referent, a hand-down or a thread read back changes it, and a warm whose
+/// stamp no longer matches the record is never taken. The chips a warm writes
+/// for its seed go into the exchange's reply alone, which the stamp doesn't
+/// read, so writing them leaves the warm the record it was built from.
+nonisolated struct AskRecordStamp: Sendable, Equatable {
+    let tails: [AskThreadTail]
+    let prompts: [String]
+
+    init(_ record: [AskRecordedExchange]) {
+        tails = record.map(\.tail)
+        prompts = record.map(\.exchange.prompt)
     }
 }
 

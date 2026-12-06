@@ -192,13 +192,19 @@ extension AskEngineTests {
         let warmed = try #require(session.prewarmCalls.withLock { $0 }.last)
         #expect(warmed.hasPrefix("Earlier in this conversation."))
         #expect(warmed.contains("<previous_question>first?</previous_question>"))
+        #expect(session.seededRecords.withLock { $0 }.count == 2)
         let third = await record(engine.ask("third?"))
         #expect(third.answer?.text == "Three.")
         #expect(third.summarizedCount == 1)
         let prompt = try #require(session.prompts.withLock { $0 }.last)
         #expect(prompt.hasPrefix(warmed))
         #expect(prompt == warmed + AskPrompt.fencedQuestion("third?"))
-        #expect(session.seededRecords.withLock { $0 }.count == 2, "each seeded by a warm, none by a question")
+        // The third turn rolls over too, and its end seeds the next warm.
+        await engine.settledWarm()
+        #expect(
+            session.seededRecords.withLock { $0 }.map(\.afterGenerations) == [1, 2, 3],
+            "each seeded by a warm after a turn, none by a question"
+        )
     }
 
     // MARK: - A question never waits on a warm
@@ -531,7 +537,7 @@ extension AskEngineTests {
         #expect(session.followUpsHold.cancellations == 1)
         await engine.settledWarm()
         let seeded = try #require(session.seededRecords.withLock { $0 }.last?.record)
-        #expect(seeded.last?.reply.followUps.isEmpty == true, "no chips came back")
+        #expect(seeded.last?.reply.followUps == [], "no chips came back")
     }
 
     /// **A warm queued at the generation gate leaves the queue** for a
