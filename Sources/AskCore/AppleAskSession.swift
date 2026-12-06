@@ -503,8 +503,8 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// then its reply as the model's response, every field of the shape in
     /// the schema's order (`AskExchange.reply`). The first prompt carries the
     /// schema, as a session's first request does, and no other: the
-    /// engine's request after the seed is a follow-up's, which sends it
-    /// again on device alone (`AskGenerationRequest.includeSchemaInPrompt`).
+    /// engine's request after the seed is a follow-up's, which doesn't send
+    /// it again (`AskGenerationRequest.includeSchemaInPrompt`).
     public func seed(_ record: [AskExchange]) async -> Bool {
         guard !record.isEmpty, isUnasked else { return false }
         session.transcript = Transcript(entries: Array(session.transcript) + Self.entries(seeding: record))

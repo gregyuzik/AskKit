@@ -297,9 +297,9 @@ public actor AskEngine<Domain: AskDomain> {
     /// session's own `prewarm(promptPrefix:)` that never returned would leave
     /// a warm forever being made, and every later call would find it so and
     /// do nothing. A warm given up on isn't kept. **A question never waits on
-    /// one**: it stops a warm still being built or seeded, which then keeps
-    /// nothing, and takes one whose session is built, and seeded where it
-    /// has a record, though its session's own prewarm hasn't returned.
+    /// one**: it stops a warm still being made, which then keeps nothing,
+    /// and takes one kept, its session built, seeded where it has a record,
+    /// and prewarmed.
     public func prewarm() async {
         // Wanted from here, even when what serves it is a warm already being
         // made: a screen back before that warm lands still wants it.

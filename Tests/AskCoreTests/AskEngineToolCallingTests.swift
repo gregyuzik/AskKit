@@ -11,7 +11,7 @@ import Testing
 /// has to call a tool before it answers, and every on-device request there
 /// may make at most `AskContinuation.onDeviceToolCallsPerRequest` calls. A
 /// follow-up on a session that holds the thread's rows is held to no call,
-/// its model deciding whether to call (`AskContinuation.threadFollowUpTools`),
+/// its model deciding whether to call, in Apple's default mode (`.allowed`),
 /// and is asked again with a call when it calls nothing and its prose names
 /// none of them. A
 /// session that follows it (`AppleAskSession` built from
