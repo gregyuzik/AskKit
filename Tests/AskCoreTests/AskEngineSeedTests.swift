@@ -1,0 +1,408 @@
+#if canImport(FoundationModels) && !os(tvOS)
+
+import Foundation
+import FoundationModels
+import Synchronization
+import Testing
+@testable import AskCore
+
+/// **The engine owns the conversation** (plan.md §2B): every exchange the
+/// reader saw enters its record, and a session it can't go on from is
+/// replaced by one it builds and seeds with that record
+/// (`AskSession.seed(_:)`), the referent straight before the question. A
+/// healthy session goes on untouched, and a host's session that doesn't
+/// seed opens with a recap, as before.
+extension AskEngineTests {
+    /// An on-device engine whose session seeds, as `AppleAskSession` does.
+    private func makeSeedingEngine(
+        domain: FakeDomain = FakeDomain()
+    ) -> (AskEngine<FakeDomain>, FakeSeam, FakeSession, FakeLogSink) {
+        let (engine, seam, log) = makeEngine(
+            domain: domain, states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)]
+        )
+        let session = seam.session(for: .onDevice)
+        session.seeds.withLock { $0 = true }
+        return (engine, seam, session, log)
+    }
+
+    /// A grounded on-device reply that runs away in its answer: stopped
+    /// where its structure shows, and kept, finished, with the follow-ups a
+    /// request of their own gives (`AskRunaway`, `AskFollowUpsRequest`).
+    private func runsAway(_ prose: String) -> FakeSession.Script {
+        FakeSession.Script(snapshots: [.answering(prose + "」}ctrl46```json")], hangsAfterSnapshots: true, toolCallsAfter: 1)
+    }
+
+    /// The reply `answer` showed, as the record writes it.
+    private func shown(
+        _ answer: String, kind: AskQuestionKind = .other, tiles: [String] = [], followUps: [String] = []
+    ) -> AskReplySnapshot {
+        AskReplySnapshot(answer: answer, questionKind: kind.rawValue, showsEveryMatch: false, tiles: tiles, followUps: followUps)
+    }
+
+    // MARK: - A healthy session
+
+    /// **A healthy session goes on untouched**: no seed, no new session, and
+    /// a follow-up's prompt.
+    @Test func aHealthySessionGoesOnUntouched() async throws {
+        let (engine, seam, session, _) = makeSeedingEngine()
+        session.scripts([grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]), grounded("Two.")])
+        _ = await record(engine.ask("what should I play?"))
+        let next = await record(engine.ask("which is older?"))
+        #expect(next.answer?.text == "Two.")
+        #expect(session.seededRecords.withLock { $0 }.isEmpty)
+        #expect(seam.instructionsSeen.withLock { $0 }.count == 1)
+        #expect(session.prompts.withLock { $0 }.last?.hasPrefix("The answer you just gave was about these") == true)
+    }
+
+    // MARK: - Every other continuation: seed, then a follow-up's prompt
+
+    /// **After a runaway, the next question is asked on a new session seeded
+    /// with the record** (#145, #159): the reply as the reader was shown it,
+    /// every field written, the follow-ups request's chips included, and
+    /// none of the runaway; then a follow-up's prompt, the referent straight
+    /// before the question, and no recap. The turn after it goes on on the
+    /// seeded session.
+    @Test func afterARunawayTheNextQuestionIsSeeded() async throws {
+        let (engine, seam, session, log) = makeSeedingEngine()
+        session.followUpsReply.withLock { $0 = ["一番古いのは？", "他には？"] }
+        session.scripts([runsAway("全部で8冊です。"), grounded("**Go**です。"), grounded("三。")])
+        let first = await record(engine.ask("何冊ありますか？"))
+        #expect(first.answer?.followUps == ["一番古いのは？", "他には？"])
+        let second = await record(engine.ask("一番古いのは？"))
+        #expect(second.answer?.text == "**Go**です。")
+        #expect(second.summarizedCount == 0)
+        let seeded = session.seededRecords.withLock { $0 }
+        try #require(seeded.count == 1)
+        let prompts = session.prompts.withLock { $0 }
+        #expect(seeded[0].afterGenerations == 1)
+        #expect(seeded[0].record == [AskExchange(
+            prompt: prompts[0], reply: shown("全部で8冊です。", followUps: ["一番古いのは？", "他には？"]), shape: .full
+        )])
+        #expect(!seeded[0].record.contains { ($0.reply.answer ?? "").contains("ctrl") }, "never the runaway")
+        #expect(prompts[1] == AskContinuation.followUpPrompt(question: "一番古いのは？", referentTitles: []))
+        #expect(log.routings.withLock { $0 }.contains("onDevice seeded a new session with 1 exchanges, 0 recapped"))
+        let third = await record(engine.ask("いつの本？"))
+        #expect(third.answer?.text == "三。")
+        #expect(session.seededRecords.withLock { $0 }.count == 1, "the seeded session goes on")
+        #expect(seam.instructionsSeen.withLock { $0 }.count == 2)
+        for recording in [first, second, third] { #expect(recording.readsBackAsDrawn(on: .onDevice)) }
+    }
+
+    /// **After the cap, too**: a reply the cap cut in its follow-ups keeps
+    /// its finished fields, and the record writes them as shown.
+    @Test func afterTheCapTheNextQuestionIsSeeded() async throws {
+        let (engine, _, session, _) = makeSeedingEngine()
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(
+                    "Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Which?", "And th"],
+                    reachedTokenCap: true
+                )],
+                toolCallsAfter: 1
+            ),
+            grounded("Two.")
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        let next = await record(engine.ask("which is older?"))
+        #expect(next.summarizedCount == 0)
+        let record = try #require(session.seededRecords.withLock { $0 }.first?.record)
+        #expect(record.map(\.reply) == [shown("Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Which?"])])
+        #expect(session.prompts.withLock { $0 }.last?.contains("<rows>Rumours</rows>") == true)
+        #expect(next.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// **After the reader's Stop**, the stopped turn enters the record as
+    /// they kept it: its prompt as sent and the words drawn, every other
+    /// field empty, which they were never shown.
+    @Test func afterAStopTheNextQuestionIsSeededWithWhatTheReaderKept() async throws {
+        let (engine, _, session, _) = makeSeedingEngine()
+        session.scripts([
+            grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
+            FakeSession.Script(snapshots: [.answering("Partly drawn")], hangsAfterSnapshots: true, toolCallsAfter: 1),
+            grounded("Three.")
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        var events = engine.ask("and then?").makeAsyncIterator()
+        while let event = try await events.next() {
+            if case .partial = event { break }
+        }
+        await engine.stop()
+        while (try? await events.next()) != nil {}
+        let third = await record(engine.ask("why?"))
+        #expect(third.answer?.text == "Three.")
+        let record = try #require(session.seededRecords.withLock { $0 }.first?.record)
+        try #require(record.count == 2)
+        #expect(record[1].prompt == session.prompts.withLock { $0 }[1])
+        #expect(record[1].reply == shown("Partly drawn"))
+        #expect(third.summarizedCount == 0)
+    }
+
+    /// **After a failed follow-up**, the next question is seeded with what
+    /// the thread said before it.
+    @Test func afterAFailureTheNextQuestionIsSeeded() async throws {
+        let (engine, _, session, _) = makeSeedingEngine()
+        session.scripts([
+            grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
+            FakeSession.Script(error: AskError.couldNotAnswer),
+            grounded("Three.")
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        #expect(await record(engine.ask("and then?")).error != nil)
+        let third = await record(engine.ask("why?"))
+        #expect(third.answer?.text == "Three.")
+        #expect(session.seededRecords.withLock { $0 }.map { $0.record.map(\.reply) } == [[
+            shown("Play **Rumours**.", kind: .pick, tiles: ["Rumours"])
+        ]])
+        #expect(third.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// **After the deadline**, the answer it cut enters the record as far as
+    /// it was drawn, and the next question is seeded with it.
+    @Test func afterTheDeadlineTheNextQuestionIsSeededWithTheCutAnswer() async throws {
+        let domain = FakeDomain()
+        let (engine, _, session, _) = makeSeedingEngine(domain: domain)
+        session.scripts([
+            grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
+            FakeSession.Script(snapshots: [.answering("Cut off")], hangsAfterSnapshots: true, toolCallsAfter: 1),
+            grounded("Three.")
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        domain.deadlineOverride.set(.milliseconds(300))
+        let cut = await record(engine.ask("and then?"))
+        #expect(cut.answer?.isTruncated == true)
+        domain.deadlineOverride.set(nil)
+        _ = await record(engine.ask("why?"))
+        let record = try #require(session.seededRecords.withLock { $0 }.first?.record)
+        #expect(record.map(\.reply.answer) == ["Play **Rumours**.", "Cut off"])
+        #expect(record.last?.reply == shown("Cut off"))
+    }
+
+    /// **After a hand-down**, the fallback's session is seeded with the
+    /// record the other tier's session said, rather than told a recap.
+    @Test func afterAHandDownTheFallbacksSessionIsSeeded() async throws {
+        let (engine, seam, _) = makeEngine()
+        let cloud = seam.session(for: .privateCloud)
+        let device = seam.session(for: .onDevice)
+        device.seeds.withLock { $0 = true }
+        cloud.scripts([
+            grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
+            FakeSession.Script(error: AskError.privateCloudUnreachable, toolCallsAfter: 1)
+        ])
+        device.script(grounded("Two."))
+        _ = await record(engine.ask("what should I play?"))
+        let second = await record(engine.ask("which is older?"))
+        #expect(second.answer?.text == "Two.")
+        #expect(second.summarizedCount == 0)
+        let record = try #require(device.seededRecords.withLock { $0 }.first?.record)
+        #expect(record == [AskExchange(
+            prompt: cloud.prompts.withLock { $0 }[0], reply: shown("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
+            shape: .full
+        )])
+        #expect(second.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// **After a rollover, the newest exchanges that fit the window are
+    /// seeded, and the older ones recapped** (`AskContinuation.seeding`):
+    /// two long answers don't fit an on-device seed together, so the newer
+    /// is seeded and the older told as a recap ahead of the follow-up's
+    /// prompt, which reports `.summarized`.
+    @Test func aRolloverSeedsTheNewestExchangesThatFitAndRecapsTheRest() async throws {
+        let (engine, _, session, _) = makeSeedingEngine()
+        let long = String(repeating: "Play it loud. ", count: 150)
+        // Every turn past the device's line, so each rolls over.
+        session.script(FakeSession.Script(usage: AskUsage(inputTokens: 5_000, outputTokens: 200), contextSize: 8_192))
+        session.scripts([grounded(long + "One."), grounded(long + "Two."), grounded("Three.")])
+        _ = await record(engine.ask("first?"))
+        let second = await record(engine.ask("second?"))
+        #expect(second.summarizedCount == 0)
+        let third = await record(engine.ask("third?"))
+        #expect(third.answer?.text == "Three.")
+        #expect(third.summarizedCount == 1)
+        let seeded = session.seededRecords.withLock { $0 }
+        try #require(seeded.count == 2)
+        let prompts = session.prompts.withLock { $0 }
+        #expect(seeded[1].record.map(\.prompt) == [prompts[1]], "the newest exchange alone fits")
+        #expect(prompts[2].hasPrefix("Earlier in this conversation."))
+        #expect(prompts[2].contains("<previous_question>first?</previous_question>"))
+        #expect(!prompts[2].contains("<previous_question>second?</previous_question>"))
+        #expect(prompts[2].hasSuffix(AskContinuation.followUpPrompt(question: "third?", referentTitles: [])))
+        #expect(third.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// **After a relaunch, the record read back from disk is seeded**, its
+    /// questions and prose with no rows: the thread's tool entries went with
+    /// its process.
+    @Test func afterARelaunchTheThreadReadBackIsSeededWithNoRows() async throws {
+        let (engine, _, session, _) = makeSeedingEngine()
+        session.toolEntries.withLock { $0 = [Self.calls] }
+        session.script(grounded("Dune."))
+        await engine.resume(from: [AskThreadTail(question: "How many?", answer: "Two.", rowTitles: ["Dune"])])
+        let next = await record(engine.ask("Which is older?"))
+        #expect(next.answer?.text == "Dune.")
+        #expect(next.summarizedCount == 0)
+        #expect(session.seededRecords.withLock { $0 }.map(\.record) == [[AskExchange(
+            prompt: AskPrompt.fencedQuestion("How many?"), reply: shown("Two.", tiles: ["Dune"]), shape: .full
+        )]])
+        #expect(session.prompts.withLock { $0 }.first?.contains("<rows>Dune</rows>") == true)
+    }
+
+    /// **The newest exchange's tool entries ride the seed** where they fit:
+    /// the rows it read, read from the session its generation ran on.
+    @Test func theNewestExchangesToolEntriesRideTheSeed() async throws {
+        let (engine, _, session, _) = makeSeedingEngine()
+        session.toolEntries.withLock { $0 = [Self.calls] }
+        session.scripts([runsAway("Two."), grounded("Dune.")])
+        _ = await record(engine.ask("How many?"))
+        _ = await record(engine.ask("Which is older?"))
+        #expect(session.seededRecords.withLock { $0 }.first?.record.last?.toolEntries == [Self.calls])
+    }
+
+    /// **A seeded session carries the thread's rows**, so a follow-up that
+    /// names one is grounded on it as on the session it replaced, with no
+    /// search of its own.
+    @Test func aSeededSessionCarriesTheThreadsRows() async throws {
+        let (engine, _, session, _) = makeSeedingEngine()
+        session.scripts([runsAway("Six."), FakeSession.Script(snapshots: [.answering("**Go** is the oldest.")])])
+        _ = await record(engine.ask("How many?"))
+        let next = await record(engine.ask("Which is older?"))
+        #expect(next.answer?.text == "**Go** is the oldest.")
+        #expect(session.planCalls.withLock { $0 } == 0)
+        #expect(next.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// **A seeded session's ungrounded answer gets the grounded retry**, as
+    /// a fresh one's does: its planner told what the last answer was about
+    /// (#159), and its re-ask sending no schema again, since the seed's first
+    /// prompt carries it.
+    @Test func aSeededSessionsUngroundedAnswerGetsTheGroundedRetry() async throws {
+        let (engine, _, session, _) = makeSeedingEngine()
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(
+                    "Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Which?", "And th"],
+                    reachedTokenCap: true
+                )],
+                toolCallsAfter: 1
+            ),
+            FakeSession.Script(snapshots: [.answering("None, I think.")]),
+            FakeSession.Script(snapshots: [.answering("From the search.")])
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        let next = await record(engine.ask("which of those is older?"))
+        #expect(next.answer?.text == "From the search.")
+        #expect(session.planPrompts.withLock { $0 }.first?.contains(
+            "The previous answer was about these: <rows>Rumours</rows>"
+        ) == true)
+        #expect(session.schemaFlags.withLock { $0 } == [true, false, false])
+        #expect(next.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// **A seed the estimate let past the window starts over with a recap**,
+    /// once, as an overflowing follow-up does.
+    @Test func aSeedThatOverflowsStartsOverWithARecap() async throws {
+        let (engine, _, session, log) = makeSeedingEngine()
+        session.scripts([runsAway("Two."), FakeSession.Script(error: AskError.contextTooLarge), grounded("Dune.")])
+        _ = await record(engine.ask("How many?"))
+        let next = await record(engine.ask("Which is older?"))
+        #expect(next.answer?.text == "Dune.")
+        #expect(next.events.contains(.restarted(.onDevice)))
+        #expect(next.summarizedCount == 1)
+        #expect(session.seededRecords.withLock { $0 }.count == 1)
+        #expect(session.prompts.withLock { $0 }.last?.contains("Earlier in this conversation.") == true)
+        #expect(log.routings.withLock { $0 }.contains("a seeded onDevice session outgrew its window — starting over with a recap"))
+        #expect(next.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// **A host's session that doesn't seed keeps the recap**: the engine
+    /// asks, is told no, and opens the session with a recap, as before.
+    @Test func aHostsSessionThatDoesntSeedKeepsTheRecap() async throws {
+        let (engine, _, session, _) = makeSeedingEngine()
+        session.seeds.withLock { $0 = false }
+        session.scripts([runsAway("Two."), grounded("Dune.")])
+        _ = await record(engine.ask("How many?"))
+        let next = await record(engine.ask("Which is older?"))
+        #expect(next.summarizedCount == 1)
+        #expect(session.seededRecords.withLock { $0 }.count == 1, "asked, and told no")
+        let prompt = try #require(session.prompts.withLock { $0 }.last)
+        #expect(prompt.hasPrefix("PREFIX") && prompt.contains("Earlier in this conversation."))
+        #expect(next.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// One search's call, as a transcript holds it.
+    private static let calls = Transcript.Entry.toolCalls(Transcript.ToolCalls([
+        Transcript.ToolCall(id: "c", toolName: "search", arguments: GeneratedContent(properties: ["query": "old"]))
+    ]))
+}
+
+/// What a seed holds of the record (`AskContinuation.seeding(_:budget:)`),
+/// and the budget it fits (`AskContinuation.seedBudget(contextSize:tier:)`).
+@Suite struct AskSeedPlanTests {
+    private func exchange(_ index: Int, answer: String = "Short.", tools: [Transcript.Entry] = []) -> AskRecordedExchange {
+        AskRecordedExchange(
+            tail: AskThreadTail(question: "q\(index)", answer: answer, rowTitles: []),
+            exchange: AskExchange(prompt: "p\(index)", toolEntries: tools, reply: AskReplySnapshot(answer: answer), shape: .full)
+        )
+    }
+
+    private static let output = Transcript.Entry.toolOutput(Transcript.ToolOutput(
+        id: "c", toolName: "search", segments: [.text(Transcript.TextSegment(content: String(repeating: "Row. ", count: 400)))]
+    ))
+
+    /// **On device, a seeded session starts where a kept one can go on
+    /// from**, and its worst turn still fits the window.
+    @Test func theDevicesSeedFitsItsWindowAndLeavesATurn() throws {
+        let window = 8_192
+        let budget = try #require(AskContinuation.seedBudget(contextSize: window, tier: .onDevice))
+        #expect(budget == 1_103)
+        let line = Int(Double(window) * AskContinuation.onDeviceCeiling) - AskContinuation.onDeviceTurnReserve
+        #expect(AskContinuation.onDeviceSessionCost + budget + AskContinuation.onDeviceMeasuredTurn <= line)
+        let worst = AskContinuation.onDeviceSessionCost + budget + 220 + AskContinuation.onDeviceAnswerCap
+            + 1_200 + AskContinuation.onDeviceAnswerCap
+        #expect(worst < window)
+        #expect(AskContinuation.seedBudget(contextSize: 32_768, tier: .privateCloud) == 12_288)
+        #expect(AskContinuation.seedBudget(contextSize: nil, tier: .onDevice) == nil)
+    }
+
+    @Test func tokensAreEstimatedFromCharacters() {
+        #expect(AskContinuation.estimatedTokens("") == 0)
+        #expect(AskContinuation.estimatedTokens("abcd") == 1)
+        #expect(AskContinuation.estimatedTokens("abcde") == 2)
+        #expect(AskContinuation.estimatedTokens("全部で") == 3)
+    }
+
+    /// The whole record, with nothing to bound it but the record; only the
+    /// newest keeps its tool entries.
+    @Test func aSeedWithNoBudgetHoldsTheWholeRecord() {
+        let plan = AskContinuation.seeding([exchange(1, tools: [Self.output]), exchange(2, tools: [Self.output])], budget: nil)
+        #expect(plan.seeded.map(\.tail.question) == ["q1", "q2"])
+        #expect(plan.seeded.map(\.exchange.toolEntries) == [[], [Self.output]])
+        #expect(plan.recapped.isEmpty)
+    }
+
+    /// The newest first, then each older one while it fits; what doesn't is
+    /// recapped, oldest first.
+    @Test func aSeedHoldsTheNewestThatFitAndRecapsTheRest() {
+        let long = String(repeating: "Long answer. ", count: 100)
+        let record = [exchange(1, answer: long), exchange(2, answer: long), exchange(3, answer: long)]
+        let one = AskContinuation.estimatedTokens(record[2].exchange, withToolEntries: false)
+        let plan = AskContinuation.seeding(record, budget: one * 2)
+        #expect(plan.seeded.map(\.tail.question) == ["q2", "q3"])
+        #expect(plan.recapped.map(\.question) == ["q1"])
+    }
+
+    /// The newest's tool entries go where only it fits without them; a
+    /// newest that doesn't fit at all leaves nothing seeded.
+    @Test func aNewestThatDoesntFitLosesItsToolEntriesThenItsPlace() {
+        let record = [exchange(1), exchange(2, tools: [Self.output])]
+        let bare = AskContinuation.estimatedTokens(record[1].exchange, withToolEntries: false)
+        let plan = AskContinuation.seeding(record, budget: bare)
+        #expect(plan.seeded.map(\.tail.question) == ["q2"])
+        #expect(plan.seeded.last?.exchange.toolEntries == [])
+        #expect(plan.recapped.map(\.question) == ["q1"])
+        let none = AskContinuation.seeding(record, budget: bare - 1)
+        #expect(none.seeded.isEmpty)
+        #expect(none.recapped.map(\.question) == ["q1", "q2"])
+    }
+}
+
+#endif
