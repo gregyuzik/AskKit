@@ -70,8 +70,13 @@ nonisolated final class CollectorBridge: @unchecked Sendable {
     func openAToolCallThatNeverReturns(reporting activity: AskActivity = .searching(scope: "records")) async {
         guard let collector = collector.withLock({ $0 }) else { return }
         await collector.noteToolCall(activity)
+        openToolCalls.withLock { $0 += 1 }
         try? await Task.sleep(for: .seconds(600))
     }
+
+    /// How many tool calls `openAToolCallThatNeverReturns` has begun, each
+    /// counted once the collector has heard of it.
+    let openToolCalls = Mutex(0)
 
     /// What a tool also knew this turn, recorded where a real tool records it.
     func recordPayload(_ payload: Data) async {
