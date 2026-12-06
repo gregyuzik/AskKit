@@ -915,6 +915,21 @@ nonisolated final class CallCount: @unchecked Sendable {
 }
 
 /// Six rows, one tool that records what it was asked for, and nothing clever.
+/// A tool by `name` that a fake session never calls: what a domain's
+/// `makeTools` hands the engine when a test counts or names its tools.
+nonisolated struct FakeNamedTool: Tool {
+    let name: String
+    let description = "Finds nothing."
+
+    @Generable
+    nonisolated struct Arguments: Sendable {
+        @Guide(description: "What to find.")
+        var query: String
+    }
+
+    func call(arguments: Arguments) async throws -> String { "" }
+}
+
 nonisolated struct FakeDomain: AskDomain {
     typealias Row = FakeRow
     typealias SearchArguments = FakeSearchArguments
@@ -1015,9 +1030,14 @@ nonisolated struct FakeDomain: AskDomain {
         return AskOverview(scopes: [.init(id: "records", name: "Records", count: rows.count)], total: rows.count)
     }
 
+    /// The names of the tools `makeTools` hands back, none unless a test
+    /// lists some: tools the fake session never runs, there to be counted
+    /// and named.
+    var toolNames: [String] = []
+
     func makeTools(_ context: AskToolContext<FakeRow>) -> [any Tool] {
         bridge.publish(context.collector, relay: context.relay)
-        return []
+        return toolNames.map { FakeNamedTool(name: $0) }
     }
 
     /// Records what it was told, so a test can say the sentences and the tool

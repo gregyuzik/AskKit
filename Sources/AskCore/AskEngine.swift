@@ -58,6 +58,14 @@ public actor AskEngine<Domain: AskDomain> {
     /// shape its first turn asked for (`AskDomain.replyShape`).
     private let replyShape: AskReplyShape
     private let seam: any AskModelSeam
+    /// Logs a mistake in the domain, a bug in the host's code: a fault under
+    /// the brand's subsystem and a `routing` line to a sink of the host's
+    /// (`init(domain:seam:log:)`).
+    private let domainMistake: @Sendable (String) -> Void
+    /// Whether the domain's tools for an on-device session were found past
+    /// Apple's five and logged (`makeSession`), so it is said once an engine,
+    /// as `init`'s checks are.
+    private var saidTooManyTools = false
     private let log: any AskLogSink
     /// What a warm session's age (`warmMaxAge`) and a turn's deadline are
     /// read against, and what the deadline waits on: the continuous clock, or
@@ -131,8 +139,11 @@ public actor AskEngine<Domain: AskDomain> {
     /// kinds no answer can have, by its kinds or by its reply shape, a domain
     /// with no search arguments under the grounded retry, and nothing-to-ask
     /// copy (`AskBrand.nothingToAskCopy`) from a domain that doesn't
-    /// retrieve. Each is a fault under that subsystem, whatever `log` is, and
-    /// a `routing` line to a `log` passed here as well.
+    /// retrieve. It logs a sixth once, the first time it builds an on-device
+    /// session, since only then does it hold the tools: more than five of
+    /// them (`AskDomain.makeTools(_:)`). Each is a fault under that
+    /// subsystem, whatever `log` is, and a `routing` line to a `log` passed
+    /// here as well.
     public init(domain: Domain, seam: any AskModelSeam, log: (any AskLogSink)? = nil) {
         self.init(domain: domain, seam: seam, log: log, clock: .continuous)
     }
@@ -153,15 +164,16 @@ public actor AskEngine<Domain: AskDomain> {
         let osLog = AskOSLogSink(subsystem: domain.brand.logSubsystem)
         self.log = log ?? osLog
         self.clock = clock
-        // A mistake in the domain is a bug in the host's code, logged once,
-        // here: a fault under the brand's subsystem, which the log store
-        // keeps and Console and Xcode set apart, and a routing line to a
-        // sink of the host's, which bridges the engine's lines into its own
-        // log. With no sink of the host's, the fault is the one line.
-        func mistake(_ line: String) {
+        // A mistake in the domain is a bug in the host's code, logged once:
+        // a fault under the brand's subsystem, which the log store keeps and
+        // Console and Xcode set apart, and a routing line to a sink of the
+        // host's, which bridges the engine's lines into its own log. With no
+        // sink of the host's, the fault is the one line.
+        let mistake: @Sendable (String) -> Void = { line in
             osLog.domainMistake(line)
             log?.routing(line)
         }
+        self.domainMistake = mistake
         // Once, at construction. A kind the shared vocabulary doesn't contain
         // is a typo, and its cost is silent: `normalizedKind` maps the model's
         // correct answer to `other`, so the kind no longer decides whether a
@@ -2534,6 +2546,19 @@ public actor AskEngine<Domain: AskDomain> {
             rowLimit: domain.rowLimit(for: tier), tier: tier, isConversation: isConversation
         )
         let tools = domain.makeTools(context)
+        // The sixth domain mistake, said here, where the tools exist, and
+        // never by building them at init: "Managing the context window", *Use
+        // tool calling efficiently*: "Provide no more than three to five tools
+        // per request." Every tool's definition rides the session's prefix,
+        // and AskKit's on-device window figures were measured with ten tools
+        // taking 1,898 of 8,192 tokens (`AskContinuation.onDeviceSessionCost`).
+        // A warning only: the tool set stays the domain's (house rule 6).
+        if tier == .onDevice, tools.count > 5, !saidTooManyTools {
+            saidTooManyTools = true
+            domainMistake(
+                "makeTools gave \(tools.count) tools for an on-device session, past Apple's \"no more than three to five tools per request\": each one's definition takes window from every turn"
+            )
+        }
         let seam = self.seam
         let domain = self.domain
         let build: @Sendable () async throws -> AskSessionBox? = {

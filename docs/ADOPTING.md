@@ -116,6 +116,12 @@ answers, and every request there makes at most three calls. Any of the tools mee
 tool too, and that call grounds the answer as any call does: count, in your eval, which tool a session's
 first call goes to.
 
+**On device, five tools at most.** Apple's guidance is "Provide no more than three to five tools per
+request" ("Managing the context window", *Use tool calling efficiently*): each tool's definition rides
+every request, and with ten tools they took 1,898 of the on-device window's 8,192 tokens. The first time
+an engine builds an on-device session with more than five, it logs a fault under your `logSubsystem`, and
+a `routing` line to a log you pass.
+
 The evals of the three apps built on AskKit measured these too, on Apple's on-device model:
 - **Counts before the total.** A stats tool that opened on the closet's total had counts answered with
   it, so each group's count goes on its own line, and the total after them.

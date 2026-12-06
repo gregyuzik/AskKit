@@ -3269,6 +3269,34 @@ extension Trait where Self == ConditionTrait {
         #expect(recording.answer?.questionKind == AskQuestionKind.other)
     }
 
+    /// **More than five tools for an on-device session is a domain mistake,
+    /// logged once an engine**, the first time it builds one: Apple's
+    /// guidance is "no more than three to five tools per request" ("Managing
+    /// the context window", *Use tool calling efficiently*). Five never logs,
+    /// and nor do six on Private Cloud Compute, whose window the guidance
+    /// isn't about.
+    @Test func moreThanFiveToolsOnDeviceIsLoggedOnceAnEngine() async {
+        func routings(tools: Int, on tier: AskTier) async -> [String] {
+            var domain = FakeDomain()
+            domain.toolNames = (1...tools).map { "tool\($0)" }
+            let states: [AskTierState] = tier == .onDevice
+                ? [.down(.privateCloud, .notEntitled), .serving(.onDevice)] : [.serving(.privateCloud)]
+            let (engine, seam, log) = makeEngine(domain: domain, states: states)
+            for _ in 0..<2 {
+                seam.session(for: tier).script(grounded("Answer."))
+                _ = await record(engine.ask("q"))
+                await engine.reset()
+            }
+            #expect(seam.instructionsSeen.withLock { $0.count } == 2)
+            return log.routings.withLock { $0 }.filter { $0.hasPrefix("makeTools") }
+        }
+        let line = "makeTools gave 6 tools for an on-device session, past Apple's \"no more than three to five "
+            + "tools per request\": each one's definition takes window from every turn"
+        #expect(await routings(tools: 6, on: .onDevice) == [line])
+        #expect(await routings(tools: 5, on: .onDevice).isEmpty)
+        #expect(await routings(tools: 6, on: .privateCloud).isEmpty)
+    }
+
     @Test func aMisspelledQuestionKindIsLoggedOnceTheEngineIsBuilt() {
         // A kind is a type, so a misspelling is built on purpose, with
         // `init(rawValue:)`, and is still a typo: the model's correct `count`

@@ -61,6 +61,12 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   runs as before. `AppleAskSession` holds a request to them only on a session `AppleModelSeam` built on
   device (Changed, below).
 
+- **A domain with more than five tools on device is logged.** The first time an engine builds an
+  on-device session whose `makeTools(_:)` gave more than five tools, it logs a domain mistake, a fault
+  under the brand's `logSubsystem` and a `routing` line to a host's log, once an engine. Apple's
+  guidance is "Provide no more than three to five tools per request" ("Managing the context window"),
+  and each tool's definition takes window from every turn. The tool set is still the domain's.
+
 ### Changed
 
 - **On device, a session's first answer is grounded as it is written** (plan.md §2A, step 4). Under
