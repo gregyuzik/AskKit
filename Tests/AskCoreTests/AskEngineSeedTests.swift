@@ -148,6 +148,7 @@ extension AskEngineTests {
         ])
         _ = await record(engine.ask("what should I play?"))
         #expect(await record(engine.ask("and then?")).error != nil)
+        await engine.settledWarm()
         let third = await record(engine.ask("why?"))
         #expect(third.answer?.text == "Three.")
         #expect(session.seededRecords.withLock { $0 }.map { $0.record.map(\.reply) } == [[
@@ -347,8 +348,8 @@ extension AskEngineTests {
 
     /// **A seeded session's ungrounded answer gets the grounded retry**, as
     /// a fresh one's does: its planner told what the last answer was about
-    /// (#159). Every on-device request sends the reply's schema
-    /// (`AskContinuation.schemaRidesEveryOnDeviceRequest`), all four. The seed carried the
+    /// (#159). Only the first ask sends the reply's schema: the seeded
+    /// session's three don't, since the seed's first prompt carries it. The seed carried the
     /// thread's rows, so its answer from them that named none was first asked
     /// again with a call, which a session that can't hold a request to one
     /// answered from nothing again.
@@ -372,18 +373,20 @@ extension AskEngineTests {
         #expect(session.planPrompts.withLock { $0 }.first?.contains(
             "The previous answer was about these: <rows>Rumours</rows>"
         ) == true)
-        #expect(session.schemaFlags.withLock { $0 } == [true, true, true, true])
+        #expect(session.schemaFlags.withLock { $0 } == [true, false, false, false])
         #expect(log.discards.withLock { $0 }.map(\.reason) == [.ungrounded, .ungrounded])
         #expect(next.readsBackAsDrawn(on: .onDevice))
     }
 
-    // MARK: - The reply's schema on every on-device request
+    // MARK: - The reply's schema with a session's first request
 
-    /// **On device every request sends the reply's schema**
-    /// (`AskContinuation.schemaRidesEveryOnDeviceRequest`): a fresh first
-    /// ask, a kept follow-up, and a seeded session's first request, whose
-    /// seed writes the schema with its first prompt alone.
-    @Test func everyOnDeviceRequestSendsTheSchema() async throws {
+    /// **The reply's schema goes with a session's first request alone**, on
+    /// either tier: a fresh first ask sends it, a kept follow-up rides it,
+    /// and so does a seeded session's first request, whose seed writes it
+    /// with its first prompt. "If you've already made a similar request …,
+    /// you can exclude the schema in subsequent requests" ("Analyzing the
+    /// runtime performance of your Foundation Models app").
+    @Test func onDeviceASessionsFirstRequestAloneSendsTheSchema() async throws {
         let (engine, _, session, _) = makeSeedingEngine()
         session.scripts([grounded("Two."), runsAway("Three."), grounded("Dune.")])
         _ = await record(engine.ask("How many?"))
@@ -391,11 +394,10 @@ extension AskEngineTests {
         let next = await record(engine.ask("Which is older?"))
         #expect(next.answer?.text == "Dune.")
         #expect(session.seededRecords.withLock { $0 }.count == 1)
-        #expect(session.schemaFlags.withLock { $0 } == [true, true, true])
+        #expect(session.seededRecords.withLock { $0 }.first?.record.isEmpty == false)
+        #expect(session.schemaFlags.withLock { $0 } == [true, false, false])
     }
 
-    /// **Private Cloud Compute's requests are as they were**: its first
-    /// sends the schema, and a kept follow-up rides it.
     @Test func privateCloudSendsTheSchemaWithItsFirstRequestAlone() async throws {
         let (engine, seam, _) = makeEngine()
         let session = seam.session(for: .privateCloud)
@@ -513,7 +515,7 @@ extension AskEngineTests {
         #expect(thirdQuestionsSeed(session)?.count == 2, "both exchanges fit the counted budget")
         // How long the counts took is the engine's clock's to say.
         #expect(log.routings.withLock { $0 }.contains {
-            $0.hasPrefix("onDevice planned the seed from counted tokens: fixed cost 3000, budget 1465, 2 exchanges counted in ")
+            $0.hasPrefix("onDevice planned the seed from counted tokens: fixed cost 3000, budget 1313, 2 exchanges counted in ")
                 && $0.hasSuffix(" ms")
         })
         // Each exchange was counted without the schema the fixed cost holds.
@@ -536,77 +538,7 @@ extension AskEngineTests {
         #expect(third.summarizedCount == 1)
         #expect(thirdQuestionsSeed(session)?.count == 1)
         let routings = log.routings.withLock { $0 }
-        #expect(routings.contains("onDevice planned the seed from estimated tokens: budget 1255"))
-    }
-
-    // MARK: - No request sent past the window
-
-    /// An on-device session that answered ungrounded, its usage `held`
-    /// tokens, whose grounded retry's re-ask prompt counts `reAsk`.
-    private func ungroundedOnAFullSession(
-        held: Int, reAsk: Int
-    ) -> (AskEngine<FakeDomain>, FakeSeam, FakeSession, FakeLogSink) {
-        let (engine, seam, session, log) = makeSeedingEngine()
-        session.script(FakeSession.Script(usage: AskUsage(inputTokens: held - 1_024, outputTokens: 1_024), contextSize: 8_192))
-        session.tokenCounter.withLock { $0 = { _ in reAsk } }
-        session.scripts([
-            FakeSession.Script(snapshots: [.answering("Probably Rumours.")], toolCallsAfter: 0),
-            grounded("Two.")
-        ])
-        return (engine, seam, session, log)
-    }
-
-    /// **A request that fits only without the reply's schema is sent
-    /// without it**, its session holding the schema already: the grounded
-    /// retry's re-ask on a session whose first answer filled it to 6,400
-    /// tokens, with a prompt the session counts at 500, comes to 8,622 with
-    /// the schema and 7,924 without, of 8,192.
-    @Test func aReAskThatFitsOnlyWithoutTheSchemaIsSentWithoutIt() async throws {
-        let (engine, seam, session, log) = ungroundedOnAFullSession(held: 6_400, reAsk: 500)
-        let answer = await record(engine.ask("what should I play?"))
-        await engine.settledWarm()
-        #expect(answer.answer?.text == "Two.")
-        #expect(seam.built(.onDevice).first?.prompts.withLock { $0 }.count == 2, "both on the one session")
-        #expect(session.schemaFlags.withLock { $0 } == [true, false])
-        #expect(log.routings.withLock { $0 }.contains(
-            "onDevice sends a request without the reply's schema, which its session holds: 8622 tokens with it, past the window of 8192"
-        ))
-    }
-
-    /// **A re-ask that fits not even so is never sent on its session**: at
-    /// the documented worst, 9,329 tokens with the schema and 8,631
-    /// without, it is asked on a new session seeded to fit it, with the
-    /// first answer as its newest exchange, and the turn is answered.
-    @Test func aReAskThatCantFitIsAskedOnASessionSeededToFitIt() async throws {
-        let (engine, seam, session, log) = ungroundedOnAFullSession(held: 6_407, reAsk: 1_200)
-        let answer = await record(engine.ask("what should I play?"))
-        await engine.settledWarm()
-        #expect(answer.answer?.text == "Two.")
-        let built = seam.built(.onDevice)
-        // The turn's, the re-ask's, and the warm its end built, the
-        // re-ask's session too full to go on from.
-        try #require(built.count == 3)
-        #expect(built[0].prompts.withLock { $0 }.count == 1, "the re-ask never sent on the full session")
-        #expect(built[1].wasSeeded.withLock { $0 })
-        #expect(built[1].prompts.withLock { $0 }.count == 1)
-        #expect(session.schemaFlags.withLock { $0 } == [true, true])
-        // The re-ask's seed, ahead of the warm's.
-        let seeded = try #require(session.seededRecords.withLock { $0 }.first?.record)
-        #expect(seeded.map(\.reply.answer) == ["Probably Rumours."])
-        let routings = log.routings.withLock { $0 }
-        #expect(routings.contains("onDevice didn't send a request of 9329 tokens, past the window of 8192"))
-        #expect(routings.contains { $0.hasPrefix("onDevice seeded a new session its re-ask fits: 1 exchanges") })
-    }
-
-    /// **And where no session can be seeded**, the re-ask that can't fit
-    /// fails the turn as its overflow would have, without being sent.
-    @Test func aReAskThatCantFitOnASessionThatCantSeedFailsUnsent() async throws {
-        let (engine, seam, session, _) = ungroundedOnAFullSession(held: 6_407, reAsk: 1_200)
-        session.seeds.withLock { $0 = false }
-        let answer = await record(engine.ask("what should I play?"))
-        #expect(answer.error as? AskError == .contextTooLarge)
-        #expect(seam.built(.onDevice).first?.prompts.withLock { $0 }.count == 1)
-        #expect(session.prompts.withLock { $0 }.count == 1)
+        #expect(routings.contains("onDevice planned the seed from estimated tokens: budget 1103"))
     }
 
     /// **A session that counts no fixed cost is asked for no exchange's
@@ -618,7 +550,7 @@ extension AskEngineTests {
         #expect(third.summarizedCount == 1)
         #expect(session.countedEntries.withLock { $0 }.isEmpty)
         #expect(log.routings.withLock { $0 }.filter { $0.contains("planned the seed from") }
-            == Array(repeating: "onDevice planned the seed from estimated tokens: budget 1255", count: 3),
+            == Array(repeating: "onDevice planned the seed from estimated tokens: budget 1103", count: 3),
             "each turn's end's warm")
     }
 
@@ -664,7 +596,7 @@ extension AskEngineTests {
         try await spin("the count to be held") { session.tokenCountHold.waiters > 0 }
         clock.advance(by: .milliseconds(200))
         await engine.settledWarm()
-        #expect(log.routings.withLock { $0 }.contains("onDevice planned the seed from estimated tokens: budget 1255"))
+        #expect(log.routings.withLock { $0 }.contains("onDevice planned the seed from estimated tokens: budget 1103"))
     }
 
     /// **A seed the estimate let past the window starts over with a recap**,
@@ -692,7 +624,7 @@ extension AskEngineTests {
         _ = await record(engine.ask("How many?"))
         let next = await record(engine.ask("Which is older?"))
         #expect(next.summarizedCount == 1)
-        #expect(session.seededRecords.withLock { $0 }.count == 1, "asked, and told no")
+        #expect(session.seededRecords.withLock { $0 }.count == 2, "the turn's end's warm and the question each asked, and were told no")
         let prompt = try #require(session.prompts.withLock { $0 }.last)
         #expect(prompt.hasPrefix("PREFIX") && prompt.contains("Earlier in this conversation."))
         #expect(next.readsBackAsDrawn(on: .onDevice))
@@ -724,99 +656,32 @@ extension AskEngineTests {
     ))
 
     /// **On device, a seeded session starts where a kept one can go on
-    /// from**, at the documented costs: a fixed cost of 3,210, a reserve of
-    /// 1,800, one measured follow-up of 850, and `AskReply`'s schema 698 or
-    /// `AskProseReply`'s 186. With the schema on every request, the reserve
-    /// takes it, the seed leaves no second turn, and the seeded session rolls
-    /// over after its first.
-    @Test func theDevicesSeedFitsItsWindowWithTheSchemaOnEveryRequest() throws {
+    /// from, with room for a follow-up**, at the documented costs: a fixed
+    /// cost of 3,210, a reserve of 1,800 and one measured follow-up of 850.
+    /// The seed leaves room for that second turn, and its worst turn fits the
+    /// window.
+    @Test func theDevicesSeedFitsItsWindowAndLeavesATurn() throws {
         let window = 8_192
         #expect(AskContinuation.onDeviceSessionCost == 3_210 && AskContinuation.onDeviceTurnReserve == 1_800)
         #expect(AskContinuation.onDeviceMeasuredTurn == 850)
-        #expect(AskContinuation.onDeviceSchemaTokens(.full) == 698 && AskContinuation.onDeviceSchemaTokens(.prose) == 186)
-        let ceiling = Int(Double(window) * AskContinuation.onDeviceCeiling)
-        #expect(ceiling == 6_963)
-
-        #expect(AskContinuation.onDeviceTurnReserve(shape: .full) == 2_498)
-        #expect(AskContinuation.onDeviceTurnReserve(shape: .prose) == 1_986)
-        let budget = try #require(AskContinuation.seedBudget(contextSize: window, tier: .onDevice, shape: .full))
-        #expect(budget == 1_255)
-        #expect(AskContinuation.seedBudget(contextSize: window, tier: .onDevice, shape: .prose) == 1_767)
-        // The line a turn may start at, which the fixed cost and the seed
-        // reach exactly: the seeded session rolls over after its first turn.
-        let line = ceiling - 2_498
-        #expect(line == 4_465 && AskContinuation.onDeviceSessionCost + budget == line)
-        // A second measured turn, with the schema, leaves nothing to seed.
-        #expect(ceiling - 2_498 - 3_210 - (850 + 698) == -293)
-        // A turn from the line, its prompt and tool results, the schema and a
-        // reply to the cap, still ends inside the window.
-        #expect(line + 1_420 + 698 + AskContinuation.onDeviceAnswerCap == 7_607)
-        // The worst seeded turn doesn't: a follow-up prompt, a reply to the
-        // cap, the app's rows and a re-ask to the cap, each request with the
-        // schema. Its re-ask is measured before it is sent, and asked on a
-        // session seeded to fit it (`aReAskThatCantFitIsSeededToFit`).
-        let worst = AskContinuation.onDeviceSessionCost + budget + 220 + 698 + AskContinuation.onDeviceAnswerCap
-            + 1_200 + 698 + AskContinuation.onDeviceAnswerCap
-        #expect(worst == 9_329 && worst > window)
+        let budget = try #require(AskContinuation.seedBudget(contextSize: window, tier: .onDevice))
+        #expect(budget == 1_103)
+        let line = Int(Double(window) * AskContinuation.onDeviceCeiling) - AskContinuation.onDeviceTurnReserve
+        #expect(line == 5_163)
+        #expect(AskContinuation.onDeviceSessionCost + budget + AskContinuation.onDeviceMeasuredTurn <= line)
+        #expect(line + 1_420 + AskContinuation.onDeviceAnswerCap == 7_607)
+        // A follow-up prompt, a reply to the cap, the app's rows and the
+        // grounded retry's re-ask to the cap again.
+        let worst = AskContinuation.onDeviceSessionCost + budget + 220 + AskContinuation.onDeviceAnswerCap
+            + 1_200 + AskContinuation.onDeviceAnswerCap
+        #expect(worst == 7_781 && worst < window)
     }
 
-    /// **No request is sent that can be counted past the window**
-    /// (`AskContinuation.requestFit`): what the session holds, the prompt,
-    /// the schema where the request sends it again and a reply to the cap.
-    /// At the documented costs, a seeded session's first request fits with
-    /// the schema; the follow-up re-ask on the thread's rows after a reply
-    /// to the cap fits only without it, which the session already holds;
-    /// and the grounded retry's re-ask after one, carrying the app's rows,
-    /// fits neither way: 9,329 with the schema, 8,631 without.
-    @Test func aRequestIsMeasuredAgainstTheWindowBeforeItIsSent() {
-        let window = 8_192
-        let cap = AskContinuation.onDeviceAnswerCap
-        let seeded = AskContinuation.onDeviceSessionCost + 1_255
-        #expect(seeded == 4_465)
-        #expect(AskContinuation.requestFit(held: seeded, prompt: 220, schema: 698, schemaDroppable: true, window: window) == .fits)
-        let answered = seeded + 220 + 698 + cap
-        #expect(answered == 6_407)
-        #expect(answered + 220 + 698 + cap == 8_349)
-        #expect(AskContinuation.requestFit(held: answered, prompt: 220, schema: 698, schemaDroppable: true, window: window) == .fitsWithoutSchema)
-        #expect(answered + 1_200 + 698 + cap == 9_329 && answered + 1_200 + cap == 8_631)
-        #expect(AskContinuation.requestFit(held: answered, prompt: 1_200, schema: 698, schemaDroppable: true, window: window) == .overflows)
-        // A schema the session doesn't hold yet, a fresh session's first
-        // request's, which its fixed cost counts, is never left off.
-        #expect(AskContinuation.requestFit(held: 3_210, prompt: 3_959, schema: nil, schemaDroppable: false, window: window) == .overflows)
-        #expect(AskContinuation.requestFit(held: 3_210, prompt: 3_958, schema: nil, schemaDroppable: false, window: window) == .fits)
-        #expect(AskContinuation.requestFit(held: answered, prompt: 220, schema: 698, schemaDroppable: false, window: window) == .overflows)
-        // The other arm's worst turn: its re-ask sends no schema, and fits.
-        let other = AskContinuation.onDeviceSessionCost + 1_103 + 220 + cap
-        #expect(AskContinuation.requestFit(held: other, prompt: 1_200, schema: nil, schemaDroppable: true, window: window) == .fits)
-        #expect(other + 1_200 + cap == 7_781)
-    }
-
-    /// **A grounded re-ask that can't fit its session is asked on a new one
-    /// seeded to fit it** (`AskContinuation.reAskSeedBudget`): the window
-    /// less the fixed cost, the re-ask's prompt, its schema and a reply to
-    /// the cap. At the documented costs that is 2,060 tokens, which holds
-    /// the first answer's exchange at its worst (its prompt and a reply to
-    /// the cap, about 1,284), and the re-ask then ends inside the window.
-    @Test func aReAskThatCantFitIsSeededToFit() throws {
-        let window = 8_192
-        let budget = try #require(AskContinuation.reAskSeedBudget(
-            contextSize: window, sessionCost: AskContinuation.onDeviceSessionCost, prompt: 1_200, shape: .full
-        ))
-        #expect(budget == 2_060)
-        #expect(budget >= 220 + AskContinuation.onDeviceAnswerCap + 40)
-        let held = AskContinuation.onDeviceSessionCost + budget
-        #expect(AskContinuation.requestFit(held: held, prompt: 1_200, schema: 698, schemaDroppable: true, window: window) == .fits)
-        #expect(AskContinuation.reAskSeedBudget(contextSize: window, sessionCost: 3_210, prompt: 4_000, shape: .full) == 0)
-        #expect(AskContinuation.reAskSeedBudget(contextSize: nil, sessionCost: 3_210, prompt: 1_200, shape: .full) == nil)
-    }
-
-    /// Private Cloud Compute's budget is half its rollover line, whatever
-    /// the shape; an unknown window leaves the record the only bound.
+    /// Private Cloud Compute's budget is half its rollover line; an unknown
+    /// window leaves the record the only bound.
     @Test func privateCloudsSeedIsHalfItsRolloverLine() {
-        for shape in [AskReplyShape.full, .prose] {
-            #expect(AskContinuation.seedBudget(contextSize: 32_768, tier: .privateCloud, shape: shape) == 12_288)
-            #expect(AskContinuation.seedBudget(contextSize: nil, tier: .onDevice, shape: shape) == nil)
-        }
+        #expect(AskContinuation.seedBudget(contextSize: 32_768, tier: .privateCloud) == 12_288)
+        #expect(AskContinuation.seedBudget(contextSize: nil, tier: .onDevice) == nil)
     }
 
     @Test func tokensAreEstimatedFromCharacters() {
@@ -888,8 +753,8 @@ extension AskEngineTests {
     /// **A counted fixed cost sets the budget** in place of the measured
     /// 3,210.
     @Test func aCountedFixedCostSetsTheBudget() {
-        #expect(AskContinuation.seedBudget(contextSize: 8_192, tier: .onDevice, shape: .full, sessionCost: 2_000) == 2_465)
-        #expect(AskContinuation.seedBudget(contextSize: 8_192, tier: .onDevice, shape: .full, sessionCost: 7_000) == 0)
+        #expect(AskContinuation.seedBudget(contextSize: 8_192, tier: .onDevice, sessionCost: 2_000) == 2_313)
+        #expect(AskContinuation.seedBudget(contextSize: 8_192, tier: .onDevice, sessionCost: 7_000) == 0)
     }
 
     /// The newest's tool entries go where only it fits without them; a

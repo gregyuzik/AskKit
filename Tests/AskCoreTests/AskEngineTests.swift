@@ -1415,45 +1415,6 @@ extension Trait where Self == ConditionTrait {
         }
     }
 
-    /// **A stall in a generation the turn won't keep is stopped**: an
-    /// ungrounded first answer on a fresh session, under a policy that throws
-    /// it away, goes quiet mid-sentence, and the grounded retry runs at once,
-    /// not after the cap. The session rolled the stopped exchange back, so the
-    /// re-ask carries the recap the first prompt did and the transcript no
-    /// longer holds.
-    @Test func aStallInAnAnswerTheTurnWontKeepGoesStraightToTheGroundedRetry() async throws {
-        let (engine, session, log) = makeOnDeviceEngine()
-        await engine.stallingAfter(.milliseconds(50))
-        session.scripts([
-            // Capped in its follow-ups: kept whole, and the next question
-            // starts a fresh session.
-            FakeSession.Script(
-                snapshots: [.answering(
-                    "Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Which?", "And th"],
-                    reachedTokenCap: true
-                )],
-                toolCallsAfter: 1
-            ),
-            FakeSession.Script(snapshots: [.answering("全部で8冊です。これは")], hangsAfterSnapshots: true),
-            FakeSession.Script(snapshots: [.answering("From the search.")])
-        ])
-        _ = await record(engine.ask("what should I play?"))
-        let recording = await record(engine.ask("何冊ありますか？"))
-        #expect(recording.summarizedCount == 1)
-        #expect(recording.restarts == [.onDevice])
-        #expect(recording.answer?.text == "From the search.")
-        #expect(!recording.partials.contains { $0.contains("全部") }, "an ungrounded answer is never drawn")
-        #expect(session.generationsCancelled.withLock { $0 } == 1)
-        #expect(log.routings.withLock { $0 }.contains("onDevice stalled in an answer it can't keep — stopped it"))
-        let prompts = session.prompts.withLock { $0 }
-        try #require(prompts.count == 3)
-        #expect(prompts[1].hasPrefix("PREFIX"))
-        #expect(prompts[1].contains("Earlier in this conversation."))
-        #expect(prompts[2].contains("Earlier in this conversation."), "the re-ask carries the recap")
-        #expect(prompts[2].contains("<tool_result>"))
-        #expect(recording.readsBackAsDrawn(on: .onDevice))
-    }
-
     /// **A stopped answer enters the record, and the re-ask runs on a new
     /// session seeded with it** (#145, #114). The session rolled the stopped
     /// exchange out, so the rows the grounded retry carries would follow
@@ -1579,29 +1540,6 @@ extension Trait where Self == ConditionTrait {
         #expect(next.readsBackAsDrawn(on: .onDevice))
     }
 
-    /// **A reply stalled before its follow-ups enters the record as its
-    /// answer, every other field empty** (`AskReplyReader.keptReply(_:read:)`):
-    /// stalled in its tiles, the answer keeps no kind or tiles the model
-    /// hadn't finished, and the record writes none, never leaves them out.
-    @Test func aReplyStalledBeforeItsFollowUpsEntersTheRecordWithEmptyFields() async throws {
-        let (engine, session, _) = makeOnDeviceEngine()
-        await engine.stallingAfter(.milliseconds(50))
-        session.seeds.withLock { $0 = true }
-        session.scripts([
-            FakeSession.Script(
-                snapshots: [.answering("全部で8冊です。", kind: .count, tiles: ["G"], showsEveryMatch: false)],
-                hangsAfterSnapshots: true
-            ),
-            FakeSession.Script(snapshots: [.answering("From the search.")])
-        ])
-        let recording = await record(engine.ask("何冊ありますか？"))
-        #expect(recording.answer?.text == "From the search.")
-        #expect(session.seededRecords.withLock { $0 }.map { $0.record.map(\.reply) } == [[AskReplySnapshot(
-            answer: "全部で8冊です。", questionKind: "other", showsEveryMatch: false, tiles: [], followUps: []
-        )]])
-        #expect(recording.readsBackAsDrawn(on: .onDevice))
-    }
-
     /// **An answer the stop left with no follow-ups gets them from a request
     /// of their own** (#145): two questions, asked of a fresh session with no
     /// tools once the stream is let go, told the question and the answer as
@@ -1673,49 +1611,6 @@ extension Trait where Self == ConditionTrait {
         #expect(cut.isTruncated)
         #expect(cut.followUps.isEmpty)
         #expect(session.followUpsRequests.withLock { $0 }.isEmpty)
-    }
-
-    /// **No stall is stopped where the turn keeps the answer**, or where it
-    /// costs no cap: a grounded stream on device, a follow-up's and an
-    /// ungrounded one on Private Cloud Compute go quiet for many times the
-    /// stall's length, and nothing lets them go.
-    @Test func noStallIsStoppedInAnAnswerTheTurnMayKeep() async throws {
-        let (engine, session, _) = makeOnDeviceEngine()
-        await engine.stallingAfter(.milliseconds(1))
-        session.script(FakeSession.Script(
-            snapshots: [.answering("全部で8冊です。これは")], holdsAfterSnapshots: true, toolCallsAfter: 1
-        ))
-        let groundedTurn = Task { await record(engine.ask("何冊ありますか？")) }
-        try await session.generationIsHeld()
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(session.generationsCancelled.withLock { $0 } == 0, "a grounded stream")
-        session.releaseGeneration()
-        #expect(await groundedTurn.value.answer?.isTruncated == false)
-
-        session.script(FakeSession.Script(
-            snapshots: [.answering("一番古いのは")], holdsAfterSnapshots: true, toolCallsAfter: 0
-        ))
-        let followUp = Task { await record(engine.ask("一番古いのは？")) }
-        try await session.generationIsHeld()
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(session.generationsCancelled.withLock { $0 } == 0, "a follow-up")
-        session.script(grounded("Fresh."))
-        session.releaseGeneration()
-        _ = await followUp.value
-
-        let (cloud, seam, _) = makeEngine()
-        await cloud.stallingAfter(.milliseconds(1))
-        let cloudSession = seam.session(for: .privateCloud)
-        cloudSession.scripts([
-            FakeSession.Script(snapshots: [.answering("Invented, so far")], holdsAfterSnapshots: true),
-            FakeSession.Script(snapshots: [.answering("From the search.")])
-        ])
-        let ungrounded = Task { await record(cloud.ask("q")) }
-        try await cloudSession.generationIsHeld()
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(cloudSession.generationsCancelled.withLock { $0 } == 0, "on Private Cloud Compute")
-        cloudSession.releaseGeneration()
-        #expect(await ungrounded.value.answer?.text == "From the search.")
     }
 
     /// **At the cap, an answer whose last text shows its field ended is

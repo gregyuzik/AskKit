@@ -517,15 +517,13 @@ nonisolated package enum AskContinuation {
     /// (`AskReplySnapshot.reachedTokenCap`), truncated only where the cap cut
     /// its prose with nothing to say the model ended it. The engine stops
     /// most runaways before the cap, where they show (`AskRunaway`), so what
-    /// it ends now is mostly one that stalls in an answer the turn keeps.
+    /// it ends now is mostly one that stalls.
     ///
-    /// **Why a kept answer that stalls still runs to it (#151).** In a stall
-    /// the snapshots stop, not the prose: in 3 of the 4 stalls in a kept
-    /// answer that #145's pilot recorded snapshot by snapshot, the cap's last
+    /// **Why an answer that stalls still runs to it (#151).** In a stall the
+    /// snapshots stop, not the prose: in 3 of the 4 stalls in a kept answer
+    /// that #145's pilot recorded snapshot by snapshot, the cap's last
     /// snapshot finished the sentence the stall had cut, so the answer reads
-    /// as finished, where stopping at the stall would draw it cut mid-word. A
-    /// stall in a generation the turn throws away is stopped
-    /// (`AskRunaway.watching(_:stallingAfter:isArmed:)`).
+    /// as finished, where stopping at the stall would draw it cut mid-word.
     ///
     /// **It is reached by runaways, never by long prose.** In vultyr's eval,
     /// 8 of 20 on-device follow-ups in one arm ran to it, taking 30–36 s

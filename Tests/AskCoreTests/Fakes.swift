@@ -117,7 +117,6 @@ nonisolated final class TestHold: Sendable {
     private struct State {
         var armed = false
         var once = false
-        var skipping = 0
         var waiting: [CheckedContinuation<Void, Never>] = []
         var cancellations = 0
     }
@@ -128,13 +127,11 @@ nonisolated final class TestHold: Sendable {
     /// is all a waiter that can't notice cancellation lets anyone see of it.
     var cancellations: Int { state.withLock { $0.cancellations } }
 
-    /// Hold the calls that pass from here, or, `once`, the first, after
-    /// letting the first `skipping` go by.
-    func arm(once: Bool = false, skipping: Int = 0) {
+    /// Hold the calls that pass from here, or, `once`, the first.
+    func arm(once: Bool = false) {
         state.withLock {
             $0.armed = true
             $0.once = once
-            $0.skipping = skipping
         }
     }
 
@@ -156,10 +153,6 @@ nonisolated final class TestHold: Sendable {
             await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
                 let goes = state.withLock { state -> Bool in
                     guard state.armed else { return true }
-                    if state.skipping > 0 {
-                        state.skipping -= 1
-                        return true
-                    }
                     if state.once { state.armed = false }
                     state.waiting.append(waiter)
                     return false

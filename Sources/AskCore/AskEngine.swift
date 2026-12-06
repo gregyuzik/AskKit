@@ -459,7 +459,10 @@ public actor AskEngine<Domain: AskDomain> {
         }
 
         let record = threadRecord
-        guard !record.isEmpty || trigger == .draft, warm == nil, warmMayGoOn(id) else { return }
+        guard !record.isEmpty || trigger == .draft, warmMayGoOn(id) else { return }
+        // One already waiting is for this record (`takeWarm`), and left
+        // alone while it is young enough to take.
+        if let warm, clock.now() - warm.startedAt < Self.warmMaxAge { return }
         let collector = AskCollector<Row>()
         let relay = AskActivityRelay()
         let made: (box: AskSessionBox, traits: AskSessionTraits)?
@@ -1205,16 +1208,6 @@ public actor AskEngine<Domain: AskDomain> {
     /// setting its own `AskDomain.turnDeadline` can read what a restart needs
     /// left of it.
     public nonisolated static var restartFloor: Duration { .seconds(10) }
-
-    /// How long an on-device generation the turn won't keep may go without a
-    /// snapshot before it is stopped as a stalled runaway: `AskRunaway.stall`,
-    /// and shorter in a test (`stallingAfter(_:)`).
-    private(set) var stallLimit = AskRunaway.stall
-
-    /// A test's stall limit, so a stalled generation stops in milliseconds.
-    func stallingAfter(_ limit: Duration) {
-        stallLimit = limit
-    }
 
     /// The reply of the last generation `stream` ran, as the reader kept it
     /// (`AskReplyReader.keptReply(_:read:)`), when it was stopped as a
@@ -2179,20 +2172,8 @@ public actor AskEngine<Domain: AskDomain> {
         let startsGrounded = appRetrieved || grounding == .notRequired
         // **A runaway is stopped where it shows** (`AskRunaway`), on device,
         // where the answer cap is: by its structure, in the answer or the
-        // last follow-up, or by a stall in a generation the turn won't keep
-        // (`stalls`, below). Read outside the raced closure, as `streamed` is.
+        // last follow-up. Read outside the raced closure, as `streamed` is.
         let ranAway = Mutex<AskRunaway.Site?>(nil)
-        let grounds = Mutex(startsGrounded)
-        // **A stall is stopped only where nothing kept is lost**: in a fresh
-        // session's generation that hasn't grounded, under a policy that
-        // keeps no ungrounded answer. Its answer is thrown away whatever it
-        // writes, the grounded retry's re-ask or the coaching is next, and a
-        // tool call can't ground it in the middle of its reply. A stall in a
-        // generation the turn keeps would leave its prose cut mid-sentence,
-        // so that one runs on to the cap.
-        let stalls = !isPCC && !isFollowUp && grounding != .notRequired
-        let stallLimit = self.stallLimit
-        let stalled = Mutex<(@Sendable () -> Bool)?>(nil)
 
         var asked = AskGenerationRequest(
             prompt: prompt,
@@ -2271,23 +2252,14 @@ public actor AskEngine<Domain: AskDomain> {
                     // snapshot, because it is, and every turn under
                     // `.notRequired`, whose answers are never discarded for
                     // want of grounding: its prose draws from the first token.
-                    var grounded = startsGrounded {
-                        didSet { grounds.withLock { $0 = grounded } }
-                    }
+                    var grounded = startsGrounded
                     // The thread's rows, read once: the set a follow-up's
                     // prose is checked against is the one an earlier turn
                     // read, and a tool reading more during this turn grounds
                     // it through `recorded` before this list could go stale.
                     let threadRows = await collector.rows
                     var shown = 0
-                    var stream = session.stream(request)
-                    if stalls {
-                        let watched = AskRunaway.watching(stream, stallingAfter: stallLimit, on: clock) { latest in
-                            !grounds.withLock { $0 } && !(latest.answer ?? "").isEmpty
-                        }
-                        stream = watched.stream
-                        stalled.withLock { $0 = watched.stalled }
-                    }
+                    let stream = session.stream(request)
                     askedAt.withLock { $0 = clock.now() }
                     for try await snapshot in stream {
                         latest = snapshot
@@ -2386,13 +2358,7 @@ public actor AskEngine<Domain: AskDomain> {
         }
 
         // How the generation was stopped, if it was (`AskRunaway`).
-        let stop: AskRunaway.Stop? = if let site = ranAway.withLock({ $0 }) {
-            .structure(site)
-        } else if stalled.withLock({ $0 })?() ?? false {
-            .stall
-        } else {
-            nil
-        }
+        let stop = ranAway.withLock { $0 }.map(AskRunaway.Stop.structure)
         // Read again in what is left of the deadline, or, once it has passed,
         // as the latch last read it. A stopped generation's exchange is
         // rolled back out of the transcript, tool calls and all, so a
@@ -2556,17 +2522,14 @@ public actor AskEngine<Domain: AskDomain> {
         // `」` or `,` where the reply closes it with `"`, writes the reply's
         // `]}` and its own end-of-turn token as text, and runs on to the cap,
         // about 20 s (#145). One whose structure shows was stopped there
-        // instead, and so was one that stalled in a generation the turn won't
-        // keep. One that stalled in a kept answer ran on to the cap, which
-        // shows the structure in its last snapshot.
+        // instead. One that stalled ran on to the cap, which shows the
+        // structure in its last snapshot.
         if outcome.reachedTokenCap {
             log.routing("\(tier.rawValue) stopped at its token cap: \(AskTriage.tag(for: AskTokenCapReached.answerCap))")
         }
         switch stop {
         case .structure(let site):
             log.routing("\(tier.rawValue) lost its place in the reply's \(site == .answer ? "answer" : "follow-ups") — stopped it")
-        case .stall:
-            log.routing("\(tier.rawValue) stalled in an answer it can't keep — stopped it")
         case nil:
             break
         }

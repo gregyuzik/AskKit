@@ -22,11 +22,10 @@ extension AskEngineTests {
     private func makeWarmingEngine(
         domain: FakeDomain = FakeDomain(),
         states: [AskTierState] = device,
-        gate: AskGenerationGate? = nil,
         clock: TestClock? = nil
     ) -> (AskEngine<FakeDomain>, FakeSeam, FakeSession, FakeLogSink) {
         let (engine, seam, log) = makeEngine(
-            domain: domain, states: states, gate: gate, clock: clock, warmsBetweenTurns: true
+            domain: domain, states: states, clock: clock, warmsBetweenTurns: true
         )
         let session = seam.session(for: .onDevice)
         session.seeds.withLock { $0 = true }
@@ -105,8 +104,7 @@ extension AskEngineTests {
     }
 
     /// **Item 2, as the draft begins** (`prewarm()`): the same warm of the
-    /// kept session, still nothing built; and after a turn's end warmed it
-    /// with that opening, not asked again.
+    /// kept session, still nothing built.
     @Test func aDraftBesideAConversationThatCanGoOnWarmsItsSessionAndBuildsNothing() async {
         let (engine, seam, _) = makeEngine(states: Self.device, warmsBetweenTurns: false)
         let session = seam.session(for: .onDevice)
@@ -116,18 +114,6 @@ extension AskEngineTests {
         #expect(session.prewarmCalls.withLock { $0 } == [opening(["Rumours"])])
         #expect(seam.instructionsSeen.withLock { $0 }.count == 1)
         #expect(await !engine.hasWarm)
-    }
-
-    @Test func aDraftAfterATurnsEndWarmedTheKeptSessionAsksNothingAgain() async {
-        let (engine, seam, _) = makeEngine(states: Self.device)
-        let session = seam.session(for: .onDevice)
-        session.script(grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]))
-        _ = await record(engine.ask("what should I play?"))
-        await engine.settledWarm()
-        await engine.prewarm()
-        await engine.settledWarm()
-        #expect(session.prewarmCalls.withLock { $0 } == [opening(["Rumours"])], "once, as the turn ended")
-        #expect(seam.built(.onDevice).count == 1)
     }
 
     // MARK: - A conversation that can't: a seeded warm, taken without a second seed
@@ -150,7 +136,8 @@ extension AskEngineTests {
         let seeded = session.seededRecords.withLock { $0 }
         try #require(seeded.count == 1)
         #expect(seeded[0].afterGenerations == 1)
-        #expect(seeded[0].record.map(\.reply.followUps) == [["Why?", "And then?"]])
+        // The cap's cut of the last chip, which the reader never saw whole.
+        #expect(seeded[0].record.map(\.reply.followUps) == [["Why?"]])
         #expect(session.followUpsRequests.withLock { $0 }.isEmpty, "its chips were there")
         let warmed = try #require(session.prewarmCalls.withLock { $0 }.last)
         #expect(warmed == opening(["Rumours"]))
@@ -224,39 +211,6 @@ extension AskEngineTests {
 
     // MARK: - A question never waits on a warm
 
-    /// **A question asked while the warm's session is still prewarming takes
-    /// it**: built and seeded, the session is the warm from the moment its
-    /// prewarm is asked, so the question neither builds nor seeds a second
-    /// one beside it, whose prefill would compete with the first's on the
-    /// device's model, which nothing can stop.
-    @Test func aQuestionDuringAWarmsPrewarmTakesItsSession() async throws {
-        let (engine, seam, session, _) = makeWarmingEngine()
-        session.scripts([
-            capped("Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Why?", "And then?"]),
-            grounded("Two.")
-        ])
-        session.holdsPrewarm.withLock { $0 = true }
-        _ = await record(engine.ask("what should I play?"))
-        await session.prewarmIsHeld()
-        #expect(session.seededRecords.withLock { $0 }.count == 1, "built and seeded, warming still")
-        #expect(await engine.hasSeededWarm, "the warm from the moment its prewarm is asked")
-
-        // Answered while the warm's own prewarm is still held.
-        let next = await record(engine.ask("which is older?"))
-        #expect(next.answer?.text == "Two.")
-        #expect(session.seededRecords.withLock { $0 }.count == 1, "seeded once, by the warm")
-        let built = seam.built(.onDevice)
-        #expect(built.count == 2, "no third session beside the warm's")
-        let asked = try #require(session.prompts.withLock { $0 }.last)
-        #expect(built.last?.prompts.withLock { $0 } == [asked], "the question ran on the warm's")
-        #expect(built.last?.prewarmCalls.withLock { $0 }.first == opening(["Rumours"]))
-
-        session.holdsPrewarm.withLock { $0 = false }
-        session.releasePrewarm()
-        await engine.settledWarm()
-        #expect(await !engine.hasWarm, "taken, so not kept")
-    }
-
     /// **A warm whose session's prewarm never returns** is given up on at
     /// the deadline and dropped, so no question takes a session that may
     /// never answer.
@@ -268,7 +222,7 @@ extension AskEngineTests {
         session.holdsPrewarm.withLock { $0 = true }
         _ = await record(engine.ask("what should I play?"))
         await session.prewarmIsHeld()
-        #expect(await engine.hasSeededWarm)
+        #expect(await !engine.hasWarm, "kept only once warmed")
         clock.advance(by: domain.deadline)
         await engine.settledWarm()
         #expect(await !engine.hasWarm)
@@ -317,9 +271,8 @@ extension AskEngineTests {
     /// where it stands, and one that had landed is dropped with the chat.
     @Test func aWarmForAChatThatEndedIsDropped() async throws {
         let (engine, _, session, _) = makeWarmingEngine()
-        // The seed's read of the window: the question's request read it
-        // first, as it measured itself against it (`AskEngine.stream`).
-        session.contextSizeHold.arm(once: true, skipping: 1)
+        // The seed's read of the window.
+        session.contextSizeHold.arm(once: true)
         session.script(capped("Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Why?", "And then?"]))
         _ = await record(engine.ask("what should I play?"))
         await session.contextSizeHold.isReached()
@@ -342,9 +295,8 @@ extension AskEngineTests {
     /// comes back while the question is still generating.
     @Test func aWarmTheQuestionOvertookNeverWarms() async throws {
         let (engine, _, session, _) = makeWarmingEngine()
-        // The seed's read of the window: the question's request read it
-        // first, as it measured itself against it (`AskEngine.stream`).
-        session.contextSizeHold.arm(once: true, skipping: 1)
+        // The seed's read of the window.
+        session.contextSizeHold.arm(once: true)
         session.scripts([
             capped("Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Why?", "And then?"]),
             FakeSession.Script(snapshots: [.answering("Two.")], holdsAfterSnapshots: true, toolCallsAfter: 1)
@@ -474,9 +426,8 @@ extension AskEngineTests {
 
     /// **A session that refuses the seed keeps no warm between turns**
     /// (`AskSession.seed(_:)`, false for a host's own): the refusal is the
-    /// answer, and the session a turn's end built is let go. The draft's warm
-    /// is kept unseeded, and the question opens it with a recap rather than
-    /// seed it again.
+    /// answer, and the session a turn's end or the draft built is let go.
+    /// The question builds its own, and opens it with a recap.
     @Test func aSessionThatRefusesTheSeedKeepsNoWarmBetweenTurns() async {
         let (engine, seam, _) = makeEngine(states: Self.device, warmsBetweenTurns: true)
         let session = seam.session(for: .onDevice)
@@ -488,11 +439,11 @@ extension AskEngineTests {
 
         await engine.prewarm()
         #expect(seam.built(.onDevice).count == 3)
-        #expect(await engine.hasWarm)
+        #expect(await !engine.hasWarm)
         let next = await record(engine.ask("which is older?"))
         #expect(next.answer?.text == "Two.")
-        #expect(seam.built(.onDevice).count == 3, "the question took the draft's warm")
-        #expect(session.seededRecords.withLock { $0 }.count == 2, "never offered the record twice")
+        #expect(seam.built(.onDevice).count == 4)
+        #expect(session.seededRecords.withLock { $0 }.count == 3, "each asked, and told no")
         #expect(session.prompts.withLock { $0 }.last?.contains("Rumours") == true, "opened with a recap")
     }
 }

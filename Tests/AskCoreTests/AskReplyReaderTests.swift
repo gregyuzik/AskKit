@@ -156,27 +156,6 @@ import Testing
         ))
     }
 
-    /// **A stall reads as the cap where it cut**: in its prose, with nothing
-    /// to say the model ended it, the prose as far as a partial draws it,
-    /// truncated; in its follow-ups, the ones the model finished, and not the
-    /// one it was writing.
-    @Test func aStallReadsAsTheCapWhereItCut() {
-        let inItsProse = AskReplyReader.reply(AskReplySnapshot(answer: "全部で8冊です。これは、"), stoppedBy: .stall)
-        #expect(inItsProse == AskReplyReader.Reading(
-            text: AskReplyReader.partial("全部で8冊です。これは、"), isTruncated: true, choseTheRest: false,
-            followUps: [], endedShort: true
-        ))
-        let inItsFollowUps = AskReplyReader.reply(
-            AskReplySnapshot(
-                answer: "Two.", questionKind: "count", showsEveryMatch: false, tiles: [],
-                followUps: ["Which is oldest?", "And th"]
-            ),
-            stoppedBy: .stall
-        )
-        #expect(inItsFollowUps.followUps == ["Which is oldest?"])
-        #expect(inItsFollowUps.choseTheRest && inItsFollowUps.endedShort && !inItsFollowUps.isTruncated)
-    }
-
     /// A reply that ran until it ended, by itself, ended nothing short.
     @Test func aReplyThatRanToItsEndEndedNothingShort() {
         let reading = AskReplyReader.reply(AskReplySnapshot(
@@ -188,8 +167,8 @@ import Testing
     /// **The reply as the reader kept it holds each field as the answer
     /// keeps it, and nothing half-written**: stopped in its follow-ups, the
     /// prose, the kind, `showsEveryMatch`, the tiles and the follow-ups the
-    /// model finished, as chips; ended before them, by a stall or a stop in
-    /// its answer, the answer alone, since the answer keeps no kind or tiles
+    /// model finished, as chips; ended before them, by a stop in its answer,
+    /// the answer alone, since the answer keeps no kind or tiles
     /// the model never finished, and nothing is invented for them.
     @Test func theReplyAsKeptHoldsEachFieldAsTheAnswerKeepsIt() {
         let whole = AskReplySnapshot(
@@ -202,13 +181,8 @@ import Testing
             followUps: ["一番古いのは？", "他には？"]
         ))
         for (snapshot, stop) in [
-            // Stalled in its tiles, after its kind.
-            (AskReplySnapshot(answer: "全部で8冊です。", questionKind: "count", showsEveryMatch: false, tiles: ["G"]),
-             AskRunaway.Stop.stall),
-            // Stalled in its kind: a kind half-written is no kind.
-            (AskReplySnapshot(answer: "全部で8冊です。", questionKind: "cou"), .stall),
             // Stopped in its answer: the model wrote nothing else.
-            (AskReplySnapshot(answer: "全部で8冊です。」}ctrl46"), .structure(.answer))
+            (AskReplySnapshot(answer: "全部で8冊です。」}ctrl46"), AskRunaway.Stop.structure(.answer))
         ] {
             let read = AskReplyReader.reply(snapshot, stoppedBy: stop)
             #expect(AskReplyReader.keptReply(snapshot, read: read) == AskReplySnapshot(answer: read.text))
