@@ -204,6 +204,21 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   (4,977 for the prose shape), so a conversation rolls over sooner. A seed holds at most 1,255 tokens
   rather than 1,103 (1,767 for the prose shape), allowing for the seeded session's first turn and not a
   second, so it rolls over after one. Private Cloud Compute's requests are as they were.
+- **No on-device request is sent that can be counted past the window.** Before each, the engine adds
+  what the session holds, the prompt, the schema and a reply to the answer cap. One that fits only
+  without the schema, which its session holds already, is sent without it ("you can exclude the schema
+  in subsequent requests", "Analyzing the runtime performance of your Foundation Models app"); one that
+  fits not even so isn't sent: a follow-up rolls over and a seeded session's first request starts over
+  with a recap, as their overflows did, and the grounded retry's re-ask, 9,329 tokens of 8,192 at the
+  documented worst on a seeded session, is asked on a new session seeded to fit it, where its overflow
+  failed the turn. The routing log says which.
+- **A question asked while a warm's session is prewarming takes it.** The warm is the question's from
+  the moment its session's `prewarm(promptPrefix:)` is asked, so the question no longer builds and seeds
+  a second session beside it, whose prefill competed with the first's on the device's model. A warm
+  still being built or seeded is stopped, as before.
+- **A standalone turn stops a warm being made**, as a thread's question does, so a Siri intent's answer
+  never waits at the device's generation gate behind the warm's follow-ups request; no warm is made
+  while one runs, and the last to end begins it again.
 - **`AppleModelSeam.withGeneration(onDevice:_:)` runs its body on no actor.** It ran on the seam's, so
   an engine's work on each snapshot of a generation held every other caller of the seam through it:
   other engines' reads of the tiers, the mirror's refreshes and the failures its sessions note. The

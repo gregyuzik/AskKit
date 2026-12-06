@@ -618,7 +618,7 @@ public actor AskEngine<Domain: AskDomain> {
                 if let rows = conversation?.collector ?? restoredCollector {
                     await collector.carry(threadRows: await rows.rows)
                 }
-                seeding = .seeded(exchanges: seeded.exchanges, recapped: seeded.recapped)
+                seeding = .seeded(exchanges: seeded.exchanges, recapped: seeded.recapped, tokens: seeded.tokens)
                 // The opening `attempt` sends a seeded session's first
                 // prompt with, built by the same code from the same record:
                 // the recap of what the seed left out, then the referent's
@@ -1422,6 +1422,17 @@ public actor AskEngine<Domain: AskDomain> {
     /// re-asks on a new session seeded with it (`AskSession.seed(_:)`), or,
     /// on a session that can't be seeded, re-sends what its prompt carried.
     private var stoppedReply: AskReplySnapshot?
+    /// The reply of the generation `stream` last threw `AskError.ungrounded`
+    /// for, stopped or not, as the reader kept it: the newest exchange of
+    /// the session the grounded retry's re-ask moves to when it can't fit
+    /// the one it was asked on. Set and taken as `stoppedReply` is.
+    private var ungroundedReply: AskReplySnapshot?
+    /// The prompt's tokens of a request `stream` didn't send because it
+    /// would end past the window, set just before it threw
+    /// `AskError.contextTooLarge` for it and taken by the grounded retry
+    /// straight after: what a session seeded to fit the re-ask leaves room
+    /// for (`AskContinuation.reAskSeedBudget`).
+    private var unsentOverflow: Int?
 
     /// Whether a generation on `tier` that the deadline gave up on, asked at
     /// `askedAt` if it was asked at all, cools the tier for its silence, as a
@@ -1649,10 +1660,10 @@ public actor AskEngine<Domain: AskDomain> {
         // A warm seeded with this record (`warmThread`) did both before the
         // question came, and isn't seeded twice; nor is one that wouldn't
         // take it.
-        let seeded: (exchanges: [AskRecordedExchange], recapped: [AskThreadTail])?
+        let seeded: (exchanges: [AskRecordedExchange], recapped: [AskThreadTail], tokens: Int)?
         switch warmed {
-        case .seeded(let exchanges, let recapped):
-            seeded = (exchanges, recapped)
+        case .seeded(let exchanges, let recapped, let tokens):
+            seeded = (exchanges, recapped, tokens)
         case .refused:
             seeded = nil
         case .none:
@@ -1765,6 +1776,7 @@ public actor AskEngine<Domain: AskDomain> {
                 isFollowUp: seeded != nil, appRetrieved: seededAppRetrieved,
                 requiresToolCall: requiresToolCall,
                 temperature: Self.temperature(for: mode),
+                start: seeded.map { .seeded(tokens: $0.tokens) } ?? .fresh,
                 started: started, deadline: deadline, drawn: drawn, continuation: continuation
             )
         } catch let error as AskError where error == .contextTooLarge && seeded != nil {
@@ -1786,10 +1798,12 @@ public actor AskEngine<Domain: AskDomain> {
             )
             return
         } catch let error as AskError where error == .ungrounded && grounding == .retrieval {
-            // Taken before anything here suspends: `stream` set it just before
-            // it threw, and a later generation's would replace it.
+            // Taken before anything here suspends: `stream` set them just
+            // before it threw, and a later generation's would replace them.
             let stopped = stoppedReply
+            let discarded = ungroundedReply
             stoppedReply = nil
+            ungroundedReply = nil
             // The grounded retry: the model would not search, so the app
             // searches for it and re-asks with the rows fenced as data.
             //
@@ -1822,24 +1836,35 @@ public actor AskEngine<Domain: AskDomain> {
             // first prompt did instead.
             var rolledBack = false
             var reseeded = seeded != nil
-            if let stopped {
-                let exchange = AskRecordedExchange(
-                    tail: AskThreadTail(question: question, answer: stopped.answer ?? "", rowTitles: []),
-                    exchange: AskExchange(prompt: recordedPrompt, reply: stopped, shape: replyShape),
+            // What the session the re-ask runs on holds before it, by which
+            // the re-ask is measured against the window (`stream`): the
+            // first generation's exchange, still on it, or a seed.
+            var reAskStart = AskRequestStart.answered
+            // The first generation's exchange, as the reader kept it, for a
+            // new session's seed: every field of its reply.
+            let firstExchange = { (reply: AskReplySnapshot) in
+                AskRecordedExchange(
+                    tail: AskThreadTail(question: question, answer: reply.answer ?? "", rowTitles: []),
+                    exchange: AskExchange(prompt: recordedPrompt, reply: reply, shape: self.replyShape),
                     session: box.session
                 )
-                let record = (seeded?.exchanges ?? []) + [exchange]
+            }
+            if let stopped {
+                let record = (seeded?.exchanges ?? []) + [firstExchange(stopped)]
                 if let made = try await makeSession(
                     tier: tier, collector: collector, relay: relay, isConversation: mode.joinsThread, deadline: deadline
-                ), await seed(
+                ), let reseed = await seed(
                     made.box.session, on: made.box.tier, traits: made.traits, with: record, deadline: deadline
-                ) != nil {
+                ) {
                     log.routing("\(made.box.tier.rawValue) seeded a new session with the answer it stopped before re-asking")
                     (box, traits) = made
                     reseeded = true
+                    reAskStart = .seeded(tokens: reseed.tokens)
                 } else {
                     rolledBack = true
                     reseeded = false
+                    // Rolled back to what it held before the first request.
+                    reAskStart = seeded.map { .seeded(tokens: $0.tokens) } ?? .fresh
                 }
             }
             let retry = try await plannedPrompt(
@@ -1869,18 +1894,53 @@ public actor AskEngine<Domain: AskDomain> {
             // here. A seeded session's prompts carry no photo, so its re-ask
             // after a stop sends it again, as a rolled-back one's does.
             let resends = stopped != nil
-            (answer, needsFreshSession, showsEveryMatch) = try await stream(
-                question: question, prompt: retry.prompt + retryLanguageLine, recordedPrompt: answeredPrompt,
-                images: resends ? sentPhotos : [],
-                box: box, traits: traits, collector: collector, relay: relay,
-                isFollowUp: false, appRetrieved: true,
-                temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
-                // A seeded session has the schema in its first prompt. On
-                // device every request sends it again regardless
-                // (`AskContinuation.schemaRidesEveryOnDeviceRequest`).
-                schemaSent: reseeded,
-                started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
-            )
+            let reAsk = { (box: AskSessionBox, traits: AskSessionTraits, start: AskRequestStart, schemaSent: Bool) in
+                try await self.stream(
+                    question: question, prompt: retry.prompt + retryLanguageLine, recordedPrompt: answeredPrompt,
+                    images: resends ? sentPhotos : [],
+                    box: box, traits: traits, collector: collector, relay: relay,
+                    isFollowUp: false, appRetrieved: true,
+                    temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
+                    // A seeded session has the schema in its first prompt. On
+                    // device every request sends it again, unless it would
+                    // take the request past the window
+                    // (`AskContinuation.schemaRidesEveryOnDeviceRequest`).
+                    schemaSent: schemaSent, start: start,
+                    started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
+                )
+            }
+            do {
+                (answer, needsFreshSession, showsEveryMatch) = try await reAsk(box, traits, reAskStart, reseeded)
+            } catch let error as AskError where error == .contextTooLarge {
+                // **A re-ask that can't fit the session it would run on**,
+                // measured before it was sent (`stream`): a seeded session
+                // whose first answer ran long has no room left for the app's
+                // rows and a reply to the cap (9,329 tokens of 8,192 at the
+                // documented worst, 8,631 without the schema). It is asked on
+                // a new session seeded to fit it, the first answer the
+                // newest exchange, so the model meets the rows after an
+                // answer of its own, as a stopped one's re-ask does (#114),
+                // and what of the seed no longer fits left out. A session
+                // that can't be seeded, or a re-ask too long for any seed,
+                // fails the turn, as its overflow would have.
+                guard let promptTokens = unsentOverflow, let reply = stopped ?? discarded else { throw error }
+                unsentOverflow = nil
+                let record = (seeded?.exchanges ?? []) + [firstExchange(reply)]
+                guard let made = try await makeSession(
+                    tier: tier, collector: collector, relay: relay, isConversation: mode.joinsThread, deadline: deadline
+                ), let reseed = await seed(
+                    made.box.session, on: made.box.tier, traits: made.traits, with: record, deadline: deadline,
+                    reAskPrompt: promptTokens
+                ) else {
+                    log.routing("\(served.rawValue) couldn't seed a session its re-ask fits")
+                    throw error
+                }
+                log.routing("\(made.box.tier.rawValue) seeded a new session its re-ask fits: \(reseed.exchanges.count) exchanges, \(reseed.tokens) tokens")
+                (box, traits) = made
+                (answer, needsFreshSession, showsEveryMatch) = try await reAsk(
+                    made.box, made.traits, .seeded(tokens: reseed.tokens), true
+                )
+            }
         }
 
         if mode.joinsThread, isCurrent(chat) {
@@ -1954,8 +2014,9 @@ public actor AskEngine<Domain: AskDomain> {
         on tier: AskTier,
         traits: AskSessionTraits,
         with record: [AskRecordedExchange],
-        deadline: ContinuousClock.Instant
-    ) async -> (exchanges: [AskRecordedExchange], recapped: [AskThreadTail])? {
+        deadline: ContinuousClock.Instant,
+        reAskPrompt: Int? = nil
+    ) async -> (exchanges: [AskRecordedExchange], recapped: [AskThreadTail], tokens: Int)? {
         guard !record.isEmpty else { return nil }
         let languageLine = AskContinuation.languageLine(traits.answerLanguage, tier: tier)
         var record = record.map { $0.seeded(endingWith: languageLine) }
@@ -1973,16 +2034,25 @@ public actor AskEngine<Domain: AskDomain> {
         // (`AskContinuation.onDeviceSessionCost`).
         let counted = tier == .onDevice && window != nil
             ? await countedSeedCosts(session, record: record, deadline: deadline) : nil
-        let budget = AskContinuation.seedBudget(
-            contextSize: window, tier: tier, shape: replyShape,
-            schemaRidesEveryRequest: schemaRidesEveryOnDeviceRequest,
-            sessionCost: counted?.fixedCost ?? AskContinuation.onDeviceSessionCost
-        )
-        let plan = if let counted {
-            AskContinuation.seeding(record, budget: budget, cost: counted.cost(of:))
+        let sessionCost = counted?.fixedCost ?? AskContinuation.onDeviceSessionCost
+        // A session the grounded retry's re-ask runs on, for want of room on
+        // the one it was asked on, is seeded to fit that re-ask
+        // (`AskContinuation.reAskSeedBudget`); any other, to start where a
+        // kept session can go on from.
+        let budget = if let reAskPrompt, tier == .onDevice {
+            AskContinuation.reAskSeedBudget(contextSize: window, sessionCost: sessionCost, prompt: reAskPrompt, shape: replyShape)
         } else {
-            AskContinuation.seeding(record, budget: budget)
+            AskContinuation.seedBudget(
+                contextSize: window, tier: tier, shape: replyShape,
+                schemaRidesEveryRequest: schemaRidesEveryOnDeviceRequest, sessionCost: sessionCost
+            )
         }
+        let cost: (AskExchange) -> Int = if let counted {
+            { counted.cost(of: $0) }
+        } else {
+            { AskContinuation.estimatedTokens($0, withToolEntries: true) }
+        }
+        let plan = AskContinuation.seeding(record, budget: budget, cost: cost)
         if tier == .onDevice, window != nil {
             // For the probe: the fixed cost counted against the measured
             // 3,210, and what counting cost the turn.
@@ -2000,7 +2070,9 @@ public actor AskEngine<Domain: AskDomain> {
         guard await read(until: deadline, { await session.seed(exchanges) }) == true else { return nil }
         let rows = exchanges.last?.toolEntries.isEmpty == false ? " and its rows" : ""
         log.routing("\(tier.rawValue) seeded a new session with \(exchanges.count) exchanges\(rows), \(plan.recapped.count) recapped")
-        return (plan.seeded, plan.recapped)
+        // What the session holds now, in the plan's measure, by which its
+        // first request is measured against the window (`stream`).
+        return (plan.seeded, plan.recapped, sessionCost + exchanges.reduce(0) { $0 + cost($1) })
     }
 
     /// What `session`'s model counts of a seed of `record`: its fixed cost
@@ -2250,6 +2322,7 @@ public actor AskEngine<Domain: AskDomain> {
         temperature: Double,
         rowsAlreadyRecorded: Bool = false,
         schemaSent: Bool = false,
+        start: AskRequestStart = .answered,
         started: ContinuousClock.Instant,
         deadline: ContinuousClock.Instant,
         drawn: AskDrawn<Row>,
@@ -2260,7 +2333,42 @@ public actor AskEngine<Domain: AskDomain> {
         // on, whatever tier was asked for.
         let tier = box.tier
         let session = box.session
+        let isPCC = tier == .privateCloud
+        unsentOverflow = nil
+        // On device, every request sends the reply's schema
+        // (`AskContinuation.schemaRidesEveryOnDeviceRequest`, which says
+        // why: "Doing so improves the output quality, but requires that the
+        // model consumes more input tokens"). On Private Cloud Compute, a
+        // follow-up rides a session that has already seen the schema, and so
+        // does a seeded one, whose first prompt carries it: "If you've
+        // already made a similar request …, you can exclude the schema in
+        // subsequent requests" ("Analyzing the runtime performance of your
+        // Foundation Models app", *Reduce token consumption*).
+        var sendsSchema = (!isPCC && schemaRidesEveryOnDeviceRequest) || (!isFollowUp && !schemaSent)
+        // **Measured against the window before it is sent, on device**
+        // (`AskContinuation.requestFit`), before anything here changes: a
+        // request that fits only without the schema its session holds goes
+        // without it, and one that fits not even so isn't sent, as an
+        // overflow it would have been, which a kept or seeded session rolls
+        // over from and the grounded retry's re-ask moves to a session
+        // seeded to fit it (`attempt`).
+        if !isPCC, let measured = await measuredFit(
+            of: prompt, on: session, start: start, sendsSchema: sendsSchema, deadline: deadline
+        ) {
+            switch measured.fit {
+            case .fits:
+                break
+            case .fitsWithoutSchema:
+                sendsSchema = false
+                log.routing("\(tier.rawValue) sends a request without the reply's schema, which its session holds: \(measured.size) tokens with it, past the window of \(measured.window)")
+            case .overflows:
+                log.routing("\(tier.rawValue) didn't send a request of \(measured.size) tokens, past the window of \(measured.window)")
+                unsentOverflow = measured.prompt
+                throw AskError.contextTooLarge
+            }
+        }
         stoppedReply = nil
+        ungroundedReply = nil
         // The rows a re-ask carries are recorded before its prompt exists,
         // and only its prompt carries the app's rows.
         drawn.ask(.init(prompt: recordedPrompt, session: session, collector: collector, appRetrieved: rowsAlreadyRecorded))
@@ -2379,7 +2487,6 @@ public actor AskEngine<Domain: AskDomain> {
         // of the turn's own.
         let askedAt = Mutex<ContinuousClock.Instant?>(nil)
         let shape = replyShape
-        let isPCC = tier == .privateCloud
         // Where the latch below starts: grounded already when the app
         // retrieved for this conversation, and under a policy that keeps
         // answers nothing grounded, since then no prose is discarded for want
@@ -2409,17 +2516,8 @@ public actor AskEngine<Domain: AskDomain> {
             // Light reasoning on Private Cloud Compute, the level its
             // grounding was measured at; none is asked of the on-device model.
             reasoningLevel: isPCC ? .light : nil,
-            // On device, every request sends it
-            // (`AskContinuation.schemaRidesEveryOnDeviceRequest`, which says
-            // why: "Doing so improves the output quality, but requires that
-            // the model consumes more input tokens"). On Private Cloud
-            // Compute, a follow-up rides a session that has already seen the
-            // schema, and so does a seeded one, whose first prompt carries
-            // it: "If you've already made a similar request …, you can
-            // exclude the schema in subsequent requests" ("Analyzing the
-            // runtime performance of your Foundation Models app", *Reduce
-            // token consumption*).
-            includeSchemaInPrompt: (!isPCC && schemaRidesEveryOnDeviceRequest) || (!isFollowUp && !schemaSent),
+            // As measured above.
+            includeSchemaInPrompt: sendsSchema,
             // The domain's, the same on every turn of the session, so the
             // schema it saw is the one it answers in.
             shape: shape
@@ -2861,7 +2959,9 @@ public actor AskEngine<Domain: AskDomain> {
             // Set here and taken by the grounded retry straight after this
             // throw, with no suspension between them on this actor, so no
             // other generation can replace it first.
-            if stop != nil { stoppedReply = AskReplyReader.keptReply(outcome, read: reading) }
+            let kept = AskReplyReader.keptReply(outcome, read: reading)
+            if stop != nil { stoppedReply = kept }
+            ungroundedReply = kept
             throw AskError.ungrounded
         }
 
@@ -3292,6 +3392,60 @@ public actor AskEngine<Domain: AskDomain> {
     /// as that rule says: with the deadline gone there is no time to start a
     /// session over either, and the follow-up fails at once, leaving the
     /// session to be started fresh.
+    /// What a request of `prompt` on `session` comes to before it is sent,
+    /// and how that fits the session's window (`AskContinuation.requestFit`),
+    /// read inside the turn's deadline: what the session holds by `start`,
+    /// the prompt estimated from its characters, or counted by the session's
+    /// model (`AskSession.tokenCount(of:)`, as the seed counts) where the
+    /// estimate leaves the fit in doubt and it counts, and the schema where
+    /// the request sends it on top. Nil where it can't be measured: a session that
+    /// reports no window, or one that has answered and reports no usage.
+    ///
+    /// A response whose tools the request's limit turned off was sent no
+    /// tool definitions, so its usage reads short by them
+    /// (`AskContinuation.onDeviceTurnReserve`), and so does this.
+    private func measuredFit(
+        of prompt: String,
+        on session: any AskSession,
+        start: AskRequestStart,
+        sendsSchema: Bool,
+        deadline: ContinuousClock.Instant
+    ) async -> (fit: AskContinuation.RequestFit, size: Int, window: Int, prompt: Int)? {
+        guard let window = await read(until: deadline, { await session.contextSize() }) ?? nil else { return nil }
+        let shape = replyShape
+        let held: Int
+        let holdsSchema: Bool
+        switch start {
+        case .answered:
+            guard let usage = await read(until: deadline, { await session.usage() }) ?? nil,
+                  let input = usage.inputTokens else { return nil }
+            (held, holdsSchema) = (input + (usage.outputTokens ?? 0), true)
+        case .seeded(let tokens):
+            (held, holdsSchema) = (tokens, true)
+        case .fresh:
+            let fixed = await read(until: deadline) { await session.fixedTokenCost(for: shape) } ?? nil
+            (held, holdsSchema) = (fixed ?? AskContinuation.onDeviceSessionCost, false)
+        }
+        let schema = sendsSchema && holdsSchema ? AskContinuation.onDeviceSchemaTokens(shape) : nil
+        // **Counted only where the estimate leaves it in doubt**: a prompt
+        // that would fit at twice its estimate fits, and most do, so the
+        // request waits on no count; nearer the window, the session's own
+        // count decides, or the estimate where it counts nothing.
+        var promptTokens = AskContinuation.estimatedTokens(prompt)
+        if AskContinuation.requestFit(
+            held: held, prompt: 2 * promptTokens, schema: schema, schemaDroppable: false, window: window
+        ) != .fits {
+            let entry = AppleAskSession.prompt(prompt, shape: shape, includeSchemaInPrompt: false)
+            if let counted = await read(until: deadline, { await session.tokenCount(of: [entry]) }) ?? nil {
+                promptTokens = counted
+            }
+        }
+        let fit = AskContinuation.requestFit(
+            held: held, prompt: promptTokens, schema: schema, schemaDroppable: holdsSchema, window: window
+        )
+        return (fit, held + promptTokens + (schema ?? 0) + AskContinuation.onDeviceAnswerCap, window, promptTokens)
+    }
+
     private func shouldRollOver(_ kept: AskConversation<Row>, deadline: ContinuousClock.Instant) async -> Bool {
         let session = kept.box.session
         let usage = await read(until: deadline) { await session.usage() } ?? nil
@@ -3305,6 +3459,22 @@ public actor AskEngine<Domain: AskDomain> {
             schemaRidesEveryRequest: schemaRidesEveryOnDeviceRequest
         )
     }
+}
+
+/// What a session holds before a request on it, by which `AskEngine.stream`
+/// measures the request against the window before it sends it
+/// (`AskContinuation.requestFit`).
+nonisolated private enum AskRequestStart {
+    /// A session that has answered: its newest response's usage, its input
+    /// and output, says what it holds, the reply's schema included.
+    case answered
+    /// A session seeded and asked nothing: its fixed cost and its seed, in
+    /// the measure the seed was planned in, the schema included with the
+    /// seed's first prompt.
+    case seeded(tokens: Int)
+    /// A session built and asked nothing: its fixed cost, which counts the
+    /// schema its first request sends.
+    case fresh
 }
 
 /// What asked for a warm (`AskEngine.warmThread`): the draft beginning
@@ -3329,8 +3499,9 @@ nonisolated private struct AskWarm<Row: AskRow> {
         /// the question opens it with a recap, and never offers it again.
         case refused
         /// Seeded with these exchanges, the rest left to a recap, and the
-        /// thread's rows carried into its collector.
-        case seeded(exchanges: [AskRecordedExchange], recapped: [AskThreadTail])
+        /// thread's rows carried into its collector; `tokens` is what the
+        /// session holds, its fixed cost and its seed.
+        case seeded(exchanges: [AskRecordedExchange], recapped: [AskThreadTail], tokens: Int)
     }
 
     /// The number of the warm that made it (`AskEngine.warming`), so one

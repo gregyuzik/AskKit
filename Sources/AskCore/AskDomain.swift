@@ -204,7 +204,8 @@ nonisolated public protocol AskDomain: Sendable {
     /// reply's schema again, so a session answers in the shape its first
     /// turn asked for, and the schema is part of the prefix a session caches
     /// (house rule 6). On device every request sends it, the cost the shape
-    /// sets on every turn: 698 tokens for `.full`, 186 for `.prose`.
+    /// sets on every turn: 698 tokens for `.full`, 186 for `.prose`, unless
+    /// it would take a request past the window that fits without it.
     var replyShape: AskReplyShape { get }
     /// Whether `deterministicAnswer(for:)` answers the first screen's starters
     /// and a typed question with no model, so a device that can't serve keeps

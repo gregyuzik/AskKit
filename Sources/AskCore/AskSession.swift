@@ -218,6 +218,7 @@ nonisolated public protocol AskSession: Sendable {
     /// first request would have. The engine's request after a seed is a
     /// follow-up's, which on Private Cloud Compute doesn't send the reply's
     /// schema again, and on device sends it, as every request there does
+    /// unless it would take one past the window
     /// (`AskGenerationRequest.includeSchemaInPrompt`).
     ///
     /// False by default: a session of a host's own starts empty, and the

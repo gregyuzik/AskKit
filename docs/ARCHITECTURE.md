@@ -696,7 +696,17 @@ without what the reply's structure left after it, which a chat an earlier build 
 3 on device by default), when the last response used 75% of the window, or, on device, when the last
 response plus a reserve for the next turn would pass 85% of it: 1,800 tokens, and the schema's 698 for
 `AskReply` or 186 for `AskProseReply`, which every on-device request sends. A session that reports no
-window size or no usage rolls over on the turn limit alone. A follow-up that overflows the window is
+window size or no usage rolls over on the turn limit alone. **No request is sent that can be counted past
+the window:** before each on-device request the engine adds what the session holds (its last usage, or
+its fixed cost and seed), the prompt (estimated, or counted where the estimate leaves it in doubt), the
+schema and a reply to the 1,024-token cap. One that fits only without the schema, which the session
+holds already, goes without it: "If you've already made a similar request or provided examples in your
+instructions, you can exclude the schema in subsequent requests" ("Analyzing the runtime performance of
+your Foundation Models app", *Reduce token consumption*). One that fits not even so isn't sent: a
+follow-up rolls over, a seeded session's first request starts over with a recap, and the grounded
+retry's re-ask, which at the documented worst comes to 9,329 tokens on a seeded session (8,631 without
+the schema), is asked on a new session seeded to fit it, the first answer its newest exchange. What a
+request's tools return can't be counted before it runs, and can still take it past. A follow-up that overflows the window is
 asked again at once, once, on a new session, seeded, and a seeded session's first request that
 overflows on one opened with a recap; the stream reports `.restarted` on the same tier, its prose thrown away, unless it had drawn prose with less than
 [the hand-down's](#the-hand-down) 10 s of the deadline left: then the overflow is the turn's error,

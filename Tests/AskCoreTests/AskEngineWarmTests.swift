@@ -306,8 +306,9 @@ extension AskEngineTests {
     @Test func aWarmForAChatThatEndedIsDropped() async throws {
         let (engine, _, session, _) = makeWarmingEngine()
         await engine.rebuildingAtTurnEnd(true)
-        // The seed's read of the window, its first read of the session.
-        session.contextSizeHold.arm(once: true)
+        // The seed's read of the window: the question's request read it
+        // first, as it measured itself against it (`AskEngine.stream`).
+        session.contextSizeHold.arm(once: true, skipping: 1)
         session.script(grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Why?", "And then?"]))
         _ = await record(engine.ask("what should I play?"))
         await session.contextSizeHold.isReached()
@@ -331,8 +332,9 @@ extension AskEngineTests {
     @Test func aWarmTheQuestionOvertookNeverWarms() async throws {
         let (engine, _, session, _) = makeWarmingEngine()
         await engine.rebuildingAtTurnEnd(true)
-        // The seed's read of the window, its first read of the session.
-        session.contextSizeHold.arm(once: true)
+        // The seed's read of the window: the question's request read it
+        // first, as it measured itself against it (`AskEngine.stream`).
+        session.contextSizeHold.arm(once: true, skipping: 1)
         session.scripts([
             grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Why?", "And then?"]),
             FakeSession.Script(snapshots: [.answering("Two.")], holdsAfterSnapshots: true, toolCallsAfter: 1)

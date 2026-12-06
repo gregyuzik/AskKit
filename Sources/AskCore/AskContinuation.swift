@@ -519,7 +519,8 @@ nonisolated package enum AskContinuation {
 
     /// **Whether every on-device request sends the reply's schema**
     /// (`AskGenerationRequest.includeSchemaInPrompt`), not only a session's
-    /// first. One switch, so the probe can run the other arm
+    /// first, unless it would take a request past the window that fits
+    /// without it, its session holding it already (`requestFit`). One switch, so the probe can run the other arm
     /// (`AskEngine.sendingTheSchemaOnEveryOnDeviceRequest(_:)` in a test).
     /// Private Cloud Compute's requests are as they were: its first sends the
     /// schema, and a follow-up rides it.
@@ -742,8 +743,11 @@ nonisolated package enum AskContinuation {
     /// the app's rows for the grounded retry (about 1,200) and the re-ask to
     /// the cap again come to 7,781 with the session's cost and a 1,103 seed;
     /// with a 1,255 seed and the schema on both requests (698 each), 9,329,
-    /// past the window. Each before a recap of what the seed left out and the
-    /// re-ask's domain lines. A re-ask that overflows fails the turn.
+    /// past the window, and 8,631 without the re-ask's. Each before a recap
+    /// of what the seed left out and the re-ask's domain lines. So every
+    /// request is measured before it is sent (`requestFit`), and a re-ask
+    /// that can't fit is asked on a new session seeded to fit it
+    /// (`reAskSeedBudget`).
     ///
     /// **On Private Cloud Compute, half of what a session may reach before
     /// it rolls over**, the other half for its turns: a record of three
@@ -763,6 +767,63 @@ nonisolated package enum AskContinuation {
         case .privateCloud:
             return Int(Double(contextSize) * rolloverFraction) / 2
         }
+    }
+
+    /// How a request on device fits its session's window, measured before
+    /// it is sent (`requestFit(held:prompt:schema:schemaDroppable:window:)`).
+    enum RequestFit: Sendable, Equatable {
+        /// As it is.
+        case fits
+        /// Only without the reply's schema, which the session holds already.
+        case fitsWithoutSchema
+        /// Not at all: it isn't sent.
+        case overflows
+    }
+
+    /// **Whether a request can be counted past the window before it is
+    /// sent**: what the session holds (`held`: its usage once it has
+    /// answered, else its fixed cost and its seed), the request's prompt, the
+    /// reply's schema where the request sends it on top of what the session
+    /// holds (`schema`, nil where it sends none, or where `held` already
+    /// counts it, as a fresh session's fixed cost counts its first
+    /// request's), and a reply to `onDeviceAnswerCap`, the most the request
+    /// may write. What its tools return can't be counted before it runs, and
+    /// isn't: the rollover's reserve allows for it
+    /// (`onDeviceTurnReserve(shape:schemaRidesEveryRequest:)`), and a request
+    /// it takes past the window overflows as before.
+    ///
+    /// **The schema is the part that can go**, where the session holds it
+    /// already (`schemaDroppable`): a seed's first prompt, or a request it
+    /// has answered, carried it. "If you've already made a similar request
+    /// or provided examples in your instructions, you can exclude the schema
+    /// in subsequent requests. Excluding the schema removes redundant schema
+    /// information and can save hundreds of tokens per request" ("Analyzing
+    /// the runtime performance of your Foundation Models app", *Reduce token
+    /// consumption*), and `includeSchemaInPrompt`'s own page makes the same
+    /// exception for "when the model has knowledge about the expected
+    /// response format, either because it has been trained on it, or because
+    /// it has seen exhaustive examples during this session". A request that
+    /// doesn't fit even so is never sent: "After reaching the context size,
+    /// the session can no longer process additional requests and throws an
+    /// `LanguageModelError.contextSizeExceeded(_:)` error" ("Managing the
+    /// context window", *Understand tokens and the context window*), and an
+    /// overflow throws away everything the turn wrote.
+    static func requestFit(held: Int, prompt: Int, schema: Int?, schemaDroppable: Bool, window: Int) -> RequestFit {
+        let without = held + prompt + onDeviceAnswerCap
+        if without + (schema ?? 0) <= window { return .fits }
+        if schema != nil, schemaDroppable, without <= window { return .fitsWithoutSchema }
+        return .overflows
+    }
+
+    /// The most a seed may hold, in tokens, for a new session the grounded
+    /// retry's re-ask runs on when the session it was asked on can't fit it
+    /// (`requestFit`): the window less the session's fixed cost
+    /// (`sessionCost`), the re-ask's prompt, its schema and a reply to the
+    /// cap, so the re-ask fits as it is. Nil where the window is unknown.
+    /// What follows the re-ask on that session rolls over by the usual rule.
+    static func reAskSeedBudget(contextSize: Int?, sessionCost: Int, prompt: Int, shape: AskReplyShape) -> Int? {
+        guard let contextSize, contextSize > 0 else { return nil }
+        return max(0, contextSize - sessionCost - prompt - onDeviceSchemaTokens(shape) - onDeviceAnswerCap)
     }
 
     /// `text`'s tokens, estimated from its characters rather than counted:

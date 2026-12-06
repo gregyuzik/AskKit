@@ -533,20 +533,31 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     ) -> [Transcript.Entry] {
         var entries: [Transcript.Entry] = []
         for (index, exchange) in record.enumerated() {
-            // The schema's name as a streamed response records it.
-            let (format, schemaName) = switch exchange.shape {
-            case .full: (Transcript.ResponseFormat(type: AskReply.self), String(describing: AskReply.self))
-            case .prose: (Transcript.ResponseFormat(type: AskProseReply.self), String(describing: AskProseReply.self))
-            }
-            entries.append(.prompt(Transcript.Prompt(
-                segments: [.text(Transcript.TextSegment(content: exchange.prompt))],
-                responseFormat: format,
-                contextOptions: ContextOptions(includeSchemaInPrompt: schemaOnFirstPrompt && index == 0)
-            )))
+            entries.append(prompt(exchange.prompt, shape: exchange.shape, includeSchemaInPrompt: schemaOnFirstPrompt && index == 0))
             if index == record.count - 1 { entries += toolEntries(of: exchange.toolEntries) }
+            // The schema's name as a streamed response records it.
+            let schemaName = switch exchange.shape {
+            case .full: String(describing: AskReply.self)
+            case .prose: String(describing: AskProseReply.self)
+            }
             entries.append(.response(response(exchange.reply, schemaName: schemaName)))
         }
         return entries
+    }
+
+    /// `text` as a prompt entry asking for `shape`'s reply, as a seed
+    /// writes one and as the engine counts a request's prompt before it
+    /// sends it (`AskSession.tokenCount(of:)`).
+    nonisolated static func prompt(_ text: String, shape: AskReplyShape, includeSchemaInPrompt: Bool) -> Transcript.Entry {
+        let format = switch shape {
+        case .full: Transcript.ResponseFormat(type: AskReply.self)
+        case .prose: Transcript.ResponseFormat(type: AskProseReply.self)
+        }
+        return .prompt(Transcript.Prompt(
+            segments: [.text(Transcript.TextSegment(content: text))],
+            responseFormat: format,
+            contextOptions: ContextOptions(includeSchemaInPrompt: includeSchemaInPrompt)
+        ))
     }
 
     /// `reply` as a response in the schema named `schemaName`: the fields the
