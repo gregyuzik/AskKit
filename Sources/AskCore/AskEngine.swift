@@ -1831,9 +1831,25 @@ public actor AskEngine<Domain: AskDomain> {
         // tool, streams it as before, and a first answer that read nothing
         // still gets the grounded retry. Private Cloud Compute calls its
         // tools of its own accord, and is asked neither.
+        //
+        // **A follow-up on a session that holds the thread's rows answers
+        // from them, its tools off** (`maximumToolCalls` 0): a kept
+        // conversation's, or a seed's that carried them, unless the app
+        // retrieved for it. Offered its tools there, the model searched on
+        // every follow-up (77 of 77 in the final rule run), about 13% over
+        // an answer from the transcript, which is what main's follow-ups
+        // were. One whose prose names none of the thread's rows is asked
+        // again with a call (`attempt`), so a follow-up that changes the
+        // subject still reads.
+        let holdsThreadRows = !(await collector.rows.isEmpty)
+        let answersFromThread = !isPCC && grounding != .notRequired && isFollowUp && !appRetrieved
+            && !requiresToolCall && holdsThreadRows
         if !isPCC, grounding != .notRequired {
             asked.requiresToolCall = requiresToolCall && !appRetrieved
-            asked.maximumToolCalls = AskContinuation.onDeviceToolCallsPerRequest
+            asked.maximumToolCalls = answersFromThread ? 0 : AskContinuation.onDeviceToolCallsPerRequest
+        }
+        if answersFromThread {
+            log.routing("\(tier.rawValue) answers from the thread's rows, its tools off")
         }
         let request = asked
 
@@ -2005,7 +2021,7 @@ public actor AskEngine<Domain: AskDomain> {
             await collector.toolCallCount - callsBefore,
             sessionCallsBefore.flatMap { before in sessionCallsAfter.map { $0 - before } } ?? 0
         )
-        if let limit = request.maximumToolCalls, calls >= limit {
+        if let limit = request.maximumToolCalls, limit > 0, calls >= limit {
             log.routing("\(tier.rawValue) made \(calls) tool calls, its limit for one request \(limit) — answering without its tools")
         }
         let rows = await collector.groundingRows
