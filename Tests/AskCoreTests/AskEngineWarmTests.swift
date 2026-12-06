@@ -209,10 +209,12 @@ extension AskEngineTests {
 
     // MARK: - A question never waits on a warm
 
-    /// **A warm still being made when the next question arrives** is
-    /// stopped: the question builds and seeds its own without waiting, and
-    /// the warm, finishing late, is dropped.
-    @Test func aWarmStillBeingMadeWhenTheNextQuestionArrivesIsDropped() async throws {
+    /// **A question asked while the warm's session is still prewarming takes
+    /// it**: built and seeded, the session is the warm from the moment its
+    /// prewarm is asked, so the question neither builds nor seeds a second
+    /// one beside it, whose prefill would compete with the first's on the
+    /// device's model, which nothing can stop.
+    @Test func aQuestionDuringAWarmsPrewarmTakesItsSession() async throws {
         let (engine, seam, session, _) = makeWarmingEngine()
         await engine.rebuildingAtTurnEnd(true)
         session.scripts([
@@ -223,18 +225,44 @@ extension AskEngineTests {
         _ = await record(engine.ask("what should I play?"))
         await session.prewarmIsHeld()
         #expect(session.seededRecords.withLock { $0 }.count == 1, "built and seeded, warming still")
+        #expect(await engine.hasSeededWarm, "the warm from the moment its prewarm is asked")
 
         await engine.rebuildingAtTurnEnd(false)
         // Answered while the warm's own prewarm is still held.
         let next = await record(engine.ask("which is older?"))
         #expect(next.answer?.text == "Two.")
-        #expect(session.seededRecords.withLock { $0 }.count == 2, "the question seeded its own")
-        #expect(seam.instructionsSeen.withLock { $0 }.count == 3)
+        #expect(session.seededRecords.withLock { $0 }.count == 1, "seeded once, by the warm")
+        let built = seam.built(.onDevice)
+        #expect(built.count == 2, "no third session beside the warm's")
+        let asked = try #require(session.prompts.withLock { $0 }.last)
+        #expect(built.last?.prompts.withLock { $0 } == [asked], "the question ran on the warm's")
+        #expect(built.last?.prewarmCalls.withLock { $0 }.first == opening(["Rumours"]))
 
         session.holdsPrewarm.withLock { $0 = false }
         session.releasePrewarm()
         await engine.settledWarm()
-        #expect(await !engine.hasWarm, "the late warm is dropped")
+        #expect(await !engine.hasWarm, "taken, so not kept")
+    }
+
+    /// **A warm whose session's prewarm never returns** is given up on at
+    /// the deadline and dropped, so no question takes a session that may
+    /// never answer.
+    @Test func aWarmWhosePrewarmRunsOutOfTimeIsDropped() async throws {
+        let clock = TestClock()
+        let domain = FakeDomain()
+        let (engine, _, session, log) = makeWarmingEngine(domain: domain, clock: clock)
+        await engine.rebuildingAtTurnEnd(true)
+        session.script(grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Why?", "And then?"]))
+        session.holdsPrewarm.withLock { $0 = true }
+        _ = await record(engine.ask("what should I play?"))
+        await session.prewarmIsHeld()
+        #expect(await engine.hasSeededWarm)
+        clock.advance(by: domain.deadline)
+        await engine.settledWarm()
+        #expect(await !engine.hasWarm)
+        #expect(log.routings.withLock { $0 }.contains("prewarm ran out of time warming its onDevice session"))
+        session.holdsPrewarm.withLock { $0 = false }
+        session.releasePrewarm()
     }
 
     /// **A Stop while a warm is being made**: the reader's next question

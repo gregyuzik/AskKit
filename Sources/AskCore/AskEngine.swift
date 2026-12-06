@@ -320,7 +320,11 @@ public actor AskEngine<Domain: AskDomain> {
     /// session's own `prewarm(promptPrefix:)` that never returned would leave
     /// a warm forever being made, and every later call would find it so and
     /// do nothing. A warm given up on isn't kept. **A question never waits on
-    /// one**: it stops the warm being made, which then keeps nothing.
+    /// one**: it stops a warm still being built or seeded, which then keeps
+    /// nothing, and takes one whose session is built, and seeded where it
+    /// has a record, though its session's own prewarm hasn't returned. A
+    /// standalone turn stops one too, and it is begun again when that turn
+    /// ends.
     public func prewarm() async {
         // Wanted from here, even when what serves it is a warm already being
         // made: a screen back before that warm lands still wants it.
@@ -380,6 +384,9 @@ public actor AskEngine<Domain: AskDomain> {
     public func forgetWarmIfEmpty() {
         warmIsWanted = false
         guard !hasKeptConversation else { return }
+        // One whose session is still warming is let go as that ends
+        // (`warmThread`), unless a screen wants it again first.
+        if let warm, warm.id == warming?.id { return }
         warm = nil
     }
 
@@ -461,9 +468,9 @@ public actor AskEngine<Domain: AskDomain> {
     /// Whether the warm numbered `id` may go on: still the warm being made,
     /// not stopped, in the chat it began in, with no question asked since
     /// and none in flight, and, given a `stamp`, for the record the thread
-    /// still has. Asked after every suspension, before the session's own
-    /// prewarm and again as it lands, so no warm ever runs in the same tick
-    /// as a question's request.
+    /// still has. Asked after every suspension, the last time as the warm is
+    /// handed over, before its session's own prewarm, so no warm is begun in
+    /// the same tick as a question's request.
     private func warmMayGoOn(_ id: Int, chat: Int, asked: Int, stamp: AskRecordStamp? = nil) -> Bool {
         guard warming?.id == id, !Task.isCancelled, isCurrent(chat), newestQuestion == asked, inFlight == nil,
               standalonesInFlight == 0
@@ -502,7 +509,12 @@ public actor AskEngine<Domain: AskDomain> {
     ///    4.75 s against going on's 2.90 s in plan.md's trial.
     /// 4. **Otherwise**, the draft alone builds a session for a thread that
     ///    has said nothing, warmed with the domain's `promptPrefix`; a turn's
-    ///    end and a thread read back never build an unseeded one.
+    ///    end and a thread read back never build an unseeded one, nor any on
+    ///    a tier whose sessions can't be seeded (`seedsSessions`).
+    ///
+    /// **The warm is handed over before its session's own prewarm**, which
+    /// a question that comes while it runs doesn't stop: it takes the
+    /// session, rather than seed a second beside it.
     ///
     /// Asked after every suspension whether it may go on (`warmMayGoOn`),
     /// and dropped where it may not: a question asked, or in flight, a chat
@@ -627,27 +639,47 @@ public actor AskEngine<Domain: AskDomain> {
             guard warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
         }
 
-        // The session's own warm, inside the same deadline: a host session
-        // whose `prewarm` never returns would leave this warm forever being
-        // made. One given up on is no warm to hand the next question, which
-        // builds its own.
-        let session = box.session
-        let warmedPrefix = prefix
-        guard await read(until: deadline, { await session.prewarm(promptPrefix: warmedPrefix) }) != nil else {
-            if !Task.isCancelled { log.routing("prewarm ran out of time warming its \(tier.rawValue) session") }
-            return
-        }
-        // **Asked again, now that it is warm.** A question sent while this
-        // was being made found no warm and built a session of its own, and
-        // stopped this one. And, for a thread that has said nothing, still
-        // wanted: the last screen gone while this was being made found no
-        // warm to let go, and this one, kept, would outlive them all.
+        // **The warm from here, before its session's own prewarm.** Built
+        // and seeded, it is what the next question takes, even while that
+        // prewarm runs: a question that stopped it there and built a session
+        // of its own would seed a second beside it, whose prefill on the
+        // device's model would compete with the first's, which nothing can
+        // stop. `LanguageModelSession.prewarm(promptPrefix:)` returns at
+        // once, with no handle to cancel what it set going: "Loads the
+        // resources required for this session into memory ahead of a
+        // request", and "Calling this method doesn't guarantee that the
+        // system loads your assets immediately". Apple's pages say nothing
+        // of a request sent while that loading runs; the request the page
+        // describes is sent on the same session, after it ("a window of at
+        // least 1 second before the call to a respond method"), and
+        // `concurrentRequests` is for a request "while the session is already
+        // generating" ("FoundationModels Extended API Documentation", *Error
+        // Handling Patterns*). Asked here, after the last suspension, whether
+        // it may still go on, and, for a thread that has said nothing,
+        // whether a screen still wants it: one gone since lets it go
+        // (`forgetWarmIfEmpty()`).
         guard warmMayGoOn(id, chat: chat, asked: asked, stamp: stamp) else { return }
         if case .none = seeding, !warmIsWanted { return }
         warm = AskWarm(
-            startedAt: started, tier: tier, box: box, traits: traits, collector: collector, relay: relay,
+            id: id, startedAt: started, tier: tier, box: box, traits: traits, collector: collector, relay: relay,
             chat: chat, stamp: stamp, seeding: seeding
         )
+        // The session's own warm, inside the same deadline: a host session
+        // whose `prewarm` never returns would leave this warm forever being
+        // made, and is dropped, unless a question took it first; one a
+        // question stopped, by taking it or by New Chat, is left as it is.
+        let session = box.session
+        let warmedPrefix = prefix
+        if await read(until: deadline, { await session.prewarm(promptPrefix: warmedPrefix) }) == nil, !Task.isCancelled {
+            log.routing("prewarm ran out of time warming its \(tier.rawValue) session")
+            if warm?.id == id { warm = nil }
+            return
+        }
+        // **Asked again as it lands**, for a thread that has said nothing:
+        // the last screen gone while its session warmed left it to this
+        // (`forgetWarmIfEmpty()`), and kept, it would outlive them all,
+        // unless a screen has wanted it again since.
+        if case .none = seeding, !warmIsWanted, warm?.id == id { warm = nil }
     }
 
     /// The chips a follow-ups request gave the record's newest exchange, for
@@ -3301,6 +3333,10 @@ nonisolated private struct AskWarm<Row: AskRow> {
         case seeded(exchanges: [AskRecordedExchange], recapped: [AskThreadTail])
     }
 
+    /// The number of the warm that made it (`AskEngine.warming`), so one
+    /// whose session's prewarm ran out of time drops itself and nothing
+    /// that replaced it.
+    let id: Int
     let startedAt: ContinuousClock.Instant
     /// The tier asked for, which the next question asks for and takes it by.
     let tier: AskTier

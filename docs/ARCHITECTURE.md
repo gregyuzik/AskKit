@@ -625,11 +625,22 @@ house rule 6), by the predicate the question continues by: a kept conversation c
   first token: in plan.md's trial a seeded next ask took 4.75 s in Japanese, where going on took 2.90 s.
 - **A question never waits on one.** A thread's question stops the warm being made as it takes its
   turn, without waiting for it. The warm asks after every suspension whether it may go on (the same
-  chat, no question asked since or in flight, the record it began from) and keeps nothing where it may
-  not, so it never warms in the same tick as a request. Its follow-ups request waits at the generation
-  gate as every on-device generation does; stopped, it leaves the queue, or, generating, ends as the
-  framework ends a generation whose task is cancelled. A standalone question, such as a Siri intent's,
-  doesn't stop it, and can wait behind that request.
+  chat, no question asked since or in flight, no standalone turn running, the record it began from) and
+  keeps nothing where it may not, so it never warms in the same tick as a request. Its follow-ups
+  request waits at the generation gate as every on-device generation does; stopped, it leaves the
+  queue, or, generating, ends as the framework ends a generation whose task is cancelled. A standalone
+  question, such as a Siri intent's, stops it too, and none is made while one runs; the last to end
+  begins it again, unless the thread has asked something since.
+- **Handed over before its session's own prewarm.** Built and seeded, the warm is the next question's
+  from the moment `prewarm(promptPrefix:)` is asked, so a question that comes while it runs takes that
+  session rather than seed a second beside it: the call returns at once and nothing stops the loading
+  it set going ("Calling this method doesn't guarantee that the system loads your assets
+  immediately"), which a second session's prefill would compete with on the device's model. Apple's
+  pages say nothing of a request sent while that loading runs.
+- **Never on a session that can't be seeded.** The engine asks the first session it builds on a tier
+  whether it takes a seed (`AskSession.canSeed()`), before that session answers. On a tier whose
+  sessions don't, a host's own, a turn's end and a chat read back build nothing, and the draft's warm
+  asks for no chips: the question opens it with a recap.
 - **Taken or dropped.** The question that starts a new session takes a warm on its tier under 300 s
   old: a seeded one only in the chat it was built in, for the record the thread still has, and without
   seeding it again. A conversation that goes on after all lets a replacement go, and New Chat drops the
