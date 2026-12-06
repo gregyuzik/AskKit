@@ -399,16 +399,17 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         return true
     }
 
-    /// Whether `condition` holds within `limit`, read every 10 ms. The SDK
-    /// says nothing when it rolls an exchange back, so its transcript is read
-    /// until it has.
+    /// Whether `condition` holds within `limit`, read every 10 ms, and never
+    /// once the task is cancelled, where the sleep returns at once and the
+    /// loop would spin to its limit. The SDK says nothing when it rolls an
+    /// exchange back, so its transcript is read until it has.
     nonisolated static func waits(
         until condition: @Sendable () -> Bool, atMost limit: Duration
     ) async -> Bool {
         let clock = ContinuousClock()
         let end = clock.now + limit
         while !condition() {
-            guard clock.now < end else { return false }
+            guard clock.now < end, !Task.isCancelled else { return false }
             try? await Task.sleep(for: .milliseconds(10))
         }
         return true

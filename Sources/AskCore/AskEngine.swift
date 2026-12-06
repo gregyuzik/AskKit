@@ -2057,9 +2057,6 @@ public actor AskEngine<Domain: AskDomain> {
         return (answer, abandoned)
     }
 
-    /// The domain's refine pass, inside what is left of the turn's deadline:
-    /// nil when the deadline ended it, `.some(nil)` when the domain kept the
-    /// answer it had, or when no time was left to ask it.
     /// `answer` with the follow-ups `AskFollowUpsRequest` gives it, on the
     /// device's model, inside what is left of the turn's deadline, through
     /// the generation gate as every generation goes. A request that fails, or
@@ -2092,6 +2089,9 @@ public actor AskEngine<Domain: AskDomain> {
         return followUps.isEmpty ? answer : answer.replacing(followUps: followUps)
     }
 
+    /// The domain's refine pass, inside what is left of the turn's deadline:
+    /// nil when the deadline ended it, `.some(nil)` when the domain kept the
+    /// answer it had, or when no time was left to ask it.
     private func refine(
         _ answer: AskAnswer<Row>,
         question: String,

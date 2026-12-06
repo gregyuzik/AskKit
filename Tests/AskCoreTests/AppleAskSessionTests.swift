@@ -364,6 +364,20 @@ struct AppleAskSessionTests {
         #expect(await AppleAskSession.waits(until: { false }, atMost: .milliseconds(20)) == false)
     }
 
+    /// **A cancelled wait gives up at once**, rather than spin to its limit:
+    /// a cancelled task's sleep returns at once, so the condition would be
+    /// read in a tight loop for the whole second.
+    @Test func aCancelledRollbackWaitGivesUpAtOnce() async {
+        let reads = Mutex(0)
+        let waited = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return await AppleAskSession.waits(until: { reads.withLock { $0 += 1 }; return false }, atMost: .seconds(60))
+        }
+        waited.cancel()
+        #expect(await waited.value == false)
+        #expect(reads.withLock { $0 } == 1)
+    }
+
     // MARK: - Reply shapes
 
     /// **A domain that names no shape still asks for `AskReply`**: the stream
