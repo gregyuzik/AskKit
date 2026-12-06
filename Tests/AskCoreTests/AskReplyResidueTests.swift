@@ -322,7 +322,9 @@ import Testing
         ("これです。」\n```json\n{", "これです。"),
         ("Which is oldest?\"}", "Which is oldest?"),
         // #145's cycling runaway, from its first `}` on.
-        ("全部で8冊です。}ctrl46}ctrl46}ctrl46}", "全部で8冊です。")
+        ("全部で8冊です。}ctrl46}ctrl46}ctrl46}", "全部で8冊です。"),
+        // #160's: a `]` before the reply's brace, and a fence after it.
+        ("確認できますか？]}<ctrl46>", "確認できますか？")
     ]
 
     /// Partials that end in what could still be the prose's own, or the
@@ -346,7 +348,11 @@ import Testing
         "Two records.\n\nquest",
         "Two records.」<ctr",
         "A`B。」}ctrl46```json",
-        "Type `」}` to close it."
+        "Type `」}` to close it.",
+        // #160's shapes after a sentence's end, which prose may yet follow.
+        "この道具は木工の作業に用いられます。{",
+        "説明しています。tiles=[",
+        "他にどんな服がありますか？}"
     ]
 
     @Test(arguments: decided) func aDecidedPartialIsCutWhereTheFinishedOneIs(_ text: String, prose: String) throws {
@@ -397,10 +403,11 @@ import Testing
     /// structure follows its prose: the model took the prose for finished and
     /// closed the field, endings a stream holds back (`」, `) included, since
     /// nothing more is coming. A comma with nothing after it says so only
-    /// after the end of a sentence: after a word it is the prose's own. Prose
-    /// the cap cut mid-sentence says nothing of the kind, and nor does a `{`
-    /// with nothing after it. Each ending but the last few is one #145's runs
-    /// capped on device.
+    /// after the end of a sentence: after a word it is the prose's own, and
+    /// so are a `{`, a `[`, a `}` or a `]` there, which after a sentence's
+    /// end are the reply's (#160). Prose the cap cut mid-sentence says
+    /// nothing of the kind. Each ending but the last few is one #145's or
+    /// #160's runs capped on device.
     @Test func aCappedFieldShowsItEndedOnlyWhereTheStructureFollowsItsProse() {
         for text in Self.residue.map(\.text).filter({ !$0.isEmpty && AskReplyResidue.prose($0, finished: true) != "" }) + [
             "それぞれのレコードには異なる特徴があります。,",
@@ -409,7 +416,11 @@ import Testing
             "これは特定の年代のコレクションの一部です。\", ",
             "どんなものを持っていますか？}, ",
             "年代についても知りたいですか？」} {",
-            "The oldest is Rumours.,"
+            "The oldest is Rumours.,",
+            "他の種類の服も探してみますか？} {",
+            "오래된 디자인을 유지하고 있습니다. {",
+            "すべての道具について説明しています。tiles=[",
+            "リストをすべて確認できますか？]"
         ] {
             #expect(AskReplyResidue.showsTheFieldEnded(text), "\"\(text)\"")
         }
@@ -421,8 +432,8 @@ import Testing
             "知りたいですか？」",
             "彼が持っている本のすべてがリスト",
             "The single is 7\"",
-            "他の種類の服も探してみますか？} {",
-            "오래된 디자인을 유지하고 있습니다. {"
+            "Use the template {",
+            "Between 1969 and 1975]"
         ] + Self.kept {
             #expect(!AskReplyResidue.showsTheFieldEnded(text), "\"\(text)\"")
         }

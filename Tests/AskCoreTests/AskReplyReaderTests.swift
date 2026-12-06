@@ -63,6 +63,68 @@ import Testing
         #expect(read.answer?.text == "Two of them.")
     }
 
+    // MARK: - #160: the shapes the cut missed
+
+    /// What the on-device model wrote after its prose once it lost its place
+    /// in the reply, in #145's and #160's runs, and the prose before it: a
+    /// bare `{` or `[` after a sentence's end, a key written with `=`, a
+    /// fence the cut read as a code span, a `]` before the reply's brace,
+    /// and a `}` or `]` that closes nothing at a field's end after a
+    /// sentence's. Each is cut from a finished answer, from a partial, and
+    /// from a reply the token cap cut there, which reads as finished.
+    nonisolated static let missed: [(text: String, prose: String)] = [
+        ("この道具は木工の作業に用いられます。{", "この道具は木工の作業に用いられます。"),
+        ("오래된 디자인을 유지하고 있습니다. {", "오래된 디자인을 유지하고 있습니다."),
+        ("The rest were also published earlier than that year. {", "The rest were also published earlier than that year."),
+        ("すべての道具について説明しています。tiles=[", "すべての道具について説明しています。"),
+        ("これらは彼が所有している**本**の一部です。questionKind=", "これらは彼が所有している**本**の一部です。"),
+        ("すべてのアイテムが**記録**、**本**に分類されます。[", "すべてのアイテムが**記録**、**本**に分類されます。"),
+        ("**showsEveryMatch**はfalseです。\n[", "**showsEveryMatch**はfalseです。"),
+        ("確認したいですか？」{\"tiles\": [", "確認したいですか？"),
+        ("また、他にどんな服がありますか？}", "また、他にどんな服がありますか？"),
+        ("リストをすべて確認できますか？]", "リストをすべて確認できますか？"),
+        ("リストをすべて確認できますか？}```jsonctrl46```}ctrl46{", "リストをすべて確認できますか？"),
+        ("確認できますか？]}<ctrl46>```json<ctrl46>{", "確認できますか？")
+    ]
+
+    @Test(arguments: missed) func aShapeTheCutMissedIsCut(_ text: String, prose: String) {
+        #expect(kept(text) == prose)
+        #expect(AskReplyReader.partial(text) == prose)
+        var capped = AskReplySnapshot(answer: text)
+        capped.reachedTokenCap = true
+        let reading = AskReplyReader.reply(capped)
+        #expect(reading.text == prose)
+        #expect(!reading.isTruncated)
+    }
+
+    /// Prose that only looks like those shapes is the prose's: a brace or a
+    /// bracket that opens words, one a sentence's end doesn't come before,
+    /// a key's name as a word, and a mark at a field's end after a word.
+    @Test(arguments: [
+        "Done. {name} is the placeholder.",
+        "Use the template {name}.",
+        "It sold out. [Remastered] came later.",
+        "See the note. [1]",
+        "Only (1969, 1975] counts.",
+        "Done. tiles are blue.",
+        "The set is {1, 2}",
+        "Press } to close.",
+        "Type `}```json` to see it."
+    ])
+    func proseThatOnlyLooksLikeAMissedShapeIsKept(_ text: String) {
+        #expect(kept(text) == text)
+        #expect(AskReplyReader.partial(text) == text)
+    }
+
+    /// A `]` or `}` that closes nothing at a finished field's end after a
+    /// word is the prose's, though a partial holds it back until what
+    /// follows decides.
+    @Test func aBracketAfterAWordAtAFieldsEndIsTheProses() {
+        #expect(kept("Between 1969 and 1975]") == "Between 1969 and 1975]")
+        #expect(kept("A brace }") == "A brace }")
+        #expect(AskReplyReader.partial("Between 1969 and 1975]") == "Between 1969 and 1975")
+    }
+
     // MARK: - Properties
 
     /// The pieces the random texts below are made of: what the cuts read,

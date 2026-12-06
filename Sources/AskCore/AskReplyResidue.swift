@@ -78,15 +78,22 @@ nonisolated enum AskReplyResidue {
     /// **Cut where the structure shows the field ended**, at the first of:
     /// - a `」` or `』` that closes nothing the prose opened, a `"` it left
     ///   unpaired straight after a word, as the field's own closing quote
-    ///   comes (`ですか？"}`), or a `}` that closes no `{` of its own, with the reply's
-    ///   structure after it, past the separators and quotes between its
-    ///   fields (`,`, `"`, `」`, `』`, space): a `}` or `]`, a `{` that opens
-    ///   a key, a control token in either form (`<ctrl46>`, `<|end|>`,
-    ///   `ctrl46` written bare), any other run in angle brackets, a Markdown
-    ///   code fence, or a key of the reply's (`questionKind:`, `"tiles":`);
+    ///   comes (`ですか？"}`), or a `}` or `]` that closes no `{` or `[` of
+    ///   its own, with the reply's structure after it, past the separators
+    ///   and quotes between its fields (`,`, `"`, `」`, `』`, space): a `}`
+    ///   or `]`, a `{` that opens a key, or one at a finished field's end, a
+    ///   control token in either form (`<ctrl46>`, `<|end|>`, `ctrl46`
+    ///   written bare), any other run in angle brackets, three or more
+    ///   backticks whatever their line holds (`}```jsonctrl46````, #160), or
+    ///   a key of the reply's (`questionKind:`, `"tiles":`, `tiles=`);
     /// - a `,` with only those separators after it, or a control token or a
     ///   key;
-    /// - a line, the first included, that opens with a key, quoted or not;
+    /// - after a sentence's end, past space (#160): a `{` or `[` with a quote
+    ///   or a key after it, or with nothing, at the field's end (`です。{`);
+    ///   a key (`です。tiles=[`); and, at a finished field's end, a `}` or `]`
+    ///   that closes nothing (`ありますか？}`);
+    /// - a line, the first included, that opens with a key, quoted or not,
+    ///   past a heading marker or a bullet (`- questionKind:`, #155);
     /// - a control token in angle brackets anywhere: nothing an answer says is
     ///   spelled so.
     ///
@@ -95,8 +102,10 @@ nonisolated enum AskReplyResidue {
     /// A paired `「…」` or `"…"`, a quote the prose opens after space or a
     /// bracket, whatever it quotes (`mention "<div>"`), other scripts'
     /// quotes (`«…»`, whose closing marks open a quote somewhere, so pairing
-    /// can't tell them apart), a `{` mid-sentence and a key's name as a word
-    /// ("the tiles are…", with no colon after it) are the prose's.
+    /// can't tell them apart), a `{` or `[` mid-sentence or with words after
+    /// it (`Done. {name} is…`), a `]` or `}` at the end after a word, and a
+    /// key's name as a word ("the tiles are…", with no colon after it) are
+    /// the prose's.
     ///
     /// **`finished` says whether the text's end is the field's.** A finished
     /// reply's is, so only structure the model wrote counts, and a `,` before
@@ -104,9 +113,11 @@ nonisolated enum AskReplyResidue {
     /// mark at the very end is the prose's (`It's a 7"`, `ですか？」`). A
     /// partial's end is only as far as the stream got, so what could still
     /// turn out to be structure is held back until what follows decides it:
-    /// a trailing `」`, `"` or `,`, a key half-written at the start of a line,
-    /// `<ct`, a code span's closing backticks, which could still grow into a
-    /// run that closes nothing, and the space before any of them. It draws
+    /// a trailing `」`, `"`, `,`, `}` or `]`, a key half-written at the start
+    /// of a line or after a sentence's end, a line that is only a marker, a
+    /// `{` or `[` after a sentence's end, `<ct`, a code span's closing
+    /// backticks, which could still grow into a run that closes nothing, and
+    /// the space before any of them. It draws
     /// once prose follows, so the partials only ever grow, and the reader is
     /// never shown what is then taken back (house rule 5). A truncated answer
     /// is its last partial, so it ends before such a mark too; a finished one
@@ -183,6 +194,9 @@ nonisolated enum AskReplyResidue {
         var corners = AskOpenCorners()
         var quotes = 0
         var braces = 0
+        var squares = 0
+        // Whether the last mark read, past space, ends a sentence.
+        var afterASentence = false
         var startsALine = true
         var index = text.startIndex
         while true {
@@ -191,6 +205,12 @@ nonisolated enum AskReplyResidue {
             let character = text[index]
             let next = text.index(after: index)
             startsALine = character.isNewline
+            // After a sentence's end, a brace or a bracket that opens the
+            // reply, or a key, is the reply's (#160). It decides no runaway:
+            // prose may yet follow either.
+            let followsASentence = afterASentence
+            if followsASentence, reading != .decided, opensTheReply(text[index...], reading) { return index }
+            if !character.isWhitespace { afterASentence = sentenceEnds.contains(character) }
             switch character {
             case "`":
                 // A code span the prose closes is its text; a run that closes
@@ -213,10 +233,18 @@ nonisolated enum AskReplyResidue {
                    endsTheField(text[next...], reading) { return index }
             case "{":
                 braces += 1
+            case "[":
+                squares += 1
             case "}" where braces > 0:
                 braces -= 1
-            case "}":
+            case "]" where squares > 0:
+                squares -= 1
+            case "}", "]":
                 if endsTheField(text[next...], reading) { return index }
+                // At a finished field's end, one straight after a sentence's
+                // end is the reply's own (`ありますか？}`, #160). A partial
+                // holds it back, as `endsTheField(_:_:)` says.
+                if reading == .finished, followsASentence, text[next...].allSatisfy(\.isWhitespace) { return index }
             case ",":
                 if separatesTheField(text[next...], reading) { return index }
             default:
@@ -264,11 +292,43 @@ nonisolated enum AskReplyResidue {
         }
         if after.first == "}" || after.first == "]" { return true }
         guard reading != .decided else { return decidesTheRunaway(after) }
-        if after.first == "{" { return decides(opensAKey(after.dropFirst()), reading) }
-        for match in [bracketedToken(after), bareToken(after), angleRun(after), fence(after), key(after)] where match != .none {
+        if after.first == "{" {
+            // With nothing after it at a finished field's end, it is the
+            // reply's next object, never begun (`？} {`, #160).
+            let inside = after.dropFirst()
+            if reading == .finished, inside.allSatisfy(\.isWhitespace) { return true }
+            return decides(opensAKey(inside), reading)
+        }
+        for match in [bracketedToken(after), bareToken(after), angleRun(after), fenceAfterAMark(after), key(after)]
+        where match != .none {
             return decides(match, reading)
         }
         return false
+    }
+
+    /// A fence straight after a mark that closes nothing of the prose: three
+    /// or more backticks are the reply's there whatever the rest of their
+    /// line holds, as a chip's cut reads them, so `}```jsonctrl46```` is no
+    /// code span (#160). Fewer are one as `fence(_:)` reads them. Not for a
+    /// decided cut, which waits for the fence's line to end
+    /// (`decidesTheRunaway(_:)`).
+    private static func fenceAfterAMark(_ text: Substring) -> Match {
+        let run = text.prefix { $0 == "`" }
+        return run.count >= 3 ? .whole(run.endIndex) : fence(text)
+    }
+
+    /// Whether `rest`, from the first mark after a sentence's end, opens the
+    /// reply's structure (#160): a `{` or a `[` with a quote or a key after
+    /// it, or with nothing, at a finished field's end or a partial's, which
+    /// waits for what follows; or a key of the reply's, written with `:` or
+    /// `=` (`。tiles=[`). A brace or a bracket with words after it is the
+    /// prose's (`Done. {name} is…`), as is a key's name as a word.
+    private static func opensTheReply(_ rest: Substring, _ reading: Reading) -> Bool {
+        guard let first = rest.first else { return false }
+        guard first == "{" || first == "[" else { return decides(key(rest), reading) }
+        let inside = rest.dropFirst().drop(while: \.isWhitespace)
+        guard let next = inside.first else { return true }
+        return next == "\"" || decides(key(inside), reading)
     }
 
     /// Whether `after`, past a mark that closes nothing of the prose, is
@@ -352,8 +412,9 @@ nonisolated enum AskReplyResidue {
     // MARK: - The grammar
 
     /// A key of the reply's (`keys`) and the colon after it: `questionKind:`,
-    /// or `tiles":` once its opening quote is behind it. A key's name with no
-    /// colon after it is a word.
+    /// or `tiles":` once its opening quote is behind it, or an `=` in the
+    /// colon's place, as the model writes one too (`tiles=[`, #160). A key's
+    /// name with neither after it is a word.
     static func key(_ text: Substring) -> Match {
         for name in keys {
             if text.hasPrefix(name) {
@@ -361,7 +422,7 @@ nonisolated enum AskReplyResidue {
                 if after.first == "\"" { after = after.dropFirst() }
                 after = after.drop(while: \.isWhitespace)
                 guard let colon = after.first else { return .partial }
-                if colon == ":" { return .whole(after.index(after: after.startIndex)) }
+                if colon == ":" || colon == "=" { return .whole(after.index(after: after.startIndex)) }
             } else if name.hasPrefix(text) {
                 return .partial
             }
