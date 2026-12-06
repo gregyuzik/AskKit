@@ -169,6 +169,73 @@ nonisolated final class TestHold: Sendable {
     }
 }
 
+/// A `TestHold` that hears cancellation: a waiter whose task is cancelled
+/// goes on at once, as a model call the framework stops on cancellation
+/// does, where `TestHold` stands in for the network call that doesn't.
+nonisolated final class CancellableHold: Sendable {
+    private struct State {
+        var armed = false
+        var waiting: [Int: CheckedContinuation<Void, Never>] = [:]
+        /// Waits cancelled before they were stored, so their arrival goes on.
+        var cancelledEarly: Set<Int> = []
+        var nextID = 0
+        var cancellations = 0
+    }
+
+    private let state = Mutex(State())
+
+    /// How many waiters were let go by their task's cancellation.
+    var cancellations: Int { state.withLock { $0.cancellations } }
+
+    /// How many calls are waiting here.
+    var waiters: Int { state.withLock { $0.waiting.count } }
+
+    func arm() {
+        state.withLock { $0.armed = true }
+    }
+
+    func release() {
+        let waiting = state.withLock { state in
+            state.armed = false
+            defer { state.waiting = [:] }
+            return Array(state.waiting.values)
+        }
+        for waiter in waiting { waiter.resume() }
+    }
+
+    /// Wait here while armed, until released or cancelled, or go straight on.
+    func pass() async {
+        let id = state.withLock { state in
+            defer { state.nextID += 1 }
+            return state.nextID
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (waiter: CheckedContinuation<Void, Never>) in
+                let goes = state.withLock { state -> Bool in
+                    if state.cancelledEarly.remove(id) != nil { return true }
+                    guard state.armed else { return true }
+                    state.waiting[id] = waiter
+                    return false
+                }
+                if goes { waiter.resume() }
+            }
+        } onCancel: {
+            let waiter = state.withLock { state -> CheckedContinuation<Void, Never>? in
+                state.cancellations += 1
+                if let waiter = state.waiting.removeValue(forKey: id) { return waiter }
+                state.cancelledEarly.insert(id)
+                return nil
+            }
+            waiter?.resume()
+        }
+    }
+
+    /// Returns once a call is waiting here, or once `yieldUntil` gives up.
+    func isReached() async {
+        await yieldUntil { waiters > 0 }
+    }
+}
+
 /// Something a test runs inside a fake's synchronous callback.
 nonisolated final class TestHook: Sendable {
     private let body = Mutex<(@Sendable () -> Void)?>(nil)
@@ -543,6 +610,9 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// What each such request was told, in order. Not counted in
     /// `planCalls`, which counts the grounded retry's planner.
     let followUpsRequests = Mutex<[(instructions: String, prompt: String)]>([])
+    /// Where such a request can be made to wait, and a cancelled one stops
+    /// as the framework stops a generation whose task is cancelled.
+    let followUpsHold = CancellableHold()
 
     func plan<Arguments: Generable & Sendable>(
         _ type: Arguments.Type,
@@ -551,6 +621,8 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     ) async throws -> Arguments {
         if type == AskFollowUpsReply.self {
             followUpsRequests.withLock { $0.append((instructions, prompt)) }
+            await followUpsHold.pass()
+            try Task.checkCancellation()
             guard let followUps = followUpsReply.withLock({ $0 }),
                   let reply = AskFollowUpsReply(followUps: followUps) as? Arguments else {
                 throw AskError.couldNotAnswer

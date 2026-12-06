@@ -56,18 +56,28 @@ extension Trait where Self == ConditionTrait {
 /// rollovers and tile resolution are all exercised deterministically.
 @Suite(.timeLimit(.minutes(1))) @MainActor struct AskEngineTests {
 
+    /// An engine on fakes. **No warm between turns unless asked**
+    /// (`warmsBetweenTurns`): a turn's end and `resume(from:)` start a warm
+    /// in the background, on device, which builds, seeds and asks on the
+    /// one `FakeSession` a tier has, and a test that asks again at once
+    /// would count whatever of it had run. The warm's own tests turn it on
+    /// and wait for it (`AskEngine.settledWarm()`).
     func makeEngine(
         domain: FakeDomain = FakeDomain(),
         states: [AskTierState] = [.serving(.privateCloud), .serving(.onDevice)],
         gate: AskGenerationGate? = nil,
-        clock: TestClock? = nil
+        clock: TestClock? = nil,
+        warmsBetweenTurns: Bool = false
     ) -> (AskEngine<FakeDomain>, FakeSeam, FakeLogSink) {
         // One bridge, so the session's scripted tool call records into the
         // collector the domain was handed.
         let seam = FakeSeam(status: AskModelStatus(), states: states, bridge: domain.bridge, gate: gate)
         let log = FakeLogSink()
-        guard let clock else { return (AskEngine(domain: domain, seam: seam, log: log), seam, log) }
-        return (AskEngine(domain: domain, seam: seam, log: log, clock: AskClock(clock)), seam, log)
+        let engine = AskEngine(
+            domain: domain, seam: seam, log: log, clock: clock.map { AskClock($0) } ?? .continuous,
+            warmsBetweenTurns: warmsBetweenTurns
+        )
+        return (engine, seam, log)
     }
 
     /// A session that answers, having called a tool.
