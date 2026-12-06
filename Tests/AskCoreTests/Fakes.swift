@@ -284,6 +284,50 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
 
     var toolCalls: Int { state.withLock { $0.toolCallsAfter } }
 
+    /// Whether this session holds a request to the tool calling it asks, as
+    /// one `AppleAskSession` builds from `AskToolCallingProfile` does. False
+    /// by default, as a host's session that can't is.
+    let followsToolCalling = Mutex(false)
+    /// The tool calling each request asked, in order: one entry a request
+    /// that came in by `stream(_:)`, whether or not this session follows it.
+    let toolCallingAsked = Mutex<[AskToolCalling]>([])
+    /// Each generation's tool calling, step by step, as the profile gives it
+    /// to the model: one entry a generation of a session that follows it.
+    let toolCallingModes = Mutex<[[GenerationOptions.ToolCallingMode?]]>([])
+    /// The tool calling the next generation is held to, handed from
+    /// `stream(_:)` to the generation it starts.
+    private let pendingToolCalling = Mutex<AskToolCalling?>(nil)
+
+    /// The tool calls a generation makes, and the mode of each of its steps,
+    /// held to `calling` as the profile holds the model: a step whose tools
+    /// are required calls one, one whose tools are off answers, and one
+    /// whose tools are allowed calls one while the script's model `wants`
+    /// more.
+    static func steps(wanting wants: Int, held calling: AskToolCalling) -> (calls: Int, modes: [GenerationOptions.ToolCallingMode?]) {
+        var state = calling
+        var modes: [GenerationOptions.ToolCallingMode?] = []
+        while true {
+            let mode = state.mode
+            modes.append(mode)
+            guard mode == .required || (mode != .disallowed && state.calls < wants) else { break }
+            state.calls += 1
+        }
+        return (state.calls, modes)
+    }
+
+    /// The request's generation, held to its tool calling where this session
+    /// follows it.
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        let calling = AskToolCalling(requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls)
+        toolCallingAsked.withLock { $0.append(calling) }
+        if followsToolCalling.withLock({ $0 }) { pendingToolCalling.withLock { $0 = calling } }
+        return stream(
+            prompt: request.prompt, images: request.images, temperature: request.temperature,
+            reasoningLevel: request.reasoningLevel, includeSchemaInPrompt: request.includeSchemaInPrompt,
+            shape: request.shape
+        )
+    }
+
     func stream(
         prompt: String,
         temperature: Double,
@@ -351,7 +395,15 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         schemaFlags.withLock { $0.append(includeSchemaInPrompt) }
         reasoningLevels.withLock { $0.append(reasoningLevel) }
         temperatures.withLock { $0.append(temperature) }
-        let script = queued.withLock { $0.isEmpty ? nil : $0.removeFirst() } ?? state.withLock { $0 }
+        var scripted = queued.withLock { $0.isEmpty ? nil : $0.removeFirst() } ?? state.withLock { $0 }
+        // The script's tool calls are the ones its model wants: held to a
+        // request's tool calling, it makes the ones the profile lets it.
+        if let calling = pendingToolCalling.withLock({ held in defer { held = nil }; return held }) {
+            let (calls, modes) = Self.steps(wanting: scripted.toolCallsAfter, held: calling)
+            scripted.toolCallsAfter = calls
+            toolCallingModes.withLock { $0.append(modes) }
+        }
+        let script = scripted
         observedCalls.withLock { $0 += script.toolCallsAfter + script.hostToolCalls }
         toolEntries.withLock { $0 = script.toolEntries }
         return AsyncThrowingStream { [bridge] continuation in

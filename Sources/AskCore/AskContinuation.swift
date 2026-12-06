@@ -437,6 +437,23 @@ nonisolated package enum AskContinuation {
     /// retry (`AppleAskSession.plan(_:instructions:prompt:)` says why).
     static let onDevicePlanCap = 256
 
+    /// The most tool calls one on-device request may make under the
+    /// `.retrieval` and `.toolCall` policies
+    /// (`AskGenerationRequest.maximumToolCalls`): at that many its tools are
+    /// off, and the model answers from what they found.
+    ///
+    /// **Why a limit.** A session that has to call a tool before its first
+    /// answer (`AskToolCallingProfile`) searched one title at a time when
+    /// asked a Japanese follow-up such as "which of those is the oldest": 7
+    /// of 40 such follow-ups made 4 or more calls, one made 22 and took
+    /// 23.3 s (the architecture trial's re-measure of arm Tp). **Why 3:**
+    /// first and next asks alike took a median of one or two calls in
+    /// Japanese and English; the most a first ask made was 4, searching each
+    /// of the demo's four kinds in turn, which this cuts to 3. The rule run
+    /// that judges the whole change measures whether 3 holds, and this is the
+    /// one place it is set.
+    static let onDeviceToolCallsPerRequest = 3
+
     /// Whether the next turn should roll the session over before sending, by
     /// the tier's own window.
     ///

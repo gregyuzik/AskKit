@@ -1188,6 +1188,14 @@ public actor AskEngine<Domain: AskDomain> {
         let seeded = seeds && !carried.isEmpty
             ? await seed(box.session, on: served, with: carried, deadline: deadline) : nil
         if seeded != nil, let carriedRows { await collector.carry(threadRows: await carriedRows.rows) }
+        // **Whether the first request has to call a tool before it answers**
+        // (`AskGenerationRequest.requiresToolCall`): a fresh session's does,
+        // having read nothing, and so does a seeded one's whose thread
+        // carried no rows, as after a relaunch, since the record grounds
+        // nothing a follow-up names. A seed that carried the thread's rows
+        // grounds a follow-up that names one, as a kept conversation's
+        // does, so its request is asked no call, only the limit.
+        let requiresToolCall = if seeded == nil { true } else { await collector.rows.isEmpty }
         let recap = AskContinuation.recap(from: seeded?.recapped ?? carriedTail, tier: tier)
         // What a follow-up's "those" is: the newest exchange's titles widened
         // with its referent. A seeded prompt names it as a kept follow-up
@@ -1272,6 +1280,7 @@ public actor AskEngine<Domain: AskDomain> {
                 // thread's rows, carried into its collector, ground what
                 // names them, and the seed's first prompt has the schema.
                 isFollowUp: seeded != nil, appRetrieved: seededAppRetrieved,
+                requiresToolCall: requiresToolCall,
                 temperature: Self.temperature(for: mode),
                 started: started, deadline: deadline, drawn: drawn, continuation: continuation
             )
@@ -1663,6 +1672,7 @@ public actor AskEngine<Domain: AskDomain> {
         relay: AskActivityRelay,
         isFollowUp: Bool,
         appRetrieved: Bool,
+        requiresToolCall: Bool = false,
         temperature: Double,
         rowsAlreadyRecorded: Bool = false,
         schemaSent: Bool = false,
@@ -1795,6 +1805,38 @@ public actor AskEngine<Domain: AskDomain> {
         let stallLimit = self.stallLimit
         let stalled = Mutex<(@Sendable () -> Bool)?>(nil)
 
+        var asked = AskGenerationRequest(
+            prompt: prompt,
+            images: images,
+            temperature: temperature,
+            // Light reasoning on Private Cloud Compute, the level its
+            // grounding was measured at; none is asked of the on-device model.
+            reasoningLevel: isPCC ? .light : nil,
+            // A follow-up rides a session that has already seen the schema,
+            // and so does a seeded one, whose first prompt carries it.
+            // Re-sending it is tokens spent on nothing.
+            includeSchemaInPrompt: !isFollowUp && !schemaSent,
+            // The domain's, the same on every turn of the session, so the
+            // schema it saw is the one it answers in.
+            shape: shape
+        )
+        // **Retrieval before the answer, on device** (house rule 2): under a
+        // policy that keeps no ungrounded answer, a request on a session that
+        // has read nothing has to call a tool before it writes, so its answer
+        // is grounded as it is written and there is no first answer to throw
+        // away. Every request there may make at most
+        // `onDeviceToolCallsPerRequest` calls, so a follow-up that looks
+        // titles up one at a time answers from what it found. A session that
+        // can't hold a request to either, a host's own or one built without a
+        // tool, streams it as before, and a first answer that read nothing
+        // still gets the grounded retry. Private Cloud Compute calls its
+        // tools of its own accord, and is asked neither.
+        if !isPCC, grounding != .notRequired {
+            asked.requiresToolCall = requiresToolCall && !appRetrieved
+            asked.maximumToolCalls = AskContinuation.onDeviceToolCallsPerRequest
+        }
+        let request = asked
+
         let outcome: AskReplySnapshot?
         do {
             // However the race ends — an answer, the ceiling, a throw — the
@@ -1837,22 +1879,7 @@ public actor AskEngine<Domain: AskDomain> {
                     // it through `recorded` before this list could go stale.
                     let threadRows = await collector.rows
                     var shown = 0
-                    var stream = session.stream(
-                        prompt: prompt,
-                        images: images,
-                        temperature: temperature,
-                        // Light reasoning on Private Cloud Compute, the level
-                        // its grounding was measured at; none is asked of the
-                        // on-device model.
-                        reasoningLevel: isPCC ? .light : nil,
-                        // A follow-up rides a session that has already seen the
-                        // schema, and so does a seeded one, whose first prompt
-                        // carries it. Re-sending it is tokens spent on nothing.
-                        includeSchemaInPrompt: !isFollowUp && !schemaSent,
-                        // The domain's, the same on every turn of the session,
-                        // so the schema it saw is the one it answers in.
-                        shape: shape
-                    )
+                    var stream = session.stream(request)
                     if stalls {
                         let watched = AskRunaway.watching(stream, stallingAfter: stallLimit) { latest in
                             !grounds.withLock { $0 } && !(latest.answer ?? "").isEmpty
@@ -1978,6 +2005,9 @@ public actor AskEngine<Domain: AskDomain> {
             await collector.toolCallCount - callsBefore,
             sessionCallsBefore.flatMap { before in sessionCallsAfter.map { $0 - before } } ?? 0
         )
+        if let limit = request.maximumToolCalls, calls >= limit {
+            log.routing("\(tier.rawValue) made \(calls) tool calls, its limit for one request \(limit) — answering without its tools")
+        }
         let rows = await collector.groundingRows
         let turnRows = await collector.turnRows
         let threadRows = await collector.rows
