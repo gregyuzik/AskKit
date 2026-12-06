@@ -140,8 +140,9 @@ nonisolated public protocol AskSession: Sendable {
     /// How many tool calls this session's transcript holds, across all its
     /// turns. The engine reads it before and after a generation, so a turn
     /// whose tool never reported to the collector still counts as having
-    /// called one, and is grounded, unless the session counts its newest
-    /// generation's calls itself (`newestToolCallCount()`).
+    /// called one, and is grounded, unless the session keeps its newest
+    /// generation's tool entries, whose calls are counted instead
+    /// (`newestToolEntries()`).
     func toolCallCount() async -> Int
 
     /// The newest response's token counts, when the tier reports them, and nil
@@ -223,29 +224,25 @@ nonisolated public protocol AskSession: Sendable {
     func seed(_ record: [AskExchange]) async -> Bool
 
     /// The tool calls and outputs of the generation this session streamed
-    /// last, in its transcript's order, kept even once a generation the engine
-    /// let go of is rolled back out of it: the rows the newest exchange read,
-    /// which a seed carries (`AskExchange.toolEntries`). Empty by default.
-    func newestToolEntries() async -> [Transcript.Entry]
-
-    /// How many tool calls the generation this session streamed last has
-    /// made so far, counted from zero as each generation starts, or nil for
-    /// a session that keeps no such count.
+    /// last, so far, in its transcript's order, kept even once a generation
+    /// the engine let go of is rolled back out of it, or nil for a session
+    /// that keeps none.
     ///
-    /// **Why the engine asks.** It judges a turn grounded by whether the
-    /// model called a tool, and a host's tool that never reports to the
-    /// collector is seen only in the session's count. Read from the
-    /// transcript before and after, that count races the SDK's rollback of
-    /// a generation the engine let go of, which takes the exchange's calls
-    /// back out (`AskRunaway`). A session that counts its newest
-    /// generation's calls as they stream, as `AppleAskSession` does from its
-    /// response's snapshots, keeps the count once the exchange is rolled
-    /// back, and needs no count before the generation to subtract. The
-    /// engine reads it ahead of `toolCallCount()` wherever it isn't nil.
+    /// **Why the engine asks.** They are the rows the newest exchange read,
+    /// which a seed carries (`AskExchange.toolEntries`). And the engine
+    /// judges a turn grounded by whether the model called a tool, and a
+    /// host's tool that never reports to the collector is seen only in the
+    /// session's count. Read from the transcript before and after, that count
+    /// races the SDK's rollback of a generation the engine let go of, which
+    /// takes the exchange's calls back out (`AskRunaway`). Entries a session
+    /// keeps as they stream, as `AppleAskSession` keeps them from its
+    /// response's snapshots, hold the calls once the exchange is rolled back,
+    /// and need no count before the generation to subtract. The engine counts
+    /// the calls in them ahead of `toolCallCount()` wherever they aren't nil.
     ///
-    /// Nil by default: a session of a host's own is counted by its
-    /// transcript, before and after, as it always was.
-    func newestToolCallCount() async -> Int?
+    /// Nil by default: a session of a host's own seeds no rows, and is
+    /// counted by its transcript, before and after, as it always was.
+    func newestToolEntries() async -> [Transcript.Entry]?
 
     /// `entries`' tokens as this session's model counts them, or nil where it
     /// can't count, or the count failed. The engine counts each exchange a
@@ -298,11 +295,8 @@ nonisolated extension AskSession {
     /// Nothing written: the engine's first prompt carries a recap.
     public func seed(_ record: [AskExchange]) async -> Bool { false }
 
-    /// None kept.
-    public func newestToolEntries() async -> [Transcript.Entry] { [] }
-
-    /// No count kept: the engine counts by the transcript.
-    public func newestToolCallCount() async -> Int? { nil }
+    /// None kept: no rows seeded, and the engine counts by the transcript.
+    public func newestToolEntries() async -> [Transcript.Entry]? { nil }
 
     /// Nothing counted: the engine estimates the seed from characters.
     public func tokenCount(of entries: [Transcript.Entry]) async -> Int? { nil }

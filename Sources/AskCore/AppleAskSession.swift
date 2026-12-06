@@ -49,12 +49,9 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// The newest response's token counts — see `usage()`.
     private let newestUsage = Mutex<AskUsage?>(nil)
     /// The tool calls and outputs of the newest streamed generation, as its
-    /// snapshots carried them — see `newestToolEntries()`.
+    /// snapshots carried them — see `newestToolEntries()`. Emptied as each
+    /// generation starts.
     private let toolEntries = Mutex<[Transcript.Entry]>([])
-    /// The tool calls the newest streamed generation has made, from its
-    /// snapshots — see `newestToolCallCount()`. Zeroed where `toolEntries`
-    /// is emptied, as each generation starts.
-    private let newestCalls = Mutex(0)
     /// Where the calls of a session built from `AskToolCallingProfile` are
     /// counted against their request's limit (`AskToolCallBudget`): non-nil
     /// only for such a session, so a request's tool calling
@@ -264,9 +261,8 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
             let task = Task { [session, answerCap, self] in
                 do {
                     // Nothing of the generation before: this one's entries
-                    // and calls come with its own snapshots.
+                    // come with its own snapshots.
                     self.toolEntries.withLock { $0 = [] }
-                    self.newestCalls.withLock { $0 = 0 }
                     self.beginToolCalling(AskToolCalling(
                         requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls
                     ))
@@ -302,10 +298,10 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                     }
                     var entriesRead = 0
                     for try await partial in stream {
-                        // The exchange's tool calls and outputs, and how many
-                        // calls it has made, from the snapshot, which carries
-                        // this response's entries: "FoundationModels Extended
-                        // API Documentation", *Streaming Responses*:
+                        // The exchange's tool calls and outputs, from the
+                        // snapshot, which carries this response's entries:
+                        // "FoundationModels Extended API Documentation",
+                        // *Streaming Responses*:
                         // "`transcriptEntries` is a cumulative
                         // `ArraySlice<Transcript.Entry>` containing all entries
                         // produced so far in this response." Kept here, since
@@ -318,7 +314,6 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                             entriesRead = produced.count
                             let entries = Self.toolEntries(of: produced)
                             self.toolEntries.withLock { $0 = entries }
-                            self.newestCalls.withLock { $0 = Self.callCount(of: entries) }
                         }
                         // Every snapshot, not only the last: on the device each
                         // one already carries the request's whole input and the
@@ -463,16 +458,10 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// The tool calls and outputs of the generation this session streamed
     /// last, as its newest snapshot carried them: kept once the SDK rolls a
     /// generation the engine let go of back out of the transcript
-    /// (`AskRunaway`), so a stopped exchange's rows reach the seed too.
-    public func newestToolEntries() async -> [Transcript.Entry] {
+    /// (`AskRunaway`), so a stopped exchange's rows reach the seed, and its
+    /// calls the engine's count, too. Empty before the first, never nil.
+    public func newestToolEntries() async -> [Transcript.Entry]? {
         toolEntries.withLock { $0 }
-    }
-
-    /// How many tool calls the generation this session streamed last has
-    /// made, from its snapshots, kept once the SDK rolls a generation the
-    /// engine let go of back out of the transcript. Zero before the first.
-    public func newestToolCallCount() async -> Int? {
-        newestCalls.withLock { $0 }
     }
 
     /// The tool calls in `entries`: one entry holds every call the model

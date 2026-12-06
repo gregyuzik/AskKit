@@ -48,8 +48,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   runaway, it ran away 2 times in 8 against 7 in 8 on the session that ran away. `AppleAskSession`
   writes each exchange as a prompt in its shape's response format, the first carrying the schema, the
   newest's tool entries, and the reply as a structured response; it seeds only a session with no
-  request yet. Both requirements are defaulted, to seed nothing and keep no tool entries, so a session
-  of a host's own needs no change and opens with the recap, as before.
+  request yet. Both requirements are defaulted, to seed nothing and keep no tool entries (nil), so a
+  session of a host's own needs no change and opens with the recap, as before.
 
 - **`AskGenerationRequest` and `AskSession.stream(_:)`: a generation as one request, with the tool
   calling the engine asks of it.** The engine streams every turn through `stream(_:)`, whose request
@@ -61,15 +61,15 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   runs as before. `AppleAskSession` holds a request to them only on a session `AppleModelSeam` built on
   device (Changed, below).
 
-- **`AskSession.newestToolCallCount()`: a session counts its newest generation's tool calls.** The
-  engine judges a turn grounded by whether the model called a tool, and read a host's tool, which no
-  collector hears, only from the transcript's count before and after a generation, which races the SDK's
-  rollback of a generation the engine let go of. Where a session counts its newest generation's calls,
-  the engine reads that count instead, while the answer streams, where a runaway is stopped, and after
-  it. `AppleAskSession` counts them, and reads that generation's tool entries
-  (`newestToolEntries()`), from the response's snapshots (`ResponseStream.Snapshot.transcriptEntries`),
-  no longer copying the session's whole transcript at each one. Defaulted to nil, so a session of a
-  host's own needs no change and is counted by its transcript, as before.
+- **A generation's tool calls are counted from `AskSession.newestToolEntries()`.** The engine judges a
+  turn grounded by whether the model called a tool, and read a host's tool, which no collector hears,
+  only from the transcript's count before and after a generation, which races the SDK's rollback of a
+  generation the engine let go of. Where a session keeps its newest generation's tool entries, the
+  engine counts the calls in them instead, while the answer streams, where a runaway is stopped, and
+  after it. `AppleAskSession` reads that generation's tool entries from the response's snapshots
+  (`ResponseStream.Snapshot.transcriptEntries`), no longer copying the session's whole transcript at
+  each one. Defaulted to nil, so a session of a host's own needs no change and is counted by its
+  transcript, as before.
 
 - **`AskSession.tokenCount(of:)` and `AskSession.fixedTokenCost(for:)`: a seed is planned from the
   model's own count.** On device the engine asks the new session what it holds before its first prompt

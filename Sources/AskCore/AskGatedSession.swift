@@ -135,9 +135,7 @@ nonisolated struct AskGatedSession: AskSession {
     /// answered.
     func seed(_ record: [AskExchange]) async -> Bool { await base.seed(record) }
 
-    func newestToolEntries() async -> [Transcript.Entry] { await base.newestToolEntries() }
-
-    func newestToolCallCount() async -> Int? { await base.newestToolCallCount() }
+    func newestToolEntries() async -> [Transcript.Entry]? { await base.newestToolEntries() }
 
     /// Passed on: counting runs the tokenizer, not a generation, so it waits
     /// at no generation gate.

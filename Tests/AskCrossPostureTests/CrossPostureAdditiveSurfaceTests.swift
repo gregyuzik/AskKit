@@ -39,8 +39,10 @@ import AskUI
 
     /// A session of a host's own seeds nothing unless it says how: the
     /// defaults, called off any actor, write nothing and keep no tool
-    /// entries, so the engine opens the session with a recap. An exchange is
-    /// built off any actor, its reply written with every field of its shape.
+    /// entries (nil), so the engine opens the session with a recap and counts
+    /// a generation's calls by its transcript's count before and after. An
+    /// exchange is built off any actor, its reply written with every field of
+    /// its shape.
     @Test func aHostsSessionSeedsNothingByDefault() async {
         let exchange = AskExchange(prompt: "How many?", reply: AskReplySnapshot(answer: "Two."), shape: .full)
         #expect(exchange.reply == AskReplySnapshot(
@@ -50,14 +52,7 @@ import AskUI
         let prose = AskExchange(prompt: "How many?", reply: AskReplySnapshot(answer: "Two.", tiles: ["Dune"]), shape: .prose)
         #expect(prose.reply == AskReplySnapshot(answer: "Two.", followUps: []))
         #expect(await SurfaceSession().seed([exchange]) == false)
-        #expect(await SurfaceSession().newestToolEntries().isEmpty)
-    }
-
-    /// A session of a host's own counts no calls of its newest generation by
-    /// default: the default, called off any actor, says nil, so the engine
-    /// counts a generation's calls by its transcript's count before and after.
-    @Test func aHostsSessionCountsNoNewestCallsByDefault() async {
-        #expect(await SurfaceSession().newestToolCallCount() == nil)
+        #expect(await SurfaceSession().newestToolEntries() == nil)
     }
 
     /// A session of a host's own counts no tokens by default: the defaults,

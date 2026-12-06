@@ -309,8 +309,9 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         /// the deadline gives up on it.
         var holdsCountReadMidStream = false
         /// The tool calls and outputs this generation's transcript holds,
-        /// which `newestToolEntries()` reports from its start, as
-        /// `AppleAskSession` keeps the newest generation's.
+        /// which `newestToolEntries()` reports from its start where the
+        /// session keeps them (`keepsNewestEntries`), as `AppleAskSession`
+        /// keeps the newest generation's.
         var toolEntries: [Transcript.Entry] = []
     }
 
@@ -334,16 +335,15 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// The transcript's tool-call count, which grows when a generation runs —
     /// as a real session's does, so a turn's `before` read is honestly zero.
     private let observedCalls = Mutex(0)
-    /// Whether `newestToolCallCount()` counts each generation's calls, as
-    /// `AppleAskSession` does from its response's snapshots. False by
-    /// default, as a host's session that keeps no such count, which says nil.
-    let countsNewestCalls = Mutex(false)
+    /// Whether `newestToolEntries()` reports each generation's entries
+    /// (`Script.toolEntries`), whose calls the engine counts, as
+    /// `AppleAskSession` keeps them from its response's snapshots. False by
+    /// default, as a host's session that keeps none, which says nil.
+    let keepsNewestEntries = Mutex(false)
     /// Whether the transcript's count (`toolCallCount()`) leaves every call
     /// out, as a transcript the SDK rolled back before each read would, so
-    /// only the newest count can say a generation called.
+    /// only the newest entries can say a generation called.
     let transcriptHidesCalls = Mutex(false)
-    /// The newest generation's calls, never rolled back.
-    private let newestCalls = Mutex(0)
 
     init(bridge: CollectorBridge = CollectorBridge(), _ script: Script = Script()) {
         self.bridge = bridge
@@ -522,10 +522,8 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         }
         let script = scripted
         observedCalls.withLock { $0 += script.toolCallsAfter + script.hostToolCalls }
-        newestCalls.withLock { $0 = script.toolCallsAfter + script.hostToolCalls }
         toolEntries.withLock { $0 = script.toolEntries }
         build?.observedCalls.withLock { $0 += script.toolCallsAfter + script.hostToolCalls }
-        build?.newestCalls.withLock { $0 = script.toolCallsAfter + script.hostToolCalls }
         build?.toolEntries.withLock { $0 = script.toolEntries }
         return AsyncThrowingStream { [bridge] continuation in
             let task = Task {
@@ -603,8 +601,9 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// (`FakeBuiltSession.wasSeeded`), and a build by
     /// `FakeSeam.instructionsSeen` or `FakeSeam.built(_:)`.
     let seededRecords = Mutex<[(record: [AskExchange], afterGenerations: Int)]>([])
-    /// What `newestToolEntries()` reports: the rows the newest generation
-    /// read, as a transcript holds them, its script's from its start.
+    /// What `newestToolEntries()` reports where the session keeps them
+    /// (`keepsNewestEntries`): the rows the newest generation read, as a
+    /// transcript holds them, its script's from its start.
     let toolEntries = Mutex<[Transcript.Entry]>([])
 
     func seed(_ record: [AskExchange]) async -> Bool {
@@ -612,8 +611,8 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         return seeds.withLock { $0 }
     }
 
-    func newestToolEntries() async -> [Transcript.Entry] {
-        toolEntries.withLock { $0 }
+    func newestToolEntries() async -> [Transcript.Entry]? {
+        keepsNewestEntries.withLock { $0 } ? toolEntries.withLock { $0 } : nil
     }
 
     /// Returns once a held generation is waiting, however long a loaded run
@@ -693,10 +692,6 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     func toolCallCount() async -> Int {
         await countRead.pass()
         return transcriptHidesCalls.withLock { $0 } ? 0 : observedCalls.withLock { $0 }
-    }
-
-    func newestToolCallCount() async -> Int? {
-        countsNewestCalls.withLock { $0 } ? newestCalls.withLock { $0 } : nil
     }
     /// Where `usage()` and `contextSize()` can be made to wait, as a host's
     /// session that never answers them would.
@@ -787,7 +782,6 @@ nonisolated final class FakeBuiltSession: AskSession, @unchecked Sendable {
     /// The transcript's tool-call count, this session's alone, which a
     /// stopped generation's rollback takes back (`Script.rollsBackWhenLetGo`).
     let observedCalls = Mutex(0)
-    let newestCalls = Mutex(0)
     let toolEntries = Mutex<[Transcript.Entry]>([])
 
     init(base: FakeSession, index: Int) {
@@ -839,10 +833,6 @@ nonisolated final class FakeBuiltSession: AskSession, @unchecked Sendable {
         return base.transcriptHidesCalls.withLock { $0 } ? 0 : observedCalls.withLock { $0 }
     }
 
-    func newestToolCallCount() async -> Int? {
-        base.countsNewestCalls.withLock { $0 } ? newestCalls.withLock { $0 } : nil
-    }
-
     /// The tier's scripted usage once this session has answered; nil before,
     /// as a session that has answered nothing reports none.
     func usage() async -> AskUsage? {
@@ -879,7 +869,9 @@ nonisolated final class FakeBuiltSession: AskSession, @unchecked Sendable {
         return seeded
     }
 
-    func newestToolEntries() async -> [Transcript.Entry] { toolEntries.withLock { $0 } }
+    func newestToolEntries() async -> [Transcript.Entry]? {
+        base.keepsNewestEntries.withLock { $0 } ? toolEntries.withLock { $0 } : nil
+    }
     func tokenCount(of entries: [Transcript.Entry]) async -> Int? { await base.tokenCount(of: entries) }
     func fixedTokenCost(for shape: AskReplyShape) async -> Int? { await base.fixedTokenCost(for: shape) }
 }
@@ -973,8 +965,7 @@ nonisolated struct ShapelessSession: AskSession {
     func usage() async -> AskUsage? { await base.usage() }
     func contextSize() async -> Int? { await base.contextSize() }
     func seed(_ record: [AskExchange]) async -> Bool { await base.seed(record) }
-    func newestToolEntries() async -> [Transcript.Entry] { await base.newestToolEntries() }
-    func newestToolCallCount() async -> Int? { await base.newestToolCallCount() }
+    func newestToolEntries() async -> [Transcript.Entry]? { await base.newestToolEntries() }
     func tokenCount(of entries: [Transcript.Entry]) async -> Int? { await base.tokenCount(of: entries) }
     func fixedTokenCost(for shape: AskReplyShape) async -> Int? { await base.fixedTokenCost(for: shape) }
 

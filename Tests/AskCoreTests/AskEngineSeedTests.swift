@@ -322,6 +322,7 @@ extension AskEngineTests {
     /// put those in its place.
     @Test func theNewestExchangesToolEntriesRideTheSeed() async throws {
         let (engine, _, session, _) = makeSeedingEngine()
+        session.keepsNewestEntries.withLock { $0 = true }
         var first = grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"])
         first.toolEntries = [Self.calls]
         var failed = FakeSession.Script(error: AskError.couldNotAnswer)

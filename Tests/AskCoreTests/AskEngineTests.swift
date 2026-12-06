@@ -1380,23 +1380,26 @@ extension Trait where Self == ConditionTrait {
         }
     }
 
-    /// **A session that counts its newest generation's calls is read for
-    /// them** (`AskSession.newestToolCallCount()`), ahead of its transcript's
-    /// count before and after: a host's tool, which no collector hears,
-    /// grounds the answer through it though the transcript says nothing of
-    /// the call, as one the SDK rolled back before each read would, in a
-    /// finished answer and in a runaway stopped where it showed. A session
-    /// that counts none says nil, and is read by its transcript: there the
-    /// same answers are ungrounded, and the grounded retry runs.
+    /// **A session that keeps its newest generation's tool entries is read
+    /// for the calls in them** (`AskSession.newestToolEntries()`), ahead of
+    /// its transcript's count before and after: a host's tool, which no
+    /// collector hears, grounds the answer through them though the transcript
+    /// says nothing of the call, as one the SDK rolled back before each read
+    /// would, in a finished answer and in a runaway stopped where it showed.
+    /// A session that keeps none says nil, and is read by its transcript:
+    /// there the same answers are ungrounded, and the grounded retry runs.
     @Test func theNewestCallCountIsReadAheadOfTheTranscripts() async throws {
-        let finished = FakeSession.Script(snapshots: [.answering("全部で8冊です。")], hostToolCalls: 1)
+        let call = Transcript.Entry.toolCalls(Transcript.ToolCalls([
+            Transcript.ToolCall(id: "c", toolName: "host", arguments: GeneratedContent(properties: ["q": "x"]))
+        ]))
+        let finished = FakeSession.Script(snapshots: [.answering("全部で8冊です。")], hostToolCalls: 1, toolEntries: [call])
         let stopped = FakeSession.Script(
             snapshots: [.answering("全部で8冊です。"), .answering("全部で8冊です。」}ctrl46")],
-            hangsAfterSnapshots: true, hostToolCalls: 1, rollsBackWhenLetGo: true
+            hangsAfterSnapshots: true, hostToolCalls: 1, rollsBackWhenLetGo: true, toolEntries: [call]
         )
         for (script, counts) in [(finished, true), (stopped, true), (finished, false), (stopped, false)] {
             let (engine, session, _) = makeOnDeviceEngine()
-            session.countsNewestCalls.withLock { $0 = counts }
+            session.keepsNewestEntries.withLock { $0 = counts }
             session.transcriptHidesCalls.withLock { $0 = true }
             session.scripts([script])
             session.script(FakeSession.Script(snapshots: [.answering("From the search.")]))

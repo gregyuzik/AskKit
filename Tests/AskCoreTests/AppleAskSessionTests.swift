@@ -432,7 +432,7 @@ struct AppleAskSessionTests {
         #expect(AppleAskSession.toolEntries(of: [prompt, calls, output, prompt]) == [calls, output])
         let session = makeSession([ScriptedResponse(input: 10, output: 5)])
         try await drain(session, "one")
-        #expect(await session.newestToolEntries().isEmpty)
+        #expect(await session.newestToolEntries() == [])
     }
 
     // MARK: - Tool calling (`AskToolCallingProfile`)
@@ -480,6 +480,11 @@ struct AppleAskSessionTests {
         for try await _ in session.stream(request) {}
     }
 
+    /// The calls in `session`'s newest entries, as the engine counts them.
+    private func newestCalls(_ session: AppleAskSession) async -> Int? {
+        await session.newestToolEntries().map { AppleAskSession.callCount(of: $0) }
+    }
+
     /// **A request that requires a tool call is held to one until it makes
     /// it, and is then free to answer**: on a model that would answer without
     /// one, the profile requires the first step's call and allows the next,
@@ -491,7 +496,7 @@ struct AppleAskSessionTests {
         try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
         #expect(calling.modes == [.required, .allowed])
         #expect(await session.toolCallCount() == 1)
-        #expect(await session.newestToolEntries().count == 2, "its call and its output")
+        #expect(await session.newestToolEntries()?.count == 2, "its call and its output")
     }
 
     /// **A response's tool entries and calls are read from its snapshots**
@@ -504,15 +509,15 @@ struct AppleAskSessionTests {
     @Test func aResponsesToolEntriesAndCallsAreReadFromItsSnapshots() async throws {
         let calling = ToolCallingRecorder(wanted: 22)
         let (session, inner) = makeProfiledSession(ScriptedModel(responses: [], calling: calling))
-        #expect(await session.newestToolCallCount() == 0, "no generation yet")
+        #expect(await newestCalls(session) == 0, "no generation yet")
         try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
-        #expect(await session.newestToolCallCount() == 3)
+        #expect(await newestCalls(session) == 3)
         #expect(await session.newestToolEntries() == AppleAskSession.toolEntries(of: inner.transcript))
-        #expect(await session.newestToolEntries().count == 6, "three calls and their outputs")
+        #expect(await session.newestToolEntries()?.count == 6, "three calls and their outputs")
         let before = inner.transcript.count
         try await drain(session, request("Which of those is oldest?", maximumToolCalls: 2))
         #expect(await session.toolCallCount() == 5)
-        #expect(await session.newestToolCallCount() == 2)
+        #expect(await newestCalls(session) == 2)
         #expect(await session.newestToolEntries() == AppleAskSession.toolEntries(of: inner.transcript.dropFirst(before)))
     }
 
@@ -522,10 +527,10 @@ struct AppleAskSessionTests {
         let calling = ToolCallingRecorder(wanted: 1)
         let (session, _) = makeProfiledSession(ScriptedModel(responses: [], calling: calling))
         try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
-        #expect(await session.newestToolCallCount() == 1)
+        #expect(await newestCalls(session) == 1)
         try await drain(session, request("Thanks.", maximumToolCalls: 0))
-        #expect(await session.newestToolCallCount() == 0)
-        #expect(await session.newestToolEntries().isEmpty)
+        #expect(await newestCalls(session) == 0)
+        #expect(await session.newestToolEntries() == [])
     }
 
     /// **The limit turns a request's tools off at its third call, and the

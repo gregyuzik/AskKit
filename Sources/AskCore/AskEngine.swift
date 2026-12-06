@@ -1709,7 +1709,7 @@ public actor AskEngine<Domain: AskDomain> {
         appRetrieved: Bool,
         deadline: ContinuousClock.Instant
     ) async -> AskRecordedExchange {
-        let entries = await read(until: deadline) { await session.newestToolEntries() }
+        let entries = await read(until: deadline) { await session.newestToolEntries() ?? [] }
         return AskRecordedExchange(
             tail: AskThreadTail(
                 question: question, answer: answer.text, rowTitles: answer.tiles.map(\.displayTitle),
@@ -1747,7 +1747,7 @@ public actor AskEngine<Domain: AskDomain> {
         let languageLine = AskContinuation.languageLine(traits.answerLanguage, tier: tier)
         var record = record.map { $0.seeded(endingWith: languageLine) }
         if let source = record[record.count - 1].session {
-            let entries = await read(until: deadline) { await source.newestToolEntries() } ?? []
+            let entries = await read(until: deadline) { await source.newestToolEntries() ?? [] } ?? []
             record[record.count - 1].exchange = record[record.count - 1].exchange.carrying(entries)
         }
         let window = await read(until: deadline) { await session.contextSize() } ?? nil
@@ -2064,14 +2064,14 @@ public actor AskEngine<Domain: AskDomain> {
         // Without it this generation is judged by the collector alone, and
         // the race below, with no time left, ends it at once.
         //
-        // **The session's count of this generation's calls comes first,
-        // where it keeps one** (`AskSession.newestToolCallCount()`):
-        // `AppleAskSession` counts them from the response's snapshots
+        // **The calls in the session's own entries for this generation come
+        // first, where it keeps them** (`AskSession.newestToolEntries()`):
+        // `AppleAskSession` keeps them from the response's snapshots
         // ("FoundationModels Extended API Documentation", *Streaming
         // Responses*: "`transcriptEntries` is a cumulative
         // `ArraySlice<Transcript.Entry>` containing all entries produced so
-        // far in this response"), so it needs no count before to subtract,
-        // and a stopped generation's is read after the stop, unraced by the
+        // far in this response"), so they need no count before to subtract,
+        // and a stopped generation's are read after the stop, unraced by the
         // SDK's rollback of the exchange. A session that keeps none, a host's
         // own, says nil, and is read by its transcript's count before and
         // after, as below.
@@ -2080,17 +2080,20 @@ public actor AskEngine<Domain: AskDomain> {
         // none left, as after a search that took the whole deadline, is the
         // discard's to say.
         let hadTime = clock.now() < deadline
-        let countsItsNewest = (await read(until: deadline) { await session.newestToolCallCount() } ?? nil) != nil
-        let sessionCallsBefore = countsItsNewest
+        let keepsItsEntries = (await read(until: deadline) { await session.newestToolEntries() } ?? nil) != nil
+        let sessionCallsBefore = keepsItsEntries
             ? 0 : await read(until: deadline) { await session.toolCallCount() }
         if sessionCallsBefore == nil, hadTime, !Task.isCancelled {
             log.routing("ran out of time reading \(tier.rawValue)'s tool calls")
         }
-        // This generation's calls so far, by the session's count: its newest
-        // generation's where it keeps one, else its transcript's growth since
-        // `sessionCallsBefore`; nil where neither can say.
+        // This generation's calls so far, by the session's count: the calls
+        // in its newest generation's entries where it keeps them, else its
+        // transcript's growth since `sessionCallsBefore`; nil where neither
+        // can say.
         let sessionCalls: @Sendable () async -> Int? = {
-            if countsItsNewest { return await session.newestToolCallCount() }
+            if keepsItsEntries {
+                return await session.newestToolEntries().map { AppleAskSession.callCount(of: $0) }
+            }
             guard let sessionCallsBefore else { return nil }
             return await session.toolCallCount() - sessionCallsBefore
         }
@@ -2360,9 +2363,9 @@ public actor AskEngine<Domain: AskDomain> {
         // as the latch last read it. A stopped generation's exchange is
         // rolled back out of the transcript, tool calls and all, so a
         // transcript's count is the one read as it stopped, or the latch's
-        // last; a session's count of its newest generation keeps its calls
-        // through the rollback, and is read again.
-        let readAgain = stop == nil || countsItsNewest
+        // last; a session's own entries for its newest generation keep its
+        // calls through the rollback, and are read again.
+        let readAgain = stop == nil || keepsItsEntries
         let sessionCallsAfter = readAgain
             ? (await read(until: deadline) { await sessionCalls() } ?? nil) ?? transcribed.withLock { $0 }
             : transcribed.withLock { $0 }

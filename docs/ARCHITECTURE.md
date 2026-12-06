@@ -224,10 +224,10 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      session's first request is held to a tool call, so it writes nothing ungrounded.
      Letting the stream go cancels the generation, and the session rolls the stopped
      exchange, prompt, tool calls and all, back out of its transcript, within about 100 ms of the
-     generation returning. So the stopped turn's tool calls are counted from what its session kept of
-     the generation (`AskSession.newestToolCallCount()`, which `AppleAskSession` reads from the response's
-     snapshots, and, from a host's session that keeps none, the transcript's count as the stop fires),
-     and its session keeps its tool entries for the record (`AskSession.newestToolEntries()`), and the next question
+     generation returning. So the stopped turn's tool calls are counted from the tool entries its
+     session kept of the generation (`AskSession.newestToolEntries()`, which `AppleAskSession` reads
+     from the response's snapshots, and, from a host's session that keeps none, the transcript's count
+     as the stop fires), the same entries the record keeps, and the next question
      starts a new session seeded with the record, which holds the reply as the reader saw it and never
      the runaway. A stopped first answer the grounded retry throws away enters the record too: its
      prompt as sent and the reply as the reader kept it (`AskReplyReader.keptReply(_:read:)`), its prose
