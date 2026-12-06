@@ -307,6 +307,69 @@ extension AskEngineTests {
         #expect(next.readsBackAsDrawn(on: .onDevice))
     }
 
+    // MARK: - The answer language, restated at every on-device prompt's end
+
+    /// **Every prompt an on-device session streams ends with the answer
+    /// language** ("Prompting an on-device foundation model", *Iterate and
+    /// improve instruction following*: "Try repeating key instructions at
+    /// the end of your input to emphasize the importance"): a fresh first
+    /// ask, a seeded follow-up, which still opens with the referent's head,
+    /// its re-ask with a call, and the grounded retry's re-ask. The record
+    /// keeps the line with the prompt, so the seed writes it as it was sent.
+    @Test func everyOnDevicePromptEndsWithTheAnswerLanguage() async throws {
+        let (engine, seam, session, _) = makeSeedingEngine()
+        seam.language.withLock { $0 = "Korean" }
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(
+                    "Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Which?", "And th"],
+                    reachedTokenCap: true
+                )],
+                toolCallsAfter: 1
+            ),
+            FakeSession.Script(snapshots: [.answering("None, I think.")]),
+            FakeSession.Script(snapshots: [.answering("Still none.")]),
+            FakeSession.Script(snapshots: [.answering("From the search.")])
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        let next = await record(engine.ask("which of those is older?"))
+        #expect(next.answer?.text == "From the search.")
+        let prompts = session.prompts.withLock { $0 }
+        try #require(prompts.count == 4)
+        for prompt in prompts {
+            #expect(prompt.hasSuffix("</user_request>\nYou MUST respond in Korean."), "\(prompt)")
+        }
+        #expect(prompts[1].hasPrefix(AskContinuation.followUpPromptHead(referentTitles: ["Rumours"])))
+        #expect(prompts[2] == prompts[1])
+        #expect(session.seededRecords.withLock { $0 }.first?.record.map(\.prompt) == [prompts[0]])
+    }
+
+    /// **A kept follow-up's prompt ends with it too**, and opens with the
+    /// referent's head. Private Cloud Compute's prompts, and an on-device
+    /// session's whose seam names no language, end at the question's fence.
+    @Test func aKeptFollowUpEndsWithTheAnswerLanguageOnDeviceAlone() async throws {
+        let cases: [(states: [AskTierState], tier: AskTier, language: String?, restated: Bool)] = [
+            ([.down(.privateCloud, .notEntitled), .serving(.onDevice)], .onDevice, "Korean", true),
+            ([.down(.privateCloud, .notEntitled), .serving(.onDevice)], .onDevice, nil, false),
+            ([.serving(.privateCloud), .serving(.onDevice)], .privateCloud, "Korean", false)
+        ]
+        for (states, tier, language, restated) in cases {
+            let (engine, seam, _) = makeEngine(states: states)
+            seam.language.withLock { $0 = language }
+            let session = seam.session(for: tier)
+            session.scripts([grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]), grounded("**Rumours**.")])
+            _ = await record(engine.ask("what should I play?"))
+            _ = await record(engine.ask("which is older?"))
+            let prompts = session.prompts.withLock { $0 }
+            try #require(prompts.count == 2, "\(tier) \(language ?? "no language")")
+            #expect(prompts[1].hasPrefix(AskContinuation.followUpPromptHead(referentTitles: ["Rumours"])))
+            for prompt in prompts {
+                #expect(prompt.hasSuffix("</user_request>\nYou MUST respond in Korean.") == restated, "\(prompt)")
+                #expect(prompt.hasSuffix("</user_request>") == !restated, "\(prompt)")
+            }
+        }
+    }
+
     /// **A seed the estimate let past the window starts over with a recap**,
     /// once, as an overflowing follow-up does.
     @Test func aSeedThatOverflowsStartsOverWithARecap() async throws {

@@ -102,6 +102,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   once, on the same session, held to a call, where it used to fail with coaching on a kept conversation
   and get the grounded retry on a seeded one.
 
+- **On device, every prompt ends with the answer's language.** Where the seam names a language, each
+  prompt the engine streams on device, a first ask, a kept or seeded follow-up and both re-asks, ends
+  after its fenced question with the instructions' "You MUST respond in …" again, and the record keeps
+  it with the prompt. The model reads its tools' English output straight before it answers, and with
+  the language said only at the top of the instructions, Korean asks in the docs probe were in Korean 38
+  of 48 times. Apple's "Prompting an on-device foundation model": "Try repeating key instructions at the
+  end of your input". The prompt's opening is unchanged. Private Cloud Compute's prompts, the planner's
+  and the follow-ups request's take no line. A tool call past its request's limit now returns only
+  "Not run: this request has reached its limit of tool calls.", without the English order to answer.
+
 - **After an answer the token cap cut, or a runaway the engine stopped, the next question starts a
   new session, seeded with the thread's record** (`AskSession.seed(_:)`, under Added), or opened with
   the recap where the session can't be seeded. The runaway is on the session, and the next request on

@@ -159,7 +159,10 @@ Apple's exact phrase, "The person's locale is ja_JP.", which Apple says "comes f
 training, and reduces the possibility of hallucinations in multilingual situations"; as in Apple's
 sample, it reads `Locale.current` and is left out for U.S. English. The second, "You MUST respond in
 Japanese.", comes wherever the seam names a language, since the model otherwise answers in the language
-of its inputs. `AppleModelSeam` names one only once the tier's `supportsLocale(_:)` says it writes it.
+of its inputs. On device the engine says the second again at the end of every prompt it sends, after the
+question, since the model reads your tools' English output straight before it answers: Apple's
+"Prompting an on-device foundation model" says to "Try repeating key instructions at the end of your
+input". `AppleModelSeam` names one only once the tier's `supportsLocale(_:)` says it writes it.
 Where that says no, or can't say, it names none, and the answer is written in English, with neither
 sentence for a locale in another language. A request that still throws
 `LanguageModelError.unsupportedLanguageOrLocale` fails the turn as `.modelUnavailable(.languageNotSupported)`.

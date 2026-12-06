@@ -33,11 +33,29 @@ nonisolated public struct AskThreadTail: Sendable, Equatable {
     }
 }
 
+/// What the engine built a session with that its turns still read: the
+/// answer language its instructions name, which every on-device prompt on it
+/// restates at its end (`AskContinuation.languageLine(_:tier:)`), and its
+/// tools' names, which the residue check of an answer from the thread reads.
+/// Read where the session is built (`AskEngine.makeSession`) and carried with
+/// its box, on the conversation and the warm, so a session taken up later is
+/// read as it was built.
+nonisolated struct AskSessionTraits: Sendable, Equatable {
+    /// The language the session's instructions tell it to answer in
+    /// (`AskModelSeam.answerLanguage(for:)`), nil where the seam named none.
+    var answerLanguage: String?
+    /// The names of the tools the session was built with, in the domain's
+    /// order (`AskDomain.makeTools(_:)`).
+    var toolNames: [String] = []
+}
+
 /// One open thread: the tier it runs on, the session its turns append to, the
 /// collector each turn records into, and what has been said.
 nonisolated struct AskConversation<Row: AskRow>: Sendable {
     let tier: AskTier
     let box: AskSessionBox
+    /// What `box`'s session was built with (`AskSessionTraits`).
+    let traits: AskSessionTraits
     let collector: AskCollector<Row>
     /// The relay THIS session's tools were built around. It can't be minted per
     /// turn: the tool set is fixed for the session's life, so a fresh relay is
@@ -80,6 +98,7 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     init(
         tier: AskTier,
         box: AskSessionBox,
+        traits: AskSessionTraits = AskSessionTraits(),
         collector: AskCollector<Row>,
         relay: AskActivityRelay,
         turns: Int = 0,
@@ -90,6 +109,7 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     ) {
         self.tier = tier
         self.box = box
+        self.traits = traits
         self.collector = collector
         self.relay = relay
         self.turns = turns
@@ -267,15 +287,48 @@ nonisolated package enum AskContinuation {
     /// answer was about, so "which of those…" has a list behind it rather
     /// than an inference. A kept session's follow-up sends it, and so does a
     /// seeded session's first (`AskSession.seed(_:)`), the referent straight
-    /// before the question.
+    /// before the question. Its head (`followUpPromptHead(referentTitles:)`)
+    /// is built apart, so whatever is built from the opening alone, such as
+    /// a prewarm's prefix, can't drift from the prompt. On device the engine
+    /// ends it with the answer language (`languageLine(_:tier:)`).
     static func followUpPrompt(question: String, referentTitles: [String]) -> String {
-        var text = ""
-        if !referentTitles.isEmpty {
-            text += "The answer you just gave was about these: <rows>\(titleList(referentTitles))</rows>\n"
-            text += pronounLine
-        }
-        text += AskPrompt.fencedQuestion(question)
-        return text
+        followUpPromptHead(referentTitles: referentTitles) + AskPrompt.fencedQuestion(question)
+    }
+
+    /// A follow-up prompt's opening, known before its question is: the line
+    /// naming the titles the last answer was about and what a word like
+    /// "those" refers to, or nothing when it named none.
+    static func followUpPromptHead(referentTitles: [String]) -> String {
+        guard !referentTitles.isEmpty else { return "" }
+        return "The answer you just gave was about these: <rows>\(titleList(referentTitles))</rows>\n" + pronounLine
+    }
+
+    /// What every prompt an on-device session streams ends with when the
+    /// seam names an answer language: the instructions' own "You MUST respond
+    /// in …" (`AskPrompt.instructions`), after the fenced question. Nothing
+    /// on Private Cloud Compute, or where the seam names no language.
+    ///
+    /// **Why the end of the prompt too.** On device the model reads tool
+    /// listings in English straight before it answers, and the language is
+    /// otherwise said only at the top of the instructions: in the docs
+    /// probe's arm B, Korean asks were answered in Korean 38 of 48 times
+    /// against main's 48 of 48, one question's first ask 2 of 6. Apple:
+    /// "Prompting an on-device foundation model", *Iterate and improve
+    /// instruction following*: "Repeat yourself: Try repeating key
+    /// instructions at the end of your input to emphasize the importance";
+    /// and "Supporting languages and locales with Foundation Models": "If the
+    /// model isn't following your instructions, try capitalized words like
+    /// "MUST" or "ALWAYS" to strengthen your instructions." At the end, it
+    /// leaves the prompt's opening byte-stable for a prewarm's prefix, and
+    /// the record keeps it with the prompt as sent.
+    ///
+    /// Every prompt the engine streams on device takes it: a fresh first
+    /// ask, a kept or seeded follow-up, the grounded retry's re-ask and the
+    /// re-ask with a call of an answer from the thread. The planner and the
+    /// follow-ups request have their own instructions, and take none.
+    static func languageLine(_ answerLanguage: String?, tier: AskTier) -> String {
+        guard tier == .onDevice, let answerLanguage, !answerLanguage.isEmpty else { return "" }
+        return "\nYou MUST respond in \(answerLanguage)."
     }
 
     /// What the grounded retry's planner is told the last answer was about,
@@ -466,7 +519,14 @@ nonisolated package enum AskContinuation {
     /// place of the host's tool, which it never runs (`AskLimitedTool`).
     /// Bare, as a tool's own lines are, and in no fence: the model reads it
     /// as that call's output, beside the outputs of the calls that ran.
-    static let toolCallLimitLine = "Not run: this request has reached its limit of tool calls. Answer from what the calls before it returned."
+    ///
+    /// **What didn't work, and no order.** "Expanding generation with tool
+    /// calling", *Handle errors thrown by a tool*: "your tool can return a
+    /// string that briefly tells the model what didn't work, like "Cannot
+    /// access the database."" An English imperative to answer, read straight
+    /// before the answer, was one more English instruction between the
+    /// answer and the language it is to be written in (`languageLine`).
+    static let toolCallLimitLine = "Not run: this request has reached its limit of tool calls."
 
     /// Whether the next turn should roll the session over before sending, by
     /// the tier's own window.

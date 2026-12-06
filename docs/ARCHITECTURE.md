@@ -148,7 +148,8 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      domain's turn limit, not flagged for a fresh session and not due to roll over, with a prompt of a
      line per photo, the scope line, "Another pick"'s steer when rerolling, the referent ("The answer you
      just gave was about these: …") when the last answer named rows, and the fenced question, but not
-     the domain's `promptLines`.
+     the domain's `promptLines`; on device, the answer's language again after the question
+     ([Prompts and fences](#prompts-and-fences)).
    - **Seeded.** Otherwise, when the thread has said something, a new session starts, a prewarmed one on
      the same tier under 300 s old or one built now, and the engine writes the thread's **record** into
      it before its first request (`AskSession.seed(_:)`): the newest exchanges that fit its window, each
@@ -156,7 +157,7 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      ([Continuation](#continuation-tail-referent-recap-rollover)). Its collector takes the thread's rows,
      and its prompt is a follow-up's: a recap of any exchanges the seed left out (reported as
      `.summarized`, then only), a line per photo, the scope line, the steer when rerolling, the referent
-     and the fenced question. It runs the turn as a fresh session does, the grounded retry included, but
+     and the fenced question, with the answer's language after it on device. It runs the turn as a fresh session does, the grounded retry included, but
      on device its first request has to call a tool before it answers only where the thread carried no
      rows ([retrieval before the answer](#tiers-and-the-seam)). One the estimate let past the window is
      asked again once, at once, on a fresh session.
@@ -164,7 +165,7 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      `promptPrefix`, a recap when the thread has a record the session couldn't take (reported as
      `.summarized`): a host's session that doesn't seed, or a record whose newest exchange doesn't fit
      the window; the domain's `promptLines`, the scope line, the steer when rerolling, a line per photo,
-     and the question fenced in `<user_request>`. On device, under `.retrieval` and `.toolCall`, its first
+     and the question fenced in `<user_request>`, with the answer's language after it on device. On device, under `.retrieval` and `.toolCall`, its first
      request has to call a tool before it answers, and every request there makes at most three
      ([retrieval before the answer](#tiers-and-the-seam)).
 7. **Streaming.** The model streams an `AskReply`, its fields in a load-bearing order: `answer` first, so
@@ -730,7 +731,16 @@ anywhere else.
 
 **The answer's language.** The engine opens every session's instructions with Apple's sentences for the
 person's locale and the answer's language, then a blank line and the domain's own words
-(`AskPrompt.instructions`, whose doc comment has each sentence and when it is left out).
+(`AskPrompt.instructions`, whose doc comment has each sentence and when it is left out). On device it
+ends every prompt it streams with the language's sentence again, after the fenced question
+(`AskContinuation.languageLine`): a fresh first ask, a kept or seeded follow-up, the grounded retry's
+re-ask and the re-ask with a call of an answer from the thread, but not the planner's prompt or the
+follow-ups request's, which have instructions of their own. The model reads the tools' English output
+straight before it answers, and with the language said only at the top, Korean asks in the docs probe's
+arm B were in Korean 38 of 48 times, against main's 48 of 48. Apple: "Try repeating key instructions at
+the end of your input to emphasize the importance" ("Prompting an on-device foundation model", *Iterate
+and improve instruction following*). At the end, the prompt's opening stays byte-stable for a prewarm's
+prefix, and the record keeps the sentence with the prompt as sent.
 [ADOPTING.md's The answer's language](ADOPTING.md#the-answers-language) says what a domain writes, and
 when no language is named.
 
@@ -742,8 +752,9 @@ tool's author, with what was measured for each, are
 answer's language, and dropped, stays here:
 
 - **The language: Apple's sentences, and nothing of AskKit's own**
-  ([Prompts and fences](#prompts-and-fences)). Two more ways of naming it were measured, and dropped on
-  2026-11-08 for Apple's practice:
+  ([Prompts and fences](#prompts-and-fences)), the second said again at the end of each on-device
+  prompt, before any tool runs, never inside a tool's output. Two more ways of naming it were measured,
+  and dropped on 2026-11-08 for Apple's practice:
   - **A line at the end of every tool result**, "Write your answer in Japanese (日本語).", which 0.6.0
     added as `toolResultEnding(answerLanguage:)`. It raised answers in the asked language, in Klosyt
     from 7 of 23 to 18 of 24 in Japanese and in vultyr from 1 to 90 of 108 in Chinese. But read last, it

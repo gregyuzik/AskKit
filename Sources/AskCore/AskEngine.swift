@@ -1,6 +1,7 @@
 #if canImport(FoundationModels) && !os(tvOS)
 
 public import Foundation
+import FoundationModels
 import Synchronization
 
 /// How the engine runs one turn: on the thread, on the thread for another
@@ -97,6 +98,7 @@ public actor AskEngine<Domain: AskDomain> {
         startedAt: ContinuousClock.Instant,
         tier: AskTier,
         box: AskSessionBox,
+        traits: AskSessionTraits,
         collector: AskCollector<Row>,
         relay: AskActivityRelay
     )?
@@ -293,7 +295,7 @@ public actor AskEngine<Domain: AskDomain> {
         guard let tier = askServableTiers(from: states).first else { return }
         let collector = AskCollector<Row>()
         let relay = AskActivityRelay()
-        let made: AskSessionBox?
+        let made: (box: AskSessionBox, traits: AskSessionTraits)?
         do {
             made = try await makeSession(
                 tier: tier, collector: collector, relay: relay, isConversation: true, deadline: deadline
@@ -306,7 +308,7 @@ public actor AskEngine<Domain: AskDomain> {
             log.routing("prewarm could not make a \(tier.rawValue) session: \(AskTriage.tag(for: error))")
             return
         }
-        guard let box = made else { return }
+        guard let (box, traits) = made else { return }
         // The session's own warm, inside the same deadline: a host session
         // whose `prewarm` never returns would leave this warm forever being
         // made. One given up on is no warm to hand the next question, which
@@ -327,7 +329,7 @@ public actor AskEngine<Domain: AskDomain> {
         // And still wanted: the last screen gone while this was being made
         // found no warm to let go, and this one, kept, would outlive them all.
         guard warmIsWanted, conversation == nil, inFlight == nil else { return }
-        warm = (now, tier, box, collector, relay)
+        warm = (now, tier, box, traits, collector, relay)
     }
 
     /// Whether a warm session is waiting. Test-facing, like
@@ -346,11 +348,11 @@ public actor AskEngine<Domain: AskDomain> {
 
     private func takeWarm(
         for tier: AskTier
-    ) -> (box: AskSessionBox, collector: AskCollector<Row>, relay: AskActivityRelay)? {
+    ) -> (box: AskSessionBox, traits: AskSessionTraits, collector: AskCollector<Row>, relay: AskActivityRelay)? {
         guard let warm else { return nil }
         self.warm = nil
         guard warm.tier == tier, clock.now() - warm.startedAt < Self.warmMaxAge else { return nil }
-        return (warm.box, warm.collector, warm.relay)
+        return (warm.box, warm.traits, warm.collector, warm.relay)
     }
 
     // MARK: - Lifecycle
@@ -1070,9 +1072,12 @@ public actor AskEngine<Domain: AskDomain> {
             // turn that built it did, and its photos go by that model too.
             if kept.box.tier != tier { continuation.yield(.tier(kept.box.tier)) }
             let (photoLines, sentPhotos) = photos(images, for: kept.box.tier)
+            // Ended with the answer language on device, after the question
+            // (`AskContinuation.languageLine(_:tier:)`); everything else in it
+            // goes ahead.
             var prompt = AskContinuation.followUpPrompt(
                 question: question, referentTitles: kept.lastReferent
-            )
+            ) + AskContinuation.languageLine(kept.traits.answerLanguage, tier: kept.box.tier)
             if mode == .reroll {
                 prompt = AskContinuation.rerollSteer(excluding: kept.lastReferent) + prompt
             }
@@ -1155,11 +1160,12 @@ public actor AskEngine<Domain: AskDomain> {
         let collector: AskCollector<Row>
         let relay: AskActivityRelay
         var box: AskSessionBox
+        var traits: AskSessionTraits
         if mode.joinsThread, isCurrent(chat), let warmed = takeWarm(for: tier) {
             // The warm session's tools hold the warm session's relay. Minting a
             // new one here would leave every tool reporting into an object
             // nobody listens to.
-            (box, collector, relay) = (warmed.box, warmed.collector, warmed.relay)
+            (box, traits, collector, relay) = (warmed.box, warmed.traits, warmed.collector, warmed.relay)
         } else {
             let fresh = AskCollector<Row>()
             let freshRelay = AskActivityRelay()
@@ -1181,7 +1187,7 @@ public actor AskEngine<Domain: AskDomain> {
                 log.routing("\(tier.rawValue) reported servable and made no session")
                 throw AskError.couldNotAnswer
             }
-            (box, collector, relay) = (made, fresh, freshRelay)
+            (box, traits, collector, relay) = (made.box, made.traits, fresh, freshRelay)
         }
         // **The box's tier is the one the turn runs on.** A host's seam may
         // answer a request for one tier with a session on another, and the
@@ -1191,6 +1197,9 @@ public actor AskEngine<Domain: AskDomain> {
         let served = box.tier
         if served != tier { continuation.yield(.tier(served)) }
         let (photoLines, sentPhotos) = photos(images, for: served)
+        // What every prompt on this session ends with, on device: the answer
+        // language its instructions name (`AskContinuation.languageLine`).
+        let languageLine = AskContinuation.languageLine(traits.answerLanguage, tier: served)
 
         // **The seed** (`AskSession.seed(_:)`): what of the record fits the
         // window, the older exchanges recapped, and the thread's rows carried
@@ -1250,7 +1259,7 @@ public actor AskEngine<Domain: AskDomain> {
             // A kept follow-up's prompt, after the recap of what the seed
             // left out: "Another pick"'s steer, the scope's line, the
             // referent and the question, with the photo lines ahead of them.
-            var text = AskContinuation.followUpPrompt(question: question, referentTitles: referent)
+            var text = AskContinuation.followUpPrompt(question: question, referentTitles: referent) + languageLine
             if mode == .reroll { text = AskContinuation.rerollSteer(excluding: referent) + text }
             if let scopeLine { text = scopeLine + "\n" + text }
             recordedPrompt = (recap ?? "") + text
@@ -1266,7 +1275,9 @@ public actor AskEngine<Domain: AskDomain> {
             // chose was carried.
             if mode == .reroll { told.append(AskContinuation.rerollSteer(excluding: referent)) }
             recordedPrompt = AskPrompt.promptText(prefix: domain.promptPrefix, lines: told, question: question)
+                + languageLine
             prompt = AskPrompt.promptText(prefix: domain.promptPrefix, lines: told + photoLines, question: question)
+                + languageLine
         }
 
         var appRetrieved = seededAppRetrieved
@@ -1360,9 +1371,9 @@ public actor AskEngine<Domain: AskDomain> {
                 let record = (seeded?.exchanges ?? []) + [exchange]
                 if let made = try await makeSession(
                     tier: tier, collector: collector, relay: relay, isConversation: mode.joinsThread, deadline: deadline
-                ), await seed(made.session, on: made.tier, with: record, deadline: deadline) != nil {
-                    log.routing("\(made.tier.rawValue) seeded a new session with the answer it stopped before re-asking")
-                    box = made
+                ), await seed(made.box.session, on: made.box.tier, with: record, deadline: deadline) != nil {
+                    log.routing("\(made.box.tier.rawValue) seeded a new session with the answer it stopped before re-asking")
+                    (box, traits) = made
                     reseeded = true
                 } else {
                     rolledBack = true
@@ -1384,7 +1395,10 @@ public actor AskEngine<Domain: AskDomain> {
                 box: box, collector: collector, relay: relay,
                 deadline: deadline, continuation: continuation
             )
-            answeredPrompt = retry.recorded
+            // On device, ended with the answer language, as the first prompt
+            // was, by the session it now runs on.
+            let retryLanguageLine = AskContinuation.languageLine(traits.answerLanguage, tier: box.tier)
+            answeredPrompt = retry.recorded + retryLanguageLine
             answeredRetrieved = true
             // No photo this time, unless the first generation's exchange is
             // gone: this one runs on the session whose transcript took the
@@ -1394,7 +1408,7 @@ public actor AskEngine<Domain: AskDomain> {
             // after a stop sends it again, as a rolled-back one's does.
             let resends = stopped != nil
             (answer, needsFreshSession, showsEveryMatch) = try await stream(
-                question: question, prompt: retry.prompt, recordedPrompt: retry.recorded,
+                question: question, prompt: retry.prompt + retryLanguageLine, recordedPrompt: answeredPrompt,
                 images: resends ? sentPhotos : [],
                 box: box, collector: collector, relay: relay,
                 isFollowUp: false, appRetrieved: true,
@@ -1412,7 +1426,7 @@ public actor AskEngine<Domain: AskDomain> {
             // turn asks for and continues by; the box says what the session
             // runs on.
             var fresh = AskConversation(
-                tier: tier, box: box, collector: collector, relay: relay, turns: 1, record: carried,
+                tier: tier, box: box, traits: traits, collector: collector, relay: relay, turns: 1, record: carried,
                 appRetrieved: appRetrieved, needsFreshSession: needsFreshSession,
                 lastReferent: domain.referent(from: answer)
             )
@@ -2540,7 +2554,7 @@ public actor AskEngine<Domain: AskDomain> {
         relay: AskActivityRelay,
         isConversation: Bool,
         deadline: ContinuousClock.Instant
-    ) async throws -> AskSessionBox? {
+    ) async throws -> (box: AskSessionBox, traits: AskSessionTraits)? {
         let context = AskToolContext(
             collector: collector, relay: relay,
             rowLimit: domain.rowLimit(for: tier), tier: tier, isConversation: isConversation
@@ -2561,7 +2575,7 @@ public actor AskEngine<Domain: AskDomain> {
         }
         let seam = self.seam
         let domain = self.domain
-        let build: @Sendable () async throws -> AskSessionBox? = {
+        let build: @Sendable () async throws -> (box: AskSessionBox?, language: String?) = {
             // Asked of the seam, not of the locale: a tier that cannot write
             // the app's language answers in English rather than spending a
             // request that bounces `unsupportedLanguageOrLocale`, and only the
@@ -2576,19 +2590,20 @@ public actor AskEngine<Domain: AskDomain> {
                 domain.instructions(tier: tier, isConversation: isConversation, answerLanguage: language),
                 answerLanguage: language
             )
-            return try await seam.makeSession(tier: tier, tools: tools, instructions: instructions)
+            return (try await seam.makeSession(tier: tier, tools: tools, instructions: instructions), language)
         }
-        guard let made = try await AskDeadline.run(until: deadline, on: clock, build) else {
+        guard let (made, language) = try await AskDeadline.run(until: deadline, on: clock, build) else {
             log.routing("ran out of time building a \(tier.rawValue) session")
             throw AskError.couldNotAnswer
         }
+        guard let made else { return nil }
         // A seam bridging a host's router may answer with another tier's
         // session. The engine runs the turn on the box's tier, and says so
         // here, since tools and instructions were built for the one asked.
-        if let made, made.tier != tier {
+        if made.tier != tier {
             log.routing("asked for a \(tier.rawValue) session and was given a \(made.tier.rawValue) one")
         }
-        return made
+        return (made, AskSessionTraits(answerLanguage: language, toolNames: tools.map(\.name)))
     }
 
     /// Whether a follow-up's prose names something the thread has read — the
