@@ -270,7 +270,7 @@ nonisolated final class AskGenerationProducers: Sendable {
         }
         guard !pending.isEmpty else { return }
         let wait = Task {
-            _ = try? await AskDeadline.run(until: deadline) {
+            _ = try? await AskDeadline.run(until: deadline, on: .continuous) {
                 for task in pending { await task.value }
             }
         }

@@ -176,6 +176,82 @@ import Testing
         let ranOffMain = try await AskDeadline.run(.seconds(5)) { pthread_main_np() == 0 }
         #expect(ranOffMain == true)
     }
+
+    // MARK: - On the engine's clock
+
+    // The race `AskEngine` runs, against an instant on its clock. On a
+    // `TestClock` the deadline passes when the test moves it, so which racer
+    // wins is the test's to say, at any load.
+
+    @Test func onAClockThatStandsTheWorkWins() async throws {
+        let clock = TestClock()
+        let value = try await AskDeadline.run(until: clock.now + .nanoseconds(1), on: AskClock(clock)) { "done" }
+        #expect(value == "done")
+        #expect(clock.sleepers == 0, "the timer the work beat was left asleep")
+    }
+
+    @Test func theDeadlineWinsOnceTheClockReachesIt() async throws {
+        let clock = TestClock()
+        let started = Latch()
+        let work = Latch()
+        defer { work.open() }
+        let deadline = clock.now + .seconds(1)
+        let race = Task {
+            try await AskDeadline.run(until: deadline, on: AskClock(clock)) { () -> String in
+                started.open()
+                await work.wait()
+                return "too late"
+            }
+        }
+        await started.wait()
+        clock.advance(by: .seconds(1))
+        #expect(try await race.value == nil)
+    }
+
+    @Test func aDeadlineTheClockHasReachedStartsNothing() async throws {
+        let clock = TestClock()
+        let ran = Mutex(false)
+        let value = try await AskDeadline.run(until: clock.now, on: AskClock(clock)) { () -> String in
+            ran.withLock { $0 = true }
+            return "started"
+        }
+        #expect(value == nil)
+        #expect(!ran.withLock { $0 })
+    }
+
+    @Test func aCancelledCallerOnAClockThrowsCancellationAndLeavesNoTimer() async throws {
+        let clock = TestClock()
+        let started = Latch()
+        let work = Latch()
+        defer { work.open() }
+        let race = Task {
+            try await AskDeadline.run(until: clock.now + .seconds(1), on: AskClock(clock)) { () -> String in
+                started.open()
+                await work.wait()
+                return "never"
+            }
+        }
+        await started.wait()
+        race.cancel()
+        await #expect(throws: CancellationError.self) { try await race.value }
+        #expect(clock.sleepers == 0, "the cancelled race's timer was left asleep")
+    }
+
+    @Test func aTestClockWakesASleepOnlyAtItsInstant() async throws {
+        let clock = TestClock()
+        try await clock.sleep(until: clock.now)
+        let woke = Latch()
+        let sleep = Task {
+            try await clock.sleep(until: clock.now + .seconds(1))
+            woke.open()
+        }
+        while clock.sleepers == 0, !Task.isCancelled { await Task.yield() }
+        clock.advance(by: .milliseconds(999))
+        #expect(clock.sleepers == 1, "woken before its instant")
+        clock.advance(by: .milliseconds(1))
+        await woke.wait()
+        try await sleep.value
+    }
 }
 
 /// Something a task waits at until it is opened: before the wait, during it,

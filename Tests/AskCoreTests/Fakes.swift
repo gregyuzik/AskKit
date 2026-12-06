@@ -424,8 +424,9 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
 
     /// What each grounded retry's planner was asked, in order.
     let planPrompts = Mutex<[String]>([])
-    /// How long the planner takes to choose, for a test that needs it slow.
-    let planDelay = Mutex<Duration?>(nil)
+    /// Where the planner can be made to wait before it chooses, deaf to
+    /// cancellation: a stalled planner the turn's deadline has to abandon.
+    let planHold = TestHold()
     /// Thrown by the planner, raw, the way a session's failure arrives.
     let planError = Mutex<(any Error)?>(nil)
 
@@ -436,7 +437,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     ) async throws -> Arguments {
         planCalls.withLock { $0 += 1 }
         planPrompts.withLock { $0.append(prompt) }
-        if let delay = planDelay.withLock({ $0 }) { try await Task.sleep(for: delay) }
+        await planHold.pass()
         if let error = planError.withLock({ $0 }) { throw error }
         // A rowless domain's planner has nothing to choose, and chooses it.
         if let nothing = AskNoSearchArguments() as? Arguments { return nothing }
@@ -820,8 +821,9 @@ nonisolated struct FakeDomain: AskDomain {
     let deterministicHold = TestHold()
     var refinement: AskAnswer<FakeRow>?
     var refinementThrows = false
-    /// How long `refine` takes before it answers.
-    var refinementDelay: Duration?
+    /// Where `refine` can be made to wait before it answers, deaf to
+    /// cancellation: a pass the turn's deadline has to abandon.
+    let refinementHold = TestHold()
     /// Whether `refine` asks the model again, on the session it was handed,
     /// the way a pass that looks at photos of the rows it named does, rather
     /// than only reordering what it has.
@@ -981,7 +983,7 @@ nonisolated struct FakeDomain: AskDomain {
             )
             if refineCallsATool { await bridge.recordAToolCall() }
         }
-        if let refinementDelay { try await Task.sleep(for: refinementDelay) }
+        await refinementHold.pass()
         if refinementThrows { throw AskError.couldNotAnswer }
         return refinement
     }
@@ -1138,17 +1140,6 @@ func record(_ stream: AsyncThrowingStream<AskTurnEvent<FakeRow>, any Error>) asy
 /// was still starting, so the waits for a generation to start or be let go
 /// are `spin`s instead.
 nonisolated let testWaitDeadline: Duration = .seconds(15)
-
-/// A clock a test moves by hand: the engine ages its warm session by it.
-nonisolated final class TestClock: Sendable {
-    private let instant = Mutex(ContinuousClock().now)
-
-    var now: ContinuousClock.Instant { instant.withLock { $0 } }
-
-    func advance(by duration: Duration) {
-        instant.withLock { $0 = $0.advanced(by: duration) }
-    }
-}
 
 /// Yield until `condition` holds — a warm is being held, a park has its
 /// waiter — or give up. The caller still asserts: this only stops waiting.
