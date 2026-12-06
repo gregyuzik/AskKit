@@ -42,6 +42,23 @@ import Testing
         #expect(full["x-order"] as? [String] == ["answer", "questionKind", "showsEveryMatch", "tiles", "followUps"])
     }
 
+    /// **Every array the model writes is bounded in the schema it decodes
+    /// against** ("Managing the context window", *Ask the model for less
+    /// content*): the tiles at the most an answer shows, the same number
+    /// `AskAnswer` cuts to, so the two can't drift, and the follow-ups request's
+    /// chips at two, as the reply's own are.
+    @Test func everyArrayTheModelWritesIsBounded() throws {
+        let tiles = try Self.property("tiles", of: Self.encoded(AskReply.generationSchema))
+        #expect(tiles["maxItems"] as? Int == AskAnswer<FakeRow>.maxTiles)
+        #expect(tiles["minItems"] == nil)
+        let reply = try Self.property("followUps", of: Self.encoded(AskReply.generationSchema))
+        let request = try Self.property("followUps", of: Self.encoded(AskFollowUpsReply.generationSchema))
+        #expect(request["minItems"] as? Int == 2)
+        #expect(request["maxItems"] as? Int == 2)
+        #expect(request["minItems"] as? Int == reply["minItems"] as? Int)
+        #expect(request["maxItems"] as? Int == reply["maxItems"] as? Int)
+    }
+
     /// A session written before reply shapes streams its full reply for
     /// either shape, and refuses a photo as it always has.
     @Test func theDefaultStreamsTheFullReplyWhateverTheShape() async throws {

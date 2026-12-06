@@ -627,8 +627,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// a turn that read Private Cloud Compute's default 40 rows
     /// (`AskDomain.rowLimit(for:)`) would otherwise put a wall of tiles under
     /// a one-line answer. The engine cuts every answer's tiles to it, a
-    /// deterministic answer's and a refine pass's included.
-    public static var maxTiles: Int { 24 }
+    /// deterministic answer's and a refine pass's included, and the reply
+    /// schema bounds the model's tile list at it (`AskTileCap`).
+    public static var maxTiles: Int { AskTileCap.maximum }
 
     /// A title shorter than this is only a mention as a whole word: "It" is
     /// inside "with", "Go" inside "Gloomhaven". Longer titles are unlikely
@@ -1158,6 +1159,16 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         guard let neighbour, neighbour.isLetter else { return false }
         return !AskScripts.writesWordsWithoutSpaces(neighbour)
     }
+}
+
+/// The most tiles an answer shows (`AskAnswer.maxTiles`), in a home no
+/// generic parameter hides, so the bound the reply schema puts on the model's
+/// tile list (`AskReply.tiles`) and the cut `AskAnswer` makes after generation
+/// read one number and can't drift. Outside the Foundation Models gate, since
+/// `AskAnswer` compiles on tvOS too.
+nonisolated enum AskTileCap {
+    /// The most tiles: 24.
+    static let maximum = 24
 }
 
 /// Counts the rows a read leaves out of their answers (`AskAnswer`'s

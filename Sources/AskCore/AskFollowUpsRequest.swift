@@ -42,7 +42,11 @@ nonisolated enum AskFollowUpsRequest {
 /// any reply's follow-ups are (`AskReplyReader.chips(_:)`).
 @Generable
 nonisolated struct AskFollowUpsReply: Sendable {
-    @Guide(description: "Two short questions the reader could ask next")
+    /// Exactly two, as `AskReply.followUps` are. "Managing the context window",
+    /// *Ask the model for less content*: "For `Generable` arrays, add an
+    /// `@Guide` macro that specifies a `maximumCount(_:)` to limit the number of
+    /// items the model produces." Its instructions ask for two as well.
+    @Guide(description: "Two short questions the reader could ask next", .count(2))
     var followUps: [String]
 }
 
