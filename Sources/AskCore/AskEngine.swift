@@ -59,9 +59,10 @@ public actor AskEngine<Domain: AskDomain> {
     private let replyShape: AskReplyShape
     private let seam: any AskModelSeam
     private let log: any AskLogSink
-    /// What a warm session's age is read against (`warmMaxAge`): the
-    /// continuous clock, or a test's.
-    private let clock: @Sendable () -> ContinuousClock.Instant
+    /// What a warm session's age (`warmMaxAge`) and a turn's deadline are
+    /// read against, and what the deadline waits on: the continuous clock, or
+    /// a test's.
+    private let clock: AskClock
 
     private var conversation: AskConversation<Row>?
     /// What the thread has said, while no kept conversation carries it: a
@@ -128,16 +129,17 @@ public actor AskEngine<Domain: AskDomain> {
     /// retrieve. Each is a fault under that subsystem, whatever `log` is, and
     /// a `routing` line to a `log` passed here as well.
     public init(domain: Domain, seam: any AskModelSeam, log: (any AskLogSink)? = nil) {
-        self.init(domain: domain, seam: seam, log: log) { ContinuousClock().now }
+        self.init(domain: domain, seam: seam, log: log, clock: .continuous)
     }
 
-    /// The engine with the clock a warm session is aged by, so a test can
-    /// move it past `warmMaxAge` rather than wait five minutes.
+    /// The engine on `clock`, so a test can move a warm past `warmMaxAge`
+    /// rather than wait five minutes, and pass a turn's deadline at the point
+    /// it means to rather than race scripted work against the wall clock.
     init(
         domain: Domain,
         seam: any AskModelSeam,
         log: (any AskLogSink)?,
-        clock: @escaping @Sendable () -> ContinuousClock.Instant
+        clock: AskClock
     ) {
         self.domain = domain
         self.grounding = domain.grounding
@@ -257,16 +259,16 @@ public actor AskEngine<Domain: AskDomain> {
         // made: a screen back before that warm lands still wants it.
         warmIsWanted = true
         guard !isWarming else { return }
-        let now = clock()
+        let now = clock.now()
         if let warm, now - warm.startedAt < Self.warmMaxAge { return }
         // Before the first suspension: a second call arriving while this one
         // builds would otherwise build a second session, and on Private Cloud
         // Compute a second request.
         isWarming = true
         defer { isWarming = false }
-        let deadline = ContinuousClock().now + domain.turnDeadline
+        let deadline = clock.now() + domain.turnDeadline
         let seam = self.seam
-        guard let states = try? await AskDeadline.run(until: deadline, { await seam.tierStates() }) else {
+        guard let states = try? await AskDeadline.run(until: deadline, on: clock, { await seam.tierStates() }) else {
             // Out of time, or a caller that let go, which needs no line.
             if !Task.isCancelled { log.routing("prewarm ran out of time reading which tier can serve") }
             return
@@ -294,7 +296,7 @@ public actor AskEngine<Domain: AskDomain> {
         // builds its own.
         let session = box.session
         let prefix = domain.promptPrefix
-        guard await Self.read(until: deadline, { await session.prewarm(promptPrefix: prefix) }) != nil else {
+        guard await read(until: deadline, { await session.prewarm(promptPrefix: prefix) }) != nil else {
             if !Task.isCancelled { log.routing("prewarm ran out of time warming its \(tier.rawValue) session") }
             return
         }
@@ -330,7 +332,7 @@ public actor AskEngine<Domain: AskDomain> {
     ) -> (box: AskSessionBox, collector: AskCollector<Row>, relay: AskActivityRelay)? {
         guard let warm else { return nil }
         self.warm = nil
-        guard warm.tier == tier, clock() - warm.startedAt < Self.warmMaxAge else { return nil }
+        guard warm.tier == tier, clock.now() - warm.startedAt < Self.warmMaxAge else { return nil }
         return (warm.box, warm.collector, warm.relay)
     }
 
@@ -566,7 +568,7 @@ public actor AskEngine<Domain: AskDomain> {
         // A turn stopped before it began asks nothing.
         try Task.checkCancellation()
         lastTurnStats = nil
-        let started = ContinuousClock().now
+        let started = clock.now()
         // One deadline for the whole turn. The domain's answer without a model,
         // its overview and prompt lines, the read of the tiers, the sessions'
         // builds, the generations, the search the app runs for a model that
@@ -599,7 +601,7 @@ public actor AskEngine<Domain: AskDomain> {
         let domain = self.domain
         let reached: AskAnswer<Row>??
         do {
-            reached = try await AskDeadline.run(until: deadline) {
+            reached = try await AskDeadline.run(until: deadline, on: clock) {
                 try await domain.deterministicAnswer(for: question)
             }
         } catch let chosen as AskError {
@@ -633,7 +635,7 @@ public actor AskEngine<Domain: AskDomain> {
         //    can wait on Private Cloud Compute's availability, and on a
         //    stalled network that wait has no end of its own.
         let seam = self.seam
-        guard let states = try await AskDeadline.run(until: deadline, { await seam.tierStates() }) else {
+        guard let states = try await AskDeadline.run(until: deadline, on: clock, { await seam.tierStates() }) else {
             log.routing("ran out of time reading which tier can serve")
             throw AskError.couldNotAnswer
         }
@@ -712,7 +714,7 @@ public actor AskEngine<Domain: AskDomain> {
             // `restartFloor` left the fallback would more likely draw nothing
             // than something, so the failure renders under what was drawn,
             // as it does with no tier to hand down to.
-            if !drawn.prose.isEmpty, deadline - ContinuousClock().now < Self.restartFloor {
+            if !drawn.prose.isEmpty, deadline - clock.now() < Self.restartFloor {
                 log.routing("\(tier.rawValue) went out with too little time left to hand down — keeping what it drew")
                 refreshStatusAside(notingTransportFailureOn: cools)
                 throw error
@@ -938,9 +940,10 @@ public actor AskEngine<Domain: AskDomain> {
     ///   rollover's re-ask is judged as any ask: silent through most of the
     ///   deadline, it is the half-open connection this is for.
     ///
-    /// The deadline and the ask are both read on `ContinuousClock`, which
-    /// counts on while the app is suspended, so a turn that outlived a
-    /// suspension after its ask reads as silent, and can cool the tier once.
+    /// The deadline and the ask are both read on the engine's clock, the
+    /// continuous one outside a test, which counts on while the app is
+    /// suspended, so a turn that outlived a suspension after its ask reads as
+    /// silent, and can cool the tier once.
     nonisolated static func silenceCools(
         tier: AskTier,
         retried: Bool,
@@ -1042,7 +1045,7 @@ public actor AskEngine<Domain: AskDomain> {
                 // With too little time left to draw a new answer, the
                 // overflow is the turn's error and renders under the prose,
                 // as for a hand-down (`restartFloor`).
-                if !drawn.prose.isEmpty, deadline - ContinuousClock().now < Self.restartFloor {
+                if !drawn.prose.isEmpty, deadline - clock.now() < Self.restartFloor {
                     log.routing("conversation outgrew \(tier.rawValue)'s window with too little time left to roll over — keeping what it drew")
                     if isCurrent(chat) { conversation?.needsFreshSession = true }
                     throw error
@@ -1120,7 +1123,7 @@ public actor AskEngine<Domain: AskDomain> {
         // over reaches this line and reads it then. Inside the turn's
         // deadline, as every hook of the host's that awaits is.
         let domain = self.domain
-        guard let overview = try await AskDeadline.run(until: deadline, { await domain.overview() }) else {
+        guard let overview = try await AskDeadline.run(until: deadline, on: clock, { await domain.overview() }) else {
             log.routing("ran out of time reading the domain's overview")
             throw AskError.couldNotAnswer
         }
@@ -1128,7 +1131,7 @@ public actor AskEngine<Domain: AskDomain> {
         // re-asks with them. The scope's line goes with them, so the planner
         // choosing the search is told the shelf too: it is the choice the
         // scope is there to steer.
-        guard var domainLines = try await AskDeadline.run(until: deadline, {
+        guard var domainLines = try await AskDeadline.run(until: deadline, on: clock, {
             await domain.promptLines(question: question, overview: overview)
         }) else {
             log.routing("ran out of time reading the domain's prompt lines")
@@ -1278,7 +1281,7 @@ public actor AskEngine<Domain: AskDomain> {
         do {
             defer { await relay.end() }
             await relay.begin { continuation.yield(.activity($0)) }
-            rows = try await AskDeadline.run(until: deadline) {
+            rows = try await AskDeadline.run(until: deadline, on: clock) {
                 let arguments: Domain.SearchArguments
                 if let none = AskNoSearchArguments() as? Domain.SearchArguments {
                     // **No planner for a domain with no arguments to plan.**
@@ -1398,6 +1401,8 @@ public actor AskEngine<Domain: AskDomain> {
         // on, whatever tier was asked for.
         let tier = box.tier
         let session = box.session
+        // The deadline's clock, for the closures below that stamp the stream.
+        let clock = self.clock
         if !rowsAlreadyRecorded { await collector.beginTurn() }
         // Two counters, and the session's is the authority.
         //
@@ -1416,8 +1421,8 @@ public actor AskEngine<Domain: AskDomain> {
         // Logged only for a read that had time to start: one entered with
         // none left, as after a search that took the whole deadline, is the
         // discard's to say.
-        let hadTime = ContinuousClock().now < deadline
-        let sessionCallsBefore = await Self.read(until: deadline) { await session.toolCallCount() }
+        let hadTime = clock.now() < deadline
+        let sessionCallsBefore = await read(until: deadline) { await session.toolCallCount() }
         if sessionCallsBefore == nil, hadTime, !Task.isCancelled {
             log.routing("ran out of time reading \(tier.rawValue)'s tool calls")
         }
@@ -1456,7 +1461,7 @@ public actor AskEngine<Domain: AskDomain> {
         collector.setObserver { event in
             switch event {
             case .tool(let activity):
-                firstTool.withLock { if $0 == nil { $0 = ContinuousClock().now } }
+                firstTool.withLock { if $0 == nil { $0 = clock.now() } }
                 outlet.send(.activity(activity))
             case .toolsIdle:
                 // Passed on, not dropped: the engine is the only observer (it
@@ -1468,7 +1473,7 @@ public actor AskEngine<Domain: AskDomain> {
         }
         defer { collector.setObserver(nil) }
         await relay.begin { activity in
-            firstTool.withLock { if $0 == nil { $0 = ContinuousClock().now } }
+            firstTool.withLock { if $0 == nil { $0 = clock.now() } }
             outlet.send(.activity(activity))
         }
 
@@ -1506,7 +1511,7 @@ public actor AskEngine<Domain: AskDomain> {
             try Task.checkCancellation()
             // What the turn has left: a retry or a hand-down races the time the
             // generations before it did not use.
-            outcome = try await AskDeadline.run(until: deadline) { [weak self] in
+            outcome = try await AskDeadline.run(until: deadline, on: clock) { [weak self] in
                 try await self?.seam.withGeneration(onDevice: !isPCC) {
                     var latest = AskReplySnapshot()
                     // Grounding is latched: once true it stays true for the
@@ -1550,7 +1555,7 @@ public actor AskEngine<Domain: AskDomain> {
                         // so the schema it saw is the one it answers in.
                         shape: shape
                     )
-                    askedAt.withLock { $0 = ContinuousClock().now }
+                    askedAt.withLock { $0 = clock.now() }
                     for try await snapshot in stream {
                         latest = snapshot
                         streamed.withLock { $0 = snapshot }
@@ -1562,7 +1567,7 @@ public actor AskEngine<Domain: AskDomain> {
                         // These feed the turn's `[stream]` log line: snapshots,
                         // growths, the first word and the prose's span.
                         let length = partial?.count ?? 0
-                        let now = ContinuousClock().now
+                        let now = clock.now()
                         measuring.withLock {
                             $0.snapshots += 1
                             if length > $0.characters {
@@ -1636,7 +1641,7 @@ public actor AskEngine<Domain: AskDomain> {
 
         // Read again in what is left of the deadline, or, once it has passed,
         // as the latch last read it.
-        let sessionCallsAfter = await Self.read(until: deadline) { await session.toolCallCount() }
+        let sessionCallsAfter = await read(until: deadline) { await session.toolCallCount() }
             ?? transcribed.withLock { $0 }
         let calls = max(
             await collector.toolCallCount - callsBefore,
@@ -1668,7 +1673,7 @@ public actor AskEngine<Domain: AskDomain> {
         stats.timeToFirstWord = measured.firstWord.map { $0 - started }
         stats.timeToLastWord = measured.lastWord.map { $0 - started }
         stats.timeToFirstTool = firstTool.withLock { $0 }.map { $0 - started }
-        stats.duration = ContinuousClock().now - started
+        stats.duration = clock.now() - started
         // A follow-up is logged as grounded by the thread only when the
         // verdict says so: one discarded as ungrounded logs `.nothing`, as does
         // one `.notRequired` keeps that nothing grounded. The answer records
@@ -1679,7 +1684,7 @@ public actor AskEngine<Domain: AskDomain> {
         // Inside the deadline too, and once it has passed not read at all: a
         // truncated answer goes out without its `[usage]` line rather than
         // waiting on a session that may never say.
-        if let usage = await Self.read(until: deadline, { await session.usage() }) ?? nil {
+        if let usage = await read(until: deadline, { await session.usage() }) ?? nil {
             stats.inputTokens = usage.inputTokens
             stats.cachedTokens = usage.cachedTokens
             stats.outputTokens = usage.outputTokens
@@ -1929,7 +1934,7 @@ public actor AskEngine<Domain: AskDomain> {
         deadline: ContinuousClock.Instant,
         continuation: AsyncThrowingStream<Event, any Error>.Continuation
     ) async throws -> AskAnswer<Row>?? {
-        guard ContinuousClock().now < deadline else {
+        guard clock.now() < deadline else {
             log.routing("no time left for the domain's refine pass — the first answer kept")
             return .some(nil)
         }
@@ -1959,7 +1964,7 @@ public actor AskEngine<Domain: AskDomain> {
         )
         defer { announcement.withLock { $0.closed = true } }
         let domain = self.domain
-        return try await AskDeadline.run(until: deadline) {
+        return try await AskDeadline.run(until: deadline, on: clock) {
             try await domain.refine(answer, question: question, tier: tier, session: gated)
         }
     }
@@ -2082,7 +2087,7 @@ public actor AskEngine<Domain: AskDomain> {
             )
             return try await seam.makeSession(tier: tier, tools: tools, instructions: instructions)
         }
-        guard let made = try await AskDeadline.run(until: deadline, build) else {
+        guard let made = try await AskDeadline.run(until: deadline, on: clock, build) else {
             log.routing("ran out of time building a \(tier.rawValue) session")
             throw AskError.couldNotAnswer
         }
@@ -2140,11 +2145,11 @@ public actor AskEngine<Domain: AskDomain> {
     /// The session is the host's when its seam builds its own, and a read
     /// that never returns would otherwise hold the turn in flight past any
     /// deadline and any Stop, and every question after it.
-    nonisolated private static func read<T: Sendable>(
+    nonisolated private func read<T: Sendable>(
         until deadline: ContinuousClock.Instant,
         _ read: @escaping @Sendable () async -> T
     ) async -> T? {
-        try? await AskDeadline.run(until: deadline, read)
+        try? await AskDeadline.run(until: deadline, on: clock, read)
     }
 
     /// Whether the next turn should roll this conversation over rather than
@@ -2159,8 +2164,8 @@ public actor AskEngine<Domain: AskDomain> {
     /// the follow-up fails at once, leaving the session to be started fresh.
     private func shouldRollOver(_ kept: AskConversation<Row>, deadline: ContinuousClock.Instant) async -> Bool {
         let session = kept.box.session
-        let usage = await Self.read(until: deadline) { await session.usage() } ?? nil
-        let size = await Self.read(until: deadline) { await session.contextSize() } ?? nil
+        let usage = await read(until: deadline) { await session.usage() } ?? nil
+        let size = await read(until: deadline) { await session.contextSize() } ?? nil
         // The window rule of the model the session runs on.
         return AskContinuation.shouldRollOver(
             usedTokens: usage.flatMap { ($0.inputTokens ?? 0) + ($0.outputTokens ?? 0) },

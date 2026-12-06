@@ -100,7 +100,8 @@ Deeper notes: `.claude/references/`.
     each builds its tests first. Without `PREPUSH_LIB`, CONTRIBUTING.md says when to run them yourself.
   - A test that passes only while work beats a deadline on the wall clock takes `.racesTheClock`
     (`AskEngineTests.swift`). It is skipped while the load average is past two a core, and
-    `ci.sh test` says how many were.
+    `ci.sh test` says how many were. A deadline that has only to pass while a hold waits races
+    nothing: build the engine on a `TestClock`, wait for the hold, and move the clock past it.
 - **Releases.** `scripts/release.sh VERSION` only (CONTRIBUTING.md's Releases): it signs the tag
   and pushes it before `gh release create --verify-tag`. A `v*` tag and its release can't change
   once out.
