@@ -208,6 +208,18 @@ import Testing
         #expect(try await race.value == nil)
     }
 
+    @Test func anInstantNoTimerCanHoldIsNoDeadline() async throws {
+        // As `aDeadlineNoTimerCanHoldIsNoDeadline`, for the race against an
+        // instant: a sleep until one this far off traps, so no timer is set,
+        // and the work it was given wins.
+        let far = ContinuousClock().now + .seconds(Int.max)
+        let value = try await AskDeadline.run(until: far, on: .continuous) { () -> String in
+            try? await Task.sleep(for: .milliseconds(20))
+            return "done"
+        }
+        #expect(value == "done")
+    }
+
     @Test func aDeadlineTheClockHasReachedStartsNothing() async throws {
         let clock = TestClock()
         let ran = Mutex(false)
