@@ -154,6 +154,15 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   the limit is reached in its place (one step made 19 calls in 21.9 s in the final rule run). A tool of
   such a session therefore reaches the model wrapped, with its name, description and arguments
   unchanged. Private Cloud Compute and `.notRequired` set no limit.
+- **README.md's sample search and the demo's take lists, so several things are one call.** `BookQuery`
+  takes `queries: [String]` where it took `words`, and the demo's `DemoSearchArguments` `queries` and
+  `kinds` (a `@Generable` `DemoRow.Kind`) where it took `query` and `kind`, each bounded with
+  `maximumCount(_:)`; each entry finds what it found alone, and the call reads them together, each row
+  once. With one query, the model asked about several things wrote a call for each, all in one step, and
+  a call past the request's three still cost its writing: "Which of those is the oldest?" searched each
+  title the turn had read, up to 8 calls in English and German and 15 in Japanese. With the lists, the
+  demo's follow-ups made 1.08 calls each and none more than 2, against 2.64 and up to 8, and
+  docs/ADOPTING.md's rules for tools asks the same of a host's search.
 - **On device, a follow-up on the thread's rows that calls nothing and names none of them is asked
   again with a call.** Under `.retrieval` and `.toolCall`, a kept conversation's follow-up, or a seed's
   that carried the thread's rows, unless the app retrieved for the conversation, runs in Apple's default

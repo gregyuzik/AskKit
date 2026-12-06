@@ -116,6 +116,15 @@ answers, and every request there makes at most three calls. Any of the tools mee
 tool too, and that call grounds the answer as any call does: count, in your eval, which tool a session's
 first call goes to.
 
+**A search takes lists, so several things are one call.** Asked about several things, the model writes a
+call for each, all in one step, and a call past a request's three still costs the model its writing.
+With the demo's one query and one kind, "Which of those is the oldest?" searched each title the turn had
+read, up to 8 calls in English and German and 15 in Japanese, and a question across the shelves searched
+each kind. "Tools use guided generation for the `Arguments` property" ("Expanding generation with tool
+calling"): give a search's words and its category as lists, each bounded with `maximumCount(_:)`, as the
+README's `BookQuery` and the demo's `DemoSearchArguments` do. The demo's follow-ups went from 2.64 calls
+each, up to 8, to 1.08, none over 2, with the titles listed in one call.
+
 **On device, five tools at most.** Apple's guidance is "Provide no more than three to five tools per
 request" ("Managing the context window", *Use tool calling efficiently*): each tool's definition rides
 every request, and with ten tools they took 1,898 of the on-device window's 8,192 tokens. The first time

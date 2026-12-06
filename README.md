@@ -162,11 +162,12 @@ nonisolated struct Book: AskRow {
     ]
 }
 
-/// The search's arguments: the model fills them in, or the app for the grounded retry.
+/// The search's arguments: the model fills them in, or the app for the grounded retry. A list, so a
+/// question about several books searches once, not once for each.
 @Generable
 nonisolated struct BookQuery: Sendable {
-    @Guide(description: "Words from the question: a title or an author. Short and literal.")
-    var words: String
+    @Guide(description: "Titles or authors from the question, one short, literal entry for each book to find.", .maximumCount(8))
+    var queries: [String]
 }
 
 /// The one lookup: the model's tool, and the grounded retry's search.
@@ -181,10 +182,10 @@ nonisolated struct SearchBooks: Tool {
         // Notes the call, finishes it however the lookup ends, then reports what it read.
         await context.withToolCall(.searching(scope: nil)) { collector in
             // A one-letter word, such as "a" or "I", names nothing to look for.
-            let asked = Self.words(arguments.words).filter { $0.count > 1 }
-            // A book needs every word, so a question's "the" or "le" can't narrow it to one title. The
-            // trade: "books by Le Guin" reads the whole shelf, which still names the author.
-            let matches = asked.isEmpty ? [] : Book.shelf.filter { asked.isSubset(of: Self.words("\($0.title) \($0.author)")) }
+            let asked = arguments.queries.map { Self.words($0).filter { $0.count > 1 } }.filter { !$0.isEmpty }
+            // A book needs every word of one entry, so a question's "the" or "le" can't narrow it to one title.
+            // The trade: "books by Le Guin" reads the whole shelf, which still names the author.
+            let matches = Book.shelf.filter { book in asked.contains { $0.isSubset(of: Self.words("\(book.title) \(book.author)")) } }
             // Nothing matched, as for "How many books do I own?": the whole shelf, to count or look through.
             let found = matches.isEmpty ? Book.shelf : matches
             let shown = Array(found.prefix(context.rowLimit))
