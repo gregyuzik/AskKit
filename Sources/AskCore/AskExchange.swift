@@ -34,9 +34,8 @@ nonisolated public struct AskExchange: Sendable, Equatable {
     /// answer's prose as the reader was shown it, the question kind it used
     /// (`other` where it chose none), whether it showed every match, the
     /// titles of the tiles it showed, and its chips, a follow-ups request's
-    /// included (`AskFollowUpsRequest`), which may be one run for the seed
-    /// alone and never shown. A `.prose` reply holds its answer and
-    /// follow-ups alone, as `AskProseReply` does.
+    /// included (`AskFollowUpsRequest`). A `.prose` reply holds its answer
+    /// and follow-ups alone, as `AskProseReply` does.
     public let reply: AskReplySnapshot
     /// The reply the exchange was asked for: `AskReply` for `.full`,
     /// `AskProseReply` for `.prose`.

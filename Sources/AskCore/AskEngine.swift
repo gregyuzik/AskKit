@@ -1130,8 +1130,7 @@ public actor AskEngine<Domain: AskDomain> {
     /// The exchange a stopped turn leaves in the record: its question, the
     /// prompt its generation was sent and the prose it had drawn, which the
     /// reader keeps as its answer, with no tiles and no chips, which they
-    /// were never shown (the warm gives its reply two for the seed alone,
-    /// `warmThread`), and the domain's referent of that prose among the
+    /// were never shown, and the domain's referent of that prose among the
     /// rows it had read, as AskUI's store keeps the stopped answer. Its tool
     /// entries are its session's, read when a seed is written. Nil when it
     /// drew nothing.
@@ -2008,10 +2007,8 @@ public actor AskEngine<Domain: AskDomain> {
     /// whether the answer shows every match, which its exchange in the record
     /// says (`AskExchange.shown`). `recordedPrompt` is `prompt` as the record
     /// keeps it, without its photo lines; `schemaSent` says the session has
-    /// the reply's schema already, from a seed's first prompt, so a request
-    /// that sends it only where the session hasn't, on Private Cloud Compute
-    /// or on device where only a first request sends it
-    /// (`AskContinuation.schemaRidesEveryOnDeviceRequest`), doesn't.
+    /// the reply's schema already, from a seed's first prompt or the
+    /// request a re-ask follows, so the request doesn't send it again.
     private func stream(
         question: String,
         prompt: String,
