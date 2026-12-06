@@ -28,25 +28,39 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   opener can be asked for a row deleted since its chat was saved, as a tile already could: the demo's
   opens nothing for one.
 
-- **`AskSession.restoreStoppedExchange(reply:)`**, which puts a generation the engine let go of back into
-  the session's transcript. The on-device session rolls a stopped exchange out, prompt and all, so after
-  the engine stops a first answer it won't keep, the grounded retry's rows would be the session's first
-  prompt, and on device the model copies rows it meets so (#114). `AppleAskSession` puts back the prompt
-  as the SDK wrote it and the reply as the engine's reader kept it, once the SDK's rollback is done: its
-  prose without the runaway, and, where it was stopped in its follow-ups, its kind, `showsEveryMatch`,
-  tiles and the follow-ups it finished, in the schema's order. Measured on device under a forced stall
-  in Japanese and Korean, the re-ask copied rows, notes or titles outside the question's key in 0 of 40
-  asks, against 23 of 40 with the recap re-sent instead.
-  Defaulted to put nothing back, so a session of a host's own needs no change: its re-ask carries the
-  recap, steer and photo the first prompt did, as before.
+- **`AskSession.seed(_:)`, `AskSession.newestToolEntries()` and `AskExchange`: the engine owns the
+  conversation, and a session it can't go on from is replaced by one it seeds** (#159, plan.md §2B). The
+  engine keeps a record of the thread's last three exchanges, each an `AskExchange`: its prompt as sent,
+  without its photo lines, and its reply as the reader was shown it, every field of the reply shape
+  written (the prose, the kind, whether it showed every match, its tiles' titles and its chips, a
+  follow-ups request's included), and for the newest the tool calls and outputs its session's
+  transcript held, which `AppleAskSession` keeps when the SDK rolls a stopped exchange back. After a
+  runaway, a stop, the token cap, a failure, the deadline, a rollover, a hand-down or a relaunch, the
+  next question builds a new session and the engine writes into it, before its first request, the
+  newest exchanges that fit its window, then asks a follow-up's prompt, the referent straight before
+  the question, on it. Exchanges that don't fit are recapped ahead of that prompt. A seeded session
+  carries the thread's rows, so a follow-up naming one is grounded as on the session it replaced, and
+  an ungrounded answer on it gets the grounded retry, whose planner is told what the last answer was
+  about. A relaunched thread is seeded with its questions, prose and titles, and no rows. In plan.md's
+  trial on device, a seeded next ask lost the referent 0.28 of the time in Japanese and 0.05 in
+  English, against 0.93 and 0.45 for a fresh session with the recap, in about half its time; after a
+  runaway, it ran away 2 times in 8 against 7 in 8 on the session that ran away. `AppleAskSession`
+  writes each exchange as a prompt in its shape's response format, the first carrying the schema, the
+  newest's tool entries, and the reply as a structured response; it seeds only a session with no
+  request yet. Both requirements are defaulted, to seed nothing and keep no tool entries, so a session
+  of a host's own needs no change and opens with the recap, as before.
 
 ### Changed
 
 - **After an answer the token cap cut, or a runaway the engine stopped, the next question starts a
-  fresh session with the recap.** The runaway is on the session, and the next request on it ran away
-  too 24 times in 28 in #145's runs; a stopped one is rolled back out of the session's transcript, the
-  turn the reader saw with it. The stream reports `.summarized`, as after a turn the deadline
-  abandoned.
+  new session, seeded with the thread's record** (`AskSession.seed(_:)`, under Added), or opened with
+  the recap where the session can't be seeded. The runaway is on the session, and the next request on
+  it ran away too 24 times in 28 in #145's runs; a stopped one is rolled back out of the session's
+  transcript, the turn the reader saw with it. The stream reports `.summarized` only when a recap is
+  in the prompt: a seed that holds the whole record tells none.
+- **A seeded session's requests send no schema.** The seed's first prompt carries the reply's schema,
+  as a session's first request does, so neither the request after it nor the grounded retry's re-ask on
+  it sends the schema again.
 - **`AppleModelSeam.withGeneration(onDevice:_:)` runs its body on no actor.** It ran on the seam's, so
   an engine's work on each snapshot of a generation held every other caller of the seam through it:
   other engines' reads of the tiers, the mirror's refreshes and the failures its sessions note. The
@@ -72,8 +86,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   with the kind, tiles and chips the model had finished, and no refine pass. A runaway that stalls,
   sending nothing until the cap, is stopped after 3 s of silence where the turn would throw its answer
   away anyway (an ungrounded answer on a fresh session under `.retrieval` or `.toolCall`), and the
-  grounded retry runs at once, once the stopped answer is back in the session's transcript
-  (`AskSession.restoreStoppedExchange(reply:)`, under Added); a kept answer that stalls still runs on to
+  grounded retry runs at once, on a new session seeded with the stopped answer as its reader kept it,
+  every field written (`AskSession.seed(_:)`, under Added); a kept answer that stalls still runs on to
   the cap, whose last snapshot carries the rest of its sentence. An answer the stop or the cap left with no
   follow-ups asks for two on their own, from a new session with no tools, told only the question and the
   answer: about a second, after the prose is drawn, and a failure leaves the answer with none. Private

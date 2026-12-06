@@ -67,7 +67,8 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     /// that may still be writing on it, or an on-device reply ran away, to
     /// its cap or to a stop that rolled the turn back out of the transcript
     /// (`AskRunaway`), so its transcript can't be trusted: the next question
-    /// starts fresh with the recap rather than building on it.
+    /// starts a new session seeded with `record` (`AskSession.seed(_:)`),
+    /// or with a recap of it, rather than building on this one.
     var needsFreshSession: Bool
     /// What the last answer was about, as the DOMAIN reads it: tiles for one
     /// domain, tiles or else the rows its prose names for another. A

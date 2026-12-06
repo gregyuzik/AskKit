@@ -1330,8 +1330,7 @@ public actor AskEngine<Domain: AskDomain> {
                 let exchange = AskRecordedExchange(
                     tail: AskThreadTail(question: question, answer: stopped.answer ?? "", rowTitles: []),
                     exchange: AskExchange(prompt: recordedPrompt, reply: stopped, shape: replyShape),
-                    session: box.session,
-                    appRetrieved: seededAppRetrieved
+                    session: box.session
                 )
                 let record = (seeded?.exchanges ?? []) + [exchange]
                 if let made = try await makeSession(
@@ -1666,7 +1665,9 @@ public actor AskEngine<Domain: AskDomain> {
         let tier = box.tier
         let session = box.session
         stoppedReply = nil
-        drawn.ask(.init(prompt: recordedPrompt, session: session, collector: collector, appRetrieved: appRetrieved))
+        // The rows a re-ask carries are recorded before its prompt exists,
+        // and only its prompt carries the app's rows.
+        drawn.ask(.init(prompt: recordedPrompt, session: session, collector: collector, appRetrieved: rowsAlreadyRecorded))
         if !rowsAlreadyRecorded { await collector.beginTurn() }
         // Two counters, and the session's is the authority.
         //
