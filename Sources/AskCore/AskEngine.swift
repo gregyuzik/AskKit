@@ -1645,8 +1645,16 @@ public actor AskEngine<Domain: AskDomain> {
         let rows = await collector.groundingRows
         let turnRows = await collector.turnRows
         let threadRows = await collector.rows
+        // **The reply as the answer keeps it** (`AskReplyReader.reply(_:)`):
+        // its prose without what the reply's structure left after it, and
+        // where the cap cut it, whether it is finished. Nil where the
+        // deadline cut the stream, which keeps its last partial.
+        let reading = outcome.map(AskReplyReader.reply)
+        // The verdict reads the prose the turn keeps, never the raw field: a
+        // title only in what the reply's structure left names nothing shown.
+        let kept = reading?.text ?? AskReplyReader.partial(streamed.withLock { $0 }.answer ?? "")
         let isGrounded = appRetrieved || calls > 0
-            || (isFollowUp && (!turnRows.isEmpty || Self.namesAThreadRow(streamed.withLock { $0 }.answer, rows: rows)))
+            || (isFollowUp && (!turnRows.isEmpty || Self.namesAThreadRow(kept, rows: rows)))
         // What the domain's policy keeps: a grounded answer, or under
         // `.notRequired` any answer, which then records that nothing grounded
         // it. One rule for a finished answer and a truncated one.
@@ -1733,7 +1741,7 @@ public actor AskEngine<Domain: AskDomain> {
         }
 
         // The ceiling: the deadline cut the stream where `streamed` got to.
-        guard let outcome else {
+        guard let outcome, let reading else {
             // **Shut before the snapshot is taken.** The loop the deadline let
             // go of may still be running, and sets `streamed` before it sends
             // what it read: shut first, every partial that got out is of a
@@ -1792,11 +1800,7 @@ public actor AskEngine<Domain: AskDomain> {
         }
 
         let raw = outcome.answer ?? ""
-        // **The reply as the answer keeps it** (`AskReplyReader.reply(_:)`):
-        // its prose without what the reply's structure left after it, and
-        // where the cap cut it, whether it is finished. A field that held
-        // only that structure held no answer.
-        let reading = AskReplyReader.reply(outcome)
+        // A field that held only the reply's structure held no answer.
         guard !reading.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             log.discard(AskDiscard(tier: tier, reason: .empty, text: ""))
             logTurn(stats)

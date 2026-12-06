@@ -166,18 +166,25 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      discards nothing ungrounded, from the first token; under `.retrieval` and `.toolCall`, once the turn
      is grounded. It is grounded when the model called a tool, the app searched for it (the grounded
      retry), or, on a follow-up, the turn read rows or the prose names a row the thread has read.
-   - Each `.partial` is the prose as far as it can be drawn (`AskPrompt.partialText`). A model that takes
-     its prose for finished and loses its place in the reply writes the reply's structure into the field
-     as text: the on-device model closes it with `」` or `,` where the reply closes it with `"`, then
-     writes the reply's `}`, its next key or its end-of-turn token (`知りたいですか？」}ctrl46`,
-     `あります。\n\nquestionKind: `). The prose is cut where that begins, read from the text's shape: a `」` or
-     `』` it never opened, a `"` it left unpaired straight after a word, or a `}` that closes nothing,
-     with that structure after it; a `,` with nothing but it after it; a line that opens with a key of
-     the reply's schema; a control token in angle brackets. What could still turn out to be that
-     structure, such as a trailing `」`, `"` or `,` or a key half-written, waits for the words after it,
-     as do a trailing space and a dangling emphasis marker, and the cut runs again on what that trim
-     leaves (`three, **` draws `three`). So the drawn prose only ever grows (house rule 5), and a
-     truncated or stopped answer, the last partial drawn, ends before the structure.
+   - **One reader.** The model's raw text is read in one place, the reply reader (`AskReplyReader`):
+     each snapshot once, as it arrives, and the reply the stream ended on once (step 9). What it keeps
+     is what the turn measures, judges, draws, answers with and saves, and nothing after it cleans that
+     again ([Persistence and history](#persistence-and-history)).
+   - Each `.partial` is the prose as far as it can be drawn (`AskReplyReader.partial(_:)`). A model that
+     takes its prose for finished and loses its place in the reply writes the reply's structure into
+     the field as text: the on-device model closes it with `」` or `,` where the reply closes it with
+     `"`, then writes the reply's `}`, its next key or its end-of-turn token (`知りたいですか？」}ctrl46`,
+     `あります。\n\nquestionKind: `). The prose is cut where that begins, read from the text's shape
+     (`AskReplyResidue`): a `」` or `』` it never opened, a `"` it left unpaired straight after a word,
+     or a `}` or `]` that closes nothing, with that structure after it; a `,` with nothing but it after
+     it; after a sentence's end, a `{` or `[` that opens the reply or a key, `=` in its colon's place
+     included (`です。tiles=[`); a line that opens with a key of the reply's schema, past a bullet or a
+     heading marker; a control token in angle brackets. What could still turn out to be that
+     structure, such as a trailing `」`, `"`, `,`, `}` or `]`, a `{` after a sentence's end or a key
+     half-written, waits for the words after it, as do a trailing space and a dangling emphasis marker,
+     and the cut runs again on what that trim leaves (`three, **` draws `three`). So the drawn prose
+     only ever grows (house rule 5), and a truncated or stopped answer, the last partial drawn, ends
+     before the structure.
 8. **The grounding verdict.** Every policy judges grounded by that test; the domain's `grounding` decides
    what becomes of a stream that ends ungrounded:
    - **`.retrieval`**, the default. A fresh session gets the grounded retry: the stream reports
@@ -192,12 +199,14 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
 
    The answer records what grounded it: a tool call, the app's search, the thread's rows on a follow-up,
    or nothing (`AskAnswer.grounding`).
-9. **The answer.** The reply becomes an `AskAnswer`. Its prose loses what the reply's structure left
-   after it, cut as step 7 cuts a partial but by the structure the model wrote out alone, since a
-   finished field's end is the prose's (a `」` or `"` it ends with stays, a `,` goes, and so does a `**`
-   the cut parted from its partner, as it did while it streamed), and a reply with no prose before that
-   structure fails as an empty one. Then it loses headings and bullets, its question
-   kind is normalized to the domain's vocabulary, and its follow-ups are cleaned: cut where the reply's
+9. **The answer.** The reply becomes an `AskAnswer` (`AskReplyReader.reply(_:)`). Its prose loses
+   headings and bullets, then what the reply's structure left after it, cut as step 7 cuts a partial but
+   by the structure the model wrote out alone, since a finished field's end is the prose's (a `」` or
+   `"` it ends with stays, a `,` goes, as do a `{`, `[`, `}` or `]` there after a sentence's end, and so
+   does a `**` the cut parted from its partner, as it did while it streamed). Tidied first, a key the
+   model wrote behind a bullet is cut as the key line it becomes (#155). A reply with no prose before
+   that structure fails as an empty one. Its question kind is normalized to the domain's vocabulary, and
+   its follow-ups are cleaned: cut where the reply's
    structure ran into them (a control token such as `<ctrl46>`, or a `]` or `}` the chip never opened:
    straight after a corner bracket it never opened either (`ですか？」]}`), with a control token
    written bare such as `ctrl46` or a Markdown code fence's backticks straight after it, whatever
@@ -223,12 +232,12 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    answer is, its routing line tagged `answerCap`, it is then kept one of three ways, and no refine pass
    runs on it. Cut in its prose where the model had closed the field and written the reply's structure
    after it (`AskReplyResidue.showsTheFieldEnded`: `」, `, a key on a line of its own, a `}` that closes
-   nothing; a trailing `,` only straight after a sentence's end), its prose is whole, and it is a
+   nothing; a trailing `,`, `{`, `[`, `}` or `]` only straight after a sentence's end), its prose is whole, and it is a
    finished answer with no kind, tiles or follow-ups, which the model never began. Cut in its prose
    with nothing to say so, it is truncated by the deadline's rule (step 10). Cut in its follow-ups,
    after its prose, kind and tiles were finished, it is a finished answer, with every follow-up before
    the last and the last only where the model closed it and wrote the reply's structure after it
-   (`AskAnswer.followUpsFinishedBeforeTheCap`), as an on-device runaway does (#145). On device the cap
+   (`AskReplyReader.chipsFinishedBeforeTheCap(_:)`), as an on-device runaway does (#145). On device the cap
    is reached by runaways, never by long prose ([Tiers and the seam](#tiers-and-the-seam)). A plan or a
    refine pass's response that reaches its cap throws instead, since cut inside its last field either
    can decode as a finished one: the plan fails the turn (`planCap`), and the refine pass keeps the first
@@ -1500,6 +1509,13 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   (`AskContinuation.recap`), marked in the thread by "Earlier in this chat is summarized".
 - **referent**: the titles of the rows an answer was about (`AskDomain.referent(from:)`). The next
   follow-up's "those" or "it" resolves against them.
+- **reply reader**: `AskReplyReader`, the one code that reads a model's raw reply text, each snapshot
+  and the reply a stream ended on, once, in `AskEngine`; everything after it trusts what it kept. A
+  saved turn carries its stamp (`AskThreadEntry.replyReader`), and one without, from a build before
+  it, is read once as the thread is read.
+- **residue**: what the reply's structure leaves in a field once the model loses its place in the
+  reply: a closing mark, a brace or bracket, the next key, a control token or a code fence written as
+  text (`AskReplyResidue`).
 - **reply shape**: which of two static schemas a domain's turns ask the model to write
   (`AskReplyShape`): `.full`, `AskReply`, or `.prose`, `AskProseReply`, its answer and follow-ups alone,
   whose answers show no tiles. One per domain for its life.

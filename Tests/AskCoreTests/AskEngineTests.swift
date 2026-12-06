@@ -1870,6 +1870,25 @@ extension Trait where Self == ConditionTrait {
         #expect(recording.askError == nil)
     }
 
+    /// The verdict reads the prose the turn keeps, as the reader reads it
+    /// (`AskReplyReader`), never the raw field: a title the model wrote only
+    /// in what the reply's structure left after its prose names nothing the
+    /// reader is shown, so it grounds no follow-up.
+    @Test func aTitleOnlyInTheRepliesResidueDoesNotGroundAFollowUp() async {
+        let (engine, seam, _) = makeEngine()
+        let session = seam.session(for: .privateCloud)
+        session.script(grounded("First.", tiles: ["Rumours"]))
+        _ = await record(engine.ask("first"))
+        session.script(FakeSession.Script(
+            snapshots: [.answering("Sure, that was a good year."), .answering("Sure, that was a good year.」}ctrl46 Rumours")],
+            toolCallsAfter: 0
+        ))
+        let recording = await record(engine.ask("second"))
+        #expect(recording.partials.isEmpty)
+        #expect(recording.answer == nil)
+        #expect(recording.askError == .ungrounded)
+    }
+
     /// A short title is a mention only as a whole word, and at a partial's
     /// end its word may not have ended: "Go" ends "You might like Go", and a
     /// snapshot later it is inside "Gothic", where the verdict finds nothing.
