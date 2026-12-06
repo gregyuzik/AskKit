@@ -29,6 +29,18 @@ nonisolated public enum AskDeadline {
         _ duration: Duration,
         _ operation: @escaping @Sendable () async throws -> T
     ) async throws -> T? {
+        // No timer for a deadline a sleep can't count: it traps on one.
+        guard let wait = timerWait(duration) else { return try await race(operation, against: nil) }
+        return try await race(operation) { try? await Task.sleep(for: wait) }
+    }
+
+    /// `operation` against `expiry`, which returns once the deadline has
+    /// passed, or against nothing when there is none: its value, or `nil`
+    /// when the expiry came first.
+    private static func race<T: Sendable>(
+        _ operation: @escaping @Sendable () async throws -> T,
+        against expiry: (@Sendable () async -> Void)?
+    ) async throws -> T? {
         // A one-shot relay: whichever racer reports first is the answer.
         // Only the first element is read, and a finished stream ignores every
         // later yield, so "first wins" needs no lock of its own.
@@ -43,9 +55,8 @@ nonisolated public enum AskDeadline {
             }
         }
         let timer = Task {
-            // No timer for a deadline a sleep can't count: it traps on one.
-            guard let wait = timerWait(duration) else { return }
-            try? await Task.sleep(for: wait)
+            guard let expiry else { return }
+            await expiry()
             relay.yield(nil)
             relay.finish()
         }
@@ -77,19 +88,37 @@ nonisolated public enum AskDeadline {
         return duration
     }
 
-    /// The same race against an instant: what is left of a budget begun
-    /// earlier, which is how `AskEngine` gives a whole turn one deadline.
-    /// Nothing left, and nothing is started, since an operation begun only to
-    /// be abandoned would go on running.
+    /// The same race against an instant on `clock`: what is left of a budget
+    /// begun earlier, which is how `AskEngine` gives a whole turn one
+    /// deadline. Nothing left, and nothing is started, since an operation
+    /// begun only to be abandoned would go on running.
     static func run<T: Sendable>(
         until deadline: ContinuousClock.Instant,
+        on clock: AskClock,
         _ operation: @escaping @Sendable () async throws -> T
     ) async throws -> T? {
-        let remaining = deadline - ContinuousClock().now
+        let remaining = deadline - clock.now()
         guard remaining > .zero else {
             try Task.checkCancellation()
             return nil
         }
-        return try await run(remaining, operation)
+        guard timerWait(remaining) != nil else { return try await race(operation, against: nil) }
+        return try await race(operation) { try? await clock.sleep(deadline) }
     }
+}
+
+/// What a deadline is counted on: the continuous clock, or a test's, which
+/// moves only when the test moves it (`AskEngine`'s internal initializer).
+nonisolated struct AskClock: Sendable {
+    let now: @Sendable () -> ContinuousClock.Instant
+    /// Returns once `now` has reached the instant, or throws when the task
+    /// sleeping is cancelled first.
+    let sleep: @Sendable (_ until: ContinuousClock.Instant) async throws -> Void
+
+    init<C: Clock>(_ clock: C) where C.Instant == ContinuousClock.Instant {
+        now = { clock.now }
+        sleep = { try await clock.sleep(until: $0, tolerance: nil) }
+    }
+
+    static let continuous = AskClock(ContinuousClock())
 }

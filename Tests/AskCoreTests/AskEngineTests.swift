@@ -27,13 +27,18 @@ extension Trait where Self == ConditionTrait {
     /// deadline on the wall clock: the snapshot has to arrive inside the 120 ms
     /// the test gave the turn, or the first generation inside 900.
     ///
-    /// `AskDeadline` reads the real clock and takes none from a test, so each
-    /// of these has a margin, and a margin is a guess at how long scripted work
-    /// waits for a core. While the Mac is under load the test isn't run and is
-    /// named as skipped: failing then, it would say nothing about the engine.
-    /// Not for a deadline that only has to expire, or a wait only a failing
-    /// test sits out (`testWaitDeadline`, the suites' time limits): those pass
-    /// late.
+    /// These run their engine on the continuous clock, so each has a margin,
+    /// and a margin is a guess at how long scripted work waits for a core.
+    /// While the Mac is under load the test isn't run and is named as skipped:
+    /// failing then, it would say nothing about the engine. Not for a deadline
+    /// that only has to expire, or a wait only a failing test sits out
+    /// (`testWaitDeadline`, the suites' time limits): those pass late. And not
+    /// for a deadline that has to pass while a host's hook or a session's read
+    /// is held: that test builds its engine on a `TestClock`, waits for the
+    /// hold, and moves the clock past the deadline, so it races nothing. What
+    /// keeps the rest on the wall clock is the fake session: its scripted
+    /// stream gives no sign that the engine has read its last snapshot or
+    /// stamped its ask, and a script's `delay` sleeps on the real clock.
     ///
     /// **The average is a blunt reading, and this skips sooner than it has to.**
     /// With the average at 150 on 12 cores and little of it waiting for one,
@@ -62,7 +67,7 @@ extension Trait where Self == ConditionTrait {
         let seam = FakeSeam(status: AskModelStatus(), states: states, bridge: domain.bridge, gate: gate)
         let log = FakeLogSink()
         guard let clock else { return (AskEngine(domain: domain, seam: seam, log: log), seam, log) }
-        return (AskEngine(domain: domain, seam: seam, log: log) { clock.now }, seam, log)
+        return (AskEngine(domain: domain, seam: seam, log: log, clock: AskClock(clock)), seam, log)
     }
 
     /// A session that answers, having called a tool.
@@ -1120,12 +1125,17 @@ extension Trait where Self == ConditionTrait {
 
     /// A slow host tool that uses up the deadline cools nothing: the tier
     /// called it, and the time went to the host.
-    @Test(.racesTheClock) func aSlowHostToolThatUsesUpTheDeadlineDoesNotCoolTheTier() async {
+    @Test func aSlowHostToolThatUsesUpTheDeadlineDoesNotCoolTheTier() async throws {
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .seconds(1)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(toolNeverReturns: true))
-        let recording = await record(engine.ask("q"))
+        let bridge = domain.bridge
+        async let asked = record(engine.ask("q"))
+        try await spin("the host's tool to be called") { bridge.openToolCalls.withLock { $0 } > 0 }
+        clock.advance(by: .seconds(1))
+        let recording = await asked
         #expect(recording.askError == .couldNotAnswer)
         #expect(recording.activities == [.searching(scope: "records")])
         // The cooldown is noted ahead of the refresh, in the one task beside
@@ -1137,15 +1147,20 @@ extension Trait where Self == ConditionTrait {
     /// Nor does a grounded retry's re-ask the deadline gives up on: the tier
     /// answered the turn's first ask moments before, and the app's search
     /// between the two, the host's, may have taken the time.
-    @Test(.racesTheClock) func aGroundedRetryTheDeadlineGivesUpOnDoesNotCoolTheTier() async {
+    @Test func aGroundedRetryTheDeadlineGivesUpOnDoesNotCoolTheTier() async throws {
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .seconds(1)
-        let (engine, seam, _) = makeEngine(domain: domain)
-        seam.session(for: .privateCloud).scripts([
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
+        let session = seam.session(for: .privateCloud)
+        session.scripts([
             FakeSession.Script(snapshots: [.answering("Unread.")]),
             FakeSession.Script(hangs: true)
         ])
-        let recording = await record(engine.ask("q"))
+        async let asked = record(engine.ask("q"))
+        try await spin("the grounded retry to be asked") { session.prompts.withLock { $0 }.count == 2 }
+        clock.advance(by: .seconds(1))
+        let recording = await asked
         #expect(recording.restarts == [.privateCloud], "only the grounded retry")
         #expect(recording.askError == .couldNotAnswer)
         await eventually { seam.refreshes.withLock { $0 } >= 1 }
@@ -3738,8 +3753,9 @@ extension Trait where Self == ConditionTrait {
         // abandoned at the domain's turn deadline. Waited on, it would leave a
         // warm forever being made, and every later prewarm would find it so
         // and do nothing.
+        let clock = TestClock()
         let domain = FakeDomain()
-        let (engine, seam, log) = makeEngine(domain: domain)
+        let (engine, seam, log) = makeEngine(domain: domain, clock: clock)
         let hangs: [(hold: TestHold, logged: String)] = [
             (seam.tierStatesHold, "prewarm ran out of time reading which tier can serve"),
             (seam.languageHold, "prewarm could not make a privateCloud session")
@@ -3748,11 +3764,10 @@ extension Trait where Self == ConditionTrait {
             domain.deadlineOverride.set(.milliseconds(200))
             hold.arm(once: true)
             defer { hold.release() }
-            let gaveUp = try await AskDeadline.run(.seconds(5)) {
-                await engine.prewarm()
-                return true
-            }
-            #expect(gaveUp == true, "the prewarm waited on a call that never returns")
+            async let warming: Void = engine.prewarm()
+            try await spin("the prewarm to be held") { hold.waiters > 0 }
+            clock.advance(by: .milliseconds(200))
+            await warming
             #expect(await !engine.hasWarm)
             #expect(log.routings.withLock { $0 }.contains { $0.hasPrefix(logged) })
         }
@@ -3767,17 +3782,17 @@ extension Trait where Self == ConditionTrait {
     /// and every later prewarm would find it so and do nothing. Given up on,
     /// it is no warm to hand the next question.
     @Test func aWarmWhoseSessionNeverFinishesWarmingGivesUpAndTheNextIsMade() async throws {
+        let clock = TestClock()
         let domain = FakeDomain()
         domain.deadlineOverride.set(.milliseconds(200))
-        let (engine, seam, log) = makeEngine(domain: domain)
+        let (engine, seam, log) = makeEngine(domain: domain, clock: clock)
         let session = seam.session(for: .privateCloud)
         session.holdsPrewarm.withLock { $0 = true }
         defer { session.releasePrewarm() }
-        let gaveUp = try await AskDeadline.run(.seconds(5)) {
-            await engine.prewarm()
-            return true
-        }
-        #expect(gaveUp == true, "the prewarm waited on a session's warm that never returns")
+        async let warming: Void = engine.prewarm()
+        try await spin("the session's warm to be asked for") { !session.prewarmCalls.withLock { $0.isEmpty } }
+        clock.advance(by: .milliseconds(200))
+        await warming
         #expect(await !engine.hasWarm)
         #expect(log.routings.withLock { $0 }.contains("prewarm ran out of time warming its privateCloud session"))
 
@@ -4354,19 +4369,23 @@ extension Trait where Self == ConditionTrait {
         #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == true)
     }
 
-    @Test(.racesTheClock) func theDeadlineBoundsTheSearchTheAppRunsForTheModel() async {
+    @Test func theDeadlineBoundsTheSearchTheAppRunsForTheModel() async throws {
         // The turn's deadline bounds the grounded retry's planner and search
         // too. Unbounded, a stalled planner would hold the turn until the
-        // reader tapped Stop.
+        // reader tapped Stop, and this test until its time limit.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(400)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         let session = seam.session(for: .privateCloud)
         session.script(FakeSession.Script(snapshots: [.answering("Unread.")]))
-        session.planDelay.withLock { $0 = .seconds(5) }
-        let started = ContinuousClock().now
-        let recording = await record(engine.ask("q"))
-        #expect(ContinuousClock().now - started < .seconds(4))
+        let planning = session.planHold
+        planning.arm()
+        defer { planning.release() }
+        async let asked = record(engine.ask("q"))
+        try await spin("the planner to be held") { planning.waiters > 0 }
+        clock.advance(by: .milliseconds(400))
+        let recording = await asked
         #expect(recording.askError == .couldNotAnswer)
     }
 
@@ -4385,23 +4404,32 @@ extension Trait where Self == ConditionTrait {
         #expect(recording.askError == .couldNotAnswer)
     }
 
-    @Test(.racesTheClock) func aRefinementPastTheDeadlineKeepsTheFirstAnswer() async {
+    @Test func aRefinementPastTheDeadlineKeepsTheFirstAnswer() async throws {
         // The refine pass is inside the turn, so the turn's deadline bounds
         // it. Past it the first answer stands, since it is already a good one,
         // and the pass abandoned on the answer's session takes that session
         // with it: the next question starts fresh.
+        //
+        // The clock moves only once the pass is held, so the deadline passes
+        // during it: moved before the pass began, it would find no time left,
+        // ask nothing and keep the session.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(400)
         domain.refinement = AskAnswer(text: "Refined.")
-        domain.refinementDelay = .seconds(5)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let refining = domain.refinementHold
+        refining.arm(once: true)
+        defer { refining.release() }
+        let (engine, seam, log) = makeEngine(domain: domain, clock: clock)
         let session = seam.session(for: .privateCloud)
         session.script(grounded("First draft.", tiles: ["Rumours"]))
-        let started = ContinuousClock().now
-        let first = await record(engine.ask("first"))
-        #expect(ContinuousClock().now - started < .seconds(4))
+        async let asked = record(engine.ask("first"))
+        try await spin("the refine pass to be held") { refining.waiters > 0 }
+        clock.advance(by: .milliseconds(400))
+        let first = await asked
         #expect(first.answer?.text == "First draft.")
         #expect(first.error == nil)
+        #expect(log.routings.withLock { $0 }.contains("the domain's refine pass ran out of time — the first answer kept"))
         session.script(grounded("Second."))
         let second = await record(engine.ask("second"))
         #expect(second.summarizedCount == 1)
@@ -4695,15 +4723,19 @@ extension Trait where Self == ConditionTrait {
     /// turn's deadline too. A host session that never answers how many
     /// tools its transcript holds fails the turn at its deadline, and the
     /// next question is answered.
-    @Test(.racesTheClock) func aSessionThatNeverCountsItsToolCallsEndsTheTurnAtItsDeadline() async throws {
+    @Test func aSessionThatNeverCountsItsToolCallsEndsTheTurnAtItsDeadline() async throws {
+        let clock = TestClock()
         let domain = FakeDomain()
         domain.deadlineOverride.set(.milliseconds(200))
-        let (engine, seam, log) = makeEngine(domain: domain)
+        let (engine, seam, log) = makeEngine(domain: domain, clock: clock)
         let session = seam.session(for: .privateCloud)
         session.script(grounded("Answer."))
         session.countRead.arm()
         defer { session.countRead.release() }
-        let hung = await record(engine.ask("first"))
+        async let asked = record(engine.ask("first"))
+        try await spin("the tool-call count to be held") { session.countRead.waiters > 0 }
+        clock.advance(by: .milliseconds(200))
+        let hung = await asked
         #expect(hung.askError == .couldNotAnswer)
         #expect(log.routings.withLock { $0 }.contains("ran out of time reading privateCloud's tool calls"))
 
@@ -4715,17 +4747,21 @@ extension Trait where Self == ConditionTrait {
 
     /// A session that never reports its usage costs the turn its `[usage]`
     /// line, not its answer: the answer goes out by the deadline.
-    @Test(.racesTheClock) func aSessionThatNeverReportsItsUsageStillAnswersByTheDeadline() async throws {
+    @Test func aSessionThatNeverReportsItsUsageStillAnswersByTheDeadline() async throws {
+        let clock = TestClock()
         let domain = FakeDomain()
         domain.deadlineOverride.set(.milliseconds(200))
-        let (engine, seam, log) = makeEngine(domain: domain)
+        let (engine, seam, log) = makeEngine(domain: domain, clock: clock)
         let session = seam.session(for: .privateCloud)
         var script = grounded("Answer.")
         script.usage = AskUsage(inputTokens: 900, outputTokens: 40)
         session.script(script)
         session.usageHold.arm()
         defer { session.usageHold.release() }
-        let recording = await record(engine.ask("q"))
+        async let asked = record(engine.ask("q"))
+        try await spin("the usage read to be held") { session.usageHold.waiters > 0 }
+        clock.advance(by: .milliseconds(200))
+        let recording = await asked
         #expect(recording.answer?.text == "Answer.")
         #expect(log.turns.withLock { $0 }.last?.inputTokens == nil)
     }
@@ -4734,18 +4770,19 @@ extension Trait where Self == ConditionTrait {
     /// follow-up at its deadline, rather than holding it, and every question
     /// after it, for good.
     @Test func aKeptSessionThatNeverSizesItsWindowEndsTheFollowUpAtItsDeadline() async throws {
+        let clock = TestClock()
         let domain = FakeDomain()
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         let session = seam.session(for: .privateCloud)
         session.script(grounded("Answer."))
         _ = await record(engine.ask("first"))
         domain.deadlineOverride.set(.milliseconds(200))
         session.contextSizeHold.arm()
         defer { session.contextSizeHold.release() }
-        let hung = try #require(
-            try await AskDeadline.run(.seconds(5)) { await record(engine.ask("second")) },
-            "the follow-up waited on a window size that never came"
-        )
+        async let asked = record(engine.ask("second"))
+        try await spin("the window size to be held") { session.contextSizeHold.waiters > 0 }
+        clock.advance(by: .milliseconds(200))
+        let hung = await asked
         #expect(hung.askError == .couldNotAnswer)
     }
 
@@ -4755,22 +4792,26 @@ extension Trait where Self == ConditionTrait {
     /// was stopped, past the turn's short deadline: the turn fails then, as
     /// it does on a hanging tier read, and the next question, with the whole
     /// of its own deadline, is answered. A turn held for good is caught by
-    /// the suite's time limit. The callers race the clock: the turn has to
-    /// reach the hook inside its 200 ms, or an earlier step logs instead and
-    /// the hook, armed once, holds the next question.
+    /// the suite's time limit. The engine's clock moves only once the hook is
+    /// held, so the deadline passes there and at no earlier step, whatever
+    /// the load.
     private func aHangingHookEndsTheTurnAtItsDeadline(
         _ hold: (FakeDomain) -> TestHold,
         logs line: String,
         sourceLocation: SourceLocation = #_sourceLocation
     ) async throws {
+        let clock = TestClock()
         let domain = FakeDomain()
         domain.deadlineOverride.set(.milliseconds(200))
-        let (engine, seam, log) = makeEngine(domain: domain)
+        let (engine, seam, log) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(grounded("Answer."))
         let hook = hold(domain)
         hook.arm(once: true)
         defer { hook.release() }
-        let hung = await record(engine.ask("first"))
+        async let asked = record(engine.ask("first"))
+        try await spin("the hook to be held") { hook.waiters > 0 }
+        clock.advance(by: .milliseconds(200))
+        let hung = await asked
         #expect(hung.askError == .couldNotAnswer, sourceLocation: sourceLocation)
         #expect(log.routings.withLock { $0 }.contains(line), sourceLocation: sourceLocation)
         domain.deadlineOverride.set(nil)
@@ -4801,19 +4842,19 @@ extension Trait where Self == ConditionTrait {
         #expect(await first.value.error is CancellationError, sourceLocation: sourceLocation)
     }
 
-    @Test(.racesTheClock) func aHangingAnswerWithoutAModelEndsTheTurnAtItsDeadline() async throws {
+    @Test func aHangingAnswerWithoutAModelEndsTheTurnAtItsDeadline() async throws {
         try await aHangingHookEndsTheTurnAtItsDeadline(
             \.deterministicHold, logs: "ran out of time waiting for the domain's answer without a model"
         )
     }
 
-    @Test(.racesTheClock) func aHangingOverviewEndsTheTurnAtItsDeadline() async throws {
+    @Test func aHangingOverviewEndsTheTurnAtItsDeadline() async throws {
         try await aHangingHookEndsTheTurnAtItsDeadline(
             \.overviewHold, logs: "ran out of time reading the domain's overview"
         )
     }
 
-    @Test(.racesTheClock) func hangingPromptLinesEndTheTurnAtItsDeadline() async throws {
+    @Test func hangingPromptLinesEndTheTurnAtItsDeadline() async throws {
         try await aHangingHookEndsTheTurnAtItsDeadline(
             \.promptLinesHold, logs: "ran out of time reading the domain's prompt lines"
         )
@@ -4890,15 +4931,16 @@ extension Trait where Self == ConditionTrait {
 
     // MARK: - Nothing after the answer
 
-    @Test(.racesTheClock) func nothingFollowsTheAnswerOnceTheDeadlineHasGivenUp() async throws {
+    @Test func nothingFollowsTheAnswerOnceTheDeadlineHasGivenUp() async throws {
         // The deadline abandons the snapshot loop rather than waiting for it,
         // and a loop caught between two hops can wake after the truncated
         // answer is out. The hook holds the turn on the engine's actor once
         // the answer is given, until the loop, let go there, has run out.
         // It must have said nothing.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(120)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         let session = seam.session(for: .privateCloud)
         session.script(FakeSession.Script(
             snapshots: [.answering("As far as it got")],
@@ -4910,7 +4952,10 @@ extension Trait where Self == ConditionTrait {
             countRead.release()
             ended.withLock { $0 = seam.awaitAGenerationsEnd() }
         }
-        let recording = await record(engine.ask("q"))
+        async let asked = record(engine.ask("q"))
+        try await spin("the snapshot's tool-call count to be held") { countRead.waiters > 0 }
+        clock.advance(by: .milliseconds(120))
+        let recording = await asked
         #expect(recording.answer?.isTruncated == true)
         #expect(ended.withLock { $0 }, "the generation the deadline let go of never ended")
         #expect(recording.afterAnswer.isEmpty, "the stream spoke after its answer: \(recording.afterAnswer)")
@@ -4951,11 +4996,12 @@ extension Trait where Self == ConditionTrait {
     /// handed them (above). The hook holds the turn in the domain's basis
     /// line, after the answer's text was taken and before the answer is out,
     /// and lets the loop go there, until it has run out (#107).
-    @Test(.racesTheClock) func aTruncatedAnswerTakesBackNothingTheReaderSaw() async throws {
+    @Test func aTruncatedAnswerTakesBackNothingTheReaderSaw() async throws {
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(300)
         domain.basisText = "Because."
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         let session = seam.session(for: .privateCloud)
         session.script(FakeSession.Script(
             snapshots: [
@@ -4970,7 +5016,10 @@ extension Trait where Self == ConditionTrait {
             countRead.release()
             ended.withLock { $0 = seam.awaitAGenerationsEnd() }
         }
-        let recording = await record(engine.ask("q"))
+        async let asked = record(engine.ask("q"))
+        try await spin("the snapshot's tool-call count to be held") { countRead.waiters > 0 }
+        clock.advance(by: .milliseconds(300))
+        let recording = await asked
         let answer = try #require(recording.answer)
         #expect(answer.isTruncated)
         #expect(ended.withLock { $0 }, "the generation the deadline let go of never ended")
