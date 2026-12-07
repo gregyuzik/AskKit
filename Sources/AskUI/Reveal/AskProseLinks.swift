@@ -131,7 +131,11 @@ nonisolated enum AskProseLinks {
     /// link: "Avoid relying solely on color to … indicate interactivity"
     /// ("Color", Inclusive color). The guidance's other way, color in bold
     /// text, is closed here: bold changes the glyphs' widths, and a link that
-    /// lands while the prose streams moves no glyph (house rule 4).
+    /// lands while the prose streams moves no glyph (house rule 4). On the
+    /// Apple Vision Pro simulator, a link drawn in `.primary` came out the
+    /// same white as the words beside it, with no hue, where a custom color
+    /// could have cost the prose its vibrancy (SwiftUI's
+    /// `foregroundStyle(_:)`).
     ///
     /// - Parameters:
     ///   - accent: The screen's accent.
