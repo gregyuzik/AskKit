@@ -34,7 +34,7 @@
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/gregyuzik/AskKit/raw/main/docs/images/iphone-answer-dark.png">
-    <img src="docs/images/iphone-answer.png" width="30%" alt="An answer on iPhone: a question about what the reader owns, answered in one sentence naming eight things, with a tile for each, the evidence line &quot;From 8 items&quot; and follow-up questions">
+    <img src="docs/images/iphone-answer.png" width="30%" alt="An answer on iPhone: &quot;What records do I own?&quot;, answered in one sentence naming eight records, each name a link, with a tile for each, the evidence line &quot;From 8 items&quot; and follow-up questions">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/gregyuzik/AskKit/raw/main/docs/images/iphone-card-dark.png">
@@ -45,7 +45,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/gregyuzik/AskKit/raw/main/docs/images/mac-dark.png">
-    <img src="docs/images/mac.png" width="45%" alt="A conversation in a Mac window: &quot;What records do I own?&quot; answered with a tile for each of eight records, then &quot;Which one is the oldest?&quot; answered &quot;The oldest record is Kind of Blue, released in 1959&quot;, with its tile and two follow-up questions">
+    <img src="docs/images/mac.png" width="45%" alt="A conversation in a Mac window: &quot;What records do I own?&quot; answered with a tile for each of eight records, then &quot;Which one is the oldest?&quot; answered &quot;The oldest record is Kind of Blue from 1959&quot;, each name in the answers a link, with its tile and two follow-up questions">
   </picture>
   <img src="docs/images/vision.png" width="52%" alt="The Ask screen in an Apple Vision Pro window: &quot;What clothes do I own?&quot; answered with a tile for each of seven clothes, and two follow-up questions">
 </p>
