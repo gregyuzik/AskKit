@@ -183,10 +183,19 @@ with the next one.
      -askHidesTips -askFreshHistory 4>/dev/null &
    ```
 
-2. Two or three seconds in, bring the window to the front with `open AskKitDemo.app`. The app asks for
-   the front itself, but activation is cooperative and the terminal keeps it, so the window would draw
-   as inactive. Run `open` only while the app is up: once it has quit, `open` starts another copy, with
-   no arguments.
+2. Two or three seconds in, make the app active through lldb. The app asks for the front itself, but
+   activation is cooperative: the terminal, a browser or Universal Control keeps it, and the window
+   draws as inactive, smaller and with a shorter shadow (2292x1892 rather than 2424x2024 on a 2x
+   display). `open AskKitDemo.app` makes Launch Services report the demo as frontmost while
+   `NSApp.isActive` stays false, and once the app has quit it starts another copy with no arguments.
+   Attach and run, then `detach`:
+
+   ```
+   expr -l objc -- (void)[(NSApplication *)[NSApplication sharedApplication] activateIgnoringOtherApps:YES]
+   expr -l objc -- (void)[(NSWindow *)[(NSApplication *)[NSApplication sharedApplication] windows][0] makeKeyAndOrderFront:nil]
+   ```
+
+   `keyWindow`, which step 3 reads, is nil until the app is active.
 3. Send it. A Return posted to the window doesn't reach the composer's `onKeyPress`, and the Send menu
    item reports itself disabled, so post a click on the send button, at (860, 24) in a 1100-point-wide
    window (points, from the bottom left). Run these from a file, `xcrun lldb -p <pid> --batch -s <file>`,
@@ -209,14 +218,18 @@ with the next one.
    expr -l objc -- (void)[(id)[(NSWindow *)[(NSApplication *)[NSApplication sharedApplication] keyWindow] firstResponder] insertText:(id)@"Which one is the oldest?"]
    ```
 
-   Once that answer is saved, quit: `expr -l objc -- (void)[(id)[NSApplication sharedApplication] terminate:nil]`.
-   Ask again from step 1 if either answer is padded.
+   Run it once: a second `insertText:` adds the question again, so send `selectAll:` to the first
+   responder first when retrying. Each answer was saved within 30 seconds of its send. Once the second
+   is saved, quit: `expr -l objc -- (void)[(id)[NSApplication sharedApplication] terminate:nil]`, unless
+   the capture delay has already run out and the app quit itself. Ask again from step 1 if either answer
+   is padded.
 5. Image it: launch again without `-askFreshHistory` or `-askPrefill`, with
-   `-askCaptureAfter 8.5 4>mac-light.png`, and bring the window to the front. For dark, swap
-   `-NSRequiresAquaSystemAppearance YES` for `-AppleInterfaceStyle Dark` (tried on a Mac set to dark)
-   and write `mac-dark.png`. The composer's caret blinks, so retake with a slightly different delay
-   (8.3 worked) until it doesn't show. On a 2x display an active window comes out 2424x2024; an
-   inactive one is smaller, its shadow shorter. Convert each to sRGB and scale it to 1400 wide:
+   `-askCaptureAfter 9.9 4>mac-light.png`, and make it active as in step 2 four seconds before the
+   capture. For dark, swap `-NSRequiresAquaSystemAppearance YES` for `-AppleInterfaceStyle Dark` (tried
+   on a Mac set to dark) and write `mac-dark.png`. The composer's caret blinks, so retake with a
+   slightly different delay until it doesn't show: with the activation four seconds ahead, 9.9 was
+   clean in light and 9.6 in dark, and 9.0 showed it. On a 2x display an active window comes out
+   2424x2024. Convert each to sRGB and scale it to 1400 wide:
 
    ```sh
    sips --matchTo '/System/Library/ColorSync/Profiles/sRGB Profile.icc' --resampleWidth 1400 mac-light.png --out mac.png
@@ -224,8 +237,10 @@ with the next one.
 
 6. Forget the chat with one more launch under `-askFreshHistory -askResetThread`, given
    `-askCaptureWindow /dev/fd/4 -askCaptureAfter 2` and `4>/dev/null` so it quits. `-askCaptureSize`
-   also changes the window frame the demo saves, so read it before step 1
-   (`defaults read com.example.askkitdemo`) and give this launch the old size.
+   also changes the window frame the demo saves, and the frame's key may not exist before the first
+   run, so export the domain before step 1 (`defaults export com.example.askkitdemo <file>`) and put it
+   back after this launch (`defaults delete com.example.askkitdemo`, then `defaults import
+   com.example.askkitdemo <file>`).
 7. Recompress each image losslessly once it is in `docs/images/`, before committing it:
    `oxipng -o max --strip safe docs/images/<file>.png` (`brew install oxipng`). The images are most of
    the repository's history, which every SwiftPM client clones, so a retake should land as small as it
@@ -238,12 +253,17 @@ The README's six iPhone images are an iPhone 18 Pro simulator (iOS 27.2), each s
 it, its corners clear to the display's shape, scaled to 534x1163:
 - `first`: the library's first screen, nothing asked;
 - `answer`: a live answer from the on-device model to a starter, "What records do I own?" in light and
-  "What books do I own?" in dark ("What tools do I own?" came back padded in every take);
+  "What books do I own?" in dark ("What tools do I own?" came back padded in every take), each title
+  in its prose a link to its row;
 - `card`: the assistant's live answer to its starter "Remind me to water the plants at 6 PM", the
   reminder's card not yet confirmed.
 
 Live answers vary, so take a few and keep one whose prose names the items with no padding. Hold the
-simulator for the whole run, so no test or other app comes to the front on it.
+simulator for the whole run, so no test or other app comes to the front on it. Launch once a take, and
+stop at the first launch that fails: each crash at launch puts a dialog on the Mac's screen. A booted
+simulator can lose its shared cache, so that every launch dies in dyld ("Library not loaded:
+/usr/lib/libSystem.B.dylib", "no dyld cache") while the runtime and the app are fine. Release the hold,
+which shuts the seat down, and hold it again with `--boot`.
 
 1. Build and install `AskKitDemo_iOS` (Debug) on the simulator, then set Apple's status bar and the
    appearance, `light` or `dark`:
@@ -274,9 +294,11 @@ simulator for the whole run, so no test or other app comes to the front on it.
    taller than the screen, and the screen settles at the thread's foot with the question under the bar
    (the card's turn fits, and needs no scroll). Set
    the offset of the thread's scroll view (the `UIScrollView` with the identifier `ask.root`)
-   directly: `expr -l objc -- (void)[(id)<scroll view> setContentOffset:(CGPoint){0, <y>} animated:NO]`,
+   directly: `expr -l objc -- (void)[(id)<scroll view> setContentOffset:(CGPoint){0, <y>} animated:(BOOL)0]`,
    with `<y>` the current offset less the distance from the question's top to 4 pt under the bar's
-   bottom (116 pt). That puts the turn's time under the bar, and the last follow-up runs under the
+   bottom (116 pt): at the foot the offset was -36 and the question's top at 70.33 pt, so -85.67. Spell
+   the flag `(BOOL)0`: under lldb's Python API `NO` is undeclared, and the call silently does
+   nothing. That puts the turn's time under the bar, and the last follow-up runs under the
    composer's glass, as a chat's does. A drag on the thread is less precise, and one on the answer's
    words selects them.
 5. Capture the screen and clear its corners. A plain capture is the whole 1206x2622 rectangle, with

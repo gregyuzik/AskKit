@@ -12,6 +12,14 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+Seven additions, eleven changes and forty-one fixes, and no break in the API: every new `AskSession`
+requirement is defaulted, so a session of a host's own needs no change. On device, a session's first
+answer is grounded as it is written, the engine owns the conversation and seeds a new session from it,
+the next question's session is made ready while the reader reads, and a runaway is stopped where it
+shows. The names an answer's prose gives its rows open them, as its tiles do.
+
 ### Added
 
 - **A row the answer names in its prose opens it, as its tile does.** Where the prose names a row the
@@ -1438,7 +1446,8 @@ device, and Private Cloud Compute, which is optional, needs Apple's managed enti
   reminders. A launch argument sets up each state of the screen, and `-askScriptedAnswer` answers
   without a model.
 
-[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.7.3...HEAD
+[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/gregyuzik/AskKit/compare/v0.7.3...v0.8.0
 [0.7.3]: https://github.com/gregyuzik/AskKit/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/gregyuzik/AskKit/compare/v0.7.1...v0.7.2
 [0.7.1]: https://github.com/gregyuzik/AskKit/compare/v0.7.0...v0.7.1
