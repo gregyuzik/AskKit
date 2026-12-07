@@ -7,7 +7,7 @@ import Testing
 
 /// The reader's visits to Ask, which the starter's tip waits for the second
 /// of: what begins one, and what is the same one going on.
-@Suite(.timeLimit(.minutes(1))) struct AskVisitsTests {
+@Suite(.hangBackstop) struct AskVisitsTests {
     private let start = ContinuousClock.now
     private let screen = UUID()
 

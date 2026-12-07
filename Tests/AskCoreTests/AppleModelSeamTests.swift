@@ -14,7 +14,7 @@ import Synchronization
 /// quota is derived by the pure functions pinned here. Without them, the
 /// card's tests would pin the drawing of values nothing pins the derivation
 /// of.
-@Suite(.timeLimit(.minutes(1))) struct AppleModelSeamTests {
+@Suite(.hangBackstop) struct AppleModelSeamTests {
 
     /// A tier's state: up unless `why` says why not.
     private func state(
@@ -575,10 +575,7 @@ import Synchronization
         let held = GateTestHold()
         device.holdNextRead(at: held)
         let older = Task { await seam.refreshStatus() }
-        for _ in 0..<4_000 where !held.hasArrived {
-            try await Task.sleep(for: .microseconds(500))
-        }
-        try #require(held.hasArrived)
+        try await spin("the older refresh to reach its read") { held.hasArrived }
         device.set(.unavailable(.appleIntelligenceNotEnabled), writes: true)
         await seam.refreshStatus()
         #expect(status.nextTier == nil)
@@ -620,9 +617,7 @@ import Synchronization
         )
         let hold = GateTestHold()
         let generation = Task { try await seam.withGeneration(onDevice: true) { await hold.hold() } }
-        for _ in 0..<4_000 where lines.written.isEmpty {
-            try await Task.sleep(for: .microseconds(500))
-        }
+        try await spin("the gate to log the wedged generation") { !lines.written.isEmpty }
         hold.release()
         try await generation.value
         return lines.written
@@ -661,7 +656,7 @@ import Synchronization
 /// a closure that counts how often it runs, which is the property worth
 /// pinning: two overlapping `tierStates()` at launch sent the probe twice, and
 /// a probe that threw was sent again by every caller after it.
-@Suite(.timeLimit(.minutes(1))) struct AskSharedReadTests {
+@Suite(.hangBackstop) struct AskSharedReadTests {
 
     /// A clock a test moves by hand.
     nonisolated private final class Clock: Sendable {

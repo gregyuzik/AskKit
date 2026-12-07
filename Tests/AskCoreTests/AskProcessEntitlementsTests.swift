@@ -12,7 +12,7 @@ import Testing
 /// the maintainers' push gate runs `test-ios` whenever it builds and
 /// `ui-smoke` only for a push that changes the screen. What can be pinned from
 /// a test is that asking is safe, which is the property a trap would break.
-@Suite(.timeLimit(.minutes(1))) struct AskProcessEntitlementsTests {
+@Suite(.hangBackstop) struct AskProcessEntitlementsTests {
 
     @Test func askingForAnEntitlementNothingHoldsReadsItAbsentRatherThanTrapping() {
         // On macOS this really reads `SecTask`; in a simulator build it parses

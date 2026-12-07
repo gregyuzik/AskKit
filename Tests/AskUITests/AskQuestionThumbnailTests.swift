@@ -12,7 +12,7 @@ import Testing
 /// The thumbnail above a question read back from disk is asked of the host off
 /// the main actor, whatever the host's build settings (`AskQuestionThumbnail`).
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskQuestionThumbnailTests {
+@Suite(.hangBackstop) struct AskQuestionThumbnailTests {
     /// A domain whose thumbnail read says where it ran. Its requirement is
     /// a plain `nonisolated async` one, in a target built with
     /// `NonisolatedNonsendingByDefault`, as a host's can be: it runs where it

@@ -409,9 +409,12 @@ step_test() {
 # baseline's belong to a released tree built with a newer Xcode, so they aren't
 # this change's to fix. Cold, because the digester keeps the baseline it dumped
 # for a tag in its scratch and reuses it, and one an older Xcode dumped isn't
-# the next one's to compare with. It takes about 30 seconds.
+# the next one's to compare with. It takes about 30 seconds. Each run builds in
+# a scratch folder of its own, gone when the script exits: two runs that shared
+# one failed as the second emptied it under the first (`rm: Directory not
+# empty`).
 step_api() {
-  local allowlist=.github/api-breakage-allowlist.txt scratch="$work/api" log="$logs/api.log"
+  local allowlist=.github/api-breakage-allowlist.txt scratch log="$logs/api.log"
   local bad baseline breaks
   [ -f "$allowlist" ] ||
     fail "$allowlist is missing: the API check reads it, and it stays, with only its comments, while no break is intended"
@@ -426,7 +429,9 @@ step_api() {
   fi
   baseline=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null) ||
     fail "no release tag (v*) in HEAD's history to compare the API with: fetch the tags (git fetch --tags), and the history, which a shallow clone lacks (on CI, fetch-depth: 0)"
-  rm -rf "$scratch"
+  api_scratch=$(mktemp -d "$work/api.XXXXXX")
+  trap 'rm -rf "$api_scratch"' EXIT
+  scratch=$api_scratch
   say "public API against $baseline"
   if logged "$log" swift package --scratch-path "$scratch" diagnose-api-breaking-changes "$baseline" \
       --breakage-allowlist-path "$PWD/$allowlist"; then

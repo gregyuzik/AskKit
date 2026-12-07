@@ -43,7 +43,7 @@ import Testing
 /// The id crosses an environment value that cannot be generic, so the action
 /// holds its router without the router's id type. A router wired for one id
 /// type and called with another must open nothing, never the wrong row.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskItemOpenActionTests {
+@Suite(.hangBackstop) @MainActor struct AskItemOpenActionTests {
 
     @Test func theIdArrivesAtTheRouterWithItsTypeIntact() {
         let routes = UUIDRoutes()
@@ -96,7 +96,7 @@ import Testing
 
 /// The hand-off's door: the whole proposal reaches the host's router, and two
 /// actions are one opener exactly when they hold one router.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskDraftOpenActionTests {
+@Suite(.hangBackstop) @MainActor struct AskDraftOpenActionTests {
 
     private static let addRecord = AskProposal(kind: .handOff, title: "Add Kind of Blue", actionLabel: "Add")
 

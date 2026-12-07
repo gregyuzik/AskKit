@@ -12,7 +12,7 @@ import Testing
 /// rather than to wherever the system puts it. The focus itself isn't
 /// reachable from a test: these pin the request against the turn the store
 /// makes (`AskConversationStore.retry`).
-@Suite(.timeLimit(.minutes(1))) struct AskTryAgainFocusTests {
+@Suite(.hangBackstop) struct AskTryAgainFocusTests {
     /// **Under prose the failed turn drew, the turn asked below it.** The
     /// failed turn keeps its prose and its place, and the question is asked
     /// again after it, so the request names the failed turn and not the one

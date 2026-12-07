@@ -13,7 +13,7 @@ import Testing
 /// code and translations hang on one spelling; the English a reader sees takes
 /// the typographic one (`TRANSLATION.md`). An `en` value that differs from its
 /// key is how the catalog says so.
-@Suite(.timeLimit(.minutes(1))) struct AskEnglishCatalogTests {
+@Suite(.hangBackstop) struct AskEnglishCatalogTests {
     private static var english: Bundle {
         guard let url = Bundle.module.url(forResource: "en", withExtension: "lproj"),
               let bundle = Bundle(url: url)

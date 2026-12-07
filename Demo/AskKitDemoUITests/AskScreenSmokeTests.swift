@@ -350,7 +350,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        field.typeText("How many things do I own in total?")
+        enter("How many things do I own in total?", into: field)
 
         // The arrow, not the keyboard's return key. On a vertical-axis field
         // the software return never fires `onSubmit`, so the composer
@@ -396,7 +396,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let questions = app.descendants(matching: .any).matching(identifier: Ids.question)
         for index in 1...8 {
             field.tap()
-            field.typeText("Question \(index) about my things")
+            enter("Question \(index) about my things", into: field)
             send.tap()
             XCTAssertTrue(answers.element(boundBy: index - 1).waitForExistence(timeout: turnTimeout))
             wait(send, label: "Write a question")
@@ -423,7 +423,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // Three turns, so the thread overflows upright as well as on its side.
         for index in 1...3 {
             field.tap()
-            field.typeText("Question \(index) about my things")
+            enter("Question \(index) about my things", into: field)
             send.tap()
             XCTAssertTrue(answers.element(boundBy: index - 1).waitForExistence(timeout: turnTimeout))
             wait(send, label: "Write a question")
@@ -604,7 +604,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let answers = app.descendants(matching: .any).matching(identifier: Ids.answer)
         for index in 1...5 {
             field.tap()
-            field.typeText("Question \(index) about my things")
+            enter("Question \(index) about my things", into: field)
             send.tap()
             XCTAssertTrue(answers.element(boundBy: index - 1).waitForExistence(timeout: turnTimeout))
             wait(send, label: "Write a question")
@@ -770,6 +770,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
         let question = "What is the oldest thing I have"
         field.typeText(question)
+        wait(field, value: question, "The question landed before Done.")
         app.buttons[Ids.done].tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: uiTimeout))
         wait(field, hittable: false, "The composer goes back down with the keyboard.")
@@ -1149,6 +1150,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
         XCTAssertTrue(done.waitForExistence(timeout: uiTimeout))
         field.typeText("a draft")
+        wait(field, value: "a draft", "The draft landed before Done.")
         wait(app.buttons[Ids.send], label: "Send")
 
         done.tap()

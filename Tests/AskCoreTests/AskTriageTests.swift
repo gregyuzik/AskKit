@@ -12,7 +12,7 @@ import Testing
 /// Every payload type in SDK 27 has a public initialiser, so every arm here is
 /// a constructed error, not a mock: `contextSizeExceeded` really is
 /// `LanguageModelError`, with no real session made to throw it.
-@Suite(.timeLimit(.minutes(1))) struct AskTriageTests {
+@Suite(.hangBackstop) struct AskTriageTests {
 
     private struct SomethingElse: Error {}
 

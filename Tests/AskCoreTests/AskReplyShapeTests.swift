@@ -9,7 +9,7 @@ import Testing
 
 /// The two reply shapes as the model is sent them, and the sessions that
 /// stream them.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskReplyShapeTests {
+@Suite(.hangBackstop) @MainActor struct AskReplyShapeTests {
 
     /// A schema as the model is sent it, as JSON objects.
     private static func encoded(_ schema: GenerationSchema) throws -> [String: Any] {

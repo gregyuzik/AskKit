@@ -12,7 +12,7 @@ import Testing
 /// StoreKit, so the process's flag is left alone, and nothing here asks the
 /// App Store anything.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskTestFlightReadingTests {
+@Suite(.hangBackstop) struct AskTestFlightReadingTests {
 
     /// TestFlight signs in the sandbox, on every platform, the Mac's
     /// included, where the receipt file AskKit used to look for isn't. The

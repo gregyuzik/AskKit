@@ -221,6 +221,13 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Fixed
 
+- **A request cut at the deadline, or one that failed, counts the tool calls its snapshots carried.**
+  `AskTurnStats.toolCalls`, its `[turn]` line and what an eval reads of a step read 0 for a step of
+  fourteen calls that failed at the deadline. A generation that started grounded, under `.notRequired`
+  or on rows the app retrieved, never read its session's count while it streamed, and once the deadline
+  had passed nothing was read again; now a session that keeps its newest generation's entries, as
+  `AppleAskSession` does, is read at each snapshot. A generation that threw logged no stats at all, so
+  `lastTurnStats` stayed empty; it logs them now, its calls among them.
 - **On device a runaway is stopped where it shows, not left to run to the token cap.** A runaway, the
   model losing its place in the reply and writing the reply's structure on as text, spent the rest of
   the 1,024-token answer cap, about 20 s, on tokens the reader never sees (#145, #151). The engine now

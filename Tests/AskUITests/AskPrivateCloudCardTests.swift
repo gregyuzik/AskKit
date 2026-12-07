@@ -11,7 +11,7 @@ import Testing
 /// invisible on the machine that writes it — an unentitled simulator build shows
 /// one state and one state only — so it is pinned here rather than by looking at
 /// it.
-@Suite(.timeLimit(.minutes(1))) struct AskPrivateCloudCardTests {
+@Suite(.hangBackstop) struct AskPrivateCloudCardTests {
 
     @Test func aSpentQuotaOutranksEveryOtherReason() {
         // The tier is UP and out of turns. Reading it as "unavailable" would
@@ -176,7 +176,7 @@ import Testing
 /// has just said it can't in this build, on this device or in this language,
 /// never names a model where none can answer, and never says the status
 /// line's own sentence twice.
-@Suite(.timeLimit(.minutes(1))) struct AskAnswerSourceTests {
+@Suite(.hangBackstop) struct AskAnswerSourceTests {
 
     private func source(
         _ state: AskPrivateCloudState?,
@@ -275,7 +275,7 @@ import Testing
 /// pushed and popped, would start the evaluation over while it was still
 /// asked for, and spend Private Cloud Compute's quota a second time.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskEvalRunTests {
+@Suite(.hangBackstop) struct AskEvalRunTests {
 
     /// How many times a run's body began, and a latch it waits on.
     private actor Probe {

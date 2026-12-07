@@ -8,10 +8,10 @@ import Testing
 /// kept, a disarming let-go clears its flag under the park's lock and keeps
 /// nothing, a cancelled waiter goes on waiting, and one let-go wakes every
 /// waiter. Each waits in a task of its own and is looked at with
-/// `yieldUntil`, which gives up rather than hangs, and each lets go again
-/// before it ends, so a park that lost a let-go fails its test and doesn't
-/// hold the run.
-@Suite(.timeLimit(.minutes(1))) struct TestParkTests {
+/// `yieldUntil`, which stops with its test at the suite's time limit rather
+/// than hanging the run, and each lets go again before it ends, so a park
+/// that lost a let-go fails its test and doesn't hold the run.
+@Suite(.hangBackstop) struct TestParkTests {
     @Test func aLetGoBeforeAnyWaitLetsTheNextCallStraightOn() async {
         let park = TestPark()
         let passed = Mutex(false)

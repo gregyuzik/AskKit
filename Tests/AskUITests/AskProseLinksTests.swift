@@ -10,7 +10,7 @@ import Testing
 /// The links in an answer's prose (`AskProseLinks`): where the prose names a
 /// row the turn read, found in the text as it is drawn, after the Markdown's
 /// marks and the taken-over bold's are gone, and kept once linked.
-@Suite(.timeLimit(.minutes(1))) struct AskProseLinksTests {
+@Suite(.hangBackstop) struct AskProseLinksTests {
 
     /// Each link as the words it covers in the drawn prose and the title of
     /// the row it opens.
@@ -280,7 +280,7 @@ import AppKit
 /// A link drawn through the reveal: in its color while the ink still sweeps
 /// in and once it has, and with no glyph moved by it (house rule 4).
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskProseLinkRenderTests {
+@Suite(.hangBackstop) struct AskProseLinkRenderTests {
 
     private let prose = "Try The Long Goodbye tonight."
     private let title = 4..<20

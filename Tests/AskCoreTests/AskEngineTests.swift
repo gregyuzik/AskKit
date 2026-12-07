@@ -31,8 +31,8 @@ extension Trait where Self == ConditionTrait {
     /// and a margin is a guess at how long scripted work waits for a core.
     /// While the Mac is under load the test isn't run and is named as skipped:
     /// failing then, it would say nothing about the engine. Not for a deadline
-    /// that only has to expire, or a wait only a failing test sits out
-    /// (`testWaitDeadline`, the suites' time limits): those pass late. And not
+    /// that only has to expire, or a wait only a failing test sits out (the
+    /// suites' time limits): those pass late. And not
     /// for a deadline that has to pass while a host's hook or a session's read
     /// is held: that test builds its engine on a `TestClock`, waits for the
     /// hold, and moves the clock past the deadline, so it races nothing. What
@@ -54,7 +54,7 @@ extension Trait where Self == ConditionTrait {
 /// at all, and the on-device model would make every assertion a coin flip. The
 /// seam and the session are fakes, so grounding, hand-downs, deadlines,
 /// rollovers and tile resolution are all exercised deterministically.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskEngineTests {
+@Suite(.hangBackstop) @MainActor struct AskEngineTests {
 
     /// An engine on fakes, which **warms between turns as it does in an
     /// app** (`warmsBetweenTurns`): a turn's end and `resume(from:)` start a
@@ -93,13 +93,13 @@ extension Trait where Self == ConditionTrait {
         )
     }
 
-    /// Wait until `condition` holds, or give up after a while; the caller still
-    /// asserts. Long, because only a failing test waits it out. It stops for a
-    /// cancelled test too: a cancelled `Task.sleep` returns at once, and the
-    /// loop would spin hot to its deadline.
-    private func eventually(_ condition: () -> Bool) async {
-        let deadline = ContinuousClock().now + testWaitDeadline
-        while !condition(), !Task.isCancelled, ContinuousClock().now < deadline {
+    /// Wait until `condition` holds, polling 5 ms apart, with no deadline of
+    /// its own (`TestWaits.swift`). It stops for a cancelled test, which it
+    /// records where it waited: a cancelled `Task.sleep` returns at once, and
+    /// the loop would spin hot.
+    private func eventually(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async {
+        while !condition() {
+            guard !Task.isCancelled else { return stoppedWaiting(at: sourceLocation) }
             try? await Task.sleep(for: .milliseconds(5))
         }
     }
@@ -3081,21 +3081,27 @@ extension Trait where Self == ConditionTrait {
         defer { session.releaseGeneration() }
 
         // Another generation queues behind the turn's, so the turn holds it.
-        let next = Task { try await AskGenerationGate.run(gate: gate) { "through" } }
+        let entered = Mutex(false)
+        let next = Task {
+            try await AskGenerationGate.run(gate: gate) {
+                entered.withLock { $0 = true }
+                return "through"
+            }
+        }
         defer { next.cancel() }
-        let queued = ContinuousClock().now + testWaitDeadline
-        while await gate.queueDepth == 0, !Task.isCancelled, ContinuousClock().now < queued {
-            await Task.yield()
+        // Or until it went straight in, as it does once a wall-clock deadline
+        // has let the turn's generation go: then it never queues, and the
+        // expectation below says so rather than the wait holding the test.
+        try await spin("the next generation to queue at the gate") {
+            await gate.queueDepth > 0 || entered.withLock { $0 }
         }
         #expect(await gate.queueDepth == 1)
 
         await engine.stop()
-        // Both bounded: a turn or a generation gate that never lets go fails
-        // the test instead of holding the run.
-        let stopped = try await AskDeadline.run(.seconds(5)) { await turn.value.error is CancellationError }
-        #expect(stopped == true)
-        let passed = try await AskDeadline.run(.seconds(5)) { try await next.value }
-        #expect(passed == "through")
+        // A turn or a generation gate that never lets go holds the test only
+        // until its time limit, which cancels what it waits on (`valueOf`).
+        #expect(await valueOf(turn).error is CancellationError)
+        #expect(try await valueOf(next) == "through")
     }
 
     @Test func stopLeavesAStandaloneAnswerToItsCaller() async throws {
@@ -3112,8 +3118,8 @@ extension Trait where Self == ConditionTrait {
         try await session.generationIsHeld()
         await engine.stop()
         session.releaseGeneration()
-        let answer = try await AskDeadline.run(.seconds(5)) { try await siri.value }
-        #expect(answer?.text == "Standalone.")
+        let answer = try await valueOf(siri)
+        #expect(answer.text == "Standalone.")
         #expect(session.generationsCancelled.withLock { $0 } == 0)
     }
 
@@ -4539,7 +4545,7 @@ extension Trait where Self == ConditionTrait {
             try await Task.sleep(for: .milliseconds(20))
             session.countRead.release()
 
-            let newest = try #require(try await AskDeadline.run(.seconds(5)) { await b.value })
+            let newest = await valueOf(b)
             #expect(newest.error == nil, "round \(round): the newest question was stopped")
             #expect(newest.answer?.text == "Answer.", "round \(round)")
             #expect(await x.value.error is CancellationError)
@@ -4565,7 +4571,7 @@ extension Trait where Self == ConditionTrait {
         await engine.reset()
         session.countRead.release()
 
-        let stoodDown = try #require(try await AskDeadline.run(.seconds(5)) { await waiting.value })
+        let stoodDown = await valueOf(waiting)
         #expect(stoodDown.error is CancellationError)
         #expect(stoodDown.answer == nil)
         #expect(await first.value.error is CancellationError)

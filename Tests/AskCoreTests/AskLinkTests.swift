@@ -7,7 +7,7 @@ import Testing
 ///
 /// A link is typed by nobody the app knows — a Shortcut, a web page, a QR code —
 /// so what is pinned is what survives the trip and what is refused.
-@Suite(.timeLimit(.minutes(1))) struct AskLinkTests {
+@Suite(.hangBackstop) struct AskLinkTests {
 
     @Test func aLinkCarriesItsQuestion() throws {
         let url = try #require(AskLink.url(scheme: "askkitdemo", question: "What should I read tonight?"))

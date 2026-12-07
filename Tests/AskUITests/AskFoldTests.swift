@@ -11,7 +11,7 @@ import Testing
 ///
 /// The inner display is about 951 × 669 pt on its side. The screen here is
 /// 880 wide, the bar strip having taken the rest, with the hinge at 475.
-@Suite(.timeLimit(.minutes(1))) struct AskFoldTests {
+@Suite(.hangBackstop) struct AskFoldTests {
 
     private func vertical(at x: CGFloat, width: CGFloat = 0, active: Bool = false) -> AskFold {
         AskFold(frame: CGRect(x: x - width / 2, y: 0, width: width, height: 669), isActive: active)

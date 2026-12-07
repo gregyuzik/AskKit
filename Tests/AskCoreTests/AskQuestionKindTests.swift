@@ -10,7 +10,7 @@ import Testing
 /// offered, and the words a log line and the eval table print. Each is what
 /// the `String` it replaced gave, so the type changes what a domain can
 /// misspell and nothing a reader, a file or the model sees.
-@Suite(.timeLimit(.minutes(1))) struct AskQuestionKindTests {
+@Suite(.hangBackstop) struct AskQuestionKindTests {
 
     /// The vocabulary's words, in the schema's order.
     private static let words = [

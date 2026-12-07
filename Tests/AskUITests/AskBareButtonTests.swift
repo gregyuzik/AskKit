@@ -15,7 +15,7 @@ import Testing
 /// drawn by the system, and nothing in a test process shows it; the help tag
 /// is drawn by AppKit as the pointer rests. What a test can pin is the words
 /// each tag shows and the ring a render draws.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskBareButtonTests {
+@Suite(.hangBackstop) @MainActor struct AskBareButtonTests {
     // MARK: The help tags' words
 
     /// **A help tag is its button's accessibility label, from AskUI's own

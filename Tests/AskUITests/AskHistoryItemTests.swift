@@ -5,7 +5,7 @@ import Testing
 @testable import AskUI
 
 /// When the screen's bar has the History item.
-@Suite(.timeLimit(.minutes(1))) struct AskHistoryItemTests {
+@Suite(.hangBackstop) struct AskHistoryItemTests {
     /// A domain that keeps its chats has the item, typing or not, while its
     /// bars run along the top.
     @Test func aDomainThatKeepsItsChatsHasTheItem() {

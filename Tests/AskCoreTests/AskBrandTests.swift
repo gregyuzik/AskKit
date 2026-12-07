@@ -7,7 +7,7 @@ import Testing
 /// Imported as a host imports AskCore, without `@testable`: each brand here
 /// is built the way a host's source already builds one, so a change to the
 /// initializer that breaks a host fails to compile here first.
-@Suite(.timeLimit(.minutes(1))) struct AskBrandTests {
+@Suite(.hangBackstop) struct AskBrandTests {
     /// A host written when the copy was a `String` compiles unchanged, with a
     /// literal or with a `String` resolved from its own catalog, and keeps it.
     @Test func aBrandBuiltWithAStringKeepsIt() {

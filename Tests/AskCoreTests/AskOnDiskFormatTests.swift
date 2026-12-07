@@ -19,7 +19,7 @@ import Testing
 /// dates as seconds since 2001, data as base64. The cases' associated values
 /// are spelled as the compiler synthesizes them, `_0` for an unlabelled one,
 /// and those keys are on disk.
-@Suite(.timeLimit(.minutes(1))) struct AskOnDiskFormatTests {
+@Suite(.hangBackstop) struct AskOnDiskFormatTests {
 
     nonisolated private struct Row: AskRow {
         let id: String

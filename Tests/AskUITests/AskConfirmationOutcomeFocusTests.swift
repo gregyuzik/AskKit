@@ -8,7 +8,7 @@ import Testing
 /// When the confirmation card's outcome line is asked to take VoiceOver's
 /// focus (`AskConfirmationOutcomeFocus`). The line takes the request once it
 /// is in the accessibility tree; these pin when it is made.
-@Suite(.timeLimit(.minutes(1))) struct AskConfirmationOutcomeFocusTests {
+@Suite(.hangBackstop) struct AskConfirmationOutcomeFocusTests {
     private let outcomes: [AskProposalPhase] = [
         .done(nil), .done("Added to your list."),
         .handedOff(nil), .handedOff("Opened the editor."),

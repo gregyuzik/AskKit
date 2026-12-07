@@ -14,7 +14,7 @@ import AskCore
 /// the pair of decisions that decide whether a morph is even attempted, and
 /// both have a way of going quietly wrong: an id that stops matching carries
 /// nothing, and an id claimed by two turns at once carries the wrong thing.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskChipMorphTests {
+@Suite(.hangBackstop) @MainActor struct AskChipMorphTests {
 
     private func turn(_ question: String, origin: AskOrigin) -> AskTurn<UIRow> {
         AskTurn<UIRow>(question: question, origin: origin)

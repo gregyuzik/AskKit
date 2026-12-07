@@ -27,7 +27,7 @@ import Testing
 /// `#expect(screen.body is any View)`: that check always passes, the compiler
 /// warns that it does, and the push gate fails on any warning.
 @MainActor
-@Suite("AskScreen view builders", .timeLimit(.minutes(1)))
+@Suite("AskScreen view builders", .hangBackstop)
 struct AskScreenViewBuildersTests {
 
     /// Prose, tiles and a plain evidence line: no disclosure and no footer.
@@ -231,7 +231,7 @@ struct AskScreenViewBuildersTests {
 /// two questions about one record, and would tie every row's drawing to every
 /// snapshot besides.
 @MainActor
-@Suite("The tiles builder's turn", .timeLimit(.minutes(1)))
+@Suite("The tiles builder's turn", .hangBackstop)
 struct AskTilesBuilderTurnTests {
 
     /// What a builder was handed, in the order it was called.
@@ -300,7 +300,7 @@ private nonisolated struct NumberedRow: AskRow {
 /// and say nothing, with the tile looking as tappable as the rest. Handed nil
 /// instead, the tile stays inert.
 @MainActor
-@Suite("The tiles builder's open", .timeLimit(.minutes(1)))
+@Suite("The tiles builder's open", .hangBackstop)
 struct AskTilesBuilderOpenTests {
 
     /// A router for the rows' own id type, which also keeps the `open` the
@@ -386,7 +386,7 @@ struct AskTilesBuilderOpenTests {
 /// flag a builder captures goes on being drawn at its old value in a finished
 /// answer for as long as the row stays on screen.
 @MainActor
-@Suite("A row and what its builders draw from", .timeLimit(.minutes(1)))
+@Suite("A row and what its builders draw from", .hangBackstop)
 struct AskThreadRowBuildersTokenTests {
 
     /// A namespace, which only a view can make.

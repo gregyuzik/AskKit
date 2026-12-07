@@ -10,7 +10,7 @@ import Testing
 /// field with a corner bracket or a comma where JSON closes it with a quote,
 /// and writes on, as text, the object's `}`, the next key or its own
 /// end-of-turn token.
-@Suite(.timeLimit(.minutes(1))) struct AskReplyResidueTests {
+@Suite(.hangBackstop) struct AskReplyResidueTests {
     // The tails are #105's and #145's on-device runs, as `AskAnswer.text`
     // kept them, truncated; the prose before them is shortened.
 

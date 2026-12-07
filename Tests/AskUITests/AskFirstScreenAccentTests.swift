@@ -14,7 +14,7 @@ import Testing
 /// button's glass, label included (`AskFirstScreenFoldTests`), and a render
 /// of `AskScreen` itself would bring up its field. That the screen sets the
 /// entry, and the button's look on a host's accent, are for a simulator.
-@Suite(.timeLimit(.minutes(1))) struct AskFirstScreenAccentTests {
+@Suite(.hangBackstop) struct AskFirstScreenAccentTests {
     /// A dark navy, which holds white words at 4.5:1, and a yellow, which
     /// doesn't.
     private let navy = Color(red: 0.05, green: 0.1, blue: 0.35)

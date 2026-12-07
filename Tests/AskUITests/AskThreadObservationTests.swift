@@ -8,7 +8,7 @@ import Testing
 @testable import AskUI
 
 /// What the screen's chrome reads of the thread, and how often it hears it.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskThreadShapeTests {
+@Suite(.hangBackstop) @MainActor struct AskThreadShapeTests {
 
     private func streamed(words: Int) -> [AskTurnEvent<UIRow>] {
         var events: [AskTurnEvent<UIRow>] = [.tier(.privateCloud)]
@@ -26,6 +26,10 @@ import Testing
     /// shape rather than `turns`: derived from `turns`, reading any of them
     /// would be reading every snapshot, and the screen that reads all four
     /// would run its whole body once a token.
+    ///
+    /// The tally re-arms in a main-actor job after each write it hears. Once
+    /// the turn has settled, its writes are done, and one yield lets the last
+    /// of those jobs run, queued by its last write ahead of the test.
     @Test func theChromesReadsAreHeardAHandfulOfTimesATurnNotPerSnapshot() async {
         let asker = ScriptedAsker(.init(events: streamed(words: 30)))
         let store = makeStore(asker: asker)
@@ -38,7 +42,7 @@ import Testing
         }
         store.ask("What do I own?")
         await settle(store)
-        try? await Task.sleep(for: .milliseconds(50))
+        await Task.yield()
 
         #expect(store.turns.last?.text.isEmpty == false, "the turn streamed")
         #expect(tally.heard > 0)
@@ -89,7 +93,7 @@ import Testing
         let tallies = reads.map { name, read in (name, ObservationLog(read)) }
         store.ask("What do I own?")
         await settle(store)
-        try? await Task.sleep(for: .milliseconds(50))
+        await Task.yield()
 
         #expect(store.turns.last?.text.isEmpty == false, "the turn streamed")
         for (name, tally) in tallies {
@@ -112,7 +116,7 @@ import Testing
 
         store.ask("What do I own?")
         await settle(store)
-        try? await Task.sleep(for: .milliseconds(50))
+        await Task.yield()
 
         #expect(!store.showsUnreadableThreadNotice)
         #expect(tally.heard <= 8, "heard \(tally.heard) times over thirty snapshots")
@@ -160,7 +164,7 @@ import Testing
 
 /// The comparison the question bubble is skipped on, as `AskTurnEqualityTests`
 /// pins the row's.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskEquatableQuestionBubbleTests {
+@Suite(.hangBackstop) @MainActor struct AskEquatableQuestionBubbleTests {
 
     private func bubble(
         question: String = "What do I own?",

@@ -9,7 +9,7 @@ import Testing
 /// A chat's row in the list of chats, the pane's and the sheet's: when it was
 /// last asked, kept true while the row is on screen, and what VoiceOver hears
 /// as the reader opens it.
-@Suite(.timeLimit(.minutes(1))) struct AskHistoryRowsTests {
+@Suite(.hangBackstop) struct AskHistoryRowsTests {
 
     private let asked = Date(timeIntervalSinceReferenceDate: 800_000_000)
     private let english = Locale(identifier: "en_US")

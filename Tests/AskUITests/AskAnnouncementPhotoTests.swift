@@ -10,7 +10,7 @@ import Testing
 /// House rule 8 for a question asked with a photo: VoiceOver hears whether the
 /// answer saw it, as the note under the question tells a reader who can look
 /// (`AskTurn.answeredWithoutPhoto`).
-@Suite(.timeLimit(.minutes(1))) struct AskAnnouncementPhotoTests {
+@Suite(.hangBackstop) struct AskAnnouncementPhotoTests {
     private static let photo = AskQuestionPhoto(label: "Navy blazer", reference: "asset-1")
 
     private func turn(photo: Bool, sawPhoto: Bool, tier: AskTier = .onDevice) -> AskTurn<UIRow> {

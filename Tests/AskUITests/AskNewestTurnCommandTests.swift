@@ -13,7 +13,7 @@ import Testing
 /// (`AskNewestTurnCommand`). The pasteboard and the composer's focus are the
 /// screen's own (`AskScreen.copy`, `editAndResend`), which these don't reach;
 /// they pin what is handed to them.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskNewestTurnCommandTests {
+@Suite(.hangBackstop) @MainActor struct AskNewestTurnCommandTests {
     /// The screen builds a new value on every pass of its body, with new
     /// closures each time. Handed to the same actions object, it compares
     /// equal, and a call runs the closures handed in last.

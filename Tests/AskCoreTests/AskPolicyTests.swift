@@ -5,7 +5,7 @@ import Testing
 
 /// Tier selection, the unavailability reason, and what counts as an outage —
 /// the three decisions a turn makes before it sends anything.
-@Suite(.timeLimit(.minutes(1))) struct AskPolicyTests {
+@Suite(.hangBackstop) struct AskPolicyTests {
 
     /// A tier's state: up unless `why` says why not.
     private func state(

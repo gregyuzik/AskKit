@@ -9,7 +9,7 @@ import Testing
 /// snapshot (`AskReplyReader.partial(_:)`), what the answer keeps of the
 /// reply its stream ended on (`AskReplyReader.reply(_:stoppedAt:)`), and what a turn an
 /// earlier build saved reads back as (`AskReplyReader.readBack(_:)`).
-@Suite(.timeLimit(.minutes(1))) struct AskReplyReaderTests {
+@Suite(.hangBackstop) struct AskReplyReaderTests {
     /// The answer a finished reply with `answer` as its field keeps.
     private func kept(_ answer: String) -> String {
         AskReplyReader.reply(AskReplySnapshot(

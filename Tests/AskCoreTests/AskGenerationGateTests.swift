@@ -4,7 +4,7 @@ import Testing
 
 @testable import AskCore
 
-@Suite(.timeLimit(.minutes(1))) struct AskGenerationGateTests {
+@Suite(.hangBackstop) struct AskGenerationGateTests {
 
     @Test func oneCallerRunsStraightThrough() async throws {
         let gate = AskGenerationGate()
@@ -18,10 +18,7 @@ import Testing
         let gate = AskGenerationGate()
         let hold = GateTestHold()
         let holder = Task { try await AskGenerationGate.run(gate: gate) { await hold.hold() } }
-        for _ in 0..<4_000 where !hold.hasArrived {
-            try await Task.sleep(for: .microseconds(500))
-        }
-        try #require(hold.hasArrived)
+        try await spin("the holder to hold the gate") { hold.hasArrived }
         let ran = Mutex(false)
         await #expect(throws: AskInferenceHold.HeldError.self) {
             try await AskGenerationGate.run(gate: gate, held: true) { ran.withLock { $0 = true } }
@@ -51,19 +48,7 @@ import Testing
         #expect(peak.withLock { $0 } == 1)
     }
 
-    /// Spin until `condition` holds, or give up. Bounded, and it yields.
-    private func spin(
-        _ what: String, until condition: @Sendable () async -> Bool
-    ) async throws {
-        for _ in 0..<4_000 {
-            if await condition() { return }
-            await Task.yield()
-            try await Task.sleep(for: .microseconds(500))
-        }
-        Issue.record("timed out waiting for \(what)")
-    }
-
-    /// Wait until the generation gate's queue reaches `depth`, or give up.
+    /// Wait until the generation gate's queue reaches `depth` (`spin`).
     ///
     /// **Polling a real property, not sleeping a guessed margin.** These tests
     /// establish ordering, and a fixed `Task.sleep` between waiters is a guess
@@ -149,16 +134,19 @@ import Testing
     @Test func aWedgedHolderIsMovedPast() async throws {
         // A session can hang forever mid-request; the wedged task stays
         // suspended on its own call, but every successor proceeds.
+        // The successor asks once the wedged task holds the gate, not once a
+        // guessed time has passed, and is let in at the holder's deadline.
         let gate = AskGenerationGate()
+        let hold = GateTestHold()
         let wedged = Task {
-            try? await AskGenerationGate.run(gate: gate, deadline: .milliseconds(50)) {
-                try? await Task.sleep(for: .seconds(30))
-            }
+            try? await AskGenerationGate.run(gate: gate, deadline: .milliseconds(50)) { await hold.hold() }
         }
-        try await Task.sleep(for: .milliseconds(120))
+        try await spin("the wedged task to hold the gate") { hold.hasArrived }
         let value = try await AskGenerationGate.run(gate: gate) { "through" }
         #expect(value == "through")
-        wedged.cancel()
+        #expect(!hold.hasLeft)
+        hold.release()
+        await wedged.value
     }
 
     // MARK: - Where a wedged holder is logged

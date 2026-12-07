@@ -10,7 +10,7 @@ import Testing
 /// are cut from. `mentioned` reads a copy of the prose with its punctuation
 /// made plain, and an ellipsis is three characters there, so a place found in
 /// the copy has to be named again in the text before anything can slice it.
-@Suite(.timeLimit(.minutes(1))) struct AskMentionSpansTests {
+@Suite(.hangBackstop) struct AskMentionSpansTests {
     typealias Answer = AskAnswer<FakeRow>
 
     /// Each span as the row's title and the words of `text` it covers.

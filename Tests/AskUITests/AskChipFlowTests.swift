@@ -14,7 +14,7 @@ import Testing
 /// chips and between lines. Two and their gap make 208, so in 250 the third
 /// starts a line of its own; all three make 316.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskChipFlowTests {
+@Suite(.hangBackstop) struct AskChipFlowTests {
 
     private let column = ProposedViewSize(width: 250, height: nil)
 

@@ -164,7 +164,7 @@ nonisolated final class TestHold: Sendable {
         }
     }
 
-    /// Returns once a call is waiting here, or once `yieldUntil` gives up.
+    /// Returns once a call is waiting here.
     func isReached() async {
         await yieldUntil { waiters > 0 }
     }
@@ -231,7 +231,7 @@ nonisolated final class CancellableHold: Sendable {
         }
     }
 
-    /// Returns once a call is waiting here, or once `yieldUntil` gives up.
+    /// Returns once a call is waiting here.
     func isReached() async {
         await yieldUntil { waiters > 0 }
     }
@@ -747,7 +747,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         await heldPrewarm.wait()
     }
 
-    /// Returns once a held prewarm is waiting, or once `yieldUntil` gives up.
+    /// Returns once a held prewarm is waiting.
     func prewarmIsHeld() async {
         await yieldUntil { heldPrewarm.isWaiting }
     }
@@ -1122,13 +1122,17 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
     }
 
     /// Wait, blocking the caller's thread, until a generation's body has
-    /// ended, and say whether one did before `testWaitDeadline`, which only a
-    /// failing test waits out. For a hook the engine runs synchronously on its
-    /// own actor, so the snapshot loop the deadline let go of, which needs
-    /// nothing of that actor, runs out while the turn is held there, rather
-    /// than for a guessed time.
+    /// ended, and say whether one did: false only once the caller's task is
+    /// cancelled first, as the suite's time limit cancels a test that hangs,
+    /// which a semaphore can't hear, so it is looked at 10 ms apart. For a
+    /// hook the engine runs synchronously on its own actor, so the snapshot
+    /// loop the deadline let go of, which needs nothing of that actor, runs
+    /// out while the turn is held there, rather than for a guessed time.
     func awaitAGenerationsEnd() -> Bool {
-        generationEnds.wait(timeout: .now() + .seconds(Int(testWaitDeadline.components.seconds))) == .success
+        while generationEnds.wait(timeout: .now() + .milliseconds(10)) == .timedOut {
+            if Task.isCancelled { return false }
+        }
+        return true
     }
 
     func refreshStatus() async {
@@ -1552,53 +1556,6 @@ func record(_ stream: AsyncThrowingStream<AskTurnEvent<FakeRow>, any Error>) asy
         recording.error = error
     }
     return recording
-}
-
-// MARK: - Waiting
-
-/// How long `yieldUntil` waits before it gives up. Long, because only a failing
-/// test is meant to wait it out. A loaded run outlasted it while a generation
-/// was still starting, so the waits for a generation to start or be let go
-/// are `spin`s instead.
-nonisolated let testWaitDeadline: Duration = .seconds(15)
-
-/// Yield until `condition` holds — a warm is being held, a park has its
-/// waiter — or give up. The caller still asserts: this only stops waiting.
-///
-/// **Yielding, not sleeping,** because the test acts the moment the condition
-/// holds. **Bounded and cancellable,** because a bare
-/// `while … { await Task.yield() }` whose condition never comes true hangs the
-/// run: the suite's time limit cancels the test, and a loop that never looks
-/// at cancellation spins on past it, the process with it.
-nonisolated func yieldUntil(_ condition: () -> Bool) async {
-    let deadline = ContinuousClock().now + testWaitDeadline
-    while !condition(), !Task.isCancelled, ContinuousClock().now < deadline {
-        await Task.yield()
-    }
-}
-
-/// Wait until `condition` holds, polling a millisecond apart so a wait holds
-/// no core: a generation has started, a stopped one has been let go.
-///
-/// **No bound of its own.** A count of rounds or a deadline is a guess at how
-/// long the work takes, and a loaded run outlasts it while the work is still
-/// coming. A test that goes on past a wait that gave up tests something else:
-/// `aReaderLettingTheStreamGoStopsTheTurn`, on a gate at a load average in the
-/// hundreds, cancelled a turn whose generation hadn't started, then waited out
-/// a second bound for a count that could no longer come, and ran past its
-/// suite's time limit. That limit is the safety net: it cancels the test,
-/// which ends the poll's sleep, and the throw stops the test there, under the
-/// name of what it waited for.
-nonisolated func spin(_ what: String, until condition: @Sendable () async -> Bool) async throws {
-    while !(await condition()) {
-        await Task.yield()
-        do {
-            try await Task.sleep(for: .milliseconds(1))
-        } catch {
-            Issue.record("stopped waiting for \(what)")
-            throw error
-        }
-    }
 }
 
 #endif

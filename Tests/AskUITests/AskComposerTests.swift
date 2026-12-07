@@ -11,7 +11,7 @@ import Testing
 @testable import AskUI
 
 /// The composer's field under a hardware keyboard: what return does.
-@Suite(.timeLimit(.minutes(1))) struct AskComposerTests {
+@Suite(.hangBackstop) struct AskComposerTests {
     /// Plain return sends a question, and shift-return keeps its newline
     /// whatever else is going on.
     @Test func returnSendsAndShiftReturnKeepsItsNewline() {
@@ -48,7 +48,7 @@ import Testing
 /// A hardware Return while an input method is composing in the field: typing
 /// Japanese, Chinese or Korean, the Return that confirms the conversion
 /// (`AskMarkedText`).
-@Suite(.timeLimit(.minutes(1))) struct AskComposerCompositionTests {
+@Suite(.hangBackstop) struct AskComposerCompositionTests {
     /// **Composing beats sending.** Taken to send, the Return never reaches
     /// the input method, and the question goes half composed while the
     /// conversion is left in the field.
@@ -103,7 +103,7 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
 }
 
 /// How strongly the composer's capsule wears the host's accent.
-@Suite(.timeLimit(.minutes(1))) struct AskComposerTintTests {
+@Suite(.hangBackstop) struct AskComposerTintTests {
     /// **Worked out on the accent the capsule wears.** An accent with a
     /// High Contrast variant, the system blue in dark mode (#0091FF) and
     /// yellow (#FFD60A) under Increase Contrast: the capsule wears the yellow
@@ -139,7 +139,7 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
 /// `ImageRenderer` draws the system's buttons too, which
 /// `AskFirstScreenFoldTests` relies on it not doing.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskComposerPlaceholderTests {
+@Suite(.hangBackstop) struct AskComposerPlaceholderTests {
     private static let short = "Ask"
     /// Two or three lines 120 pt wide.
     private static let long = "Ask about the things you keep here"
@@ -244,7 +244,7 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
 #if os(macOS)
 /// What the composer hands the menu bar: a value that changes only when Send
 /// or Stop turns on or off, so `AskCommands` isn't rebuilt on every keystroke.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskComposerCommandTests {
+@Suite(.hangBackstop) @MainActor struct AskComposerCommandTests {
     /// The composer builds a new value on every pass of its body, with new
     /// closures each time. Handed to the same actions object, it compares
     /// equal, and a call runs the closures handed in last.
@@ -296,7 +296,7 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
 
 /// Where the hint goes over the field (`AskComposerHintLayout.hintTop`), on
 /// the numbers each platform's field reports.
-@Suite(.timeLimit(.minutes(1))) struct AskComposerHintLayoutTests {
+@Suite(.hangBackstop) struct AskComposerHintLayoutTests {
     /// UIKit's field on iOS reports its first baseline at its top while
     /// empty, and with a word in it 16.33 pt down a 22 pt line, as one line
     /// of the hint has its own: the hint goes at the field's top either way,
@@ -345,7 +345,7 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
 /// hosting controller. Height alone: the hint's ink can't be read here,
 /// since `ImageRenderer` draws no UIKit view.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskComposerUIKitFieldTests {
+@Suite(.hangBackstop) struct AskComposerUIKitFieldTests {
     private func height(hint: String?, draft: String = "") -> CGFloat {
         let stack = AskComposerFieldStack(
             placeholder: hint,

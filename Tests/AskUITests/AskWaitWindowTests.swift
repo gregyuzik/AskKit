@@ -10,7 +10,7 @@ import Testing
 /// The row draws two lines and the upper one is history, so the only thing that
 /// can be wrong here is *which* phrase is history — and every way of getting it
 /// wrong looks fine in a screenshot and wrong only while a turn is running.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskWaitWindowTests {
+@Suite(.hangBackstop) @MainActor struct AskWaitWindowTests {
 
     @Test func theFirstPhraseHasNothingAboveIt() {
         let window = AskWaitWindow().advanced(to: "Thinking…")

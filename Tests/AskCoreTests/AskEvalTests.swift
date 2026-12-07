@@ -12,7 +12,7 @@ import Testing
 /// `invented`'s doc is what a developer trusts when deciding whether a change
 /// is safe to land, and only a test keeps the doc and the code from drifting
 /// apart.
-@Suite(.timeLimit(.minutes(1))) struct AskEvalTests {
+@Suite(.hangBackstop) struct AskEvalTests {
 
     private func makeEval(
         domain: FakeDomain = FakeDomain(),

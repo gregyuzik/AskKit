@@ -12,7 +12,7 @@ import FoundationModels
 /// Run here on a domain that overrides none of them, because `FakeDomain`
 /// overrides several: a changed default moves every host's contract at once,
 /// and only a domain that leaves the defaults alone turns the suite red.
-@Suite(.timeLimit(.minutes(1))) struct AskDomainDefaultsTests {
+@Suite(.hangBackstop) struct AskDomainDefaultsTests {
 
     /// A domain overriding nothing that has a default.
     private struct BareDomain: AskDomain {

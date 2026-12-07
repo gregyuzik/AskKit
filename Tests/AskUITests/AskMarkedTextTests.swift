@@ -21,7 +21,7 @@ import UIKit
 /// `markedTextRange` reports and `unmarkText()` clears, as an input method's
 /// conversion and its confirmation do.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskMarkedTextTests {
+@Suite(.hangBackstop) struct AskMarkedTextTests {
     /// A text view that says it has the focus.
     private final class AskFocusedTextView: UITextView {
         override var isFirstResponder: Bool { true }
@@ -88,7 +88,7 @@ import UIKit
 /// view drawn here brings up `NSApplication`, which `AskComposerPlaceholderTests`
 /// says the fold tests rely on it not doing.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskMarkedTextMacTests {
+@Suite(.hangBackstop) struct AskMarkedTextMacTests {
     /// With no input context active, nothing is composing, and a Return
     /// does what it did before.
     @Test func noActiveInputContextIsNotComposing() {

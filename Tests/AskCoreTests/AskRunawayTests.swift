@@ -7,7 +7,7 @@ import Testing
 
 /// Where an on-device runaway shows, and the clock that sees one that stalls
 /// (#145, #151).
-@Suite(.timeLimit(.minutes(1))) struct AskRunawayTests {
+@Suite(.hangBackstop) struct AskRunawayTests {
     // MARK: - Where it shows
 
     /// The answer, while no field after it has begun: decided structure is a

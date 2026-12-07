@@ -20,7 +20,7 @@ import Testing
 /// iPhone Duo's fold, and what the two without do across one, pin what was
 /// decided for the screens that can't serve and that have nothing to ask
 /// about, which no device has shown yet.
-@Suite(.timeLimit(.minutes(1))) struct AskFirstScreenArrangementTests {
+@Suite(.hangBackstop) struct AskFirstScreenArrangementTests {
 
     private let shortBelow = AskFirstScreenArrangement.shortWindowHeight
 
