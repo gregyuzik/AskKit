@@ -167,6 +167,19 @@ import Testing
         #expect(before != recapped)
     }
 
+    /// The wait row's upper line is folded from the trail, which can move while
+    /// the activity ends where it began: a search that came and went between
+    /// two draws leaves "Thinking…" live and the search above it.
+    @Test func aTrailThatMovedIsAChangeTheThreadCanSee() {
+        let before = turn()
+        var moved = before
+        moved.activity = .searching(scope: "records")
+        moved.activity = nil
+
+        #expect(moved.activity == before.activity)
+        #expect(before != moved)
+    }
+
     /// Every stored property there is, so that adding one fails here rather than
     /// quietly joining the five the comparison leaves out.
     ///
@@ -183,7 +196,7 @@ import Testing
             "tier", "activity", "text", "rowsRead", "answer", "failure",
             "stopped", "summarizedBefore", "revision", "feedback",
             "proposalOutcome", "isPerformingProposal", "answerSawPhoto",
-            "parsed", "chunks", "links"
+            "parsed", "chunks", "links", "waitTrail"
         ])
     }
 }

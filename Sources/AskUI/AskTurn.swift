@@ -101,7 +101,12 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// (`.restarted`), or the domain's refine pass. The wait row reads it, and
     /// only until the turn's first words, when it gives way to prose, so the
     /// default screen never draws the refine pass, which runs after them.
-    public internal(set) var activity: AskActivity?
+    public internal(set) var activity: AskActivity? {
+        didSet {
+            guard showsWaitRow, waitTrail.last != activity else { return }
+            waitTrail.append(activity)
+        }
+    }
     /// The prose so far (streamed), then the finished answer's text.
     public internal(set) var text: String = ""
     /// Every row the turn's tools have read so far (`AskTurnEvent.rowsRead`),
@@ -172,6 +177,33 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// where the host's `askItemOpener` can open the rows.
     var links: [AskProseLink<Row>] = []
 
+    // MARK: - The wait row
+
+    /// Every activity the wait row has shown, oldest first, the last of them
+    /// `activity`: what the row's two lines are folded from
+    /// (`AskWaitWindow.init(trail:domain:)`). A new turn's row opens on
+    /// "Thinking…", so the trail starts at `[nil]`. It empties when the row
+    /// gives way to prose, and a restart that takes the prose away starts it
+    /// again at the activity the turn restarts on.
+    ///
+    /// **Kept here as each event lands, never followed by the row.** Two tool
+    /// calls back to back report `.activity`, `.activityEnded` and `.activity`
+    /// a few milliseconds apart, so the phrase can change three times before
+    /// SwiftUI's next frame. SwiftUI runs an `onChange` action at most twice in
+    /// one, drops the third, and logs "onChange(of: String) action tried to
+    /// update multiple times per frame." A row that followed its phrase with
+    /// `onChange` was left a phrase behind (traced on an iPhone 18 Pro
+    /// simulator, 2026-12-06). The trail misses no change however fast they
+    /// come.
+    ///
+    /// Activities, not phrases: the words are the row's to choose
+    /// (`AskActivityPhrase`), and it dedupes on the words, not on the activity
+    /// (`AskWaitWindow.advanced(to:)`). That is why it keeps the whole wait
+    /// and not the last two: a search, its end and a read with no scope name
+    /// read "Searching your records…", "Thinking…" and "Thinking…", and only
+    /// the search is left to go above the second "Thinking…".
+    var waitTrail: [AskActivity?] = [nil]
+
     /// A turn for `question`, not yet asked: no tier, no prose, no answer.
     /// The store makes the turns on its thread with this.
     public init(
@@ -223,6 +255,10 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
         chunks = AskArrivals.chunks(chunks, from: parsed, to: parsedNext, at: now)
         let common = AskArrivals.commonPrefixLength(parsed.characters, parsedNext.characters)
         parsed = parsedNext
+        // The wait row gives way to the first words, and its trail with it.
+        // Nothing joins the trail while there are words, so a restart that
+        // takes them away starts it at the activity it sets (`waitTrail`).
+        if text.isEmpty, !next.isEmpty { waitTrail = [] }
         text = next
         relink(unchangedFor: common)
     }
@@ -404,6 +440,7 @@ nonisolated extension AskTurn: Equatable {
             && lhs.answerSawPhoto == rhs.answerSawPhoto
             && lhs.chunks == rhs.chunks
             && lhs.links == rhs.links
+            && lhs.waitTrail == rhs.waitTrail
     }
 }
 
