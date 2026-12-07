@@ -5,8 +5,9 @@
 # gates can't drift apart.
 #
 # usage: scripts/ci.sh [step]
-#   checks           shellcheck, actionlint and zizmor, swiftlint, the
-#                    strings' lookups and count keys, README's samples against
+#   checks           shellcheck, the test steps' counts against stand-ins,
+#                    actionlint and zizmor, swiftlint, the strings' lookups
+#                    and count keys, README's samples against
 #                    ReadmeDomain.swift and ReadmeAssistantDomain.swift, and
 #                    the project file's
 #   test             `swift test`, cold, with a minimum pass count and a
@@ -46,7 +47,10 @@
 #
 # `test` and `test-ios`, once every check of theirs has passed, write how many
 # tests passed to the file $GATE_CHECK_PASSED names, when it names one: the
-# push gate's, for its record of the run. Any other run writes none.
+# push gate's, for its record of the run. Any other run writes none. With
+# PREPUSH_LIB they count each argument of a parameterized test apart, with the
+# gate's own helpers, against floors of their own (`lib_count`, and the
+# floors' comments); scripts/test-ci-counts.sh, in `checks`, holds them to it.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -198,6 +202,10 @@ step_checks() {
   # Shellcheck first: a gate with a broken conditional doesn't error, it stops
   # gating.
   ./scripts/check-shell.sh
+  # The test steps' counts and floors, against stand-ins: a count read wrong
+  # passes a suite that stopped running, and only a test run would show it.
+  say "the test steps' counts"
+  ./scripts/test-ci-counts.sh || fail "scripts/test-ci-counts.sh: the test steps' counts aren't what they have to be (above)"
   workflows
   command -v swiftlint >/dev/null 2>&1 || fail "swiftlint isn't installed (brew install swiftlint)"
   # `.swiftlint.yml` disables the size and judgment rules this codebase breaks
@@ -288,22 +296,32 @@ project_files() {
 # run, and the job says so in a warning. The push gate runs them. Anywhere else
 # an old macOS fails as it always did.
 #
-# The tests the test targets' runs report, summed, must reach the floor. The
-# count is of tests run, a skipped one included, so it is the count of what
-# compiled in: 1,790 when the floor was set, on main as of #118 (AskCoreTests
-# 915, AskUITests 768, AskCrossPostureTests 104, AskReadmeApproachableTests 3).
-# The 35 between them leave room for a deliberate deletion, and fail a run that
-# lost more: a big file's over-tight `#if` (AskConversationStoreTests holds
-# 242, AskEngineTests 240, AskPromptTests 77), all of AskCrossPostureTests
-# (1,686 would run), or the platform line every AskUI test file opens with,
-# edited across them. A file of 35 tests or fewer can still go unnoticed, and
-# so can all of AskReadmeApproachableTests. Raise the floor as the suite grows,
-# or the widening gap lets more of the suite go missing unnoticed. The push
-# gate's record holds the tests that passed to it too, so keep it under what
-# passes with every test that races the clock skipped.
-SWIFT_TEST_FLOOR=1755
+# Two floors, one a way of counting:
+# - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
+#   targets' runs report, summed: a test function once, however many arguments
+#   it takes, and a skipped one included, so it is the count of what compiled
+#   in. It was 1,790 when the floor was set, on main as of #118 (AskCoreTests
+#   915, AskUITests 768, AskCrossPostureTests 104, AskReadmeApproachableTests
+#   3). The 35 between them leave room for a deliberate deletion, and fail a
+#   run that lost more: a big file's over-tight `#if` (AskConversationStoreTests
+#   holds 242, AskEngineTests 240, AskPromptTests 77), all of
+#   AskCrossPostureTests (1,686 would run), or the platform line every AskUI
+#   test file opens with, edited across them. A file of 35 tests or fewer can
+#   still go unnoticed, and so can all of AskReadmeApproachableTests.
+# - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
+#   parameterized test counted apart, as Xcode counts them: the gate's own
+#   count (`lib_count`), from Swift Testing's event stream, and never under the
+#   runs' count less the skipped. It is that count on main as of #167 with
+#   all 13 of the tests that race the clock skipped, as they are while the Mac
+#   is under load: 2,424 (2,075 ran, 13 skipped). The gate's record holds it,
+#   and the gate fails a run under it, so it leaves no room: a pull request
+#   that removes tests lowers it, and one that adds them raises it, to the
+#   count its gate run reports, less any of the 13 that run did.
+SWIFT_TEST_FUNCTIONS_FLOOR=1755
+SWIFT_TEST_FLOOR=2424
 step_test() {
-  local scratch="$work/coldtest" log="$logs/swift-test.log" ran skipped left floor host
+  local scratch="$work/coldtest" log="$logs/swift-test.log" events="$logs/swift-test.events.jsonl"
+  local ran skipped left passed per floor host stream=()
   rm -rf "$scratch"
   floor=$(sed -nE 's/.*\.macOS\("([0-9.]+)"\).*/\1/p' Package.swift | head -n 1)
   host=$(sw_vers -productVersion)
@@ -319,19 +337,41 @@ step_test() {
     echo "::warning title=Package tests built, not run::This runner's macOS $host is under AskKit's macOS $floor floor, so the test bundles can't load. The push gate runs them; CI does once the runner image reaches macOS $floor."
     return 0
   fi
+  # With PREPUSH_LIB the count is the gate's, from Swift Testing's event
+  # stream. The last run's stream goes first, so it is never counted for this
+  # run's.
+  if [ -n "${PREPUSH_LIB:-}" ]; then
+    rm -f "$events"
+    [ ! -e "$events" ] || fail "can't remove the last run's event stream, $events"
+    stream=(--event-stream-output-path "$events" --event-stream-version 6.4)
+  fi
   say "swift test (cold)"
-  if ! logged "$log" swift test --scratch-path "$scratch"; then
+  if ! logged "$log" swift test --scratch-path "$scratch" ${stream[@]+"${stream[@]}"}; then
     say "the package tests failed — $log"
     { grep -E 'recorded an issue|error:' "$log" || true; } | head -20 >&2
     exit 1
   fi
   ran=$(sed -nE 's/.*Test run with ([0-9]+) tests.*/\1/p' "$log" | awk '{ s += $1 } END { print s + 0 }')
-  if [ "$ran" -lt "$SWIFT_TEST_FLOOR" ]; then
-    say "only $ran tests ran (floor $SWIFT_TEST_FLOOR), so part of the suite likely didn't compile in — $log"
-    exit 1
+  # The run passed, so every test it counts passed, less the skipped, whatever
+  # they skipped for.
+  left=$(grep -cE ' Test .* skipped(\.|: )' "$log" || true)
+  passed=$((ran - left))
+  if [ -z "${PREPUSH_LIB:-}" ]; then
+    if [ "$ran" -lt "$SWIFT_TEST_FUNCTIONS_FLOOR" ]; then
+      say "only $ran tests ran (floor $SWIFT_TEST_FUNCTIONS_FLOOR), so part of the suite likely didn't compile in — $log"
+      exit 1
+    fi
+  else
+    per=$(lib_count gate_swift_testing_passed "$events") ||
+      fail "couldn't count the tests that passed, each argument apart, from $events — $log"
+    [ "$per" -lt "$passed" ] || passed=$per
+    if [ "$passed" -lt "$SWIFT_TEST_FLOOR" ]; then
+      say "only $passed tests passed, each argument apart (floor $SWIFT_TEST_FLOOR), so part of the suite likely didn't compile in — $log"
+      exit 1
+    fi
   fi
   # The tests that race the wall clock stand down while the Mac is under load
-  # (`racesTheClock`, AskEngineTests.swift), and are in the count above all the
+  # (`racesTheClock`, AskEngineTests.swift), and are in the runs' count all the
   # same. Said here, so a run that left them out isn't read as one that ran them.
   skipped=$(grep -c 'skipped: "The Mac is under load' "$log" || true)
   if [ "$skipped" -eq 0 ]; then
@@ -339,11 +379,9 @@ step_test() {
   else
     say "$ran tests run, $skipped of them skipped: they race the wall clock, and the Mac is under load"
   fi
+  [ -z "${PREPUSH_LIB:-}" ] || say "$passed tests passed, each argument of a parameterized test apart"
   no_warnings "$log" "from swift test" || exit 1
-  # The run passed, so every test it counts passed, less the skipped, whatever
-  # they skipped for.
-  left=$(grep -cE ' Test .* skipped(\.|: )' "$log" || true)
-  tests_passed "$((ran - left))"
+  tests_passed "$passed"
 }
 
 # The public API of AskCore and AskUI against the newest release, so a change to
@@ -410,11 +448,42 @@ step_api() {
   fail "a break you intend: add each line above, as it stands, to $allowlist, and give the break a CHANGELOG entry. Otherwise put the API back."
 }
 
-# How many tests passed, from a result bundle's summary. Python's own error is
-# dropped: the caller says what failed, and xcresulttool's error still shows.
+# How many tests passed, from a result bundle: without PREPUSH_LIB, its
+# summary's passedTests, which counts a parameterized test once; with it, the
+# gate's count of each argument apart (`lib_count`), never under that. It
+# fails when either can't be read, so an unread count is never 0. Python's own
+# error is dropped: the caller says what failed, and xcresulttool's error still
+# shows.
 passes_in() { # result-bundle
-  xcrun xcresulttool get test-results summary --path "$1" --compact |
-    python3 -I -c 'import json, sys; print(int(json.load(sys.stdin).get("passedTests", 0)))' 2>/dev/null
+  local top per
+  top=$(xcrun xcresulttool get test-results summary --path "$1" --compact |
+    python3 -I -c 'import json, sys; print(int(json.load(sys.stdin)["passedTests"]))' 2>/dev/null) || return 1
+  if [ -n "${PREPUSH_LIB:-}" ]; then
+    per=$(lib_count gate_xcresult_passed "$1") || return 1
+    [ "$per" -lt "$top" ] || top=$per
+  fi
+  printf '%s\n' "$top"
+}
+
+# A count by the push gate's own step helper of that name, from the helpers'
+# file beside PREPUSH_LIB (the pre-push header), run in the POSIX shell it is
+# written for: `gate_swift_testing_passed` reads Swift Testing's event stream
+# and `gate_xcresult_passed` a result bundle, and each counts every argument
+# of a parameterized test apart, as Xcode does. Prints a whole number, or says
+# why it can't and fails: with PREPUSH_LIB set, a helper that is missing or
+# prints anything else fails the step, and nothing counts another way.
+lib_count() { # helper source
+  local steps n
+  steps="$(dirname "$PREPUSH_LIB")/prepush-steps.sh"
+  [ -f "$steps" ] || { say "PREPUSH_LIB is set, and $steps, the step helpers beside it, isn't there"; return 1; }
+  # shellcheck disable=SC2016 # sh's script, with its own arguments
+  n=$(sh -c '. "$1" || exit 1
+    command -v "$2" >/dev/null 2>&1 || { echo "ci: $1 defines no $2" >&2; exit 1; }
+    "$2" "$3"' sh "$steps" "$1" "$2") || return 1
+  case "$n" in
+    ''|*[!0-9]*) say "$1 printed '$n', not a count"; return 1 ;;
+  esac
+  printf '%s\n' "$n"
 }
 
 # The count of a test step that passed, for the push gate's record (the header):
@@ -444,20 +513,27 @@ ios_sim() {
 # seat and holds the seat only while they run. Run alone, test-ios builds them
 # first (ASKKIT_TESTS_BUILT, in the header).
 #
-# The floor is lower than `step_test`'s, and counts tests passed, read from the
-# result bundle, since `-quiet` keeps the per-test lines out of the log. The
-# simulator compiles fewer of AskUITests' tests than the Mac does, since some
-# compile for the Mac alone: on main as of #118, 1,744 ran where the Mac ran
-# 1,790. The eighteen tests that race the wall clock count as skipped, not
-# passed, while the Mac is under load, and that run, under load, skipped all
-# eighteen and passed 1,726. So 1,687 leaves 39 for a deliberate deletion with
-# all eighteen skipped, 57 with none, and fails a run that lost
-# AskConversationStoreTests (242 here too) or AskEngineTests (240). Raise it
-# with `step_test`'s.
+# Its floors count tests passed, read from the result bundle (`passes_in`),
+# since `-quiet` keeps the per-test lines out of the log, and are lower than
+# `step_test`'s: the simulator compiles fewer of AskUITests' tests than the Mac
+# does, since some compile for the Mac alone. The tests that race the wall
+# clock count as skipped, not passed, while the Mac is under load. One floor a
+# way of counting, as `step_test`'s:
+# - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
+#   test function once. On main as of #118, 1,744 ran where the Mac ran 1,790,
+#   and that run, under load, skipped the tests that race the clock (eighteen
+#   then) and passed 1,726. So 1,687 left 39 for a deliberate deletion with
+#   them all skipped, and fails a run that lost AskConversationStoreTests (242
+#   here too) or AskEngineTests (240).
+# - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart: 2,371
+#   on main as of #167, with all 13 of the tests that race the clock skipped
+#   (2,013 by the summary's count). Like SWIFT_TEST_FLOOR it leaves no room, and
+#   moves with it.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
-IOS_TEST_FLOOR=1687
+IOS_TEST_FUNCTIONS_FLOOR=1687
+IOS_TEST_FLOOR=2371
 step_build_ios_tests() { # simulator
   local log="$logs/build-ios-tests.log"
   say "AskKit-Package tests, built for iPhone 18 Pro ($1)"
@@ -471,7 +547,7 @@ step_build_ios_tests() { # simulator
 }
 
 step_test_ios() {
-  local sim log="$logs/test-ios.log" results="$work/test-ios.xcresult" passes
+  local sim log="$logs/test-ios.log" results="$work/test-ios.xcresult" passes floor
   sim=$(ios_sim)
   [ "${ASKKIT_TESTS_BUILT:-}" = 1 ] || step_build_ios_tests "$sim"
   rm -rf "$results"
@@ -483,8 +559,10 @@ step_test_ios() {
     exit 1
   fi
   passes=$(passes_in "$results") || fail "couldn't count the tests that passed in $results"
-  if [ "$passes" -lt "$IOS_TEST_FLOOR" ]; then
-    say "only $passes tests passed on iOS (floor $IOS_TEST_FLOOR), so part of the suite likely didn't compile in — $results"
+  floor=$IOS_TEST_FUNCTIONS_FLOOR
+  [ -z "${PREPUSH_LIB:-}" ] || floor=$IOS_TEST_FLOOR
+  if [ "$passes" -lt "$floor" ]; then
+    say "only $passes tests passed on iOS (floor $floor), so part of the suite likely didn't compile in — $results"
     exit 1
   fi
   say "$passes tests passed on iOS"
