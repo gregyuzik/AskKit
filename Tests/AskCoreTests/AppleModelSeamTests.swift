@@ -575,10 +575,7 @@ import Synchronization
         let held = GateTestHold()
         device.holdNextRead(at: held)
         let older = Task { await seam.refreshStatus() }
-        for _ in 0..<4_000 where !held.hasArrived {
-            try await Task.sleep(for: .microseconds(500))
-        }
-        try #require(held.hasArrived)
+        try await spin("the older refresh to reach its read") { held.hasArrived }
         device.set(.unavailable(.appleIntelligenceNotEnabled), writes: true)
         await seam.refreshStatus()
         #expect(status.nextTier == nil)
@@ -620,9 +617,7 @@ import Synchronization
         )
         let hold = GateTestHold()
         let generation = Task { try await seam.withGeneration(onDevice: true) { await hold.hold() } }
-        for _ in 0..<4_000 where lines.written.isEmpty {
-            try await Task.sleep(for: .microseconds(500))
-        }
+        try await spin("the gate to log the wedged generation") { !lines.written.isEmpty }
         hold.release()
         try await generation.value
         return lines.written

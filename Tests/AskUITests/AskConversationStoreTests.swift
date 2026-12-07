@@ -449,9 +449,11 @@ import Testing
         let store = makeStore(asker: asker)
         store.ask("first")
         store.ask("second")
+        // The first turn's task is cancelled before it begins, so it runs out
+        // in its first job: a job the main actor queued ahead of the second
+        // turn's, whose words, applied in a later job, are here. Its
+        // completion has had its chance.
         await yieldUntil { store.turns.last?.text.isEmpty == false }
-        // Give the first turn's completion every chance to run late.
-        try? await Task.sleep(for: .milliseconds(50))
 
         #expect(store.turns.count == 2)
         #expect(store.isThinking, "the second turn is still in flight")
@@ -517,7 +519,9 @@ import Testing
         let store = makeStore(asker: asker)
         store.status.apply(.init(nextTier: .privateCloud))
         store.ask("q", origin: .typed)
-        try? await Task.sleep(for: .milliseconds(50))
+        // The turn has asked, and its stream, scripted with no events, has
+        // nothing to send: no tier event can come.
+        await eventually { asker.questions.withLock { $0 }.count == 1 }
         #expect(store.isThinking)
         #expect(store.turns.last?.tier == nil, "no tier event has arrived")
         #expect(store.captionTier == .privateCloud, "the mirror fills the gap")
@@ -1363,9 +1367,16 @@ import Testing
 
     // MARK: - The warm session
 
-    /// Long enough for a stray warm's task to have reached the engine.
-    private func letStrayWarmsLand() async {
-        for _ in 0..<50 { await Task.yield() }
+    /// Run whatever warm the store has started, so a test can say none was.
+    ///
+    /// A warm the draft starts is a task the store starts on the main actor,
+    /// and this fake's `prewarm()` counts in that task's first job; so does
+    /// one a chat change starts as it ends. Once no chat change is under way,
+    /// one yield queues the test behind every such job, and the main actor
+    /// runs its jobs in the order they were queued.
+    private func letStrayWarmsLand(_ store: AskConversationStore<UIDomain>) async {
+        await eventually { !store.isChangingChat }
+        await Task.yield()
     }
 
     @Test func theFirstKeystrokeWarmsTheQuestionItBegins() async {
@@ -1381,7 +1392,7 @@ import Testing
         await eventually { asker.prewarms.withLock { $0 } == 1 }
         store.draft = "Wh"
         store.draft = "What"
-        await letStrayWarmsLand()
+        await letStrayWarmsLand(store)
         #expect(asker.prewarms.withLock { $0 } == 1, "one warm per question begun, not one per keystroke")
     }
 
@@ -1393,7 +1404,7 @@ import Testing
         await store.prewarm()
         store.startOver()
         await eventually { asker.resets.withLock { $0 } == 1 }
-        await letStrayWarmsLand()
+        await letStrayWarmsLand(store)
         #expect(asker.lifecycle.withLock { $0 } == ["stop", "reset"])
         store.draft = "W"
         await eventually { asker.lifecycle.withLock { $0 } == ["stop", "reset", "prewarm"] }
@@ -1412,7 +1423,7 @@ import Testing
         store.startOver()
         await eventually { asker.resets.withLock { $0 } == 1 }
         store.draft = "W"
-        await letStrayWarmsLand()
+        await letStrayWarmsLand(store)
         #expect(asker.lifecycle.withLock { $0 } == ["stop", "reset"])
     }
 
@@ -1447,7 +1458,7 @@ import Testing
         await store.releaseWarmSession()
         store.draft = "Is it signed"
         await store.rewarm()
-        await letStrayWarmsLand()
+        await letStrayWarmsLand(store)
         #expect(asker.prewarms.withLock { $0 } == 2, "the screen has gone")
     }
 
@@ -3785,7 +3796,7 @@ import Testing
         let store = makeStore(asker: asker)
         await store.prewarm()
         store.prefill("What should I play tonight?")
-        await letStrayWarmsLand()
+        await letStrayWarmsLand(store)
         #expect(asker.prewarms.withLock { $0 } == 0)
         // The screen appearing over it, or the app coming back, warms nothing
         // either.
@@ -3796,7 +3807,7 @@ import Testing
         store.draft += " Something calm"
         await eventually { asker.prewarms.withLock { $0 } == 1 }
         store.draft += "?"
-        await letStrayWarmsLand()
+        await letStrayWarmsLand(store)
         #expect(asker.prewarms.withLock { $0 } == 1, "one warm for the question, not one per keystroke")
     }
 

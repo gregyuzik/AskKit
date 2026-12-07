@@ -10,8 +10,8 @@ import Synchronization
 ///
 /// **And it can't lose its let-go.** A continuation stored in one lock after
 /// its flag was read in another can miss a let-go that falls between the
-/// two, or that comes before the call arrives, as one does when the test's
-/// wait for the park gives up under load; nothing resumes it then, and the
+/// two, or that comes before the call arrives, as one did when a test's wait
+/// for the park gave up under load (#166); nothing resumes it then, and the
 /// run it is in never ends. Here a waiter is stored, and a let-go taken, under
 /// the park's own lock, by one of two means. A park whose let-go clears its
 /// flag reads that flag in `wait(if:)` and clears it in `letGo(disarming:)`,

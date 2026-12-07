@@ -48,6 +48,13 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
         /// Wait, without finishing, after the events run out — a turn in flight
         /// for the test to stop.
         var hangs = false
+        /// Hand each event to the store as it waits for the next, never into a
+        /// buffer, so it applies each in a main-actor job of its own. A tally
+        /// of what a read heard (`ObservationLog`) is then a count of the
+        /// writes: on a loaded run the events buffered, the store applied
+        /// several in one job, and the tally, which re-arms in the job after,
+        /// heard them as one.
+        var handsEachEventOver = false
     }
 
     private let queued = Mutex<[Script]>([])
@@ -101,13 +108,19 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
         // when one sent before it reaches the engine lands, as a model's turn
         // would be: unpaced, it ends inside the hop, with nothing to cancel.
         let paced = cancelsTheTurnInFlight.withLock { $0 }
-        return AsyncThrowingStream { continuation in
+        let buffering: AsyncThrowingStream<AskTurnEvent<UIRow>, any Error>.Continuation.BufferingPolicy =
+            script.handsEachEventOver ? .bufferingNewest(0) : .unbounded
+        return AsyncThrowingStream(bufferingPolicy: buffering) { continuation in
             let turn = UUID()
             let task = Task {
                 defer { _ = self.inFlight.withLock { $0.removeValue(forKey: turn) } }
                 for event in script.events {
                     if Task.isCancelled { break }
-                    continuation.yield(event)
+                    // With no buffer, an event yielded while the store isn't
+                    // waiting for one is dropped: yielded again until it waits.
+                    while case .dropped = continuation.yield(event), !Task.isCancelled {
+                        await Task.yield()
+                    }
                     if paced {
                         try? await Task.sleep(for: .milliseconds(1))
                     } else {
@@ -610,19 +623,10 @@ func makeStore(
 
 // MARK: - Waiting
 
-// **Every wait here lasts until what it waits for comes, with no deadline of
-// its own.** Swift Testing starts every test in the target at once, and the
-// store, its turns and these tests all run on the main actor, so the time a
-// wait takes is the whole target's queue, not the one turn it waits on: each
-// test of a run of AskUITests alone takes about as long as the run, 3 s.
-// Starved of CPU, the run stretches, and any deadline is a bound it outgrows.
-// At four runs at once beside 120 busy processes, each took 45 s, and a 15 s
-// give-up recorded 144 to 167 issues a run, on turns still coming; with the
-// main actor held in 2 s bursts, eight tests that wait on a park never ended,
-// nor did the run. So a wait ends only when its condition holds or its test is
-// cancelled, which is what the suites' time limit does to a test that runs
-// past it: the one bound left, a backstop for a hang, which reports the wait
-// it stopped (`stoppedWaiting`).
+// No wait here has a deadline of its own (`TestWaits.swift`, beside
+// `yieldUntil` and `spin`). The store, its turns and these tests all run on
+// the main actor, so each test of a run of AskUITests alone lasts about as
+// long as the run, 3 s; at four runs at once beside 120 busy processes, 45 s.
 
 /// Wait for the store's in-flight turn to settle: until it stops thinking.
 ///
@@ -650,22 +654,6 @@ func eventually(sourceLocation: SourceLocation = #_sourceLocation, _ condition: 
     }
 }
 
-/// Yield until a turn reaches the point a test acts at — its first words,
-/// its tier — or a fake's call reaches its park.
-///
-/// **Yielding, not sleeping like `eventually`,** because the test acts the
-/// moment the condition holds: a turn stopped mid-stream has to be stopped
-/// while it is mid-stream. **Cancellable,** because a bare
-/// `while … { await Task.yield() }` whose condition never comes true hangs the
-/// run: the suite's time limit cancels the test, and a loop that never looks
-/// at cancellation spins on past it, the process with it.
-nonisolated func yieldUntil(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async {
-    while !condition() {
-        guard !Task.isCancelled else { return stoppedWaiting(at: sourceLocation) }
-        await Task.yield()
-    }
-}
-
 /// Return at the next write to anything `reads` reads, or once the test is
 /// cancelled.
 ///
@@ -681,12 +669,6 @@ func nextWrite(to reads: () -> Void) async {
     } onCancel: {
         written.letGo()
     }
-}
-
-/// What a wait records when its test is cancelled first: where it waited,
-/// which the time limit's own issue doesn't say.
-nonisolated func stoppedWaiting(at sourceLocation: SourceLocation) {
-    Issue.record("Stopped waiting: the test was cancelled first, by its suite's time limit", sourceLocation: sourceLocation)
 }
 
 // MARK: - Observation

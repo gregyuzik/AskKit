@@ -26,8 +26,14 @@ import Testing
     /// shape rather than `turns`: derived from `turns`, reading any of them
     /// would be reading every snapshot, and the screen that reads all four
     /// would run its whole body once a token.
+    ///
+    /// **Each snapshot is a write of its own** (`handsEachEventOver`), so a
+    /// read that hears every snapshot is heard thirty times however loaded
+    /// the run. The tally re-arms in a main-actor job after each write it
+    /// hears; once the turn has settled, one yield lets the last of those run,
+    /// queued by the turn's last write, ahead of the test.
     @Test func theChromesReadsAreHeardAHandfulOfTimesATurnNotPerSnapshot() async {
-        let asker = ScriptedAsker(.init(events: streamed(words: 30)))
+        let asker = ScriptedAsker(.init(events: streamed(words: 30), handsEachEventOver: true))
         let store = makeStore(asker: asker)
         await store.restoreIfNeeded()
         let tally = ObservationLog {
@@ -38,7 +44,7 @@ import Testing
         }
         store.ask("What do I own?")
         await settle(store)
-        try? await Task.sleep(for: .milliseconds(50))
+        await Task.yield()
 
         #expect(store.turns.last?.text.isEmpty == false, "the turn streamed")
         #expect(tally.heard > 0)
@@ -56,7 +62,7 @@ import Testing
     @Test func nothingTheScreensBodyReadsHearsEachSnapshot() async {
         var domain = UIDomain()
         domain.persistenceMode = .thread
-        let asker = ScriptedAsker(.init(events: streamed(words: 30)))
+        let asker = ScriptedAsker(.init(events: streamed(words: 30), handsEachEventOver: true))
         let store = makeStore(domain: domain, asker: asker)
         await store.restoreIfNeeded()
         await store.refresh()
@@ -89,7 +95,7 @@ import Testing
         let tallies = reads.map { name, read in (name, ObservationLog(read)) }
         store.ask("What do I own?")
         await settle(store)
-        try? await Task.sleep(for: .milliseconds(50))
+        await Task.yield()
 
         #expect(store.turns.last?.text.isEmpty == false, "the turn streamed")
         for (name, tally) in tallies {
@@ -104,7 +110,7 @@ import Testing
         domain.persistenceMode = .thread
         let url = temporaryLocation("askkit-notice").appendingPathExtension("json")
         try Data("[[[ not a thread".utf8).write(to: url)
-        let asker = ScriptedAsker(.init(events: streamed(words: 30)))
+        let asker = ScriptedAsker(.init(events: streamed(words: 30), handsEachEventOver: true))
         let store = makeStore(domain: domain, asker: asker, threadURL: url)
         await store.restoreIfNeeded()
         #expect(store.showsUnreadableThreadNotice)
@@ -112,7 +118,7 @@ import Testing
 
         store.ask("What do I own?")
         await settle(store)
-        try? await Task.sleep(for: .milliseconds(50))
+        await Task.yield()
 
         #expect(!store.showsUnreadableThreadNotice)
         #expect(tally.heard <= 8, "heard \(tally.heard) times over thirty snapshots")
