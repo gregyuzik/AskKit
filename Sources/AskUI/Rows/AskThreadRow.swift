@@ -321,7 +321,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
             // frame the first words land, it gives way to prose.
             if turn.showsWaitRow {
                 AskThinkingRow(
-                    phrase: AskActivityPhrase.text(for: turn.activity, domain: domain),
+                    window: AskWaitWindow(trail: turn.waitTrail, domain: domain),
                     rowsRead: turn.rowsRead.count,
                     accent: accent,
                     hasVoiceOver: $waitRowHasVoiceOver,

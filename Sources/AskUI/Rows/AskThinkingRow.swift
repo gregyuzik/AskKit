@@ -19,9 +19,10 @@ public import SwiftUI
 /// **Two lines, and the upper one is the phrase this one replaced**
 /// (`AskWaitWindow`). A grounded turn moves through phrases, and a row that
 /// kept only the last would say the turn is busy without ever saying it got
-/// anywhere.
+/// anywhere. The caller folds both from the turn (`AskTurn.waitTrail`): the
+/// row keeps no window of its own.
 struct AskThinkingRow<Mark: View>: View {
-    private let phrase: String
+    private let window: AskWaitWindow
     private let rowsRead: Int
     private let accent: Color
     private let takesFocus: Bool
@@ -33,13 +34,14 @@ struct AskThinkingRow<Mark: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 26
-    @State private var window = AskWaitWindow()
     /// VoiceOver's focus on the row. Held by `AskThreadRow`, which outlives
     /// the row, so it can tell whether the row had the focus as it went
     /// (`AskWaitRowHandoff`).
     @AccessibilityFocusState.Binding private var isFocused: Bool
 
     /// - Parameters:
+    ///   - window: What the turn is doing, and the phrase before it
+    ///     (`AskWaitWindow.init(trail:domain:)`).
     ///   - hasVoiceOver: Whether VoiceOver's focus is on the row, held by the
     ///     caller.
     ///   - takesFocus: Whether the row takes VoiceOver's focus as it appears:
@@ -50,7 +52,7 @@ struct AskThinkingRow<Mark: View>: View {
     ///   - onFocusTaken: Called once the row has taken it.
     ///   - onStop: Stops the turn: VoiceOver's Magic Tap on the row.
     init(
-        phrase: String,
+        window: AskWaitWindow,
         rowsRead: Int,
         accent: Color,
         hasVoiceOver: AccessibilityFocusState<Bool>.Binding,
@@ -59,7 +61,7 @@ struct AskThinkingRow<Mark: View>: View {
         onStop: @escaping () -> Void = {},
         @ViewBuilder mark: () -> Mark
     ) {
-        self.phrase = phrase
+        self.window = window
         self.rowsRead = rowsRead
         self.accent = accent
         _isFocused = hasVoiceOver
@@ -121,16 +123,10 @@ struct AskThinkingRow<Mark: View>: View {
             isFocused = true
             onFocusTaken()
         }
-        // **On the phrase, never on `shownLine`** (`AskWaitWindow.advanced(to:)`
-        // says why): `shownLine` carries the rows-read count, which ticks
-        // constantly inside one activity.
-        .onAppear { window = window.advanced(to: phrase) }
-        .onChange(of: phrase) { _, arrived in
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                window = window.advanced(to: arrived)
-            }
-        }
     }
+
+    /// What the turn is doing now: the live line's phrase.
+    private var phrase: String { window.current }
 
     /// The phrase the live one replaced, or the space it will occupy.
     ///
@@ -165,6 +161,9 @@ struct AskThinkingRow<Mark: View>: View {
             .lineLimit(1)
             .padding(.leading, markSize + 10)
             .accessibilityHidden(true)
+            // The phrase moving up eases in. Keyed on this line's phrase alone,
+            // so the live line keeps the transaction the store changed it in.
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: window.previous)
     }
 
     /// The live line as drawn: the phrase, and how many items the turn has
