@@ -295,6 +295,7 @@ extension AskEngineTests {
             wanting(0, "**Rumours** is older.")
         ])
         let first = await record(engine.ask("what should I play?"))
+        await engine.settledWarm()
         let next = await record(engine.ask("which is older?"))
         #expect(session.seededRecords.withLock { $0 }.count == 1)
         #expect(session.toolCallingAsked.withLock { $0 } == [asked(requiring: true), asked(requiring: false)])
@@ -322,6 +323,7 @@ extension AskEngineTests {
             wanting(0, "**Go** is your book.")
         ])
         _ = await record(engine.ask("what should I play?"))
+        await engine.settledWarm()
         let next = await record(engine.ask("and my books?"))
         #expect(session.seededRecords.withLock { $0 }.count == 1)
         #expect(next.answer?.text == "**Go** is your book.")
@@ -343,6 +345,7 @@ extension AskEngineTests {
     @Test func aSeedWithNoRowsAfterARelaunchAsksACall() async throws {
         let (engine, _, session, log) = makeFollowingEngine()
         await engine.resume(from: [AskThreadTail(question: "What should I play?", answer: "Play **Rumours**.", rowTitles: ["Rumours"])])
+        await engine.settledWarm()
         session.scripts([wanting(0, "**Rumours** is older.")])
         let next = await record(engine.ask("which is older?"))
         #expect(session.seededRecords.withLock { $0 }.count == 1)

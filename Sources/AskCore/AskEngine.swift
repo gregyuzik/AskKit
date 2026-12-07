@@ -2221,6 +2221,42 @@ public actor AskEngine<Domain: AskDomain> {
         }
         let request = asked
 
+        /// This generation's calls, by the larger of its two counts: the
+        /// collector's growth, and the session's, read again in what is left
+        /// of the deadline when `readingAgain`, else, or once it has passed,
+        /// as the snapshots last left it (`transcribed`).
+        func callsMade(readingAgain: Bool) async -> Int {
+            let sessionCallsAfter = readingAgain
+                ? (await read(until: deadline) { await sessionCalls() } ?? nil) ?? transcribed.withLock { $0 }
+                : transcribed.withLock { $0 }
+            return max(await collector.toolCallCount - callsBefore, sessionCallsAfter ?? 0)
+        }
+
+        /// `stats` with what every ending logs of the generation: its calls
+        /// and the rows they read, the stream's measurements, and its usage,
+        /// read inside the deadline too, and once it has passed not read at
+        /// all, so a cut generation goes without its `[usage]` line rather
+        /// than waiting on a session that may never say.
+        func measured(_ stats: AskTurnStats, calls: Int, rows: Int) async -> AskTurnStats {
+            var stats = stats
+            stats.toolCalls = calls
+            stats.rowsRead = rows
+            let measured = measuring.withLock { $0 }
+            stats.snapshots = measured.snapshots
+            stats.growths = measured.growths
+            stats.timeToFirstWord = measured.firstWord.map { $0 - started }
+            stats.timeToLastWord = measured.lastWord.map { $0 - started }
+            stats.timeToFirstTool = firstTool.withLock { $0 }.map { $0 - started }
+            stats.duration = clock.now() - started
+            if let usage = await read(until: deadline, { await session.usage() }) ?? nil {
+                stats.inputTokens = usage.inputTokens
+                stats.cachedTokens = usage.cachedTokens
+                stats.outputTokens = usage.outputTokens
+                stats.reasoningTokens = usage.reasoningTokens
+            }
+            return stats
+        }
+
         let outcome: AskReplySnapshot?
         do {
             // However the race ends — an answer, the ceiling, a throw — the
@@ -2306,6 +2342,16 @@ public actor AskEngine<Domain: AskDomain> {
                                 || (isFollowUp && (!rows.isEmpty || Self.partialNamesAThreadRow(
                                     partial, rows: threadRows
                                 )))
+                        } else if keepsItsEntries, let count = await sessionCalls() {
+                            // **Past the latch, the count still follows the
+                            // snapshots** where the session keeps this
+                            // generation's own entries: a read of its copy,
+                            // not of a transcript. Once the deadline has
+                            // passed nothing of the session is read again, so
+                            // a generation it cuts counts the calls its
+                            // snapshots carried as they came, not those at the
+                            // latch, or none for one that started grounded.
+                            transcribed.withLock { $0 = count }
                         }
                         // **A runaway's structure stops it** (`AskRunaway`).
                         // Its prose is drawn first, as far as any partial
@@ -2356,22 +2402,26 @@ public actor AskEngine<Domain: AskDomain> {
             // arrives inside the session's `ToolCallError` and is triaged as
             // `.stopped`.
             if ask == .stopped, !drawn.prose.isEmpty { throw CancellationError() }
+            // **A failed generation logs its stats too**, its calls among
+            // them: without a line it left `lastTurnStats` empty, and an
+            // eval's step that made fourteen calls read none.
+            stats = await measured(
+                stats, calls: await callsMade(readingAgain: true), rows: await collector.groundingRows.count
+            )
+            stats.grounding = appRetrieved ? .appRetrieved : (stats.toolCalls > 0 ? .toolCall : .nothing)
+            logTurn(stats)
             throw ask
         }
 
         // How the generation was stopped, if it was (`AskRunaway`).
         let stop = ranAway.withLock { $0 }
         // Read again in what is left of the deadline, or, once it has passed,
-        // as the latch last read it. A stopped generation's exchange is
+        // as the snapshots last left it. A stopped generation's exchange is
         // rolled back out of the transcript, tool calls and all, so a
         // transcript's count is the one read as it stopped, or the latch's
         // last; a session's own entries for its newest generation keep its
         // calls through the rollback, and are read again.
-        let readAgain = stop == nil || keepsItsEntries
-        let sessionCallsAfter = readAgain
-            ? (await read(until: deadline) { await sessionCalls() } ?? nil) ?? transcribed.withLock { $0 }
-            : transcribed.withLock { $0 }
-        let calls = max(await collector.toolCallCount - callsBefore, sessionCallsAfter ?? 0)
+        let calls = await callsMade(readingAgain: stop == nil || keepsItsEntries)
         if let limit = request.maximumToolCalls, calls >= limit {
             log.routing("\(tier.rawValue) made \(calls) tool calls, its limit for one request \(limit) — answering without its tools")
         }
@@ -2394,15 +2444,7 @@ public actor AskEngine<Domain: AskDomain> {
         // it. One rule for a finished answer and a truncated one.
         let isKept = isGrounded || grounding == .notRequired
 
-        stats.toolCalls = calls
-        stats.rowsRead = rows.count
-        let measured = measuring.withLock { $0 }
-        stats.snapshots = measured.snapshots
-        stats.growths = measured.growths
-        stats.timeToFirstWord = measured.firstWord.map { $0 - started }
-        stats.timeToLastWord = measured.lastWord.map { $0 - started }
-        stats.timeToFirstTool = firstTool.withLock { $0 }.map { $0 - started }
-        stats.duration = clock.now() - started
+        stats = await measured(stats, calls: calls, rows: rows.count)
         // A follow-up is logged as grounded by the thread only when the
         // verdict says so: one discarded as ungrounded logs `.nothing`, as does
         // one `.notRequired` keeps that nothing grounded. The answer records
@@ -2410,15 +2452,6 @@ public actor AskEngine<Domain: AskDomain> {
         stats.grounding = appRetrieved
             ? .appRetrieved
             : (calls > 0 ? .toolCall : (isFollowUp && isGrounded ? .followUp : .nothing))
-        // Inside the deadline too, and once it has passed not read at all: a
-        // truncated answer goes out without its `[usage]` line rather than
-        // waiting on a session that may never say.
-        if let usage = await read(until: deadline, { await session.usage() }) ?? nil {
-            stats.inputTokens = usage.inputTokens
-            stats.cachedTokens = usage.cachedTokens
-            stats.outputTokens = usage.outputTokens
-            stats.reasoningTokens = usage.reasoningTokens
-        }
         // The tiles: none for a kind whose answer is a number or a yes or no,
         // and otherwise the model's titles, resolved against this turn's rows
         // and then the thread's, so a follow-up can show a row an earlier turn
