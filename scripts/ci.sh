@@ -296,29 +296,23 @@ project_files() {
 # run, and the job says so in a warning. The push gate runs them. Anywhere else
 # an old macOS fails as it always did.
 #
-# Two floors, one a way of counting:
+# Two floors, one a way of counting. Each is its count with all 12 of the
+# tests that race the clock skipped, as they are while the Mac is under load,
+# and leaves no room: a pull request that removes tests lowers it, and one
+# that adds them raises it, to the count its gate run reports, less any of the
+# 12 that run did.
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in. It was 1,790 when the floor was set, on main as of #118 (AskCoreTests
-#   915, AskUITests 768, AskCrossPostureTests 104, AskReadmeApproachableTests
-#   3). The 35 between them leave room for a deliberate deletion, and fail a
-#   run that lost more: a big file's over-tight `#if` (AskConversationStoreTests
-#   holds 242, AskEngineTests 240, AskPromptTests 77), all of
-#   AskCrossPostureTests (1,686 would run), or the platform line every AskUI
-#   test file opens with, edited across them. A file of 35 tests or fewer can
-#   still go unnoticed, and so can all of AskReadmeApproachableTests.
+#   in: 2,081 (AskCoreTests 1,109, AskUITests 858, AskCrossPostureTests 110,
+#   AskReadmeApproachableTests 4).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped. It is that count on main as of #167 with
-#   all 13 of the tests that race the clock skipped, as they are while the Mac
-#   is under load: 2,424 (2,075 ran, 13 skipped). The gate's record holds it,
-#   and the gate fails a run under it, so it leaves no room: a pull request
-#   that removes tests lowers it, and one that adds them raises it, to the
-#   count its gate run reports, less any of the 13 that run did.
-SWIFT_TEST_FUNCTIONS_FLOOR=1755
-SWIFT_TEST_FLOOR=2424
+#   runs' count less the skipped: 2,431. The gate's record holds it, and the
+#   gate fails a run under it.
+SWIFT_TEST_FUNCTIONS_FLOOR=2081
+SWIFT_TEST_FLOOR=2431
 step_test() {
   local scratch="$work/coldtest" log="$logs/swift-test.log" events="$logs/swift-test.events.jsonl"
   local ran skipped left passed per floor host stream=()
@@ -525,20 +519,16 @@ ios_sim() {
 # clock count as skipped, not passed, while the Mac is under load. One floor a
 # way of counting, as `step_test`'s:
 # - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
-#   test function once. On main as of #118, 1,744 ran where the Mac ran 1,790,
-#   and that run, under load, skipped the tests that race the clock (eighteen
-#   then) and passed 1,726. So 1,687 left 39 for a deliberate deletion with
-#   them all skipped, and fails a run that lost AskConversationStoreTests (242
-#   here too) or AskEngineTests (240).
-# - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart: 2,371
-#   on main as of #167, with all 13 of the tests that race the clock skipped
-#   (2,013 by the summary's count). Like SWIFT_TEST_FLOOR it leaves no room, and
-#   moves with it.
+#   test function once: 2,020.
+# - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart:
+#   2,378.
+# Both are counted as `step_test`'s are, with the 12 tests that race the clock
+# skipped, and like them leave no room and move with them.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
-IOS_TEST_FUNCTIONS_FLOOR=1687
-IOS_TEST_FLOOR=2371
+IOS_TEST_FUNCTIONS_FLOOR=2020
+IOS_TEST_FLOOR=2378
 step_build_ios_tests() { # simulator
   local log="$logs/build-ios-tests.log"
   say "AskKit-Package tests, built for iPhone 18 Pro ($1)"

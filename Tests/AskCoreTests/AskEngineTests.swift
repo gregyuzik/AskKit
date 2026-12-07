@@ -689,16 +689,27 @@ extension Trait where Self == ConditionTrait {
 
     /// The deadline keeps prose by the rule a finished answer is kept by:
     /// under `.notRequired` a truncated answer nothing grounded is kept, and
-    /// under `.toolCall` the same stream has nothing to keep.
-    @Test(.racesTheClock) func underNotRequiredATruncatedToolLessAnswerIsKept() async throws {
+    /// under `.toolCall` the same stream has nothing to keep. The deadline
+    /// passes on a `TestClock` once the engine has read the snapshot: on the
+    /// wall clock, a loaded run spent it before the stream began.
+    @Test func underNotRequiredATruncatedToolLessAnswerIsKept() async throws {
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.grounding = .notRequired
         domain.deadline = .milliseconds(120)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(
             snapshots: [.answering("As far as it got")], hangsAfterSnapshots: true, toolCallsAfter: 0
         ))
-        let recording = await record(engine.ask("q"))
+        var recording = TurnRecording()
+        do {
+            for try await event in engine.ask("q") {
+                recording.events.append(event)
+                if case .partial = event { clock.advance(by: .milliseconds(120)) }
+            }
+        } catch {
+            recording.error = error
+        }
         #expect(recording.error == nil)
         #expect(recording.partials == ["As far as it got"])
         let answer = try #require(recording.answer)
@@ -709,11 +720,19 @@ extension Trait where Self == ConditionTrait {
         var strict = FakeDomain()
         strict.grounding = .toolCall
         strict.deadline = .milliseconds(120)
-        let (strictEngine, strictSeam, strictLog) = makeEngine(domain: strict)
-        strictSeam.session(for: .privateCloud).script(FakeSession.Script(
-            snapshots: [.answering("As far as it got")], hangsAfterSnapshots: true, toolCallsAfter: 0
+        let (strictEngine, strictSeam, strictLog) = makeEngine(domain: strict, clock: clock)
+        // Nothing is drawn under `.toolCall`, so the sign the snapshot was
+        // read is the count read the engine makes as it judges it.
+        let strictSession = strictSeam.session(for: .privateCloud)
+        strictSession.script(FakeSession.Script(
+            snapshots: [.answering("As far as it got")], hangsAfterSnapshots: true, toolCallsAfter: 0,
+            holdsCountReadMidStream: true
         ))
-        let failed = await record(strictEngine.ask("q"))
+        defer { strictSession.countRead.release() }
+        async let asked = record(strictEngine.ask("q"))
+        try await spin("the snapshot's tool-call count to be held") { strictSession.countRead.waiters > 0 }
+        clock.advance(by: .milliseconds(120))
+        let failed = await asked
         #expect(failed.askError == .couldNotAnswer)
         #expect(failed.partials.isEmpty)
         #expect(strictLog.discards.withLock { $0 }.map(\.reason) == [.deadlineWithNothingToKeep])
@@ -1085,12 +1104,24 @@ extension Trait where Self == ConditionTrait {
         #expect(recording.readsBackAsDrawn(on: .privateCloud))
     }
 
+    /// The deadline passes on a `TestClock` once the generation has called its
+    /// tool: on the wall clock, a loaded run spent it before the stream began,
+    /// and the turn failed with no discard.
     @Test func aDeadlineWithNothingToKeepFails() async {
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(80)
-        let (engine, seam, log) = makeEngine(domain: domain)
+        let (engine, seam, log) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(hangs: true, toolCallsAfter: 1))
-        let recording = await record(engine.ask("q"))
+        var recording = TurnRecording()
+        do {
+            for try await event in engine.ask("q") {
+                recording.events.append(event)
+                if case .activity = event { clock.advance(by: .milliseconds(80)) }
+            }
+        } catch {
+            recording.error = error
+        }
         #expect(recording.askError == .couldNotAnswer)
         #expect(log.discards.withLock { $0 }.contains { $0.reason == .deadlineWithNothingToKeep })
     }
