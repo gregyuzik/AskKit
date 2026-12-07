@@ -112,7 +112,7 @@ Deeper notes: `.claude/references/`.
     a deadline that has to fall at a point in the turn passes on a `TestClock`: build the engine
     on one, wait for a hold or a sign that the engine has read what the deadline keeps (a turn's
     first `.partial`, a tool's `.activity`, the prompt reaching the session), and move the clock
-    past it (`record(_:advancing:by:)`, `Fakes.swift`).
+    past it (`record(_:advancing:by:at:)`, `Fakes.swift`).
 - **Releases.** `scripts/release.sh VERSION` only (CONTRIBUTING.md's Releases): it signs the tag
   and pushes it before `gh release create --verify-tag`. A `v*` tag and its release can't change
   once out.
