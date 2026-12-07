@@ -79,7 +79,8 @@ Deeper notes: `.claude/references/`.
   and tests a checkout of HEAD the lib keeps. Without it the gate runs `ci.sh all` on the checkout as
   it is.
   - main also requires `buildbot/gate`, the maintainers' full gate, which a maintainer runs.
-  - `scripts/ci.sh checks` runs the cheap ones by hand: shellcheck, actionlint and zizmor (offline,
+  - `scripts/ci.sh checks` runs the cheap ones by hand: shellcheck, `scripts/test-ci-counts.sh` (the
+    test steps' pass counts against stand-ins), actionlint and zizmor (offline,
     over `.github/`; ignore a finding inline with its reason, as the setup action does), `swiftlint
     lint --strict` (`trailing_comma` is on, `Package.swift` included), `scripts/check-strings.py`, the
     README sample's check and the demo project file's checks. Repo settings allow GitHub-owned actions

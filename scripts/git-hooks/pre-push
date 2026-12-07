@@ -40,9 +40,10 @@
 #
 # Order is cheapest-first, so a logic break surfaces in seconds rather than
 # after a dozen xcodebuilds:
-#   1. ci.sh checks          (shellcheck, actionlint and zizmor, swiftlint, the
-#                             strings' lookups and count keys, the README
-#                             sample's, the project file's)
+#   1. ci.sh checks          (shellcheck, the test steps' counts, actionlint
+#                             and zizmor, swiftlint, the strings' lookups and
+#                             count keys, the README sample's, the project
+#                             file's)
 #   2. gate_shellcheck, gate_swiftlint, gate_check_xcproj
 #                            (three of step 1's checks, by the library's
 #                             helpers)
@@ -187,7 +188,10 @@ ci=$gate_src/scripts/ci.sh
 
 # ci.sh's floors, for the records of its two test runs: gate_check fails a run
 # whose count (GATE_CHECK_PASSED, which ci.sh writes) is missing or under its
-# floor, or whose floor it can't read.
+# floor, or whose floor it can't read. With PREPUSH_LIB, which this gate's runs
+# of ci.sh inherit, ci.sh counts each argument of a parameterized test apart,
+# with the step helpers beside the library, and these are its floors for that
+# count; its floors for a run without the library have names of their own.
 SWIFT_TEST_FLOOR=$(sed -n 's/^SWIFT_TEST_FLOOR=//p' "$ci")
 IOS_TEST_FLOOR=$(sed -n 's/^IOS_TEST_FLOOR=//p' "$ci")
 
@@ -202,7 +206,7 @@ gate_step "ci.sh api"
 # counted for AskKit's warnings too, and a run that printed one leaves the
 # DerivedData marked: the next run starts it empty.
 gate_logged --warnings "$derived" "ci.sh builds" gate_check build . -- "$ci" builds || gate_finish --failed
-gate_logged --warnings "$derived" "ci.sh demo" gate_check build Demo/AskKitDemo.xcodeproj:ios,mac,vision \
+gate_logged --warnings "$derived" "ci.sh demo" gate_check build Demo/AskKitDemo.xcodeproj:iOS,macOS,visionOS \
   -- "$ci" demo || gate_finish --failed
 
 # The UI smoke suite (about 20 minutes on one seat, and the flakiest step
