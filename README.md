@@ -5,16 +5,27 @@
   </picture>
 </p>
 
-# AskKit
+<h1 align="center">AskKit</h1>
 
-[![CI](https://github.com/gregyuzik/AskKit/actions/workflows/ci.yml/badge.svg)](https://github.com/gregyuzik/AskKit/actions/workflows/ci.yml)
-[![Swift 6.4.2](https://img.shields.io/badge/Swift-6.4.2-F05138?logo=swift&logoColor=white)](Package.swift)
-[![Platforms: iOS 27.2, macOS 27.2, visionOS 27.2, tvOS 27.2, watchOS 27.2](https://img.shields.io/badge/platforms-iOS%2027.2%20%7C%20macOS%2027.2%20%7C%20visionOS%2027.2%20%7C%20tvOS%2027.2%20%7C%20watchOS%2027.2-blue)](Package.swift)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+<p align="center">
+  <strong>An Ask screen for SwiftUI apps, on Apple's Foundation Models.</strong><br>
+  Readers ask about your app's data in their own words, and get short answers grounded in what your tools return.
+</p>
 
-**An Ask screen for SwiftUI apps, on Apple's Foundation Models.** Readers ask about your app's data in
-their own words and get short answers, grounded in what your tools return. Private Cloud Compute
-answers when it can, and the on-device model when it can't.
+<p align="center">
+  <a href="https://github.com/gregyuzik/AskKit/actions/workflows/ci.yml"><img src="https://github.com/gregyuzik/AskKit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="Package.swift"><img src="https://img.shields.io/badge/Swift-6.4.2-F05138?logo=swift&amp;logoColor=white" alt="Swift 6.4.2"></a>
+  <a href="Package.swift"><img src="https://img.shields.io/badge/platforms-iOS%2027.2%20%7C%20macOS%2027.2%20%7C%20visionOS%2027.2%20%7C%20tvOS%2027.2%20%7C%20watchOS%2027.2-blue" alt="Platforms: iOS 27.2, macOS 27.2, visionOS 27.2, tvOS 27.2, watchOS 27.2"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT"></a>
+</p>
+
+<p align="center">
+  <a href="#adopt">Adopt</a> ·
+  <a href="docs/ADOPTING.md">Adopting guide</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="#try-the-demo">Demo</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
 <p align="center">
   <picture>
@@ -30,6 +41,7 @@ answers when it can, and the on-device model when it can't.
     <img src="docs/images/iphone-card.png" width="30%" alt="A proposal on iPhone: &quot;Remind me to water the plants at 6 PM&quot;, answered with a card offering Add Reminder and Not now">
   </picture>
 </p>
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/gregyuzik/AskKit/raw/main/docs/images/mac-dark.png">
@@ -38,35 +50,54 @@ answers when it can, and the on-device model when it can't.
   <img src="docs/images/vision.png" width="52%" alt="The Ask screen in an Apple Vision Pro window: &quot;What clothes do I own?&quot; answered with a tile for each of seven clothes, and two follow-up questions">
 </p>
 
-## Features
+## What it is
 
-- **One protocol.** Your `AskDomain` gives the model its tools and instructions. AskKit supplies the
-  engine (`AskCore`) and the SwiftUI screen (`AskUI`).
-- **Grounded answers.** By default an answer has to stand on your data: when the model doesn't search,
-  the app searches for it and asks again.
-- **Both models, chosen for you.** Private Cloud Compute first, the on-device model otherwise, and a
-  turn handed down when Private Cloud Compute goes out.
+AskKit is a harness and a screen over Apple's Foundation Models. Your app supplies one `AskDomain`: the
+tools that read its data, a few sentences of instructions, and its copy. AskKit supplies the rest: the
+engine (`AskCore`), which picks the model, keeps the thread and holds each answer to your data, and the
+SwiftUI screen (`AskUI`). It uses the framework as Apple documents it, and adds only what the framework
+leaves to the app.
+
+- **Answers that stand on your data.** By default an answer is shown only once a tool read something.
+  On device, a session that has read nothing calls your tool before it writes. Where a model still
+  answers from nothing, the app runs your search and asks again.
+- **Both models, chosen for you.** Private Cloud Compute answers when it can, and the on-device model
+  when it can't. A Private Cloud Compute outage hands the turn down once, and the reader never has to
+  choose.
+- **Answers that open your rows.** Tiles show the rows an answer names, and the names in its prose are
+  links to the same rows. Both open them through your app's own router.
 - **Actions the reader confirms.** A tool can propose an action, such as adding a reminder, that runs
   only once the reader taps yes.
-- **The whole screen.** Streaming answers, tiles for the rows an answer names, follow-ups, chat
-  history, a Mac menu and a settings card, on iOS, iPadOS, macOS and visionOS, iPhone Duo included.
+- **The whole screen.** Streaming answers, a wait row that shows what the tools are doing, follow-ups,
+  chat history, photos, a Mac menu and a settings card. The next question's session is made ready while
+  the reader reads.
+- **Every platform that shows it.** iPhone (iPhone Duo included), iPad, Mac and Apple Vision Pro, laid
+  out by size class and measured size.
 - **Every reader.** 25 languages, VoiceOver, Dynamic Type and Reduce Motion.
 - **Private.** No dependencies, no analytics and no network requests of its own.
 
 ## Requirements
 
-- Xcode 27.2 or later on an Apple silicon Mac, Swift 6.4.2, and a deployment target of 27.2.
-- Apple Intelligence on the reader's device. Where no model can serve, the first screen says why.
-- Optional: the [Private Cloud Compute entitlement](https://developer.apple.com/documentation/BundleResources/Entitlements/com.apple.developer.private-cloud-compute),
-  which Apple grants to eligible developers on request. Without it, every question is answered on the
-  device.
+| | |
+|---|---|
+| **Toolchain** | Xcode 27.2 or later on an Apple silicon Mac, and Swift 6.4.2 |
+| **Deployment target** | 27.2 on every platform |
+| **On the reader's device** | Apple Intelligence. Where no model can serve, the first screen says why. |
+| **Optional** | The [Private Cloud Compute entitlement](https://developer.apple.com/documentation/BundleResources/Entitlements/com.apple.developer.private-cloud-compute), which Apple grants to eligible developers on request. Without it, every question is answered on the device. |
 
-Ask shows on iOS, macOS and visionOS. Both libraries also build for tvOS and watchOS, so a shared
-package can depend on them ([Platforms](docs/ADOPTING.md#platforms)).
+| Platform | The Ask screen | Builds |
+|---|:---:|:---:|
+| iOS and iPadOS, iPhone Duo included | ✓ | ✓ |
+| macOS | ✓ | ✓ |
+| visionOS | ✓ | ✓ |
+| tvOS and watchOS | | ✓ |
+
+Both libraries build for tvOS and watchOS, so a package your app shares with them can depend on
+AskKit ([Platforms](docs/ADOPTING.md#platforms)).
 
 ## Install
 
-In Xcode, File > Add Package Dependencies with this repository's URL, or in a `Package.swift`:
+In Xcode, choose File > Add Package Dependencies and enter this repository's URL. Or, in a `Package.swift`:
 
 ```swift
 platforms: [.iOS("27.2"), .macOS("27.2"), .visionOS("27.2")],
@@ -76,8 +107,8 @@ dependencies: [.product(name: "AskCore", package: "AskKit"), .product(name: "Ask
 ```
 
 `AskUI` doesn't re-export `AskCore`, so a file that uses both imports both. AskKit is at 0.x, where a
-minor version may break the API: [CHANGELOG.md](CHANGELOG.md) says what changed. Enhanced Security,
-versions and enums: [docs/ADOPTING.md](docs/ADOPTING.md#install).
+minor version may break the API: [CHANGELOG.md](CHANGELOG.md) says what changed. For Enhanced Security,
+versions and switching over AskKit's enums, see [docs/ADOPTING.md](docs/ADOPTING.md#install).
 
 ## Adopt
 
@@ -265,9 +296,9 @@ toolbar, so it needs a navigation stack.
 
 ### Then add what you need
 
-Tiles that open your rows, actions the model proposes, photos, the composer in the tab bar, the Mac
-menu, the settings card and tips: [docs/ADOPTING.md](docs/ADOPTING.md) covers each, and every member of
-`AskDomain`.
+Tiles and links that open your rows, actions the model proposes, photos, the composer in the tab bar,
+the Mac menu, the settings card and tips: [Optional pieces](docs/ADOPTING.md#optional-pieces) covers
+each, and [The domain](docs/ADOPTING.md#the-domain) every member of `AskDomain`.
 
 <details>
 <summary>A domain without rows</summary>
@@ -407,49 +438,35 @@ quota, and holding every model call for a screenshot run.
 ## Privacy
 
 On the device, nothing leaves it. On Private Cloud Compute, a turn sends your instructions and tools,
-the prompt (the reader's question, a recap of the thread and your lines), what your tools return, and
-a photo when the question has one, under Apple's terms. AskKit sends nothing anywhere else, and its
-privacy manifest declares no tracking and no collected data. The thread is kept in your app's
+the prompt (the reader's question, the thread's last exchanges and your lines), what your tools
+return, and a photo when the question has one, under Apple's terms. AskKit sends nothing anywhere else,
+and its privacy manifest declares no tracking and no collected data. The thread is kept in your app's
 Application Support folder, excluded from backup:
 [what is stored, and where](docs/ADOPTING.md#what-is-stored-and-where).
 
-## The demo
+## Try the demo
 
 Open `Demo/AskKitDemo.xcodeproj` and run `AskKitDemo_iOS` on an iPhone 18 Pro simulator, or
 `AskKitDemo_macOS` or `AskKitDemo_visionOS`. Neither the simulator nor the Mac needs signing. It hosts
-two domains: a library of thirty things to ask about, and an assistant that converts units and
-proposes reminders. A real answer needs Apple Intelligence, and `-askScriptedAnswer` answers without a
-model. The demo has no Private Cloud Compute entitlement, so it answers on the device. Its launch
-arguments and project: [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md).
+two domains:
 
-## How it behaves
+- **Your Things**, a library of thirty books, records, tools and clothes behind one search tool.
+- **Assistant**, with no rows of its own: it converts units and proposes reminders.
 
-Eight house rules govern the engine and the screen.
-[ARCHITECTURE.md](docs/ARCHITECTURE.md#5-the-house-rules) gives the reason for each.
+A real answer needs Apple Intelligence, and `-askScriptedAnswer` answers without a model. The demo has
+no Private Cloud Compute entitlement, so it answers on the device. Its launch arguments, its project
+and how the images above are made: [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md).
 
-1. Private Cloud Compute answers every turn it can, and the on-device model the rest. The reader gets
-   no switch.
-2. By default, an answer with no retrieval behind it is never shown.
-3. Instructions are yours and short, and whatever the reader or a tool wrote is data, fenced and
-   clamped.
-4. Nothing animates on tokens or tool payloads.
-5. Nothing shown is taken back.
-6. A session's tool set is fixed for its life, and a warm session only starts a new session.
-7. Every string ships in all 25 languages, and the model's question kind, never an English word list,
-   decides whether an answer shows tiles.
-8. Reduce Motion has an answer in every animation, VoiceOver hears every terminal state, and Dynamic
-   Type scales the marks.
-
-## Architecture
+## How it works
 
 ```mermaid
 flowchart TD
-    question["Question"] --> tier["Tier choice:<br/>Private Cloud Compute first"]
-    tier --> session["Session: kept, seeded with the thread,<br/>or fresh; warmed ahead of the question"]
-    session --> model["Model streams and<br/>calls the domain's tools"]
+    question["Question"] --> tier["Tier: Private Cloud Compute first,<br/>the on-device model otherwise"]
+    tier --> session["Session: kept, seeded with the thread,<br/>or fresh; made ready while the reader reads"]
+    session --> model["Model streams and calls the domain's tools;<br/>on device, a session that has read nothing calls one first"]
     model --> verdict{"Grounded?"}
     verdict -->|"yes"| answer["Answer: prose, tiles,<br/>a card, follow-ups"]
-    verdict -->|"no, on a fresh session<br/>under .retrieval"| retry["Grounded retry:<br/>the app searches, asks again"]
+    verdict -->|"no, on a new session<br/>under .retrieval"| retry["Grounded retry:<br/>the app searches, asks again"]
     retry --> answer
     verdict -->|"no, under .notRequired:<br/>kept, and says so"| answer
     verdict -->|"no, otherwise"| failure["Failure, triaged<br/>into an AskError"]
@@ -462,22 +479,52 @@ flowchart TD
 ```
 
 AskUI's store starts a turn and draws it, and AskCore's engine runs everything between: one turn at a
-time, under one deadline. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes each step, the
-screen, the designs that were rejected and a glossary.
+time, under one deadline. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes each step, the screen,
+the designs that were rejected and a glossary.
+
+### The house rules
+
+Eight rules govern the engine and the screen. [ARCHITECTURE.md](docs/ARCHITECTURE.md#5-the-house-rules)
+gives the reason for each.
+
+1. Private Cloud Compute answers every turn it can, and the on-device model the rest. The reader gets
+   no switch.
+2. By default, an answer with no retrieval behind it is never shown.
+3. Instructions are yours and short, and whatever the reader or a tool wrote is data, fenced and
+   clamped.
+4. Nothing animates on tokens or tool payloads.
+5. Nothing shown is taken back.
+6. A session's tool set is fixed for its life, and a warm session only starts a new session. The engine
+   may seed a session before its first request, and never edits one that has answered.
+7. Every string ships in all 25 languages, and the model's question kind, never an English word list,
+   decides whether an answer shows tiles.
+8. Reduce Motion has an answer in every animation, VoiceOver hears every terminal state, and Dynamic
+   Type scales the marks.
+
+## Documentation
+
+| | |
+|---|---|
+| [docs/ADOPTING.md](docs/ADOPTING.md) | Every member of `AskDomain`, the rules for tools, the optional pieces, Private Cloud Compute, what is stored and localization |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The life of a turn, the engine, the screen, the house rules, the rejected designs and a glossary |
+| [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md) | The demo's launch arguments and project, and how the README's images are made |
+| [docs/DESIGN-RESEARCH.md](docs/DESIGN-RESEARCH.md) | What the screen's design draws on |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | The toolchain, the checks, the pull-request rules and releases |
+| [SECURITY.md](SECURITY.md) | The supported versions, and how to report a vulnerability privately |
 
 ## Contributing
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the toolchain, the checks and the pull-request rules. No test
 asks a real model: the engine and the store run against scripted sessions. Report a vulnerability
 privately, as [SECURITY.md](SECURITY.md) says. Everyone taking part follows the
-[code of conduct](CODE_OF_CONDUCT.md). The screen's design draws on
-[docs/DESIGN-RESEARCH.md](docs/DESIGN-RESEARCH.md).
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## Built with AskKit
 
-[Klosyt](https://apps.apple.com/app/id6758277603), a wardrobe;
-[Kabynyt](https://apps.apple.com/app/id6771412493), a collection; and
-[vultyr](https://apps.apple.com/app/id6761264004), a service-status monitor.
+- [Klosyt](https://apps.apple.com/app/id6758277603), a wardrobe
+- [Kabynyt](https://apps.apple.com/app/id6771412493), a collection
+- [vultyr](https://apps.apple.com/app/id6761264004), a service-status monitor
 
 ## License
 
