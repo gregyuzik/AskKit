@@ -78,12 +78,12 @@ leaves to the app.
 
 ## Requirements
 
-| | |
-|---|---|
-| **Toolchain** | Xcode 27.2 or later on an Apple silicon Mac, and Swift 6.4.2 |
-| **Deployment target** | 27.2 on every platform |
-| **On the reader's device** | Apple Intelligence. Where no model can serve, the first screen says why. |
-| **Optional** | The [Private Cloud Compute entitlement](https://developer.apple.com/documentation/BundleResources/Entitlements/com.apple.developer.private-cloud-compute), which Apple grants to eligible developers on request. Without it, every question is answered on the device. |
+- **Toolchain:** Xcode 27.2 or later on an Apple silicon Mac, and Swift 6.4.2.
+- **Deployment target:** 27.2 on every platform.
+- **On the reader's device:** Apple Intelligence. Where no model can serve, the first screen says why.
+- **Optional:** the [Private Cloud Compute entitlement](https://developer.apple.com/documentation/BundleResources/Entitlements/com.apple.developer.private-cloud-compute),
+  which Apple grants to eligible developers on request. Without it, every question is answered on the
+  device.
 
 | Platform | The Ask screen | Builds |
 |---|:---:|:---:|
@@ -461,25 +461,27 @@ and how the images above are made: [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md).
 
 ```mermaid
 flowchart TD
-    question["Question"] --> tier["Tier: Private Cloud Compute first,<br/>the on-device model otherwise"]
-    tier --> session["Session: kept, seeded with the thread,<br/>or fresh; made ready while the reader reads"]
-    session --> model["Model streams and calls the domain's tools;<br/>on device, a session that has read nothing calls one first"]
+    question["Question"] --> tier["Tier:<br/>Private Cloud Compute first"]
+    tier --> session["Session: kept,<br/>seeded or fresh"]
+    session --> model["Model streams,<br/>calls the domain's tools"]
     model --> verdict{"Grounded?"}
     verdict -->|"yes"| answer["Answer: prose, tiles,<br/>a card, follow-ups"]
-    verdict -->|"no, on a new session<br/>under .retrieval"| retry["Grounded retry:<br/>the app searches, asks again"]
+    verdict -->|"no, on a new session<br/>under .retrieval"| retry["Grounded retry:<br/>the app searches"]
     retry --> answer
     verdict -->|"no, under .notRequired:<br/>kept, and says so"| answer
-    verdict -->|"no, otherwise"| failure["Failure, triaged<br/>into an AskError"]
-    model -->|"Private Cloud Compute goes out"| handdown["Hand-down, once,<br/>to the on-device model"]
+    verdict -->|"no, otherwise"| failure["Failure,<br/>triaged"]
+    model -->|"Private Cloud<br/>Compute goes out"| handdown["Hand-down, once,<br/>to on-device"]
     handdown --> session
-    tier -->|"no model can serve"| failure
-    model -->|"refused, or out of time"| failure
-    answer --> thread["Shown in the thread, and written<br/>to disk when the turn ends"]
+    tier -->|"no model<br/>can serve"| failure
+    model -->|"refused, or<br/>out of time"| failure
+    answer --> thread["Shown, then saved<br/>when the turn ends"]
     failure --> thread
 ```
 
 AskUI's store starts a turn and draws it, and AskCore's engine runs everything between: one turn at a
-time, under one deadline. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes each step, the screen,
+time, under one deadline. The next session is built and warmed while the reader reads the last answer,
+and on device a session that has read nothing calls a tool before it writes, so the grounded retry runs
+only where a model still answers from nothing. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes each step, the screen,
 the designs that were rejected and a glossary.
 
 ### The house rules
@@ -503,7 +505,7 @@ gives the reason for each.
 
 ## Documentation
 
-| | |
+| Document | What it covers |
 |---|---|
 | [docs/ADOPTING.md](docs/ADOPTING.md) | Every member of `AskDomain`, the rules for tools, the optional pieces, Private Cloud Compute, what is stored and localization |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The life of a turn, the engine, the screen, the house rules, the rejected designs and a glossary |
