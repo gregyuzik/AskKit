@@ -980,7 +980,7 @@ import Testing
         // than erased — it is the reader's own data, correctly, just unfinished.
         // The script emits and then never finishes, which is what a real ceiling
         // lands on. The deadline passes on a `TestClock` once the engine has
-        // drawn the snapshot, here and in every deadline test below.
+        // drawn the snapshot, here and in the three tests after this one.
         let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(120)
