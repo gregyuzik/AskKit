@@ -198,7 +198,10 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     ///
     /// Activities, not phrases: the words are the row's to choose
     /// (`AskActivityPhrase`), and it dedupes on the words, not on the activity
-    /// (`AskWaitWindow.advanced(to:)`).
+    /// (`AskWaitWindow.advanced(to:)`). That is why it keeps the whole wait
+    /// and not the last two: a search, its end and a read with no scope name
+    /// read "Searching your records…", "Thinking…" and "Thinking…", and only
+    /// the search is left to go above the second "Thinking…".
     var waitTrail: [AskActivity?] = [nil]
 
     /// A turn for `question`, not yet asked: no tier, no prose, no answer.
@@ -252,10 +255,10 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
         chunks = AskArrivals.chunks(chunks, from: parsed, to: parsedNext, at: now)
         let common = AskArrivals.commonPrefixLength(parsed.characters, parsedNext.characters)
         parsed = parsedNext
-        // The wait row gives way to the first words, or comes back where a
-        // restart takes them away, and either way its trail starts over: the
-        // activity the restart sets is the first thing it shows (`waitTrail`).
-        if text.isEmpty != next.isEmpty { waitTrail = [] }
+        // The wait row gives way to the first words, and its trail with it.
+        // Nothing joins the trail while there are words, so a restart that
+        // takes them away starts it at the activity it sets (`waitTrail`).
+        if text.isEmpty, !next.isEmpty { waitTrail = [] }
         text = next
         relink(unchangedFor: common)
     }

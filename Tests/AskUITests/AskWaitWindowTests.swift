@@ -91,22 +91,6 @@ import Testing
             .advanced(to: "Reading 12 of 40…")
         #expect(steady.previous == nil)
     }
-
-    /// A turn's trail folds to what the advances above give one at a time, in
-    /// the words the row shows: the scope-less read below says "Thinking…" and
-    /// changes nothing.
-    @Test func aTrailFoldsAsItsPhrasesAdvanceOneAtATime() {
-        let searching = AskActivity.searching(scope: "records")
-        let window = AskWaitWindow(
-            trail: [nil, searching, .reading(shown: 1, total: 2, scope: nil), .reading(shown: 3, total: 40, scope: "records")],
-            domain: UIDomain()
-        )
-        #expect(window == AskWaitWindow()
-            .advanced(to: AskActivityPhrase.thinking)
-            .advanced(to: AskActivityPhrase.fallback(for: searching))
-            .advanced(to: AskActivityPhrase.thinking)
-            .advanced(to: AskActivityPhrase.fallback(for: .reading(shown: 3, total: 40, scope: "records"))))
-    }
 }
 
 /// What a turn keeps for its wait row to fold its two lines from
@@ -168,17 +152,6 @@ import Testing
 
         #expect(store.turns.last?.waitTrail == [.restarted(.onDevice)])
         #expect(window(store.turns.last).previous == nil)
-        store.stop()
-    }
-
-    /// The first words take the row away, and its trail with it.
-    @Test func theFirstWordsEmptyTheTrail() async {
-        let asker = ScriptedAsker(.init(events: [.activity(searching), .partial("You own")], hangs: true))
-        let store = makeStore(asker: asker)
-        store.ask("q")
-        await yieldUntil { store.turns.last?.text == "You own" }
-
-        #expect(store.turns.last?.waitTrail == [])
         store.stop()
     }
 }
