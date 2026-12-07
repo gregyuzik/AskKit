@@ -10,6 +10,11 @@ import FoundationModels
 /// line all read differently once "your books" and "your records" are different
 /// answers to the same question.
 nonisolated struct DemoRow: AskRow {
+    /// `@Generable`, so the search's `kinds` argument offers the model these
+    /// four and nothing else, as Apple's `FindPointsOfInterestTool` offers its
+    /// `Category` ("Managing the context window", *Use tool calling
+    /// efficiently*).
+    @Generable
     enum Kind: String, Codable, Sendable, CaseIterable {
         case book, record, tool, garment
 
@@ -96,23 +101,26 @@ extension DemoRow {
 /// implementations of "find the reader's things" is how the retry ends up
 /// grounded in something the tool would never have returned.
 nonisolated enum DemoSearch {
-    /// Every row of `kind`, or of every kind, that has a word of the query in
-    /// its title, its note or its shelf's names and uses.
+    /// Every row of `kinds`, or of every kind when it is empty, that has a
+    /// word of one of the queries in its title, its note or its shelf's names
+    /// and uses: what each query finds alone, together, each row once and in
+    /// the shelf's order.
     ///
     /// **Whole words, not substrings.** "own" is in "Brown" and "down", so a
     /// substring match answers "records I own" with ten things. A query word
     /// that names no thing (`stopWords`) matches nothing, and a query with no
-    /// other word finds the whole shelf, which is what "the oldest thing I
-    /// have" needs to read. One that names something no row has finds
-    /// nothing, so "a typewriter" is a no.
-    static func rows(query: String, kind: String?) -> [DemoRow] {
-        let wanted = DemoRow.Kind(rawValue: (kind ?? "").lowercased())
-        let terms = words(query).filter { $0.count > 1 && !stopWords.contains($0) }
+    /// other word finds the whole shelf, as no query at all does, which is
+    /// what "the oldest thing I have" needs to read. One that names something
+    /// no row has finds nothing here: the tool then reads the whole shelf
+    /// (`DemoSearchTool.call(arguments:)`), and its lead line tells the model
+    /// so, which still lets "a typewriter" be a no.
+    static func rows(queries: [String], kinds: [DemoRow.Kind]) -> [DemoRow] {
+        let terms = (queries.isEmpty ? [""] : queries).map { words($0).filter { $0.count > 1 && !stopWords.contains($0) } }
         return DemoRow.all.filter { row in
-            if let wanted, row.kind != wanted { return false }
-            guard !terms.isEmpty else { return true }
+            if !kinds.isEmpty, !kinds.contains(row.kind) { return false }
+            if terms.contains(where: \.isEmpty) { return true }
             let haystack = words("\(row.title) \(row.note) \(row.kind.rawValue) \(row.kind.scope) \(row.kind.uses)")
-            return terms.contains { term in haystack.contains { sameWord(term, $0) } }
+            return terms.joined().contains { term in haystack.contains { sameWord(term, $0) } }
         }
     }
 
@@ -158,9 +166,13 @@ nonisolated enum DemoSearch {
     /// composes: the grounded retry puts this inside its own `<tool_result>`,
     /// sanitized, so a wrapper spelled with one of AskKit's tag names, such as
     /// `<rows>`, would reach the model as `[redacted]`.
-    static func render(_ rows: [DemoRow], limit: Int) -> String {
-        guard !rows.isEmpty else { return "No matches." }
-        var lines = rows.prefix(limit).map { row in
+    ///
+    /// `matched` false: the rows are the whole shelf a search that matched
+    /// nothing read instead, and a line ahead of them says so.
+    static func render(_ rows: [DemoRow], limit: Int, matched: Bool = true) -> String {
+        guard !rows.isEmpty else { return "The shelf is empty." }
+        var lines = matched ? [] : ["Nothing matched those words, so this is the whole shelf."]
+        lines += rows.prefix(limit).map { row in
             "\(AskPrompt.clamp(row.title, AskPrompt.shortClamp)) | \(row.kind.rawValue) | \(row.year) | "
                 + AskPrompt.clamp(row.note, AskPrompt.shortClamp)
         }
@@ -194,12 +206,23 @@ nonisolated struct DemoYearSpan: Codable, Sendable, Equatable {
 /// **One type, both places.** `AskDomain.SearchArguments` is described to the
 /// planner as the arguments the tool would have been called with — if the two
 /// drifted, the grounded retry would plan a search the tool cannot run.
+///
+/// **Lists, so several things are one call.** With one query and one kind,
+/// the model wrote a call for each thing it wanted, all in one step: "Which
+/// of those is the oldest?" searched each title the turn had read, up to 8
+/// calls in English and German and 15 in Japanese, and a question across the
+/// shelves searched each kind. "Tools use guided generation for the
+/// `Arguments` property" ("Expanding generation with tool calling"), and
+/// `maximumCount(_:)` bounds a list. With the lists, 25 follow-ups in
+/// English, German and Japanese made 1.08 calls each and none more than 2,
+/// against 3.20 and up to 14 with one query, the titles listed in one call
+/// (the burst probe on `on-device`, 2026-12-06).
 @Generable
 nonisolated struct DemoSearchArguments: Sendable {
-    @Guide(description: "Words from the question — a title, a material, a colour, a use. Leave short and literal.")
-    var query: String
-    @Guide(description: "Narrow to one kind, when the question is clearly about one: \"book\", \"record\", \"tool\" or \"garment\". Omit for anything that spans kinds.")
-    var kind: String?
+    @Guide(description: "Words from the question — titles, a material, a colour, a use. One short, literal entry for each thing to find.", .maximumCount(8))
+    var queries: [String]
+    @Guide(description: "The kinds the question is about. Empty for anything that spans kinds.", .maximumCount(4))
+    var kinds: [DemoRow.Kind]
 }
 
 /// `search_my_things` — the demo's whole toolbox.
@@ -219,13 +242,24 @@ nonisolated struct DemoSearchTool: Tool {
     /// AskKit: without it this body runs on the main actor while the reader is
     /// watching a wait row, the trap AGENTS.md names.
     @concurrent func call(arguments: DemoSearchArguments) async throws -> String {
-        let scope = DemoRow.Kind(rawValue: (arguments.kind ?? "").lowercased())?.scope
+        let scope = arguments.kinds.count == 1 ? arguments.kinds[0].scope : nil
         // The lookup runs inside the call, so the wait row says what is being
         // searched while it is. `withToolCall` finishes the call however the
         // body ends, and only then reports the phrase the body hands back, in
         // the order `AskToolContext` gives.
         return try await context.withToolCall(.searching(scope: scope)) { collector in
-            let rows = DemoSearch.rows(query: arguments.query, kind: arguments.kind)
+            // **Nothing matched reads the whole shelf of those kinds, and says
+            // so**, as the README's sample does. The search matches English
+            // words, never a year or a word in another language, and on
+            // device a first answer is held to a call: one that found nothing
+            // grounded "none". "Which records came out before 1975?" in
+            // Japanese searched the records for "1975", found nothing and was
+            // answered "none" 9 of 9 times, and follow-ups that changed the
+            // subject to planing wood or a summer wedding found nothing 5
+            // times in 6. Reading the shelf, they named what it held: 6 of 6
+            // and 6 of 6.
+            let matched = DemoSearch.rows(queries: arguments.queries, kinds: arguments.kinds)
+            let rows = matched.isEmpty ? DemoSearch.rows(queries: [], kinds: arguments.kinds) : matched
             // Only the rows the model is shown. An answer's tiles and the
             // count under it resolve against what is recorded, so a row past
             // the limit would be a tile the model never read.
@@ -235,7 +269,7 @@ nonisolated struct DemoSearchTool: Tool {
             // model never sees it; the answer carries it out of the turn.
             if let span = DemoYearSpan(rows) { try await collector.record(payload: span) }
             return (
-                DemoSearch.render(rows, limit: context.rowLimit),
+                DemoSearch.render(rows, limit: context.rowLimit, matched: !matched.isEmpty),
                 report: .reading(shown: shown.count, total: rows.count, scope: scope)
             )
         }
@@ -499,7 +533,7 @@ nonisolated struct DemoDomain: AskDomain {
     var searchPlanInstructions: String {
         """
         Choose the search that would find what the question is about.
-        Give a short literal query, and a kind only when the question is clearly about one.
+        Give a short literal query for each thing to find, and kinds only when the question is clearly about them.
         """
     }
 

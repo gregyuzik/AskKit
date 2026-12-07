@@ -91,12 +91,16 @@ nonisolated public enum AskDeadline {
     /// The same race against an instant on `clock`: what is left of a budget
     /// begun earlier, which is how `AskEngine` gives a whole turn one
     /// deadline. Nothing left, and nothing is started, since an operation
-    /// begun only to be abandoned would go on running.
+    /// begun only to be abandoned would go on running. Nor for a caller
+    /// already cancelled, which throws `CancellationError` at once: a warm a
+    /// question has stopped would otherwise still write its seed or send its
+    /// request (`AskEngine.warmThread`).
     static func run<T: Sendable>(
         until deadline: ContinuousClock.Instant,
         on clock: AskClock,
         _ operation: @escaping @Sendable () async throws -> T
     ) async throws -> T? {
+        try Task.checkCancellation()
         let remaining = deadline - clock.now()
         guard remaining > .zero else {
             try Task.checkCancellation()

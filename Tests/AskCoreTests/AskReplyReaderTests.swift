@@ -7,7 +7,7 @@ import Testing
 
 /// The reply reader, read as the engine reads a reply: what it draws of each
 /// snapshot (`AskReplyReader.partial(_:)`), what the answer keeps of the
-/// reply its stream ended on (`AskReplyReader.reply(_:)`), and what a turn an
+/// reply its stream ended on (`AskReplyReader.reply(_:stoppedAt:)`), and what a turn an
 /// earlier build saved reads back as (`AskReplyReader.readBack(_:)`).
 @Suite(.timeLimit(.minutes(1))) struct AskReplyReaderTests {
     /// The answer a finished reply with `answer` as its field keeps.
@@ -126,6 +126,68 @@ import Testing
         #expect(kept("Between 1969 and 1975]") == "Between 1969 and 1975]")
         #expect(kept("A brace }") == "A brace }")
         #expect(AskReplyReader.partial("Between 1969 and 1975]") == "Between 1969 and 1975")
+    }
+
+    // MARK: - A stopped reply (`AskRunaway`)
+
+    /// **A reply stopped where its structure showed reads as one the cap
+    /// ended there**: stopped in its answer, the prose before the structure,
+    /// finished, with no kind, tiles or follow-ups, which the model never
+    /// began, and ended short; stopped in its last follow-up, a finished
+    /// answer with the follow-ups the model finished, the last cut where its
+    /// structure began.
+    @Test func aStopForItsStructureReadsAsTheCapThere() {
+        let inTheAnswer = AskReplyReader.reply(
+            AskReplySnapshot(answer: "全部で8冊です。」}ctrl46"), stoppedAt: .answer
+        )
+        #expect(inTheAnswer == AskReplyReader.Reading(
+            text: "全部で8冊です。", isTruncated: false, choseTheRest: false, followUps: [], endedShort: true
+        ))
+        let inTheFollowUps = AskReplyReader.reply(
+            AskReplySnapshot(
+                answer: "Play **Rumours**.", questionKind: "pick", showsEveryMatch: false, tiles: ["Rumours"],
+                followUps: ["他にどの本が古いですか？", "どの本が一番古いですか？」]}```json"]
+            ),
+            stoppedAt: .followUps
+        )
+        #expect(inTheFollowUps == AskReplyReader.Reading(
+            text: "Play **Rumours**.", isTruncated: false, choseTheRest: true,
+            followUps: ["他にどの本が古いですか？", "どの本が一番古いですか？"], endedShort: true
+        ))
+    }
+
+    /// A reply that ran until it ended, by itself, ended nothing short.
+    @Test func aReplyThatRanToItsEndEndedNothingShort() {
+        let reading = AskReplyReader.reply(AskReplySnapshot(
+            answer: "Two.", questionKind: "count", showsEveryMatch: false, tiles: [], followUps: ["Which?", "And?"]
+        ))
+        #expect(!reading.endedShort && reading.choseTheRest && reading.followUps == ["Which?", "And?"])
+    }
+
+    /// **The reply as the reader kept it holds each field as the answer
+    /// keeps it, and nothing half-written**: stopped in its follow-ups, the
+    /// prose, the kind, `showsEveryMatch`, the tiles and the follow-ups the
+    /// model finished, as chips; ended before them, by a stop in its answer,
+    /// the answer alone, since the answer keeps no kind or tiles
+    /// the model never finished, and nothing is invented for them.
+    @Test func theReplyAsKeptHoldsEachFieldAsTheAnswerKeepsIt() {
+        let whole = AskReplySnapshot(
+            answer: "全部で8冊です。", questionKind: "count", showsEveryMatch: false, tiles: ["Go"],
+            followUps: ["一番古いのは？", "他には？」]}ctrl46```json"]
+        )
+        let read = AskReplyReader.reply(whole, stoppedAt: .followUps)
+        #expect(AskReplyReader.keptReply(whole, read: read) == AskReplySnapshot(
+            answer: "全部で8冊です。", questionKind: "count", showsEveryMatch: false, tiles: ["Go"],
+            followUps: ["一番古いのは？", "他には？"]
+        ))
+        for (snapshot, stop) in [
+            // Stopped in its answer: the model wrote nothing else.
+            (AskReplySnapshot(answer: "全部で8冊です。」}ctrl46"), AskRunaway.Site.answer)
+        ] {
+            let read = AskReplyReader.reply(snapshot, stoppedAt: stop)
+            #expect(AskReplyReader.keptReply(snapshot, read: read) == AskReplySnapshot(answer: read.text))
+            #expect(read.text == "全部で8冊です。")
+        }
     }
 
     // MARK: - Properties

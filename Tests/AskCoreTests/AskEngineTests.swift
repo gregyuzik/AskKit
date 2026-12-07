@@ -56,22 +56,33 @@ extension Trait where Self == ConditionTrait {
 /// rollovers and tile resolution are all exercised deterministically.
 @Suite(.timeLimit(.minutes(1))) @MainActor struct AskEngineTests {
 
-    private func makeEngine(
+    /// An engine on fakes, which **warms between turns as it does in an
+    /// app** (`warmsBetweenTurns`): a turn's end and `resume(from:)` start a
+    /// warm on device, which builds its own session (`FakeSeam` builds one a
+    /// build, `FakeBuiltSession`), seeds it and asks its follow-ups request,
+    /// and the next question stops or takes it. A test that counts what a
+    /// warm does waits for it (`AskEngine.settledWarm()`); one about the
+    /// draft's warm alone turns it off.
+    func makeEngine(
         domain: FakeDomain = FakeDomain(),
         states: [AskTierState] = [.serving(.privateCloud), .serving(.onDevice)],
         gate: AskGenerationGate? = nil,
-        clock: TestClock? = nil
+        clock: TestClock? = nil,
+        warmsBetweenTurns: Bool = true
     ) -> (AskEngine<FakeDomain>, FakeSeam, FakeLogSink) {
         // One bridge, so the session's scripted tool call records into the
         // collector the domain was handed.
         let seam = FakeSeam(status: AskModelStatus(), states: states, bridge: domain.bridge, gate: gate)
         let log = FakeLogSink()
-        guard let clock else { return (AskEngine(domain: domain, seam: seam, log: log), seam, log) }
-        return (AskEngine(domain: domain, seam: seam, log: log, clock: AskClock(clock)), seam, log)
+        let engine = AskEngine(
+            domain: domain, seam: seam, log: log, clock: clock.map { AskClock($0) } ?? .continuous,
+            warmsBetweenTurns: warmsBetweenTurns
+        )
+        return (engine, seam, log)
     }
 
     /// A session that answers, having called a tool.
-    private func grounded(
+    func grounded(
         _ text: String, kind: AskQuestionKind? = nil, tiles: [String]? = nil,
         showsEveryMatch: Bool? = nil, followUps: [String]? = nil
     ) -> FakeSession.Script {
@@ -1213,7 +1224,7 @@ extension Trait where Self == ConditionTrait {
 
     /// An engine whose turns run on device, the tier whose sessions are
     /// capped.
-    private func makeOnDeviceEngine(domain: FakeDomain = FakeDomain()) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink) {
+    func makeOnDeviceEngine(domain: FakeDomain = FakeDomain()) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink) {
         let (engine, seam, log) = makeEngine(
             domain: domain, states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)]
         )
@@ -1254,21 +1265,22 @@ extension Trait where Self == ConditionTrait {
         #expect(!finishingLog.routings.withLock { $0 }.contains { $0.contains("token cap") })
     }
 
-    /// **A capped answer draws none of the reply's structure the model wrote
-    /// into its prose, and takes nothing back** (#150, house rule 5). The
-    /// on-device model closed its field with `」` and wrote on, as text, the
-    /// object's `}`, its token and a code fence, until the cap. Streamed a
-    /// character a snapshot, no partial holds any of it, each continues the
-    /// one before, and the answer is the last one drawn. It is finished, not
-    /// truncated: the structure after its prose says the model ended it.
-    @Test func aCappedAnswerDrawsNoneOfTheRepliesStructureAndTakesNothingBack() async throws {
+    /// **A runaway in the answer is stopped where its structure shows, and
+    /// takes nothing back** (#145, #150, house rule 5). The on-device model
+    /// closed its field with `」` and wrote on, as text, the object's `}`,
+    /// its token and a code fence. Streamed a character a snapshot, no
+    /// partial holds any of it, each continues the one before, and the
+    /// generation is let go at the `}` that decides it, long before the cap.
+    /// The answer is the last prose drawn, and finished: the model took it
+    /// for whole and closed the field. It has no kind, tiles or follow-ups,
+    /// since the model never began them. Private Cloud Compute, with no cap
+    /// to spend, runs to its end and keeps the same prose.
+    @Test func aRunawayInTheAnswerIsStoppedWhereItsStructureShowsAndTakesNothingBack() async throws {
         let prose = "どの本が最も人気があるか知りたいですか？"
         let written = prose + "」}ctrl46```jsonctrl46{"
-        let snapshots = (1...written.count).map { length in
-            AskReplySnapshot.answering(String(written.prefix(length)), reachedTokenCap: length == written.count)
-        }
-        let (engine, session, _) = makeOnDeviceEngine()
-        session.script(FakeSession.Script(snapshots: snapshots, toolCallsAfter: 1))
+        let snapshots = (1...written.count).map { AskReplySnapshot.answering(String(written.prefix($0))) }
+        let (engine, session, log) = makeOnDeviceEngine()
+        session.script(FakeSession.Script(snapshots: snapshots, hangsAfterSnapshots: true, toolCallsAfter: 1))
         let recording = await record(engine.ask("どの本が一番人気ですか？"))
         #expect(recording.error == nil)
         #expect(recording.partials.last == prose)
@@ -1279,19 +1291,346 @@ extension Trait where Self == ConditionTrait {
         #expect(!answer.isTruncated)
         #expect(answer.text == prose)
         #expect(answer.questionKind == nil)
+        #expect(answer.tiles.isEmpty)
         #expect(answer.followUps.isEmpty)
+        #expect(answer.grounding == .toolCall)
+        #expect(session.generationsCancelled.withLock { $0 } == 1)
+        #expect(log.routings.withLock { $0 }.contains("onDevice lost its place in the reply's answer — stopped it"))
         // Every partial, and the answer, read back from disk as drawn.
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
+
+        let (cloud, seam, cloudLog) = makeEngine()
+        let cloudSession = seam.session(for: .privateCloud)
+        cloudSession.script(FakeSession.Script(snapshots: snapshots, toolCallsAfter: 1))
+        let finished = try #require(await record(cloud.ask("どの本が一番人気ですか？")).answer)
+        #expect(finished.text == prose)
+        #expect(cloudSession.generationsCancelled.withLock { $0 } == 0)
+        #expect(!cloudLog.routings.withLock { $0 }.contains { $0.contains("stopped it") })
+    }
+
+    /// **A runaway in the follow-ups is stopped where its structure shows**,
+    /// in a follow-up turn as in a first: the answer, its kind and its tiles
+    /// were finished, so they are kept whole, not truncated, with every
+    /// follow-up the model finished, and no refine pass revises them. The
+    /// session rolled the stopped exchange back out of its transcript, and
+    /// the turn the reader saw with it, so the next question starts a fresh
+    /// session with the recap.
+    @Test func aRunawayInTheFollowUpsIsStoppedAndTheNextQuestionStartsFresh() async throws {
+        var domain = FakeDomain()
+        domain.refinement = AskAnswer(text: "Refined.")
+        let (engine, session, log) = makeOnDeviceEngine(domain: domain)
+        let last = "どの本が一番古いですか？」]}```json{type:object"
+        let growing = (1...last.count).map { length in
+            AskReplySnapshot.answering(
+                "Play **Rumours**.", kind: .pick, tiles: ["Rumours"],
+                followUps: ["他にどの本が古いですか？", String(last.prefix(length))]
+            )
+        }
+        session.scripts([
+            grounded("Two records.", kind: .count, tiles: ["Rumours", "Tusk"]),
+            FakeSession.Script(snapshots: growing, hangsAfterSnapshots: true, toolCallsAfter: 1),
+            grounded("Tusk.")
+        ])
+        _ = await record(engine.ask("how many records?"))
+        let stopped = await record(engine.ask("which should I play?"))
+        let prompts = session.prompts.withLock { $0 }
+        #expect(prompts.count == 2)
+        #expect(prompts.last?.hasPrefix("PREFIX") == false, "a follow-up on the turn's session")
+        let answer = try #require(stopped.answer)
+        #expect(!answer.isTruncated)
+        #expect(answer.text == "Play **Rumours**.")
+        #expect(answer.questionKind == AskQuestionKind.pick)
+        #expect(answer.tiles.map(\.displayTitle) == ["Rumours"])
+        #expect(answer.followUps == ["他にどの本が古いですか？", "どの本が一番古いですか？"])
+        #expect(session.generationsCancelled.withLock { $0 } == 1)
+        #expect(log.routings.withLock { $0 }.contains("onDevice lost its place in the reply's follow-ups — stopped it"))
+        #expect(stopped.readsBackAsDrawn(on: .onDevice))
+
+        let next = await record(engine.ask("and the newest?"))
+        #expect(next.answer != nil)
+        #expect(next.summarizedCount == 1)
+        let fresh = try #require(session.prompts.withLock { $0 }.last)
+        #expect(fresh.hasPrefix("PREFIX"))
+        #expect(fresh.contains("Earlier in this conversation."))
+    }
+
+    /// **A stopped generation keeps the grounding its tool calls gave it.**
+    /// The session rolls a stopped exchange back out of its transcript, tool
+    /// calls and all, so a host's tool that only the transcript counts would
+    /// read as never called once the stream is let go: the count is the one
+    /// read as the stop fired. Under `.retrieval` that keeps the answer, with
+    /// no grounded retry; under `.notRequired`, which reads no count while it
+    /// streams, it keeps the answer's record of its tool call.
+    @Test func aStoppedGenerationKeepsTheGroundingItsToolCallsGaveIt() async throws {
+        for policy in [AskGroundingPolicy.retrieval, .notRequired] {
+            var domain = FakeDomain()
+            domain.grounding = policy
+            let (engine, session, _) = makeOnDeviceEngine(domain: domain)
+            session.script(FakeSession.Script(
+                snapshots: [.answering("全部で8冊です。"), .answering("全部で8冊です。」}ctrl46")],
+                hangsAfterSnapshots: true, hostToolCalls: 1, rollsBackWhenLetGo: true
+            ))
+            let recording = await record(engine.ask("何冊ありますか？"))
+            #expect(recording.restarts.isEmpty, "\(policy)")
+            let answer = try #require(recording.answer)
+            #expect(answer.text == "全部で8冊です。")
+            #expect(answer.grounding == .toolCall, "\(policy)")
+            #expect(await session.toolCallCount() == 0, "the stopped exchange was rolled back")
+            #expect(recording.readsBackAsDrawn(on: .onDevice), "\(policy)")
+        }
+    }
+
+    /// **A session that keeps its newest generation's tool entries is read
+    /// for the calls in them** (`AskSession.newestToolEntries()`), ahead of
+    /// its transcript's count before and after: a host's tool, which no
+    /// collector hears, grounds the answer through them though the transcript
+    /// says nothing of the call, as one the SDK rolled back before each read
+    /// would, in a finished answer and in a runaway stopped where it showed.
+    /// A session that keeps none says nil, and is read by its transcript:
+    /// there the same answers are ungrounded, and the grounded retry runs.
+    @Test func theNewestCallCountIsReadAheadOfTheTranscripts() async throws {
+        let call = Transcript.Entry.toolCalls(Transcript.ToolCalls([
+            Transcript.ToolCall(id: "c", toolName: "host", arguments: GeneratedContent(properties: ["q": "x"]))
+        ]))
+        let finished = FakeSession.Script(snapshots: [.answering("全部で8冊です。")], hostToolCalls: 1, toolEntries: [call])
+        let stopped = FakeSession.Script(
+            snapshots: [.answering("全部で8冊です。"), .answering("全部で8冊です。」}ctrl46")],
+            hangsAfterSnapshots: true, hostToolCalls: 1, rollsBackWhenLetGo: true, toolEntries: [call]
+        )
+        for (script, counts) in [(finished, true), (stopped, true), (finished, false), (stopped, false)] {
+            let (engine, session, _) = makeOnDeviceEngine()
+            session.keepsNewestEntries.withLock { $0 = counts }
+            session.transcriptHidesCalls.withLock { $0 = true }
+            session.scripts([script])
+            session.script(FakeSession.Script(snapshots: [.answering("From the search.")]))
+            let recording = await record(engine.ask("何冊ありますか？"))
+            let answer = try #require(recording.answer)
+            let which = "\(script.rollsBackWhenLetGo ? "stopped" : "finished"), counts: \(counts)"
+            if counts {
+                #expect(recording.restarts.isEmpty, "\(which)")
+                #expect(answer.text == "全部で8冊です。", "\(which)")
+                #expect(answer.grounding == .toolCall, "\(which)")
+            } else {
+                #expect(!recording.restarts.isEmpty, "\(which)")
+                #expect(answer.text == "From the search.", "\(which)")
+                #expect(answer.grounding == .appRetrieved, "\(which)")
+            }
+        }
+    }
+
+    /// **A stopped answer enters the record, and the re-ask runs on a new
+    /// session seeded with it** (#145, #114). The session rolled the stopped
+    /// exchange out, so the rows the grounded retry carries would follow
+    /// nothing of the model's own, and the on-device model copies rows it
+    /// meets so. So the stopped exchange joins what the session was seeded
+    /// with, its prompt as sent and its answer as its reader kept it, every
+    /// field written, and a new session seeded with that takes the re-ask:
+    /// no recap, steer or photo sent again, since the seeded prompt holds
+    /// them, and no wait on the SDK's rollback. Each turn's end's warm is
+    /// waited for: one the second question stopped after its build leaves
+    /// that question to build its own (a question never waits on a warm), so
+    /// the builds are counted once both turns' warms have run out.
+    @Test func aStoppedAnswerIsSeededIntoANewSessionForTheReAsk() async throws {
+        let (engine, seam, log) = makeEngine(states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)])
+        let session = seam.session(for: .onDevice)
+        session.seeds.withLock { $0 = true }
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(
+                    "Play **Rumours**.", kind: .pick, tiles: ["Rumours"], followUps: ["Which?", "And th"],
+                    reachedTokenCap: true
+                )],
+                toolCallsAfter: 1
+            ),
+            FakeSession.Script(snapshots: [.answering("全部で8冊です。」}ctrl46```json")], hangsAfterSnapshots: true),
+            FakeSession.Script(snapshots: [.answering("From the search.")])
+        ])
+        _ = await record(engine.ask("what should I play?"))
+        await engine.settledWarm()
+        let recording = await record(engine.ask("何冊ありますか？"))
+        await engine.settledWarm()
+        #expect(recording.answer?.text == "From the search.")
+        #expect(!recording.partials.contains { $0.contains("全部") }, "an ungrounded answer is never drawn")
+        #expect(recording.summarizedCount == 0, "the whole record is seeded, and nothing recapped")
+        let seeded = session.seededRecords.withLock { $0 }
+        try #require(seeded.count == 2)
+        #expect(seeded[0].afterGenerations == 1 && seeded[0].record.count == 1, "the first turn's end's warm, which the question takes")
+        #expect(seeded[1].afterGenerations == 2, "seeded before the re-ask")
+        #expect(seeded[1].record.count == 2)
+        let prompts = session.prompts.withLock { $0 }
+        try #require(prompts.count == 3)
+        #expect(seeded[1].record[1].prompt == prompts[1], "the prompt as it was sent")
+        #expect(seeded[1].record[1].reply == AskReplySnapshot(
+            answer: "全部で8冊です。", questionKind: "other", showsEveryMatch: false, tiles: [], followUps: []
+        ))
+        #expect(seam.instructionsSeen.withLock { $0 }.count == 3, "the first question's session, the warm the second takes, and the re-ask's")
+        #expect(log.routings.withLock { $0 }.contains("onDevice seeded a new session with the answer it stopped before re-asking"))
+        #expect(prompts[1].contains("The answer you just gave was about these: <rows>Rumours</rows>"))
+        #expect(!prompts[1].contains("Earlier in this conversation."))
+        #expect(!prompts[2].contains("Earlier in this conversation."))
+        #expect(prompts[2].contains("<tool_result>"))
         #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
-    /// **At the cap, an answer whose last text shows the model ended its field
-    /// is finished** (#145). The model closed the field and wrote the reply's
-    /// structure after its prose, in an ending a stream holds back (`」, `)
-    /// until more follows, so the cap's last snapshot is the first that shows
-    /// it. Its prose is whole, so it isn't truncated, though it chose no kind,
-    /// tiles or follow-ups, even where the snapshot carries a kind. Cut
-    /// mid-sentence, a trailing comma included, it is truncated as before.
-    /// Either way the conversation goes on from it as from a finished one.
+    /// **The stopped answer enters the record as its reader kept it, never
+    /// the runaway, and every field written** (#145's trial: an answer-only
+    /// response taught the next reply to write only an answer): stopped in
+    /// its prose, the prose before the reply's structure and every other
+    /// field empty; stopped in its follow-ups, the prose, the kind, the tiles
+    /// and the follow-ups the model finished.
+    @Test func aStoppedAnswerEntersTheRecordWithoutItsRunawayEveryFieldWritten() async throws {
+        let prose = "全部で8冊です。"
+        let (inProse, inProseSession, _) = makeOnDeviceEngine()
+        inProseSession.seeds.withLock { $0 = true }
+        inProseSession.scripts([
+            FakeSession.Script(snapshots: [.answering(prose + "」}ctrl46```json")], hangsAfterSnapshots: true),
+            FakeSession.Script(snapshots: [.answering("From the search.")])
+        ])
+        #expect(await record(inProse.ask("何冊ありますか？")).answer?.text == "From the search.")
+        #expect(inProseSession.seededRecords.withLock { $0 }.map { $0.record.map(\.reply) } == [[AskReplySnapshot(
+            answer: prose, questionKind: "other", showsEveryMatch: false, tiles: [], followUps: []
+        )]])
+
+        let (inFollowUps, inFollowUpsSession, _) = makeOnDeviceEngine()
+        inFollowUpsSession.seeds.withLock { $0 = true }
+        inFollowUpsSession.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(
+                    prose, kind: .count, tiles: ["Go"], showsEveryMatch: false,
+                    followUps: ["一番古いのは？", "他には？」]}ctrl46```json"]
+                )],
+                hangsAfterSnapshots: true
+            ),
+            FakeSession.Script(snapshots: [.answering("From the search.")])
+        ])
+        #expect(await record(inFollowUps.ask("何冊ありますか？")).answer?.text == "From the search.")
+        let reply = try #require(inFollowUpsSession.seededRecords.withLock { $0 }.first?.record.last?.reply)
+        #expect(reply == AskReplySnapshot(
+            answer: prose, questionKind: AskQuestionKind.count.rawValue, showsEveryMatch: false, tiles: ["Go"],
+            followUps: ["一番古いのは？", "他には？"]
+        ))
+    }
+
+    /// **A re-ask that writes its answer alone and runs on is stopped there
+    /// too** (#145's trial: after a put-back that held only an answer, the
+    /// re-ask wrote the answer field alone and closed it with `」}<ctrl46>}`).
+    /// Its answer lands finished, with none of that residue, and with the
+    /// follow-ups a request of their own gives; it enters the record so, the
+    /// chips that request gave included, and the next question is seeded
+    /// with it.
+    @Test func aReAskThatRunsAwayInItsAnswerAfterAPutBackIsStoppedAndGetsItsFollowUps() async throws {
+        let (engine, session, _) = makeOnDeviceEngine()
+        session.seeds.withLock { $0 = true }
+        session.followUpsReply.withLock { $0 = ["一番古いのは？", "他には？"] }
+        session.scripts([
+            FakeSession.Script(snapshots: [.answering("全部で8冊です。」}ctrl46```json")], hangsAfterSnapshots: true),
+            FakeSession.Script(snapshots: [.answering("見つかったのは8冊です。」}<ctrl46>}")], hangsAfterSnapshots: true),
+            grounded("Fresh.")
+        ])
+        let recording = await record(engine.ask("何冊ありますか？"))
+        #expect(session.seededRecords.withLock { $0 }.first?.record.map(\.reply.answer) == ["全部で8冊です。"])
+        let answer = try #require(recording.answer)
+        #expect(answer.text == "見つかったのは8冊です。")
+        #expect(!answer.isTruncated)
+        #expect(answer.followUps == ["一番古いのは？", "他には？"])
+        #expect(!recording.partials.contains { $0.contains("ctrl") || $0.contains("}") })
+        #expect(session.generationsCancelled.withLock { $0 } == 2)
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
+        let next = await record(engine.ask("一番古いのは？"))
+        #expect(next.answer?.text == "Fresh.")
+        #expect(next.summarizedCount == 0)
+        let seed = try #require(session.seededRecords.withLock { $0 }.last?.record)
+        #expect(seed.map(\.reply) == [AskReplySnapshot(
+            answer: "見つかったのは8冊です。", questionKind: "other", showsEveryMatch: false, tiles: [],
+            followUps: ["一番古いのは？", "他には？"]
+        )])
+        #expect(seed.first?.prompt.contains("<tool_result>") == true, "the re-ask's prompt, with the app's rows")
+        #expect(next.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// **An answer the stop left with no follow-ups gets them from a request
+    /// of their own** (#145): two questions, asked of a fresh session with no
+    /// tools once the stream is let go, told the question and the answer as
+    /// kept. The prose drawn stays as drawn, and the follow-ups land with the
+    /// answer, cleaned as a reply's are (house rule 5). The grounded retry's
+    /// planner is never asked.
+    @Test func anAnswerTheStopLeftWithNoFollowUpsGetsThemFromARequestOfTheirOwn() async throws {
+        let prose = "どの本が最も人気があるか知りたいですか？"
+        let (engine, session, log) = makeOnDeviceEngine()
+        session.followUpsReply.withLock { $0 = ["一番古い本は？", "**Go**はいつの本？"] }
+        session.script(FakeSession.Script(
+            snapshots: [.answering(prose + "」}ctrl46```json")], hangsAfterSnapshots: true, toolCallsAfter: 1
+        ))
+        let recording = await record(engine.ask("どの本が一番人気ですか？"))
+        let answer = try #require(recording.answer)
+        #expect(answer.text == prose)
+        #expect(!answer.isTruncated)
+        #expect(answer.followUps == ["一番古い本は？", "Goはいつの本？"])
+        #expect(recording.partials.last == prose)
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
+        let requests = session.followUpsRequests.withLock { $0 }
+        try #require(requests.count == 1)
+        #expect(requests[0].instructions.contains("two short questions"))
+        #expect(requests[0].prompt.contains("どの本が一番人気ですか？"))
+        #expect(requests[0].prompt.contains(prose))
+        #expect(session.planCalls.withLock { $0 } == 0)
+        #expect(log.routings.withLock { $0 }.contains("onDevice asked for the follow-ups the runaway left out: 2"))
+    }
+
+    /// **A follow-ups request that fails leaves the answer as it was**, with
+    /// none, and the turn still lands: the request is extra, never the turn.
+    @Test func aFollowUpsRequestThatFailsLeavesTheAnswerAsItWas() async throws {
+        let prose = "どの本が最も人気があるか知りたいですか？"
+        let (engine, session, _) = makeOnDeviceEngine()
+        session.script(FakeSession.Script(
+            snapshots: [.answering(prose + "」}ctrl46```json")], hangsAfterSnapshots: true, toolCallsAfter: 1
+        ))
+        let recording = await record(engine.ask("どの本が一番人気ですか？"))
+        #expect(recording.error == nil)
+        let answer = try #require(recording.answer)
+        #expect(answer.text == prose)
+        #expect(answer.followUps.isEmpty)
+        #expect(session.followUpsRequests.withLock { $0 }.count == 1)
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
+    }
+
+    /// **Only an answer the stop or the cap left with none asks for
+    /// follow-ups.** A finished reply has its own; one stopped in its
+    /// follow-ups keeps those it finished; a truncated answer keeps none, as
+    /// the deadline's do. Each asks nothing more.
+    @Test func noFollowUpsAreAskedForWhereTheReplyKeptSomeOrWasCut() async throws {
+        let (engine, session, _) = makeOnDeviceEngine()
+        session.followUpsReply.withLock { $0 = ["Asked?", "Asked again?"] }
+        session.scripts([
+            grounded("Finished.", followUps: ["Its own?"]),
+            FakeSession.Script(
+                snapshots: [.answering("Stopped.", followUps: ["Which is oldest?", "And th」]}ctrl46"])],
+                hangsAfterSnapshots: true, toolCallsAfter: 1
+            ),
+            FakeSession.Script(
+                snapshots: [.answering("The oldest record you own", reachedTokenCap: true)], toolCallsAfter: 1
+            )
+        ])
+        #expect(await record(engine.ask("one")).answer?.followUps == ["Its own?"])
+        let stopped = await record(engine.ask("two"))
+        #expect(stopped.answer?.followUps == ["Which is oldest?", "And th"])
+        #expect(stopped.readsBackAsDrawn(on: .onDevice))
+        let cut = try #require(await record(engine.ask("three")).answer)
+        #expect(cut.isTruncated)
+        #expect(cut.followUps.isEmpty)
+        #expect(session.followUpsRequests.withLock { $0 }.isEmpty)
+    }
+
+    /// **At the cap, an answer whose last text shows its field ended is
+    /// finished.** The model closed the field and wrote the reply's structure
+    /// after its prose, in an ending a stream holds back (`」, `) until more
+    /// follows, so nothing stopped it, and the cap's last snapshot is the
+    /// first that shows it. Its prose is whole, so it isn't truncated, though
+    /// it chose no kind, tiles or follow-ups, even where the snapshot carries
+    /// a kind. Cut mid-sentence, with nothing to say the field ended, a
+    /// trailing comma after a word included, it is truncated as before.
+    /// Either way the runaway is on the session, so the next question starts
+    /// a fresh one with the recap (#145).
     @Test func aCappedAnswerWhoseFieldEndedIsFinished() async throws {
         let prose = "この靴の歴史についてもっと詳しく知りたいですか？"
         let (engine, session, _) = makeOnDeviceEngine()
@@ -1300,9 +1639,11 @@ extension Trait where Self == ConditionTrait {
                 snapshots: [.answering(prose), .answering(prose + "」, ", kind: .pick, reachedTokenCap: true)],
                 toolCallsAfter: 1
             ),
+            grounded("次は"),
             FakeSession.Script(
                 snapshots: [.answering("The oldest record you own, ", reachedTokenCap: true)], toolCallsAfter: 1
-            )
+            ),
+            grounded("その次")
         ])
         let ended = await record(engine.ask("一番古いのは？"))
         let answer = try #require(ended.answer)
@@ -1313,11 +1654,17 @@ extension Trait where Self == ConditionTrait {
         #expect(answer.followUps.isEmpty)
         #expect(ended.partials.last == prose)
         #expect(ended.readsBackAsDrawn(on: .onDevice))
+        let afterEnded = await record(engine.ask("その次は？"))
+        #expect(afterEnded.summarizedCount == 1)
+        #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == true)
 
         let cut = try #require(await record(engine.ask("and the oldest record?")).answer)
         #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == false, "a follow-up")
         #expect(cut.isTruncated)
         #expect(cut.text == "The oldest record you own")
+        let afterCut = await record(engine.ask("その次は？"))
+        #expect(afterCut.summarizedCount == 1)
+        #expect(session.prompts.withLock { $0 }.last?.hasPrefix("PREFIX") == true)
     }
 
     /// A finished answer loses it too: the model wrote the next key into its
@@ -2871,6 +3218,34 @@ extension Trait where Self == ConditionTrait {
         #expect(recording.answer?.questionKind == AskQuestionKind.other)
     }
 
+    /// **More than five tools for an on-device session is a domain mistake,
+    /// logged once an engine**, the first time it builds one: Apple's
+    /// guidance is "no more than three to five tools per request" ("Managing
+    /// the context window", *Use tool calling efficiently*). Five never logs,
+    /// and nor do six on Private Cloud Compute, whose window the guidance
+    /// isn't about.
+    @Test func moreThanFiveToolsOnDeviceIsLoggedOnceAnEngine() async {
+        func routings(tools: Int, on tier: AskTier) async -> [String] {
+            var domain = FakeDomain()
+            domain.toolNames = (1...tools).map { "tool\($0)" }
+            let states: [AskTierState] = tier == .onDevice
+                ? [.down(.privateCloud, .notEntitled), .serving(.onDevice)] : [.serving(.privateCloud)]
+            let (engine, seam, log) = makeEngine(domain: domain, states: states)
+            for _ in 0..<2 {
+                seam.session(for: tier).script(grounded("Answer."))
+                _ = await record(engine.ask("q"))
+                await engine.reset()
+            }
+            #expect(seam.instructionsSeen.withLock { $0.count } == 2)
+            return log.routings.withLock { $0 }.filter { $0.hasPrefix("makeTools") }
+        }
+        let line = "makeTools gave 6 tools for an on-device session, past Apple's \"no more than three to five "
+            + "tools per request\": each one's definition takes window from every turn"
+        #expect(await routings(tools: 6, on: .onDevice) == [line])
+        #expect(await routings(tools: 5, on: .onDevice).isEmpty)
+        #expect(await routings(tools: 6, on: .privateCloud).isEmpty)
+    }
+
     @Test func aMisspelledQuestionKindIsLoggedOnceTheEngineIsBuilt() {
         // A kind is a type, so a misspelling is built on purpose, with
         // `init(rawValue:)`, and is still a typo: the model's correct `count`
@@ -3133,7 +3508,9 @@ extension Trait where Self == ConditionTrait {
         session.script(grounded("First draft."))
         _ = await record(engine.ask("q"))
         let seen = domain.refinedOn.recorded
-        #expect(seen == [ObjectIdentifier(session as AnyObject)])
+        let built = seam.built(.privateCloud)
+        #expect(built.count == 1)
+        #expect(seen == built.map { ObjectIdentifier($0 as AnyObject) })
     }
 
     @Test func aFailedRefinementKeepsTheFirstAnswer() async {

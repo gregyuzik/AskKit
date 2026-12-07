@@ -110,6 +110,30 @@ model answers as if they held nothing.
 **The search is written once.** `search(_:context:)` runs the tool's own code, so the grounded retry reads
 and records the rows the tool would have.
 
+**On device, a first answer calls a tool before it is written.** Under `.retrieval` and `.toolCall`, a
+request on an on-device session that has read nothing has to call one of the session's tools before it
+answers, and every request there makes at most three calls. Any of the tools meets it, a proposing
+tool too, and that call grounds the answer as any call does: count, in your eval, which tool a session's
+first call goes to. A call that reads nothing grounds an answer of none, so a search that matches nothing
+reads the whole shelf and says so, as the README's sample does. The demo's returned nothing for words its
+rows lack, and a Japanese question about records before 1975, searched as "1975", was answered "none" 9
+of 9 times; reading the whole shelf, it named records 6 of 6.
+
+**A search takes lists, so several things are one call.** Asked about several things, the model writes a
+call for each, all in one step, and a call past a request's three still costs the model its writing.
+With the demo's one query and one kind, "Which of those is the oldest?" searched each title the turn had
+read, up to 8 calls in English and German and 15 in Japanese, and a question across the shelves searched
+each kind. "Tools use guided generation for the `Arguments` property" ("Expanding generation with tool
+calling"): give a search's words and its category as lists, each bounded with `maximumCount(_:)`, as the
+README's `BookQuery` and the demo's `DemoSearchArguments` do. The model wrote 3.20 calls in a demo
+follow-up, up to 14, with one query, and 1.08, none over 2, with the lists, the titles listed in one call.
+
+**On device, five tools at most.** Apple's guidance is "Provide no more than three to five tools per
+request" ("Managing the context window", *Use tool calling efficiently*): each tool's definition rides
+every request, and with ten tools they took 1,898 of the on-device window's 8,192 tokens. The first time
+an engine builds an on-device session with more than five, it logs a fault under your `logSubsystem`, and
+a `routing` line to a log you pass.
+
 The evals of the three apps built on AskKit measured these too, on Apple's on-device model:
 - **Counts before the total.** A stats tool that opened on the closet's total had counts answered with
   it, so each group's count goes on its own line, and the total after them.
@@ -147,7 +171,10 @@ Apple's exact phrase, "The person's locale is ja_JP.", which Apple says "comes f
 training, and reduces the possibility of hallucinations in multilingual situations"; as in Apple's
 sample, it reads `Locale.current` and is left out for U.S. English. The second, "You MUST respond in
 Japanese.", comes wherever the seam names a language, since the model otherwise answers in the language
-of its inputs. `AppleModelSeam` names one only once the tier's `supportsLocale(_:)` says it writes it.
+of its inputs. On device the engine says the second again at the end of every prompt it sends, after the
+question, since the model reads your tools' English output straight before it answers: Apple's
+"Prompting an on-device foundation model" says to "Try repeating key instructions at the end of your
+input". `AppleModelSeam` names one only once the tier's `supportsLocale(_:)` says it writes it.
 Where that says no, or can't say, it names none, and the answer is written in English, with neither
 sentence for a locale in another language. A request that still throws
 `LanguageModelError.unsupportedLanguageOrLocale` fails the turn as `.modelUnavailable(.languageNotSupported)`.
@@ -196,6 +223,11 @@ gate. That gate is the process's one, where the seam's on-device generations wai
 itself, as `AppleModelSeam` does: the engine's work on each snapshot runs in it, and on the actor it would
 hold every other call to the seam. The seam logs a generation it presumes wedged under its
 `logSubsystem:`; pass your brand's, so its lines sit with the engine's.
+
+A session of your own, one the bridge doesn't wrap in `AppleAskSession`, starts empty: the engine opens
+its first prompt with a recap of the thread, unless the session writes the thread's record into itself
+(`seed(_:)`). A session the engine builds to warm a thread ahead of its next question is offered the
+record too, and let go if it refuses it.
 
 **The store.** `AskConversationStore` holds the turns, the turn in flight and the draft. Make one for the
 life of the app, outside any view: a Mac `NavigationSplitView` rebuilds its detail on every sidebar
@@ -267,7 +299,8 @@ at once with `LanguageModelError` −1 (`ModelManagerError 1001`), at
 that hit it is handed down to the on-device model, and a banner says when the quota comes back. Where the
 on-device model can't serve either, a question fails at once with the quota's line, asking the tier
 nothing. Opening the screen warms no session, since a warm session there spends a request: AskKit warms
-one once the reader starts a question, by typing it or editing one a link left in the composer.
+one once the reader starts a question, by typing it or editing one a link left in the composer. On the
+device, which has no quota, the engine also warms as a turn ends and as a chat opens from history.
 
 **Holding every model call.** For a run that must not depend on a model, such as a store-screenshot
 capture, pass a closure to `AskInferenceHold.setHeld(_:)`. While it says so, no model is asked anything

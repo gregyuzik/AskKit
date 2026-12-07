@@ -730,7 +730,9 @@ nonisolated public enum AskPrompt {
     ///   Apple's sample does.
     /// - **The language to respond in**, "You MUST respond in
     ///   \(answerLanguage).", Apple's example, when the seam names one: by
-    ///   default the model responds in the language of its inputs.
+    ///   default the model responds in the language of its inputs. On device
+    ///   every prompt says it again at its end
+    ///   (`AskContinuation.languageLine(_:tier:)`).
     ///
     /// `locale` is `Locale.current`, as in Apple's sample, which takes in the
     /// person's language settings for the app. A test passes its own.
@@ -768,6 +770,10 @@ nonisolated public enum AskPrompt {
     /// That is the whole point of `prewarm(promptPrefix:)`, and it is why the
     /// prefix takes no arguments. The newline goes after it, so the prompt
     /// still opens with the prefix as prewarmed.
+    ///
+    /// On device the engine ends it with the answer language, after the
+    /// fenced question (`AskContinuation.languageLine(_:tier:)`), so its
+    /// opening stays as prewarmed.
     ///
     /// SPI (`AskKitInternal`): the engine builds every prompt it sends, and a
     /// host's live eval can build the same one.

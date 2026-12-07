@@ -1,5 +1,11 @@
 # AskKit
 
+- **A harness and UI over Apple's FoundationModels** (Greg, 2026-12-06: "Askkit is basically a harness
+  and ui"; "Just make sure you're using apples documented methods and don't over engineer this"). Where
+  the framework documents a feature, use it as Apple's page shows; AskKit's own code covers only what the
+  framework lacks, and its comment names the Apple page that leaves the gap. Where a measured gain over
+  Apple's default is minimal, keep the default.
+
 `AskCore` is the engine and `AskUI` the Ask screen; a host supplies its own `AskDomain`. How it works,
 the house rules and the glossary: `docs/ARCHITECTURE.md`. What a change has to pass: `CONTRIBUTING.md`.
 Deeper notes: `.claude/references/`.

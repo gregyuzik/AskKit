@@ -37,6 +37,61 @@ import AskUI
         }
     }
 
+    /// A session of a host's own seeds nothing unless it says how: the
+    /// defaults, called off any actor, write nothing and keep no tool
+    /// entries (nil), so the engine opens the session with a recap and counts
+    /// a generation's calls by its transcript's count before and after. An
+    /// exchange is built off any actor, its reply written with every field of
+    /// its shape.
+    @Test func aHostsSessionSeedsNothingByDefault() async {
+        let exchange = AskExchange(prompt: "How many?", reply: AskReplySnapshot(answer: "Two."), shape: .full)
+        #expect(exchange.reply == AskReplySnapshot(
+            answer: "Two.", questionKind: "other", showsEveryMatch: false, tiles: [], followUps: []
+        ))
+        #expect(exchange.toolEntries.isEmpty && exchange.shape == .full && exchange.prompt == "How many?")
+        let prose = AskExchange(prompt: "How many?", reply: AskReplySnapshot(answer: "Two.", tiles: ["Dune"]), shape: .prose)
+        #expect(prose.reply == AskReplySnapshot(answer: "Two.", followUps: []))
+        #expect(await SurfaceSession().seed([exchange]) == false)
+        #expect(await SurfaceSession().newestToolEntries() == nil)
+    }
+
+    /// A session of a host's own counts no tokens by default: the defaults,
+    /// called off any actor, say nil, so the engine plans a seed from
+    /// characters against the measured fixed cost.
+    @Test func aHostsSessionCountsNoTokensByDefault() async {
+        let entries = [Transcript.Entry.prompt(Transcript.Prompt(segments: [.text(Transcript.TextSegment(content: "How many?"))]))]
+        #expect(await SurfaceSession().tokenCount(of: entries) == nil)
+        #expect(await SurfaceSession().fixedTokenCost(for: .full) == nil)
+        #expect(await SurfaceSession().fixedTokenCost(for: .prose) == nil)
+    }
+
+    /// An exchange of a thread read back is built, and read, off any actor,
+    /// with its chips and question kind, and the initializer without them
+    /// gives none.
+    @Test func aThreadTailCarriesItsChipsAndKindOffAnyActor() async {
+        let tail = AskThreadTail(
+            question: "How many?", answer: "Two.", rowTitles: ["Dune"], followUps: ["Which?", "Why?"], questionKind: "count"
+        )
+        #expect(tail.followUps == ["Which?", "Why?"] && tail.questionKind == "count")
+        let bare = AskThreadTail(question: "How many?", answer: "Two.", rowTitles: ["Dune"])
+        #expect(bare.followUps.isEmpty && bare.questionKind == nil)
+        #expect(bare != tail)
+    }
+
+    /// A request is built, and its tool calling set, off any actor, and a
+    /// session of a host's own streams it as its words alone: the default
+    /// passes the prompt on and asks the model nothing of its tools.
+    @Test func aHostsSessionStreamsARequestAsItsWordsAlone() async throws {
+        var request = AskGenerationRequest(prompt: "How many?", temperature: 0.4, includeSchemaInPrompt: true)
+        #expect(!request.requiresToolCall && request.maximumToolCalls == nil)
+        #expect(request.images.isEmpty && request.reasoningLevel == nil && request.shape == .full)
+        request.requiresToolCall = true
+        request.maximumToolCalls = 3
+        var answers: [String?] = []
+        for try await snapshot in EchoSession().stream(request) { answers.append(snapshot.answer) }
+        #expect(answers == ["How many?"])
+    }
+
     /// An evaluation over the app's domain and seam, as a host's settings row
     /// builds one: it takes no engine, and builds its own.
     @Test func anEvaluationIsBuiltOverADomainAndASeam() async {
@@ -129,6 +184,42 @@ private struct SurfaceSession: AskSession {
         includeSchemaInPrompt: Bool
     ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         AsyncThrowingStream { $0.finish() }
+    }
+
+    func plan<Arguments: Generable & Sendable>(
+        _ type: Arguments.Type,
+        instructions: String,
+        prompt: String
+    ) async throws -> Arguments {
+        throw CancellationError()
+    }
+
+    func toolCallCount() async -> Int { 0 }
+
+    func respond<Content: Generable & Sendable>(
+        _ type: Content.Type,
+        images: [AskImageAttachment],
+        prompt: String,
+        temperature: Double,
+        reasoningLevel: AskReasoningLevel?
+    ) async throws -> Content {
+        throw CancellationError()
+    }
+}
+
+/// A session of a host's own that answers with its prompt, and implements
+/// nothing a default covers.
+private struct EchoSession: AskSession {
+    func stream(
+        prompt: String,
+        temperature: Double,
+        reasoningLevel: AskReasoningLevel?,
+        includeSchemaInPrompt: Bool
+    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(AskReplySnapshot(answer: prompt))
+            continuation.finish()
+        }
     }
 
     func plan<Arguments: Generable & Sendable>(

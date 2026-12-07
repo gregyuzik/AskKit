@@ -28,18 +28,21 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// resolve to a row, the rows the prose names. Empty for a count, a total
     /// or a yes-or-no. A truncated answer keeps the model's choice only when
     /// the deadline cut it once its follow-ups had begun, and a stopped one
-    /// keeps none; a reply its token cap cut there isn't truncated, and keeps
-    /// it as a finished one does. A deterministic answer's, and a refine
-    /// pass's, are the domain's. Whoever chose them, the engine hands out at
-    /// most `maxTiles`.
+    /// keeps none; a reply its token cap cut there, or an on-device runaway
+    /// stopped there (`AskRunaway`), isn't truncated, and keeps it as a
+    /// finished one does. A deterministic answer's, and a refine pass's, are
+    /// the domain's. Whoever chose them, the engine hands out at most
+    /// `maxTiles`.
     public let tiles: [Row]
     /// Up to two questions offered as the next thing to ask, cleaned to plain
     /// text (`cleanedFollowUps(_:)`), except a deterministic answer's, which
     /// are the domain's with only their duplicates dropped. Empty for a
-    /// truncated answer, and for one the token cap cut after its prose. A
-    /// reply its token cap cut in its follow-ups keeps
-    /// the ones the model finished (`isTruncated`). An engine of a host's own
-    /// gives them as it chooses, and AskUI shows and saves them so.
+    /// truncated answer. A reply cut or stopped in its follow-ups keeps the
+    /// ones the model finished (`isTruncated`); one whose runaway the cap
+    /// cut, or the engine stopped, in its prose, or in its first follow-up,
+    /// has the ones a request of their own gave it (`AskFollowUpsRequest`),
+    /// or none where that failed. An engine of a host's own gives them as it
+    /// chooses, and AskUI shows and saves them so.
     public let followUps: [String]
     /// What kind of question this was, normalized to the domain's vocabulary
     /// (`AskDomain.questionKinds`), or nil when there is none, as for a
@@ -51,8 +54,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// model's reply reached its token cap (`AskReplySnapshot.reachedTokenCap`)
     /// in its prose with nothing to say the model had ended it, which the SDK
     /// ends as though it had finished, or the reader stopped a turn that had
-    /// already written something
-    /// (`AskThreadEntry.stopped` tells a stop from the other two). `text` is
+    /// already written something (`AskThreadEntry.stopped` tells a stop from
+    /// the other two). `text` is
     /// as far as it got, kept by the rule a finished answer is kept by:
     /// grounded, unless the domain's policy keeps answers nothing grounded
     /// (`AskGroundingPolicy.notRequired`). The model chooses its tiles after
@@ -61,16 +64,19 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// basis line; cut sooner, by either, or stopped by the reader, it has no
     /// tiles.
     ///
-    /// **A reply the cap cut in its follow-ups isn't truncated.** Its prose,
-    /// kind and tiles were finished before the cap, so it is kept as a
-    /// finished answer, with the follow-ups the model finished
-    /// (`AskReplyReader.chipsFinishedBeforeTheCap(_:)`) and no refine pass. On device
-    /// that is where about a third of the runaways that reach the cap happen
-    /// (#145). Nor is one the cap cut in its prose after the model closed the
-    /// field and wrote the reply's structure on as text
-    /// (`AskReplyResidue.showsTheFieldEnded(_:)`): its prose is whole, and it
-    /// is a finished answer with no kind, tiles or follow-ups, which the
-    /// model never began.
+    /// **A runaway's answer isn't truncated where the model ended it.** On
+    /// device the model takes a field for finished, closes it with `」` or
+    /// `,`, and writes the reply's structure on as text (#145). Cut by the
+    /// cap, or stopped by the engine (`AskRunaway`), in its follow-ups, its
+    /// prose, kind and tiles were finished, so it is kept as a finished
+    /// answer, with the follow-ups the model finished
+    /// (`AskReplyReader.chipsFinishedBeforeTheCap(_:)`). In its prose, where
+    /// that structure follows the prose
+    /// (`AskReplyResidue.showsTheFieldEnded(_:)`), or where the engine
+    /// stopped it for that structure, the prose is whole, and it is a
+    /// finished answer with no kind or tiles, which the model never began.
+    /// Neither gets a refine pass, and either one left with no follow-ups
+    /// asks for them on their own (`followUps`).
     public let isTruncated: Bool
     /// The domain's factual sentence about why the answer chose what it shows
     /// (`AskDomain.basis(for:)`), never sentiment, never a percentage. Asked
@@ -409,7 +415,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// `chip` without what followed its question once the model lost its place
     /// in the reply (`cleanedFollowUps(_:)`), or as it is where nothing did:
     /// cut where the reply's structure begins
-    /// (`whereTheReplysStructureBegins(in:)`), then trimmed of what
+    /// (`whereTheReplysStructureBegins(in:finished:)`), then trimmed of what
     /// the cut left at its end: the space and the `,` or `:` between the
     /// reply's fields, the `"` that closed the reply's field
     /// (`closesTheRepliesField(_:)`), and a corner bracket that closed it in
@@ -453,7 +459,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///      or the backticks of a Markdown code fence (`]}``` ``` …`), as a
     ///      model writes one round the reply it took for a code block,
     ///      whatever follows either;
-    ///    - nothing after it but more of the reply's structure: `]`, `}`, `"`, `,`, `:`, space, a run in angle
+    ///    - in a finished chip, nothing after it but more of the reply's
+    ///      structure: `]`, `}`, `"`, `,`, `:`, space, a run in angle
     ///      brackets, a token in a form step 1 doesn't know (`<end_of_turn>`),
     ///      and a fence with the rest of its line (`isReplyResidue(_:)`).
     ///
@@ -461,11 +468,19 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///    so is one inside a code span the chip closes, as in `` `]` ``, which
     ///    Markdown reads as text.
     ///
+    /// **`finished` says whether the chip's end is its own.** A finished
+    /// chip's is. A chip still streaming (`AskRunaway`) may yet go on past a
+    /// bracket at its end, or close a code span it has opened, so there only
+    /// a token, or a bracket with a stray corner before it or a bare token or
+    /// a fence after it, outside any span still open, decides: each stays the
+    /// reply's whatever is written after it, so the finished chip is cut
+    /// where the streaming one was.
+    ///
     /// Read from the text's shape alone, so it holds in every script, Thai's
     /// questions with no mark at their end included (house rule 7): a chip
     /// opens what it closes, goes on past a bracket of its own, and keeps one
     /// inside a code span it closes.
-    static func whereTheReplysStructureBegins(in chip: Substring) -> String.Index? {
+    static func whereTheReplysStructureBegins(in chip: Substring, finished: Bool = true) -> String.Index? {
         let token = chip.indices.first { isWhole(AskReplyResidue.bracketedToken(chip[$0...])) }
         let kept = chip[..<(token ?? chip.endIndex)]
         var squares = 0
@@ -481,16 +496,21 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
             case "`":
                 // A code span the chip closes is its text, as Markdown reads
                 // it, so a bracket in it closes nothing of the reply's. A run
-                // that closes nothing is text too.
+                // that closes nothing is text too, in a finished chip; a
+                // streaming one may still close it, so nothing after it
+                // decides.
                 let run = kept[index...].prefix { $0 == "`" }
-                index = AskReplyResidue.endOfCodeSpan(openedBy: run, in: kept) ?? run.endIndex
+                let close = AskReplyResidue.endOfCodeSpan(openedBy: run, in: kept)
+                if close == nil, !finished { return token }
+                index = close ?? run.endIndex
                 afterAStrayCorner = false
                 continue
             case "[": squares += 1
             case "{": braces += 1
             case "]" where squares == 0, "}" where braces == 0:
                 let tail = kept[index...]
-                if afterAStrayCorner || runsIntoABareToken(tail) || runsIntoAFence(tail) || isReplyResidue(tail) {
+                if afterAStrayCorner || runsIntoABareToken(tail) || runsIntoAFence(tail)
+                    || (finished && isReplyResidue(tail)) {
                     return index
                 }
             case "]": squares -= 1
@@ -607,8 +627,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// a turn that read Private Cloud Compute's default 40 rows
     /// (`AskDomain.rowLimit(for:)`) would otherwise put a wall of tiles under
     /// a one-line answer. The engine cuts every answer's tiles to it, a
-    /// deterministic answer's and a refine pass's included.
-    public static var maxTiles: Int { 24 }
+    /// deterministic answer's and a refine pass's included, and the reply
+    /// schema bounds the model's tile list at it (`AskTileCap`).
+    public static var maxTiles: Int { AskTileCap.maximum }
 
     /// A title shorter than this is only a mention as a whole word: "It" is
     /// inside "with", "Go" inside "Gloomhaven". Longer titles are unlikely
@@ -1138,6 +1159,16 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         guard let neighbour, neighbour.isLetter else { return false }
         return !AskScripts.writesWordsWithoutSpaces(neighbour)
     }
+}
+
+/// The most tiles an answer shows (`AskAnswer.maxTiles`), in a home no
+/// generic parameter hides, so the bound the reply schema puts on the model's
+/// tile list (`AskReply.tiles`) and the cut `AskAnswer` makes after generation
+/// read one number and can't drift. Outside the Foundation Models gate, since
+/// `AskAnswer` compiles on tvOS too.
+nonisolated enum AskTileCap {
+    /// The most tiles: 24.
+    static let maximum = 24
 }
 
 /// Counts the rows a read leaves out of their answers (`AskAnswer`'s

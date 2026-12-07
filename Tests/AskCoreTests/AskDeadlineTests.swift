@@ -231,6 +231,27 @@ import Testing
         #expect(!ran.withLock { $0 })
     }
 
+    /// A caller already cancelled starts nothing either: an operation begun
+    /// only to be abandoned would go on running, as a seed or a request a
+    /// stopped warm would otherwise still send.
+    @Test func aCallerAlreadyCancelledStartsNothing() async throws {
+        let clock = TestClock()
+        let ran = Mutex(false)
+        let gate = Latch()
+        let race = Task {
+            await gate.wait()
+            return try await AskDeadline.run(until: clock.now + .seconds(1), on: AskClock(clock)) { () -> String in
+                ran.withLock { $0 = true }
+                return "started"
+            }
+        }
+        race.cancel()
+        gate.open()
+        await #expect(throws: CancellationError.self) { try await race.value }
+        #expect(!ran.withLock { $0 })
+        #expect(clock.sleepers == 0)
+    }
+
     @Test func aCancelledCallerOnAClockThrowsCancellationAndLeavesNoTimer() async throws {
         let clock = TestClock()
         let started = Latch()

@@ -65,13 +65,21 @@ nonisolated public struct AskReply: Sendable {
 
     /// The titles of the rows to show as tiles, in order, when
     /// `showsEveryMatch` is false.
+    ///
+    /// **Bounded at the most an answer shows** (`AskAnswer.maxTiles`, read from
+    /// `AskTileCap`). "Managing the context window", *Ask the model for less
+    /// content*: "For `Generable` arrays, add an `@Guide` macro that specifies
+    /// a `maximumCount(_:)` to limit the number of items the model produces."
+    /// The engine cut the list to that number after generation already, so the
+    /// bound changes nothing the reader sees; it stops the model writing titles
+    /// past it, which, long, would spend the answer cap (#151).
     @Guide(description: """
         When showsEveryMatch is false: the things to show as picture tiles under the answer, each \
         by its EXACT title from the tool results, in display order — only the one or two \
         recommended for a pick or a superlative, and none for a how-many or total-value question, \
         a plain yes or no, or an answer that concerns no particular thing. Empty when \
         showsEveryMatch is true.
-        """)
+        """, .maximumCount(AskTileCap.maximum))
     public var tiles: [String]
 
     /// Two questions the reader might ask next, offered as chips under the

@@ -1495,6 +1495,34 @@ import Testing
         #expect(tail.last?.answer == "Two.")
     }
 
+    /// **The tail a restored thread hands the engine keeps each answer's
+    /// chips and kind**, read from the answers the thread file already
+    /// holds, so the seed writes every field the reader was shown.
+    @Test func aRestoredThreadsTailKeepsItsChipsAndKind() async {
+        let url = temporaryLocation("askkit-resume-fields").appendingPathExtension("json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        await AskThreadStore<UIRow>(appDirectory: "AskKitUITests", url: url).save([
+            AskThreadEntry(
+                question: "how many?", text: "Two.",
+                answer: .of("Two.", followUps: ["Which is oldest?", "Any on vinyl?"], kind: .count), tier: .onDevice
+            ),
+            AskThreadEntry(
+                question: "what should I play?", text: "Rumours.",
+                answer: .of("Rumours.", tiles: [UIRow("Rumours")], followUps: ["Why?", "Another?"], kind: .pick),
+                tier: .onDevice
+            )
+        ])
+        var domain = UIDomain()
+        domain.persistenceMode = .thread
+        let asker = ScriptedAsker()
+        let store = makeStore(domain: domain, asker: asker, threadURL: url)
+        await store.restoreIfNeeded()
+
+        let tail = asker.resumedTails.withLock { $0 }.first ?? []
+        #expect(tail.map(\.followUps) == [["Which is oldest?", "Any on vinyl?"], ["Why?", "Another?"]])
+        #expect(tail.map(\.questionKind) == ["count", "pick"])
+    }
+
     @Test func aRestoredThreadOffersItsFollowUpsOnceItsTailIsResumed() async {
         // The engine keeps no session across a relaunch, but the tail it is
         // handed counts as a kept conversation: the next question's recap

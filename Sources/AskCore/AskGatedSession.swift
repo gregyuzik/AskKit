@@ -80,6 +80,13 @@ nonisolated struct AskGatedSession: AskSession {
         }
     }
 
+    /// Passed on with its tool calling: the default would ask the session
+    /// underneath for none.
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        let base = self.base
+        return gated { base.stream(request) }
+    }
+
     func plan<Arguments: Generable & Sendable>(
         _ type: Arguments.Type,
         instructions: String,
@@ -123,6 +130,18 @@ nonisolated struct AskGatedSession: AskSession {
     func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data? {
         await base.feedbackAttachment(sentiment: sentiment)
     }
+
+    /// Passed on, though a pass never seeds: it runs on a session that has
+    /// answered.
+    func seed(_ record: [AskExchange]) async -> Bool { await base.seed(record) }
+
+    func newestToolEntries() async -> [Transcript.Entry]? { await base.newestToolEntries() }
+
+    /// Passed on: counting runs the tokenizer, not a generation, so it waits
+    /// at no generation gate.
+    func tokenCount(of entries: [Transcript.Entry]) async -> Int? { await base.tokenCount(of: entries) }
+
+    func fixedTokenCost(for shape: AskReplyShape) async -> Int? { await base.fixedTokenCost(for: shape) }
 
     /// A generation's snapshots, begun once the generation gate lets it
     /// through, and ended before it lets the next one in. A reader that

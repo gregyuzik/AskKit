@@ -26,11 +26,12 @@ nonisolated struct Book: AskRow {
     ]
 }
 
-/// The search's arguments: the model fills them in, or the app for the grounded retry.
+/// The search's arguments: the model fills them in, or the app for the grounded retry. A list, so a
+/// question about several books searches once, not once for each.
 @Generable
 nonisolated struct BookQuery: Sendable {
-    @Guide(description: "Words from the question: a title or an author. Short and literal.")
-    var words: String
+    @Guide(description: "Titles or authors from the question, one short, literal entry for each book to find.", .maximumCount(8))
+    var queries: [String]
 }
 
 /// The one lookup: the model's tool, and the grounded retry's search.
@@ -45,10 +46,10 @@ nonisolated struct SearchBooks: Tool {
         // Notes the call, finishes it however the lookup ends, then reports what it read.
         await context.withToolCall(.searching(scope: nil)) { collector in
             // A one-letter word, such as "a" or "I", names nothing to look for.
-            let asked = Self.words(arguments.words).filter { $0.count > 1 }
-            // A book needs every word, so a question's "the" or "le" can't narrow it to one title. The
-            // trade: "books by Le Guin" reads the whole shelf, which still names the author.
-            let matches = asked.isEmpty ? [] : Book.shelf.filter { asked.isSubset(of: Self.words("\($0.title) \($0.author)")) }
+            let asked = arguments.queries.map { Self.words($0).filter { $0.count > 1 } }.filter { !$0.isEmpty }
+            // A book needs every word of one entry, so a question's "the" or "le" can't narrow it to one title.
+            // The trade: "books by Le Guin" reads the whole shelf, which still names the author.
+            let matches = Book.shelf.filter { book in asked.contains { $0.isSubset(of: Self.words("\(book.title) \(book.author)")) } }
             // Nothing matched, as for "How many books do I own?": the whole shelf, to count or look through.
             let found = matches.isEmpty ? Book.shelf : matches
             let shown = Array(found.prefix(context.rowLimit))
@@ -190,18 +191,18 @@ import Testing
             collector: collector, relay: AskActivityRelay(),
             rowLimit: 12, tier: .onDevice, isConversation: true
         )
-        let reply = try await domain.search(BookQuery(words: "pattern"), context: context)
+        let reply = try await domain.search(BookQuery(queries: ["pattern"]), context: context)
         #expect(reply == "A Pattern Language | Christopher Alexander")
         #expect(await collector.rows == [Book.shelf[2]])
         #expect(await collector.toolCallCount == 1)
 
         // The words match whatever their case and accents.
-        #expect(try await domain.search(BookQuery(words: "GUÍN"), context: context) == "The Dispossessed | Ursula K. Le Guin")
+        #expect(try await domain.search(BookQuery(queries: ["GUÍN"]), context: context) == "The Dispossessed | Ursula K. Le Guin")
     }
 
     /// The search an adopter copies, asked what its starters ask. A book
     /// matches only when its title and author hold every word of two letters
-    /// or more, so a question's "the" or "le" doesn't narrow it to The
+    /// or more of one entry, so a question's "the" or "le" doesn't narrow it to The
     /// Dispossessed or Le Guin, in English or in French. A question no book
     /// holds every word of, such as "How many books do I own?", reads the
     /// whole shelf and says so, so the answer can count it rather than call
@@ -224,30 +225,30 @@ import Testing
             A Pattern Language | Christopher Alexander
             1984 | George Orwell
             """
-        #expect(try await domain.search(BookQuery(words: "How many books do I own?"), context: context) == shelf)
+        #expect(try await domain.search(BookQuery(queries: ["How many books do I own?"]), context: context) == shelf)
         #expect(await collector.rows == Book.shelf)
-        #expect(try await domain.search(BookQuery(words: ""), context: context) == shelf)
-        #expect(try await domain.search(BookQuery(words: "xyzzy"), context: context) == shelf)
-        #expect(try await domain.search(BookQuery(words: "a"), context: context) == shelf)
-        #expect(try await domain.search(BookQuery(words: "How many of the books do I own?"), context: context) == shelf)
-        #expect(try await domain.search(BookQuery(words: "What's the oldest book?"), context: context) == shelf)
-        #expect(try await domain.search(BookQuery(words: "Quel est le livre le plus ancien ?"), context: context) == shelf)
+        #expect(try await domain.search(BookQuery(queries: [""]), context: context) == shelf)
+        #expect(try await domain.search(BookQuery(queries: ["xyzzy"]), context: context) == shelf)
+        #expect(try await domain.search(BookQuery(queries: ["a"]), context: context) == shelf)
+        #expect(try await domain.search(BookQuery(queries: ["How many of the books do I own?"]), context: context) == shelf)
+        #expect(try await domain.search(BookQuery(queries: ["What's the oldest book?"]), context: context) == shelf)
+        #expect(try await domain.search(BookQuery(queries: ["Quel est le livre le plus ancien ?"]), context: context) == shelf)
         // The trade: words beside an author's name read the whole shelf too,
         // which still names the author.
-        #expect(try await domain.search(BookQuery(words: "books by Le Guin"), context: context) == shelf)
+        #expect(try await domain.search(BookQuery(queries: ["books by Le Guin"]), context: context) == shelf)
 
         let author = AskCollector<Book>()
         let authorContext = AskToolContext(
             collector: author, relay: AskActivityRelay(),
             rowLimit: 12, tier: .onDevice, isConversation: true
         )
-        #expect(try await domain.search(BookQuery(words: "Ursula K. Le Guin"), context: authorContext) == "The Dispossessed | Ursula K. Le Guin")
+        #expect(try await domain.search(BookQuery(queries: ["Ursula K. Le Guin"]), context: authorContext) == "The Dispossessed | Ursula K. Le Guin")
         #expect(await author.rows == [Book.shelf[0]])
         // A title or an author still narrows, a title's own "The" included.
-        for words in ["Le Guin", "Dispossessed", "the dispossessed"] {
-            #expect(try await domain.search(BookQuery(words: words), context: context) == "The Dispossessed | Ursula K. Le Guin")
+        for query in ["Le Guin", "Dispossessed", "the dispossessed"] {
+            #expect(try await domain.search(BookQuery(queries: [query]), context: context) == "The Dispossessed | Ursula K. Le Guin")
         }
-        #expect(try await domain.search(BookQuery(words: "1984"), context: context) == "1984 | George Orwell")
+        #expect(try await domain.search(BookQuery(queries: ["1984"]), context: context) == "1984 | George Orwell")
 
         // The whole shelf under a limit shows the limit's worth, says how
         // many more, and records only what it shows.
@@ -256,9 +257,38 @@ import Testing
             collector: capped, relay: AskActivityRelay(),
             rowLimit: 1, tier: .onDevice, isConversation: true
         )
-        let some = try await domain.search(BookQuery(words: "anything by Dickens"), context: cappedContext)
+        let some = try await domain.search(BookQuery(queries: ["anything by Dickens"]), context: cappedContext)
         #expect(some == "No book matched, so this is the whole shelf.\nThe Dispossessed | Ursula K. Le Guin\n(+3 more not shown)")
         #expect(await capped.rows == [Book.shelf[0]])
+    }
+
+    /// Several books in one call. With one query, a model asked about several
+    /// things wrote a call for each, all in one step (the burst probe on
+    /// `on-device`, 2026-12-06); the list lets it write one. How many calls the
+    /// model writes only a run on the device shows: this pins what one call
+    /// with several entries finds. Each entry finds its own books, each book
+    /// is read once, in the shelf's order, and an entry that finds nothing
+    /// takes nothing from the others.
+    @MainActor
+    @Test func theReadmesSearchFindsSeveralBooksInOneCall() async throws {
+        let domain = LibraryDomain()
+        let collector = AskCollector<Book>()
+        let context = AskToolContext(
+            collector: collector, relay: AskActivityRelay(),
+            rowLimit: 12, tier: .onDevice, isConversation: true
+        )
+        let reply = try await SearchBooks(context: context).call(
+            arguments: BookQuery(queries: ["Le Guin", "a pattern language", "The Dispossessed"])
+        )
+        #expect(reply == "The Dispossessed | Ursula K. Le Guin\nA Pattern Language | Christopher Alexander")
+        #expect(await collector.rows == [Book.shelf[0], Book.shelf[2]])
+        #expect(await collector.toolCallCount == 1)
+
+        #expect(try await domain.search(BookQuery(queries: ["1984", "a typewriter"]), context: context) == "1984 | George Orwell")
+        // No entry that narrows reads the whole shelf, as one query that doesn't.
+        let shelf = try await domain.search(BookQuery(queries: []), context: context)
+        #expect(shelf.hasPrefix("No book matched, so this is the whole shelf.\n"))
+        #expect(try await domain.search(BookQuery(queries: ["I", "books by Le Guin"]), context: context) == shelf)
     }
 }
 

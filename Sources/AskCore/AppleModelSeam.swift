@@ -625,8 +625,10 @@ public actor AppleModelSeam: AskModelSeam {
     /// model isn't available, or the host holds inference. On device, an
     /// answer is capped at 1,024 tokens and a plan at 256
     /// (`AppleAskSession.onDeviceAnswerCap` and
-    /// `onDevicePlanCap`, which say what reaching each does); Private Cloud
-    /// Compute's sessions have no cap.
+    /// `onDevicePlanCap`, which say what reaching each does), and a session
+    /// with a tool to call is built from `AskToolCallingProfile`, so it holds
+    /// a request to the tool calling the engine asks; Private Cloud
+    /// Compute's sessions have no cap and no profile.
     public func makeSession(
         tier: AskTier,
         tools: [any Tool],
@@ -669,15 +671,20 @@ public actor AppleModelSeam: AskModelSeam {
         tools: [any Tool], instructions: String
     ) async -> AskSessionBox? {
         guard case .available = SystemLanguageModel.default.availability else { return nil }
-        let session = revertingOnFailure(LanguageModelSession(
+        // From `AskToolCallingProfile` where there is a tool to call, so the
+        // engine can ask a request to call one before it answers
+        // (`AskGenerationRequest.requiresToolCall`).
+        let (session, toolCalls) = AppleAskSession.makeLanguageModelSession(
             model: SystemLanguageModel.default, tools: tools, instructions: instructions
-        ))
+        )
         // Capped, where Private Cloud Compute's session is not: a runaway
         // answer in an 8,192-token window reaches the overflow that throws the
         // turn away (`AskContinuation.onDeviceAnswerCap`).
         return AskSessionBox(
             session: AppleAskSession(
-                session: session,
+                session: revertingOnFailure(session),
+                toolCalls: toolCalls,
+                counter: onDeviceCounter(tools: tools, instructions: instructions),
                 contextSize: SystemLanguageModel.default.contextSize,
                 answerCap: AskContinuation.onDeviceAnswerCap,
                 planCap: AskContinuation.onDevicePlanCap
@@ -688,11 +695,74 @@ public actor AppleModelSeam: AskModelSeam {
         )
     }
 
+    /// How an on-device session built with `tools` and `instructions` counts
+    /// its tokens: with the model's own tokenizer, which needs no session
+    /// ("Managing the context window", *Understand tokens and the context
+    /// window*: "Use `tokenCount(for:)` to understand how many tokens your
+    /// prompt, instruction, or tool uses"), off the caller's actor. Its
+    /// fixed cost is counted once a process for each set of instructions,
+    /// tools and reply shape (`onDeviceFixedCosts`), and an exchange each
+    /// time, since every one differs.
+    nonisolated static func onDeviceCounter(tools: [any Tool], instructions: String) -> AskTokenCounter {
+        let toolKeys = tools.map { "\($0.name)\n\($0.description)" }
+        return AskTokenCounter(
+            fixedCost: { shape in
+                let key = AskFixedCostKey(instructions: instructions, tools: toolKeys, shape: shape)
+                return await onDeviceFixedCosts.value(for: key) {
+                    try await countFixedCost(tools: tools, instructions: instructions, shape: shape)
+                }
+            },
+            entries: { entries in await countTokens(of: entries) }
+        )
+    }
+
+    /// The on-device fixed costs counted so far, by the instructions, the
+    /// tools and the shape they were counted for: shared while a count runs,
+    /// kept for the process once it answers, and read again the next time
+    /// where it failed (`AskSharedRead`). Static, as `makeOnDeviceSession`
+    /// is: the counts are the model's, not a seam's.
+    nonisolated private static let onDeviceFixedCosts = AskSharedRead<AskFixedCostKey, Int>(
+        label: "fixed token cost count for onDevice", bound: .seconds(5), failureMemory: .zero
+    )
+
+    /// The instructions, the tools and `shape`'s schema, counted by the
+    /// on-device model: "every session interaction with the model consumes
+    /// input and output tokens from this window. This includes all prompts,
+    /// instructions, tool definitions and their input and output, generable
+    /// type schemas, and all of the model's responses" ("Managing the context
+    /// window").
+    @concurrent nonisolated private static func countFixedCost(
+        tools: [any Tool], instructions: String, shape: AskReplyShape
+    ) async throws -> Int {
+        let model = SystemLanguageModel.default
+        let schema = switch shape {
+        case .full: AskReply.generationSchema
+        case .prose: AskProseReply.generationSchema
+        }
+        var cost = try await model.tokenCount(for: Instructions(instructions))
+        cost += try await model.tokenCount(for: schema)
+        if !tools.isEmpty { cost += try await model.tokenCount(for: tools) }
+        return cost
+    }
+
+    /// `entries`' tokens, counted by the on-device model, or nil where the
+    /// count throws.
+    @concurrent nonisolated private static func countTokens(of entries: [Transcript.Entry]) async -> Int? {
+        try? await SystemLanguageModel.default.tokenCount(for: entries)
+    }
+
     /// `session`, set to put its transcript back as it was before a request
-    /// that fails. The framework's default is undocumented, so it is said
-    /// here: the engine starts a fresh session after any failed turn anyway,
-    /// and a transcript that never holds half a failed exchange is the one a
-    /// host's own reuse of the session can trust.
+    /// that fails. That is the framework's default ("FoundationModels Extended
+    /// API Documentation", *Tool Calling Mode and Transcript Error Handling*:
+    /// "`.revertTranscript` (the default) rolls back partial entries from the
+    /// failed request, restoring the transcript to its pre-request state"),
+    /// set anyway so what the engine relies on is said where the session is
+    /// built: the engine starts a fresh session after any failed turn, and a
+    /// transcript that never holds half a failed exchange is the one a host's
+    /// own reuse of the session can trust. The same page: "Profile-level
+    /// settings take precedence over session-level settings when both are
+    /// specified." `AskToolCallingProfile` sets no policy, so a session built
+    /// from it keeps this one.
     nonisolated static func revertingOnFailure(_ session: LanguageModelSession) -> LanguageModelSession {
         session.transcriptErrorHandlingPolicy = .revertTranscript
         return session
@@ -1091,6 +1161,15 @@ actor AskSharedRead<Key: Hashable & Sendable, Value: Sendable> {
     private static func wait(for run: Task<Value?, Never>, upTo bound: Duration) async -> Value? {
         (try? await AskDeadline.run(bound * 2) { await run.value }) ?? nil
     }
+}
+
+/// What an on-device session's fixed cost is counted for
+/// (`AppleModelSeam.onDeviceCounter(tools:instructions:)`): its
+/// instructions, each tool's name and description, and the reply's shape.
+nonisolated struct AskFixedCostKey: Hashable, Sendable {
+    let instructions: String
+    let tools: [String]
+    let shape: AskReplyShape
 }
 
 /// Who counts the `AppleModelSeam`s alive in the process, so the second one is
