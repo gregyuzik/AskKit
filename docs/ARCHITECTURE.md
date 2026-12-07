@@ -1182,7 +1182,10 @@ back; under Reduce Motion it is a flat fade.
 
 **Names that open their rows.** Where the prose names a row the turn read, the first place it names
 each one is a link in the screen's accent, underlined under Button Shapes, that opens the row through
-`askItemOpener` as its tile does; with no opener the prose has none. Which words name which row is
+`askItemOpener` as its tile does; with no opener the prose has none. On visionOS a link keeps the
+prose's own color and is always underlined (`AskProseLinks.look`): a window there is glass, on which
+Apple's guidance uses color sparingly, in bold text and large areas, and keeps text the system's
+white, and the underline marks the link without color. Which words name which row is
 `AskAnswer.mentioned`'s reading, run over the rendered text, after the Markdown's marks and the
 taken-over bold's are gone (`AskAnswer.mentionSpans(in:among:whileWriting:)`): the longer title wins,
 a title cut short counts, a short title only as a word, and a title two rows share links to the one

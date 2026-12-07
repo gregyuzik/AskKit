@@ -105,13 +105,56 @@ nonisolated enum AskProseLinks {
         return kept.sorted { $0.characters.lowerBound < $1.characters.lowerBound }
     }
 
+    /// Whether the prose sits on glass, where its links keep the prose's own
+    /// color: visionOS, whose windows are glass.
+    static var isOnGlass: Bool {
+        #if os(visionOS)
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// What the links are drawn in, and whether they are underlined.
+    ///
+    /// **The screen's accent, underlined under Button Shapes**, as a link
+    /// in text is on iOS and the Mac, where the prose sits on an opaque
+    /// ground.
+    ///
+    /// **On glass, the prose's own color, always underlined.** A visionOS
+    /// window is glass, and Apple's guidance there is to use color sparingly
+    /// on it, since color in lightweight text is harder to see ("Color",
+    /// visionOS, in the Human Interface Guidelines), and to keep text the
+    /// system's white, which contrasts most with the glass ("Typography",
+    /// visionOS); the accent's blue in body text read faintly on the demo's
+    /// window. With no color of its own, the underline is what marks the
+    /// link: "Avoid relying solely on color to … indicate interactivity"
+    /// ("Color", Inclusive color). The guidance's other way, color in bold
+    /// text, is closed here: bold changes the glyphs' widths, and a link that
+    /// lands while the prose streams moves no glyph (house rule 4). On the
+    /// Apple Vision Pro simulator, a link drawn in `.primary` came out the
+    /// same white as the words beside it, with no hue, where a custom color
+    /// could have cost the prose its vibrancy (SwiftUI's
+    /// `foregroundStyle(_:)`).
+    ///
+    /// - Parameters:
+    ///   - accent: The screen's accent.
+    ///   - showsButtonShapes: Whether Button Shapes is on.
+    ///   - onGlass: Whether the prose sits on glass (`isOnGlass`).
+    static func look(
+        accent: Color, showsButtonShapes: Bool, onGlass: Bool = isOnGlass
+    ) -> (color: Color, underlined: Bool) {
+        onGlass ? (.primary, true) : (accent, showsButtonShapes)
+    }
+
     /// `parsed` with each of `links` drawn as a link: its token
     /// (`token(_:)`), by its index here, and `color`, over whatever weight
-    /// the prose gave it, underlined when Button Shapes is on.
+    /// the prose gave it, underlined where `underlined` (`look`).
     ///
-    /// A change of color and nothing else, so a link that lands while the
-    /// prose streams moves no glyph (house rule 4): `AskProseLinkRenderTests`
-    /// lays the prose out both ways and compares every line.
+    /// A change of color and underline and nothing else, so a link that
+    /// lands while the prose streams moves no glyph (house rule 4):
+    /// `AskProseLinkRenderTests` lays the prose out both ways and compares
+    /// every line.
     static func drawn(_ parsed: AttributedString, links: [Range<Int>], color: Color, underlined: Bool) -> AttributedString {
         guard !links.isEmpty else { return parsed }
         var drawn = parsed
