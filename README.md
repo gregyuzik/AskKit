@@ -47,7 +47,7 @@
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/gregyuzik/AskKit/raw/main/docs/images/mac-dark.png">
     <img src="docs/images/mac.png" width="45%" alt="A conversation in a Mac window: &quot;What records do I own?&quot; answered with a tile for each of eight records, then &quot;Which one is the oldest?&quot; answered &quot;The oldest record is Kind of Blue from 1959&quot;, each name in the answers a link, with its tile and two follow-up questions">
   </picture>
-  <img src="docs/images/vision.png" width="52%" alt="The Ask screen in an Apple Vision Pro window: &quot;What clothes do I own?&quot; answered with a tile for each of seven clothes, and two follow-up questions">
+  <img src="docs/images/vision.png" width="52%" alt="The Ask screen in an Apple Vision Pro window: &quot;What clothes do I own?&quot; answered in one sentence naming seven clothes, each name an underlined link, with a tile for each, and two follow-up questions">
 </p>
 
 ## What it is
