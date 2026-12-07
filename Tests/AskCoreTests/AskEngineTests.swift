@@ -3081,9 +3081,20 @@ extension Trait where Self == ConditionTrait {
         defer { session.releaseGeneration() }
 
         // Another generation queues behind the turn's, so the turn holds it.
-        let next = Task { try await AskGenerationGate.run(gate: gate) { "through" } }
+        let entered = Mutex(false)
+        let next = Task {
+            try await AskGenerationGate.run(gate: gate) {
+                entered.withLock { $0 = true }
+                return "through"
+            }
+        }
         defer { next.cancel() }
-        try await spin("the next generation to queue at the gate") { await gate.queueDepth > 0 }
+        // Or until it went straight in, as it does once a wall-clock deadline
+        // has let the turn's generation go: then it never queues, and the
+        // expectation below says so rather than the wait holding the test.
+        try await spin("the next generation to queue at the gate") {
+            await gate.queueDepth > 0 || entered.withLock { $0 }
+        }
         #expect(await gate.queueDepth == 1)
 
         await engine.stop()

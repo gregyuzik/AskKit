@@ -824,7 +824,10 @@ struct AppleAskSessionTests {
         let next = Task {
             try await seam.withGeneration(onDevice: true) { entered.withLock { $0.append(unwinding.hasLeft) } }
         }
-        try await spin("the next generation to queue") { await gate.queueDepth == 1 }
+        // Or until it went straight in, which the expectation below catches.
+        try await spin("the next generation to queue") {
+            await gate.queueDepth == 1 || !entered.withLock { $0 }.isEmpty
+        }
         turn.cancel()
         try await spin("the stopped turn's reader to stop") { readerStopped.withLock { $0 } }
         // Room for a release that must not happen.
@@ -854,7 +857,10 @@ struct AppleAskSessionTests {
         let next = Task {
             try await seam.withGeneration(onDevice: true) { entered.withLock { $0.append(unwinding.hasLeft) } }
         }
-        try await spin("the next generation to queue") { await gate.queueDepth == 1 }
+        // Or until it went straight in, which the expectation below catches.
+        try await spin("the next generation to queue") {
+            await gate.queueDepth == 1 || !entered.withLock { $0 }.isEmpty
+        }
         reader.cancel()
         _ = await reader.result
         try await Task.sleep(for: .milliseconds(200))
