@@ -215,11 +215,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// open while it is, so only the reader's scroll minimizes it
     /// (`AskNavigationBarMinimization`).
     @State private var threadScrollsItself = false
-    /// When this screen last scrolled the thread itself, so
-    /// `threadScrollsItself` clears a beat after the last of its scrolls
-    /// rather than the first. Read by the task that clears it, never by
-    /// `body`, so a scroll redraws nothing.
-    @State private var lastOwnThreadScroll = ContinuousClock.now
+    /// Counts this screen's own scrolls of the thread, so `threadScrollsItself`
+    /// clears a beat after the last of them rather than the first.
+    @State private var ownThreadScrolls = 0
     /// Whether the list of chats is up.
     @State private var showsHistory = false
     /// The tips' gates as this screen last wrote them (`settleTipGates()`),
@@ -596,23 +594,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // `jumpGlideWindow`, twice the 0.25 s an animated scroll here takes.
         // On the screen and not the thread, so a thread that goes mid-scroll,
         // as New Chat takes it, can't leave the bar held open.
-        //
-        // **Keyed on the hold, and reading when the last scroll was as it
-        // wakes**, never on a count of scrolls. The scroll view commits each
-        // scroll with a graph update of its own, so a follow-up scrolled the
-        // thread three times in one frame, and `task(id:)` acts on at most two
-        // changes of its id a frame: SwiftUI dropped the third, logging
-        // "onChange(of: Int) action tried to update multiple times per frame."
-        // (traced on an iPhone 18 Pro simulator, 2026-12-06). Here each scroll
-        // only moves the release on, and the task sleeps until it has passed.
-        .task(id: threadScrollsItself) {
+        .task(id: ownThreadScrolls) {
             guard threadScrollsItself else { return }
-            var release = lastOwnThreadScroll + .seconds(AskScrollFollow.jumpGlideWindow)
-            while ContinuousClock.now < release {
-                try? await Task.sleep(until: release, clock: .continuous)
-                guard !Task.isCancelled else { return }
-                release = lastOwnThreadScroll + .seconds(AskScrollFollow.jumpGlideWindow)
-            }
+            try? await Task.sleep(for: .seconds(AskScrollFollow.jumpGlideWindow))
+            guard !Task.isCancelled else { return }
             threadScrollsItself = false
         }
         // **The navigation bar minimizes as the reader scrolls down**, SDK 27's
@@ -1561,7 +1546,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// the hold off, and the scroll minimizes the bar.
     private func scrollThreadItself(_ scroll: () -> Void) {
         if !follow.barLooksMinimized { threadScrollsItself = true }
-        lastOwnThreadScroll = .now
+        ownThreadScrolls += 1
         scroll()
     }
 
