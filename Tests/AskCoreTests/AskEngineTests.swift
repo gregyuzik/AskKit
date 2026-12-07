@@ -1104,12 +1104,24 @@ extension Trait where Self == ConditionTrait {
         #expect(recording.readsBackAsDrawn(on: .privateCloud))
     }
 
+    /// The deadline passes on a `TestClock` once the generation has called its
+    /// tool: on the wall clock, a loaded run spent it before the stream began,
+    /// and the turn failed with no discard.
     @Test func aDeadlineWithNothingToKeepFails() async {
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(80)
-        let (engine, seam, log) = makeEngine(domain: domain)
+        let (engine, seam, log) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(hangs: true, toolCallsAfter: 1))
-        let recording = await record(engine.ask("q"))
+        var recording = TurnRecording()
+        do {
+            for try await event in engine.ask("q") {
+                recording.events.append(event)
+                if case .activity = event { clock.advance(by: .milliseconds(80)) }
+            }
+        } catch {
+            recording.error = error
+        }
         #expect(recording.askError == .couldNotAnswer)
         #expect(log.discards.withLock { $0 }.contains { $0.reason == .deadlineWithNothingToKeep })
     }
