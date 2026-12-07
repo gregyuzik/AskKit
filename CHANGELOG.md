@@ -14,7 +14,7 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [0.8.0] - 2026-12-07
 
-Seven additions, eleven changes and forty fixes, and no break in the API: every new `AskSession`
+Seven additions, eleven changes and forty-one fixes, and no break in the API: every new `AskSession`
 requirement is defaulted, so a session of a host's own needs no change. On device, a session's first
 answer is grounded as it is written, the engine owns the conversation and seeds a new session from it,
 the next question's session is made ready while the reader reads, and a runaway is stopped where it
