@@ -7,47 +7,6 @@ import Testing
 
 @_spi(AskKitInternal) @testable import AskCore
 
-/// Whether the Mac's load average over the last minute is past two a core.
-///
-/// One a core is every core busy and nothing waiting, which a cold `swift test`
-/// reaches by itself while it compiles. Past two, as much is waiting as is
-/// running, and that is another gate's builds or a simulator suite beside this
-/// run.
-nonisolated private func theMacIsUnderLoad() -> Bool {
-    var load = 0.0
-    // `unsafe`: `getloadavg` writes one sample through `&load`, which holds one.
-    guard unsafe getloadavg(&load, 1) == 1 else { return false }
-    return load > 2 * Double(ProcessInfo.processInfo.activeProcessorCount)
-}
-
-/// Not private: AskSharedReadTests, beside AppleModelSeamTests, has a test
-/// that races the clock too.
-extension Trait where Self == ConditionTrait {
-    /// For a test that passes only while scripted work beats the turn's
-    /// deadline on the wall clock: the snapshot has to arrive inside the 120 ms
-    /// the test gave the turn, or the first generation inside 900.
-    ///
-    /// These run their engine on the continuous clock, so each has a margin,
-    /// and a margin is a guess at how long scripted work waits for a core.
-    /// While the Mac is under load the test isn't run and is named as skipped:
-    /// failing then, it would say nothing about the engine. Not for a deadline
-    /// that only has to expire, or a wait only a failing test sits out (the
-    /// suites' time limits): those pass late. And not
-    /// for a deadline that has to pass while a host's hook or a session's read
-    /// is held: that test builds its engine on a `TestClock`, waits for the
-    /// hold, and moves the clock past the deadline, so it races nothing. What
-    /// keeps the rest on the wall clock is the fake session: its scripted
-    /// stream gives no sign that the engine has read its last snapshot or
-    /// stamped its ask, and a script's `delay` sleeps on the real clock.
-    ///
-    /// **The average is a blunt reading, and this skips sooner than it has to.**
-    /// With the average at 150 on 12 cores and little of it waiting for one,
-    /// the tests carrying this passed in each of three runs with this off.
-    static var racesTheClock: Self {
-        .disabled(if: theMacIsUnderLoad(), "The Mac is under load, and this test races the wall clock.")
-    }
-}
-
 /// The turn loop, driven entirely by scripted snapshots.
 ///
 /// No model runs in `swift test` — a runner cannot reach Private Cloud Compute
@@ -701,15 +660,7 @@ extension Trait where Self == ConditionTrait {
         seam.session(for: .privateCloud).script(FakeSession.Script(
             snapshots: [.answering("As far as it got")], hangsAfterSnapshots: true, toolCallsAfter: 0
         ))
-        var recording = TurnRecording()
-        do {
-            for try await event in engine.ask("q") {
-                recording.events.append(event)
-                if case .partial = event { clock.advance(by: .milliseconds(120)) }
-            }
-        } catch {
-            recording.error = error
-        }
+        let recording = await record(engine.ask("q"), advancing: clock, by: .milliseconds(120))
         #expect(recording.error == nil)
         #expect(recording.partials == ["As far as it got"])
         let answer = try #require(recording.answer)
@@ -961,16 +912,17 @@ extension Trait where Self == ConditionTrait {
     /// The deadline keeps a prose answer's words and no tiles, though the
     /// model had begun its follow-ups, the point after which a full reply's
     /// tiles are kept.
-    @Test(.racesTheClock) func underProseATruncatedAnswerKeepsNoTiles() async throws {
+    @Test func underProseATruncatedAnswerKeepsNoTiles() async throws {
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.replyShape = .prose
         domain.deadline = .milliseconds(120)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(
             snapshots: [.answering("Play **Rumours**", followUps: ["Which of"])],
             hangsAfterSnapshots: true, toolCallsAfter: 1
         ))
-        let recording = await record(engine.ask("q"))
+        let recording = await record(engine.ask("q"), advancing: clock, by: .milliseconds(120))
         let answer = try #require(recording.answer)
         #expect(answer.isTruncated)
         #expect(answer.text == "Play Rumours")
@@ -1023,19 +975,21 @@ extension Trait where Self == ConditionTrait {
 
     // MARK: - The ceiling
 
-    @Test(.racesTheClock) func aDeadlineWithGroundedProseReturnsTruncated() async throws {
+    @Test func aDeadlineWithGroundedProseReturnsTruncated() async throws {
         // A grounded stream that had written something is worth more truncated
         // than erased — it is the reader's own data, correctly, just unfinished.
         // The script emits and then never finishes, which is what a real ceiling
-        // lands on.
+        // lands on. The deadline passes on a `TestClock` once the engine has
+        // drawn the snapshot, here and in every deadline test below.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(120)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(
             snapshots: [.answering("As far as it got", tiles: ["Rumours"])],
             hangsAfterSnapshots: true, toolCallsAfter: 1
         ))
-        let recording = await record(engine.ask("q"))
+        let recording = await record(engine.ask("q"), advancing: clock, by: .milliseconds(120))
         let answer = try #require(recording.answer)
         #expect(answer.text == "As far as it got")
         #expect(answer.isTruncated)
@@ -1049,54 +1003,57 @@ extension Trait where Self == ConditionTrait {
         #expect(recording.error == nil)
     }
 
-    @Test(.racesTheClock) func aDeadlineDuringTheFollowUpsKeepsTheTilesTheModelChose() async throws {
+    @Test func aDeadlineDuringTheFollowUpsKeepsTheTilesTheModelChose() async throws {
         // The model writes its follow-ups after its tiles, so once it has begun
         // them its tiles are a finished list, and a deadline that lands then
         // keeps them. The follow-ups themselves are unfinished, and go.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(120)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(
             snapshots: [.answering("As far as it got", tiles: ["Rumours"], followUps: ["Which of"])],
             hangsAfterSnapshots: true, toolCallsAfter: 1
         ))
-        let recording = await record(engine.ask("q"))
+        let recording = await record(engine.ask("q"), advancing: clock, by: .milliseconds(120))
         let answer = try #require(recording.answer)
         #expect(answer.isTruncated)
         #expect(answer.tiles.map(\.displayTitle) == ["Rumours"])
         #expect(answer.followUps.isEmpty)
     }
 
-    @Test(.racesTheClock) func aDeadlineKeepsNoTilesForAKindThatShowsNone() async throws {
+    @Test func aDeadlineKeepsNoTilesForAKindThatShowsNone() async throws {
         // A finished tile list still yields to the question's kind, as it does
         // on an answer the deadline never touched.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(120)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(
             snapshots: [.answering(
                 "Yes, two of them", kind: AskQuestionKind.yesNo, tiles: ["Rumours"], followUps: ["Which"]
             )],
             hangsAfterSnapshots: true, toolCallsAfter: 1
         ))
-        let recording = await record(engine.ask("q"))
+        let recording = await record(engine.ask("q"), advancing: clock, by: .milliseconds(120))
         let answer = try #require(recording.answer)
         #expect(answer.isTruncated)
         #expect(answer.tiles.isEmpty)
     }
 
-    @Test(.racesTheClock) func aDeadlineKeepsNoneOfTheRepliesStructureWrittenIntoTheProse() async throws {
+    @Test func aDeadlineKeepsNoneOfTheRepliesStructureWrittenIntoTheProse() async throws {
         // The model closed its field with `」` where JSON closes it with a
         // quote, then wrote the separator before the next key into it (#150).
         // The reader was never shown the tail, and the answer is what was.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(120)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(
             snapshots: [.answering("どの**本**が最も人気があるか知りたいですか？」, ")],
             hangsAfterSnapshots: true, toolCallsAfter: 1
         ))
-        let recording = await record(engine.ask("q"))
+        let recording = await record(engine.ask("q"), advancing: clock, by: .milliseconds(120))
         let answer = try #require(recording.answer)
         #expect(answer.isTruncated)
         #expect(answer.text == "どの**本**が最も人気があるか知りたいですか？")
@@ -1113,14 +1070,8 @@ extension Trait where Self == ConditionTrait {
         domain.deadline = .milliseconds(80)
         let (engine, seam, log) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(hangs: true, toolCallsAfter: 1))
-        var recording = TurnRecording()
-        do {
-            for try await event in engine.ask("q") {
-                recording.events.append(event)
-                if case .activity = event { clock.advance(by: .milliseconds(80)) }
-            }
-        } catch {
-            recording.error = error
+        let recording = await record(engine.ask("q"), advancing: clock, by: .milliseconds(80)) {
+            if case .activity = $0 { true } else { false }
         }
         #expect(recording.askError == .couldNotAnswer)
         #expect(log.discards.withLock { $0 }.contains { $0.reason == .deadlineWithNothingToKeep })
@@ -1137,19 +1088,24 @@ extension Trait where Self == ConditionTrait {
     ///
     /// A follow-up, so the thread it leaves is pinned too: the session the
     /// deadline abandoned isn't continued, and the next question starts a
-    /// fresh one with the recap, as after any failed follow-up. A second's
-    /// deadline, so the generation has begun well inside its first half: what
-    /// this pins is a deadline expiring on a stream that was asked with most
-    /// of it left. `silenceCools` pins where the half falls.
-    @Test(.racesTheClock) func aPrivateCloudStreamThatSaysNothingUntilTheDeadlineCoolsTheTier() async {
+    /// fresh one with the recap, as after any failed follow-up. The deadline
+    /// passes on a `TestClock` once the second question has been asked, which
+    /// the engine stamps before it asks: what this pins is a deadline expiring
+    /// on a stream that was asked with all of it left. `silenceCools` pins
+    /// where the half falls.
+    @Test func aPrivateCloudStreamThatSaysNothingUntilTheDeadlineCoolsTheTier() async throws {
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .seconds(1)
-        let (engine, seam, log) = makeEngine(domain: domain)
+        let (engine, seam, log) = makeEngine(domain: domain, clock: clock)
         let session = seam.session(for: .privateCloud)
         session.scripts([grounded("First."), FakeSession.Script(hangs: true)])
         session.script(grounded("Third."))
         _ = await record(engine.ask("first"))
-        let silent = await record(engine.ask("second"))
+        async let asked = record(engine.ask("second"))
+        try await spin("the second question to be asked") { session.prompts.withLock { $0 }.count == 2 }
+        clock.advance(by: .seconds(1))
+        let silent = await asked
         #expect(silent.askError == .couldNotAnswer)
         #expect(silent.restarts.isEmpty)
         #expect(session.prompts.withLock { $0 }.count == 2)
@@ -2733,12 +2689,13 @@ extension Trait where Self == ConditionTrait {
         #expect(second.answer?.proposal == nil)
     }
 
-    @Test(.racesTheClock) func aProposalSurvivesTheDeadline() async throws {
+    @Test func aProposalSurvivesTheDeadline() async throws {
         // The ceiling cut the prose, not the tool that proposed, and nothing is
         // done until the reader confirms, so the card is kept with the text.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(120)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         let proposal = AskProposal(title: "Mark Rumours as lent", actionLabel: "Mark as lent")
         var script = FakeSession.Script(
             snapshots: [.answering("As far as it got", tiles: ["Rumours"])],
@@ -2746,7 +2703,7 @@ extension Trait where Self == ConditionTrait {
         )
         script.proposal = proposal
         seam.session(for: .privateCloud).script(script)
-        let answer = try #require(await record(engine.ask("q")).answer)
+        let answer = try #require(await record(engine.ask("q"), advancing: clock, by: .milliseconds(120)).answer)
         #expect(answer.isTruncated)
         #expect(answer.proposal == proposal)
     }
@@ -4363,21 +4320,23 @@ extension Trait where Self == ConditionTrait {
         #expect(failures == ["privateCloud failed: VendorSpecificFailure"])
     }
 
-    @Test(.racesTheClock) func aTruncatedAnswersSessionIsNotContinued() async {
+    @Test func aTruncatedAnswersSessionIsNotContinued() async {
         // The ceiling abandons a generation it cannot stop, so the session can
         // still be writing when the next question arrives, and a second request
         // on it throws `concurrentRequests`. The next question starts a fresh
-        // session with a recap of the thread instead.
+        // session with a recap of the thread instead. Only the first turn's
+        // deadline passes.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(300)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         let session = seam.session(for: .privateCloud)
         session.scripts([FakeSession.Script(
             snapshots: [.answering("As far as it got", tiles: ["Rumours"])],
             hangsAfterSnapshots: true, toolCallsAfter: 1
         )])
         session.script(grounded("Second."))
-        let first = await record(engine.ask("first"))
+        let first = await record(engine.ask("first"), advancing: clock, by: .milliseconds(300))
         #expect(first.answer?.isTruncated == true)
         let second = await record(engine.ask("second"))
         #expect(second.answer?.text == "Second.")
@@ -4405,17 +4364,29 @@ extension Trait where Self == ConditionTrait {
         #expect(recording.askError == .couldNotAnswer)
     }
 
-    @Test(.racesTheClock) func aRetriedTurnHasOneDeadlineNotTwo() async {
+    @Test func aRetriedTurnHasOneDeadlineNotTwo() async throws {
         // One deadline for the turn, not one per generation, which would let
         // a retried turn run for two: the re-ask after the app's search has
-        // what the first generation left.
+        // what the first generation left. The first generation, which reads
+        // nothing, spends 600 ms of the 900 while the engine judges its
+        // snapshot, and the re-ask, which says nothing, the other 300.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(900)
-        let (engine, seam, _) = makeEngine(domain: domain)
-        var slow = FakeSession.Script(snapshots: [.answering("Unread.")])
-        slow.delay = .milliseconds(600)
-        seam.session(for: .privateCloud).script(slow)
-        let recording = await record(engine.ask("q"))
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
+        let session = seam.session(for: .privateCloud)
+        session.scripts([
+            FakeSession.Script(snapshots: [.answering("Unread.")], holdsCountReadMidStream: true),
+            FakeSession.Script(hangs: true)
+        ])
+        defer { session.countRead.release() }
+        async let asked = record(engine.ask("q"))
+        try await spin("the first snapshot's tool-call count to be held") { session.countRead.waiters > 0 }
+        clock.advance(by: .milliseconds(600))
+        session.countRead.release()
+        try await spin("the grounded retry to be asked") { session.prompts.withLock { $0 }.count == 2 }
+        clock.advance(by: .milliseconds(300))
+        let recording = await asked
         #expect(recording.restarts == [.privateCloud])
         #expect(recording.askError == .couldNotAnswer)
     }
@@ -5095,18 +5066,19 @@ extension Trait where Self == ConditionTrait {
 
     // MARK: - What every answer is held to
 
-    @Test(.racesTheClock) func aDeadlineThatKeepsTheTilesKeepsTheirBasisLine() async throws {
+    @Test func aDeadlineThatKeepsTheTilesKeepsTheirBasisLine() async throws {
         // A truncated answer that keeps the tiles the model chose explains
         // them like any other answer with tiles.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(120)
         domain.basisText = "Because."
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(
             snapshots: [.answering("As far as it got", tiles: ["Rumours"], followUps: ["Which of"])],
             hangsAfterSnapshots: true, toolCallsAfter: 1
         ))
-        let recording = await record(engine.ask("q"))
+        let recording = await record(engine.ask("q"), advancing: clock, by: .milliseconds(120))
         let answer = try #require(recording.answer)
         #expect(answer.isTruncated)
         #expect(answer.tiles.map(\.displayTitle) == ["Rumours"])

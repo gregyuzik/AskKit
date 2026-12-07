@@ -87,13 +87,14 @@ helpers='gate_swift_testing_passed() { [ -f "$1" ] || { echo "stand-in: no event
 gate_xcresult_passed() { [ -f "$1/count" ] || { echo "stand-in: no count in $1" >&2; return 1; }; cat "$1/count"; }'
 
 # What `swift test` prints: two runs, summed to <run> tests, and <skipped>
-# tests skipped, as a test that races the clock skips under load.
+# tests skipped, as a test skips whose `.enabled(if:)` or `.disabled(if:)`
+# condition says so.
 swift_out() { # run skipped
   local i=0
   {
     echo "Test run with 4 tests in 2 suites passed after 0.100 seconds."
     while [ "$i" -lt "$2" ]; do
-      echo "- Test racer$i() skipped: \"The Mac is under load, and this test races the wall clock.\""
+      echo "- Test conditional$i() skipped: \"Its condition is off.\""
       i=$((i + 1))
     done
     echo "Test run with $(($1 - 4)) tests in 9 suites passed after 1.000 seconds."

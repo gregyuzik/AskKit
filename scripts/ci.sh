@@ -296,11 +296,9 @@ project_files() {
 # run, and the job says so in a warning. The push gate runs them. Anywhere else
 # an old macOS fails as it always did.
 #
-# Two floors, one a way of counting. Each is its count with all 12 of the
-# tests that race the clock skipped, as they are while the Mac is under load,
-# and leaves no room: a pull request that removes tests lowers it, and one
-# that adds them raises it, to the count its gate run reports, less any of the
-# 12 that run did.
+# Two floors, one a way of counting. Each is its count, and leaves no room: a
+# pull request that removes tests lowers it, and one that adds them raises it,
+# to the count its gate run reports.
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
@@ -315,7 +313,7 @@ SWIFT_TEST_FUNCTIONS_FLOOR=2081
 SWIFT_TEST_FLOOR=2431
 step_test() {
   local scratch="$work/coldtest" log="$logs/swift-test.log" events="$logs/swift-test.events.jsonl"
-  local ran skipped left passed per floor host stream=()
+  local ran left passed per floor host stream=()
   rm -rf "$scratch"
   floor=$(sed -nE 's/.*\.macOS\("([0-9.]+)"\).*/\1/p' Package.swift | head -n 1)
   host=$(sw_vers -productVersion)
@@ -364,15 +362,7 @@ step_test() {
       exit 1
     fi
   fi
-  # The tests that race the wall clock stand down while the Mac is under load
-  # (`racesTheClock`, AskEngineTests.swift), and are in the runs' count all the
-  # same. Said here, so a run that left them out isn't read as one that ran them.
-  skipped=$(grep -c 'skipped: "The Mac is under load' "$log" || true)
-  if [ "$skipped" -eq 0 ]; then
-    say "$ran tests run"
-  else
-    say "$ran tests run, $skipped of them skipped: they race the wall clock, and the Mac is under load"
-  fi
+  say "$ran tests run"
   [ -z "${PREPUSH_LIB:-}" ] || say "$passed tests passed, each argument of a parameterized test apart"
   no_warnings "$log" "from swift test" || exit 1
   tests_passed "$passed"
@@ -515,15 +505,13 @@ ios_sim() {
 # Its floors count tests passed, read from the result bundle (`passes_in`),
 # since `-quiet` keeps the per-test lines out of the log, and are lower than
 # `step_test`'s: the simulator compiles fewer of AskUITests' tests than the Mac
-# does, since some compile for the Mac alone. The tests that race the wall
-# clock count as skipped, not passed, while the Mac is under load. One floor a
-# way of counting, as `step_test`'s:
+# does, since some compile for the Mac alone. One floor a way of counting, as
+# `step_test`'s:
 # - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
 #   test function once: 2,020.
 # - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart:
 #   2,378.
-# Both are counted as `step_test`'s are, with the 12 tests that race the clock
-# skipped, and like them leave no room and move with them.
+# Like `step_test`'s, both leave no room and move with the tests.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.

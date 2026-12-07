@@ -108,10 +108,10 @@ Deeper notes: `.claude/references/`.
     suite in two halves by the last run's per-test times and runs them at once, one a seat
     (`ASKKIT_SIM_2`). Never `-parallel-testing-worker-count`: it clones the simulator. Run alone,
     each builds its tests first. Without `PREPUSH_LIB`, CONTRIBUTING.md says when to run them yourself.
-  - A test that passes only while work beats a deadline on the wall clock takes `.racesTheClock`
-    (`AskEngineTests.swift`). It is skipped while the load average is past two a core, and
-    `ci.sh test` says how many were. A deadline that has only to pass while a hold waits races
-    nothing: build the engine on a `TestClock`, wait for the hold, and move the clock past it.
+  - No test races a deadline on the wall clock. A deadline test builds the engine on a
+    `TestClock`, waits for a hold or a sign that the engine has read what the deadline keeps (a
+    turn's first `.partial`, a tool's `.activity`, the prompt reaching the session), and moves the
+    clock past it (`record(_:advancing:by:)`, `Fakes.swift`).
 - **Releases.** `scripts/release.sh VERSION` only (CONTRIBUTING.md's Releases): it signs the tag
   and pushes it before `gh release create --verify-tag`. A `v*` tag and its release can't change
   once out.
