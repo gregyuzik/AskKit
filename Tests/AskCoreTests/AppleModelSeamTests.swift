@@ -767,21 +767,17 @@ import Synchronization
         #expect(runs.withLock { $0 } == 2)
     }
 
-    @Test(.racesTheClock) func aStalledReadIsAbandonedAtItsBound() async {
+    @Test func aStalledReadIsAbandonedAtItsBound() async {
         // A stalled network can't hold the turn that asked: the read gives up
         // at its bound, reads as no answer, and is remembered like a throw.
+        // The read is held until the test ends, so only a bound ends the
+        // wait, and a bound that only has to come races nothing.
         let reads = reads(bound: .milliseconds(50))
-        let runs = Mutex(0)
-        let stalled: @Sendable () async throws -> Bool = {
-            runs.withLock { $0 += 1 }
-            try await Task.sleep(for: .seconds(30))
-            return true
-        }
-        let started = ContinuousClock.now
-        #expect(await reads.value(for: "he", read: stalled) == nil)
-        #expect(ContinuousClock.now - started < .seconds(10))
-        #expect(await reads.value(for: "he", read: stalled) == nil)
-        #expect(runs.withLock { $0 } == 1)
+        let probe = Probe()
+        defer { probe.open() }
+        #expect(await reads.value(for: "he") { await probe.held(true) } == nil)
+        #expect(await reads.value(for: "he") { await probe.held(true) } == nil)
+        #expect(probe.count == 1)
     }
 
     @Test func aCancelledCallerStopsWaitingAndTheReadGoesOn() async throws {

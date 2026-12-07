@@ -51,17 +51,9 @@ extension AskEngineTests {
             snapshots: [.answering("You own fourteen")],
             hangsAfterSnapshots: true, hostToolCalls: 14, toolEntries: Self.fourteenCalls
         ))
-        var recording = TurnRecording()
-        do {
-            for try await event in engine.ask("How many records do I own?") {
-                recording.events.append(event)
-                // The snapshot has been read, its count with it, before its
-                // prose went out: now the deadline passes.
-                if case .partial = event { clock.advance(by: .seconds(30)) }
-            }
-        } catch {
-            recording.error = error
-        }
+        // The snapshot has been read, its count with it, before its prose
+        // went out: the deadline passes there.
+        let recording = await record(engine.ask("How many records do I own?"), advancing: clock, by: .seconds(30))
         let answer = try #require(recording.answer)
         #expect(answer.isTruncated)
         #expect(answer.grounding == .toolCall)

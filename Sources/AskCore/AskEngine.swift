@@ -2297,8 +2297,11 @@ public actor AskEngine<Domain: AskDomain> {
                     // it through `recorded` before this list could go stale.
                     let threadRows = await collector.rows
                     var shown = 0
-                    let stream = session.stream(request)
+                    // Stamped before the session is handed the prompt, so
+                    // once a session has the prompt the ask is stamped: the
+                    // sign a test passes the deadline at.
                     askedAt.withLock { $0 = clock.now() }
+                    let stream = session.stream(request)
                     for try await snapshot in stream {
                         latest = snapshot
                         streamed.withLock { $0 = snapshot }

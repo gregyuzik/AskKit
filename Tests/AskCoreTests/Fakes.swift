@@ -261,9 +261,6 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         var error: (any Error)?
         /// Never finishes — for testing the deadline.
         var hangs = false
-        /// Waits this long before its first snapshot: a generation that takes
-        /// its time, for a deadline one turn's generations share.
-        var delay: Duration?
         /// Emits every snapshot and THEN never finishes: the ceiling arriving
         /// on a turn that has already written prose, which is the only way
         /// truncation happens.
@@ -548,7 +545,6 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
                     continuation.finish()
                     return
                 }
-                if let delay = script.delay { try? await Task.sleep(for: delay) }
                 // Before the first snapshot is out, so the read it holds is
                 // the one the engine makes as it judges that snapshot.
                 if script.holdsCountReadMidStream { self.countRead.arm(once: true) }
@@ -1552,6 +1548,34 @@ func record(_ stream: AsyncThrowingStream<AskTurnEvent<FakeRow>, any Error>) asy
     var recording = TurnRecording()
     do {
         for try await event in stream { recording.events.append(event) }
+    } catch {
+        recording.error = error
+    }
+    return recording
+}
+
+/// `record(_:)`, with the turn's deadline passed by hand: `clock` moves `by`
+/// at the first event `sign` picks, the first `.partial` unless told
+/// otherwise. The engine keeps a snapshot before it draws it, so a deadline
+/// passed at its partial cuts the stream there, however long a loaded run
+/// takes to get that far; on the wall clock, such a run could spend the
+/// deadline before the stream began.
+func record(
+    _ stream: AsyncThrowingStream<AskTurnEvent<FakeRow>, any Error>,
+    advancing clock: TestClock,
+    by duration: Duration,
+    at sign: (AskTurnEvent<FakeRow>) -> Bool = { if case .partial = $0 { true } else { false } }
+) async -> TurnRecording {
+    var recording = TurnRecording()
+    var moved = false
+    do {
+        for try await event in stream {
+            recording.events.append(event)
+            if !moved, sign(event) {
+                moved = true
+                clock.advance(by: duration)
+            }
+        }
     } catch {
         recording.error = error
     }

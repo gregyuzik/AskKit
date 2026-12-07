@@ -15,10 +15,10 @@ import Testing
 extension AskEngineTests {
     /// An on-device engine whose session seeds, as `AppleAskSession` does.
     private func makeSeedingEngine(
-        domain: FakeDomain = FakeDomain()
+        domain: FakeDomain = FakeDomain(), clock: TestClock? = nil
     ) -> (AskEngine<FakeDomain>, FakeSeam, FakeSession, FakeLogSink) {
         let (engine, seam, log) = makeEngine(
-            domain: domain, states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)]
+            domain: domain, states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)], clock: clock
         )
         let session = seam.session(for: .onDevice)
         session.seeds.withLock { $0 = true }
@@ -163,10 +163,12 @@ extension AskEngineTests {
     }
 
     /// **After the deadline**, the answer it cut enters the record as far as
-    /// it was drawn, and the next question is seeded with it.
-    @Test(.racesTheClock) func afterTheDeadlineTheNextQuestionIsSeededWithTheCutAnswer() async throws {
+    /// it was drawn, and the next question is seeded with it. The deadline
+    /// passes on a `TestClock` once the cut answer is drawn.
+    @Test func afterTheDeadlineTheNextQuestionIsSeededWithTheCutAnswer() async throws {
+        let clock = TestClock()
         let domain = FakeDomain()
-        let (engine, _, session, _) = makeSeedingEngine(domain: domain)
+        let (engine, _, session, _) = makeSeedingEngine(domain: domain, clock: clock)
         session.scripts([
             grounded("Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
             FakeSession.Script(snapshots: [.answering("Cut off")], hangsAfterSnapshots: true, toolCallsAfter: 1),
@@ -174,7 +176,7 @@ extension AskEngineTests {
         ])
         _ = await record(engine.ask("what should I play?"))
         domain.deadlineOverride.set(.milliseconds(300))
-        let cut = await record(engine.ask("and then?"))
+        let cut = await record(engine.ask("and then?"), advancing: clock, by: .milliseconds(300))
         #expect(cut.answer?.isTruncated == true)
         domain.deadlineOverride.set(nil)
         _ = await record(engine.ask("why?"))
