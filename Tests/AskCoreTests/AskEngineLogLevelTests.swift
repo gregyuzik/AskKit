@@ -11,7 +11,7 @@ import Testing
 /// in the process for seconds, and the suite's deadline tests then fail. Read
 /// once by hand, the store holds a routing line at notice and a domain mistake
 /// at fault.
-@Suite(.timeLimit(.minutes(1))) struct AskEngineLogLevelTests {
+@Suite(.hangBackstop) struct AskEngineLogLevelTests {
 
     /// The routing lines, the tags a failed turn leaves among them, are
     /// notices, which the store keeps: at info level they were kept in memory

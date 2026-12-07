@@ -7,7 +7,7 @@ import Testing
 
 /// The spectrum look (`AskSpectrum`): its palette, what it falls back to, and
 /// the glyph its send circle draws.
-@Suite(.timeLimit(.minutes(1))) struct AskSpectrumTests {
+@Suite(.hangBackstop) struct AskSpectrumTests {
 
     private static let environment = EnvironmentValues()
 

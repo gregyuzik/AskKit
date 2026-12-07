@@ -22,7 +22,7 @@ private final class Written {
 /// What the face in a host's slot draws with, and how the Ask screen's style
 /// reaches it: as the screen appears, and again whenever what the face draws
 /// of it changes, not only as it appears.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskComposerFaceStyleTests {
+@Suite(.hangBackstop) @MainActor struct AskComposerFaceStyleTests {
 
     private func accessory(_ systemImage: String, _ identifier: String = "scan") -> AskComposerAccessory {
         AskComposerAccessory(systemImage: systemImage, label: Text(verbatim: "Scan"), identifier: identifier) {}

@@ -6,7 +6,7 @@ import Testing
 
 /// How the three stores keep their files (`AskStoredFile`), and the feedback
 /// attachments' share of it.
-@Suite(.timeLimit(.minutes(1))) struct AskStoredFileTests {
+@Suite(.hangBackstop) struct AskStoredFileTests {
 
     private func scratchDirectory() -> URL {
         FileManager.default.temporaryDirectory

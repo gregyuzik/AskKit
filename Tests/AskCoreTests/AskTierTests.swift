@@ -5,7 +5,7 @@ import Testing
 
 /// `AskTier` is persisted inside `ask-thread.json`, so its raw values are a
 /// storage contract, not an implementation detail. This pins them.
-@Suite(.timeLimit(.minutes(1))) struct AskTierTests {
+@Suite(.hangBackstop) struct AskTierTests {
     @Test func rawValuesAreTheStorageContract() {
         #expect(AskTier.privateCloud.rawValue == "privateCloud")
         #expect(AskTier.onDevice.rawValue == "onDevice")

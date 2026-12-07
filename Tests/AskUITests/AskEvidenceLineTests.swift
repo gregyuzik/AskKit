@@ -14,7 +14,7 @@ import Testing
 /// so what is pinned here is the decision the body draws from. The line draws
 /// nothing for a nil content, and a chevron only for content that opens onto
 /// rows, and only where the host supplies a disclosure.
-@Suite(.timeLimit(.minutes(1))) struct AskEvidenceLineTests {
+@Suite(.hangBackstop) struct AskEvidenceLineTests {
 
     private static let three = UIRow.three
     private static let scope = "Vinyl Records"

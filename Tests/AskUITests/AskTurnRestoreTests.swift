@@ -15,7 +15,7 @@ import Testing
 /// choice, so a change that quietly replays the stored prose fails here
 /// instead of showing the reader a sentence in the language the device had
 /// when the turn was written.
-@Suite(.timeLimit(.minutes(1))) struct AskTurnRestoreTests {
+@Suite(.hangBackstop) struct AskTurnRestoreTests {
 
     /// The line comes from the error, in the reader's language *now* — the
     /// stored sentence is not consulted, and neither is the stored flag.
@@ -144,7 +144,7 @@ import Testing
 /// leaves out is a row that draws the old value and goes on drawing it. These
 /// pin a field the row draws from, and make the next stored property anyone
 /// adds fail here until they have decided which side of the line it is on.
-@Suite(.timeLimit(.minutes(1))) struct AskTurnEqualityTests {
+@Suite(.hangBackstop) struct AskTurnEqualityTests {
 
     private func turn() -> AskTurn<UIRow> {
         AskTurn(question: "What did I listen to?", origin: .typed)

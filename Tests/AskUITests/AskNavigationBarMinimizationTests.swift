@@ -7,7 +7,7 @@ import Testing
 
 /// When the screen's navigation bar may minimize as the reader scrolls down,
 /// and what keeps it open.
-@Suite(.timeLimit(.minutes(1))) struct AskNavigationBarMinimizationTests {
+@Suite(.hangBackstop) struct AskNavigationBarMinimizationTests {
     /// On the thread, with nothing over it, the bar minimizes as the reader
     /// scrolls down.
     @Test func theBarMinimizesOnTheThread() {

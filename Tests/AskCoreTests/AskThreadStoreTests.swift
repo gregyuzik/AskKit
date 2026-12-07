@@ -5,7 +5,7 @@ import Testing
 
 @testable import AskCore
 
-@Suite(.timeLimit(.minutes(1))) struct AskThreadStoreTests {
+@Suite(.hangBackstop) struct AskThreadStoreTests {
     typealias Entry = AskThreadEntry<FakeRow>
 
     private func temporaryURL() -> URL {

@@ -4,7 +4,7 @@ import Testing
 @testable import AskCore
 
 /// The chats before this one, on disk.
-@Suite(.timeLimit(.minutes(1))) struct AskThreadArchiveTests {
+@Suite(.hangBackstop) struct AskThreadArchiveTests {
 
     nonisolated private struct Row: AskRow {
         let id: String

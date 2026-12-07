@@ -10,7 +10,7 @@ import Testing
 /// reader reads it (`AskTurn.drawnText`), not the model's markdown. The
 /// pasteboard call itself is the screen's own (`AskScreen.copy`), which these
 /// don't reach; they pin the words handed to it.
-@Suite(.timeLimit(.minutes(1))) struct AskCopyAnswerTests {
+@Suite(.hangBackstop) struct AskCopyAnswerTests {
     private func answered(_ text: String) -> AskTurn<UIRow> {
         var turn = AskTurn<UIRow>(question: "What do I own by Miles Davis?", origin: .typed)
         turn.write(text, at: 0)

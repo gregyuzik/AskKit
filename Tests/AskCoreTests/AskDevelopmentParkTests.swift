@@ -10,7 +10,7 @@ import Testing
 /// test that opens the Ask screen, a Release build run in a simulator, a
 /// Profile run on a device. Only the shipped build, from TestFlight or the
 /// App Store, reaches Private Cloud Compute unasked.
-@Suite(.timeLimit(.minutes(1))) struct AskDevelopmentParkTests {
+@Suite(.hangBackstop) struct AskDevelopmentParkTests {
 
     private func reason(
         debug: Bool = false, simulator: Bool = false, developmentSigned: Bool = false,

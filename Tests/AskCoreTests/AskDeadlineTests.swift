@@ -4,7 +4,7 @@ import Testing
 
 @testable import AskCore
 
-@Suite(.timeLimit(.minutes(1))) struct AskDeadlineTests {
+@Suite(.hangBackstop) struct AskDeadlineTests {
 
     @Test func returnsTheValueWhenTheWorkWins() async throws {
         let value = try await AskDeadline.run(.seconds(5)) { "done" }

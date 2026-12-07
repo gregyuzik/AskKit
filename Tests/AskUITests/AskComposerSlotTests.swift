@@ -6,7 +6,7 @@ import Testing
 
 /// A host's tab bar slot: where the composer rests, when the face shows, what
 /// covers it or empties it, and what the face's circle does.
-@Suite(.timeLimit(.minutes(1))) struct AskComposerSlotTests {
+@Suite(.hangBackstop) struct AskComposerSlotTests {
     @Test func theComposerRestsInTheSlotOnlyWhereTheBarRunsAlongTheBottom() {
         #expect(AskComposerSlotPolicy.rests(isEnabled: true, tabBarRunsAlongBottom: true))
         #expect(!AskComposerSlotPolicy.rests(isEnabled: true, tabBarRunsAlongBottom: false))

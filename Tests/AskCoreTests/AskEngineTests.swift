@@ -54,7 +54,7 @@ extension Trait where Self == ConditionTrait {
 /// at all, and the on-device model would make every assertion a coin flip. The
 /// seam and the session are fakes, so grounding, hand-downs, deadlines,
 /// rollovers and tile resolution are all exercised deterministically.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskEngineTests {
+@Suite(.hangBackstop) @MainActor struct AskEngineTests {
 
     /// An engine on fakes, which **warms between turns as it does in an
     /// app** (`warmsBetweenTurns`): a turn's end and `resume(from:)` start a

@@ -8,7 +8,7 @@ import Testing
 @testable import AskUI
 
 /// What the screen's chrome reads of the thread, and how often it hears it.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskThreadShapeTests {
+@Suite(.hangBackstop) @MainActor struct AskThreadShapeTests {
 
     private func streamed(words: Int) -> [AskTurnEvent<UIRow>] {
         var events: [AskTurnEvent<UIRow>] = [.tier(.privateCloud)]
@@ -27,13 +27,11 @@ import Testing
     /// would be reading every snapshot, and the screen that reads all four
     /// would run its whole body once a token.
     ///
-    /// **Each snapshot is a write of its own** (`handsEachEventOver`), so a
-    /// read that hears every snapshot is heard thirty times however loaded
-    /// the run. The tally re-arms in a main-actor job after each write it
-    /// hears; once the turn has settled, one yield lets the last of those run,
-    /// queued by the turn's last write, ahead of the test.
+    /// The tally re-arms in a main-actor job after each write it hears. Once
+    /// the turn has settled, its writes are done, and one yield lets the last
+    /// of those jobs run, queued by its last write ahead of the test.
     @Test func theChromesReadsAreHeardAHandfulOfTimesATurnNotPerSnapshot() async {
-        let asker = ScriptedAsker(.init(events: streamed(words: 30), handsEachEventOver: true))
+        let asker = ScriptedAsker(.init(events: streamed(words: 30)))
         let store = makeStore(asker: asker)
         await store.restoreIfNeeded()
         let tally = ObservationLog {
@@ -62,7 +60,7 @@ import Testing
     @Test func nothingTheScreensBodyReadsHearsEachSnapshot() async {
         var domain = UIDomain()
         domain.persistenceMode = .thread
-        let asker = ScriptedAsker(.init(events: streamed(words: 30), handsEachEventOver: true))
+        let asker = ScriptedAsker(.init(events: streamed(words: 30)))
         let store = makeStore(domain: domain, asker: asker)
         await store.restoreIfNeeded()
         await store.refresh()
@@ -110,7 +108,7 @@ import Testing
         domain.persistenceMode = .thread
         let url = temporaryLocation("askkit-notice").appendingPathExtension("json")
         try Data("[[[ not a thread".utf8).write(to: url)
-        let asker = ScriptedAsker(.init(events: streamed(words: 30), handsEachEventOver: true))
+        let asker = ScriptedAsker(.init(events: streamed(words: 30)))
         let store = makeStore(domain: domain, asker: asker, threadURL: url)
         await store.restoreIfNeeded()
         #expect(store.showsUnreadableThreadNotice)
@@ -166,7 +164,7 @@ import Testing
 
 /// The comparison the question bubble is skipped on, as `AskTurnEqualityTests`
 /// pins the row's.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskEquatableQuestionBubbleTests {
+@Suite(.hangBackstop) @MainActor struct AskEquatableQuestionBubbleTests {
 
     private func bubble(
         question: String = "What do I own?",

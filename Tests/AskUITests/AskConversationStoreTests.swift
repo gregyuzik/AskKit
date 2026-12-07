@@ -13,7 +13,7 @@ import Testing
 /// The store makes what the thread shows out of what arrives on each turn's
 /// stream, so these script the stream: none of them builds an `AskEngine`, a
 /// seam or a model.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskConversationStoreTests {
+@Suite(.hangBackstop) @MainActor struct AskConversationStoreTests {
 
     // MARK: - Nothing shown is taken back
 
@@ -6357,7 +6357,7 @@ import Testing
 /// inside the row builder reads the array *live*, and New Chat empties it
 /// while rows are still mounted: `Fatal error: Index out of range`, on every
 /// New Chat. A pair is a value; it cannot go out of date.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskThreadPairingTests {
+@Suite(.hangBackstop) @MainActor struct AskThreadPairingTests {
 
     private func store(_ questions: [String]) async -> AskConversationStore<UIDomain> {
         let asker = ScriptedAsker(.init(events: [.answer(AskAnswer(text: "a", matches: [UIRow("r")]))]))

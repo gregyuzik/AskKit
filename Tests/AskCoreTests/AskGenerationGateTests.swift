@@ -4,7 +4,7 @@ import Testing
 
 @testable import AskCore
 
-@Suite(.timeLimit(.minutes(1))) struct AskGenerationGateTests {
+@Suite(.hangBackstop) struct AskGenerationGateTests {
 
     @Test func oneCallerRunsStraightThrough() async throws {
         let gate = AskGenerationGate()

@@ -11,7 +11,7 @@ import Testing
 ///
 /// Easy to get wrong and hard to see wrong by watching a thread, and pure
 /// arithmetic, so it is verified here.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskScrollFollowTests {
+@Suite(.hangBackstop) @MainActor struct AskScrollFollowTests {
 
     /// An iPhone 17 Pro's thread: 670pt between the navigation bar and the
     /// composer. Every distance below is in that screen's terms.
@@ -1551,7 +1551,7 @@ import Testing
 
 /// The five numbers the thread reads off its scroll view, and the term in them
 /// that is easy to miss.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskThreadGeometryTests {
+@Suite(.hangBackstop) @MainActor struct AskThreadGeometryTests {
 
     /// An iPhone 17 Pro's Ask screen, as instrumented on the demo: an 874pt
     /// scroll view with a 116pt navigation bar over it and an 88pt composer
@@ -1644,7 +1644,7 @@ import Testing
 /// Whether the newest question is on screen, which its tip waits for
 /// (`AskScrollFollow.questionInView`): whole between the bars, and the newest
 /// turn's own.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskQuestionInViewTests {
+@Suite(.hangBackstop) @MainActor struct AskQuestionInViewTests {
 
     /// An iPhone's thread at rest at its top: 670 pt between a 116 pt bar and
     /// the composer, so the content's top is at the bar's edge.

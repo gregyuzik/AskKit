@@ -17,7 +17,7 @@ import Testing
 ///
 /// AskUI calls none, and carries no manifest. A new required-reason call
 /// changes this table and the manifest together.
-@Suite(.timeLimit(.minutes(1))) struct AskPrivacyManifestTests {
+@Suite(.hangBackstop) struct AskPrivacyManifestTests {
     private static var manifest: [String: Any] {
         guard let url = Bundle.module.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"),
               let data = try? Data(contentsOf: url),

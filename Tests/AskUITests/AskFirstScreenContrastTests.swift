@@ -10,7 +10,7 @@ import Testing
 /// where white holds text's 4.5:1 on the accent, and black where it doesn't
 /// and black does better. WCAG 2's arithmetic on the accent itself, which a
 /// prominent button fills flat.
-@Suite(.timeLimit(.minutes(1))) struct AskOnAccentLabelTests {
+@Suite(.hangBackstop) struct AskOnAccentLabelTests {
     private let systemBlue = AskContrast.RGB(red: 0, green: 136 / 255, blue: 1)
     private let darkSystemBlue = AskContrast.RGB(red: 0, green: 145 / 255, blue: 1)
     private let classicBlue = AskContrast.RGB(red: 0, green: 122 / 255, blue: 1)

@@ -7,7 +7,7 @@ import Testing
 
 /// What a tool also knew about a turn, carried out of it on the answer — and
 /// the basis line that rides beside it.
-@Suite(.timeLimit(.minutes(1))) struct AskPayloadTests {
+@Suite(.hangBackstop) struct AskPayloadTests {
 
     /// `nonisolated`, as a domain's payload type has to be in a target with
     /// MainActor default isolation: the collector encodes it off the main

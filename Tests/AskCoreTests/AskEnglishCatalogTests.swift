@@ -11,7 +11,7 @@ import Testing
 /// code and translations hang on one spelling; the English a reader sees takes
 /// the typographic one (`TRANSLATION.md`). An `en` value that differs from its
 /// key is how the catalog says so.
-@Suite(.timeLimit(.minutes(1))) struct AskEnglishCatalogTests {
+@Suite(.hangBackstop) struct AskEnglishCatalogTests {
     private static let off = "Apple Intelligence is turned off. Turn it on in Settings."
     private static let notEligible = "This device can't run Apple Intelligence."
     private static let requestNotSupported = "Couldn't answer that. The model doesn't support what this app asks of it."

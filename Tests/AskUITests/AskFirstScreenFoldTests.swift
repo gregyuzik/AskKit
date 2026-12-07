@@ -26,7 +26,7 @@ import Testing
 ///
 /// Decided, not yet seen: nothing here has been looked at on an iPhone Duo.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskFirstScreenFoldTests {
+@Suite(.hangBackstop) struct AskFirstScreenFoldTests {
 
     private let column = ProposedViewSize(width: 400, height: nil)
     private let bent = AskFoldSplit(above: 300, gap: 40, below: 360, isBent: true)

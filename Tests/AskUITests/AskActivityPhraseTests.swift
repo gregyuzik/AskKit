@@ -7,7 +7,7 @@ import Testing
 
 /// What the wait row says for an activity the domain doesn't word itself
 /// (`AskActivityPhrase.fallback(for:)`).
-@Suite(.timeLimit(.minutes(1))) struct AskActivityPhraseTests {
+@Suite(.hangBackstop) struct AskActivityPhraseTests {
     /// A search or a read that names its scope says so.
     @Test func aScopeIsNamed() {
         let searching = AskActivityPhrase.fallback(for: .searching(scope: "records"))

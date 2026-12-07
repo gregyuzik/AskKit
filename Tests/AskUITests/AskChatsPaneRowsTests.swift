@@ -8,7 +8,7 @@ import Testing
 
 /// The rows of the pane beside iPhone Duo's fold: every chat newest first,
 /// the one on screen in its place among them.
-@Suite(.timeLimit(.minutes(1))) struct AskChatsPaneRowsTests {
+@Suite(.hangBackstop) struct AskChatsPaneRowsTests {
 
     private func chat(_ title: String, minutesAgo: Double, id: UUID = UUID()) -> AskThreadSummary {
         let asked = Date(timeIntervalSinceReferenceDate: 800_000_000 - minutesAgo * 60)

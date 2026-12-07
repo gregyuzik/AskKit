@@ -48,13 +48,6 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
         /// Wait, without finishing, after the events run out — a turn in flight
         /// for the test to stop.
         var hangs = false
-        /// Hand each event to the store as it waits for the next, never into a
-        /// buffer, so it applies each in a main-actor job of its own. A tally
-        /// of what a read heard (`ObservationLog`) is then a count of the
-        /// writes: on a loaded run the events buffered, the store applied
-        /// several in one job, and the tally, which re-arms in the job after,
-        /// heard them as one.
-        var handsEachEventOver = false
     }
 
     private let queued = Mutex<[Script]>([])
@@ -108,19 +101,13 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
         // when one sent before it reaches the engine lands, as a model's turn
         // would be: unpaced, it ends inside the hop, with nothing to cancel.
         let paced = cancelsTheTurnInFlight.withLock { $0 }
-        let buffering: AsyncThrowingStream<AskTurnEvent<UIRow>, any Error>.Continuation.BufferingPolicy =
-            script.handsEachEventOver ? .bufferingNewest(0) : .unbounded
-        return AsyncThrowingStream(bufferingPolicy: buffering) { continuation in
+        return AsyncThrowingStream { continuation in
             let turn = UUID()
             let task = Task {
                 defer { _ = self.inFlight.withLock { $0.removeValue(forKey: turn) } }
                 for event in script.events {
                     if Task.isCancelled { break }
-                    // With no buffer, an event yielded while the store isn't
-                    // waiting for one is dropped: yielded again until it waits.
-                    while case .dropped = continuation.yield(event), !Task.isCancelled {
-                        await Task.yield()
-                    }
+                    continuation.yield(event)
                     if paced {
                         try? await Task.sleep(for: .milliseconds(1))
                     } else {

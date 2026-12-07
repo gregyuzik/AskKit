@@ -15,7 +15,7 @@ import Testing
 /// rather than trusted to a review, since either mistake is silent: a reader
 /// told there is nothing to ask about while their question works, or a mark
 /// with nothing under it.
-@Suite(.timeLimit(.minutes(1))) struct AskFirstScreenCopyTests {
+@Suite(.hangBackstop) struct AskFirstScreenCopyTests {
 
     private func stage(
         overview: AskOverview,

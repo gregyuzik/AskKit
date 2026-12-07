@@ -20,7 +20,7 @@ import FoundationModels
 /// - An evaluation's outcome: `isUngrounded` beside a `failure` that was nil
 ///   or said something else. Whether a turn failed as ungrounded is now read
 ///   off its one failure value.
-@Suite(.timeLimit(.minutes(1))) struct AskContradictionFreeStatesTests {
+@Suite(.hangBackstop) struct AskContradictionFreeStatesTests {
 
     // MARK: - A tier's state
 

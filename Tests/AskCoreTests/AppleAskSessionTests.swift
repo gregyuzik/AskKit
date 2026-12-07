@@ -35,7 +35,7 @@ nonisolated private let onAVirtualizedSimulator: Bool = {
 /// The same tests run under `swift test` on a virtual Mac, and on a simulator
 /// on a real one.
 @Suite(
-    .timeLimit(.minutes(1)),
+    .hangBackstop,
     .disabled(if: onAVirtualizedSimulator, "FoundationModels stalls a scripted stream on a virtualized simulator")
 )
 struct AppleAskSessionTests {
@@ -704,7 +704,7 @@ struct AppleAskSessionTests {
     /// all still running when the rest are answered: each run waits until
     /// three have started. A count taken as a call finishes would let all
     /// twelve in; one that held the calls in line would never open the latch.
-    @Test(.timeLimit(.minutes(1))) func callsAtOncePastTheLimitNeverReachTheTool() async throws {
+    @Test func callsAtOncePastTheLimitNeverReachTheTool() async throws {
         let budget = AskToolCallBudget()
         budget.begin(limit: 3)
         let latch = RunLatch(opensAt: 3)

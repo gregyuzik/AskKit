@@ -16,7 +16,7 @@ import Testing
 /// centered by whatever holds it, and the reading would move what it reads:
 /// `AskFoldPanes` has what that did on the Duo.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskFoldPanesTests {
+@Suite(.hangBackstop) struct AskFoldPanesTests {
 
     private let screen = ProposedViewSize(width: 300, height: 40)
 

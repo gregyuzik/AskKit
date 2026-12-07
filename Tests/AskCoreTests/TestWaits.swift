@@ -77,3 +77,28 @@ nonisolated func stoppedWaiting(for what: String? = nil, at sourceLocation: Sour
         sourceLocation: sourceLocation
     )
 }
+
+extension Trait where Self == TimeLimitTrait {
+    /// The time limit of every suite in AskCoreTests and AskUITests: a
+    /// backstop for a hang, set past the longest a passing test lasts, which
+    /// here is the whole target's run.
+    ///
+    /// **A test here lasts as long as its run.** Swift Testing starts every
+    /// test in a target at once, in parallel by default, and these suites
+    /// take the package's default isolation, the main actor, so they share
+    /// one executor and a limit counted per test counts the run: 3 s for
+    /// AskUITests alone on an idle Mac, 56 to 58 s at four runs at once beside
+    /// 120 busy processes, against the one minute this replaced.
+    ///
+    /// **A bound past the run, not `.serialized`.** Apple's "Limiting the
+    /// running time of tests" sets a time limit "as an upper bound" for a test
+    /// that "might stall indefinitely", and `.serialized` is for tests that
+    /// share state, which these don't: it orders a suite's own tests and not
+    /// "a test relative to its peers or to unrelated tests". Serialized, the
+    /// 85 AskUI suites still overlapped on the main actor: AskUITests alone
+    /// took 12.6 s idle rather than 3, and under the same harness, with other
+    /// work on the Mac besides, a run took 101 s and one parameterized test,
+    /// its cases now one at a time, 45 s. Five minutes is three times the
+    /// longest loaded run measured.
+    static var hangBackstop: Self { .timeLimit(.minutes(5)) }
+}

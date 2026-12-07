@@ -5,7 +5,7 @@ import Testing
 @testable import AskUI
 
 /// One store per app: a second alive over the same thread is reported.
-@Suite(.timeLimit(.minutes(1))) struct AskStoreCensusTests {
+@Suite(.hangBackstop) struct AskStoreCensusTests {
 
     @Test func theSecondStoreOverOneThreadIsReportedOnce() {
         var census = AskStoreCensus()

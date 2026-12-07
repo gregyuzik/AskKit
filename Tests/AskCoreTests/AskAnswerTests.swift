@@ -5,7 +5,7 @@ import Testing
 
 @testable import AskCore
 
-@Suite(.timeLimit(.minutes(1))) struct AskAnswerTests {
+@Suite(.hangBackstop) struct AskAnswerTests {
     typealias Answer = AskAnswer<FakeRow>
 
     // MARK: - Follow-ups

@@ -6,7 +6,7 @@ import Testing
 
 @_spi(AskKitInternal) @testable import AskCore
 
-@Suite(.timeLimit(.minutes(1))) struct AskCollectorTests {
+@Suite(.hangBackstop) struct AskCollectorTests {
 
     @Test func recordsRowsIntoBothSets() async {
         let collector = AskCollector<FakeRow>()
@@ -128,7 +128,7 @@ import Testing
 /// next, lets two tools interleave and the later record drop the other's
 /// half: two summary tools running at once lost one's breakdown in 16 of 50
 /// runs that way.
-@Suite(.timeLimit(.minutes(1))) struct AskPayloadMergeTests {
+@Suite(.hangBackstop) struct AskPayloadMergeTests {
 
     /// `nonisolated`, as a host's envelope has to be in a package with
     /// MainActor default isolation: `mergePayload` decodes it on the collector.
@@ -263,7 +263,7 @@ import Testing
     }
 }
 
-@Suite(.timeLimit(.minutes(1))) struct AskActivityRelayTests {
+@Suite(.hangBackstop) struct AskActivityRelayTests {
 
     @Test func reportsReachTheTurnsSink() async {
         let relay = AskActivityRelay()

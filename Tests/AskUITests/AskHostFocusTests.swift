@@ -6,7 +6,7 @@ import Testing
 /// When a screen that took a host's request for the composer hands it on, as
 /// its window loses the front to the window the reader tapped
 /// (`AskHostFocusHandOver`).
-@Suite(.timeLimit(.minutes(1))) struct AskHostFocusTests {
+@Suite(.hangBackstop) struct AskHostFocusTests {
     private let request = UUID()
     private let taken = ContinuousClock.now
 

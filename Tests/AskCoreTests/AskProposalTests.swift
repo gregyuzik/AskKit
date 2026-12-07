@@ -7,7 +7,7 @@ import Testing
 
 /// What an answer offers to do: recorded by a tool, carried on the answer, kept
 /// with the thread, and carried out by nothing but the reader's yes.
-@Suite(.timeLimit(.minutes(1))) struct AskProposalTests {
+@Suite(.hangBackstop) struct AskProposalTests {
 
     private static let lend = AskProposal(
         title: "Mark The Peregrine as lent", detail: "It stays with your books, marked as out on loan.",

@@ -16,7 +16,7 @@ import Testing
 /// line isn't reachable from a test, or from a simulator, which runs no
 /// VoiceOver.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskUnclaimedEndingTests {
+@Suite(.hangBackstop) struct AskUnclaimedEndingTests {
     /// A ledger of the test's own, since the app's (`AskSpeech.ledger`) is one
     /// for the whole process and every test.
     private final class Ledger {

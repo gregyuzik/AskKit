@@ -8,7 +8,7 @@ import Testing
 
 /// When a failure offers Try Again
 /// (`AskTurn.offersRetry(isNewest:whileThinking:whileTheChatChanges:)`).
-@Suite(.timeLimit(.minutes(1))) struct AskTryAgainOfferTests {
+@Suite(.hangBackstop) struct AskTryAgainOfferTests {
     private func failed(isRetryable: Bool = true) -> AskTurn<UIRow> {
         var turn = AskTurn<UIRow>(question: "What's the oldest?", origin: .typed)
         turn.failure = AskTurn<UIRow>.Failure(message: "Couldn't answer that.", isRetryable: isRetryable)
@@ -46,7 +46,7 @@ import Testing
 
 /// The wait row's live line: the phrase, and the count joined to it by each
 /// locale's own separator (`AskWaitRowLine`).
-@Suite(.timeLimit(.minutes(1))) struct AskWaitRowLineTests {
+@Suite(.hangBackstop) struct AskWaitRowLineTests {
     /// The join's key, as `String(localized:)` writes the interpolation.
     private static let key = "%@ · %@"
 

@@ -6,7 +6,7 @@ import Testing
 @testable import AskUI
 
 /// Which of the card's two buttons take a tap: the action, and Not now.
-@Suite(.timeLimit(.minutes(1))) struct AskConfirmationCardTests {
+@Suite(.hangBackstop) struct AskConfirmationCardTests {
     /// **Not now does not depend on the host.** A hand-off in a host that
     /// wired no editor has nowhere to go, so its action is off. Switched off
     /// with it, Not now would leave the card under the answer with nothing the

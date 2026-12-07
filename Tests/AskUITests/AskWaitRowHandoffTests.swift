@@ -9,7 +9,7 @@ import Testing
 /// the prose a restart takes away (`AskWaitRowHandoff`). The focus itself isn't
 /// reachable from a test: these pin which element is asked, and when, and the
 /// views take the request once they are in the accessibility tree.
-@Suite(.timeLimit(.minutes(1))) struct AskWaitRowHandoffTests {
+@Suite(.hangBackstop) struct AskWaitRowHandoffTests {
     private func waiting() -> AskTurn<UIRow> {
         AskTurn<UIRow>(question: "What's the oldest?", origin: .typed)
     }

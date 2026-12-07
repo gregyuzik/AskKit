@@ -7,7 +7,7 @@ import Testing
 
 /// The bank a host draws its tiles in, and the columns it lays pictures out on.
 @MainActor
-@Suite("A bank of tiles", .timeLimit(.minutes(1)))
+@Suite("A bank of tiles", .hangBackstop)
 struct AskTileGridTests {
     private struct Tile: Identifiable {
         let id: Int

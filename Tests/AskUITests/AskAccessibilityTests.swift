@@ -12,7 +12,7 @@ import Testing
 /// `clear` is listed). A rename inside the namespace still passes here, and
 /// breaks any host's test that spells the old string. Add a new identifier
 /// here as it is added there.
-@Suite(.timeLimit(.minutes(1))) struct AskAccessibilityTests {
+@Suite(.hangBackstop) struct AskAccessibilityTests {
     @Test func identifiersShareOneNamespace() {
         let all = [
             AskAccessibility.root,
@@ -78,7 +78,7 @@ import Testing
 /// falls under 3:1 (`AskOnAccent`). Words on the accent are held to 4.5:1
 /// instead, and pinned on their own (`AskOnAccentLabelTests`). WCAG 2's
 /// arithmetic, on grounds AskUI estimates rather than measures.
-@Suite(.timeLimit(.minutes(1))) struct AskContrastTests {
+@Suite(.hangBackstop) struct AskContrastTests {
     private let systemBlue = AskContrast.RGB(red: 0, green: 136 / 255, blue: 1)
 
     /// The arithmetic agrees with WCAG's own end points and with the figures
@@ -262,7 +262,7 @@ import Testing
 
 /// What Voice Control answers to on an element that shows words
 /// (`AskSpokenName`).
-@Suite(.timeLimit(.minutes(1))) struct AskSpokenNameTests {
+@Suite(.hangBackstop) struct AskSpokenNameTests {
     /// The opening is the first four words as the text spells them, without
     /// what follows the fourth.
     @Test func theOpeningIsTheFirstFourWords() {
@@ -293,7 +293,7 @@ import Testing
 }
 
 /// Two localized sentences joined into one line (`AskSentences`).
-@Suite(.timeLimit(.minutes(1))) struct AskSentencesTests {
+@Suite(.hangBackstop) struct AskSentencesTests {
     /// A space after a sentence that ends in a mark that wants one.
     @Test func sentencesAreJoinedWithASpace() {
         #expect(AskSentences.joined("You've reached today's limit.", "It resets at 5:00 PM.")
@@ -320,7 +320,7 @@ import Testing
 /// House rule 8: VoiceOver hears every terminal state. Which line it hears is
 /// pinned here, because what was spoken is the one thing a screenshot can
 /// never show.
-@Suite(.timeLimit(.minutes(1))) struct AskAnnouncementTests {
+@Suite(.hangBackstop) struct AskAnnouncementTests {
 
     private func turn(_ question: String = "q") -> AskTurn<UIRow> {
         AskTurn<UIRow>(question: question, origin: .typed)
@@ -364,7 +364,7 @@ import Testing
 }
 
 /// Each thing VoiceOver is told, told once (`AskSpeechLedger`).
-@Suite(.timeLimit(.minutes(1))) struct AskSpeechLedgerTests {
+@Suite(.hangBackstop) struct AskSpeechLedgerTests {
     /// **Two windows on one store hear a turn end, and one speaks.** The first
     /// screen to claim the ending speaks it; the second finds it claimed.
     @Test func aSecondScreenFindsTheEndingClaimed() {
@@ -462,7 +462,7 @@ import Testing
 }
 
 /// Which wait row takes VoiceOver's focus as it appears (`AskWaitRowFocus`).
-@Suite(.timeLimit(.minutes(1))) struct AskWaitRowFocusTests {
+@Suite(.hangBackstop) struct AskWaitRowFocusTests {
     @Test func aFirstQuestionAskedWithNoRequestKeepsTheFocusWhereItIs() {
         // A typed first question: the reader is in the field, and the wait
         // row has no business taking them out of it.

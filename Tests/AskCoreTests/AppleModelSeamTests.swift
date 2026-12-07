@@ -14,7 +14,7 @@ import Synchronization
 /// quota is derived by the pure functions pinned here. Without them, the
 /// card's tests would pin the drawing of values nothing pins the derivation
 /// of.
-@Suite(.timeLimit(.minutes(1))) struct AppleModelSeamTests {
+@Suite(.hangBackstop) struct AppleModelSeamTests {
 
     /// A tier's state: up unless `why` says why not.
     private func state(
@@ -656,7 +656,7 @@ import Synchronization
 /// a closure that counts how often it runs, which is the property worth
 /// pinning: two overlapping `tierStates()` at launch sent the probe twice, and
 /// a probe that threw was sent again by every caller after it.
-@Suite(.timeLimit(.minutes(1))) struct AskSharedReadTests {
+@Suite(.hangBackstop) struct AskSharedReadTests {
 
     /// A clock a test moves by hand.
     nonisolated private final class Clock: Sendable {

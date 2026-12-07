@@ -9,7 +9,7 @@ import Testing
 /// composer's circles, the photo chip and a chip's corners. Each was in
 /// proportion to the text, and at the largest sizes each broke a phone's
 /// column.
-@Suite(.timeLimit(.minutes(1))) struct AskLargeTextTests {
+@Suite(.hangBackstop) struct AskLargeTextTests {
 
     // MARK: The thumbs' target
 

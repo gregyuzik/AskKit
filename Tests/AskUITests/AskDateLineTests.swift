@@ -13,7 +13,7 @@ import Testing
 /// Every date here is built from that calendar's components, in the middle of
 /// June and away from any clock change, so the same wall times are the same
 /// days wherever the test runs.
-@Suite(.timeLimit(.minutes(1))) struct AskDateLineTests {
+@Suite(.hangBackstop) struct AskDateLineTests {
 
     private func turn(day: Int, hour: Int, minute: Int = 0) throws -> AskTurn<UIRow> {
         let components = DateComponents(year: 2026, month: 6, day: day, hour: hour, minute: minute)

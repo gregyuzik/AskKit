@@ -11,7 +11,7 @@ import Testing
 /// `yieldUntil`, which stops with its test at the suite's time limit rather
 /// than hanging the run, and each lets go again before it ends, so a park
 /// that lost a let-go fails its test and doesn't hold the run.
-@Suite(.timeLimit(.minutes(1))) struct TestParkTests {
+@Suite(.hangBackstop) struct TestParkTests {
     @Test func aLetGoBeforeAnyWaitLetsTheNextCallStraightOn() async {
         let park = TestPark()
         let passed = Mutex(false)

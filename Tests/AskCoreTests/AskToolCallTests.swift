@@ -8,7 +8,7 @@ import Testing
 
 /// `AskToolContext.withToolCall(_:_:)`: the call noted, the finish however the
 /// body ends, and the phrase it hands back reported only after that finish.
-@Suite(.timeLimit(.minutes(1))) struct AskToolCallTests {
+@Suite(.hangBackstop) struct AskToolCallTests {
 
     /// What the wait row hears from either route, in one sequence, so the
     /// order between the collector's events and the relay's is what is checked.

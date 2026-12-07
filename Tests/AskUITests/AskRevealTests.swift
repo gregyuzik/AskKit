@@ -6,7 +6,7 @@ import Testing
 /// The arrival chunks behind the answer's drawing-in: offsets into the parsed
 /// prose, one chunk per snapshot that grew it until it has finished drawing,
 /// nothing held back.
-@Suite(.timeLimit(.minutes(1))) struct AskArrivalsTests {
+@Suite(.hangBackstop) struct AskArrivalsTests {
     private func parsed(_ text: String) -> AttributedString { AskArrivals.parse(text) }
 
     @Test func eachSnapshotsNewTextBecomesOneChunk() {
@@ -334,7 +334,7 @@ import Testing
 /// pieces there are, so a long grid still lands with its answer. A wave's base
 /// and a piece's place within it are capped separately: the cap bounds the
 /// cascade, and doesn't flatten a wave that starts deep.
-@Suite(.timeLimit(.minutes(1))) struct AskArrivalTests {
+@Suite(.hangBackstop) struct AskArrivalTests {
     @Test(arguments: [(0, 0.0), (1, 0.05), (6, 0.3), (7, 0.3), (40, 0.3), (-1, 0.0)])
     func aPieceStartsAStepBehindTheOneBeforeIt(step: Int, delay: TimeInterval) {
         #expect(abs(AskArrival.delay(forStep: step) - delay) < 1e-9)
@@ -401,7 +401,7 @@ import SwiftUI
 /// on each piece, joined (`AskReveal.text`). Why not an
 /// `AttributedStringKey`: ARCHITECTURE.md, Rejected designs.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskRevealRenderTests {
+@Suite(.hangBackstop) struct AskRevealRenderTests {
 
     /// One rendered frame's ink, as mean luminance per horizontal band, 0…1.
     /// Black text on white, so a faded run reads LIGHTER — closer to 1 — than a
@@ -947,7 +947,7 @@ import SwiftUI
 /// first frame, so a picture held back for an arrival it has no need of, faint
 /// or still behind its placeholder, renders the wrong colour.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskPictureArrivalRenderTests {
+@Suite(.hangBackstop) struct AskPictureArrivalRenderTests {
     private let picture = Color(red: 1, green: 0, blue: 0)
     private let placeholder = Color(red: 0, green: 0, blue: 1)
 
@@ -986,7 +986,7 @@ import SwiftUI
 
 /// The send circle's fill (`AskSendFill`), rendered.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskSendFillRenderTests {
+@Suite(.hangBackstop) struct AskSendFillRenderTests {
     /// **The accent's circle is the accent, top to bottom**, so its glyph is
     /// drawn on what it was judged against (`AskOnAccent`). `Color.gradient`
     /// drew the top lighter, where white on the system blue is short of the
@@ -1009,7 +1009,7 @@ import SwiftUI
 /// The wait row's shimmer (`ShimmerSweep`): which way its band runs, and how
 /// strong it is.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskShimmerTests {
+@Suite(.hangBackstop) struct AskShimmerTests {
     /// The column, 0…1 across, where the band at `phase` is strongest, laid
     /// out in `direction`: the reddest column of a red band over white.
     private func peak(at phase: Double, direction: LayoutDirection) -> Double? {

@@ -3,7 +3,7 @@ import Testing
 
 @_spi(AskKitInternal) @testable import AskCore
 
-@Suite(.timeLimit(.minutes(1))) struct AskPromptTests {
+@Suite(.hangBackstop) struct AskPromptTests {
 
     // MARK: - Fencing
 

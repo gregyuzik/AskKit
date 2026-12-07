@@ -5,7 +5,7 @@ import Testing
 /// Every length of time is a `Duration`, and what prints one prints what the
 /// millisecond counts it replaced printed: the `[stream]` line and the
 /// evaluation's table read the same, byte for byte, for the same times.
-@Suite(.timeLimit(.minutes(1))) struct AskDurationsTests {
+@Suite(.hangBackstop) struct AskDurationsTests {
 
     /// What AskKit 0.2.0's engine logged for a time (`AskEngine.ms(_:)`, gone
     /// with the millisecond counts): the reference a whole-millisecond reading

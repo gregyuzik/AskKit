@@ -14,7 +14,7 @@ import Testing
 /// unreadable chat's: 500 pt is about what the quota's stacked to at the
 /// largest size.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskScreenBannersTests {
+@Suite(.hangBackstop) struct AskScreenBannersTests {
 
     private static let conversation: CGFloat = 600
 

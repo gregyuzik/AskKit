@@ -10,7 +10,7 @@ import Testing
 /// joined as plain strings rather than with `URL`'s own calls
 /// (`appending(path:)`, or the soft-deprecated `appendingPathComponent`), so a
 /// pin can't pass by agreeing with the code it pins.
-@Suite(.timeLimit(.minutes(1))) struct AskPersistedLocationTests {
+@Suite(.hangBackstop) struct AskPersistedLocationTests {
 
     nonisolated private struct Row: AskRow {
         let id: String

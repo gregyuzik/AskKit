@@ -14,7 +14,7 @@ import Testing
 /// throws is what the test wrote; only the engine says how a tool's own
 /// cancellation reaches the store.
 @MainActor
-@Suite(.timeLimit(.minutes(1))) struct AskToolStopTests {
+@Suite(.hangBackstop) struct AskToolStopTests {
     @Test func aToolThatCancelsItselfAfterTheFirstWordsLeavesThemAsATruncatedAnswer() async throws {
         let engine = AskEngine(domain: UIDomain(), seam: OneTierSeam(status: AskModelStatus()))
         let store = makeStore(asker: engine)

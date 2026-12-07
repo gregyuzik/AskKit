@@ -5,7 +5,7 @@ import Testing
 
 @testable import AskCore
 
-@Suite(.timeLimit(.minutes(1))) struct AskContinuationTests {
+@Suite(.hangBackstop) struct AskContinuationTests {
 
     private func tail(_ count: Int) -> [AskThreadTail] {
         (0..<count).map {

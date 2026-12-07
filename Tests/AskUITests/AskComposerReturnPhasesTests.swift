@@ -7,7 +7,7 @@ import Testing
 
 /// The key phases the composer's field handles a Return in
 /// (`AskComposerReturn.phases`).
-@Suite(.timeLimit(.minutes(1))) struct AskComposerReturnPhasesTests {
+@Suite(.hangBackstop) struct AskComposerReturnPhasesTests {
     /// **A held Return's repeats are taken too.** A repeat is a phase of its
     /// own, and a handler for the press alone lets each through to the field:
     /// in an empty composer the first press is taken and the repeats type

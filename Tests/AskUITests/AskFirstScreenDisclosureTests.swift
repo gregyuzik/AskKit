@@ -12,7 +12,7 @@ import Testing
 /// answers, under a reason saying it can't serve, over chips the domain's own
 /// data answers. A host shipped exactly that under "Apple Intelligence doesn't
 /// support this language yet." in eight languages' store screenshots.
-@Suite(.timeLimit(.minutes(1))) struct AskFirstScreenDisclosureTests {
+@Suite(.hangBackstop) struct AskFirstScreenDisclosureTests {
 
     private let tiers = "Answered by Apple Intelligence."
     private let ownData = "Answered from your shelf, on this device."

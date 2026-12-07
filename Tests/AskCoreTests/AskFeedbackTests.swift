@@ -8,7 +8,7 @@ import Testing
 
 /// A reader's thumbs: the line it logs, the attachments it keeps, and the
 /// verdict the thread remembers.
-@Suite(.timeLimit(.minutes(1))) struct AskFeedbackTests {
+@Suite(.hangBackstop) struct AskFeedbackTests {
 
     private func verdict(_ sentiment: AskFeedback.Sentiment = .negative, truncated: Bool = false) -> AskFeedback {
         AskFeedback(
