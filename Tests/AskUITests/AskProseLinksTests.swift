@@ -144,6 +144,24 @@ import Testing
         #expect(AskProseLinks.drawn(parsed, links: [20..<40], color: .red, underlined: false).runs.allSatisfy { $0.link == nil })
     }
 
+    @Test func aLinkIsTheAccentOnAnOpaqueGroundAndUnderlinedInThePrimaryOnGlass() {
+        for showsButtonShapes in [false, true] {
+            let opaque = AskProseLinks.look(accent: .red, showsButtonShapes: showsButtonShapes, onGlass: false)
+            #expect(opaque.color == .red)
+            #expect(opaque.underlined == showsButtonShapes, "Button Shapes underlines it")
+            // On glass the accent goes, whatever it is, and the underline
+            // marks the link with or without Button Shapes.
+            let glass = AskProseLinks.look(accent: .red, showsButtonShapes: showsButtonShapes, onGlass: true)
+            #expect(glass.color == .primary)
+            #expect(glass.underlined)
+        }
+        #if os(visionOS)
+        #expect(AskProseLinks.isOnGlass)
+        #else
+        #expect(!AskProseLinks.isOnGlass)
+        #endif
+    }
+
     // MARK: - A turn's links as it streams
 
     private func streaming(_ rows: [UIRow]) -> AskTurn<UIRow> {

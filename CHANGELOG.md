@@ -221,6 +221,12 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Fixed
 
+- **On visionOS the rows an answer's prose names read clearly as links.** They were drawn in the
+  screen's accent, and its blue in body text read faintly on the window's glass. There they now keep
+  the prose's own color and are always underlined, as Apple's guidance for visionOS asks: color used
+  sparingly on glass, text in the system's white, and links that don't rely on color alone. iOS and
+  the Mac keep the accent, underlined under Button Shapes, and the links' actions and rotor are as
+  they were.
 - **A request cut at the deadline, or one that failed, counts the tool calls its snapshots carried.**
   `AskTurnStats.toolCalls`, its `[turn]` line and what an eval reads of a step read 0 for a step of
   fourteen calls that failed at the deadline. A generation that started grounded, under `.notRequired`

@@ -48,7 +48,8 @@ struct AskAnswerProse: View {
     /// Under Increase Contrast the caret is the accent's, spectrum or not
     /// (`AskSpectrumLook`).
     @Environment(\.colorSchemeContrast) private var contrast
-    /// Button Shapes underlines the links, as it outlines a button.
+    /// Button Shapes underlines the links, as it outlines a button, where
+    /// they aren't underlined anyway (`AskProseLinks.look`).
     @Environment(\.accessibilityShowButtonShapes) private var showsButtonShapes
 
     /// - Parameters:
@@ -90,11 +91,13 @@ struct AskAnswerProse: View {
         self.links = links
     }
 
-    /// The prose, its links drawn in the accent.
+    /// The prose, its links drawn in the accent, or on visionOS's glass in
+    /// the prose's own color and underlined (`AskProseLinks.look`).
     private var drawn: AttributedString {
         guard let links else { return attributed }
+        let look = AskProseLinks.look(accent: accent, showsButtonShapes: showsButtonShapes)
         return AskProseLinks.drawn(
-            attributed, links: links.spans.map(\.characters), color: accent, underlined: showsButtonShapes
+            attributed, links: links.spans.map(\.characters), color: look.color, underlined: look.underlined
         )
     }
 
