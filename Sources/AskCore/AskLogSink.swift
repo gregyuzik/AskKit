@@ -47,8 +47,9 @@ nonisolated public enum AskGrounding: String, Sendable, Equatable, CaseIterable,
 /// `AskLogSink.turn(_:)` as each answer's stream ends, whether the answer is
 /// kept, truncated or discarded, and `AskOSLogSink` writes it as the
 /// `[stream]` and `[usage]` lines. A turn the grounded retry asks again logs
-/// two, the second `retried`. A stream that fails or is stopped logs none,
-/// and neither do the grounded retry's planner or a refine pass.
+/// two, the second `retried`. A stream that fails logs one too, with the tool
+/// calls it made; one that is stopped logs none, and neither do the grounded
+/// retry's planner or a refine pass.
 nonisolated public struct AskTurnStats: Sendable, Equatable {
     /// The tier the generation ran on.
     public var tier: AskTier
