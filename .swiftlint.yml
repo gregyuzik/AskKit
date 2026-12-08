@@ -20,9 +20,8 @@ disabled_rules:
   # silently change what's on disk.
   - redundant_string_enum_value
   # Off because lines here run as long as their statement does: a test's
-  # arrangement, a localized string with its translator comment beside it.
-  # Not because of `@Guide`s, which wrap: `AskReply.questionKind`'s is a `"""`
-  # literal with `\` continuations, one line to the model.
+  # arrangement, a localized string with its translator comment beside it, a
+  # `@Guide`'s short phrase on one line.
   - line_length
   - identifier_name
   - file_length
