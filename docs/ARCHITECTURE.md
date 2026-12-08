@@ -254,8 +254,8 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      runs where a session can't hold a request to a call (a host's own, or one with no tool, or on a model
      that calls none), and on a seeded session whose re-ask names nothing either.
    - **`.toolCall`**: the same without the retry, so an ungrounded answer fails with coaching at once,
-     on a fresh session as on a kept conversation, bar the on-device re-ask with a call of a follow-up
-     on the thread's rows, which is a tool call too.
+     on a fresh session as on a kept conversation, bar the re-ask with a call of a follow-up on the
+     thread's rows, which is a tool call too.
    - **`.notRequired`**: it is kept, so no turn fails as ungrounded.
 
    The answer records what grounded it: a tool call, the app's search, the thread's rows on a follow-up,
