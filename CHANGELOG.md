@@ -42,6 +42,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Changed
 
+- **The photo button's glyph is `photo.on.rectangle.angled`**, the photo library's, in place of `photo`
+  (`AskComposerAccessory.photo(_:)`): a tap picks from the library. A question's photo that hasn't drawn
+  yet keeps `photo`, since it stands for one picture.
 - **House rules 3 and 6.** Instructions are as minimal as possible, on both tiers, with three paragraphs
   Apple's ceiling, not the target, and an on-device session holds at most five tools, from the domain's
   groups. A session's tool set is chosen per session, by tier and conversation, never per turn, as
