@@ -134,6 +134,14 @@ nonisolated enum DirectionSamples {
 
     private final class Lines {
         var rightToLeft: [Bool] = []
+
+        /// Reads each line of `layouts`, drawing nothing.
+        func read(_ layouts: Text.LayoutKey.Value) -> Color {
+            rightToLeft = layouts.flatMap { anchored in
+                anchored.layout.compactMap(AskWritingDirectionLayoutTests.readsRightToLeft)
+            }
+            return .clear
+        }
     }
 
     /// Whether each line reads right to left: whether its first character in
@@ -145,12 +153,7 @@ nonisolated enum DirectionSamples {
         let lines = Lines()
         let host = view
             .frame(width: 4000, alignment: .leading)
-            .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
-                _ = lines.rightToLeft = layouts.flatMap { anchored in
-                    anchored.layout.compactMap(Self.readsRightToLeft)
-                }
-                Color.clear
-            }
+            .overlayPreferenceValue(Text.LayoutKey.self) { lines.read($0) }
             .environment(\.layoutDirection, direction)
             .environment(\.locale, locale)
         let renderer = ImageRenderer(content: host)
@@ -159,7 +162,7 @@ nonisolated enum DirectionSamples {
         return lines.rightToLeft
     }
 
-    private nonisolated static func readsRightToLeft(_ line: Text.Layout.Line) -> Bool? {
+    fileprivate nonisolated static func readsRightToLeft(_ line: Text.Layout.Line) -> Bool? {
         var first: (character: Text.Layout.CharacterIndex, x: CGFloat)?
         var last: (character: Text.Layout.CharacterIndex, x: CGFloat)?
         for run in line {
