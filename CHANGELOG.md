@@ -12,6 +12,20 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Added
+
+- **`AskScreen.proseLinkLook(_:)` and `AskProseLinkLook`: a host chooses how the names an answer's
+  prose links look.** `.automatic`, the default, is the look so far: the screen's accent, underlined
+  under Button Shapes, and on visionOS the system's primary color, always underlined, so a host that
+  sets nothing draws as before. `.prose` draws each link in the prose's own color, always underlined,
+  on every platform: its contrast is the prose's, and the underline marks it without relying on
+  color, for a host whose accent is close to its prose's color or faint against its ground, as
+  vultyr's terminal themes are. The prose's color is its foreground style, a host's own where it sets
+  one above the screen, and the underline is drawn in it too. Either way only a link's color and
+  underline change, so a link that lands while the prose streams moves no glyph. `AskProseLinkLook`
+  is open (`@nonexhaustive`). Seen in a Mac render under a red foreground style; not yet seen on an
+  iPhone or Apple Vision Pro.
+
 ### Fixed
 
 - **An Arabic or Hebrew answer reads right to left, even where a paragraph opens on a Latin name.** A

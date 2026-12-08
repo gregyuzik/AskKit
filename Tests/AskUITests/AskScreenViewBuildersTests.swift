@@ -222,6 +222,33 @@ struct AskScreenViewBuildersTests {
         #expect(every.configuration.accent == .accentColor)
         _ = every.body
     }
+
+    /// **The platform's look is today's screen**: a screen built without one
+    /// draws its prose's links as AskKit always has. And a look a host sets
+    /// outlives every modifier, named before them or after.
+    @Test("A prose link look, or the default, survives every modifier")
+    func theProseLinkLookSurvivesEveryModifier() {
+        let store = makeStore(asker: ScriptedAsker())
+        #expect(AskScreen(store: store).configuration.proseLinkLook == .automatic)
+        #expect(AskScreen(store: store).mark { _ in EmptyView() }.configuration.proseLinkLook == .automatic)
+        let first = AskScreen(store: store)
+            .proseLinkLook(.prose)
+            .mark { _ in EmptyView() }
+            .tiles { turn, rows in Text(verbatim: "\(turn.question): \(rows.count)") }
+            .evidenceDisclosure { _ in Text(verbatim: "rows") }
+            .answerFooter { _ in Text(verbatim: "callout") }
+            .buildersDepend(on: 1)
+        let last = AskScreen(store: store, spectrum: .aurora)
+            .tiles { _, rows, open in Text(verbatim: "\(rows.count) \(open == nil)") }
+            .answerFooter { _ in Text(verbatim: "callout") }
+            .proseLinkLook(.prose)
+        #expect(first.configuration.proseLinkLook == .prose)
+        #expect(last.configuration.proseLinkLook == .prose)
+        #expect(last.configuration.spectrum == .aurora, "the look leaves the rest as it was")
+        #expect(AskScreen(store: store).proseLinkLook(.prose).proseLinkLook(.automatic).configuration.proseLinkLook == .automatic)
+        _ = first.body
+        _ = last.body
+    }
 }
 
 /// What the tiles builder is handed, drawn: the turn each bank is under.

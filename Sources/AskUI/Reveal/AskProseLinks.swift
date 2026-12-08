@@ -105,8 +105,9 @@ nonisolated enum AskProseLinks {
         return kept.sorted { $0.characters.lowerBound < $1.characters.lowerBound }
     }
 
-    /// Whether the prose sits on glass, where its links keep the prose's own
-    /// color: visionOS, whose windows are glass.
+    /// Whether the prose sits on glass, where `AskProseLinkLook.automatic`
+    /// draws its links in the system's primary color and underlines them:
+    /// visionOS, whose windows are glass.
     static var isOnGlass: Bool {
         #if os(visionOS)
         true
@@ -115,47 +116,66 @@ nonisolated enum AskProseLinks {
         #endif
     }
 
-    /// What the links are drawn in, and whether they are underlined.
+    /// What the links are drawn in under `look`, and whether they are
+    /// underlined.
     ///
-    /// **The screen's accent, underlined under Button Shapes**, as a link
-    /// in text is on iOS and the Mac, where the prose sits on an opaque
-    /// ground.
+    /// **`.automatic`: the screen's accent, underlined under Button Shapes**,
+    /// as a link in text is on iOS and the Mac, where the prose sits on an
+    /// opaque ground.
     ///
-    /// **On glass, the prose's own color, always underlined.** A visionOS
-    /// window is glass, and Apple's guidance there is to use color sparingly
-    /// on it, since color in lightweight text is harder to see ("Color",
-    /// visionOS, in the Human Interface Guidelines), and to keep text the
-    /// system's white, which contrasts most with the glass ("Typography",
-    /// visionOS); the accent's blue in body text read faintly on the demo's
-    /// window. With no color of its own, the underline is what marks the
-    /// link: "Avoid relying solely on color to … indicate interactivity"
-    /// ("Color", Inclusive color). The guidance's other way, color in bold
-    /// text, is closed here: bold changes the glyphs' widths, and a link that
-    /// lands while the prose streams moves no glyph (house rule 4). On the
-    /// Apple Vision Pro simulator, a link drawn in `.primary` came out the
-    /// same white as the words beside it, with no hue, where a custom color
-    /// could have cost the prose its vibrancy (SwiftUI's
-    /// `foregroundStyle(_:)`).
+    /// **`.automatic` on glass: the system's primary color, always
+    /// underlined.** A visionOS window is glass, and Apple's guidance there is
+    /// to use color sparingly on it, since color in lightweight text is
+    /// harder to see ("Color", visionOS, in the Human Interface Guidelines),
+    /// and to keep text the system's white, which contrasts most with the
+    /// glass ("Typography", visionOS); the accent's blue in body text read
+    /// faintly on the demo's window. With no color of its own, the underline
+    /// is what marks the link: "Avoid relying solely on color to … indicate
+    /// interactivity" ("Color", Inclusive color). The guidance's other way,
+    /// color in bold text, is closed here: bold changes the glyphs' widths,
+    /// and a link that lands while the prose streams moves no glyph (house
+    /// rule 4). On the Apple Vision Pro simulator, a link drawn in `.primary`
+    /// came out the same white as the words beside it, with no hue, where a
+    /// custom color could have cost the prose its vibrancy (SwiftUI's
+    /// `foregroundStyle(_:)`). `Color.primary` is the system's color for
+    /// primary content, not the prose's: under a foreground style a host sets
+    /// above the screen, the link keeps the system's white.
+    ///
+    /// **`.prose`: the prose's own color, always underlined, on every
+    /// platform**, for the same reasons, wherever the host's accent is close
+    /// to its prose's color or faint against its ground. The prose's color is
+    /// its foreground style, which a run of an `AttributedString` can't name
+    /// (SwiftUI's attributes take a `Color`, and `Color.primary` is the
+    /// system's, as above): so the link has no color of its own, a link in a
+    /// `Text` is drawn in its tint, and the prose's tint is its foreground
+    /// style's first level (`AskProseLinkInk`).
     ///
     /// - Parameters:
+    ///   - look: The host's look (`AskScreen.proseLinkLook(_:)`).
     ///   - accent: The screen's accent.
     ///   - showsButtonShapes: Whether Button Shapes is on.
     ///   - onGlass: Whether the prose sits on glass (`isOnGlass`).
+    /// - Returns: The links' color, or nil for the prose's own, and whether
+    ///   they are underlined.
     static func look(
-        accent: Color, showsButtonShapes: Bool, onGlass: Bool = isOnGlass
-    ) -> (color: Color, underlined: Bool) {
-        onGlass ? (.primary, true) : (accent, showsButtonShapes)
+        _ look: AskProseLinkLook, accent: Color, showsButtonShapes: Bool, onGlass: Bool = isOnGlass
+    ) -> (color: Color?, underlined: Bool) {
+        switch look {
+        case .automatic: onGlass ? (.primary, true) : (accent, showsButtonShapes)
+        case .prose: (nil, true)
+        }
     }
 
     /// `parsed` with each of `links` drawn as a link: its token
-    /// (`token(_:)`), by its index here, and `color`, over whatever weight
-    /// the prose gave it, underlined where `underlined` (`look`).
+    /// (`token(_:)`), by its index here, and `color`, or no color of its own
+    /// where it is nil (`AskProseLinkInk`), over whatever weight the prose
+    /// gave it, underlined where `underlined` (`look`).
     ///
     /// A change of color and underline and nothing else, so a link that
     /// lands while the prose streams moves no glyph (house rule 4):
     /// `AskProseLinkRenderTests` lays the prose out both ways and compares
     /// every line.
-    static func drawn(_ parsed: AttributedString, links: [Range<Int>], color: Color, underlined: Bool) -> AttributedString {
+    static func drawn(_ parsed: AttributedString, links: [Range<Int>], color: Color?, underlined: Bool) -> AttributedString {
         guard !links.isEmpty else { return parsed }
         var drawn = parsed
         let count = drawn.characters.count
@@ -165,10 +185,41 @@ nonisolated enum AskProseLinks {
             let lower = drawn.characters.index(drawn.startIndex, offsetBy: characters.lowerBound)
             let upper = drawn.characters.index(lower, offsetBy: characters.count)
             drawn[lower..<upper].link = token(index)
-            drawn[lower..<upper].swiftUI.foregroundColor = color
+            if let color { drawn[lower..<upper].swiftUI.foregroundColor = color }
             if underlined { drawn[lower..<upper].swiftUI.underlineStyle = .single }
         }
         return drawn
+    }
+}
+
+/// The prose's tint where its links have no color of their own
+/// (`AskProseLinks.look`'s nil, under `AskProseLinkLook.prose`): the first
+/// level of the prose's foreground style, so a link, which a `Text` draws in
+/// its tint, is drawn in the prose's own color, and so is its underline.
+///
+/// **Directly on the prose's text, inside any foreground style.** A
+/// hierarchical style given to `tint(_:)` maps to the foreground style where
+/// the tint is set, not where the text is: set outside a red
+/// `foregroundStyle(_:)`, on the Mac, it drew the system's black. The
+/// hierarchical `.primary`, not `.foreground`, since a hierarchical style
+/// keeps the vibrancy a custom one gives up (SwiftUI's `foregroundStyle(_:)`).
+/// `AskProseLinkRenderTests` draws it under a red foreground style.
+///
+/// **Branched on the color alone, never on whether there are links yet**,
+/// which change while the prose streams: the branch is the text's identity,
+/// and it moves only when the host's look does. The other looks leave the
+/// tint alone rather than passing nil, which resets it to the app's accent
+/// in place of the tint a host set above the screen.
+struct AskProseLinkInk: ViewModifier {
+    /// The links' color (`AskProseLinks.look`), nil for the prose's own.
+    let color: Color?
+
+    func body(content: Content) -> some View {
+        if color == nil {
+            content.tint(HierarchicalShapeStyle.primary)
+        } else {
+            content
+        }
     }
 }
 

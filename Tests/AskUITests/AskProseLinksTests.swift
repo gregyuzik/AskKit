@@ -142,24 +142,49 @@ import Testing
         #expect(drawn[linkedRuns[0].range].inlinePresentationIntent == .stronglyEmphasized)
         // Past the prose, as a link of an older snapshot could be: skipped.
         #expect(AskProseLinks.drawn(parsed, links: [20..<40], color: .red, underlined: false).runs.allSatisfy { $0.link == nil })
+        // With no color, the link has none of its own: the prose's tint
+        // draws it (`AskProseLinkInk`). The token and the underline as above.
+        let uncolored = AskProseLinks.drawn(parsed, links: [4..<14], color: nil, underlined: true)
+        #expect(Array(uncolored.characters) == Array(parsed.characters))
+        let uncoloredRuns = uncolored.runs.filter { $0.link != nil }
+        #expect(uncoloredRuns.map(\.link) == [AskProseLinks.token(0)])
+        #expect(uncolored[uncoloredRuns[0].range].swiftUI.foregroundColor == nil)
+        #expect(uncolored[uncoloredRuns[0].range].swiftUI.underlineStyle == .single)
     }
 
-    @Test func aLinkIsTheAccentOnAnOpaqueGroundAndUnderlinedInThePrimaryOnGlass() {
+    @Test func theAutomaticLinkIsTheAccentOnAnOpaqueGroundAndUnderlinedInThePrimaryOnGlass() {
         for showsButtonShapes in [false, true] {
-            let opaque = AskProseLinks.look(accent: .red, showsButtonShapes: showsButtonShapes, onGlass: false)
+            let opaque = AskProseLinks.look(.automatic, accent: .red, showsButtonShapes: showsButtonShapes, onGlass: false)
             #expect(opaque.color == .red)
             #expect(opaque.underlined == showsButtonShapes, "Button Shapes underlines it")
             // On glass the accent goes, whatever it is, and the underline
             // marks the link with or without Button Shapes.
-            let glass = AskProseLinks.look(accent: .red, showsButtonShapes: showsButtonShapes, onGlass: true)
+            let glass = AskProseLinks.look(.automatic, accent: .red, showsButtonShapes: showsButtonShapes, onGlass: true)
             #expect(glass.color == .primary)
             #expect(glass.underlined)
         }
+        // The platform's look is the default, the screen's and the
+        // environment's alike.
+        #expect(EnvironmentValues().askProseLinkLook == .automatic)
         #if os(visionOS)
         #expect(AskProseLinks.isOnGlass)
         #else
         #expect(!AskProseLinks.isOnGlass)
         #endif
+    }
+
+    /// `.prose`, the host's choice: no color of the link's own, so the
+    /// prose's tint draws it in the prose's (`AskProseLinkInk`), and always
+    /// underlined, whatever the accent, with Button Shapes or without, on
+    /// glass or off.
+    @Test func aProseLinkHasNoColorOfItsOwnAndIsAlwaysUnderlined() {
+        for showsButtonShapes in [false, true] {
+            for onGlass in [false, true] {
+                let look = AskProseLinks.look(.prose, accent: .red, showsButtonShapes: showsButtonShapes, onGlass: onGlass)
+                #expect(look.color == nil, "showsButtonShapes: \(showsButtonShapes), onGlass: \(onGlass)")
+                #expect(look.underlined, "showsButtonShapes: \(showsButtonShapes), onGlass: \(onGlass)")
+            }
+        }
     }
 
     // MARK: - A turn's links as it streams
@@ -304,11 +329,17 @@ import AppKit
     private let title = 4..<20
 
     /// How many pixels of one frame lean red: the link's color, faded or not,
-    /// and nothing the black words or the white paper draw.
-    private func reddish(_ text: Text, now: TimeInterval) -> Int? {
+    /// and nothing the black words or the white paper draw. Or, with `prose`
+    /// red, the words', and a link's only where it takes theirs.
+    ///
+    /// - Parameter linkColor: The links' color as `AskProseLinks.look` gives
+    ///   it, whose nil the prose's tint draws in its own (`AskProseLinkInk`),
+    ///   set inside the foreground style as the prose sets it.
+    private func reddish(_ text: Text, now: TimeInterval, prose: Color = .black, linkColor: Color? = .red) -> Int? {
         let host = text
+            .modifier(AskProseLinkInk(color: linkColor))
             .font(.body)
-            .foregroundStyle(.black)
+            .foregroundStyle(prose)
             .textRenderer(AskRevealRenderer(now: now, blurs: true, staggers: true, caret: nil))
             .frame(width: 400, height: 40, alignment: .leading)
             .background(.white)
@@ -344,6 +375,38 @@ import AppKit
         #expect(settled == atRest, "a settled link draws as the plain text draws it")
     }
 
+    /// `.prose`: a link drawn in the prose's own color, which is the host's
+    /// foreground style, not the system's primary color, while the ink sweeps
+    /// in and once it has. Without its underline it draws exactly as the
+    /// plain prose does; with it, more, and in the prose's color too.
+    @Test func aProseLinkTakesTheProsesOwnColorThroughTheSweep() throws {
+        let arrival: TimeInterval = 1000
+        let parsed = AskArrivals.parse(prose)
+        let look = AskProseLinks.look(.prose, accent: .blue, showsButtonShapes: false, onGlass: false)
+        #expect(look.color == nil)
+        let bare = AskProseLinks.drawn(parsed, links: [title], color: look.color, underlined: false)
+        let underlined = AskProseLinks.drawn(parsed, links: [title], color: look.color, underlined: look.underlined)
+        let chunks = [AskRevealChunk(length: parsed.characters.count, arrival: arrival)]
+        func red(_ attributed: AttributedString, chunks: [AskRevealChunk], at now: TimeInterval) throws -> Int {
+            try #require(reddish(AskReveal.text(attributed, chunks: chunks), now: now, prose: .red, linkColor: look.color))
+        }
+
+        let plain = try #require(reddish(AskReveal.text(parsed, chunks: []), now: arrival + 5, prose: .red, linkColor: nil))
+        #expect(plain > 0, "red words draw red")
+        // The control: `Color.primary` is the system's color, not the
+        // prose's, so a link in it draws less of the red.
+        let system = AskProseLinks.drawn(parsed, links: [title], color: .primary, underlined: false)
+        let inSystem = try #require(reddish(AskReveal.text(system, chunks: []), now: arrival + 5, prose: .red, linkColor: .primary))
+        #expect(inSystem < plain, "Color.primary draws the system's color")
+
+        #expect(try red(bare, chunks: [], at: arrival + 5) == plain, "an underline-free link draws as the plain prose")
+        #expect(try red(bare, chunks: chunks, at: arrival + 5) == plain, "settled, it draws as at rest")
+        #expect(try red(bare, chunks: chunks, at: arrival + 0.15) > 0, "the sweep draws it in the prose's color")
+        let underlinedAtRest = try red(underlined, chunks: [], at: arrival + 5)
+        #expect(underlinedAtRest > plain, "the underline is drawn in the prose's color")
+        #expect(try red(underlined, chunks: chunks, at: arrival + 5) == underlinedAtRest)
+    }
+
     /// Where each glyph of a frame was laid out.
     private final class Glyphs: @unchecked Sendable {
         var rects: [CGRect] = []
@@ -361,13 +424,16 @@ import AppKit
         }
     }
 
-    private func layout(_ attributed: AttributedString, width: CGFloat) -> [CGRect] {
-        layout(Text(attributed), width: width)
+    private func layout(_ attributed: AttributedString, width: CGFloat, linkColor: Color? = .red) -> [CGRect] {
+        layout(Text(attributed), width: width, linkColor: linkColor)
     }
 
-    private func layout(_ text: Text, width: CGFloat) -> [CGRect] {
+    /// - Parameter linkColor: The links' color, whose nil sets the prose's
+    ///   tint as the prose does (`AskProseLinkInk`).
+    private func layout(_ text: Text, width: CGFloat, linkColor: Color? = .red) -> [CGRect] {
         let glyphs = Glyphs()
         let host = text
+            .modifier(AskProseLinkInk(color: linkColor))
             .font(.body)
             .lineSpacing(3)
             .textRenderer(Recording(glyphs: glyphs))
@@ -393,16 +459,22 @@ import AppKit
         let span = lower..<(lower + name.count)
         let plain = layout(parsed, width: 220)
         #expect(!plain.isEmpty)
-        for underlined in [false, true] {
-            let drawn = AskProseLinks.drawn(parsed, links: [span], color: .red, underlined: underlined)
-            #expect(layout(drawn, width: 220) == plain, "underlined: \(underlined)")
+        // A color of the link's own, underlined or not, and the prose's own
+        // through its tint, always underlined (`AskProseLinks.look`'s `.prose`).
+        let looks: [(color: Color?, underlined: Bool)] = [(.red, false), (.red, true), (nil, true)]
+        for look in looks {
+            let drawn = AskProseLinks.drawn(parsed, links: [span], color: look.color, underlined: look.underlined)
+            #expect(layout(drawn, width: 220, linkColor: look.color) == plain, "\(look)")
             // And as it streams: stamped in two chunks that part inside the
             // link, as a link landing mid-sweep is.
             let chunks = [
                 AskRevealChunk(length: span.lowerBound + 2, arrival: 1000),
                 AskRevealChunk(length: parsed.characters.count - span.lowerBound - 2, arrival: 1000.1)
             ]
-            #expect(layout(AskReveal.text(drawn, chunks: chunks), width: 220) == plain, "streaming, underlined: \(underlined)")
+            #expect(
+                layout(AskReveal.text(drawn, chunks: chunks), width: 220, linkColor: look.color) == plain,
+                "streaming, \(look)"
+            )
         }
     }
 }
