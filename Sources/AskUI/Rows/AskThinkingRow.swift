@@ -12,7 +12,7 @@ public import SwiftUI
 /// here invents a stage or paces a delay to have something to show.
 ///
 /// The shimmer is the row's one ornament, in the accent whatever the host's
-/// spectrum, which only the send circle and the caret wear (`AskSpectrum`).
+/// spectrum, which only the caret wears (`AskSpectrum`).
 /// It goes under Reduce Motion: a mask sweeping a gradient is motion by any
 /// reading.
 ///

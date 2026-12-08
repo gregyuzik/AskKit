@@ -2611,8 +2611,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     }
 
     /// The composer with nothing in it, in `appearance`: the accessory
-    /// button's glyph on the capsule's accent tint, and the send circle, with
-    /// nothing drawn in the field between them. Launched scripted, which leaves the first
+    /// button's glyph and the send circle's, both bare on the capsule's
+    /// accent tint (`AskSendCircle`), with nothing drawn in the field between
+    /// them. Launched scripted, which leaves the first
     /// screen as it is wherever a model can serve (`DemoDomain.answersWithoutModel`)
     /// and keeps the composer live where none can.
     ///

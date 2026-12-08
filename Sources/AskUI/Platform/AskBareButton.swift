@@ -81,8 +81,10 @@ private struct AskHoverEffect<HoverShape: Shape>: ViewModifier {
 ///
 /// **A ring round a glyph, and an underline under words**, as the setting asks
 /// of a button that shows no shape of its own. Buttons that already show one,
-/// the send circle's fill, the chips' capsules, the jump pill's glass, the
-/// photo chip's disc and the tiles' fill, wear nothing more.
+/// the send circle while it is filled, the chips' capsules, the jump pill's
+/// glass, the photo chip's disc and the tiles' fill, wear nothing more; the
+/// send circle with an empty field is a bare glyph, and wears the ring
+/// (`AskSendCircle`).
 ///
 /// **A ring rather than a fill**, so the ground under the glyph is the one its
 /// color was chosen on: the glyph holds 3:1 on the composer's tint, or on the

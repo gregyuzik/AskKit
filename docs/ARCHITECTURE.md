@@ -1370,16 +1370,22 @@ system's Copy.
 | The field unfocused and empty | an arrow that focuses the field | Write a question |
 | Something to send | an arrow | Send |
 
+It is filled with the host's accent only while it sends or stops, as Messages' send is prominent only
+with something to send: with the field empty its glyph stands bare on the capsule, drawn as the accessory
+button's is, at the same size and in the same hit region (`AskSendCircle`). Filled, the send or the stop is
+the composer's one primary action, the one Liquid Glass marks with tint. It is a flat fill of the accent,
+not tinted glass (`.glassProminent`), since the capsule is already glass and glass can't sample glass.
+The face in a host's slot draws it the same way.
+
 **The accessory button.** One button may sit before the field, a photo or a scan
 (`AskComposerAccessory`), never two: two on a phone leave room for a word and a half.
 
-**The spectrum.** A host may hand the screen a run of colors (`AskSpectrum`, such as `.aurora`) that two
-things wear in place of the accent: the send circle, filled with a gradient of it corner to corner, on
-the face in a host's slot too; and the reveal's caret, in the same gradient over a soft glow of itself.
-The composer's glass, the question bubbles, the wait row's shimmer and every tint keep the accent. With
-no spectrum nothing changes; under Increase Contrast the circle and the caret take the accent. The
-composer draws no colored outline: the Glass Rod was one, and it went
-([Rejected designs](#6-rejected-designs)).
+**The spectrum.** A host may hand the screen a run of colors (`AskSpectrum`, such as `.aurora`) that one
+thing wears in place of the accent: the reveal's caret, in a gradient of it corner to corner over a soft
+glow of itself. The composer's glass and its send circle, the question bubbles, the wait row's shimmer
+and every tint keep the accent. With no spectrum nothing changes; under Increase Contrast the caret takes
+the accent. The composer draws no colored outline, and its circle no gradient: the Glass Rod was the
+one, the spectrum's send circle the other, and both went ([Rejected designs](#6-rejected-designs)).
 
 **The slot.** On iOS, wherever the tab bar runs along the bottom, a host can rest the composer's face in
 the tab view's bottom accessory, the slot (`askComposerSlot`). The Ask screen hears inside its tab where
@@ -1531,19 +1537,19 @@ what it left as it is.
     replace its hint.
   - Under Button Shapes (`accessibilityShowBorders`), a glyph alone wears a 1 pt ring in its own style,
     so it is still read against the ground its 3:1 was chosen on: the accessory button and the face's,
-    the thumbs and the pane's trash. Words alone are underlined: the evidence line and the face's line
-    (`AskBareButtonShape`). A button already showing a shape, such as the send circle's fill, the chips'
-    capsules or the pill's glass, wears nothing more. The ring and the underline come and go by opacity
-    and `underline(_:)`'s flag, never a conditional modifier, so the setting changing keeps the button
-    the same element under VoiceOver's focus.
+    the send circle and the face's while the field is empty, the thumbs and the pane's trash. Words alone
+    are underlined: the evidence line and the face's line (`AskBareButtonShape`). A button already
+    showing a shape, such as the send circle while it is filled, the chips' capsules or the pill's glass,
+    wears nothing more. The ring and the underline come and go by opacity and `underline(_:)`'s flag,
+    never a conditional modifier, so the setting changing keeps the button the same element under
+    VoiceOver's focus.
 - **Dynamic Type.** The mark scales with it, and a control's frame grows by what its glyph grows, not in
   proportion to the text (`AskGrowth`): in proportion, the composer's two circles left a 402 pt phone's
   field about 70 pt at the largest.
 - **Contrast.** Text is held to 4.5:1 and a glyph to 3:1, WCAG 2's ratios, against its ground: on glass
   an estimated ground, where the words stay hierarchical and the glass gives way where `.primary` falls
-  short too (`AskGlassForeground`, `AskComposer.tint(for:isLight:)`); on a fill of the host's accent or
-  spectrum, white or black, whichever clears the bar (`AskOnAccent`, `AskOnAccentLabel`, `AskOnFill`,
-  `AskSendGlyph`); on an opaque ground, deemphasized text in a stronger gray than `.secondary` in light
+  short too (`AskGlassForeground`, `AskComposer.tint(for:isLight:)`); on a fill of the host's accent,
+  white or black, whichever clears the bar (`AskOnAccent`, `AskOnAccentLabel`, `AskOnFill`); on an opaque ground, deemphasized text in a stronger gray than `.secondary` in light
   mode (`askDeemphasizedText`). Each ratio, the accents it was measured on and the reason for each choice
   are in the doc comments of `AskContrast.swift`, `AskSpectrum.swift` and `AskComposer.swift`, and at
   each button that wears `.tint(.primary)`; how the demo's UI suite runs Apple's audit on the real
@@ -1759,6 +1765,12 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
 
 Each is the obvious thing to try, ruled out for the reason given.
 
+- **The send circle in the spectrum's gradient**, to 0.8.1: with a spectrum set, the circle was a
+  gradient of it whatever it did, so every app passing `.aurora` had a blue-to-violet circle by its
+  theme's accent. It stood out too much (Greg, 2026-12-08: "the color of the send button should be
+  themed better - right now it stands out too much", "for all the apps"). The circle wears the accent,
+  and only while it sends or stops ([the circle](#the-composer-and-the-keyboard)).
+
 - **Pinning the newest question to the top of the screen, with space held open below it for the answer.**
   Sized from the turn's measured height, the space hung on a measurement one layout pass late, so the
   question was clamped back down; held on the turn's own row, it changed the layout above the question
@@ -1814,7 +1826,7 @@ Each is the obvious thing to try, ruled out for the reason given.
   to mark the field as the place to type, and drifted while a turn was in flight. A colored outline round
   the field was too distracting; the composer was better without it. It went, taking AskUI's only Metal
   shader and the Metal Toolchain every build needed for it. The composer is plain glass in the accent's
-  tint, and the spectrum stays on the send circle and the caret.
+  tint, and the spectrum is on the caret alone.
 - **A view builder for the accessory button.** It would add a sixth type parameter to an `AskScreen` that
   already spells five, across the modifiers that set its views, and every host without an accessory
   button would pay for it in its declarations. The button is always a bare glyph on the composer's glass,
@@ -1979,8 +1991,7 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   Foundation Models.
 - **settle**: a turn settles when it ends, with an answer, a failure or a stop; a chunk, once drawn
   (`AskArrivals.settle(forLength:)`).
-- **spectrum**: a host's run of colors (`AskSpectrum`) that the send circle and caret wear in place of the
-  accent.
+- **spectrum**: a host's run of colors (`AskSpectrum`) that the caret wears in place of the accent.
 - **Stage**: `AskStage`, the one animation key a turn can reach.
 - **steer**: a prompt line that nudges the model without being the question: the domain's per-turn
   lines, a scope line, or "Another pick"'s list of what not to choose again (`AskTurnMode.reroll`).

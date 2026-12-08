@@ -62,6 +62,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   header; "Another pick"'s steer reads "Choose a pick other than: …"; a photo's line reads "A photo is
   attached"; and a tool call past the request's limit returns "Not run: tool call limit reached."
   Apple's own locale and language sentences are as they were. No API changes.
+- **The composer's send circle wears the host's accent, and only while it sends or stops.** With a
+  spectrum set, the circle was a gradient of it whatever it did, so every app passing `.aurora` had a
+  blue-to-violet circle beside its theme's accent, the loudest thing on the screen. It is now a flat
+  fill of `accent`, the theme's color, while a tap on it sends a draft or stops a turn, and with the
+  field empty its focus arrow or keyboard chevron stands bare on the capsule, as the accessory button's
+  glyph does, at the same size and in the same hit region, with a ring under Button Shapes; Messages'
+  send is prominent only with something to send, and Liquid Glass keeps tint for the primary action.
+  The face in a host's tab bar slot does the same. A spectrum now colors the streaming caret alone:
+  `AskScreen(store:spectrum:)` keeps the parameter, and `AskSpectrum.init(_:)` no longer asks for
+  colors white holds 3:1 on. Labels, identifiers and shortcuts are as they were. No API changes.
 
 ## [0.8.1] - 2026-12-08
 
