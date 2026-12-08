@@ -18,7 +18,7 @@ import AppKit
 /// flag for an input method, and `TextSelection` holds ranges alone. A
 /// `UIViewRepresentable` text view of AskKit's own would see its marked text,
 /// and would give up the field's focus binding, its growth from one line to
-/// four, its placeholder on the first baseline and its accessibility.
+/// four and its accessibility.
 ///
 /// Public API only, asked as the Return comes in, and false wherever there is
 /// nothing to ask, so a Return does what it did before.

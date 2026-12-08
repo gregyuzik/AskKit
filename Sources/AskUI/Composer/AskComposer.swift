@@ -31,7 +31,9 @@ public import SwiftUI
 /// are: build it on the main actor. That isolation makes it `Sendable`, so
 /// once built it can be held anywhere, which `AskCrossPostureTests` pins.
 public struct AskComposer: View {
-    private let placeholder: String
+    /// The host's hint about what to ask: the field's VoiceOver hint, never
+    /// drawn.
+    private let hint: String
     private let accent: Color
     /// What the send circle wears in place of the accent: `AskScreen`'s
     /// spectrum, which a host sets on the screen (`AskSpectrum`).
@@ -88,9 +90,10 @@ public struct AskComposer: View {
     ///   - isFocused: Whether the field has focus. The circle focuses the
     ///     field when there is nothing to send, and on iOS and visionOS takes
     ///     the focus of a focused, empty field away.
-    ///   - placeholder: What the field shows while `draft` is empty, on one
-    ///     line, ending in an ellipsis where it is longer than the field is
-    ///     wide. Only a draft grows the capsule.
+    ///   - placeholder: The field's accessibility hint, such as "Ask about
+    ///     your books": what VoiceOver reads after the field's name, "Your
+    ///     question". Never drawn: an empty field shows nothing, and only what
+    ///     the reader types is shown in it.
     ///   - accent: The capsule's tint, at up to half strength (less on a
     ///     light accent in dark mode, where the draft's words would fall under
     ///     4.5:1 at half), and the circle's fill.
@@ -147,7 +150,7 @@ public struct AskComposer: View {
     ) {
         _draft = draft
         _isFocused = isFocused
-        self.placeholder = placeholder
+        self.hint = placeholder
         self.accent = accent
         self.spectrum = spectrum
         self.isThinking = isThinking
@@ -265,10 +268,8 @@ public struct AskComposer: View {
     /// 3.86:1 on yellow (#FFD60A), 4.03:1 on mint (#63E6E2) and 4.42:1 on cyan
     /// (#64D2FF); their tints go to 0.43, 0.45 and 0.49. Every dark accent
     /// keeps half, as every accent does in light mode, where black on the
-    /// lightest tint is over 10:1. The placeholder, held to 4.5:1 as well, is
-    /// `.secondary` only where that clears it, so it holds on the same tint.
-    /// visionOS keeps half: its tint is a faint fill on the window's glass
-    /// (`AskGlass.visionTintOpacity`), and its words stay `.secondary`.
+    /// lightest tint is over 10:1. visionOS keeps half: its tint is a faint
+    /// fill on the window's glass (`AskGlass.visionTintOpacity`).
     static func tint(for accent: AskContrast.RGB, isLight: Bool) -> Double {
         #if os(visionOS)
         tint
@@ -306,39 +307,28 @@ public struct AskComposer: View {
     }
 
     private var field: some View {
-        AskComposerFieldStack(
-            placeholder: draft.isEmpty ? placeholder : nil,
-            // **Text a reader has to read, so 4.5:1 on the capsule's tint.**
-            // `.secondary` comes to 2.66:1 there in light mode, estimated as
-            // a flat blend of the system blue (#0088FF) at half strength over
-            // white, and is 3.44:1 even on white (`AskGlassForeground`).
-            style: AskGlassForeground(tint: capsuleTint, minimum: AskGlassForeground.text),
-            focusField: { isFocused = true },
-            field: { textField }
-        )
-        // A fixed inset, not one scaled with the text: the target grows
-        // only by what the glyph grows (`AskComposerMetrics`), and an inset
-        // scaled in proportion made one line of the largest text 132 pt
-        // tall, a field taller than the button it was padded to match.
-        .padding(.vertical, AskComposerMetrics.fieldInset)
-        // **The row is bottom-aligned, so a field shorter than the button
-        // sinks below the capsule's center.** Bottom is right for the
-        // field that has grown: the circle stays with the last line, the
-        // way Messages keeps it. It is wrong for the single line, which is
-        // every line most readers ever type: measured on macOS, a 16 pt
-        // field in a 44 pt row put the text 19 pt from the capsule's top
-        // and 13 pt from its bottom. At least as tall as the button, the
-        // one line centers, and once the field is taller than that, the
-        // frame passes through and the bottom alignment has its row back.
-        .frame(minHeight: target)
+        textField
+            // A fixed inset, not one scaled with the text: the target grows
+            // only by what the glyph grows (`AskComposerMetrics`), and an inset
+            // scaled in proportion made one line of the largest text 132 pt
+            // tall, a field taller than the button it was padded to match.
+            .padding(.vertical, AskComposerMetrics.fieldInset)
+            // **The row is bottom-aligned, so a field shorter than the button
+            // sinks below the capsule's center.** Bottom is right for the
+            // field that has grown: the circle stays with the last line, the
+            // way Messages keeps it. It is wrong for the single line, which is
+            // every line most readers ever type: measured on macOS, a 16 pt
+            // field in a 44 pt row put the text 19 pt from the capsule's top
+            // and 13 pt from its bottom. At least as tall as the button, the
+            // one line centers, and once the field is taller than that, the
+            // frame passes through and the bottom alignment has its row back.
+            .frame(minHeight: target)
     }
 
     private var textField: some View {
-        // An empty label and a placeholder drawn by hand
-        // (`AskComposerFieldStack`):
-        // SwiftUI draws a `prompt:` in its own placeholder color and discards
-        // any style attached to it, and that color measures about 1.3:1 on
-        // tinted glass.
+        // **An empty title and no `prompt:`, so an empty field shows
+        // nothing.** SwiftUI draws a field's title as its prompt where it has
+        // none. The host's hint is VoiceOver's, below.
         TextField("", text: $draft, axis: .vertical)
             .lineLimit(AskComposerMetrics.lines)
             .textFieldStyle(.plain)
@@ -392,16 +382,7 @@ public struct AskComposer: View {
                 if route == .send { onSend() }
                 return route.result
             }
-            .accessibilityLabel(AskComposerWords.yourQuestion)
-            // The placeholder has no element of its own
-            // (`AskComposerFieldStack`), so its words, the host's hint about
-            // what to ask, reach VoiceOver here.
-            .accessibilityHint(Text(placeholder))
-            // Voice Control answers to the words in the field, the draft or
-            // the placeholder, as well as to "Your question" (`AskSpokenName`).
-            .accessibilityInputLabels(
-                AskSpokenName.inputLabels(showing: draft.isEmpty ? placeholder : draft, named: AskComposerWords.yourQuestion)
-            )
+            .askComposerFieldAccessibility(hint: hint, draft: draft)
             .accessibilityIdentifier(AskAccessibility.field)
     }
 
@@ -526,146 +507,47 @@ public struct AskComposer: View {
     }
 }
 
-/// The composer's field and the placeholder, the host's hint, in one stack:
-/// apart from the composer so the layout can be drawn in a test with a
-/// stand-in for the text field (`AskComposerPlaceholderTests`), or with
-/// UIKit's own (`AskComposerUIKitFieldTests`).
+/// The composer's field as VoiceOver, Voice Control and Full Keyboard Access
+/// know it, on the composer and on its face in the slot alike: named "Your
+/// question", the host's hint read after the name, and answering to the
+/// draft's words as well as to the name.
 ///
-/// **One line, whatever its length**, so an empty field is the height of one
-/// line of draft: a hint that wrapped held the capsule two lines tall before
-/// the reader had typed a word. A hint longer than the field is wide ends in
-/// an ellipsis, as a system text field's prompt does, and VoiceOver reads it
-/// whole (`accessibilityHint`). Only a draft grows the capsule.
-///
-/// **Where the draft's first line will be** (`AskComposerHintLayout`): on the
-/// field's first baseline where the field reports one, and where its first
-/// line will be where it reports none, as UIKit's empty field doesn't. Set on
-/// what that field reports instead, the hint drew a line above the field's on
-/// iOS and visionOS, and held the empty capsule two lines tall.
-struct AskComposerFieldStack<Field: View>: View {
-    /// The host's hint, or nil once the draft has anything in it.
-    let placeholder: String?
-    /// What the hint is drawn in.
-    let style: AskGlassForeground
-    /// Puts the reader in the field.
-    let focusField: () -> Void
-    @ViewBuilder let field: Field
+/// **The hint is spoken, never drawn.** It is the host's word on what to ask
+/// (`AskBrand.help`), and its one place: an empty field shows nothing, so
+/// only what the reader types is drawn there (ARCHITECTURE.md, Rejected
+/// designs).
+struct AskComposerFieldAccessibility: ViewModifier {
+    /// The host's hint about what to ask.
+    let hint: String
+    /// What the field holds.
+    let draft: String
 
-    var body: some View {
-        // The field last, so it draws over the hint and takes a tap on its
-        // own frame.
-        AskComposerHintLayout {
-            if let placeholder {
-                Text(placeholder)
-                    .font(.body)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .foregroundStyle(style)
-                    // **A tap on the hint puts the reader in the field.** The
-                    // field lies over the hint and takes a tap there itself;
-                    // this catches one on the rest of the hint's frame, where
-                    // the field's own frame doesn't reach.
-                    .contentShape(.rect)
-                    .onTapGesture(perform: focusField)
-                    // **No element, rather than a hidden one.** Hidden by
-                    // name, it comes back wherever something above it is
-                    // un-hidden by name: `AskScreen` hides the resting
-                    // composer with `.accessibilityHidden(composerRests)`,
-                    // and whenever the composer is up that is false, so the
-                    // placeholder would be a second thing called "Your
-                    // question" over the field. Walked in the demo on the iOS
-                    // 27.1 simulator through UIAccessibility's container
-                    // calls: listed under that modifier, not listed without
-                    // it, and not listed with this.
-                    .accessibilityRepresentation { EmptyView() }
-            }
-            field
-        }
+    func body(content: Content) -> some View {
+        content
+            .accessibilityLabel(AskComposerWords.yourQuestion)
+            .accessibilityHint(hintText)
+            .accessibilityInputLabels(inputLabels)
+    }
+
+    /// What VoiceOver reads after the field's name: the hint, whole.
+    var hintText: Text {
+        Text(verbatim: hint)
+    }
+
+    /// What Voice Control and Full Keyboard Access answer to: the draft's
+    /// opening words and the draft whole, then "Your question"
+    /// (`AskSpokenName`). The words on screen and the name, so with the field
+    /// empty, the name alone: the hint isn't on screen to be read off it.
+    var inputLabels: [Text] {
+        AskSpokenName.inputLabels(showing: draft, named: AskComposerWords.yourQuestion)
     }
 }
 
-/// Lays the hint over the composer's field (`AskComposerFieldStack`), the
-/// field last: the hint where the draft's first line will be, and the stack
-/// the field's height, so only a draft grows the capsule.
-///
-/// **On the field's first baseline where it reports one.** A field whose
-/// text sits lower in its frame takes the hint down with it, where the top
-/// would leave it above the text (`AskComposerPlaceholderTests`, with a
-/// stand-in padded 10 pt).
-///
-/// **At the field's first line where it reports none**, which is UIKit's
-/// empty field, on iOS and visionOS: it reports its first baseline at its
-/// top, 2.2 × 10⁻³⁰⁸ pt down (`CGFloat.leastNormalMagnitude`), and its last
-/// at its bottom. Set on that, as a `ZStack` aligned on `.firstTextBaseline`
-/// set it from 0.3.0, the hint drew a line above the field's, and the stack
-/// was 38.33 pt tall on an iPhone, not 22 (`AskComposerUIKitFieldTests`).
-/// The hint goes down the field by `unreportedLineInset`, where a word typed
-/// into the field puts its baseline. On the iOS 27.2 simulator that is the
-/// top: the baseline is 16.33 pt down a 22 pt line, and one line of the hint
-/// has its own 16.33 pt down. On visionOS 27.2 it is 2 pt down: the field's
-/// baseline is 18 pt down a 26 pt line, the hint's 16 pt, and 15.5 and 13.5
-/// at the smallest text size, 34.5 and 32.5 at the largest. Centred instead,
-/// the hint sat 0.83 pt under the draft's line on an iPhone. The Mac's field
-/// reports its baseline, empty or not, 13 pt down a 16 pt line, as the
-/// hint's is.
-///
-/// **As wide as it is offered**, as the hint's `maxWidth: .infinity` made
-/// the `ZStack` before it, so the hint has the field's whole width to end in
-/// an ellipsis in.
-///
-/// **Not mirrored by hand**: SwiftUI mirrors a `Layout`'s space for right to
-/// left (`AskChipFlow.placeSubviews` says how that was measured).
-nonisolated struct AskComposerHintLayout: Layout {
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let field = subviews.last else { return .zero }
-        let size = field.sizeThatFits(proposal)
-        // A finite offer only: an infinite one is a probe asking how big
-        // this could be (`AskChipFlow.sizeThatFits`).
-        let offered = proposal.width.flatMap { $0.isFinite ? $0 : nil }
-        return CGSize(width: max(offered ?? 0, size.width), height: size.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard let field = subviews.last else { return }
-        let fieldProposal = ProposedViewSize(bounds.size)
-        field.place(at: bounds.origin, proposal: fieldProposal)
-        let fieldDimensions = field.dimensions(in: fieldProposal)
-        let hintProposal = ProposedViewSize(width: bounds.width, height: nil)
-        for hint in subviews.dropLast() {
-            let top = Self.hintTop(
-                hintBaseline: hint.dimensions(in: hintProposal)[.firstTextBaseline],
-                fieldBaseline: fieldDimensions[.firstTextBaseline],
-                fieldHeight: fieldDimensions.height
-            )
-            hint.place(at: CGPoint(x: bounds.minX, y: bounds.minY + top), proposal: hintProposal)
-        }
-    }
-
-    /// How far down its frame UIKit's text field sets its first line, for a
-    /// field that reports no baseline: none on iOS, and 2 pt on visionOS, at
-    /// every text size measured (the type's doc).
-    #if os(visionOS)
-    static let unreportedLineInset: CGFloat = 2
-    #else
-    static let unreportedLineInset: CGFloat = 0
-    #endif
-
-    /// How far below the field's top the hint goes: down to the field's first
-    /// baseline, less the hint's own, or `inset` where the field reports no
-    /// baseline.
-    ///
-    /// **A baseline less than a point below the top, or at or past the
-    /// bottom, is none.** UIKit's empty field reports the least positive
-    /// `CGFloat`, and a view with no text in it reports its bottom: no line of
-    /// text has its baseline within a point of its top, or on its bottom edge,
-    /// with nothing of its descenders below.
-    static func hintTop(
-        hintBaseline: CGFloat, fieldBaseline: CGFloat, fieldHeight: CGFloat,
-        inset: CGFloat = unreportedLineInset
-    ) -> CGFloat {
-        guard fieldBaseline >= 1, fieldBaseline < fieldHeight else { return inset }
-        return fieldBaseline - hintBaseline
+extension View {
+    /// The composer's field as VoiceOver, Voice Control and Full Keyboard
+    /// Access know it (`AskComposerFieldAccessibility`).
+    func askComposerFieldAccessibility(hint: String, draft: String) -> some View {
+        modifier(AskComposerFieldAccessibility(hint: hint, draft: draft))
     }
 }
 

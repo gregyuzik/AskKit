@@ -1,10 +1,5 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
-#if os(macOS)
-import AppKit
-#else
-import UIKit
-#endif
 import SwiftUI
 import Testing
 
@@ -127,121 +122,6 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
 }
 
 #if os(macOS)
-/// The composer's placeholder, the host's hint, beside its field, read off a
-/// render on white, one point to a pixel.
-///
-/// **The hint never sizes the field.** One line, whatever its length, so an
-/// empty field is one line tall. A narrow column stands in for a large text
-/// size or a long locale here, since the Mac's body font doesn't scale.
-///
-/// **A stand-in for the text field**, lines of text drawn in no ink: a
-/// `TextField` drawn in this process brings up `NSApplication`, after which
-/// `ImageRenderer` draws the system's buttons too, which
-/// `AskFirstScreenFoldTests` relies on it not doing.
-@MainActor
-@Suite(.hangBackstop) struct AskComposerPlaceholderTests {
-    private static let short = "Ask"
-    /// Two or three lines 120 pt wide.
-    private static let long = "Ask about the things you keep here"
-    /// More lines than the field grows to.
-    private static let longest = String(repeating: "Ask about the things you keep here. ", count: 6)
-
-    /// Where a stand-in field says its first baseline is.
-    enum Baseline: Sendable {
-        /// Where its text's is, as the Mac's field reports, empty or not.
-        case text
-        /// At its top edge, as UIKit's empty field reports
-        /// (`AskComposerHintLayout`).
-        case top
-        /// At its bottom edge, as SwiftUI reports for a view with no text in
-        /// it.
-        case bottom
-    }
-
-    /// What the field holds: `lines` lines of body text, drawn in no ink,
-    /// `inset` inside its frame above and below, and reporting its first
-    /// baseline at `baseline`.
-    private func field(lines: Int = 1, inset: CGFloat = 0, baseline: Baseline = .text) -> some View {
-        Text(verbatim: (1...lines).map(String.init).joined(separator: "\n"))
-            .font(.body)
-            .lineLimit(AskComposerMetrics.lines)
-            .hidden()
-            .padding(.vertical, inset)
-            .alignmentGuide(.firstTextBaseline) { dimensions in
-                switch baseline {
-                case .text: dimensions[.firstTextBaseline]
-                case .top: 0
-                case .bottom: dimensions.height
-                }
-            }
-    }
-
-    private func render(_ placeholder: String?, lines: Int = 1, inset: CGFloat = 0, baseline: Baseline = .text) throws -> NSBitmapImageRep {
-        let stack = AskComposerFieldStack(
-            placeholder: placeholder,
-            style: AskGlassForeground(minimum: AskGlassForeground.text),
-            focusField: {},
-            field: { field(lines: lines, inset: inset, baseline: baseline) }
-        )
-        let renderer = ImageRenderer(content: stack.foregroundStyle(.black).background(.white))
-        renderer.scale = 1
-        renderer.proposedSize = ProposedViewSize(width: 120, height: nil)
-        return NSBitmapImageRep(cgImage: try #require(renderer.cgImage))
-    }
-
-    /// The first pixel row from the top with any of the hint's ink on it.
-    private func firstInk(in image: NSBitmapImageRep) -> Int? {
-        (0..<image.pixelsHigh).first { y in
-            (0..<image.pixelsWide).contains { x in
-                (image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.8
-            }
-        }
-    }
-
-    /// A hint of any length leaves the empty field one line tall: a long
-    /// one ends in an ellipsis rather than wrapping.
-    @Test func aHintOfAnyLengthLeavesTheFieldOneLineTall() throws {
-        let oneLine = try render(nil).pixelsHigh
-        #expect(try render(Self.short).pixelsHigh == oneLine)
-        #expect(try render(Self.long).pixelsHigh == oneLine)
-        #expect(try render(Self.longest).pixelsHigh == oneLine)
-        #expect(try render(nil, lines: 2).pixelsHigh > oneLine)
-    }
-
-    /// A truncated hint is still drawn: the ellipsis shortens it, and leaves
-    /// ink on its line.
-    @Test func aLongHintIsStillDrawn() throws {
-        #expect(try firstInk(in: render(Self.long)) != nil)
-    }
-
-    /// **The hint sits on the field's first baseline**, where the draft's
-    /// first line will be: a field whose text sits lower in its frame takes
-    /// the hint down with it, where the field's top would leave it 10 pt
-    /// above the text.
-    @Test func theHintSitsOnTheFieldsFirstBaseline() throws {
-        let level = try #require(firstInk(in: render(Self.short)))
-        let lowered = try #require(firstInk(in: render(Self.short, inset: 10)))
-        #expect(lowered == level + 10)
-    }
-
-    /// **A field that reports no first baseline** keeps the hint on its
-    /// line, at its top, and stays one line tall. UIKit's empty field reports
-    /// its first baseline at its top (`AskComposerHintLayout`): set on that,
-    /// the hint drew a line above the field's on iOS and visionOS, and held
-    /// the capsule two lines tall. Set on a view's bottom, the default where
-    /// it has no text, the hint sat under the field's line.
-    @Test(arguments: [Baseline.top, .bottom])
-    func aFieldWithNoBaselineKeepsTheHintOnItsLine(_ baseline: Baseline) throws {
-        let oneLine = try render(nil)
-        let level = try #require(firstInk(in: render(Self.short)))
-        let reported = try render(Self.short, baseline: baseline)
-        #expect(reported.pixelsHigh == oneLine.pixelsHigh)
-        #expect(firstInk(in: reported) == level)
-    }
-}
-#endif
-
-#if os(macOS)
 /// What the composer hands the menu bar: a value that changes only when Send
 /// or Stop turns on or off, so `AskCommands` isn't rebuilt on every keystroke.
 @Suite(.hangBackstop) @MainActor struct AskComposerCommandTests {
@@ -294,83 +174,71 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
 }
 #endif
 
-/// Where the hint goes over the field (`AskComposerHintLayout.hintTop`), on
-/// the numbers each platform's field reports.
-@Suite(.hangBackstop) struct AskComposerHintLayoutTests {
-    /// UIKit's field on iOS reports its first baseline at its top while
-    /// empty, and with a word in it 16.33 pt down a 22 pt line, as one line
-    /// of the hint has its own: the hint goes at the field's top either way,
-    /// where the draft's first baseline will be.
-    @Test func onIOSTheHintGoesAtTheFieldsTop() {
-        let hint: CGFloat = 49.0 / 3
-        #expect(AskComposerHintLayout.hintTop(hintBaseline: hint, fieldBaseline: .leastNormalMagnitude, fieldHeight: 22, inset: 0) == 0)
-        #expect(AskComposerHintLayout.hintTop(hintBaseline: hint, fieldBaseline: hint, fieldHeight: 22) == 0)
+/// The composer's field as VoiceOver, Voice Control and Full Keyboard Access
+/// know it (`AskComposerFieldAccessibility`), on the composer and on its face
+/// in the slot.
+@MainActor
+@Suite(.hangBackstop) struct AskComposerFieldAccessibilityTests {
+    private let help = "Ask about your things"
+    private let question = "What's the oldest thing I have?"
+
+    /// **The host's hint is still the field's**, read whole after its name,
+    /// with a draft or without one, though nothing draws it.
+    @Test func theHintIsTheHosts() {
+        #expect(AskComposerFieldAccessibility(hint: help, draft: "").hintText == Text(verbatim: help))
+        #expect(AskComposerFieldAccessibility(hint: help, draft: question).hintText == Text(verbatim: help))
     }
 
-    /// UIKit's field on visionOS reports its first baseline at its top while
-    /// empty, and with a word in it 18 pt down a 26 pt line, where the hint's
-    /// is 16: the hint goes 2 pt down, where the draft's will be.
-    @Test func onVisionOSTheHintGoesWhereTheDraftsLineWillBe() {
-        let empty = AskComposerHintLayout.hintTop(hintBaseline: 16, fieldBaseline: .leastNormalMagnitude, fieldHeight: 26, inset: 2)
-        let typed = AskComposerHintLayout.hintTop(hintBaseline: 16, fieldBaseline: 18, fieldHeight: 26)
-        #expect(empty == 2)
-        #expect(empty == typed)
+    /// **An empty field answers to its name alone.** Voice Control answers
+    /// to the words on screen, and an empty field shows none: answering to
+    /// the hint too, it would answer to words the reader can't see.
+    @Test func anEmptyFieldAnswersToItsNameAlone() {
+        #expect(AskComposerFieldAccessibility(hint: help, draft: "").inputLabels == [AskComposerWords.yourQuestion])
+        #expect(AskComposerFieldAccessibility(hint: help, draft: " \n").inputLabels == [AskComposerWords.yourQuestion])
     }
 
-    /// The Mac's field reports its baseline 13 pt down a 16 pt line, empty
-    /// or not, as the hint's is.
-    @Test func onTheMacTheHintGoesOnTheFieldsBaseline() {
-        #expect(AskComposerHintLayout.hintTop(hintBaseline: 13, fieldBaseline: 13, fieldHeight: 16) == 0)
-    }
-
-    /// A field whose text sits lower in its frame takes the hint down by as
-    /// much.
-    @Test func aLowerBaselineTakesTheHintDown() {
-        #expect(AskComposerHintLayout.hintTop(hintBaseline: 13, fieldBaseline: 23, fieldHeight: 36) == 10)
-    }
-
-    /// A baseline within a point of the field's top, or on its bottom edge,
-    /// is none, and the hint goes down by the inset.
-    @Test func aBaselineAtAnEdgeIsNone() {
-        for reported: CGFloat in [-4, 0, .leastNormalMagnitude, 0.5, 16, 20] {
-            #expect(AskComposerHintLayout.hintTop(hintBaseline: 13, fieldBaseline: reported, fieldHeight: 16, inset: 0) == 0)
-            #expect(AskComposerHintLayout.hintTop(hintBaseline: 13, fieldBaseline: reported, fieldHeight: 16, inset: 2) == 2)
-        }
+    /// A draft's opening words lead, then the draft whole and the name.
+    @Test func aDraftsWordsLeadTheName() {
+        #expect(AskComposerFieldAccessibility(hint: help, draft: question).inputLabels == [
+            Text(verbatim: "What's the oldest thing"), Text(verbatim: question), AskComposerWords.yourQuestion
+        ])
     }
 }
 
 #if os(iOS) || os(visionOS)
-/// The composer's stack around UIKit's own text field, the field
-/// `AskComposerPlaceholderTests` stands in for on the Mac, measured in a
-/// hosting controller. Height alone: the hint's ink can't be read here,
-/// since `ImageRenderer` draws no UIKit view.
+/// The composer around UIKit's own text field, measured in a hosting
+/// controller. Height alone: `ImageRenderer` draws no UIKit view, and nothing
+/// inside glass, so what the field draws is the UI smoke suite's to read
+/// (`AskScreenSmokeTests`).
 @MainActor
 @Suite(.hangBackstop) struct AskComposerUIKitFieldTests {
-    private func height(hint: String?, draft: String = "") -> CGFloat {
-        let stack = AskComposerFieldStack(
-            placeholder: hint,
-            style: AskGlassForeground(minimum: AskGlassForeground.text),
-            focusField: {},
-            field: {
-                TextField("", text: .constant(draft), axis: .vertical)
-                    .lineLimit(AskComposerMetrics.lines)
-                    .textFieldStyle(.plain)
-                    .font(.body)
-            }
-        )
-        return UIHostingController(rootView: stack)
-            .sizeThatFits(in: CGSize(width: 300, height: CGFloat.greatestFiniteMagnitude)).height
+    /// The composer as a host draws it, the photo button before the field.
+    private struct Composer: View {
+        let draft: String
+        @FocusState var isFocused: Bool
+
+        var body: some View {
+            AskComposer(
+                draft: .constant(draft), isFocused: $isFocused, placeholder: "Ask about your things",
+                accent: .blue, isThinking: false, acceptsAttachments: true,
+                onSend: {}, onStop: {}, onAttach: {}
+            )
+        }
     }
 
-    /// **The hint leaves the empty field one line tall.** UIKit's empty
-    /// field reports its first baseline at its top (`AskComposerHintLayout`),
-    /// and set on that, the hint drew a line above the field's: the stack
-    /// was 38.33 pt tall, not 22, on the iOS 27.2 simulator.
-    @Test func theHintLeavesTheEmptyFieldOneLineTall() {
-        let oneLine = height(hint: nil)
-        #expect(height(hint: "Ask about your things") == oneLine)
-        #expect(height(hint: String(repeating: "Ask about your things. ", count: 6)) == oneLine)
-        #expect(height(hint: nil, draft: "One\nTwo") > oneLine)
+    private func height(draft: String) -> CGFloat {
+        UIHostingController(rootView: Composer(draft: draft))
+            .sizeThatFits(in: CGSize(width: 390, height: CGFloat.greatestFiniteMagnitude)).height
+    }
+
+    /// **An empty composer is as tall as one with a line typed in it**, so
+    /// the first letter moves nothing (house rule 4), and a second line
+    /// grows it.
+    @Test func anEmptyComposerIsOneLineTall() {
+        let empty = height(draft: "")
+        #expect(height(draft: "W") == empty)
+        #expect(height(draft: "What's the oldest thing I have?") == empty)
+        #expect(height(draft: "One\nTwo") > empty)
     }
 }
 #endif

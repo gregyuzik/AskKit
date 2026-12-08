@@ -1260,12 +1260,12 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
 
 `AskComposer` sits in the screen's bottom bar (`safeAreaBar(edge: .bottom)`), or on visionOS, which has
 no edge effect to hide what passes under a bar, below the thread (`AskScreen.withComposer(_:)`): a glass
-capsule tinted with the host's accent, one to four lines tall with the draft. The host's hint takes one
-line, ending in an ellipsis if too long, so an empty field is one line tall; VoiceOver reads the hint
-whole. The hint sits where the draft's first line will be (`AskComposerHintLayout`): on the field's first
-baseline if it reports one, as the Mac's does, or else, as for UIKit's empty field on iOS and visionOS,
-where a typed line's baseline would be: the field's top on iOS, 2 pt down it on visionOS. As the capsule
-grows its corners keep their one-line radius, centred on the circles at the bottom of the row, so the
+capsule tinted with the host's accent, one to four lines tall with the draft. An empty field shows
+nothing and is one line tall, so the first letter typed moves nothing: only what the reader types is
+drawn there, on the composer and on its face in a host's slot. The host's hint (`AskBrand.help`) is the
+field's VoiceOver hint, read after its name, "Your question"; Voice Control and Full Keyboard Access
+know the field by that name, and by the draft's opening words once it has some (`AskSpokenName`). As
+the capsule grows its corners keep their one-line radius, centred on the circles at the bottom of the row, so the
 circles stay as far inside the edge at four lines as at one: a four-line capsule with ends 57 pt round
 ran them out over its rim.
 
@@ -1675,6 +1675,10 @@ Each is the obvious thing to try, ruled out for the reason given.
   style on glass (`AskGlassForeground`); the field's VoiceOver and Voice Control labels and its
   `ask.field` identifier. And it would be two text views, UIKit's and AppKit's. Instead, the composer
   asks UIKit and AppKit for the marked text as a Return comes in (`AskMarkedText`).
+- **A placeholder in the composer's field**, the host's hint drawn while the field is empty. It is
+  words the reader didn't type, in the place their own go, and an empty field asks for a question by
+  being empty, while the first screen's headline and sentence say what Ask is about. VoiceOver still
+  hears the hint, as the field's (`AskBrand.help`).
 - **The keyboard toolbar (`placement: .keyboard`) for Done.** On SDK 27 it is a floating capsule in the
   composer's band, on top of the send button.
 - **A turning conic gradient for the spectrum's glow**, a ring of its colors blurred behind the composer.

@@ -4,7 +4,7 @@ import Foundation
 import SwiftUI
 
 /// The names Voice Control answers to for an element that shows words of the
-/// reader's or the host's: a question, a draft, a placeholder.
+/// reader's: a question or a draft.
 ///
 /// **The words on screen, then the element's name.** Voice Control matches what
 /// a reader says against an element's input labels, and shows the first as its
