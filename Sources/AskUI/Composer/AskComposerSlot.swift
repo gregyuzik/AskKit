@@ -25,8 +25,8 @@ extension EnvironmentValues {
     /// Each slot sets its own in the environment, and only while the Ask tab
     /// is up. Nil where there is no slot, and on the way out of the tab.
     @Entry var askComposerSlotHeldUp: Binding<Bool>?
-    /// What the face in a host's slot draws with, the Ask screen's accent,
-    /// spectrum and accessory button (`AskComposerFaceStyle`), which the
+    /// What the face in a host's slot draws with, the Ask screen's accent
+    /// and accessory button (`AskComposerFaceStyle`), which the
     /// screen writes as it appears and whenever one changes. Each slot sets
     /// its own in the environment, so a window's face draws its own screen's,
     /// and its accessory button opens that window's picker. Nil where there
@@ -102,12 +102,12 @@ extension View {
     /// **The store is all the host hands it.** The slot is mounted on the
     /// `TabView`, away from the screen's arguments, and a host's photo or scan
     /// button opens state that belongs to the screen's own view. So the Ask
-    /// screen in the tab hands the face its accent, its spectrum and its
-    /// accessory button as it appears and whenever one changes, through the
+    /// screen in the tab hands the face its accent and its accessory button
+    /// as it appears and whenever one changes, through the
     /// slot's environment (`askComposerSlotFaceStyle`), and not through the
     /// store, which one app shares across its windows. Until it first
-    /// appears, the face draws in the app's accent color with no spectrum and
-    /// no accessory button.
+    /// appears, the face draws in the app's accent color with no accessory
+    /// button.
     ///
     /// On macOS and visionOS, which have no bottom accessory, this does
     /// nothing, so a host shared across platforms mounts it with no `#if`.
@@ -266,7 +266,7 @@ private struct AskComposerSlot<Domain: AskDomain, Accessory: View>: ViewModifier
 }
 
 /// The composer as it rests in the slot, its face: the accessory button, the
-/// draft on one line, and the send, in the screen's accent and spectrum
+/// draft on one line, and the send, in the screen's accent
 /// (`AskComposerFaceStyle`).
 ///
 /// **A wash, not glass.** The slot draws its own glass capsule, so the accent
@@ -281,8 +281,7 @@ private struct AskComposerSlot<Domain: AskDomain, Accessory: View>: ViewModifier
 /// a tap on the line raises the composer, which scales all the way.
 struct AskComposerFace<Domain: AskDomain>: View {
     let store: AskConversationStore<Domain>
-    /// The accent, spectrum and accessory button of the Ask screen under this
-    /// slot.
+    /// The accent and accessory button of the Ask screen under this slot.
     let style: AskComposerFaceStyle
     /// Whether that screen's own composer is up over this face.
     let isUnderRaisedComposer: Bool
@@ -407,12 +406,9 @@ struct AskComposerFace<Domain: AskDomain>: View {
             }
         } label: {
             Image(systemName: action == .stop ? "stop.fill" : "arrow.up")
-                .font(.body.weight(.bold))
-                .foregroundStyle(AskSendGlyph(accent: accent, spectrum: style.spectrum))
-                .frame(width: glyph, height: glyph)
-                // A fill, as on the composer: the slot is already glass.
-                .background(AskSendFill(accent: accent, spectrum: style.spectrum), in: .circle)
-                .contentTransition(.symbolEffect(.replace))
+                // As on the composer (`AskSendCircle`): filled while it sends
+                // or stops, and bare on the wash on an empty face.
+                .askSendCircle(accent: accent, ground: accent.opacity(Self.wash), fills: action != .focus, diameter: glyph)
                 .frame(width: target, height: target)
                 .contentShape(.circle)
         }
@@ -595,8 +591,8 @@ nonisolated enum AskComposerSlotContent: Equatable {
     }
 }
 
-/// What the face in a host's tab bar slot draws with: the screen's accent, its
-/// spectrum and its accessory button. The host mounts the slot on its `TabView`, away from
+/// What the face in a host's tab bar slot draws with: the screen's accent and
+/// its accessory button. The host mounts the slot on its `TabView`, away from
 /// what it hands the screen, so the Ask screen writes them here as it appears
 /// and whenever they change (`askComposerSlotFaceStyle`), and the face reads
 /// them.
@@ -611,38 +607,31 @@ nonisolated enum AskComposerSlotContent: Equatable {
 final class AskComposerFaceStyle {
     /// The screen's accent, or the app's accent color until it first writes.
     private(set) var accent: Color = .accentColor
-    /// The screen's spectrum (`AskSpectrum`), or none, as there is until it
-    /// first writes.
-    private(set) var spectrum: AskSpectrum?
     /// The button before the field, the screen's
     /// (`AskComposerAccessory.leading`), or none.
     private(set) var accessory: AskComposerAccessory?
 
-    /// The screen's accent, spectrum and accessory button, as it draws them
-    /// now.
-    func update(accent: Color, spectrum: AskSpectrum?, accessory: AskComposerAccessory?) {
+    /// The screen's accent and accessory button, as it draws them now.
+    func update(accent: Color, accessory: AskComposerAccessory?) {
         self.accent = accent
-        self.spectrum = spectrum
         self.accessory = accessory
     }
 }
 
 /// What the face draws of a screen's style, for the screen to tell when it
-/// changes: the accent, the spectrum, and the accessory button's glyph, words
-/// and identifier. Not its action, a closure, which can't be compared: the
+/// changes: the accent, and the accessory button's glyph, words and
+/// identifier. Not its action, a closure, which can't be compared: the
 /// screen writes the action with the rest as it appears and at each change of
 /// these.
 nonisolated struct AskComposerFaceLook: Equatable {
     var accent: Color
-    var spectrum: AskSpectrum?
     var systemImage: String?
     var label: Text?
     var identifier: String?
 
     @MainActor
-    init(accent: Color, spectrum: AskSpectrum?, accessory: AskComposerAccessory?) {
+    init(accent: Color, accessory: AskComposerAccessory?) {
         self.accent = accent
-        self.spectrum = spectrum
         systemImage = accessory?.systemImage
         label = accessory?.label
         identifier = accessory?.identifier

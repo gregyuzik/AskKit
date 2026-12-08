@@ -35,9 +35,6 @@ public struct AskComposer: View {
     /// drawn.
     private let hint: String
     private let accent: Color
-    /// What the send circle wears in place of the accent: `AskScreen`'s
-    /// spectrum, which a host sets on the screen (`AskSpectrum`).
-    private let spectrum: AskSpectrum?
     private let isThinking: Bool
     private let acceptsAttachments: Bool
     private let onSend: () -> Void
@@ -96,7 +93,7 @@ public struct AskComposer: View {
     ///     the reader types is shown in it.
     ///   - accent: The capsule's tint, at up to half strength (less on a
     ///     light accent in dark mode, where the draft's words would fall under
-    ///     4.5:1 at half), and the circle's fill.
+    ///     4.5:1 at half), and the circle's fill while it sends or stops.
     ///   - isThinking: Whether a turn is in flight. The circle then stops, the
     ///     accessory button is disabled, and Return types nothing.
     ///   - acceptsAttachments: Whether the domain takes photos. With
@@ -125,34 +122,10 @@ public struct AskComposer: View {
         onAttach: (() -> Void)? = nil,
         accessory: AskComposerAccessory? = nil
     ) {
-        self.init(
-            draft: draft, isFocused: isFocused, placeholder: placeholder,
-            accent: accent, spectrum: nil, isThinking: isThinking,
-            acceptsAttachments: acceptsAttachments, onSend: onSend, onStop: onStop,
-            onAttach: onAttach, accessory: accessory
-        )
-    }
-
-    /// The composer `AskScreen` draws, its send circle in the screen's
-    /// spectrum where the host set one.
-    init(
-        draft: Binding<String>,
-        isFocused: FocusState<Bool>.Binding,
-        placeholder: String,
-        accent: Color,
-        spectrum: AskSpectrum?,
-        isThinking: Bool,
-        acceptsAttachments: Bool,
-        onSend: @escaping () -> Void,
-        onStop: @escaping () -> Void,
-        onAttach: (() -> Void)?,
-        accessory: AskComposerAccessory?
-    ) {
         _draft = draft
         _isFocused = isFocused
         self.hint = placeholder
         self.accent = accent
-        self.spectrum = spectrum
         self.isThinking = isThinking
         self.acceptsAttachments = acceptsAttachments
         self.onSend = onSend
@@ -460,16 +433,10 @@ public struct AskComposer: View {
             }
         } label: {
             Image(systemName: glyphName)
-                .font(.body.weight(.bold))
-                // White, or black on an accent or a spectrum too light to
-                // hold white at 3:1 (`AskOnAccent`, `AskSendGlyph`).
-                .foregroundStyle(AskSendGlyph(accent: accent, spectrum: spectrum))
-                .frame(width: circle, height: circle)
-                // A fill, not glass: the composer's capsule is already glass,
-                // and glass can't sample glass. The accent, or the spectrum's
-                // gradient from corner to corner (`AskSendFill`).
-                .background(AskSendFill(accent: accent, spectrum: spectrum), in: .circle)
-                .contentTransition(.symbolEffect(.replace))
+                // Filled with the accent while it sends or stops, and a bare
+                // glyph on the capsule while the field is empty
+                // (`AskSendCircle`).
+                .askSendCircle(accent: accent, ground: capsuleTint, fills: isThinking || !trimmed.isEmpty, diameter: circle)
                 // The circle grows by what its widest glyph grows from 34 pt,
                 // and the hit region by the same from 44 (28 and 32 on the
                 // Mac, and a 60 pt region on visionOS), so the glyph never
@@ -478,8 +445,7 @@ public struct AskComposer: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        // Lit in the hit region's circle, round the fill. The fill is the
-        // button's shape already, so Button Shapes adds none.
+        // Lit in the hit region's circle, round the fill or the bare glyph.
         .askHoverEffect(in: .circle)
         .accessibilityShowsLargeContentViewer()
         .keyboardShortcut(isThinking ? "." : .return, modifiers: .command)

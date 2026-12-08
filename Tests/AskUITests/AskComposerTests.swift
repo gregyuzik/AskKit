@@ -121,6 +121,18 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
     }
 }
 
+/// What the composer's circle is filled with (`AskSendCircle`).
+@Suite(.hangBackstop) struct AskSendCircleTests {
+    /// **The accent while it sends or stops, and nothing with the field
+    /// empty**, whatever spectrum the host set: the circle has no spectrum to
+    /// wear.
+    @Test func theSendCircleFillsWithTheAccentOnlyWhileItSendsOrStops() {
+        let environment = EnvironmentValues()
+        #expect(AskSendFill(accent: .orange, fills: true).resolve(in: environment) == .orange)
+        #expect(AskSendFill(accent: .orange, fills: false).resolve(in: environment) == .clear)
+    }
+}
+
 #if os(macOS)
 /// What the composer hands the menu bar: a value that changes only when Send
 /// or Stop turns on or off, so `AskCommands` isn't rebuilt on every keystroke.

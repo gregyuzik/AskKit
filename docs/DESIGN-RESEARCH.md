@@ -34,9 +34,9 @@ interfaces ask of a screen like Ask (§1 to §3), and how AskKit applies each (�
   (`AskConversationStore.prefill(_:scope:send:)`).
 - **Apple Intelligence's visual grammar.** The multicolor shimmer border is the system's signature, Siri's
   and Writing Tools', which a third-party surface doesn't imitate. AskKit draws no colored border: the
-  spectrum look is the host's own colors, opt-in, on the send circle and the streaming caret alone, and
-  the composer is plain glass. The `apple.intelligence` symbol belongs on the first screen's disclosure
-  and the settings card, **not on every message**; the host's own mark is the identity.
+  spectrum look is the host's own colors, opt-in, on the streaming caret alone, and the composer is plain
+  glass with its circle in the accent. The `apple.intelligence` symbol belongs on the first screen's
+  disclosure and the settings card, **not on every message**; the host's own mark is the identity.
 
 ## 2. Research on chat UX (NN/g, 2025–2026)
 

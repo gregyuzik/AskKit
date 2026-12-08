@@ -93,7 +93,7 @@ nonisolated struct AskRevealRenderer: TextRenderer {
         case .color(let color):
             context.fill(Path(ellipseIn: dot), with: .color(color))
         case .gradient(let colors):
-            // The send circle's gradient, corner to corner, over a soft glow
+            // The spectrum's gradient, corner to corner, over a soft glow
             // of itself: one blurred fill a frame, a dot's worth of pixels.
             let shading = GraphicsContext.Shading.linearGradient(
                 Gradient(colors: colors),

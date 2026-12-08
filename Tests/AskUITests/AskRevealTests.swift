@@ -1013,7 +1013,7 @@ import SwiftUI
     /// 3.52:1 it was judged at.
     @Test func theAccentsCircleIsFlat() throws {
         let host = Rectangle()
-            .fill(AskSendFill(accent: Color(red: 0, green: 136 / 255, blue: 1), spectrum: nil))
+            .fill(AskSendFill(accent: Color(red: 0, green: 136 / 255, blue: 1), fills: true))
             .frame(width: 10, height: 100)
         let renderer = ImageRenderer(content: host)
         renderer.scale = 1

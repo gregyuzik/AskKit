@@ -277,8 +277,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// its face away (`AskComposerSlotCover`). This screen reports it, and the
     /// slot sets it in the environment only while the Ask tab is up.
     @Environment(\.askComposerSlotCover) private var slotCover
-    /// Where a host's slot hears this screen's accent, spectrum and accessory
-    /// button, for its face to draw with (`askComposerSlotFaceStyle`).
+    /// Where a host's slot hears this screen's accent and accessory button,
+    /// for its face to draw with (`askComposerSlotFaceStyle`).
     @Environment(\.askComposerSlotFaceStyle) private var slotFaceStyle
     /// Where a host's slot hears that this screen's composer is up over its
     /// face (`askComposerSlotRaised`).
@@ -693,7 +693,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             await store.prewarm(for: screenID)
         }
         // The face in a host's tab bar slot (`askComposerSlot`) draws with
-        // this screen's accent, its spectrum and the button before its field,
+        // this screen's accent and the button before its field,
         // handed to this window's slot and no other's. The thread coming back from under a
         // pushed item gives the slot back its face (`AskComposerSlotCover`).
         .onAppear {
@@ -712,8 +712,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // closed.
         .task(id: tipSettling) { await settleTipGates() }
         // A host's accent can change on screen, such as one that dims with
-        // its window, and so can its spectrum and its accessory button.
-        .onChange(of: AskComposerFaceLook(accent: accent, spectrum: spectrum, accessory: slotFaceAccessory)) { _, _ in
+        // its window, and so can its accessory button.
+        .onChange(of: AskComposerFaceLook(accent: accent, accessory: slotFaceAccessory)) { _, _ in
             writeSlotFaceStyle()
         }
         // The warm session is released on the way out, unless another
@@ -1939,11 +1939,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .leading(composerAccessory, acceptsAttachments: store.domain.acceptsPhotoAttachments, onAttach: onAttach)
     }
 
-    /// Hands the face in a host's slot this screen's accent, spectrum and
-    /// accessory button, action and all: as the screen appears, and whenever
+    /// Hands the face in a host's slot this screen's accent and accessory
+    /// button, action and all: as the screen appears, and whenever
     /// what the face draws of them changes (`AskComposerFaceLook`).
     private func writeSlotFaceStyle() {
-        slotFaceStyle?.update(accent: accent, spectrum: spectrum, accessory: slotFaceAccessory)
+        slotFaceStyle?.update(accent: accent, accessory: slotFaceAccessory)
     }
 
     /// Hands the slot's cover what this screen's coming or going did to it,
@@ -1992,7 +1992,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 isFocused: $isComposerFocused,
                 placeholder: store.brand.help,
                 accent: accent,
-                spectrum: spectrum,
                 isThinking: store.isThinking,
                 acceptsAttachments: store.domain.acceptsPhotoAttachments,
                 onSend: { store.ask(store.draft) },
@@ -2589,10 +2588,10 @@ where Mark == AskDefaultMark, Tiles == AskDefaultTiles<Domain.Row>, Disclosure =
     ///     proposal's card, the nothing-to-ask screen's button, and the face in
     ///     a host's slot. The app's accent color by default.
     ///   - spectrum: A run of colors for the spectrum look (`AskSpectrum`),
-    ///     such as `.aurora`: the send circle and the reveal's caret in a
-    ///     gradient of it in place of the accent, the send circle on the face
-    ///     in a host's slot too. Everything else keeps the accent, and so do
-    ///     those two under Increase Contrast. Nil by default, for none.
+    ///     such as `.aurora`: the reveal's caret in a gradient of it in place
+    ///     of the accent. Everything else keeps the accent, the composer's
+    ///     send circle included, and so does the caret under Increase
+    ///     Contrast. Nil by default, for none.
     ///   - nothingToAskAction: The button on the nothing-to-ask first screen,
     ///     its label and what it does, such as opening the host's sheet for
     ///     adding something (`AskNothingToAskAction`). The button shows
@@ -2827,8 +2826,8 @@ extension AskScreen {
 struct AskScreenConfiguration {
     /// The color the screen tints its own surfaces with.
     var accent: Color
-    /// What the composer's send circle and the reveal's caret wear in place
-    /// of the accent, or nil for the accent alone (`AskSpectrum`).
+    /// What the reveal's caret wears in place of the accent, or nil for the
+    /// accent alone (`AskSpectrum`).
     var spectrum: AskSpectrum?
     /// The button on the nothing-to-ask first screen, its label and what it
     /// does, or nil for no button. Only the host knows where adding something
