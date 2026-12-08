@@ -183,7 +183,7 @@ extension AskEngineTests {
     /// that.
     @Test func aSeededWarmsPrefixOpensThePromptARecapIncluded() async throws {
         let (engine, _, session, _) = makeWarmingEngine()
-        let long = String(repeating: "Play it loud. ", count: 180)
+        let long = Self.longAnswer
         // Every turn past the device's line, so each rolls over.
         session.script(FakeSession.Script(usage: AskUsage(inputTokens: 5_000, outputTokens: 200), contextSize: 8_192))
         session.scripts([grounded(long + "One."), grounded(long + "Two."), grounded("Three.")])

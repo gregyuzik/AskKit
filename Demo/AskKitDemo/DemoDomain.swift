@@ -504,19 +504,15 @@ nonisolated struct DemoDomain: AskDomain {
         [DemoSearchTool(context: context)]
     }
 
-    /// Three sentences: short, as house rule 3 asks
-    /// (`AskDomain.instructions(tier:isConversation:answerLanguage:)` has the
-    /// measurement), and none naming the answer's language, since AskKit adds
-    /// Apple's sentences for it. Every category and activity mapping that
-    /// would have gone here lives in the tool's `@Guide`s instead.
-    /// `isConversation` is unused here: the demo registers one tool and
-    /// registers it always, so there is nothing for a one-shot to narrow.
+    /// One sentence, as minimal as house rule 3 asks: the call and what to
+    /// name. What the domain is about is `promptPrefix`'s line, the answer's
+    /// length and plain sentences are the answer's own `@Guide`, AskKit adds
+    /// Apple's sentences for the answer's language, and every category and
+    /// activity mapping lives in the tool's `@Guide`s. `isConversation` is
+    /// unused here: the demo registers one tool and registers it always, so
+    /// there is nothing for a one-shot to narrow.
     func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String {
-        """
-        You answer questions about the things one person owns, and about nothing else.
-        Call search_my_things before you answer, and name only titles it returned.
-        Answer in two or three sentences of plain prose, with no headings and no lists.
-        """
+        "Call search_my_things first, and name only titles it returns."
     }
 
     /// Byte-stable: no date, no counts, nothing that moves between the warm

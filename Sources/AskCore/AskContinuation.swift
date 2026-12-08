@@ -608,20 +608,21 @@ nonisolated package enum AskContinuation {
     // MARK: - The seed
 
     /// An on-device session's fixed cost before its first prompt, in tokens,
-    /// measured on a domain with ten tools: instructions 612, the tools
-    /// 1,898 and `AskReply`'s schema 698. A seed's first prompt carries the
-    /// schema, as a session's first request does (`AskSession.seed(_:)`).
+    /// for a domain with ten tools: instructions 612 and the tools 1,898,
+    /// measured for 0.1.0 (2026-10-27), and `AskReply`'s schema 309,
+    /// counted with `SystemLanguageModel.tokenCount(for:)` once its guides
+    /// became short phrases (#186, 2026-12-08). A seed's first prompt carries
+    /// the schema, as a session's first request does (`AskSession.seed(_:)`).
     ///
     /// **The fallback, where the session's own count isn't there**
     /// (`AskSession.fixedTokenCost(for:)`): Private Cloud Compute's sessions,
     /// a host's, any on watchOS, and an on-device count that failed or ran
     /// past the turn's deadline. A domain with three tools is then budgeted
     /// as one with ten, and an older exchange a larger seed would have held
-    /// goes to the recap. Measured before `AskReply.tiles` took its bound,
-    /// and before `AskReply`'s guides became short phrases, which took its
-    /// schema to 309: an estimate, kept as measured, so it now budgets about
-    /// 400 tokens high, and a seed it plans holds a little less.
-    static let onDeviceSessionCost = 3_210
+    /// goes to the recap. Ten tools, not the five the engine holds a domain's
+    /// groups to (`AskToolGroup.onDeviceToolLimit`): a domain that writes
+    /// `makeTools(_:)` alone keeps its one group whole, at any size.
+    static let onDeviceSessionCost = 2_819
 
     /// What one on-device follow-up added to its session, in tokens, at the
     /// most of three measured: 712, 789 and 847, each sent without the
@@ -641,15 +642,16 @@ nonisolated package enum AskContinuation {
     /// can go on from, with room for one measured follow-up**: the session's
     /// fixed cost, the seed and a follow-up (`onDeviceMeasuredTurn`) end at
     /// the line a turn may start at (85% of the window less
-    /// `onDeviceTurnReserve`): 6,963 − 1,800 − 3,210 − 850 = 1,103 tokens on
+    /// `onDeviceTurnReserve`): 6,963 − 1,800 − 2,819 − 850 = 1,494 tokens on
     /// 8,192. The seeded session takes a second turn before it rolls over and
     /// seeds again. Its worst turn, a follow-up prompt (about 220), a first
     /// reply to the answer cap (1,024), the app's rows for the grounded retry
     /// (about 1,200) and the re-ask to the cap again, comes to 7,781 with the
-    /// session's cost and the seed, inside the window; a turn that passes it
-    /// anyway throws `LanguageModelError.contextSizeExceeded` and rolls over
-    /// as any overflow does ("Managing the context window", *Handle context
-    /// window errors*).
+    /// session's cost and the seed, which come to 4,313 together whatever the
+    /// cost, the seed taking what the cost leaves: inside the window. A turn
+    /// that passes it anyway throws `LanguageModelError.contextSizeExceeded`
+    /// and rolls over as any overflow does ("Managing the context window",
+    /// *Handle context window errors*).
     ///
     /// **On Private Cloud Compute, half of what a session may reach before
     /// it rolls over**, the other half for its turns: a record of three

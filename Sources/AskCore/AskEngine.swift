@@ -1831,8 +1831,9 @@ public actor AskEngine<Domain: AskDomain> {
         }
         let plan = AskContinuation.seeding(record, budget: budget, cost: cost)
         if tier == .onDevice, window != nil {
-            // For the probe: the fixed cost counted against the measured
-            // 3,210, and what counting cost the turn.
+            // For the probe: the fixed cost counted against
+            // `AskContinuation.onDeviceSessionCost`, and what counting cost
+            // the turn.
             if let counted {
                 log.routing("\(tier.rawValue) planned the seed from counted tokens: fixed cost \(counted.fixedCost), budget \(budget ?? 0), \(counted.counts.count) exchanges counted in \(counted.milliseconds) ms")
             } else {
@@ -2034,8 +2035,7 @@ public actor AskEngine<Domain: AskDomain> {
         // rolled back out of the transcript the re-ask runs on (`AskRunaway`).
         let lines = [rolledBack?.recap].compactMap(\.self) + domainLines + [rolledBack?.steer].compactMap(\.self)
         let found = (
-            "These are the things the app found for this question — answer only from them, "
-            + "and do not search again: <tool_result>"
+            "Answer only from these, without searching again: <tool_result>"
             // Both, and in this order: `sanitizeForFence` drops what a reader
             // can't see and the controls, turns each straight double quote
             // into ″ (`AskPrompt.clamp` says why) and redacts the tags AskKit

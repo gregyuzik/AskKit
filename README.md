@@ -53,7 +53,7 @@
 ## What it is
 
 AskKit is a harness and a screen over Apple's Foundation Models. Your app supplies one `AskDomain`: the
-tools that read its data, a few sentences of instructions, and its copy. AskKit supplies the rest: the
+tools that read its data, a sentence or two of instructions, and its copy. AskKit supplies the rest: the
 engine (`AskCore`), which picks the model, keeps the thread and holds each answer to your data, and the
 SwiftUI screen (`AskUI`). It uses the framework as Apple documents it, and adds only what the framework
 leaves to the app.
@@ -151,10 +151,7 @@ nonisolated struct LibraryDomain: AskDomain {
 
     func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String {
         // In English, naming no language: AskKit adds Apple's sentences for the locale and the language.
-        """
-        You answer questions about the books one person owns, and about nothing else.
-        Call search_books before you answer, and name only titles it returned.
-        """
+        "Answer questions about the books one person owns. Call search_books first, and name only titles it returns."
     }
 
     func search(_ arguments: BookQuery, context: AskToolContext<Book>) async throws -> String {
@@ -376,10 +373,7 @@ nonisolated struct AssistantDomain: AskDomain {
 
     func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String {
         // In English, naming no language: AskKit adds Apple's sentences for the locale and the language.
-        """
-        You are a helpful assistant inside an app. Answer in a few plain sentences.
-        To convert a distance, call convert_distance and give its result.
-        """
+        "Call convert_distance for any distance conversion."
     }
 }
 ```
