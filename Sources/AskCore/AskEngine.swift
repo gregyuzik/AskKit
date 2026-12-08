@@ -1831,8 +1831,9 @@ public actor AskEngine<Domain: AskDomain> {
         }
         let plan = AskContinuation.seeding(record, budget: budget, cost: cost)
         if tier == .onDevice, window != nil {
-            // For the probe: the fixed cost counted against the measured
-            // 3,210, and what counting cost the turn.
+            // For the probe: the fixed cost counted against
+            // `AskContinuation.onDeviceSessionCost`, and what counting cost
+            // the turn.
             if let counted {
                 log.routing("\(tier.rawValue) planned the seed from counted tokens: fixed cost \(counted.fixedCost), budget \(budget ?? 0), \(counted.counts.count) exchanges counted in \(counted.milliseconds) ms")
             } else {
