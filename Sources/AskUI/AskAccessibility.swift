@@ -200,7 +200,7 @@ nonisolated public enum AskAnnouncement {
             return String(
                 localized: "Answer ready. It read your words only.",
                 bundle: #bundle,
-                comment: "Spoken by VoiceOver when an Ask answer has finished arriving for a question the reader asked with a photo, and the model that answered did not see the photo: the on-device model reads no photos, and the app can answer on its own. Says in speech what the note under the question says on screen (\"This answer read your words only.\"). \"It\" is the answer; \"your words\" are the words the reader typed."
+                comment: "Spoken by VoiceOver when an Ask answer has finished arriving for a question the reader asked with a photo, and what answered did not see the photo: the app answering on its own, without a model. Says in speech what the note under the question says on screen (\"This answer read your words only.\"). \"It\" is the answer; \"your words\" are the words the reader typed."
             )
         }
         return String(

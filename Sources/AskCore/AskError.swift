@@ -110,18 +110,23 @@ nonisolated public enum AskError: LocalizedError, Equatable, Sendable, Codable {
     /// about the question, so asking it again only refuses again.
     case refused
     /// Private Cloud Compute couldn't be reached: a network failure, the
-    /// service unavailable, a rate limit, a timeout, or its context gate. The
-    /// turn is handed down to the on-device model when that model can serve,
-    /// so this is the turn's error only when it can't. Either way the engine
-    /// tells the seam (`AskModelSeam.noteTransportFailure(on:)`), and
-    /// `AppleModelSeam` cools the tier for 60 s, or until a later reset a rate
-    /// limit named, so the next question goes to the on-device model when it
-    /// can serve. When it can't, the next question, Try Again's included, asks
-    /// Private Cloud Compute all the same, cooling or not.
+    /// service unavailable, a rate limit, a timeout, or its context gate. A
+    /// turn on it is handed down to a tier the seam lists below it that can
+    /// serve, and this is the turn's error where there is none: under
+    /// `AppleModelSeam`, which lists the on-device model first, Private Cloud
+    /// Compute takes a turn only when the device can't serve or has handed it
+    /// over, so this is that turn's error. Either way the engine tells the
+    /// seam (`AskModelSeam.noteTransportFailure(on:)`), and `AppleModelSeam`
+    /// cools the tier for 60 s, or until a later reset a rate limit named. The
+    /// next question, Try Again's included, still asks Private Cloud Compute
+    /// when nothing else can serve, cooling or not.
     case privateCloudUnreachable
     /// The turn outgrew the model's window, even on a fresh session: a
     /// follow-up that overflows rolls over to one once before this is its
-    /// error.
+    /// error. On the device it then hands the turn over, once, to Private
+    /// Cloud Compute, whose window is four times larger, where that tier can
+    /// serve (`askHandsOver(_:from:)`), and is the turn's error only where it
+    /// can't, or where the turn overflows there too.
     case contextTooLarge
     /// The question carried a photo, and the session or engine answering it
     /// can't take one. It fails rather than answering as though it had seen
@@ -147,9 +152,10 @@ nonisolated public enum AskError: LocalizedError, Equatable, Sendable, Codable {
     /// (`AskTriage.tag(for:)`), which says which of the three it was.
     case requestNotSupported
     /// The daily Private Cloud Compute quota is spent. `resetDate` is when it
-    /// resets, when that is known. The turn is handed down to the on-device
-    /// model when that model can serve, and this is the turn's error when it
-    /// can't. Once the quota is known to be spent, a question with nothing
+    /// resets, when that is known. A turn on it is handed down to a tier the
+    /// seam lists below it that can serve, and this is the turn's error where
+    /// there is none, as under `AppleModelSeam`, which asks Private Cloud
+    /// Compute only for a turn the device can't take. Once the quota is known to be spent, a question with nothing
     /// below to serve it fails with this at once, asking Private Cloud Compute
     /// nothing and spending no request, with the reset date the mirror holds
     /// (`AskModelStatus.resetDate`). Retryable: Try Again asks once the quota

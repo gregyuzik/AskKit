@@ -1522,7 +1522,7 @@
       }
     },
     "Answer ready. It read your words only." : {
-      "comment" : "Spoken by VoiceOver when an Ask answer has finished arriving for a question the reader asked with a photo, and the model that answered did not see the photo: the on-device model reads no photos, and the app can answer on its own. Says in speech what the note under the question says on screen (\"This answer read your words only.\"). \"It\" is the answer; \"your words\" are the words the reader typed.",
+      "comment" : "Spoken by VoiceOver when an Ask answer has finished arriving for a question the reader asked with a photo, and what answered did not see the photo: the app answering on its own, without a model. Says in speech what the note under the question says on screen (\"This answer read your words only.\"). \"It\" is the answer; \"your words\" are the words the reader typed.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -1670,157 +1670,312 @@
         }
       }
     },
-    "Answers come from Apple's Private Cloud Compute whenever it can serve, and from the on-device model when it can't." : {
-      "comment" : "Settings explanation under the Ask status line: which model answers a question, and when.",
+    "Answers come from Apple's Private Cloud Compute." : {
+      "comment" : "Settings explanation under the Ask status line, when the on-device model can't answer here (Apple Intelligence off, still downloading, or not writing the app's language) and Apple's Private Cloud Compute answers every question instead. Private Cloud Compute is Apple's product name and stays in English.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تأتي الإجابات من Private Cloud Compute من Apple كلما كانت متاحة، ومن النموذج على الجهاز عندما لا تكون متاحة."
+            "value" : "تأتي الإجابات من Private Cloud Compute من Apple.‏"
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Odpovědi přicházejí z Private Cloud Compute od společnosti Apple, kdykoli je to možné, a jinak z modelu na zařízení."
+            "value" : "Odpovědi přicházejí z Private Cloud Compute od společnosti Apple."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Svar kommer fra Apples Private Cloud Compute, når den kan svare, og ellers fra modellen på enheden."
+            "value" : "Svar kommer fra Apples Private Cloud Compute."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Antworten kommen von Private Cloud Compute von Apple, wann immer es antworten kann, und sonst vom Modell auf dem Gerät."
+            "value" : "Antworten kommen von Private Cloud Compute von Apple."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Answers come from Apple’s Private Cloud Compute whenever it can serve, and from the on-device model when it can’t."
+            "value" : "Answers come from Apple’s Private Cloud Compute."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las respuestas provienen de Private Cloud Compute de Apple siempre que pueda responder y, si no, del modelo del dispositivo."
+            "value" : "Las respuestas provienen de Private Cloud Compute de Apple."
           }
         },
         "es-MX" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las respuestas provienen de Private Cloud Compute de Apple siempre que pueda responder y, si no, del modelo del dispositivo."
+            "value" : "Las respuestas provienen de Private Cloud Compute de Apple."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les réponses viennent de Private Cloud Compute d’Apple dès qu’il peut répondre, et sinon du modèle sur l’appareil."
+            "value" : "Les réponses viennent de Private Cloud Compute d’Apple."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "התשובות מגיעות מ‑Private Cloud Compute של Apple בכל פעם שהוא זמין, ואחרת מהמודל שבמכשיר."
+            "value" : "התשובות מגיעות מ‑Private Cloud Compute של Apple."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jawaban berasal dari Private Cloud Compute milik Apple jika tersedia, dan dari model di perangkat jika tidak."
+            "value" : "Jawaban berasal dari Private Cloud Compute milik Apple."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le risposte arrivano da Private Cloud Compute di Apple ogni volta che può rispondere, altrimenti dal modello sul dispositivo."
+            "value" : "Le risposte arrivano da Private Cloud Compute di Apple."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "回答は、AppleのPrivate Cloud Computeが利用できるときはそちらから、利用できないときはデバイス上のモデルから提供されます。"
+            "value" : "回答は、AppleのPrivate Cloud Computeから提供されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "답변은 Apple의 Private Cloud Compute를 사용할 수 있을 때는 거기에서, 그렇지 않을 때는 기기 내 모델에서 제공됩니다."
+            "value" : "답변은 Apple의 Private Cloud Compute에서 제공됩니다."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Svar kommer fra Apples Private Cloud Compute når den kan svare, og ellers fra modellen på enheten."
+            "value" : "Svar kommer fra Apples Private Cloud Compute."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Antwoorden komen van Apples Private Cloud Compute wanneer dat kan antwoorden, en anders van het model op het apparaat."
+            "value" : "Antwoorden komen van Apples Private Cloud Compute."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Odpowiedzi pochodzą z Private Cloud Compute firmy Apple, kiedy usługa jest dostępna, a z modelu na urządzeniu, gdy nie jest."
+            "value" : "Odpowiedzi pochodzą z Private Cloud Compute firmy Apple."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As respostas vêm do Private Cloud Compute da Apple sempre que ele puder responder e, caso contrário, do modelo no dispositivo."
+            "value" : "As respostas vêm do Private Cloud Compute da Apple."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ответы приходят из Private Cloud Compute от Apple, когда он доступен, а иначе — от модели на устройстве."
+            "value" : "Ответы приходят из Private Cloud Compute от Apple."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Svar kommer från Apples Private Cloud Compute när det kan svara, annars från modellen på enheten."
+            "value" : "Svar kommer från Apples Private Cloud Compute."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "คำตอบมาจาก Private Cloud Compute ของ Apple เมื่อใช้งานได้ และมาจากโมเดลบนอุปกรณ์เมื่อใช้งานไม่ได้"
+            "value" : "คำตอบมาจาก Private Cloud Compute ของ Apple"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yanıtlar, yanıt verebildiği sürece Apple’ın Private Cloud Compute hizmetinden, veremediğinde ise aygıttaki modelden gelir."
+            "value" : "Yanıtlar Apple’ın Private Cloud Compute hizmetinden gelir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відповіді надходять від Private Cloud Compute компанії Apple, коли сервіс доступний, а якщо ні, то від моделі на пристрої."
+            "value" : "Відповіді надходять від Private Cloud Compute компанії Apple."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Câu trả lời đến từ Private Cloud Compute của Apple bất cứ khi nào nó có thể phục vụ, và từ mô hình trên thiết bị khi không thể."
+            "value" : "Câu trả lời đến từ Private Cloud Compute của Apple."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只要 Private Cloud Compute 可用，回答就来自 Apple 的 Private Cloud Compute；否则来自设备端模型。"
+            "value" : "回答来自 Apple 的 Private Cloud Compute。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只要Private Cloud Compute可用，回答就來自Apple的Private Cloud Compute；否則來自裝置端模型。"
+            "value" : "回答來自Apple的Private Cloud Compute。"
+          }
+        }
+      }
+    },
+    "Answers come from the on-device model, and from Apple's Private Cloud Compute when a question needs the larger model." : {
+      "comment" : "Settings explanation under the Ask status line: answers come from the Apple Intelligence model running on this device by default, and from Apple's Private Cloud Compute (a larger model on Apple's servers) only when a question needs it, such as one too long for the on-device model. Private Cloud Compute is Apple's product name and stays in English.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تأتي الإجابات من النموذج على الجهاز، ومن Private Cloud Compute من Apple عندما يحتاج السؤال إلى النموذج الأكبر."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odpovědi přicházejí z modelu na zařízení a z Private Cloud Compute od společnosti Apple, když otázka vyžaduje větší model."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar kommer fra modellen på enheden, og fra Apples Private Cloud Compute, når et spørgsmål kræver den større model."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antworten kommen vom Modell auf dem Gerät und nur dann von Private Cloud Compute von Apple, wenn eine Frage das größere Modell benötigt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answers come from the on-device model, and from Apple’s Private Cloud Compute when a question needs the larger model."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las respuestas provienen del modelo del dispositivo y de Private Cloud Compute de Apple cuando una pregunta necesita el modelo más grande."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las respuestas provienen del modelo del dispositivo y de Private Cloud Compute de Apple cuando una pregunta necesita el modelo más grande."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les réponses viennent du modèle sur l’appareil, et de Private Cloud Compute d’Apple lorsqu’une question nécessite le modèle plus grand."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "התשובות מגיעות מהמודל שבמכשיר, ומ‑Private Cloud Compute של Apple כשהשאלה דורשת את המודל הגדול יותר."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jawaban berasal dari model di perangkat, dan dari Private Cloud Compute milik Apple jika pertanyaan memerlukan model yang lebih besar."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le risposte arrivano dal modello sul dispositivo e, quando una domanda richiede il modello più grande, da Private Cloud Compute di Apple."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答は、デバイス上のモデルから提供されるほか、質問にもっと大きなモデルが必要な場合はAppleのPrivate Cloud Computeから提供されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "답변은 기기 내 모델에서 제공되며, 질문에 더 큰 모델이 필요한 경우에는 Apple의 Private Cloud Compute에서 제공됩니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar kommer fra modellen på enheten, og fra Apples Private Cloud Compute, når et spørsmål trenger den større modellen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antwoorden komen van het model op het apparaat en, wanneer een vraag het grotere model nodig heeft, van Apples Private Cloud Compute."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Odpowiedzi pochodzą z modelu na urządzeniu, a z Private Cloud Compute firmy Apple, gdy pytanie wymaga większego modelu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As respostas vêm do modelo no dispositivo e, quando uma pergunta precisa do modelo maior, do Private Cloud Compute da Apple."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответы приходят от модели на устройстве, а из Private Cloud Compute от Apple — когда вопрос требует более крупной модели."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar kommer från modellen på enheten, och från Apples Private Cloud Compute, när en fråga behöver den större modellen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "คำตอบมาจากโมเดลบนอุปกรณ์ และมาจาก Private Cloud Compute ของ Apple เมื่อคำถามต้องใช้โมเดลที่ใหญ่กว่า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yanıtlar aygıttaki modelden gelir; yalnızca bir soru daha büyük modeli gerektirdiğinde ise Apple’ın Private Cloud Compute hizmetinden gelir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відповіді надходять від моделі на пристрої, а від Private Cloud Compute компанії Apple — лише тоді, коли запитання потребує більшої моделі."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Câu trả lời đến từ mô hình trên thiết bị, và từ Private Cloud Compute của Apple khi câu hỏi cần mô hình lớn hơn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答来自设备端模型，当某个问题需要更大的模型时则来自 Apple 的 Private Cloud Compute。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答來自裝置端模型，當某個問題需要更大的模型時則來自Apple的Private Cloud Compute。"
           }
         }
       }
@@ -9518,155 +9673,6 @@
         }
       }
     },
-    "Photos need Private Cloud Compute" : {
-      "comment" : "Line on the chip above the Ask composer when the next question will be answered on this device, which reads no photos. Private Cloud Compute is Apple's product name and stays in English.",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "الصور تحتاج إلى Private Cloud Compute‏"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fotografie vyžadují Private Cloud Compute"
-          }
-        },
-        "da" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Billeder kræver Private Cloud Compute"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fotos erfordern Private Cloud Compute"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las fotos necesitan Private Cloud Compute"
-          }
-        },
-        "es-MX" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las fotos necesitan Private Cloud Compute"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les photos nécessitent Private Cloud Compute."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "תמונות דורשות Private Cloud Compute"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Foto memerlukan Private Cloud Compute"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le foto richiedono Private Cloud Compute"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "写真にはPrivate Cloud Computeが必要です"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사진에는 Private Cloud Compute가 필요합니다."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bilder krever Private Cloud Compute"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Foto’s vereisen Private Cloud Compute"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zdjęcia wymagają Private Cloud Compute"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fotos precisam do Private Cloud Compute"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Для фото нужен Private Cloud Compute"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Foton kräver Private Cloud Compute"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "รูปภาพต้องใช้ Private Cloud Compute"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fotoğraflar için Private Cloud Compute gerekiyor"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Для фото потрібен Private Cloud Compute"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ảnh cần có Private Cloud Compute"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "照片需要 Private Cloud Compute"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "照片需要Private Cloud Compute"
-          }
-        }
-      }
-    },
     "Pinch and hold a chat to delete it." : {
       "comment" : "Tip on Apple Vision Pro under 'Delete a Chat', pointing at one of the reader's earlier Ask chats in the list of chats.",
       "localizations" : {
@@ -12080,7 +12086,7 @@
       }
     },
     "Starting over…" : {
-      "comment" : "Ask wait row when a turn threw away what it had and began again — because the model answered without reading anything, because the tier serving it went out, or because a follow-up outgrew the model's context and is being asked again on a fresh session.",
+      "comment" : "Ask wait row when a turn threw away what it had and began again — because the model answered without reading anything, because the tier serving it went out, because the question outgrew the on-device model's context and Private Cloud Compute is taking it, or because a follow-up outgrew the model's context and is being asked again on a fresh session.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -12986,7 +12992,7 @@
       }
     },
     "This answer read your words only." : {
-      "comment" : "Note under a question the reader asked with a photo, when the answer came from a model that did not see the photo: the on-device model, which reads no photos, or the app answering on its own.",
+      "comment" : "Note under a question the reader asked with a photo, when what answered did not see the photo: the app answering on its own, without a model.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {

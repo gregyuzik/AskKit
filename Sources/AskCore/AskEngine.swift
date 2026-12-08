@@ -670,11 +670,14 @@ public actor AskEngine<Domain: AskDomain> {
     /// Ask a question the reader attached photos to. The stream ends as
     /// `ask(_:mode:)`'s does.
     ///
-    /// **The photos go only to a tier that reads them** (`AskTier.readsPhotos`),
-    /// on a fresh session, a continued one and a rolled-over one alike, with a
-    /// line in the prompt that says so. A turn on the device, whether the first
-    /// tier chosen or the one a hand-down lands on, runs on the words alone,
-    /// and nothing in its prompt mentions a photo it can't see.
+    /// **The photos go to whichever tier takes the turn**, the on-device
+    /// model wherever it can serve (house rule 1), on a fresh session, a
+    /// continued one and a rolled-over one alike, with a line in the prompt
+    /// that says so, and to the tier a hand-down or a hand-over lands on too.
+    /// Apple's "Analyzing images with multimodal prompting" analyzes images
+    /// "with the on-device model first". A model that can't take a photo
+    /// fails the turn with `AskError.photosNotSupported`, which nothing hands
+    /// on: it would fail the same way every turn.
     ///
     /// The grounded retry sends no second copy, since its re-ask runs on the
     /// session that already took the photo, and its planner, on a session of
@@ -932,6 +935,9 @@ public actor AskEngine<Domain: AskDomain> {
             log.routing("\(tier.rawValue) chosen (servable: \(servable.map(\.rawValue).joined(separator: ", ")))")
         }
 
+        // The tier a failure hands the turn on to, once (`askHandsOver`): up to
+        // Private Cloud Compute when the device's window can't hold the turn,
+        // or down from Private Cloud Compute when it goes out.
         let fallback = servable.dropFirst().first
         // What the thread has said, as this turn found it. Taken here because
         // either path the first attempt takes gives it up before a hand-down
@@ -951,30 +957,35 @@ public actor AskEngine<Domain: AskDomain> {
         } catch let stop as CancellationError {
             throw stopped(stop, question, on: tier, mode: mode, chat: chat, drawn: drawn)
         } catch let raw {
-            // An announced outage hands the turn down once. The caption the
-            // reader is looking at names the fallback from its `.tier` event,
-            // so the cooldown and the mirror's refresh go beside the turn,
-            // not ahead of it: both can wait on the tier that just went out,
-            // and on a stalled network that wait would hold the very answer
-            // the hand-down is for.
+            // An announced outage on Private Cloud Compute hands the turn
+            // down once, and an overflow on the device hands it over once
+            // (`askHandsOver`). The caption the reader is looking at names the
+            // fallback from its `.tier` event, so the cooldown and the
+            // mirror's refresh go beside the turn, not ahead of it: both can
+            // wait on the tier that just went out, and on a stalled network
+            // that wait would hold the very answer the hand-down is for.
             //
-            // Anything the tier BELOW would fail at too (a refusal, an
-            // overflow, an ungrounded answer) fails where it stands: another
-            // model reaches the same verdict, and the reader would just be
-            // told it slower. A tier the deadline found silent fails where
-            // it stands too, with no time left to hand down, and cools.
+            // Anything else (a refusal, an ungrounded answer, a request the
+            // model can't take) fails where it stands: another model reaches
+            // the same verdict, or would only overrule this one's mistake,
+            // and the reader would just be told it slower. A tier the
+            // deadline found silent fails where it stands too, with no time
+            // left to hand on, and cools.
             let (error, cools) = failure(raw, on: tier)
-            guard let fallback, askIsTierOutage(error) else {
+            guard let fallback, askHandsOver(error, from: tier) else {
                 refreshStatusAside(notingTransportFailureOn: cools)
                 throw error
             }
+            let handsOver = tier == .onDevice
             // House rule 5's one exception takes the prose back only for an
             // attempt with time to draw its own. With less than
             // `restartFloor` left the fallback would more likely draw nothing
             // than something, so the failure renders under what was drawn,
             // as it does with no tier to hand down to.
             if !drawn.prose.isEmpty, deadline - clock.now() < Self.restartFloor {
-                log.routing("\(tier.rawValue) went out with too little time left to hand down — keeping what it drew")
+                log.routing(handsOver
+                    ? "\(tier.rawValue) outgrew its window with too little time left to hand over — keeping what it drew"
+                    : "\(tier.rawValue) went out with too little time left to hand down — keeping what it drew")
                 refreshStatusAside(notingTransportFailureOn: cools)
                 throw error
             }
@@ -982,7 +993,7 @@ public actor AskEngine<Domain: AskDomain> {
             // with the turn: it is dropped and the question is asked on the
             // fallback as the first of a new one. What the thread had said goes
             // along, the way a restored thread's does — a follow-up or an
-            // "Another pick" handed down still knows what it follows.
+            // "Another pick" handed on still knows what it follows.
             // A standalone turn never held the thread's session, so it has none
             // to give up.
             if mode.joinsThread, isCurrent(chat) {
@@ -991,8 +1002,12 @@ public actor AskEngine<Domain: AskDomain> {
                 conversation = nil
             }
             refreshStatusAside(notingTransportFailureOn: cools)
-            let outage = if case .quotaReached = error { "is out of quota" } else { "went out" }
-            log.routing("\(tier.rawValue) \(outage) — handing down to \(fallback.rawValue)")
+            if handsOver {
+                log.routing("\(tier.rawValue) outgrew its window — handing over to \(fallback.rawValue)")
+            } else {
+                let outage = if case .quotaReached = error { "is out of quota" } else { "went out" }
+                log.routing("\(tier.rawValue) \(outage) — handing down to \(fallback.rawValue)")
+            }
             drawn.restart()
             continuation.yield(.restarted(fallback))
             continuation.yield(.tier(fallback))
@@ -1157,32 +1172,24 @@ public actor AskEngine<Domain: AskDomain> {
 
     /// What a session on `tier` is sent of the question's photos: a line in
     /// the prompt for each, and each with its label as the seam hands it to
-    /// the model. All of them on a tier that reads photos, and none on one
-    /// that doesn't (`AskTier.readsPhotos`).
-    ///
-    /// `tier` is the one the session runs on (`AskSessionBox.tier`), not the
-    /// one the turn asked for: a router's on-device session answering a
-    /// request for Private Cloud Compute reads no photo, and a prompt that
-    /// mentioned one would have it answer as though it had seen it.
+    /// the model, whichever tier it runs on. `tier` is the one the session
+    /// runs on (`AskSessionBox.tier`), which the log line names.
     private func photos(
         _ images: [AskImageAttachment], for tier: AskTier
     ) -> (lines: [String], sent: [AskImageAttachment]) {
-        let photos = tier.readsPhotos ? images : []
         // Never the label in the log line: it is the app's words for the
         // picture, and they can be the reader's.
-        if !images.isEmpty {
-            log.routing(photos.isEmpty ? "photo held back — \(tier.rawValue) reads no photos" : "photo sent to \(tier.rawValue)")
-        }
+        if !images.isEmpty { log.routing("photo sent to \(tier.rawValue)") }
         // What the seam is sent beside each picture, which it hands the model
         // as the picture's label, gets what the prompt's line gives it, the
         // clamp and the redaction: the host's words, which can be the
         // reader's (house rule 3).
-        let sent = photos.map {
+        let sent = images.map {
             AskImageAttachment(
                 label: AskPrompt.sanitizeForFence(AskPrompt.clamp($0.label, AskPrompt.shortClamp)), image: $0.image
             )
         }
-        return (photos.map { AskPrompt.photoLine(label: $0.label) }, sent)
+        return (images.map { AskPrompt.photoLine(label: $0.label) }, sent)
     }
 
     /// What a follow-up's prompt sends between a recap and its referent
@@ -1193,8 +1200,9 @@ public actor AskEngine<Domain: AskDomain> {
         (scopeLine.map { $0 + "\n" } ?? "") + (referent.map { AskContinuation.rerollSteer(excluding: $0) } ?? "")
     }
 
-    /// The least of the turn's deadline a hand-down or a rollover needs left
-    /// before it takes back prose already drawn: ten seconds.
+    /// The least of the turn's deadline a hand-down, a hand-over or a
+    /// rollover needs left before it takes back prose already drawn: ten
+    /// seconds.
     ///
     /// **A judgement, not a measured time to first word**, which no tier has
     /// one steady enough to set it by: Private Cloud Compute was measured at

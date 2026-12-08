@@ -186,23 +186,29 @@ import Testing
         AskAnswerSource.of(state: state, nextTier: next, unavailability: why)
     }
 
-    /// Wherever the tier can serve in this build, on this device and in this
-    /// language, the engine's rule: Private Cloud Compute whenever it can
-    /// serve, the on-device model when it can't. A spent quota, no network
-    /// and a tier not ready yet all lift.
-    @Test func aTierThatCanServeHereKeepsTheRule() {
-        #expect(source(.serving, next: .privateCloud) == .privateCloudFirst)
-        #expect(source(.approachingLimit, next: .privateCloud) == .privateCloudFirst)
-        #expect(source(.limitReached, next: .onDevice) == .privateCloudFirst)
-        #expect(source(.limitReached, next: .privateCloud) == .privateCloudFirst)
-        #expect(source(.offline) == .privateCloudFirst)
-        #expect(source(.unavailable) == .privateCloudFirst)
+    /// Wherever Private Cloud Compute can serve in this build, on this device
+    /// and in this language, and the device can too: the engine's rule, the
+    /// on-device model, and Private Cloud Compute when a question needs it. A
+    /// spent quota, no network and a tier not ready yet all lift.
+    @Test func whereBothCanServeTheLineIsTheRule() {
+        for state: AskPrivateCloudState in [.serving, .approachingLimit, .limitReached, .offline, .unavailable] {
+            #expect(source(state, next: .onDevice) == .onDeviceFirst, "\(state)")
+        }
     }
 
-    /// "Private Cloud Compute isn't enabled in this build", then "Answers come
-    /// from Apple's Private Cloud Compute whenever it can serve…" was the card
-    /// on every development build. Where the tier never serves here, the
-    /// line names the model that does.
+    /// Where the device can't serve and Private Cloud Compute takes every
+    /// question, a spent or cooled one included, since the next question goes
+    /// to it, the line names Private Cloud Compute alone.
+    @Test func whereOnlyPrivateCloudComputeServesTheLineNamesIt() {
+        for state: AskPrivateCloudState in [.serving, .approachingLimit, .limitReached, .offline, .unavailable] {
+            #expect(source(state, next: .privateCloud) == .privateCloud, "\(state)")
+        }
+    }
+
+    /// "Private Cloud Compute isn't enabled in this build", then a line saying
+    /// it answers when a question needs it, would be the card on every
+    /// development build. Where the tier never serves here, the line names the
+    /// on-device model alone.
     @Test func aTierThatNeverServesHereNamesTheOnDeviceModel() {
         for state: AskPrivateCloudState in [.notEntitled, .deviceNotEligible, .languageNotSupported] {
             #expect(source(state, next: .onDevice) == .onDevice, "\(state)")
@@ -228,14 +234,16 @@ import Testing
     }
 
     /// Before the mirror has heard from its seam there is no status line, and
-    /// the line is the engine's rule, which holds of any build.
+    /// the line is the engine's rule, which holds of any build: it says
+    /// Private Cloud Compute answers only when a question needs it.
     @Test func anUnheardMirrorKeepsTheRule() {
-        #expect(source(nil, next: nil) == .privateCloudFirst)
+        #expect(source(nil, next: nil) == .onDeviceFirst)
     }
 
     /// Every state, with every next tier or none, says something true and
-    /// never the tier the status line denied: no state that says the tier
-    /// can't serve here is followed by the rule that it serves when it can.
+    /// never what the status line denied: no state that says Private Cloud
+    /// Compute can't serve here is followed by a line that names it, and no
+    /// line names a model where none can answer.
     @Test func noStateIsContradictedUnderIt() {
         let neverHere: [AskPrivateCloudState] = [.notEntitled, .deviceNotEligible, .languageNotSupported]
         let states: [AskPrivateCloudState] = [
@@ -245,15 +253,15 @@ import Testing
         for state in states {
             for next in AskTier.allCases {
                 let line = source(state, next: next)
-                if neverHere.contains(state), next == .onDevice {
+                if neverHere.contains(state) {
                     #expect(line == .onDevice, "\(state) over \(next)")
                 } else {
-                    #expect(line != nil, "\(state) over \(next)")
+                    #expect(line == (next == .onDevice ? .onDeviceFirst : .privateCloud), "\(state) over \(next)")
                 }
             }
             for why in AskUnavailability.allCases {
                 let line = source(state, next: nil, nothingServes: why)
-                #expect(line != .privateCloudFirst && line != .onDevice, "\(state), nothing serving: \(why)")
+                #expect(line != .onDeviceFirst && line != .onDevice && line != .privateCloud, "\(state), nothing serving: \(why)")
             }
         }
     }
@@ -262,8 +270,9 @@ import Testing
     /// catalog or AskCore's. The English value has the typographic
     /// apostrophe its key doesn't.
     @Test func eachLineHasItsSentence() {
-        #expect(AskAnswerSource.privateCloudFirst.text.hasPrefix("Answers come from Apple\u{2019}s Private Cloud Compute"))
+        #expect(AskAnswerSource.onDeviceFirst.text == "Answers come from the on-device model, and from Apple\u{2019}s Private Cloud Compute when a question needs the larger model.")
         #expect(AskAnswerSource.onDevice.text == "Answers come from the on-device model.")
+        #expect(AskAnswerSource.privateCloud.text == "Answers come from Apple\u{2019}s Private Cloud Compute.")
     }
 }
 

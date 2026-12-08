@@ -49,8 +49,9 @@ nonisolated public struct AskTierState: Sendable, Equatable {
     /// the app's language, with quota left and not cooling down.
     ///
     /// **An approaching quota never demotes anything.** Only a reached one
-    /// excludes Private Cloud Compute at a turn's start, and a limit hit
-    /// mid-turn is an outage the turn is handed down from.
+    /// excludes Private Cloud Compute at a turn's start, so a turn the device
+    /// can't take is handed over to nothing, and a limit hit mid-turn is an
+    /// outage the turn is handed down from where a tier below can serve.
     ///
     /// A tier held off only by a cooldown or a spent quota isn't servable,
     /// and still takes a turn that nothing servable can (`askHeldTier(from:)`):
@@ -60,14 +61,17 @@ nonisolated public struct AskTierState: Sendable, Equatable {
     }
 }
 
-/// The tiers that can serve a turn starting now, in preference order.
+/// The tiers that can serve a turn starting now, in the seam's preference
+/// order: `AppleModelSeam` lists the on-device model first (house rule 1).
 ///
-/// A list, not one tier: `AskContinuation.shouldContinue` asks whether the
-/// tier holding a kept session is still the *first* servable one, and a kept
-/// on-device conversation must be dropped the moment Private Cloud Compute is
-/// back, with a recap, on the better model. `first` is what a turn runs on;
-/// the next is what an outage hands the turn down to. With none, a turn goes
-/// to the held tier, if there is one (`askHeldTier(from:)`).
+/// A list, not one tier: `first` is what a turn runs on, and the next is what
+/// the turn is handed on to (`askHandsOver(_:from:)`): up to Private Cloud
+/// Compute when the device's window can't hold it, or down from Private Cloud
+/// Compute when it goes out. `AskContinuation.shouldContinue` asks whether
+/// the tier holding a kept session is still the *first* servable one, so a
+/// conversation kept on Private Cloud Compute while the device couldn't serve
+/// is dropped, with a recap, the moment the device can. With none, a turn
+/// goes to the held tier, if there is one (`askHeldTier(from:)`).
 nonisolated func askServableTiers(from states: [AskTierState]) -> [AskTier] {
     states.filter(\.isServable).map(\.tier)
 }
@@ -101,7 +105,8 @@ nonisolated func askUnavailability(from states: [AskTierState]) -> AskUnavailabi
 
 /// Private Cloud Compute's state, when the tier is up and speaks the app's
 /// language and only a cooldown or a spent quota keeps it out: the tier a
-/// turn goes to when nothing is servable. Nil when it is down anyway, doesn't
+/// turn goes to when nothing is servable, which is to say when the on-device
+/// model can't serve either. Nil when it is down anyway, doesn't
 /// speak the language, or isn't held. Only this one test decides it: the
 /// engine reads it for the turn, and `AppleModelSeam.snapshot(from:)` for the
 /// mirror's next tier (`AskModelStatus.nextTier`), so the caption and the
@@ -135,21 +140,45 @@ nonisolated func askHeldTier(from states: [AskTierState]) -> AskTierState? {
 ///
 /// Out: an unreachable Private Cloud Compute and a spent quota are the tier
 /// saying "not now", and the tier below is unaffected by both, so the turn is
-/// handed down rather than failed.
+/// handed down rather than failed (`askHandsOver(_:from:)`).
 ///
 /// Not out: a refusal (a smaller model reaches the same verdict), an overflow
 /// (the fallback's window is four times smaller, so it overflows harder), an
-/// ungrounded answer, a photo the session can't take (the tier below reads no
-/// photos at all), a request the model can't take (it fails on that tier
-/// every turn, so a hand-down would spend a request there before every
-/// answer, and hide the mismatch from the host), and `model(tag:)`, which is
-/// unclassified by definition and must not become a license to run every
-/// unknown failure again on a second model.
+/// ungrounded answer, a photo or a request the model can't take (it fails on
+/// that tier every turn, so a hand-down would spend a request there before
+/// every answer, and hide the mismatch from the host), and `model(tag:)`,
+/// which is unclassified by definition and must not become a license to run
+/// every unknown failure again on a second model.
 nonisolated func askIsTierOutage(_ error: AskError) -> Bool {
     switch error {
     case .privateCloudUnreachable, .quotaReached: return true
     case .modelUnavailable, .couldNotAnswer, .ungrounded, .refused,
          .contextTooLarge, .photosNotSupported, .requestNotSupported, .model, .stopped: return false
+    }
+}
+
+/// Whether a failed attempt on `tier` hands the turn on to the next servable
+/// tier, once, rather than failing it: the line the hand-down and the
+/// hand-over are drawn on.
+///
+/// - **From Private Cloud Compute, an outage** (`askIsTierOutage`): the tier
+///   below is unaffected by it.
+/// - **From the device, an overflow** (`.contextTooLarge`), once the engine's
+///   own rollover and recap have overflowed too: the one thing the larger
+///   model has that the device lacks, a window four times larger. Apple's
+///   "Adding server-side intelligence with Private Cloud Compute": "If you
+///   determine your feature needs more reasoning capability or context size,
+///   then use PCC."
+///
+/// Nothing else hands over. A refusal, an ungrounded answer, a photo or a
+/// request the device's model can't take, and an answer it couldn't finish
+/// are verdicts on the question or the request, and AskKit adds no second
+/// model to overrule a model's mistakes: the models update often, and the
+/// workaround would outlive the mistake.
+nonisolated func askHandsOver(_ error: AskError, from tier: AskTier) -> Bool {
+    switch tier {
+    case .onDevice: error == .contextTooLarge
+    case .privateCloud: askIsTierOutage(error)
     }
 }
 
@@ -165,10 +194,11 @@ nonisolated func askIsTierOutage(_ error: AskError) -> Bool {
 @Observable
 @MainActor
 public final class AskModelStatus {
-    /// The tier the next question will run on, or nil when none can serve.
-    /// On an empty thread, the first screen then says why, and the composer
-    /// is disabled unless the domain answers without a model
-    /// (`AskDomain.answersWithoutModel`).
+    /// The tier the next question will run on, or nil when none can serve:
+    /// the on-device model wherever it can serve, under `AppleModelSeam`, and
+    /// Private Cloud Compute where it can't. On an empty thread, the first
+    /// screen then says why none can, and the composer is disabled unless the
+    /// domain answers without a model (`AskDomain.answersWithoutModel`).
     ///
     /// With nothing servable, a Private Cloud Compute held off only by a
     /// cooldown or a spent quota is still the next tier, since the next
@@ -196,9 +226,12 @@ public final class AskModelStatus {
     /// acted on: an approaching quota demotes nothing.
     public private(set) var quotaApproaching = false
     /// The daily Private Cloud Compute quota is spent, or held until its
-    /// reset after a failure said so. The screen shows a banner, and until the
-    /// reset, questions go to the on-device model when it can serve, and fail
-    /// at once as the quota, with `resetDate`, when it can't.
+    /// reset after a failure said so. The screen shows a banner. Until the
+    /// reset it touches only the turns that need Private Cloud Compute: a
+    /// question the on-device model can serve goes to it as ever, one whose
+    /// turn outgrows the device's window fails there rather than being handed
+    /// over, and with the device unable to serve, a question fails at once as
+    /// the quota, with `resetDate`.
     public private(set) var quotaReached = false
     /// When the quota resets, when that is known.
     public private(set) var resetDate: Date?
@@ -207,9 +240,9 @@ public final class AskModelStatus {
     /// even when the tier below it is answering perfectly well.
     ///
     /// **Not the same question as `unavailability`,** which is only populated
-    /// when *nothing* can serve. On-device answering because Private Cloud
-    /// Compute is unentitled, offline or not yet ready is the ordinary case,
-    /// and `unavailability` is nil throughout it.
+    /// when *nothing* can serve. The on-device model answering while Private
+    /// Cloud Compute is unentitled, offline or not yet ready is an ordinary
+    /// case, and `unavailability` is nil throughout it.
     ///
     /// A spent quota isn't here: it has `quotaReached`, because a tier at its
     /// limit is up and simply out of turns for the day. A transport cooldown

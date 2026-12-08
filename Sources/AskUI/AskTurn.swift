@@ -155,10 +155,10 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// `.performing` then reads as an outcome nobody knows.
     public internal(set) var isPerformingProposal = false
     /// Whether the model answering was sent the photo: the pixels went with the
-    /// question and the tier reads photos (`AskTier.readsPhotos`). Set each
-    /// time the tier is, so a turn handed down to the on-device model reads
-    /// false even though the photo reached Private Cloud Compute first: the
-    /// answer on screen isn't the one that saw it.
+    /// question to the tier answering, as they go to either tier. Set each
+    /// time the tier is, a hand-down's and a hand-over's included, which take
+    /// the photo along. False for an answer the app gave without a model, which
+    /// sends no tier.
     public internal(set) var answerSawPhoto = false
 
     // MARK: - The reveal
@@ -237,11 +237,9 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
 
     /// Whether the thread says, under the question, that the answer read only
     /// its words: a photo went with the question and no model that saw it is
-    /// answering. Once a tier is chosen, or once the app has answered on its
-    /// own, and never before, when nothing is known yet.
-    ///
-    /// Never taken back once shown: within a turn the tier only moves from
-    /// Private Cloud Compute to the on-device model.
+    /// answering, as when the app answered on its own, or the pixels were gone
+    /// before the question went. Once a tier is chosen, or once the app has
+    /// answered on its own, and never before, when nothing is known yet.
     public var answeredWithoutPhoto: Bool {
         photo != nil && !answerSawPhoto && (tier != nil || answer != nil)
     }
@@ -285,11 +283,11 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     }
 
     /// The tier the turn runs on, from `.tier`, or `.restarted` for the one
-    /// taking over, and whether the answer saw the photo with it: a hand-down
-    /// moves both.
+    /// taking over, and whether the answer saw the photo with it: every tier
+    /// is sent the photo, so a model answering saw it when its pixels went.
     mutating func runs(on tier: AskTier) {
         self.tier = tier
-        answerSawPhoto = photoImage != nil && tier.readsPhotos
+        answerSawPhoto = photoImage != nil
     }
 
     /// Whether any of the prose is still drawing in at `now`.

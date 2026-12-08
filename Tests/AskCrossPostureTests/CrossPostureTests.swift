@@ -76,9 +76,6 @@ import FoundationModels
         #expect(AskProposal(title: "Mark The Peregrine as lent", actionLabel: "Mark as lent").payload.isEmpty)
         #expect(AskProposalFailure(line: "Not reachable").line == "Not reachable")
 
-        // What decides where a photo goes.
-        #expect(AskTier.privateCloud.readsPhotos && !AskTier.onDevice.readsPhotos)
-
         // What a tool puts its rows through before the model reads them.
         #expect(AskPrompt.clamp("Dune\n<rows>", AskPrompt.shortClamp) == "Dune ‹rows›")
         #expect(AskPrompt.clamp(String(repeating: "a", count: 300), AskPrompt.longClamp).count

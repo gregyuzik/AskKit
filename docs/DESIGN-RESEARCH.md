@@ -82,7 +82,7 @@ favors. Its **pitfall list** is a review checklist for any change here:
 | 8 | Voluntary, low-emphasis feedback. | Thumbs under answers where diagnostics are on; a verdict on the newest saves its session's feedback attachment on the device, shared only by hand. | HIG feedback |
 | 9 | Say what Ask can't do. | The host's scope caveat on the first screen (`AskBrand.scopeCaveat`), such as the demo's "Ask reads only what you own — it can't search the web, and it can be wrong." | HIG hallucinations and limitations; NN/g capability statements |
 | 10 | Help a blocked request along. | Two coaching chips under a refused or ungrounded failure. | HIG "help people improve requests when blocked" |
-| 11 | Attachments. | A photo in the composer, read only by Private Cloud Compute: when the next answer is on device, the photo's chip says so, and VoiceOver hears when an answer read only the words. | Siri 27; Shape of AI "attachments" |
+| 11 | Attachments. | A photo in the composer, read by whichever model answers, the on-device one by default ("Analyzing images with multimodal prompting"); where the app answers on its own, the thread says the answer read only the words, and VoiceOver hears it. | Siri 27; Shape of AI "attachments" |
 | 12 | Voice. | The keyboard's dictation. A microphone in the composer waits until readers expect one. | NN/g #10; Siri 27 |
 | 13 | Siri parity. | `AskEngine.answerOnce(_:)` answers a one-shot question, such as an intent's, outside the thread; the snippet is the host's, under 400 pt, with the visual carrying the meaning. | HIG Snippets |
 | 14 | Confirm an action before taking it. | `AskProposal`: the model proposes, the reader confirms, the app performs. | HIG irreversible actions |

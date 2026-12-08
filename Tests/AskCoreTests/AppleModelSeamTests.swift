@@ -24,19 +24,21 @@ import Synchronization
         AskTierState(tier: tier, speaksLanguage: speaks, quotaReached: quota, isCooled: cooled, unavailability: why)
     }
 
+    /// In the seam's order, the device first (house rule 1): the device
+    /// whenever it can serve, Private Cloud Compute when it can't.
     @Test func theNextTierIsTheFirstThatCanServe() {
         let both = AppleModelSeam.snapshot(from: [
-            state(.privateCloud), state(.onDevice)
+            state(.onDevice), state(.privateCloud)
         ])
-        #expect(both.nextTier == .privateCloud)
+        #expect(both.nextTier == .onDevice)
         #expect(both.unavailability == nil)
 
-        let handedDown = AppleModelSeam.snapshot(from: [
-            state(.privateCloud, why: .offline), state(.onDevice)
+        let cloud = AppleModelSeam.snapshot(from: [
+            state(.onDevice, why: .modelNotReady), state(.privateCloud)
         ])
-        #expect(handedDown.nextTier == .onDevice)
+        #expect(cloud.nextTier == .privateCloud)
         // Nothing to say at the top level: something IS serving.
-        #expect(handedDown.unavailability == nil)
+        #expect(cloud.unavailability == nil)
     }
 
     @Test func theTopLevelReasonSpeaksOnlyWhenNothingCanServe() {
@@ -425,6 +427,19 @@ import Synchronization
 
     private func onDevice(_ seam: AppleModelSeam) async throws -> AskTierState {
         try #require(await seam.tierStates().first { $0.tier == .onDevice })
+    }
+
+    /// **The device first** (house rule 1), held or not, so a turn runs on it
+    /// wherever it can serve and the mirror names it next. Apple's "Adding
+    /// server-side intelligence with Private Cloud Compute": "Start with the
+    /// on-device model."
+    @Test func theSeamListsTheDeviceFirst() async {
+        let status = AskModelStatus()
+        let seam = seam(ScriptedOnDevice(.available, writes: true), status: status)
+        #expect(await seam.tierStates().map(\.tier) == [.onDevice, .privateCloud])
+        await seam.refreshStatus()
+        #expect(status.nextTier == .onDevice)
+        #expect(AppleModelSeam.heldStates.map(\.tier) == [.onDevice, .privateCloud])
     }
 
     // MARK: - The host's hold on inference

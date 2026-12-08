@@ -177,11 +177,12 @@ import Testing
         #expect(log.routings.withLock { $0 }.contains("the grounded retry's planner failed on onDevice: rateLimited"))
     }
 
-    /// A photo goes only to a session that reads photos, whatever tier was
-    /// asked for: a router's on-device session answering a request for
-    /// Private Cloud Compute is sent none, and its prompt never mentions one,
-    /// on a fresh session and on the kept one alike.
-    @Test func aPhotoGoesOnlyToASessionThatReadsPhotosWhateverTierWasAskedFor() async throws {
+    /// Every tier reads photos, so a photo goes to the session answering
+    /// whatever tier was asked for: a router's on-device session answering a
+    /// request for Private Cloud Compute is sent it, with its line, on a fresh
+    /// session and on the kept one alike, and the log names the tier the
+    /// session runs on.
+    @Test func aPhotoGoesToTheSessionAnsweringWhateverTierWasAskedFor() async throws {
         let (engine, seam, log) = makeEngine()
         seam.boxesAs.withLock { $0 = [.privateCloud: .onDevice] }
         let session = seam.session(for: .privateCloud)
@@ -190,10 +191,10 @@ import Testing
         #expect(first.answer != nil)
         let next = await record(engine.ask("And this one?", mode: .conversation, images: [testPhoto("Record sleeve")]))
         #expect(next.answer != nil)
-        #expect(session.imageLabels.withLock { $0 } == [[], []])
-        #expect(session.prompts.withLock { $0 }.allSatisfy { !$0.contains("photo") })
+        #expect(session.imageLabels.withLock { $0 } == [["Blue record sleeve"], ["Record sleeve"]])
+        #expect(session.prompts.withLock { $0 }.last?.hasPrefix(AskPrompt.photoLine(label: "Record sleeve")) == true)
         let routings = log.routings.withLock { $0 }
-        #expect(routings.filter { $0 == "photo held back — onDevice reads no photos" }.count == 2)
+        #expect(routings.filter { $0 == "photo sent to onDevice" }.count == 2)
         #expect(!routings.contains("photo sent to privateCloud"))
     }
 
@@ -4209,22 +4210,24 @@ import Testing
         #expect(log.routings.withLock { $0 }.contains("photo sent to privateCloud"))
     }
 
-    @Test func onTheDeviceAPhotoIsHeldBackAndNeverMentioned() async throws {
+    /// A build that never reaches Private Cloud Compute answers a photo on
+    /// the device, with the line that says so.
+    @Test func onTheDeviceAloneAPhotoIsSentWithItsLine() async throws {
         let (engine, seam, log) = makeEngine(states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)])
         let session = seam.session(for: .onDevice)
         session.script(grounded("Answer."))
         let recording = await record(engine.ask("Which record is this?", mode: .conversation, images: [testPhoto()]))
         #expect(recording.answer != nil)
-        #expect(session.imageLabels.withLock { $0 } == [[]])
+        #expect(session.imageLabels.withLock { $0 } == [["Blue record sleeve"]])
         let prompt = try #require(session.prompts.withLock { $0 }.first)
-        #expect(!prompt.contains("photo"))
+        #expect(prompt.contains(AskPrompt.photoLine(label: "Blue record sleeve")))
         let routings = log.routings.withLock { $0 }
-        #expect(routings.contains("photo held back — onDevice reads no photos"))
+        #expect(routings.contains("photo sent to onDevice"))
         // The label is the app's words for the picture, and they can be the reader's.
         #expect(!routings.contains { $0.contains("Blue record sleeve") })
     }
 
-    @Test func aHandDownSendsTheFallbackNoPhoto() async {
+    @Test func aHandDownSendsTheFallbackThePhotoToo() async {
         let (engine, seam, _) = makeEngine()
         seam.session(for: .privateCloud).script(FakeSession.Script(
             error: AskError.privateCloudUnreachable, toolCallsAfter: 1
@@ -4233,7 +4236,7 @@ import Testing
         let recording = await record(engine.ask("Which record is this?", mode: .conversation, images: [testPhoto()]))
         #expect(recording.restarts == [.onDevice])
         #expect(seam.session(for: .privateCloud).imageLabels.withLock { $0 } == [["Blue record sleeve"]])
-        #expect(seam.session(for: .onDevice).imageLabels.withLock { $0 } == [[]])
+        #expect(seam.session(for: .onDevice).imageLabels.withLock { $0 } == [["Blue record sleeve"]])
     }
 
     @Test func aFollowUpSendsItsOwnPhotoOnTheKeptSession() async throws {
