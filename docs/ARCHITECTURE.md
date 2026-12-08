@@ -129,7 +129,9 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    ([the generation gate](#the-deadline-and-the-generation-gate)), so the next on-device question
    waits there, inside its own deadline.
 4. **The question.** It loses what draws nothing, as a link's does, then is trimmed and clamped to 500
-   characters of at most 16 Unicode scalars each; an empty one fails at once. A domain's answer without
+   characters of at most 16 Unicode scalars each; an empty one with no photo fails at once. A photo
+   alone is a question, with its words empty and nothing written for the reader in their place, and the
+   domain's answer without a model isn't asked about it. A domain's answer without
    a model (`deterministicAnswer(for:)`: small talk, or a starter where nothing can serve) is the whole
    turn, and so is a throw from it, which asks no model and reads, cools and hands down no tier: an
    `AskError` is the turn's error, a cancellation a stop, and anything else is logged by its tag
@@ -1358,6 +1360,11 @@ know the field by that name, and by the draft's opening words once it has some (
 the capsule grows its corners keep their one-line radius, centred on the circles at the bottom of the row, so the
 circles stay as far inside the edge at four lines as at one: a four-line capsule with ends 57 pt round
 ran them out over its rim.
+
+**A photo alone sends.** With a photo waiting, the arrow, a hardware Return, ⌘Return and the face in a
+host's slot all send it with the field empty. In the thread the photo is the question, with no bubble
+under it, and the list of chats calls a chat that began so "Photo". Read back from disk it has no pixels
+and no words, so it offers no Try Again, Ask again, Edit & Resend or Another pick.
 
 **Keys.** The software keyboard's Return inserts a newline, and the arrow sends. A hardware Return sends
 and Shift-Return inserts a newline; with nothing to send or a turn in flight a Return types nothing, and

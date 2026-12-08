@@ -99,7 +99,22 @@ struct AskThreadHistoryList: View {
     }
 
     private func matches(_ summary: AskThreadSummary) -> Bool {
-        query.isEmpty || summary.title.localizedStandardContains(query)
+        query.isEmpty || summary.shownTitle.localizedStandardContains(query)
+    }
+}
+
+extension AskThreadSummary {
+    /// The title as the list draws, searches and speaks it. A chat opened by a
+    /// photo sent alone has no words to be called by: the file keeps the
+    /// title empty, and the word for it is the reader's language as it is
+    /// read, not as it was filed.
+    nonisolated var shownTitle: String {
+        guard title.isEmpty else { return title }
+        return String(
+            localized: "Photo",
+            bundle: #bundle,
+            comment: "Title, in the list of the reader's earlier Ask chats, of a chat that began with a photo sent on its own, with no words."
+        )
     }
 }
 
@@ -115,8 +130,9 @@ struct AskChatRowLabel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            // The reader's own words: verbatim, never looked up as a key.
-            Text(verbatim: summary.title)
+            // The reader's own words, or `shownTitle`'s: verbatim, never looked
+            // up as a key.
+            Text(verbatim: summary.shownTitle)
                 .fontWeight(isOpen ? .semibold : nil)
                 .foregroundStyle(.primary)
                 .lineLimit(Self.titleLineLimit(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize))
@@ -203,7 +219,7 @@ nonisolated enum AskChatOpening {
     /// The line for opening `summary`, its title in the reader's own words.
     static func line(for summary: AskThreadSummary) -> String {
         String(
-            localized: "Opening “\(summary.title)”",
+            localized: "Opening “\(summary.shownTitle)”",
             bundle: #bundle,
             comment: "Spoken by VoiceOver as the reader opens one of their earlier Ask chats from the list of chats. The placeholder is the chat's title: the first question the reader asked in it, in their own words."
         )
@@ -213,7 +229,7 @@ nonisolated enum AskChatOpening {
     /// (`AskChatOpenOutcome.refused`), its title in the reader's own words.
     static func refusal(for summary: AskThreadSummary) -> String {
         String(
-            localized: "Couldn't open “\(summary.title)”",
+            localized: "Couldn't open “\(summary.shownTitle)”",
             bundle: #bundle,
             comment: "Shown over the list of the reader's earlier Ask chats, as the title of an alert with only an OK button, and read by VoiceOver, when a chat the reader chose from that list can't be opened: its file won't read or has gone, or the chat on screen couldn't be put away first. The placeholder is the chat's title: the first question the reader asked in it, in their own words."
         )

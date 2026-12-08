@@ -82,7 +82,8 @@ struct AskQuestionBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            if let photo {
+            // A photo sent alone is the question itself, drawn in `bubble`.
+            if let photo, !question.isEmpty {
                 HStack {
                     Spacer(minLength: 48)
                     AskQuestionPhotoView(photo: photo, image: photoImage, thumbnail: photoThumbnail)
@@ -92,61 +93,81 @@ struct AskQuestionBubble: View {
         }
     }
 
+    /// What the menu hangs on and the chip flies to: the words in their fill,
+    /// or the photo of a question that has no words.
+    @ViewBuilder
+    private var content: some View {
+        if question.isEmpty, let photo {
+            AskQuestionPhotoView(photo: photo, image: photoImage, thumbnail: photoThumbnail)
+            #if !os(macOS)
+                .contentShape(.contextMenuPreview, .rect(cornerRadius: AskQuestionPhotoView.corner))
+            #endif
+        } else {
+            words
+        }
+    }
+
+    private var words: some View {
+        Text(question)
+            .font(.body)
+            // **Menu-bearing, not selectable.** Copy, Copy answer, Edit &
+            // Resend and Ask again reach a reader's touch through this
+            // menu and nowhere else in AskUI (VoiceOver has them as
+            // actions too, below), and the question's tip tells the reader
+            // to open it. Selectable, the words competed for the same
+            // press: on the Mac a selectable text view took the
+            // right-click and the Control-click for its own Cut, Copy,
+            // Paste and Font, so the question's menu opened only from the
+            // bubble's padding, the 14 by 10 points round the words (macOS
+            // 27.2); on an iPad a long press on the words selected one and
+            // showed the system's Copy, Look Up and Translate in two of
+            // three first presses (iPad mini simulator, iOS 27.2; both
+            // 2026-10-31). The menu's Copy copies the whole question. The
+            // demo's `testTheQuestionBubblesContextMenuIsReachable` keeps
+            // measuring that a long press reaches the menu.
+            // Black or white on the fill as contrast decides, not always
+            // `.primary` (`AskOnFill`).
+            .foregroundStyle(AskOnFill(fill: fill))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            // **A fill of the accent, not glass.** A question is content,
+            // and glass belongs to the navigation layer: as the thread
+            // scrolled, every bubble passing under the navigation bar was
+            // glass under glass, an accent-colored question ghosting in
+            // the bar's own glass (ARCHITECTURE.md, Rejected designs, the
+            // `.hard` top edge). visionOS has no Liquid Glass to keep off
+            // content, and its `askGlass` is already a faint fill on the
+            // window's glass, so it keeps that.
+            #if os(visionOS)
+            .askGlass(.tint(fill), in: .rect(cornerRadius: Self.corner))
+            #else
+            .background(fill, in: .rect(cornerRadius: Self.corner))
+            // The lifted preview takes the bubble's corners rather than
+            // the system's rounded rectangle round its words. A Mac menu
+            // lifts no preview, and the kind doesn't exist there.
+            #if !os(macOS)
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: Self.corner))
+            #endif
+            #endif
+    }
+
     private var bubble: some View {
         HStack(alignment: .top) {
             Spacer(minLength: 48)
-            Text(question)
-                .font(.body)
-                // **Menu-bearing, not selectable.** Copy, Copy answer, Edit &
-                // Resend and Ask again reach a reader's touch through this
-                // menu and nowhere else in AskUI (VoiceOver has them as
-                // actions too, below), and the question's tip tells the reader
-                // to open it. Selectable, the words competed for the same
-                // press: on the Mac a selectable text view took the
-                // right-click and the Control-click for its own Cut, Copy,
-                // Paste and Font, so the question's menu opened only from the
-                // bubble's padding, the 14 by 10 points round the words (macOS
-                // 27.2); on an iPad a long press on the words selected one and
-                // showed the system's Copy, Look Up and Translate in two of
-                // three first presses (iPad mini simulator, iOS 27.2; both
-                // 2026-10-31). The menu's Copy copies the whole question. The
-                // demo's `testTheQuestionBubblesContextMenuIsReachable` keeps
-                // measuring that a long press reaches the menu.
-                // Black or white on the fill as contrast decides, not always
-                // `.primary` (`AskOnFill`).
-                .foregroundStyle(AskOnFill(fill: fill))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                // **A fill of the accent, not glass.** A question is content,
-                // and glass belongs to the navigation layer: as the thread
-                // scrolled, every bubble passing under the navigation bar was
-                // glass under glass, an accent-colored question ghosting in
-                // the bar's own glass (ARCHITECTURE.md, Rejected designs, the
-                // `.hard` top edge). visionOS has no Liquid Glass to keep off
-                // content, and its `askGlass` is already a faint fill on the
-                // window's glass, so it keeps that.
-                #if os(visionOS)
-                .askGlass(.tint(fill), in: .rect(cornerRadius: Self.corner))
-                #else
-                .background(fill, in: .rect(cornerRadius: Self.corner))
-                // The lifted preview takes the bubble's corners rather than
-                // the system's rounded rectangle round its words. A Mac menu
-                // lifts no preview, and the kind doesn't exist there.
-                #if !os(macOS)
-                .contentShape(.contextMenuPreview, .rect(cornerRadius: Self.corner))
-                #endif
-                #endif
+            content
                 .contextMenu {
-                    Button {
-                        onCopy()
-                    } label: {
-                        Label {
-                            Self.copyTitle
-                        } icon: {
-                            Image(systemName: "document.on.document")
+                    if !question.isEmpty {
+                        Button {
+                            onCopy()
+                        } label: {
+                            Label {
+                                Self.copyTitle
+                            } icon: {
+                                Image(systemName: "document.on.document")
+                            }
                         }
+                        .accessibilityIdentifier(AskAccessibility.questionCopy)
                     }
-                    .accessibilityIdentifier(AskAccessibility.questionCopy)
                     // **Optional, and nil is a real state.** A turn with no
                     // prose yet (waiting for its first word, stopped before
                     // it, failed outright) has nothing to put on the
@@ -167,26 +188,28 @@ struct AskQuestionBubble: View {
                         }
                         .accessibilityIdentifier(AskAccessibility.questionCopyAnswer)
                     }
-                    Button {
-                        onEdit()
-                    } label: {
-                        Label {
-                            Self.editTitle
-                        } icon: {
-                            Image(systemName: "pencil")
+                    if canAskAgain {
+                        Button {
+                            onEdit()
+                        } label: {
+                            Label {
+                                Self.editTitle
+                            } icon: {
+                                Image(systemName: "pencil")
+                            }
                         }
-                    }
-                    .accessibilityIdentifier(AskAccessibility.questionEdit)
-                    Button {
-                        onAskAgain()
-                    } label: {
-                        Label {
-                            Self.askAgainTitle
-                        } icon: {
-                            Image(systemName: "arrow.clockwise")
+                        .accessibilityIdentifier(AskAccessibility.questionEdit)
+                        Button {
+                            onAskAgain()
+                        } label: {
+                            Label {
+                                Self.askAgainTitle
+                            } icon: {
+                                Image(systemName: "arrow.clockwise")
+                            }
                         }
+                        .accessibilityIdentifier(AskAccessibility.questionAskAgain)
                     }
-                    .accessibilityIdentifier(AskAccessibility.questionAskAgain)
                 }
                 // Menu-item icons are hidden by default on iPadOS 27 and in
                 // macOS 27 context menus, so the items' symbols would vanish
@@ -220,7 +243,7 @@ struct AskQuestionBubble: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Self.yourQuestion)
-        .accessibilityValue(question)
+        .accessibilityValue(spokenValue)
         // **Voice Control reaches a question by its own words.** By the label
         // alone, every bubble and the composer's field were "Your question",
         // and "Tap" or "Long press" with the words on screen matched nothing.
@@ -236,14 +259,30 @@ struct AskQuestionBubble: View {
         // make, so the turn's actions are reached through VoiceOver's actions
         // too, as `AskChipRow`'s "Don't suggest this" is.
         .accessibilityActions {
-            Button(action: onCopy) { Self.copyTitle }
+            if !question.isEmpty {
+                Button(action: onCopy) { Self.copyTitle }
+            }
             if let onCopyAnswer {
                 Button(action: onCopyAnswer) { Self.copyAnswerTitle }
             }
-            Button(action: onEdit) { Self.editTitle }
-            Button(action: onAskAgain) { Self.askAgainTitle }
+            if canAskAgain {
+                Button(action: onEdit) { Self.editTitle }
+                Button(action: onAskAgain) { Self.askAgainTitle }
+            }
         }
         .accessibilityIdentifier(AskAccessibility.question)
+    }
+
+    /// Whether Edit & Resend and Ask again have something to ask
+    /// (`AskTurn.canAskAgain`).
+    private var canAskAgain: Bool {
+        !question.isEmpty || photoImage != nil
+    }
+
+    /// The words, or for a photo sent alone, what the photo shows.
+    private var spokenValue: Text {
+        guard question.isEmpty, let photo else { return Text(verbatim: question) }
+        return AskQuestionPhotoView.label(for: photo)
     }
 
     /// How strongly the bubble wears the accent. The composer's capsule wears
@@ -343,6 +382,8 @@ private struct AskQuestionPhotoView: View {
     @State private var loaded: CGImage?
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 120
 
+    static let corner: CGFloat = 16
+
     var body: some View {
         // A photo read back with its thread lands after the bubble is drawn,
         // so it comes into focus rather than popping over the symbol.
@@ -365,9 +406,9 @@ private struct AskQuestionPhotoView: View {
         // Capped, so the largest text sizes grow the photo without letting it
         // take the column from the question under it.
         .frame(width: min(side, 220), height: min(side, 220))
-        .clipShape(.rect(cornerRadius: 16))
+        .clipShape(.rect(cornerRadius: Self.corner))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
+        .accessibilityLabel(Self.label(for: photo))
         .accessibilityAddTraits(.isImage)
         .accessibilityIdentifier(AskAccessibility.questionPhoto)
         .task(id: photo) {
@@ -376,7 +417,7 @@ private struct AskQuestionPhotoView: View {
         }
     }
 
-    private var label: Text {
+    static func label(for photo: AskQuestionPhoto) -> Text {
         photo.label.isEmpty
             ? Text("Photo attached", bundle: #bundle, comment: "Title on the chip above the Ask composer while a photo waits to go with the reader's next question. Also what VoiceOver calls a photo above a question when the app gave it no description.")
             : Text(verbatim: photo.label)

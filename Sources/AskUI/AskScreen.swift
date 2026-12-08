@@ -2011,6 +2011,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 onStop: { store.stop(byReader: true) },
                 onAttach: onAttach,
                 accessory: composerAccessory,
+                hasPhoto: store.pendingPhoto != nil,
                 onPastePhoto: pastedPhoto
             )
             // The field takes VoiceOver's focus after Edit & Resend, after a

@@ -12,6 +12,17 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Changed
+
+- **A photo can be sent on its own.** With a photo waiting and the field empty, the send circle fills and
+  sends it, and so do a hardware Return, ⌘Return, the Mac's Send item and the face in a host's slot. The
+  engine takes an empty question that carries an image (it threw `.couldNotAnswer`), and writes no words
+  for the reader: the model gets the photo's line, an empty `<user_request>` and the picture. So a
+  domain's `promptLines(question:overview:)`, `isRerollable(_:question:)` and search can see an empty
+  question; `deterministicAnswer(for:)` isn't asked about a photo alone. The turn's `question` and its
+  chat's `AskThreadSummary.title` are empty, and AskKit's list of chats draws "Photo" for such a title.
+  A composer a host builds itself (`AskComposer`) still sends only words.
+
 ## [0.9.0] - 2026-12-08
 
 A domain declares its tools in groups (`AskToolGroup`, `AskDomain.toolGroups(_:)`), and AskKit holds an

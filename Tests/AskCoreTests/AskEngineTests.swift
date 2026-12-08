@@ -4198,6 +4198,24 @@ import Testing
 
     // MARK: - Photos
 
+    /// A photo can be the whole question: the tier is asked, with the photo's
+    /// line, an empty request and the picture, and no words are written for
+    /// the reader. The domain's answer without a model isn't asked, since it
+    /// would not have seen the picture.
+    @Test func aPhotoAloneIsAskedWithNoWords() async throws {
+        var domain = FakeDomain()
+        domain.deterministic = AskAnswer(text: "From the app.")
+        let (engine, seam, _) = makeEngine(domain: domain)
+        let session = seam.session(for: .privateCloud)
+        session.script(grounded("That sleeve is on your shelf."))
+        let recording = await record(engine.ask("  \n ", mode: .conversation, images: [testPhoto()]))
+        #expect(recording.answer?.text == "That sleeve is on your shelf.")
+        #expect(session.imageLabels.withLock { $0 } == [["Blue record sleeve"]])
+        let prompt = try #require(session.prompts.withLock { $0 }.first)
+        #expect(prompt.contains(AskPrompt.photoLine(label: "Blue record sleeve")))
+        #expect(prompt.contains("<user_request></user_request>"))
+    }
+
     @Test func aPhotoGoesToPrivateCloudComputeWithALineThatSaysSo() async throws {
         let (engine, seam, log) = makeEngine()
         let session = seam.session(for: .privateCloud)

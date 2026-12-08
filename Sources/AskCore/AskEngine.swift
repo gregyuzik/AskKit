@@ -693,8 +693,10 @@ public actor AskEngine<Domain: AskDomain> {
     /// **The question is asked as the reader saw it**: what a reader can't
     /// see, such as tag characters and bidi controls, is dropped, and what is
     /// left is trimmed and clamped to 500 characters. A question with nothing
-    /// left, empty or only whitespace, throws `AskError.couldNotAnswer`
-    /// before any tier is asked, with no event before it.
+    /// left, empty or only whitespace, and no photo throws
+    /// `AskError.couldNotAnswer` before any tier is asked, with no event
+    /// before it. A photo alone is a question: it goes with its words empty,
+    /// and `deterministicAnswer(for:)` isn't asked about it.
     ///
     /// A `.standalone` turn stands apart: it doesn't stop the turn in flight,
     /// and `stop()`, `reset()` and a newer question don't stop it. Only
@@ -889,7 +891,9 @@ public actor AskEngine<Domain: AskDomain> {
         // counts what is left. Everything after this, the prompts, the
         // planner, the tail a recap is made from, takes this question.
         let question = AskPrompt.clampQuestion(AskPrompt.droppingInvisibles(rawQuestion))
-        guard !question.isEmpty else { throw AskError.couldNotAnswer }
+        // A photo can be the whole question: its words are empty, and nothing
+        // is written for the reader in their place.
+        guard !question.isEmpty || !images.isEmpty else { throw AskError.couldNotAnswer }
 
         // 1. An answer the app can give without a model. Small talk, and the
         //    starters on a device where nothing can serve.
@@ -903,8 +907,10 @@ public actor AskEngine<Domain: AskDomain> {
         let domain = self.domain
         let reached: AskAnswer<Row>??
         do {
+            // Not for a photo alone: there are no words to answer, and an
+            // answer without a model would not have seen the picture.
             reached = try await AskDeadline.run(until: deadline, on: clock) {
-                try await domain.deterministicAnswer(for: question)
+                question.isEmpty ? nil : try await domain.deterministicAnswer(for: question)
             }
         } catch let chosen as AskError {
             throw chosen

@@ -864,8 +864,8 @@ public final class AskConversationStore<Domain: AskDomain> {
     }
 
     /// Start a turn: the question, the photo it goes with, and the pixels where
-    /// this process still has them. False for a question with nothing in it,
-    /// which starts nothing. `emptyingTheComposer` for the composer's own
+    /// this process still has them. False for a question with no words and no
+    /// pixels, which starts nothing. `emptyingTheComposer` for the composer's own
     /// question, which leaves it: the draft and the photo waiting there.
     @discardableResult
     private func start(
@@ -877,7 +877,7 @@ public final class AskConversationStore<Domain: AskDomain> {
         emptyingTheComposer: Bool = false
     ) -> Bool {
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
+        guard !trimmed.isEmpty || image != nil else { return false }
         // Before a question still waiting comes back to the composer, below.
         // Only for the composer's question: Try Again comes through here too,
         // with a question of its own, and leaves the draft alone.
@@ -1110,7 +1110,8 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// question goes on the words alone, and the thread says so under it when
     /// a photo went with it.
     public func retry(_ turn: Turn) {
-        guard !questionWaits, !isChangingChat, let last = turns.last, last.id == turn.id, last.failure != nil else {
+        guard !questionWaits, !isChangingChat, let last = turns.last, last.id == turn.id, last.failure != nil,
+              last.canAskAgain else {
             return
         }
         if !last.hasContent { turns.removeLast() }
@@ -1137,6 +1138,8 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// the draft and a photo waiting for another question included: the draft
     /// is this question now.
     func edit(_ turn: Turn) {
+        // Nothing to put back, and the composer keeps what it holds.
+        guard turn.canAskAgain else { return }
         draft = turn.question
         draftScope = turn.scope
         if let photo = turn.photo, let image = turn.photoImage {
@@ -3386,7 +3389,7 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// An answer the domain gave without a model offers it too, and the
     /// domain's own answer decides what comes back.
     public var offersAnotherPick: Bool {
-        guard !isThinking, let last = turns.last, last.failure == nil,
+        guard !isThinking, let last = turns.last, last.failure == nil, last.canAskAgain,
               let answer = last.answer, !answer.isTruncated, !answer.tiles.isEmpty else { return false }
         if let kind = answer.questionKind, AskQuestionKind.showNoTiles.contains(kind) { return false }
         return domain.isRerollable(answer, question: last.question)

@@ -305,7 +305,7 @@ struct AskComposerFace<Domain: AskDomain>: View {
     private var accessory: AskComposerAccessory? { style.accessory }
 
     private var action: AskComposerFaceAction {
-        .of(isThinking: store.isThinking, draft: store.draft)
+        .of(isThinking: store.isThinking, draft: store.draft, hasPhoto: store.pendingPhoto != nil)
     }
 
     var body: some View {
@@ -639,16 +639,16 @@ nonisolated struct AskComposerFaceLook: Equatable {
 }
 
 /// What the face's circle does, by the composer's own rules for a field
-/// without focus: a turn in flight stops, a draft sends, and an empty field
+/// without focus: a turn in flight stops, a draft or a waiting photo sends, and an empty field
 /// raises the composer, since a tap there says "I want to ask".
 nonisolated enum AskComposerFaceAction: Equatable {
     case stop
     case send
     case focus
 
-    static func of(isThinking: Bool, draft: String) -> Self {
+    static func of(isThinking: Bool, draft: String, hasPhoto: Bool = false) -> Self {
         if isThinking { return .stop }
-        return draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .focus : .send
+        return AskComposer.hasSomethingToSend(draft: draft, hasPhoto: hasPhoto) ? .send : .focus
     }
 }
 

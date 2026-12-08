@@ -122,9 +122,11 @@ enum AskNewestTurn {
         store.turns.last
     }
 
-    /// The newest turn's question, as the bubble's Copy copies it.
+    /// The newest turn's question, as the bubble's Copy copies it, or nil for
+    /// a photo sent alone, which has no words to copy.
     static func question<Domain: AskDomain>(in store: AskConversationStore<Domain>) -> String? {
-        turn(in: store)?.question
+        guard let question = turn(in: store)?.question, !question.isEmpty else { return nil }
+        return question
     }
 
     /// The newest turn's answer as the reader reads it (`AskTurn.drawnText`),

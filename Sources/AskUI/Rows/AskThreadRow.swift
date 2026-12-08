@@ -547,7 +547,7 @@ extension AskTurn {
     nonisolated func offersRetry(
         isNewest: Bool, whileThinking isThinking: Bool, whileTheChatChanges isChangingChat: Bool = false
     ) -> Bool {
-        failure?.isRetryable == true && isNewest && !isThinking && !isChangingChat
+        failure?.isRetryable == true && canAskAgain && isNewest && !isThinking && !isChangingChat
     }
 }
 
