@@ -190,7 +190,7 @@ for first:
 | `starters(overview:window:)` | none | The first screen's questions, and the coaching under a refused or ungrounded answer. `window` is the most that show at once: three on iOS, eight on macOS and visionOS, fewer where the screen is short. |
 | `grounding` | `.retrieval` | Which answers are kept: those grounded in your data, with the grounded retry (`.retrieval`); those a tool call grounded (`.toolCall`); or every answer, recording what grounded it (`.notRequired`). |
 | `evidence(for:)` | `.counted` | The line under an answer: AskKit's count of the rows it read, your own words (`.line`), or none. |
-| `replyShape` | `.full` | The answer, its question kind, its tiles and the follow-ups (`.full`), or the answer and follow-ups alone (`.prose`). On the device the prose schema costs 186 tokens of the window, the full one 698. |
+| `replyShape` | `.full` | The answer, its question kind, its tiles and the follow-ups (`.full`), or the answer and follow-ups alone (`.prose`). On the device the prose schema costs 124 tokens of the window, the full one 309. |
 | `promptLines(question:overview:)` | none | Lines such as today's date, sent when a question starts a fresh session. |
 | `promptPrefix` | empty | Fixed words that open every prompt. Keep them byte-stable: a warm session caches them. |
 | `phrase(for:)`, `basis(for:)`, `evidenceScope(from:)` | none | The wait row's words for a tool event, a factual line under an answer's tiles, and the part of your data the evidence line names. |

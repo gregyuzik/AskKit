@@ -617,7 +617,9 @@ nonisolated package enum AskContinuation {
     /// past the turn's deadline. A domain with three tools is then budgeted
     /// as one with ten, and an older exchange a larger seed would have held
     /// goes to the recap. Measured before `AskReply.tiles` took its bound,
-    /// which adds a few tokens it doesn't count.
+    /// and before `AskReply`'s guides became short phrases, which took its
+    /// schema to 309: an estimate, kept as measured, so it now budgets about
+    /// 400 tokens high, and a seed it plans holds a little less.
     static let onDeviceSessionCost = 3_210
 
     /// What one on-device follow-up added to its session, in tokens, at the

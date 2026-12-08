@@ -148,8 +148,8 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
 6. **The session.**
    - **Continuing.** The thread's kept conversation continues when it is on this tier, under the
      domain's turn limit, not flagged for a fresh session and not due to roll over, with a prompt of a
-     line per photo, the scope line, "Another pick"'s steer when rerolling, the referent ("The answer you
-     just gave was about these: …") when the last answer named rows, and the fenced question, but not
+     line per photo, the scope line, "Another pick"'s steer when rerolling, the referent ("The last answer
+     was about: …") when the last answer named rows, and the fenced question, but not
      the domain's `promptLines`; on device, the answer's language again after the question
      ([Prompts and fences](#prompts-and-fences)). On device its session was warmed with that prompt's
      opening, the referent's line, as the turn before ended or the draft began
@@ -454,9 +454,11 @@ Compute calls its tools of its own accord, and is asked neither.
 schemas sharing their `answer` and `followUps` guides. A session built outside AskKit without its own
 shaped stream gets a default streaming the full reply for either shape; the engine reads only a prose
 turn's answer and follow-ups, so its answers are the same, without the saving. By the on-device model's
-count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 698 tokens and `AskProseReply`'s
-186, counted before `tiles` took its bound, which adds a few, so a prose session's first request saves
-512. **The schema rides a session's first request alone**, on both tiers, or a seed's first prompt:
+count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 309 tokens and `AskProseReply`'s
+124, so a prose session's first request saves 185. Every guide is a short phrase ("Managing the context
+window", *Use tool calling efficiently*: "Limit tool descriptions and @Guide annotations to short
+phrases"), and the constraints carry the rules: `.anyOf` the question kinds, `.count` the two chips,
+`.maximumCount` the tiles. **The schema rides a session's first request alone**, on both tiers, or a seed's first prompt:
 "If you've already made a similar request or provided examples in your instructions, you can exclude
 the schema in subsequent requests" ("Analyzing the runtime performance of your Foundation Models app",
 *Reduce token consumption*). The grounded retry's re-ask sends it only where the first exchange was
@@ -589,8 +591,8 @@ the same recap whether or not the app relaunched. After each answer, `referent(f
 was about, and the next follow-up's prompt names them, so "those" or "it" resolves against them. Titles
 carry meaning between turns, so the referent widens the newest exchange's titles, as the store widens a
 thread read back from disk: a count or a yes-or-no shows no tiles, and the rows its prose named are its
-only titles. "Another pick" adds a steer naming the rows the last answer chose ("Do not choose these
-again") and runs at temperature 0.8 rather than 0.4.
+only titles. "Another pick" adds a steer naming the rows the last answer chose ("Choose a pick other
+than: …") and runs at temperature 0.8 rather than 0.4.
 
 **The record and the seed.** The engine owns the conversation, and a session is a rendering of it. A kept
 conversation keeps a **record** of the same exchanges (`AskExchange`): each its prompt as sent, without

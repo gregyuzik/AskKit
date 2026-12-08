@@ -76,9 +76,9 @@ nonisolated public struct AskQuestionKind: RawRepresentable, Hashable, Sendable,
     public static let `default`: [AskQuestionKind] = [lookup, count, pick, everyMatch, yesNo, other]
 
     /// The kinds for which a number or a plain yes or no, not the things, is
-    /// the answer, so no tiles are shown whatever the model returned. The
-    /// `tiles` guide asks for none for each of them, and an empty list is not
-    /// enough to say so: it falls back to the rows the prose names.
+    /// the answer, so no tiles are shown whatever the model returned. The kind
+    /// says so, not the `tiles` guide, which names no kind, and not an empty
+    /// list, which falls back to the rows the prose names.
     public static let showNoTiles: Set<AskQuestionKind> = [count, totalValue, yesNo]
 
     /// Anything in a domain's `questionKinds` that this vocabulary doesn't

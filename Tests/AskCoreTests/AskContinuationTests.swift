@@ -156,13 +156,12 @@ import Testing
         #expect(prompt == "<user_request>and now?</user_request>")
     }
 
-    /// **A follow-up opens with its head**, the referent's line and the
-    /// pronoun's, the part known before the question is: a prompt built
-    /// from the two can't drift from one built whole. No referent, no head.
+    /// **A follow-up opens with its head**, the referent's line, the part
+    /// known before the question is: a prompt built from the two can't drift
+    /// from one built whole. No referent, no head.
     @Test func aFollowUpOpensWithItsHead() {
         let head = AskContinuation.followUpPromptHead(referentTitles: ["Rumours"])
-        #expect(head.hasPrefix("The answer you just gave was about these: <rows>Rumours</rows>\n"))
-        #expect(head.hasSuffix("\n"))
+        #expect(head == "The last answer was about: <rows>Rumours</rows>\n")
         #expect(
             AskContinuation.followUpPrompt(question: "older?", referentTitles: ["Rumours"])
                 == head + AskPrompt.fencedQuestion("older?")

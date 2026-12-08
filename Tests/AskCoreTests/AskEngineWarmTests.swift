@@ -192,7 +192,7 @@ extension AskEngineTests {
         _ = await record(engine.ask("second?"))
         await engine.settledWarm()
         let warmed = try #require(session.prewarmCalls.withLock { $0 }.last)
-        #expect(warmed.hasPrefix("Earlier in this conversation."))
+        #expect(warmed.hasPrefix("<previous_question>first?</previous_question>"))
         #expect(warmed.contains("<previous_question>first?</previous_question>"))
         #expect(session.seededRecords.withLock { $0 }.count == 2)
         let third = await record(engine.ask("third?"))
