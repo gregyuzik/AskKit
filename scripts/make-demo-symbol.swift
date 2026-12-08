@@ -35,17 +35,25 @@ struct Tail {
     let left: CGFloat
     let right: CGFloat
     let tip: CGPoint
+
+    func offsetBy(dx: CGFloat, dy: CGFloat) -> Tail {
+        Tail(left: left + dx, right: right + dx, tip: CGPoint(x: tip.x + dx, y: tip.y + dy))
+    }
 }
 
-/// A speech bubble: a rounded rectangle, with a tail on the front one.
+/// A speech bubble: a rounded rectangle, with a tail on the front one, and on the icon's plates on
+/// every one.
 struct Bubble {
     let rect: CGRect
     let radius: CGFloat
     let tail: Tail?
 
-    /// The same body moved up and to the right, as the icon's plates sit behind each other.
-    func behind(_ distance: CGFloat) -> Bubble {
-        Bubble(rect: rect.offsetBy(dx: distance, dy: -distance), radius: radius, tail: nil)
+    /// The same bubble moved up and to the right, as the icon's plates sit behind each other. The
+    /// symbol's layers behind drop the tail, as SF Symbols' stacks show only the front one's shape;
+    /// the icon's plates keep it, so its tail shows through the glass in front.
+    func behind(_ distance: CGFloat, keepingTail: Bool) -> Bubble {
+        Bubble(rect: rect.offsetBy(dx: distance, dy: -distance), radius: radius,
+               tail: keepingTail ? tail?.offsetBy(dx: distance, dy: -distance) : nil)
     }
 
     /// The outline through the stroke's centre, clockwise from the top left corner.
@@ -130,13 +138,18 @@ func stroked(_ path: CGPath, _ width: CGFloat) -> CGPath {
     path.copy(strokingWithWidth: width, lineCap: .round, lineJoin: .round, miterLimit: 10).normalized()
 }
 
-/// The three bubbles at one weight, back to front, each with its stroke.
-func bubbles(weight: Weight) -> [(bubble: Bubble, stroke: CGFloat)] {
+/// The three bubbles at one weight, back to front, each with its stroke: with `tails`, the two
+/// behind keep the front one's tail, as the icon's plates do.
+func bubbles(weight: Weight, tails: Bool = false) -> [(bubble: Bubble, stroke: CGFloat)] {
     let frontWidth = (regularFrontWidth + regular.extra) * weight.widen - weight.extra
     let near = weight.stroke / 2 + weight.gap + weight.backStroke / 2
     let far = near + weight.backStroke + weight.gap
     let bubble = front(width: frontWidth)
-    return [(bubble.behind(far), weight.backStroke), (bubble.behind(near), weight.backStroke), (bubble, weight.stroke)]
+    return [
+        (bubble.behind(far, keepingTail: tails), weight.backStroke),
+        (bubble.behind(near, keepingTail: tails), weight.backStroke),
+        (bubble, weight.stroke)
+    ]
 }
 
 /// The stack at one weight, its outline or its fill. Each layer is cleared where a layer in front
@@ -283,7 +296,7 @@ let arguments = CommandLine.arguments.dropFirst()
 if arguments.first == "--plates" {
     // The three bubbles at regular, back to front, each filled out to its stroke's outer edge, in
     // pixels at 100 pt with y down: the plates make-demo-icon.py builds the app icon from.
-    let plates = bubbles(weight: regular).map { layer in svgData(layer.bubble.path.union(stroked(layer.bubble.path, layer.stroke))) }
+    let plates = bubbles(weight: regular, tails: true).map { layer in svgData(layer.bubble.path.union(stroked(layer.bubble.path, layer.stroke))) }
     let json = try JSONSerialization.data(withJSONObject: ["plates": plates], options: [.prettyPrinted, .sortedKeys])
     print(String(bytes: json, encoding: .utf8) ?? "")
 } else {
