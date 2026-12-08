@@ -13,13 +13,16 @@ public import SwiftUI
 /// is the reason for the pick, not a second answer.
 struct AskBasisLine: View {
     private let text: String
+    /// The app's language, which a basis written in it reads in the
+    /// direction of, as the prose above it does (`AskWritingDirection`).
+    @Environment(\.locale) private var locale
 
     init(_ text: String) {
         self.text = text
     }
 
     var body: some View {
-        Text(text)
+        Text(AskWritingDirection.directed(AttributedString(text), in: locale))
             .font(.footnote)
             .askDeemphasizedText()
             // Wraps: a basis names a row, and a row's title can be long in any

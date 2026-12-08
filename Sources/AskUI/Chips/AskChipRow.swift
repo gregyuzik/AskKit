@@ -86,6 +86,10 @@ public struct AskChipRow: View {
     private let surface: Surface
 
     @Namespace private var glass
+    /// The app's language: a starter written in it reads in its direction,
+    /// as a follow-up the model wrote opens on a Latin name as often as an
+    /// answer does (`AskWritingDirection`).
+    @Environment(\.locale) private var locale
 
     /// A line of a chip's words as the text size scales it: `.subheadline`,
     /// 20 pt at the default size.
@@ -203,7 +207,7 @@ public struct AskChipRow: View {
                 Button {
                     onTap(starter)
                 } label: {
-                    Text(starter.text)
+                    Text(AskWritingDirection.directed(AttributedString(starter.text), in: locale))
                         .font(.subheadline)
                         // **Wraps rather than truncates.** A starter is a
                         // whole question. Held to one line, it would put

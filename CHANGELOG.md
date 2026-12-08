@@ -12,6 +12,22 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Fixed
+
+- **An Arabic or Hebrew answer reads right to left, even where a paragraph opens on a Latin name.** A
+  paragraph such as "**GitHub** — …: "Pages is experiencing degraded performance."" was laid out left
+  to right, from its first letter, as SwiftUI's default writing direction lays out any text, so its
+  phrases and punctuation came out of order. In an app whose language reads right to left, a paragraph
+  of the answer that holds a letter of that language now reads right to left, as Foundation's
+  `AttributedString.WritingDirection` asks for "an Arabic sentence that contains some English words",
+  while the answer streams and once it has settled. The follow-up questions under it and the line
+  saying what it stood on take the same rule. A paragraph with none of the app's letters keeps
+  SwiftUI's default, so an answer written wholly in English still reads left to right there, and an
+  app in a left-to-right language draws as before. Only an attribute changes: the characters, and so
+  links, VoiceOver's value and rotor, and Copy answer, are as they were. One case reads the other way:
+  in an Arabic app, a paragraph of an English answer that names a row titled in Arabic reads right to
+  left.
+
 ## [0.8.0] - 2026-12-07
 
 Seven additions, eleven changes and forty-one fixes, and no break in the API: every new `AskSession`

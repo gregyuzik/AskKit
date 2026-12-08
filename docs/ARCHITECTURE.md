@@ -1180,6 +1180,18 @@ chunk settles after 0.33 s, up to 0.75 s for a long one, and chunks older than 0
 1,584-character answer in 317 snapshots ended at 285 chunks. The reveal only paints, never holding text
 back; under Reduce Motion it is a flat fade.
 
+**Which way a paragraph reads.** SwiftUI lays a `Text` out by `Text.WritingDirectionStrategy.contentBased`,
+which for an answer's prose comes down to its first letter with a direction, so an Arabic or Hebrew
+paragraph that opens on a Latin name read left to right. Foundation's `AttributedString.WritingDirection`
+asks for the direction of the text's primary language, and the answer is asked for in the app's
+language, so in an app whose language reads right to left, each paragraph holding a letter of that
+language is marked right to left (`AskWritingDirection`, in the prose, the follow-ups and the basis
+line); the rest are left to SwiftUI. NaturalLanguage can't name the primary language of such a
+paragraph: it calls vultyr's Arabic and Hebrew ones English at a probability of 1.00. The mark is an
+attribute, never a bidi character, since chunks, links, VoiceOver and Copy answer count characters. The
+caret goes after the glyph the reading ends on, as its run reads, which in an Arabic paragraph ending
+inside the English it quotes is mid-line, where the next word lands.
+
 **Names that open their rows.** Where the prose names a row the turn read, the first place it names
 each one is a link in the screen's accent, underlined under Button Shapes, that opens the row through
 `askItemOpener` as its tile does; with no opener the prose has none. On visionOS a link keeps the
