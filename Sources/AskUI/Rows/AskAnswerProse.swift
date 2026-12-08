@@ -51,6 +51,9 @@ struct AskAnswerProse: View {
     /// Button Shapes underlines the links, as it outlines a button, where
     /// they aren't underlined anyway (`AskProseLinks.look`).
     @Environment(\.accessibilityShowButtonShapes) private var showsButtonShapes
+    /// The app's language, which the paragraphs written in it read in the
+    /// direction of (`AskWritingDirection`).
+    @Environment(\.locale) private var locale
 
     /// - Parameters:
     ///   - spectrum: The host's spectrum, which the caret is drawn in.
@@ -91,13 +94,16 @@ struct AskAnswerProse: View {
         self.links = links
     }
 
-    /// The prose, its links drawn in the accent, or on visionOS's glass in
-    /// the prose's own color and underlined (`AskProseLinks.look`).
+    /// The prose, each paragraph in the direction of its language
+    /// (`AskWritingDirection`), and its links drawn in the accent, or on
+    /// visionOS's glass in the prose's own color and underlined
+    /// (`AskProseLinks.look`).
     private var drawn: AttributedString {
-        guard let links else { return attributed }
+        let directed = AskWritingDirection.directed(attributed, in: locale)
+        guard let links else { return directed }
         let look = AskProseLinks.look(accent: accent, showsButtonShapes: showsButtonShapes)
         return AskProseLinks.drawn(
-            attributed, links: links.spans.map(\.characters), color: look.color, underlined: look.underlined
+            directed, links: links.spans.map(\.characters), color: look.color, underlined: look.underlined
         )
     }
 

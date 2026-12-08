@@ -82,7 +82,11 @@ nonisolated struct AskRevealRenderer: TextRenderer {
         let diameter = rect.height * 0.3
         let gap = diameter * 0.6
         // After the glyph as its run reads: to its right in English, to its
-        // left in Hebrew or Arabic, where the prose ends at its left.
+        // left in Hebrew or Arabic, where the prose ends at its left. An
+        // Arabic paragraph ending, so far, inside the English it quotes
+        // (`AskWritingDirection`) ends its reading on the quote's last word,
+        // mid-line, and the caret goes there, where the next word lands
+        // (`theCaretFollowsALatinTailInARightToLeftParagraph`).
         let x = slice.run.layoutDirection == .rightToLeft ? rect.minX - gap - diameter : rect.maxX + gap
         let dot = CGRect(x: x, y: rect.midY - diameter / 2, width: diameter, height: diameter)
         switch caret {

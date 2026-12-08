@@ -532,11 +532,15 @@ import SwiftUI
     }
 
     /// The darkest pixel of each column of one rendered frame, 0…1, laid out
-    /// in `direction`, the caret drawn or not. Dark by luma, not by HSB
-    /// brightness, which reads a saturated blue as bright as white, so a
-    /// spectrum's caret would leave no mark.
-    private func columns(_ prose: String, caret: AskCaret?, direction: LayoutDirection) -> [Double]? {
-        let host = AskReveal.text(AskArrivals.parse(prose), chunks: [])
+    /// in `direction`, the caret drawn or not, and each paragraph directed
+    /// as an app in `locale` directs it (`AskWritingDirection`). Dark by
+    /// luma, not by HSB brightness, which reads a saturated blue as bright as
+    /// white, so a spectrum's caret would leave no mark.
+    private func columns(
+        _ prose: String, caret: AskCaret?, direction: LayoutDirection, locale: Locale = Locale(identifier: "en")
+    ) -> [Double]? {
+        let directed = AskWritingDirection.directed(AskArrivals.parse(prose), in: locale)
+        let host = AskReveal.text(directed, chunks: [])
             .font(.body)
             .foregroundStyle(.black)
             .textRenderer(AskRevealRenderer(now: 0, blurs: false, staggers: false, caret: caret))
@@ -564,10 +568,11 @@ import SwiftUI
     private func caretAndWords(
         _ prose: String,
         direction: LayoutDirection,
+        locale: Locale = Locale(identifier: "en"),
         drawnIn drawing: AskCaret = .color(.black)
     ) throws -> (caret: [Int], words: ClosedRange<Int>) {
-        let without = try #require(columns(prose, caret: nil, direction: direction))
-        let with = try #require(columns(prose, caret: drawing, direction: direction))
+        let without = try #require(columns(prose, caret: nil, direction: direction, locale: locale))
+        let with = try #require(columns(prose, caret: drawing, direction: direction, locale: locale))
         let inked = without.indices.filter { without[$0] < 0.5 }
         let first = try #require(inked.first)
         let last = try #require(inked.last)
@@ -596,6 +601,21 @@ import SwiftUI
         let (caret, words) = try caretAndWords("כן — שמונה חלקים ירוקים", direction: .rightToLeft)
         #expect(!caret.isEmpty)
         #expect(caret.allSatisfy { $0 < words.lowerBound }, "caret \(caret) against words \(words)")
+    }
+
+    /// An Arabic paragraph that ends, so far, inside the English it quotes
+    /// reads right to left (`AskWritingDirection`), and its reading ends on
+    /// the quote's last word, at the right of the Latin and short of the
+    /// Arabic before it. The caret goes past that glyph as its run reads:
+    /// mid-line, where the next word lands, and on no glyph.
+    @Test func theCaretFollowsALatinTailInARightToLeftParagraph() throws {
+        let tail = "**GitHub** — انقطاع كبير. آخر تحديث: \"Pages is experiencing"
+        let arabic = Locale(identifier: "ar")
+        let (caret, words) = try caretAndWords(tail, direction: .rightToLeft, locale: arabic)
+        let ink = try #require(columns(tail, caret: nil, direction: .rightToLeft, locale: arabic))
+        #expect(!caret.isEmpty)
+        #expect(caret.allSatisfy { words.lowerBound < $0 && $0 < words.upperBound }, "caret \(caret) against words \(words)")
+        #expect(caret.allSatisfy { ink[$0] >= 0.5 }, "the caret must land between glyphs, not on one")
     }
 
     @Test func theStaggerRunsWithinAChunkNotAcrossTheLine() throws {
