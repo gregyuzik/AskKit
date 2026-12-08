@@ -5,9 +5,10 @@ import FoundationModels
 import Synchronization
 
 /// The engine's lines said once a process, whichever engine meets them
-/// first: a host builds an engine for each screen, and a line about the
-/// domain, which every one of them shares, said by each would say nothing
-/// new. Not on `AskEngine`, which, being generic, can hold no static state.
+/// first: lines about the domain's words or the model's count of them, the
+/// same for every engine and session the process builds, so a host's console
+/// and the faults its smoke runs read carry each once, not once a session.
+/// Not on `AskEngine`, which, being generic, can hold no static state.
 nonisolated enum AskOncePerProcess {
     /// A line said once a process.
     enum Line: Hashable {
@@ -3055,7 +3056,7 @@ public actor AskEngine<Domain: AskDomain> {
             let names = group.tools.map(\.name)
             guard saidSkippedGroups.insert(names).inserted else { continue }
             domainMistake(
-                "toolGroups' group of \(Self.list(names)) was left out of an on-device session, \(apple) with the groups before it: its sentence went with it"
+                "toolGroups' group of \(Self.list(names)) would take an on-device session \(apple), so it was left out, its sentence with it"
             )
         }
     }
@@ -3068,12 +3069,12 @@ public actor AskEngine<Domain: AskDomain> {
     /// kept groups' sentences, without AskKit's locale and language
     /// sentences (`AskPrompt.instructions`), which no domain can shorten.
     private func noteInstructions(_ text: String, selection: AskToolSelection, tier: AskTier, isConversation: Bool) {
+        let session = (tier == .onDevice ? "an on-device session" : "a Private Cloud Compute session")
+            + (isConversation ? "" : " outside a conversation")
         if !saidLackingTool, !selection.lacking.isEmpty {
             // A sentence naming a tool the session doesn't hold is not a
             // spare sentence: the model calls it, the runtime has no such
             // tool, and the turn spends its budget failing.
-            let session = (tier == .onDevice ? "an on-device session" : "a Private Cloud Compute session")
-                + (isConversation ? "" : " outside a conversation")
             let found = [("instructions", text), ("promptPrefix", domain.promptPrefix)].compactMap { place, words in
                 let named = selection.lacking.filter { AskToolGroup.names($0, in: words) }
                 return named.isEmpty ? nil : "\(place) name \(Self.list(named))"
@@ -3090,11 +3091,11 @@ public actor AskEngine<Domain: AskDomain> {
         // length", a ceiling, not a target (house rule 3). Apple's guidance
         // names no tier, and on Private Cloud Compute long instructions were
         // measured keeping the model from its search, so both are held to it.
-        // Once a process, not an engine: a host builds an engine per screen.
+        // Once a process (`AskOncePerProcess`).
         let paragraphs = AskToolGroup.paragraphCount(text)
         if paragraphs > 3, AskOncePerProcess.first(.longInstructions) {
             domainMistake(
-                "instructions run to \(paragraphs) paragraphs, past Apple's \"Reduce prompts to no more than three paragraphs in length\": long instructions drown the one that matters (house rule 3)"
+                "instructions for \(session) run to \(paragraphs) paragraphs, past Apple's \"Reduce prompts to no more than three paragraphs in length\": long instructions drown the one that matters (house rule 3)"
             )
         }
     }
