@@ -22,12 +22,13 @@ import Testing
         ))
     }
 
-    @Test func aDeviceThreadIsDroppedTheMomentPrivateCloudIsBack() {
+    @Test func aPrivateCloudThreadIsDroppedTheMomentTheDeviceCanServe() {
         // The kept tier must still be the FIRST servable tier, not merely
-        // servable: the thread moves back to the better model with a recap.
+        // servable: a thread kept on Private Cloud Compute while the device
+        // couldn't serve moves back to the device with a recap (house rule 1).
         #expect(!AskContinuation.shouldContinue(
-            keptTier: .onDevice, servable: [.privateCloud, .onDevice],
-            turns: 1, maxTurns: 3, needsFreshSession: false
+            keptTier: .privateCloud, servable: [.onDevice, .privateCloud],
+            turns: 1, maxTurns: 8, needsFreshSession: false
         ))
     }
 

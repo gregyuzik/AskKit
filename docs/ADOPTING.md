@@ -259,7 +259,7 @@ does). On iPhone Duo's inner display the screen arranges itself around the fold,
 | Tiles that open a row | A class conformed to `AskItemRouter` (`func open(_ id: Book.ID)`), and `.environment(\.askItemOpener, AskItemOpenAction(router))` above the screen | The router's `open(_:)` types the id: one for another id type opens nothing, and AskKit logs that once per id type. With no opener, tiles are inert. The same opener makes the names an answer's prose gives the rows the turn read into links, in the screen's accent, that open them as their tiles do; with none, the prose has no links. An id can name a row deleted since its chat was saved, from a tile or a link: open nothing for it, not an empty page. Keep the router in `@State` or on an object the app holds: two actions on one router are equal, so building the action in a body redraws nothing, and a new router redraws every bank of tiles. |
 | A page pushed over the screen | `.environment(\.askItemIsPushed, pushedID != nil)` on the screen | The screen holds its navigation bar open while it's true: a page pushed while the bar is minimized hangs the app. |
 | Actions the model proposes | A tool records an `AskProposal`, and you implement `AskDomain.perform(_:)` | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches `perform`, off the main actor and once AskKit has saved the yes, so it runs at most once per yes. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept as the tile opener's router is; `perform` is then never called. Leave a proposing tool out where `context.isConversation` is false. |
-| A photo or a scan | `acceptsPhotoAttachments`, `AskScreen(store:onAttach:)` and `store.attachPhoto(_:label:reference:)`, or `AskScreen(store:composerAccessory:)` | The composer has one accessory button: yours (`AskComposerAccessory`), which wins when you pass both, or the photo button. Only Private Cloud Compute reads photos; on the device the question runs on its words, and the thread says so. |
+| A photo or a scan | `acceptsPhotoAttachments`, `AskScreen(store:onAttach:)` and `store.attachPhoto(_:label:reference:)`, or `AskScreen(store:composerAccessory:)` | The composer has one accessory button: yours (`AskComposerAccessory`), which wins when you pass both, or the photo button. The photo goes to whichever model answers, the on-device one by default; a model that can't see fails the question with `.photosNotSupported`. |
 | A spectrum look | `AskScreen(store:spectrum:)` with `.aurora`, or `AskSpectrum([…])` of your colors | The send circle and the reveal's caret take a gradient of the colors, on the slot's face too; the rest keeps `accent`. The send glyph is white, or black where white falls under 3:1 on the lightest color. Increase Contrast puts the accent back. |
 | The Ask tab's glyph | An SF Symbol such as `Image(systemName: "text.bubble.badge.sparkles")`, or a custom symbol through `Image(_:)`, as the tab's `Label` icon | In one color like the bar's other items; AskKit ships none, and the bar swaps in the `.fill` variant itself, a custom symbol's `.fill` sibling included. The demo wears `askkit.bubbles`, a custom symbol in its asset catalog; `Image(systemName:)` finds only SF Symbols. With `.symbolRenderingMode(.palette)` (sparkles first, bubble second) the bar draws the colors as given and doesn't mark the selection, so pass a fixed selected color, resolved for the color scheme: in a tab item's palette, `.tint` and `Color.accentColor` come out system blue, `.primary` black on a dark bar, and a gradient its first color. |
 | The tab bar slot (iOS) | `.askComposerSlot(store, isEnabled:)` on the `TabView` that holds Ask, with `.tabBarMinimizeBehavior(.onScrollDown)` | The composer's face rides in the tab view's bottom accessory, beside the minimized tab bar. It does nothing on macOS and visionOS, so a shared host needs no `#if`. |
@@ -274,7 +274,10 @@ does). On iPhone Duo's inner display the screen arranges itself around the fold,
 The tier needs the managed entitlement `com.apple.developer.private-cloud-compute`, which Apple grants to
 eligible developers on request ([Accessing Private Cloud Compute](https://developer.apple.com/private-cloud-compute/));
 your declaration of it, `AskPrivateCloudCompute.declared`; a network connection; and some of the reader's
-daily quota. Without the entitlement, every question goes to the on-device model.
+daily quota. **It answers only the turns that need it**: the on-device model takes every question it
+can, photos included, and Private Cloud Compute takes a question only when the device can't serve, or a
+turn the device's window can't hold, handed over once. Without the entitlement, every question goes to
+the on-device model.
 
 **A development build never reaches it by default.** Two checks stand in the way, which
 ARCHITECTURE.md's [Entitlements](ARCHITECTURE.md#entitlements) and
@@ -295,10 +298,10 @@ nothing else: a process outside an app's context, such as a command-line tool, s
 at once with `LanguageModelError` −1 (`ModelManagerError 1001`), at
 [Private Cloud Compute's context gate](ARCHITECTURE.md#private-cloud-computes-context-gate).
 
-**The daily quota.** Once the reader's quota is spent, the seam holds the tier until the reset, the turn
-that hit it is handed down to the on-device model, and a banner says when the quota comes back. Where the
-on-device model can't serve either, a question fails at once with the quota's line, asking the tier
-nothing. Opening the screen warms no session, since a warm session there spends a request: AskKit warms
+**The daily quota.** Once the reader's quota is spent, the seam holds the tier until the reset, and a
+banner says when the quota comes back. Questions the device can serve go on as before; a turn that
+outgrows the device's window fails there rather than being handed over; and where the on-device model
+can't serve, a question fails at once with the quota's line, asking the tier nothing. Opening the screen warms no session, since a warm session there spends a request: AskKit warms
 one once the reader starts a question, by typing it or editing one a link left in the composer. On the
 device, which has no quota, the engine also warms as a turn ends and as a chat opens from history.
 

@@ -27,8 +27,9 @@ import Testing
 
     @Test func theShippedBuildIsNeverParked() {
         // Release, on a device, signed for distribution, no test runner: what
-        // every reader runs. Parking it would take Ask's better model away from
-        // everyone, which is the one thing this must never do.
+        // every reader runs. Parking it would take Private Cloud Compute away
+        // from every turn that needs it, which is the one thing this must
+        // never do.
         #expect(reason() == nil)
     }
 

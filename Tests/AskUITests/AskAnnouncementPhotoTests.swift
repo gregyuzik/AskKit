@@ -36,7 +36,7 @@ import Testing
     }
 
     @Test func anAnswerThatSawThePhotoIsReady() throws {
-        let saw = try #require(ready(turn(photo: true, sawPhoto: true, tier: .privateCloud)))
+        let saw = try #require(ready(turn(photo: true, sawPhoto: true)))
         let plain = try #require(ready(turn(photo: false, sawPhoto: false)))
         #expect(saw == plain)
     }
