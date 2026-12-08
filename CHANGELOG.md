@@ -87,7 +87,7 @@ colour. One removal: `AskTier.readsPhotos`, since every tier now reads photos.
 
 - **`AskTier.readsPhotos`.** Every tier reads photos, so the property, true for `.privateCloud` alone,
   has nothing left to say. A host that read it sends a photo to whichever tier answers. This is a break
-  in the API, allowed in a 0.x minor version.
+  in the API in a patch release, made there because no host the maintainers know of reads it.
 
 ### Fixed
 
