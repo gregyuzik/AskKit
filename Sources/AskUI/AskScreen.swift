@@ -1939,6 +1939,19 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .leading(composerAccessory, acceptsAttachments: store.domain.acceptsPhotoAttachments, onAttach: onAttach)
     }
 
+    /// What an image pasted into the composer's field does (`askPastesPhoto`):
+    /// it waits for the next question as a photo the host's picker returns
+    /// does, through `attachPhoto`, so its chip, its thumbnail over the
+    /// question and the model that reads it are a picked photo's. It has no
+    /// label of the host's, so VoiceOver calls it "Photo attached" and the
+    /// model is told only that a photo is attached, as for any photo a host
+    /// labels with nothing; and it is kept nowhere. Nil for a domain that
+    /// takes no photos, whose field pastes as it always has.
+    private var pastedPhoto: ((CGImage) -> Void)? {
+        guard store.domain.acceptsPhotoAttachments else { return nil }
+        return { image in store.attachPhoto(image, label: "") }
+    }
+
     /// Hands the face in a host's slot this screen's accent, spectrum and
     /// accessory button, action and all: as the screen appears, and whenever
     /// what the face draws of them changes (`AskComposerFaceLook`).
@@ -1998,7 +2011,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 onSend: { store.ask(store.draft) },
                 onStop: { store.stop(byReader: true) },
                 onAttach: onAttach,
-                accessory: composerAccessory
+                accessory: composerAccessory,
+                onPastePhoto: pastedPhoto
             )
             // The field takes VoiceOver's focus after Edit & Resend, after a
             // tap on the face in a host's slot, and after New Chat where the

@@ -44,6 +44,10 @@ public struct AskComposer: View {
     private let onStop: () -> Void
     private let onAttach: (() -> Void)?
     private let accessory: AskComposerAccessory?
+    /// What an image pasted into the field does (`askPastesPhoto`): `AskScreen`
+    /// attaches it, for a domain that takes photos. Nil in a composer a host
+    /// builds, whose field pastes text alone.
+    private let onPastePhoto: ((CGImage) -> Void)?
 
     @Binding private var draft: String
     @FocusState.Binding private var isFocused: Bool
@@ -129,7 +133,7 @@ public struct AskComposer: View {
             draft: draft, isFocused: isFocused, placeholder: placeholder,
             accent: accent, spectrum: nil, isThinking: isThinking,
             acceptsAttachments: acceptsAttachments, onSend: onSend, onStop: onStop,
-            onAttach: onAttach, accessory: accessory
+            onAttach: onAttach, accessory: accessory, onPastePhoto: nil
         )
     }
 
@@ -146,7 +150,8 @@ public struct AskComposer: View {
         onSend: @escaping () -> Void,
         onStop: @escaping () -> Void,
         onAttach: (() -> Void)?,
-        accessory: AskComposerAccessory?
+        accessory: AskComposerAccessory?,
+        onPastePhoto: ((CGImage) -> Void)?
     ) {
         _draft = draft
         _isFocused = isFocused
@@ -159,6 +164,7 @@ public struct AskComposer: View {
         self.onStop = onStop
         self.onAttach = onAttach
         self.accessory = accessory
+        self.onPastePhoto = onPastePhoto
     }
 
     /// The button before the field, if any (`AskComposerAccessory.leading`).
@@ -384,6 +390,7 @@ public struct AskComposer: View {
             }
             .askComposerFieldAccessibility(hint: hint, draft: draft)
             .accessibilityIdentifier(AskAccessibility.field)
+            .askPastesPhoto(onPastePhoto)
     }
 
     /// Whether the button's job right now is to put the keyboard away.
