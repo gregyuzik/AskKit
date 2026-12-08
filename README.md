@@ -476,6 +476,7 @@ flowchart TD
     model -->|"refused, or<br/>out of time"| failure
     answer --> thread["Shown, then saved<br/>when the turn ends"]
     failure --> thread
+    classDef default fill:#5856D6,stroke:#5856D6,color:#FFFFFF
 ```
 
 AskUI's store starts a turn and draws it, and AskCore's engine runs everything between: one turn at a
