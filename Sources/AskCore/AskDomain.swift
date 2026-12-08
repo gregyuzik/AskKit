@@ -358,8 +358,9 @@ nonisolated public protocol AskDomain: Sendable {
     /// keeps, becomes the answer, marked truncated; with none, the turn
     /// fails. A refine pass it cuts short leaves the first answer.
     var turnDeadline: Duration { get }
-    /// Whether the composer offers a photo attachment, and whether the store
-    /// takes a photo at all (`AskConversationStore.attachPhoto`).
+    /// Whether the composer offers a photo attachment, by its photo button
+    /// and, on iOS and macOS, an image pasted into its field, and whether the
+    /// store takes a photo at all (`AskConversationStore.attachPhoto`).
     var acceptsPhotoAttachments: Bool { get }
     /// Which answers the engine keeps, by what grounded them
     /// (`AskGroundingPolicy`): whether prose waits for a retrieval, whether a

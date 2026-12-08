@@ -41,6 +41,10 @@ public struct AskComposer: View {
     private let onStop: () -> Void
     private let onAttach: (() -> Void)?
     private let accessory: AskComposerAccessory?
+    /// What an image pasted into the field does (`askPastesPhoto`): `AskScreen`
+    /// attaches it, for a domain that takes photos. Nil in a composer a host
+    /// builds, whose field pastes text alone.
+    private let onPastePhoto: ((CGImage) -> Void)?
 
     @Binding private var draft: String
     @FocusState.Binding private var isFocused: Bool
@@ -122,6 +126,29 @@ public struct AskComposer: View {
         onAttach: (() -> Void)? = nil,
         accessory: AskComposerAccessory? = nil
     ) {
+        self.init(
+            draft: draft, isFocused: isFocused, placeholder: placeholder,
+            accent: accent, isThinking: isThinking,
+            acceptsAttachments: acceptsAttachments, onSend: onSend, onStop: onStop,
+            onAttach: onAttach, accessory: accessory, onPastePhoto: nil
+        )
+    }
+
+    /// The composer `AskScreen` draws, with what an image pasted into its
+    /// field does (`onPastePhoto`).
+    init(
+        draft: Binding<String>,
+        isFocused: FocusState<Bool>.Binding,
+        placeholder: String,
+        accent: Color,
+        isThinking: Bool,
+        acceptsAttachments: Bool,
+        onSend: @escaping () -> Void,
+        onStop: @escaping () -> Void,
+        onAttach: (() -> Void)?,
+        accessory: AskComposerAccessory?,
+        onPastePhoto: ((CGImage) -> Void)?
+    ) {
         _draft = draft
         _isFocused = isFocused
         self.hint = placeholder
@@ -132,6 +159,7 @@ public struct AskComposer: View {
         self.onStop = onStop
         self.onAttach = onAttach
         self.accessory = accessory
+        self.onPastePhoto = onPastePhoto
     }
 
     /// The button before the field, if any (`AskComposerAccessory.leading`).
@@ -357,6 +385,7 @@ public struct AskComposer: View {
             }
             .askComposerFieldAccessibility(hint: hint, draft: draft)
             .accessibilityIdentifier(AskAccessibility.field)
+            .askPastesPhoto(onPastePhoto)
     }
 
     /// Whether the button's job right now is to put the keyboard away.

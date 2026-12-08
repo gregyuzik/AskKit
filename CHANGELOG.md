@@ -39,6 +39,13 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   counts an on-device session's instructions, tools and reply schema, as it seeds one, a count past the
   2,819 tokens the turn limit and the seed's fallback were measured with is a `routing` line, once a
   process.
+- **An image pasted into Ask's field attaches as the question's photo**, on iOS and macOS, for a domain
+  that accepts photos: the Edit menu's Paste and ⌘V alike, through SwiftUI's
+  `pasteDestination(for:action:validator:)` on the field. It goes through
+  `AskConversationStore.attachPhoto` with no label and no reference, so its chip, its thumbnail over the
+  question and the model that reads it are a picked photo's. Text pastes as before, and a domain that
+  takes no photos sees no change. visionOS has no `pasteDestination` in its 27.2 SDK, so an image paste
+  there still does nothing. A composer a host builds itself (`AskComposer`) pastes text alone.
 
 ### Changed
 

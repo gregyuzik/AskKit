@@ -836,8 +836,9 @@ public final class AskConversationStore<Domain: AskDomain> {
     }
 
     /// Put a photo in the composer, to go with the reader's next question: the
-    /// host's `onAttach`, once the reader has chosen one. A second photo
-    /// replaces the first.
+    /// host's `onAttach`, once the reader has chosen one, and `AskScreen`, for
+    /// an image pasted into the field, with no label or reference. A second
+    /// photo replaces the first.
     ///
     /// Only on a domain that accepts photos. `acceptsPhotoAttachments` decides
     /// whether the composer offers the button, and here whether a photo can
