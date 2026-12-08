@@ -12,6 +12,14 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-08
+
+Ask answers on the device by default, photos included, and asks Private Cloud Compute only when the
+device can't serve or a turn outgrows the device's window, so Private Cloud Compute's daily quota goes
+further. The quota banner shows only once Private Cloud Compute has refused a question for that quota,
+the composer shows no placeholder, and a host can draw an answer's prose links in the prose's own
+colour. One removal: `AskTier.readsPhotos`, since every tier now reads photos.
+
 ### Added
 
 - **`AskScreen.proseLinkLook(_:)` and `AskProseLinkLook`: a host chooses how the names an answer's
@@ -1531,7 +1539,8 @@ device, and Private Cloud Compute, which is optional, needs Apple's managed enti
   reminders. A launch argument sets up each state of the screen, and `-askScriptedAnswer` answers
   without a model.
 
-[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/gregyuzik/AskKit/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/gregyuzik/AskKit/compare/v0.7.3...v0.8.0
 [0.7.3]: https://github.com/gregyuzik/AskKit/compare/v0.7.2...v0.7.3
 [0.7.2]: https://github.com/gregyuzik/AskKit/compare/v0.7.1...v0.7.2
