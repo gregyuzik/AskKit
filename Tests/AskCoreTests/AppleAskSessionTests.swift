@@ -379,8 +379,9 @@ struct AppleAskSessionTests {
     }
 
     /// **A session wrapped through the public initializer counts nothing**,
-    /// a host router's or Private Cloud Compute's: the engine plans its seed
-    /// from characters. Only `AppleModelSeam`'s on-device sessions count.
+    /// a host router's, as Private Cloud Compute's doesn't: the engine plans
+    /// its seed from characters. Only `AppleModelSeam`'s on-device sessions
+    /// count.
     @Test func aWrappedSessionCountsNothing() async {
         let inner = LanguageModelSession(model: ScriptedModel(responses: []), instructions: "Answer.")
         let session = AppleAskSession(session: inner, contextSize: 4096) { _ in inner }

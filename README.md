@@ -482,7 +482,7 @@ flowchart TD
 
 AskUI's store starts a turn and draws it, and AskCore's engine runs everything between: one turn at a
 time, under one deadline. The next session is built and warmed while the reader reads the last answer,
-and on device a session that has read nothing calls a tool before it writes, so the grounded retry runs
+and a session that has read nothing calls a tool before it writes, on either tier, so the grounded retry runs
 only where a model still answers from nothing. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes each step, the screen,
 the designs that were rejected and a glossary.
 
