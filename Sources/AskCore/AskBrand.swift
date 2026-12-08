@@ -43,10 +43,14 @@ nonisolated public struct AskBrand: Sendable {
     /// name, "Your question", in the screen's composer and on the face in a
     /// host's slot.
     ///
-    /// A short phrase, such as "Ask about your books". It is never drawn: an
-    /// empty field shows nothing, and only what the reader types is shown in
-    /// it. The headline (`firstScreenHeadline`) and sentence say on screen
-    /// what Ask is about.
+    /// A brief phrase for what asking gives, such as "Answers from what you
+    /// own.", not an instruction such as "Ask a question". UIKit's
+    /// `accessibilityHint`: "a brief, localized description of the result of
+    /// performing an action on the element without identifying the element
+    /// or the action", as "Selects the message", not "Tap this row to select
+    /// the message". It is never drawn: an empty field shows nothing, and
+    /// only what the reader types is shown in it. The headline
+    /// (`firstScreenHeadline`) and sentence say on screen what Ask is about.
     public let help: String
     /// The ready first screen's headline.
     public let firstScreenHeadline: String

@@ -13,6 +13,11 @@ import Testing
 /// healthy session goes on untouched, and a host's session that doesn't
 /// seed opens with a recap, as before.
 extension AskEngineTests {
+    /// An answer the on-device seed's fallback budget holds one exchange of
+    /// and not two (`AskContinuation.seedBudget`, 1,494 tokens): about 1,050
+    /// estimated tokens an exchange.
+    static let longAnswer = String(repeating: "Play it loud. ", count: 300)
+
     /// An on-device engine whose session seeds, as `AppleAskSession` does.
     private func makeSeedingEngine(
         domain: FakeDomain = FakeDomain(), clock: TestClock? = nil
@@ -216,7 +221,7 @@ extension AskEngineTests {
     /// prompt, which reports `.summarized`.
     @Test func aRolloverSeedsTheNewestExchangesThatFitAndRecapsTheRest() async throws {
         let (engine, _, session, _) = makeSeedingEngine()
-        let long = String(repeating: "Play it loud. ", count: 180)
+        let long = Self.longAnswer
         // Every turn past the device's line, so each rolls over.
         session.script(FakeSession.Script(usage: AskUsage(inputTokens: 5_000, outputTokens: 200), contextSize: 8_192))
         session.scripts([grounded(long + "One."), grounded(long + "Two."), grounded("Three.")])
@@ -243,12 +248,15 @@ extension AskEngineTests {
 
     /// **After a relaunch, the record read back from disk is seeded**, its
     /// questions and prose with no rows: the thread's tool entries went with
-    /// its process.
+    /// its process. The read back's warm is waited for, as the seeds are
+    /// counted: one the question stopped after its seed leaves the question
+    /// to seed its own.
     @Test func afterARelaunchTheThreadReadBackIsSeededWithNoRows() async throws {
         let (engine, _, session, _) = makeSeedingEngine()
         session.toolEntries.withLock { $0 = [Self.calls] }
         session.script(grounded("Dune."))
         await engine.resume(from: [AskThreadTail(question: "How many?", answer: "Two.", rowTitles: ["Dune"])])
+        await engine.settledWarm()
         let next = await record(engine.ask("Which is older?"))
         #expect(next.answer?.text == "Dune.")
         #expect(next.summarizedCount == 0)
@@ -497,7 +505,7 @@ extension AskEngineTests {
     private func twoLongAnswersThenAThird(
         _ session: FakeSession, engine: AskEngine<FakeDomain>
     ) async -> TurnRecording {
-        let long = String(repeating: "Play it loud. ", count: 180)
+        let long = Self.longAnswer
         session.script(FakeSession.Script(usage: AskUsage(inputTokens: 5_000, outputTokens: 200), contextSize: 8_192))
         session.scripts([grounded(long + "One."), grounded(long + "Two."), grounded("Three.")])
         // Each long answer leaves its session too full to go on, so each
@@ -558,7 +566,7 @@ extension AskEngineTests {
         #expect(third.summarizedCount == 1)
         #expect(thirdQuestionsSeed(session)?.count == 1)
         let routings = log.routings.withLock { $0 }
-        #expect(routings.contains("onDevice planned the seed from estimated tokens: budget 1103"))
+        #expect(routings.contains("onDevice planned the seed from estimated tokens: budget 1494"))
     }
 
     /// **A session that counts no fixed cost is asked for no exchange's
@@ -570,7 +578,7 @@ extension AskEngineTests {
         #expect(third.summarizedCount == 1)
         #expect(session.countedEntries.withLock { $0 }.isEmpty)
         #expect(log.routings.withLock { $0 }.filter { $0.contains("planned the seed from") }
-            == Array(repeating: "onDevice planned the seed from estimated tokens: budget 1103", count: 3),
+            == Array(repeating: "onDevice planned the seed from estimated tokens: budget 1494", count: 3),
             "each turn's end's warm")
     }
 
@@ -616,7 +624,7 @@ extension AskEngineTests {
         try await spin("the count to be held") { session.tokenCountHold.waiters > 0 }
         clock.advance(by: .milliseconds(200))
         await engine.settledWarm()
-        #expect(log.routings.withLock { $0 }.contains("onDevice planned the seed from estimated tokens: budget 1103"))
+        #expect(log.routings.withLock { $0 }.contains("onDevice planned the seed from estimated tokens: budget 1494"))
     }
 
     /// **A seed the estimate let past the window starts over with a recap**,
@@ -671,7 +679,7 @@ extension AskEngineTests {
 }
 
 /// What a seed holds of the record (`AskContinuation.seeding(_:budget:)`),
-/// and the budget it fits (`AskContinuation.seedBudget(contextSize:tier:shape:sessionCost:)`).
+/// and the budget it fits (`AskContinuation.seedBudget(contextSize:tier:sessionCost:)`).
 @Suite struct AskSeedPlanTests {
     private func exchange(_ index: Int, answer: String = "Short.", tools: [Transcript.Entry] = []) -> AskRecordedExchange {
         AskRecordedExchange(
@@ -686,15 +694,15 @@ extension AskEngineTests {
 
     /// **On device, a seeded session starts where a kept one can go on
     /// from, with room for a follow-up**, at the documented costs: a fixed
-    /// cost of 3,210, a reserve of 1,800 and one measured follow-up of 850.
+    /// cost of 2,819, a reserve of 1,800 and one measured follow-up of 850.
     /// The seed leaves room for that second turn, and its worst turn fits the
     /// window.
     @Test func theDevicesSeedFitsItsWindowAndLeavesATurn() throws {
         let window = 8_192
-        #expect(AskContinuation.onDeviceSessionCost == 3_210 && AskContinuation.onDeviceTurnReserve == 1_800)
+        #expect(AskContinuation.onDeviceSessionCost == 2_819 && AskContinuation.onDeviceTurnReserve == 1_800)
         #expect(AskContinuation.onDeviceMeasuredTurn == 850)
         let budget = try #require(AskContinuation.seedBudget(contextSize: window, tier: .onDevice))
-        #expect(budget == 1_103)
+        #expect(budget == 1_494)
         let line = Int(Double(window) * AskContinuation.onDeviceCeiling) - AskContinuation.onDeviceTurnReserve
         #expect(line == 5_163)
         #expect(AskContinuation.onDeviceSessionCost + budget + AskContinuation.onDeviceMeasuredTurn <= line)
@@ -779,8 +787,8 @@ extension AskEngineTests {
         #expect(costs.cost(of: candidates[1]) == 101)
     }
 
-    /// **A counted fixed cost sets the budget** in place of the measured
-    /// 3,210.
+    /// **A counted fixed cost sets the budget** in place of
+    /// `AskContinuation.onDeviceSessionCost`.
     @Test func aCountedFixedCostSetsTheBudget() {
         #expect(AskContinuation.seedBudget(contextSize: 8_192, tier: .onDevice, sessionCost: 2_000) == 2_313)
         #expect(AskContinuation.seedBudget(contextSize: 8_192, tier: .onDevice, sessionCost: 7_000) == 0)

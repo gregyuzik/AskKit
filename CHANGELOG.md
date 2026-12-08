@@ -37,7 +37,7 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   included and AskKit's locale and language sentences not, on both tiers, once a process.
 - **A notice when an on-device session costs more than AskKit's budgets assume.** Where the engine
   counts an on-device session's instructions, tools and reply schema, as it seeds one, a count past the
-  3,210 tokens the turn limit and the seed's fallback were measured with is a `routing` line, once a
+  2,819 tokens the turn limit and the seed's fallback were measured with is a `routing` line, once a
   process.
 
 ### Changed
@@ -62,6 +62,17 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   header; "Another pick"'s steer reads "Choose a pick other than: …"; a photo's line reads "A photo is
   attached"; and a tool call past the request's limit returns "Not run: tool call limit reached."
   Apple's own locale and language sentences are as they were. No API changes.
+- **The on-device seed's fallback budget follows `AskReply`'s shorter schema.** Where the engine has no
+  count of an on-device session's own fixed cost (a host's session, or a count that failed or ran past
+  the turn's deadline), it budgets the session at 2,819 tokens, not 3,210: instructions 612 and ten
+  tools 1,898, as measured for 0.1.0, and the schema's 309 by the on-device model's count. A seed
+  planned that way holds up to 1,494 tokens of the 8,192-token window, not 1,103, so it keeps an older
+  exchange it used to recap. The seeded session's worst turn still ends at 7,781, since the seed takes
+  what the fixed cost leaves, and the notice for a costlier session starts past 2,819.
+- **`AskBrand.help`'s documentation asks for a hint that says what asking gives**, such as "Answers
+  from what you own.", not an instruction such as "Ask a question": UIKit's `accessibilityHint`
+  describes "the result of performing an action on the element without identifying the element or the
+  action". ADOPTING.md says the same.
 
 ## [0.8.1] - 2026-12-08
 

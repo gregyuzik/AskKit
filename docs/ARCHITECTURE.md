@@ -664,14 +664,15 @@ house rule 6), by the predicate the question continues by: a kept conversation c
   Chat.
 
 **The seed's budget.** On device the session's fixed cost (instructions, ten tools and the schema, about
-3,210), the seed and one measured follow-up (850) end at the line a turn may start at, 5,163 (85% of the
-window, 6,963, less the 1,800-token reserve), so a seed holds at most 1,103 tokens, and the seeded
-session takes a second turn before it rolls over. Its worst turn (a follow-up prompt, a reply to the
-cap, the app's rows and a re-ask to the cap) ends at 7,781, before a recap of what the seed left out and
-the re-ask's domain lines, inside the window; a re-ask that overflows anyway fails the turn, with Try
-Again. The newest exchange goes first, with its rows where they fit and without them where only it
-fits, then each older one while it fits; what doesn't is recapped ahead of the follow-up's prompt. On
-Private Cloud Compute the budget is half the rollover line.
+2,819), the seed and one measured follow-up (850) end at the line a turn may start at, 5,163 (85% of the
+window, 6,963, less the 1,800-token reserve), so a seed holds at most 1,494 tokens, and the seeded
+session takes a second turn before it rolls over. Its worst turn (a follow-up prompt, a reply to the cap,
+the app's rows and a re-ask to the cap) ends at 7,781, whatever the fixed cost, since the seed takes what
+the cost leaves, before a recap of what the seed left out and the re-ask's domain lines, inside the
+window; a re-ask that overflows anyway fails the turn, with Try Again. The newest exchange goes first,
+with its rows where they fit and without them where only it fits, then each older one while it fits; what
+doesn't is recapped ahead of the follow-up's prompt. On Private Cloud Compute the budget is half the
+rollover line.
 
 **Counted, or estimated, never a mix.** On device the engine asks the new session for its fixed cost
 (`AskSession.fixedTokenCost(for:)`: its instructions, tools and the reply's schema) and each exchange
@@ -884,7 +885,7 @@ instructions ended with their sentences as one paragraph, from that one choice, 
 words can't disagree. It logs a domain mistake, a fault, for each group the limit leaves out and for a
 first group past five, once an engine; for instructions or a `promptPrefix` that name a tool the
 session lacks, once an engine; and for instructions past three paragraphs, once a process. Where it
-counts an on-device session's fixed cost, as it seeds one, a cost past the 3,210 tokens AskKit's
+counts an on-device session's fixed cost, as it seeds one, a cost past the 2,819 tokens AskKit's
 budgets were measured with is a notice, once a process.
 
 **Why AskKit's own value.** Apple's way to bundle "its own instructions and tools" is a custom
