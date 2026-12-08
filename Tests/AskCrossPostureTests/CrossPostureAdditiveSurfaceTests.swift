@@ -142,6 +142,7 @@ import AskUI
         )
         #expect(store.brand.title == SurfaceDomain.title)
         #expect(store.domain.brand.appDirectory == brand.appDirectory)
+        #expect(!store.showsQuotaBanner, "no question has failed on the quota")
     }
     #endif
 }

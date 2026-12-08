@@ -22,9 +22,9 @@ public import SwiftUI
 /// Whether the navigation bar follows that second scroll view for its edge
 /// effect or its minimizing, while it is there, hasn't been looked at.
 ///
-/// **Not in the content's scroll view.** The quota is a fact about the next
-/// question, which is asked at the foot of the thread, and at the top of a
-/// long thread's content the banner would scroll away out of sight.
+/// **Not in the content's scroll view.** When the quota comes back is about
+/// the next question, which is asked at the foot of the thread, and at the
+/// top of a long thread's content the banner would scroll away out of sight.
 struct AskScreenBanners<Banners: View, Content: View>: View {
     private let banners: Banners
     private let content: Content

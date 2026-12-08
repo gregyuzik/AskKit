@@ -25,9 +25,24 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   underline change, so a link that lands while the prose streams moves no glyph. `AskProseLinkLook`
   is open (`@nonexhaustive`). Seen in a Mac render under a red foreground style; not yet seen on an
   iPhone or Apple Vision Pro.
+- **`AskConversationStore.showsQuotaBanner`: whether the quota banner shows.** True once a question in
+  the chat has failed because Private Cloud Compute's daily quota is spent (`AskError.quotaReached`),
+  until the mirror says the quota is back, or New Chat, Delete All or opening an earlier chat ends the
+  chat. A host that mounts `AskQuotaBanner` itself reads this rather than `status.quotaReached`.
 
 ### Changed
 
+- **The quota banner shows only once Private Cloud Compute has refused a question for its daily
+  limit.** With the device answering first, the banner went up whenever the quota was spent, over
+  answers the device gave all the same. Now it shows once a turn fails as `AskError.quotaReached`:
+  Private Cloud Compute was asked and refused it, or was held as spent and asked nothing, a turn the
+  device handed over included. It stays through the device's answers after it and goes at the reset,
+  and a quota spent again afterwards brings it back only with another refused question. New Chat,
+  Delete All and opening an earlier chat take it away with the question it explained; the next question
+  that needs Private Cloud Compute puts it back. VoiceOver speaks its line as it arrives, as before.
+  An overflow on the device that a spent quota kept from being handed over still fails as
+  `AskError.contextTooLarge`, with no banner. `AskModelStatus.quotaReached` is unchanged, and the
+  settings card's status line still reads it.
 - **Ask answers on the device by default, and asks Private Cloud Compute only when a turn needs it.**
   Private Cloud Compute answered every turn it could, so readers spent its daily quota, which belongs to
   their iCloud account, on questions the device could answer. Now `AppleModelSeam` lists the on-device

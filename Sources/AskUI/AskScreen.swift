@@ -986,12 +986,15 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             }
         }
         // **The quota banner says its line once as it arrives**, at low
-        // priority, so a reader who can't see it learns that Private Cloud
-        // Compute is spent without having to come across the banner. Once for
-        // the app however many screens show it, and again only once the quota
-        // has come back and been spent again (`AskSpeechLedger`).
-        .onChange(of: store.status.quotaReached, initial: true) { _, reached in
-            guard reached else { return AskSpeech.ledger.forget(.quotaReached) }
+        // priority, so a reader who can't see it learns when Private Cloud
+        // Compute comes back without having to come across the banner. It
+        // arrives with the failure it explains, whose own line the ending
+        // speaks at high priority; this one adds the reset. Once for the app
+        // however many screens show it, and again only once the banner has
+        // gone, with the reset or the chat, and a question has failed on the
+        // quota again (`AskSpeechLedger`).
+        .onChange(of: store.showsQuotaBanner, initial: true) { _, shows in
+            guard shows else { return AskSpeech.ledger.forget(.quotaReached) }
             guard AskSpeech.ledger.claim(.quotaReached) else { return }
             Self.announce(AskQuotaBanner.line(resetDate: store.status.resetDate), priority: .low)
         }
@@ -1029,22 +1032,24 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
     }
 
-    /// Over the thread, not in it: the quota is a fact about the next question,
-    /// not about any turn that has already run.
+    /// Over the thread, not in it: it shows once a question has failed on the
+    /// quota (`AskConversationStore.showsQuotaBanner`), and what it says, when
+    /// the quota comes back, is about every question after that one, which
+    /// stays where it failed in the thread.
     ///
     /// Glass that comes and goes, so it materializes, in a glass group of its
     /// own that holds nothing while it's away (`askGlassTransition`).
     ///
     /// **Animated on whether it shows, on the group alone**, as the jump pill
-    /// is (`conversation`): the quota is read from the seam, in an update with
-    /// no animation of its own, so the glass had no transaction to
-    /// materialize in. On the group, so the animation is the banner's and not
+    /// is (`conversation`): it arrives with a turn's failure or the seam's
+    /// update of the mirror, neither with an animation of its own, so the
+    /// glass had no transaction to materialize in. On the group, so the animation is the banner's and not
     /// the thread's below it (house rule 4). Neither banner has been watched
     /// arriving on a simulator: the demo can't spend a quota or write a thread
     /// that doesn't decode.
     private var quotaBanner: some View {
         AskGlassGroup {
-            if store.status.quotaReached {
+            if store.showsQuotaBanner {
                 AskQuotaBanner(
                     resetDate: store.status.resetDate,
                     canRequestMore: store.status.hasLimitIncreaseSuggestion,
@@ -1056,7 +1061,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 .askGlassTransition(reduceMotion: reduceMotion)
             }
         }
-        .animation(reduceMotion ? .none : AskStage.animation, value: store.status.quotaReached)
+        .animation(reduceMotion ? .none : AskStage.animation, value: store.showsQuotaBanner)
     }
 
     /// Over the first screen, never over a thread: it explains an empty screen

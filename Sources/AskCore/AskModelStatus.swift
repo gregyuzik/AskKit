@@ -126,8 +126,8 @@ nonisolated func askUnavailability(from states: [AskTierState]) -> AskUnavailabi
 ///   unreachable.
 /// - A **spent quota** is asked nothing: until its reset every request could
 ///   only fail as the quota, and each would spend one. The turn fails at once
-///   as `.quotaReached`, beside the banner that says when it resets, and a
-///   spent quota that is cooled as well is the same.
+///   as `.quotaReached`, which puts up the screen's banner saying when it
+///   resets, and a spent quota that is cooled as well is the same.
 nonisolated func askHeldTier(from states: [AskTierState]) -> AskTierState? {
     guard let cloud = states.first(where: { $0.tier == .privateCloud }),
           cloud.isAvailable, cloud.speaksLanguage, cloud.isCooled || cloud.quotaReached else { return nil }
@@ -226,13 +226,22 @@ public final class AskModelStatus {
     /// acted on: an approaching quota demotes nothing.
     public private(set) var quotaApproaching = false
     /// The daily Private Cloud Compute quota is spent, or held until its
-    /// reset after a failure said so. The screen shows a banner. Until the
-    /// reset it touches only the turns that need Private Cloud Compute: a
-    /// question the on-device model can serve goes to it as ever, one whose
-    /// turn outgrows the device's window fails there rather than being handed
-    /// over, and with the device unable to serve, a question fails at once as
-    /// the quota, with `resetDate`.
+    /// reset after a failure said so. Until the reset it touches only the
+    /// turns that need Private Cloud Compute: a question the on-device model
+    /// can serve goes to it as ever, one whose turn outgrows the device's
+    /// window fails there rather than being handed over, and with the device
+    /// unable to serve, a question fails at once as the quota, with
+    /// `resetDate`. The settings card's status line reads it. The screen's
+    /// banner shows only once a question has failed on it
+    /// (`AskConversationStore.showsQuotaBanner`): a quota spent while the
+    /// device answers is no news to the reader.
     public private(set) var quotaReached = false
+    /// How many times `quotaReached` has gone from true to false: the quota
+    /// coming back. A refusal noted with the count it was made at belongs to
+    /// the spell before the next reset, so the screen's banner leaves with
+    /// that reset and doesn't come back when the quota is spent again with
+    /// no question refused (`AskConversationStore.showsQuotaBanner`).
+    package private(set) var quotaResets = 0
     /// When the quota resets, when that is known.
     public private(set) var resetDate: Date?
     /// Why Private Cloud Compute itself can't serve, or nil while the tier is
@@ -310,6 +319,7 @@ public final class AskModelStatus {
         nextTier = snapshot.nextTier
         unavailability = snapshot.nextTier == nil ? snapshot.unavailability : nil
         quotaApproaching = snapshot.quotaApproaching
+        if quotaReached, !snapshot.quotaReached { quotaResets &+= 1 }
         quotaReached = snapshot.quotaReached
         resetDate = snapshot.resetDate
         hasLimitIncreaseSuggestion = snapshot.hasLimitIncreaseSuggestion
