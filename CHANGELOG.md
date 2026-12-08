@@ -63,8 +63,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   instructions. The follow-up's referent and the grounded retry's planner share one line, "The last
   answer was about: …", with no line on what "those" refers to; a recap opens with its titles, with no
   header; "Another pick"'s steer reads "Choose a pick other than: …"; a photo's line reads "A photo is
-  attached"; and a tool call past the request's limit returns "Not run: tool call limit reached."
-  Apple's own locale and language sentences are as they were. No API changes.
+  attached"; a tool call past the request's limit returns "Not run: tool call limit reached."; and the
+  grounded retry's rows follow "Answer only from these, without searching again:", fenced and redacted
+  as before. Apple's own locale and language sentences are as they were. No API changes.
 - **Private Cloud Compute's sessions are built from the same tool-calling profile as on-device ones.**
   `AppleModelSeam` builds a Private Cloud Compute session with a tool to call from
   `AskToolCallingProfile`, its model the tier's, as Apple's Origami sample builds every mode from one
@@ -85,6 +86,13 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   The face in a host's tab bar slot does the same. A spectrum now colors the streaming caret alone:
   `AskScreen(store:spectrum:)` keeps the parameter, and `AskSpectrum.init(_:)` no longer asks for
   colors white holds 3:1 on. Labels, identifiers and shortcuts are as they were. No API changes.
+- **The demo and README's Adopt samples declare as few words as their tools need.** The demo's
+  assistant declares its tools in groups (`toolGroups(_:)`): the converter first, with "Call
+  convert_units for any unit conversion.", and the reminder in a `conversationOnly` group with the
+  sentence its instructions used to add by hand, so its own instructions are empty. The library's
+  instructions are one sentence, "Call search_my_things first, and name only titles it returns.", and
+  README's samples one line each. None restates the answer's length or plain prose, which the
+  answer's own guide already says.
 
 ## [0.8.1] - 2026-12-08
 
