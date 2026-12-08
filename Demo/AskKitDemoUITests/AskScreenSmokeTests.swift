@@ -1706,6 +1706,27 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         )
     }
 
+    /// A photo is enough to send: with the field empty the circle is Send,
+    /// before the field has focus and after, and the photo is the question.
+    /// Nothing here waits for an answer, which only a model can give to a
+    /// photo alone.
+    @MainActor
+    func testAPhotoSendsWithTheFieldEmpty() {
+        let app = launch(with: [DemoLaunchArgument.photos])
+        let send = app.buttons[Ids.send]
+        wait(send, label: "Write a question")
+        app.buttons[Ids.attach].tap()
+        let pending = element(Ids.pendingPhoto, in: app)
+        XCTAssertTrue(pending.waitForExistence(timeout: uiTimeout), "The photo waits,")
+        wait(send, label: "Send")
+        app.textFields[Ids.field].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
+        wait(send, label: "Send")
+        send.tap()
+        XCTAssertTrue(element(Ids.question, in: app).waitForExistence(timeout: uiTimeout), "The photo is the question,")
+        XCTAssertTrue(pending.waitForNonExistence(timeout: uiTimeout), "and has left the composer.")
+    }
+
     // MARK: Under an answer
 
     /// A pick says why, and offers another. Typed rather than tapped: no
