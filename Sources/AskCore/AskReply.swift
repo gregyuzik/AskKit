@@ -24,43 +24,29 @@ nonisolated public struct AskReply: Sendable {
     /// What kind of question the reader asked: the word of one of
     /// `AskQuestionKind.all`, which the engine normalizes into a kind.
     ///
-    /// **Every host's model reads this text, so a word here changes every
-    /// host's answers.** Its examples are drawn from real hosts, and they are
-    /// measured, not decoration: without `pick`'s example, "What should I
-    /// watch?" tiled every row it read in 6 runs of 6, and without
-    /// `suggestion`'s example and `pairing`'s "one particular piece", "What
-    /// should I wear tomorrow?" was filed as a pairing in 7 of 8.
+    /// **A short phrase, and the schema's words carry the rest.** "Managing
+    /// the context window", *Use tool calling efficiently*: "Limit tool
+    /// descriptions and @Guide annotations to short phrases." The `.anyOf`
+    /// list is the vocabulary, and the guide glosses only the words whose
+    /// meaning their name doesn't give: `pick` against `suggestion`, and the
+    /// wardrobe's `pairing` and `wear`. Every host's model reads this text, so
+    /// a word here changes every host's answers.
     ///
-    /// So are its words. `lookup` is "anything else about what they have", not
-    /// the neutral-sounding "about what the app holds": on the on-device model
-    /// that one filed "What do I have that's good for work?" as a pairing on 8
-    /// of 9 samples, and "Do I own anything in green?" outside `lookup` on 3 of
-    /// 9, both `lookup` on baseline; "what they have" filed them `lookup` on 11
-    /// of 12. A possessive question needs a possessive anchor.
-    @Guide(description: """
-        What kind of question this was, whatever language it was asked in — what the USER asked \
-        for, never what your own answer happens to mention: an answer that volunteers what \
-        something is worth, or how many there are, does not make the question a "totalValue" or a \
-        "count" one. "count" for how many — the number is the answer. "totalValue" for what a set \
-        is worth all together. "pick" for a recommendation (what to watch, play or read next): a \
-        choice. "superlative" for the one that ranks first by a measure (the oldest, the most \
-        valuable, the highest rated). "everyMatch" for a which, what or do-I-have question asking \
-        for all of them. "yesNo" for a plain yes or no. "wear" for what has or hasn't been used. \
-        "pairing" for what goes with one particular piece. "suggestion" for a whole plan for a day \
-        or an occasion (what to wear today or tomorrow). "lookup" for anything else about what \
-        they have. "other" when the question is about none of that.
-        """, .anyOf(AskQuestionKind.all.map(\.rawValue)))
+    /// It once carried examples and a rule against filing a question by what
+    /// its own answer mentioned, each measured against a misfiling ("What
+    /// should I watch?" tiling every row, "What should I wear tomorrow?" filed
+    /// as a pairing, a possessive question filed outside `lookup`). AskKit adds
+    /// no workaround for a model's mistakes, so they went, and the phrase that
+    /// replaced them is unmeasured.
+    @Guide(
+        description: "The kind of question asked. pick: a recommendation; suggestion: a plan for a day or occasion; pairing: what goes with one thing; wear: what has or hasn't been used",
+        .anyOf(AskQuestionKind.all.map(\.rawValue))
+    )
     public var questionKind: String
 
     /// Whether the answer is every row the tools found, so all of them show as
     /// tiles.
-    @Guide(description: """
-        True only when the answer IS the set of things the tools found — a which, what or do-I-have \
-        question asking for all of them — so every one found is shown as a picture tile. False for \
-        a pick or a superlative (a choice: one or two tiles), a how-many or what-is-it-worth \
-        question (the number is the answer), a plain yes or no, or an answer that concerns no \
-        particular thing.
-        """)
+    @Guide(description: "Whether the answer is everything the tools found")
     public var showsEveryMatch: Bool
 
     /// The titles of the rows to show as tiles, in order, when
@@ -73,13 +59,10 @@ nonisolated public struct AskReply: Sendable {
     /// The engine cut the list to that number after generation already, so the
     /// bound changes nothing the reader sees; it stops the model writing titles
     /// past it, which, long, would spend the answer cap (#151).
-    @Guide(description: """
-        When showsEveryMatch is false: the things to show as picture tiles under the answer, each \
-        by its EXACT title from the tool results, in display order — only the one or two \
-        recommended for a pick or a superlative, and none for a how-many or total-value question, \
-        a plain yes or no, or an answer that concerns no particular thing. Empty when \
-        showsEveryMatch is true.
-        """, .maximumCount(AskTileCap.maximum))
+    @Guide(
+        description: "Exact titles from the tool results of what the answer is about, in order. Empty when showsEveryMatch is true",
+        .maximumCount(AskTileCap.maximum)
+    )
     public var tiles: [String]
 
     /// Two questions the reader might ask next, offered as chips under the
@@ -94,15 +77,13 @@ nonisolated public struct AskReply: Sendable {
 /// other guides do in one.
 nonisolated extension AskReply {
     /// `answer`'s guide, in `AskReply` and `AskProseReply` alike.
-    static let answerGuide = "The answer: one to three short plain sentences. Name things in **bold** the first time. No lists, no headings, no emoji."
+    static let answerGuide = "One to three short plain sentences. Name things in **bold** the first time"
 
-    /// `followUps`' guide, in `AskReply` and `AskProseReply` alike.
-    static let followUpsGuide = """
-        Exactly two short questions the user could ask NEXT about what you just discussed, written \
-        in their voice. Make them DIFFERENT SHAPES: one that narrows what was just answered, and \
-        one that broadens it to something nearby. Each must be answerable with the tools you have. \
-        Never a repeat of what they just asked.
-        """
+    /// `followUps`' guide, in `AskReply` and `AskProseReply` alike, and in
+    /// the follow-ups request's reply (`AskFollowUpsReply`): one narrower and
+    /// one broader, the two shapes docs/DESIGN-RESEARCH.md's fifth principle
+    /// asks of the chips.
+    static let followUpsGuide = "Two short questions the user could ask next: one narrower, one broader"
 }
 
 /// Which reply a domain's turns ask the model to write (`AskDomain.replyShape`).

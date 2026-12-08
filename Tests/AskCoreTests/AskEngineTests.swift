@@ -1339,7 +1339,7 @@ import Testing
         #expect(next.summarizedCount == 1)
         let fresh = try #require(session.prompts.withLock { $0 }.last)
         #expect(fresh.hasPrefix("PREFIX"))
-        #expect(fresh.contains("Earlier in this conversation."))
+        #expect(fresh.contains("<previous_question>"))
     }
 
     /// **A stopped generation keeps the grounding its tool calls gave it.**
@@ -1453,9 +1453,9 @@ import Testing
         ))
         #expect(seam.instructionsSeen.withLock { $0 }.count == 3, "the first question's session, the warm the second takes, and the re-ask's")
         #expect(log.routings.withLock { $0 }.contains("onDevice seeded a new session with the answer it stopped before re-asking"))
-        #expect(prompts[1].contains("The answer you just gave was about these: <rows>Rumours</rows>"))
-        #expect(!prompts[1].contains("Earlier in this conversation."))
-        #expect(!prompts[2].contains("Earlier in this conversation."))
+        #expect(prompts[1].contains("The last answer was about: <rows>Rumours</rows>"))
+        #expect(!prompts[1].contains("<previous_question>"))
+        #expect(!prompts[2].contains("<previous_question>"))
         #expect(prompts[2].contains("<tool_result>"))
         #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
@@ -1558,7 +1558,7 @@ import Testing
         #expect(recording.readsBackAsDrawn(on: .onDevice))
         let requests = session.followUpsRequests.withLock { $0 }
         try #require(requests.count == 1)
-        #expect(requests[0].instructions.contains("two short questions"))
+        #expect(requests[0].instructions.contains(AskFollowUpsRequest.instructions))
         #expect(requests[0].prompt.contains("どの本が一番人気ですか？"))
         #expect(requests[0].prompt.contains(prose))
         #expect(session.planCalls.withLock { $0 } == 0)
@@ -2372,7 +2372,7 @@ import Testing
         let recording = await record(limited.ask("second"))
         #expect(recording.summarizedCount == 1)
         let prompts = limitedSeam.session(for: .privateCloud).prompts.withLock { $0 }
-        #expect(prompts.last?.contains("Earlier in this conversation.") == true)
+        #expect(prompts.last?.contains("<previous_question>") == true)
         #expect(prompts.last?.contains("<rows>Rumours</rows>") == true)
     }
 
@@ -2394,7 +2394,7 @@ import Testing
         _ = await record(engine.ask("first"))
         let recording = await record(engine.ask("second"))
         #expect(recording.summarizedCount == 1)
-        #expect(session.prompts.withLock { $0 }.last?.contains("Earlier in this conversation.") == true)
+        #expect(session.prompts.withLock { $0 }.last?.contains("<previous_question>") == true)
     }
 
     @Test func privateCloudCarriesOnAtTheSameCount() async {
@@ -2452,7 +2452,7 @@ import Testing
         session.script(grounded("Third."))
         let third = await record(engine.ask("third"))
         #expect(third.summarizedCount == 0)
-        #expect(session.prompts.withLock { $0 }.last?.contains("Earlier in this conversation.") == false)
+        #expect(session.prompts.withLock { $0 }.last?.contains("<previous_question>") == false)
     }
 
     @Test func newChatForgetsARestoredThread() async {
@@ -2463,7 +2463,7 @@ import Testing
         session.script(grounded("Fresh."))
         let recording = await record(engine.ask("fresh"))
         #expect(recording.summarizedCount == 0)
-        #expect(session.prompts.withLock { $0 }.first?.contains("Earlier in this conversation.") == false)
+        #expect(session.prompts.withLock { $0 }.first?.contains("<previous_question>") == false)
     }
 
     @Test func aKeptConversationOutranksARestoredTail() async {
@@ -2536,7 +2536,7 @@ import Testing
         #expect(session.temperatures.withLock { $0 } == [0.4, 0.8])
         let prompts = session.prompts.withLock { $0 }
         #expect(prompts.count == 2)
-        #expect(prompts.last?.contains("Do not choose these again: <rows>Rumours</rows>") == true)
+        #expect(prompts.last?.contains("Choose a pick other than: <rows>Rumours</rows>") == true)
     }
 
     @Test func anotherPickOnAFreshSessionCarriesTheSteerBesideTheRecap() async {
@@ -2549,8 +2549,8 @@ import Testing
         _ = await record(engine.ask("What should I play?", mode: .reroll))
         #expect(session.temperatures.withLock { $0 } == [0.8])
         let prompt = session.prompts.withLock { $0 }.first ?? ""
-        #expect(prompt.contains("Earlier in this conversation."))
-        #expect(prompt.contains("Do not choose these again: <rows>Rumours</rows>"))
+        #expect(prompt.contains("<previous_question>"))
+        #expect(prompt.contains("Choose a pick other than: <rows>Rumours</rows>"))
     }
 
     @Test func anotherPickHandedDownKeepsTheRecapAndTheSteer() async {
@@ -2570,8 +2570,8 @@ import Testing
         #expect(recording.summarizedCount == 1)
         #expect(device.temperatures.withLock { $0 } == [0.8])
         let prompt = device.prompts.withLock { $0 }.first ?? ""
-        #expect(prompt.contains("Earlier in this conversation."))
-        #expect(prompt.contains("Do not choose these again: <rows>Rumours</rows>"))
+        #expect(prompt.contains("<previous_question>"))
+        #expect(prompt.contains("Choose a pick other than: <rows>Rumours</rows>"))
     }
 
     @Test func aRolledOverTurnHandedDownStillCarriesTheRecap() async {
@@ -2590,7 +2590,7 @@ import Testing
 
         #expect(recording.restarts == [.onDevice])
         let prompt = device.prompts.withLock { $0 }.first ?? ""
-        #expect(prompt.contains("Earlier in this conversation."))
+        #expect(prompt.contains("<previous_question>"))
         #expect(prompt.contains("<rows>Rumours</rows>"))
     }
 
@@ -2612,7 +2612,7 @@ import Testing
         let second = await record(engine.ask("second"))
         #expect(second.summarizedCount == 0)
         let prompt = cloud.prompts.withLock { $0 }.last ?? ""
-        #expect(prompt.contains("The answer you just gave was about these: <rows>Rumours</rows>"))
+        #expect(prompt.contains("The last answer was about: <rows>Rumours</rows>"))
         #expect(!prompt.hasPrefix("PREFIX"))
     }
 
@@ -2639,9 +2639,9 @@ import Testing
 
     @Test func theRerollSteerFencesWhatTheLastAnswerChose() {
         #expect(AskContinuation.rerollSteer(excluding: ["Rumours", "Abbey Road"])
-                == "The reader wants a different pick. Do not choose these again: <rows>Rumours, Abbey Road</rows>\n")
+                == "Choose a pick other than: <rows>Rumours, Abbey Road</rows>\n")
         // With nothing on screen to exclude, it still asks for another.
-        #expect(AskContinuation.rerollSteer(excluding: []).contains("different pick"))
+        #expect(AskContinuation.rerollSteer(excluding: []) == "Choose a pick other than the last one.\n")
     }
 
     // MARK: - What a tool also knew, and why the pick

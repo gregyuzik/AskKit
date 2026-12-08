@@ -24,11 +24,9 @@ import FoundationModels
 /// or that the turn's deadline ends, leaves the answer as it was, with none.
 nonisolated enum AskFollowUpsRequest {
     /// The request's instructions, in English as the domain's are, after
-    /// Apple's opening for the answer's language (`AskPrompt.instructions`).
-    static let instructions = """
-        You suggest follow-up questions. Write exactly two short questions that the reader could ask next \
-        about the answer they were given.
-        """
+    /// Apple's opening for the answer's language (`AskPrompt.instructions`):
+    /// the task alone, since the reply's guide says how many and which.
+    static let instructions = "Suggest follow-up questions."
 
     /// The request's prompt: the reader's question and the answer they were
     /// given, each with any of AskKit's fence tags redacted.
@@ -42,11 +40,12 @@ nonisolated enum AskFollowUpsRequest {
 /// any reply's follow-ups are (`AskReplyReader.chips(_:)`).
 @Generable
 nonisolated struct AskFollowUpsReply: Sendable {
-    /// Exactly two, as `AskReply.followUps` are. "Managing the context window",
-    /// *Ask the model for less content*: "For `Generable` arrays, add an
-    /// `@Guide` macro that specifies a `maximumCount(_:)` to limit the number of
-    /// items the model produces." Its instructions ask for two as well.
-    @Guide(description: "Two short questions the reader could ask next", .count(2))
+    /// Exactly two, with `AskReply.followUps`' own guide, so a chip this
+    /// request gives is asked for as the reply's are. "Managing the context
+    /// window", *Ask the model for less content*: "For `Generable` arrays, add
+    /// an `@Guide` macro that specifies a `maximumCount(_:)` to limit the
+    /// number of items the model produces."
+    @Guide(description: AskReply.followUpsGuide, .count(2))
     var followUps: [String]
 }
 

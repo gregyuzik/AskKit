@@ -319,10 +319,6 @@ nonisolated package enum AskContinuation {
             .joined(separator: ", ")
     }
 
-    /// What a word like "those" resolves against, said after the line that
-    /// names the rows.
-    private static let pronounLine = "A word like \"those\", \"it\" or \"them\" in the next question refers to them.\n"
-
     /// The prompt a follow-up sends: the question, and the titles the last
     /// answer was about, so "which of those…" has a list behind it rather
     /// than an inference. A kept session's follow-up sends it, and so does a
@@ -336,11 +332,10 @@ nonisolated package enum AskContinuation {
     }
 
     /// A follow-up prompt's opening, known before its question is: the line
-    /// naming the titles the last answer was about and what a word like
-    /// "those" refers to, or nothing when it named none.
+    /// naming the titles the last answer was about (`referentLine(_:)`), or
+    /// nothing when it named none.
     static func followUpPromptHead(referentTitles: [String]) -> String {
-        guard !referentTitles.isEmpty else { return "" }
-        return "The answer you just gave was about these: <rows>\(titleList(referentTitles))</rows>\n" + pronounLine
+        referentLine(referentTitles) ?? ""
     }
 
     /// Everything a follow-up's prompt sends ahead of its fenced question, a
@@ -404,9 +399,14 @@ nonisolated package enum AskContinuation {
     /// read, never a word list's (house rule 7). In #159's pilot the line in
     /// the first prompt and the re-ask as well kept no more referents than
     /// the planner's alone, so only the planner takes it.
+    ///
+    /// **One line for both sessions**: a follow-up's prompt opens with it too
+    /// (`followUpPromptHead(referentTitles:)`). It names the titles and
+    /// nothing more: what a word like "those" in the question refers to is
+    /// the model's to read from it.
     static func referentLine(_ titles: [String]) -> String? {
         guard !titles.isEmpty else { return nil }
-        return "The previous answer was about these: <rows>\(titleList(titles))</rows>\n" + pronounLine
+        return "The last answer was about: <rows>\(titleList(titles))</rows>\n"
     }
 
     /// The steer "Another pick" sends ahead of the question: the reader wants
@@ -416,10 +416,8 @@ nonisolated package enum AskContinuation {
     /// Fenced and clamped like every title a prompt carries: the app's own
     /// data, chosen by a model.
     static func rerollSteer(excluding titles: [String]) -> String {
-        guard !titles.isEmpty else {
-            return "The reader wants a different pick from the one you just gave. Choose another.\n"
-        }
-        return "The reader wants a different pick. Do not choose these again: <rows>\(titleList(titles))</rows>\n"
+        guard !titles.isEmpty else { return "Choose a pick other than the last one.\n" }
+        return "Choose a pick other than: <rows>\(titleList(titles))</rows>\n"
     }
 
     /// What a fresh session is told about the thread it is joining: the titles
@@ -451,10 +449,7 @@ nonisolated package enum AskContinuation {
         var seen = Set<String>()
         let titles = tail.reversed().flatMap(\.rowTitles).filter { seen.insert($0).inserted }
 
-        var text = "Earlier in this conversation.\n"
-        if !titles.isEmpty {
-            text += "Already discussed: <rows>\(titleList(titles))</rows>\n"
-        }
+        var text = titles.isEmpty ? "" : "Already discussed: <rows>\(titleList(titles))</rows>\n"
         for entry in kept {
             // The question as the reader saw it, as the engine asks it: a
             // thread read back from disk carries the one they sent, with any
@@ -500,7 +495,8 @@ nonisolated package enum AskContinuation {
     /// **Why the 75% rule isn't enough on device.** Measured on a domain with
     /// ten tools: a session's fixed cost is ~3,560 of the 8,192 tokens before
     /// any tool runs (instructions 612, ten tools 1,898, `AskReply`'s schema
-    /// 698, or `AskProseReply`'s 186, the first prompt ~350), and three turns
+    /// 698, or `AskProseReply`'s 186, today 309 and 124 with their guides
+    /// short phrases; the first prompt ~350), and three turns
     /// ended at 4,272, 5,061 and 5,908, the schema sent with the first alone.
     /// A turn that starts at 74% passes the 75% rule and can end past the
     /// window, and an overflow throws away everything the turn wrote.
@@ -593,7 +589,7 @@ nonisolated package enum AskContinuation {
     /// access the database."" An English imperative to answer, read straight
     /// before the answer, was one more English instruction between the
     /// answer and the language it is to be written in (`languageLine`).
-    static let toolCallLimitLine = "Not run: this request has reached its limit of tool calls."
+    static let toolCallLimitLine = "Not run: tool call limit reached."
 
     /// Whether the next turn should roll the session over before sending, by
     /// the tier's own window.
@@ -622,7 +618,9 @@ nonisolated package enum AskContinuation {
     /// past the turn's deadline. A domain with three tools is then budgeted
     /// as one with ten, and an older exchange a larger seed would have held
     /// goes to the recap. Measured before `AskReply.tiles` took its bound,
-    /// which adds a few tokens it doesn't count.
+    /// and before `AskReply`'s guides became short phrases, which took its
+    /// schema to 309: an estimate, kept as measured, so it now budgets about
+    /// 400 tokens high, and a seed it plans holds a little less.
     static let onDeviceSessionCost = 3_210
 
     /// What one on-device follow-up added to its session, in tokens, at the

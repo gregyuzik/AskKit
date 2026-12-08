@@ -798,7 +798,7 @@ nonisolated public enum AskPrompt {
     /// invites it to describe one anyway.
     static func photoLine(label: String) -> String {
         let label = sanitizeForFence(clamp(label, shortClamp))
-        guard !label.isEmpty else { return "The reader attached a photo to this question." }
-        return "The reader attached a photo to this question, labelled: <rows>\(label)</rows>"
+        guard !label.isEmpty else { return "A photo is attached." }
+        return "A photo is attached, labelled: <rows>\(label)</rows>"
     }
 }

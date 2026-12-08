@@ -47,6 +47,21 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   groups. A session's tool set is chosen per session, by tier and conversation, never per turn, as
   Apple's "Optimizing key-value caching in language model sessions" asks ("define your instructions and
   tools up front, and don't change them over the lifetime of the session").
+- **What AskKit itself says to the model is as short as Apple's guidance asks.** "Managing the context
+  window": "Limit tool descriptions and @Guide annotations to short phrases", and "Reduce prompts to no
+  more than three paragraphs". Every `@Guide` of `AskReply` and `AskProseReply` is a short phrase, with
+  the constraints carrying the rules (`.anyOf` the question kinds, `.count` the chips, `.maximumCount`
+  the tiles), and the text that only corrected a model's mistakes is gone: by the on-device model's
+  count `AskReply`'s schema falls from 705 tokens to 309 and `AskProseReply`'s from 186 to 124, saved
+  on every session's first request. The question kind's guide keeps a gloss of `pick`, `suggestion`,
+  `pairing` and `wear` alone, whose names don't say what they mean, and drops the examples once
+  measured against misfilings, so a host that relied on them may see its kinds filed differently. The
+  follow-ups request asks for its chips with the reply's own guide, after one sentence of
+  instructions. The follow-up's referent and the grounded retry's planner share one line, "The last
+  answer was about: …", with no line on what "those" refers to; a recap opens with its titles, with no
+  header; "Another pick"'s steer reads "Choose a pick other than: …"; a photo's line reads "A photo is
+  attached"; and a tool call past the request's limit returns "Not run: tool call limit reached."
+  Apple's own locale and language sentences are as they were. No API changes.
 
 ## [0.8.1] - 2026-12-08
 

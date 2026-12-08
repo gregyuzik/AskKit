@@ -51,7 +51,7 @@ extension AskEngineTests {
         #expect(next.answer?.text == "Two.")
         #expect(session.seededRecords.withLock { $0 }.isEmpty)
         #expect(seam.instructionsSeen.withLock { $0 }.count == 1)
-        #expect(session.prompts.withLock { $0 }.last?.hasPrefix("The answer you just gave was about these") == true)
+        #expect(session.prompts.withLock { $0 }.last?.hasPrefix("The last answer was about") == true)
     }
 
     // MARK: - Every other continuation: seed, then a follow-up's prompt
@@ -234,7 +234,7 @@ extension AskEngineTests {
         try #require(seeded.map(\.afterGenerations) == [1, 2, 3])
         let prompts = session.prompts.withLock { $0 }
         #expect(seeded[1].record.map(\.prompt) == [prompts[1]], "the newest exchange alone fits")
-        #expect(prompts[2].hasPrefix("Earlier in this conversation."))
+        #expect(prompts[2].hasPrefix("<previous_question>first?</previous_question>"))
         #expect(prompts[2].contains("<previous_question>first?</previous_question>"))
         #expect(!prompts[2].contains("<previous_question>second?</previous_question>"))
         #expect(prompts[2].hasSuffix(AskContinuation.followUpPrompt(question: "third?", referentTitles: [])))
@@ -386,7 +386,7 @@ extension AskEngineTests {
         let next = await record(engine.ask("which of those is older?"))
         #expect(next.answer?.text == "From the search.")
         #expect(session.planPrompts.withLock { $0 }.first?.contains(
-            "The previous answer was about these: <rows>Rumours</rows>"
+            "The last answer was about: <rows>Rumours</rows>"
         ) == true)
         #expect(session.schemaFlags.withLock { $0 } == [true, false, false, false])
         #expect(log.discards.withLock { $0 }.map(\.reason) == [.ungrounded, .ungrounded])
@@ -634,7 +634,7 @@ extension AskEngineTests {
         #expect(next.events.contains(.restarted(.onDevice)))
         #expect(next.summarizedCount == 1)
         #expect(session.seededRecords.withLock { $0 }.count == 1)
-        #expect(session.prompts.withLock { $0 }.last?.contains("Earlier in this conversation.") == true)
+        #expect(session.prompts.withLock { $0 }.last?.contains("<previous_question>") == true)
         #expect(log.routings.withLock { $0 }.contains("a seeded onDevice session outgrew its window — starting over with a recap"))
         #expect(next.readsBackAsDrawn(on: .onDevice))
     }
@@ -655,7 +655,7 @@ extension AskEngineTests {
         #expect(next.summarizedCount == 1)
         #expect(session.seededRecords.withLock { $0 }.count == 2, "the turn's end's warm and the question each asked, and were told no")
         let prompt = try #require(session.prompts.withLock { $0 }.last)
-        #expect(prompt.hasPrefix("PREFIX") && prompt.contains("Earlier in this conversation."))
+        #expect(prompt.hasPrefix("PREFIX") && prompt.contains("<previous_question>"))
         #expect(next.readsBackAsDrawn(on: .onDevice))
     }
 
