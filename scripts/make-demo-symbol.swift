@@ -10,6 +10,8 @@
 //
 // With `--plates` it writes nothing, and prints the three bubbles at regular as JSON instead, each
 // filled out to its stroke's outer edge: the plates `scripts/make-demo-icon.py` makes the app icon of.
+// Unlike the symbol's layers behind, the two plates behind keep the front one's tail where the front
+// plate covers it, so it shows through the glass.
 //
 // Each is an SF Symbols template with all 27 variants, nine weights in three scales, in the layout
 // Xcode's asset compiler takes: a cap-height guide for each row, Medium and Large blown up from Small
@@ -42,15 +44,15 @@ struct Tail {
 }
 
 /// A speech bubble: a rounded rectangle, with a tail on the front one, and on the icon's plates on
-/// every one.
+/// the ones behind too.
 struct Bubble {
     let rect: CGRect
     let radius: CGFloat
     let tail: Tail?
 
     /// The same bubble moved up and to the right, as the icon's plates sit behind each other. The
-    /// symbol's layers behind drop the tail, as SF Symbols' stacks show only the front one's shape;
-    /// the icon's plates keep it, so its tail shows through the glass in front.
+    /// symbol's layers behind drop the tail, and the icon's plates keep it, so it shows through the
+    /// glass in front.
     func behind(_ distance: CGFloat, keepingTail: Bool) -> Bubble {
         Bubble(rect: rect.offsetBy(dx: distance, dy: -distance), radius: radius,
                tail: keepingTail ? tail?.offsetBy(dx: distance, dy: -distance) : nil)
@@ -295,8 +297,19 @@ func contents(_ name: String) -> String {
 let arguments = CommandLine.arguments.dropFirst()
 if arguments.first == "--plates" {
     // The three bubbles at regular, back to front, each filled out to its stroke's outer edge, in
-    // pixels at 100 pt with y down: the plates make-demo-icon.py builds the app icon from.
-    let plates = bubbles(weight: regular, tails: true).map { layer in svgData(layer.bubble.path.union(stroked(layer.bubble.path, layer.stroke))) }
+    // pixels at 100 pt with y down: the plates make-demo-icon.py builds the app icon from. Each one
+    // behind keeps the front one's tail only where the front plate covers it, so the tail shows
+    // through the glass and never hangs out beside the front one's.
+    func plate(_ bubble: Bubble, _ stroke: CGFloat) -> CGPath { bubble.path.union(stroked(bubble.path, stroke)) }
+    let layers = bubbles(weight: regular, tails: true)
+    let bodies = bubbles(weight: regular)
+    let front = plate(layers[layers.count - 1].bubble, layers[layers.count - 1].stroke)
+    let plates = zip(layers, bodies).enumerated().map { index, pair in
+        let (layer, body) = pair
+        let shape = plate(layer.bubble, layer.stroke)
+        let clipped = index == layers.count - 1 ? shape : shape.intersection(plate(body.bubble, body.stroke).union(front))
+        return svgData(clipped)
+    }
     let json = try JSONSerialization.data(withJSONObject: ["plates": plates], options: [.prettyPrinted, .sortedKeys])
     print(String(bytes: json, encoding: .utf8) ?? "")
 } else {

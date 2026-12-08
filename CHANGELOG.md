@@ -12,6 +12,12 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Changed
+
+- **The demo icon's back bubbles keep their tails.** The two plates behind keep the front one's tail
+  where the front plate covers it, so it shows through the glass, as it did before 0.7.0. The tab's
+  `askkit.bubbles` symbol is unchanged. The README's icon and `docs/images/social-preview.png` follow.
+
 ## [0.8.0] - 2026-12-07
 
 Seven additions, eleven changes and forty-one fixes, and no break in the API: every new `AskSession`

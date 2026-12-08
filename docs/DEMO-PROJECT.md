@@ -13,8 +13,9 @@ always answers on the device.
 Its Ask tab wears `askkit.bubbles`, a custom symbol in its asset catalog, and its mark the symbol's
 `askkit.bubbles.fill` sibling: three speech bubbles of one size, each up and to the right of the one in
 front. `scripts/make-demo-symbol.swift` draws it. Its icon is the same three bubbles as plates of Liquid
-Glass, shading through `AskSpectrum.aurora`'s colors. `scripts/make-demo-icon.py` makes it from the
-symbol's drawing, so the icon and the tab can't drift apart.
+Glass, shading through `AskSpectrum.aurora`'s colors, the two behind keeping the front one's tail where
+it shows through the glass. `scripts/make-demo-icon.py` makes it from the symbol's drawing, so the icon
+and the tab can't drift apart.
 
 ## Running it
 

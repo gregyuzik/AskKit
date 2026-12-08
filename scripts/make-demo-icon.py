@@ -3,7 +3,8 @@
 symbol its Ask tab and its mark wear, so the icon and the tab can't drift apart.
 
 `scripts/make-demo-symbol.swift --plates` gives the symbol's three bubbles at regular, each filled
-out to its stroke's outer edge: one size, each up and to the right of the one in front. They are
+out to its stroke's outer edge: one size, each up and to the right of the one in front, the two behind
+keeping the front one's tail where the front plate covers it, so it shows through the glass. They are
 scaled together to `STACK_WIDTH` of the 1024 grid and centred on `STACK_CENTRE`. Four outputs:
 
 - `Demo/AskKitDemo/AppIcon.icon/` — the Icon Composer document, `icon.json` included. The plates are
