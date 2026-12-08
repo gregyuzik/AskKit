@@ -53,7 +53,7 @@
 ## What it is
 
 AskKit is a harness and a screen over Apple's Foundation Models. Your app supplies one `AskDomain`: the
-tools that read its data, a few sentences of instructions, and its copy. AskKit supplies the rest: the
+tools that read its data, a sentence or two of instructions, and its copy. AskKit supplies the rest: the
 engine (`AskCore`), which picks the model, keeps the thread and holds each answer to your data, and the
 SwiftUI screen (`AskUI`). It uses the framework as Apple documents it, and adds only what the framework
 leaves to the app.
