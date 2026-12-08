@@ -12,7 +12,8 @@ AskKit is at 0.x, and fixes land in the newest minor version only.
 
 | Version | Supported |
 | --- | --- |
-| 0.8 | Yes |
+| 0.9 | Yes |
+| 0.8 | No |
 | 0.7 | No |
 | 0.6 | No |
 | 0.5 | No |

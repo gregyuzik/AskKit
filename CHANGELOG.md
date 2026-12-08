@@ -12,6 +12,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-08
+
+A domain declares its tools in groups (`AskToolGroup`, `AskDomain.toolGroups(_:)`), and AskKit holds an
+on-device session to Apple's five tools and logs instructions past three paragraphs, as "Managing the
+context window" asks. Private Cloud Compute's sessions are built from the same tool-calling profile, so a
+first answer there calls a tool too. What AskKit says to the model is as short as Apple asks: `AskReply`'s
+schema falls from 705 tokens to 309, and the on-device budget follows it. The send circle wears the
+host's accent only while it sends or stops, the photo button wears the photo library's glyph, and an image
+pasted into the field on iOS and macOS attaches as the question's photo.
+
 ### Added
 
 - **`AskToolGroup` and `AskDomain.toolGroups(_:)`: a domain declares its tools in groups, and AskKit
@@ -1639,7 +1649,8 @@ device, and Private Cloud Compute, which is optional, needs Apple's managed enti
   reminders. A launch argument sets up each state of the screen, and `-askScriptedAnswer` answers
   without a model.
 
-[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/gregyuzik/AskKit/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/gregyuzik/AskKit/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/gregyuzik/AskKit/compare/v0.7.3...v0.8.0
 [0.7.3]: https://github.com/gregyuzik/AskKit/compare/v0.7.2...v0.7.3
