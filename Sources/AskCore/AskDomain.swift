@@ -123,8 +123,8 @@ nonisolated extension AskToolContext {
 /// coach's instructions say to "call the movePhotoToStep tool" and name that
 /// tool in the same body, and its tutorial's take origami's instructions and
 /// tools only for an origami project. A sentence that names a tool the
-/// session lacks has the model call a tool the runtime doesn't have, and a
-/// tool no sentence routes to goes uncalled, so neither comes or goes alone.
+/// session lacks has the model call a tool the runtime doesn't have, so a
+/// sentence goes where its tools go.
 /// AskKit keeps a value of its own rather than taking a `DynamicInstructions`
 /// because the 27.2 SDK's are opaque: an `Instructions`, a conditional or a
 /// tuple of them gives no way to read its tools back, and the engine needs
