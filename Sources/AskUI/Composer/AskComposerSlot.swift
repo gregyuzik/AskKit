@@ -266,8 +266,8 @@ private struct AskComposerSlot<Domain: AskDomain, Accessory: View>: ViewModifier
 }
 
 /// The composer as it rests in the slot, its face: the accessory button, the
-/// draft or the placeholder on one line, and the send, in the screen's accent
-/// and spectrum (`AskComposerFaceStyle`).
+/// draft on one line, and the send, in the screen's accent and spectrum
+/// (`AskComposerFaceStyle`).
 ///
 /// **A wash, not glass.** The slot draws its own glass capsule, so the accent
 /// is painted inside it, at 35%; a second glass layer would be glass on
@@ -354,8 +354,8 @@ struct AskComposerFace<Domain: AskDomain>: View {
         .accessibilityShowsLargeContentViewer()
     }
 
-    /// The draft, or the placeholder, on one line: a tap raises the composer
-    /// with the draft in it.
+    /// The draft on one line, or nothing while there is none, as in the
+    /// composer's field: a tap raises the composer with the draft in it.
     private var field: some View {
         Button {
             focusComposer()
@@ -370,43 +370,32 @@ struct AskComposerFace<Domain: AskDomain>: View {
         // A capsule inside the face's own, from the accessory button to the
         // send.
         .askHoverEffect(in: .capsule)
-        .accessibilityLabel(AskComposerWords.yourQuestion)
+        // Named, hinted and spoken to as the composer's field is.
+        .askComposerFieldAccessibility(hint: store.brand.help, draft: store.draft)
         .accessibilityValue(Text(verbatim: store.draft))
-        // The host's hint about what to ask, as the composer's field has it.
-        .accessibilityHint(Text(store.brand.help))
-        // Voice Control answers to the words on the face, the draft or the
-        // placeholder, as on the composer's field (`AskSpokenName`).
-        .accessibilityInputLabels(
-            AskSpokenName.inputLabels(
-                showing: store.draft.isEmpty ? store.brand.help : store.draft,
-                named: AskComposerWords.yourQuestion
-            )
-        )
         // The line stops growing at extra-extra-extra-large, so past that a
         // long press shows it at the reader's size, as the circles beside it
-        // do.
+        // do. With no draft the viewer shows the field's name, rather than
+        // nothing.
         .accessibilityShowsLargeContentViewer {
-            line
+            if store.draft.isEmpty {
+                AskComposerWords.yourQuestion
+            } else {
+                line
+            }
         }
         .accessibilityIdentifier(AskAccessibility.slotField)
     }
 
-    /// The draft, or the placeholder while there is none: 4.5:1 over the
-    /// wash, as on the composer's capsule. Underlined under Button Shapes:
-    /// the line is a button that raises the composer, and words alone
-    /// (`AskBareButtonShape`). The large content viewer's copy too, which is
-    /// the same button shown larger.
-    @ViewBuilder
+    /// The draft, and nothing while there is none: only what the reader
+    /// types is drawn, as in the composer's field. Underlined under Button
+    /// Shapes: the line is a button that raises the composer, and words
+    /// alone (`AskBareButtonShape`), in the large content viewer too. An
+    /// empty line has nothing to underline; the send circle beside it, "Write
+    /// a question", raises the composer as well.
     private var line: some View {
-        let underlined = AskBareButtonShape.underlines(showsBorders: showsBorders)
-        if store.draft.isEmpty {
-            Text(store.brand.help)
-                .foregroundStyle(AskGlassForeground(tint: accent.opacity(Self.wash), minimum: AskGlassForeground.text))
-                .underline(underlined)
-        } else {
-            Text(verbatim: store.draft)
-                .underline(underlined)
-        }
+        Text(verbatim: store.draft)
+            .underline(AskBareButtonShape.underlines(showsBorders: showsBorders))
     }
 
     private var sendButton: some View {

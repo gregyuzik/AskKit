@@ -781,20 +781,147 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout), "The face's send asks it.")
     }
 
-    /// The composer's placeholder is drawn and never read: with an empty draft
-    /// there is one thing called "Your question", the field.
+    /// With an empty draft there is one thing called "Your question": the
+    /// field.
     ///
     /// **By existence, for once.** XCUI lists what SwiftUI hides from
-    /// accessibility (the test above has that), so hiding the placeholder
-    /// wouldn't pass this: it has no element at all (`AskComposer.field` says
-    /// why hiding it wasn't enough).
+    /// accessibility (the test above has that), so a second element hidden by
+    /// name would still fail this.
     @MainActor
-    func testTheComposersPlaceholderIsNoElementOfItsOwn() {
+    func testOneThingIsCalledYourQuestion() {
         let app = launchScripted()
         XCTAssertTrue(app.textFields[Ids.field].waitForExistence(timeout: uiTimeout))
         let called = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Your question"))
         let found = called.allElementsBoundByIndex.map { "\($0.elementType.rawValue) \($0.frame)" }
         XCTAssertEqual(found.count, 1, "Only the field answers to the field's name: \(found)")
+    }
+
+    /// **An empty field shows no words**, in light.
+    @MainActor
+    func testTheEmptyComposerShowsNoWords() {
+        expectNoWordsInTheEmptyComposer(in: .light)
+    }
+
+    /// The same, in dark.
+    @MainActor
+    func testTheEmptyComposerShowsNoWordsInDark() {
+        expectNoWordsInTheEmptyComposer(in: .dark)
+    }
+
+    /// **The empty face in the slot shows no words either**: only a draft is
+    /// drawn on it.
+    @MainActor
+    func testTheEmptyFaceShowsNoWords() throws {
+        try requireTheFaceInTheSlot()
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
+        let face = element(Ids.slotField, in: app)
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout), "The face is in the slot.")
+        // The line is centred in a frame the send circle's height, so the
+        // band a line of text would take is its middle half.
+        expectNoInk(in: face, inset: CGSize(width: 2, height: face.frame.height / 4), "The empty face")
+    }
+
+    /// The composer with nothing in it, in `appearance`: nothing is drawn in
+    /// the field. The host's hint (`AskBrand.help`) is the field's VoiceOver
+    /// hint and nothing else, and SwiftUI draws no prompt for a field with an
+    /// empty title.
+    ///
+    /// **Read off the pixels.** The hint the composer drew through 0.8.0 had no
+    /// element, so XCUI never saw it: only a screenshot does. Unfocused, so
+    /// the field holds no caret.
+    @MainActor
+    private func expectNoWordsInTheEmptyComposer(in appearance: DemoAppearance) {
+        let app = launchScripted(DemoLaunchArgument.appearance, appearance.rawValue)
+        let field = app.textFields[Ids.field]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout), "The composer came up.")
+        wait(app.buttons[Ids.send], label: "Write a question")
+        XCTAssertEqual(field.value as? String ?? "", "", "Empty at launch, since no draft outlives one.")
+        XCTAssertEqual(field.placeholderValue ?? "", "", "No prompt of the system's.")
+        expectNoInk(in: field, inset: CGSize(width: 2, height: 2), "The empty field")
+    }
+
+    /// Assert that `element`, less `inset` points at each edge, holds no
+    /// letter: no step in brightness as sharp as a letter's edge.
+    @MainActor
+    private func expectNoInk(
+        in element: XCUIElement, inset: CGSize, _ what: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let screenshot = element.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = what
+        add(attachment)
+        guard let step = Self.sharpestStep(in: screenshot.image, inset: inset) else {
+            return XCTFail("\(what) couldn't be read.", file: file, line: line)
+        }
+        XCTAssertLessThan(step, Self.letterStep, "\(what) shows words: a step of \(step):1.", file: file, line: line)
+    }
+
+    /// The least contrast between two pixels two apart that marks a letter's
+    /// edge. Measured on the iPhone 18 Pro simulator: the hint the composer
+    /// drew through 0.8.0 made steps of 7.4:1 to 11:1, in light and dark and
+    /// on the face, and the empty field and face 1.02:1 at most.
+    private static let letterStep = 2.0
+
+    /// The sharpest step in `image`, less `inset` points at each edge: the
+    /// greatest contrast ratio between a pixel and the one two pixels across
+    /// or down from it. A letter's edge goes from the ground to the ink in a
+    /// pixel or two at a simulator's scale; glass blurs what lies under it, and
+    /// makes no such step.
+    private static func sharpestStep(in image: UIImage, inset: CGSize) -> Double? {
+        guard let source = image.cgImage else { return nil }
+        let width = source.width, height = source.height
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              )
+        else { return nil }
+        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let drawn = context.makeImage(), let data = drawn.dataProvider?.data as Data? else { return nil }
+        let row = drawn.bytesPerRow
+        func luminance(_ x: Int, _ y: Int) -> Double {
+            let offset = y * row + x * 4
+            func linear(_ byte: UInt8) -> Double {
+                let value = Double(byte) / 255
+                return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(data[offset]) + 0.7152 * linear(data[offset + 1]) + 0.0722 * linear(data[offset + 2])
+        }
+        let dx = Int((inset.width * image.scale).rounded(.up)), dy = Int((inset.height * image.scale).rounded(.up))
+        let xs = dx..<(width - dx - 2), ys = dy..<(height - dy - 2)
+        guard !xs.isEmpty, !ys.isEmpty else { return nil }
+        var sharpest = 1.0
+        for y in ys {
+            for x in xs {
+                let here = luminance(x, y)
+                for there in [luminance(x + 2, y), luminance(x, y + 2)] {
+                    sharpest = max(sharpest, (max(here, there) + 0.05) / (min(here, there) + 0.05))
+                }
+            }
+        }
+        return sharpest
+    }
+
+    /// **The first letter typed moves nothing** (house rule 4): the field, the
+    /// circle and the accessory button keep their frames from the empty field
+    /// to one letter.
+    @MainActor
+    func testTheFirstLetterTypedMovesNothing() {
+        let app = launchScripted()
+        let field = app.textFields[Ids.field]
+        let send = app.buttons[Ids.send]
+        let accessory = app.buttons[DemoAccessibility.surprise]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
+        wait(send, label: "Dismiss keyboard")
+        let empty = restingFrames(of: [field, send, accessory], "The empty composer, focused, at rest")
+        field.typeText("W")
+        wait(field, value: "W", "The letter landed.")
+        wait(send, label: "Send")
+        let typed = restingFrames(of: [field, send, accessory], "The composer with a letter in it, at rest")
+        XCTAssertEqual(empty, typed, "The first letter moved the composer.")
     }
 
     /// The face rides with the tab bar as it minimizes: above the expanded bar,
@@ -2483,15 +2610,15 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         try auditTheEmptyComposer(in: .dark)
     }
 
-    /// The composer with nothing in it, in `appearance`: the placeholder, the
-    /// host's hint, drawn on the capsule's accent tint, and the accessory
-    /// button's glyph beside it. Launched scripted, which leaves the first
+    /// The composer with nothing in it, in `appearance`: the accessory
+    /// button's glyph on the capsule's accent tint, and the send circle, with
+    /// nothing drawn in the field between them. Launched scripted, which leaves the first
     /// screen as it is wherever a model can serve (`DemoDomain.answersWithoutModel`)
     /// and keeps the composer live where none can.
     ///
     /// **The one measurement of the glass AskUI can't make itself.** What the
-    /// placeholder is drawn in is chosen from an estimate of the tinted glass
-    /// as a flat blend (`AskGlassForeground`), and Liquid Glass isn't one.
+    /// glyph is drawn in is chosen from an estimate of the tinted glass as a
+    /// flat blend (`AskGlassForeground`), and Liquid Glass isn't one.
     /// This reads the pixels. Scoped to issues on the composer's own elements,
     /// so it says nothing new about the rest of the screen, which
     /// `auditTheFirstScreen` covers.
@@ -2499,7 +2626,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     private func auditTheEmptyComposer(in appearance: DemoAppearance) throws {
         let app = launchScripted(DemoLaunchArgument.appearance, appearance.rawValue)
         let field = app.textFields[Ids.field]
-        // Empty at launch, since no draft outlives one, so the placeholder shows.
+        // Empty at launch, since no draft outlives one.
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout), "The composer came up.")
         let composer = [field.frame, app.buttons[Ids.send].frame, app.buttons[DemoAccessibility.surprise].frame]
             .reduce(CGRect.null) { $0.union($1) }

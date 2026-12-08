@@ -66,6 +66,14 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   `.photosNotSupported`, as before. The photo chip's "Photos need Private Cloud Compute" line is gone,
   and the thread's "This answer read your words only." now shows only where the app answered on its own,
   or where a thread read back says so.
+- **The composer shows no placeholder: an empty field is empty.** The host's hint (`AskBrand.help`)
+  was drawn in the empty field, on the composer and on its face in a host's slot, as words the reader
+  hadn't typed in the place their own go. Now only what the reader types is drawn there. The hint stays
+  the field's VoiceOver hint, read after its name, "Your question", and Voice Control and Full Keyboard
+  Access know an empty field by that name alone, as they know a field with a draft by its opening words
+  and its name. An empty field is still one line tall, so the first letter typed moves nothing.
+  `AskComposer`'s `placeholder:` keeps its name and is now the field's accessibility hint only. No API
+  changes. Seen on the iPhone 18 Pro simulator, light and dark, and on the face in the slot.
 
 ### Removed
 

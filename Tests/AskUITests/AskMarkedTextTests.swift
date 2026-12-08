@@ -85,8 +85,9 @@ import UIKit
 ///
 /// **Only the case with nothing to ask.** The input context is the key
 /// window's first responder's, and a test process has no key window: a text
-/// view drawn here brings up `NSApplication`, which `AskComposerPlaceholderTests`
-/// says the fold tests rely on it not doing.
+/// view drawn here brings up `NSApplication`, after which `ImageRenderer`
+/// draws the system's buttons too, which `AskFirstScreenFoldTests` relies on
+/// it not doing.
 @MainActor
 @Suite(.hangBackstop) struct AskMarkedTextMacTests {
     /// With no input context active, nothing is composing, and a Return

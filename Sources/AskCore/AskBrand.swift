@@ -39,15 +39,14 @@ nonisolated public struct AskBrand: Sendable {
     /// generation it presumes wedged under the seam's `logSubsystem`, so a
     /// seam built with this subsystem logs that line here too.
     public let logSubsystem: String
-    /// The placeholder shown while the draft is empty: in the screen's
-    /// composer, and on the face in a host's slot.
+    /// The composer's VoiceOver hint: what VoiceOver reads after the field's
+    /// name, "Your question", in the screen's composer and on the face in a
+    /// host's slot.
     ///
-    /// A few words, such as "Ask a question" or "Ask about your books": it is
-    /// drawn on one line and ends in an ellipsis where it is wider than the
-    /// field, which on an iPhone holds fewer than 30 characters at the default
-    /// text size beside an accessory button, and fewer at the larger sizes. The
-    /// headline (`firstScreenHeadline`) and sentence say what Ask is about.
-    /// VoiceOver reads it whole, as the field's hint.
+    /// A short phrase, such as "Ask about your books". It is never drawn: an
+    /// empty field shows nothing, and only what the reader types is shown in
+    /// it. The headline (`firstScreenHeadline`) and sentence say on screen
+    /// what Ask is about.
     public let help: String
     /// The ready first screen's headline.
     public let firstScreenHeadline: String
