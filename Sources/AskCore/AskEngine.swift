@@ -2250,19 +2250,25 @@ public actor AskEngine<Domain: AskDomain> {
             // schema it saw is the one it answers in.
             shape: shape
         )
-        // **Retrieval before the answer, on device** (house rule 2): under a
-        // policy that keeps no ungrounded answer, a request on a session that
-        // has read nothing has to call a tool before it writes, so its answer
-        // is grounded as it is written and there is no first answer to throw
-        // away: Apple's `RecipeDynamicProfile`, `.required` until the first
-        // call and `.allowed` after it (`AskToolCallingProfile`). Every
-        // request there may make at most `onDeviceToolCallsPerRequest` calls,
-        // so a follow-up that looks titles up one at a time answers from what
-        // it found. A session that can't hold a request to either, a host's
-        // own or one built without a tool, streams it as before, and a first
-        // answer that read nothing still gets the grounded retry. Private
-        // Cloud Compute calls its tools of its own accord, and is asked
-        // neither.
+        // **Retrieval before the answer** (house rule 2): under a policy that
+        // keeps no ungrounded answer, a request on a session that has read
+        // nothing has to call a tool before it writes, on either tier, so its
+        // answer is grounded as it is written and there is no first answer to
+        // throw away: Apple's `RecipeDynamicProfile`, `.required` until the
+        // first call and `.allowed` after it (`AskToolCallingProfile`), which
+        // `AppleModelSeam` builds every tier's session from, its model the
+        // tier's, as Origami's `OrchestratorProfile` does. A session that
+        // can't hold a request to it, a host's own or one built without a
+        // tool, streams it as before, and a first answer that read nothing
+        // still gets the grounded retry.
+        //
+        // **The call limit is the device's alone.** An on-device request may
+        // make at most `onDeviceToolCallsPerRequest` calls, measured on the
+        // device's model, whose follow-ups looked titles up one at a time (up
+        // to 22 calls and 23 s), in an 8,192-token window. Private Cloud
+        // Compute is asked none, as before: past its first call its request
+        // runs in Apple's default, `.allowed`, as every one there did, and
+        // the turn's deadline bounds it.
         //
         // **A follow-up on a session that holds the thread's rows** (a kept
         // conversation's, or a seed's that carried them, unless the app
@@ -2274,11 +2280,11 @@ public actor AskEngine<Domain: AskDomain> {
         // again with a call (below), so a follow-up that changes the subject
         // still reads.
         let holdsThreadRows = !(await collector.rows.isEmpty)
-        let onThreadRows = !isPCC && grounding != .notRequired && isFollowUp && !appRetrieved
+        let onThreadRows = grounding != .notRequired && isFollowUp && !appRetrieved
             && !requiresToolCall && holdsThreadRows
-        if !isPCC, grounding != .notRequired {
+        if grounding != .notRequired {
             asked.requiresToolCall = requiresToolCall && !appRetrieved
-            asked.maximumToolCalls = AskContinuation.onDeviceToolCallsPerRequest
+            asked.maximumToolCalls = isPCC ? nil : AskContinuation.onDeviceToolCallsPerRequest
         }
         let request = asked
 
