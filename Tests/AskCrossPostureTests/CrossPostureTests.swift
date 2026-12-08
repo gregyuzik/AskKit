@@ -1249,6 +1249,19 @@ extension CrossPostureTests {
             .evidenceDisclosure { turn in Text(verbatim: "\(turn.question)") }
             .answerFooter { _ in AskDefaultTiles(rows: [CrossPostureRow(id: "one")]) }
             .buildersDepend(on: isBuilding)
+            .proseLinkLook(.prose)
+        // The prose's links in its own color, a host's choice it reads back
+        // in its own switch, which ends in `@unknown default` since
+        // `AskProseLinkLook` is open.
+        let looks: [AskProseLinkLook] = [.automatic, .prose]
+        let underlinesAlways = looks.map { look -> Bool? in
+            switch look {
+            case .automatic: nil
+            case .prose: true
+            @unknown default: nil
+            }
+        }
+        #expect(underlinesAlways == [nil, true])
         // The rest of what a host mounts around it, each from the store.
         _ = AskPrivateCloudCard(store: store)
         _ = EmptyView().askComposerSlot(store, isEnabled: true)
