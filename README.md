@@ -403,7 +403,7 @@ data in their own words.
    repository, and use only the API they and AskKit's doc comments name. Then study this app's data
    model: its types, where they are stored and how the app queries them.
 3. Follow the README's Adopt steps. Implement one AskDomain over the app's data: Row (an AskRow),
-   SearchArguments (@Generable), brand (an AskBrand), overview(), makeTools(_:),
+   SearchArguments (@Generable), brand (an AskBrand), overview(), toolGroups(_:) or makeTools(_:),
    instructions(tier:isConversation:answerLanguage:), search(_:context:) and
    starters(overview:window:). Each tool runs its work in context.withToolCall, records every row it
    shows with record(rows:), clamps every field with AskPrompt.clamp and returns its lines unfenced.

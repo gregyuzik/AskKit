@@ -718,7 +718,8 @@ with Try Again. In the docs probe the largest on-device request came to 4,259 to
 overflowed.
 
 The on-device numbers are measured. Before any tool runs, a session's fixed cost is about 3,560 of its
-8,192 tokens: instructions 612, ten tools 1,898, `AskReply`'s schema 698 and a first prompt about 350.
+8,192 tokens: instructions 612, ten tools 1,898, `AskReply`'s schema 698 (309 since its guides became short
+phrases) and a first prompt about 350.
 Three turns ended at 4,272, 5,061 and 5,908 tokens, with replies of 130 to 300 tokens, under the cap. A
 turn starts at 5,163 tokens at most (85% of the window less the reserve), so one whose reply runs to the
 1,024-token cap still ends inside the window: its prompt and tool results take about 1,420 of the
@@ -854,6 +855,46 @@ prefix, and the record keeps the sentence with the prompt as sent.
 when no language is named.
 
 ### Writing a domain's tools
+
+A domain declares its tools in groups (`AskToolGroup`), each with the optional sentence that routes the
+model to them, the tiers that offer them, and whether only a conversation does:
+
+```swift
+func toolGroups(_ context: AskToolContext<Book>) -> [AskToolGroup] {
+    [
+        // First, so on device it is always kept.
+        AskToolGroup(tools: [SearchBooks(context: context)]),
+        // Private Cloud Compute alone: its window holds a whole shelf's summary.
+        AskToolGroup(tiers: [.privateCloud], tools: [SummarizeShelf(context: context)]),
+        // A proposing tool: only in a conversation, with the one sentence its description can't say.
+        AskToolGroup(
+            "Call add_book only when the reader asks to add a book.",
+            conversationOnly: true,
+            tools: [AddBook(context: context)]
+        ),
+    ]
+}
+```
+
+As it builds a session (`AskEngine.makeSession`), the engine keeps the groups for the session's tier,
+leaves out the conversation-only ones outside a conversation, and on device keeps the first and each
+later one that keeps the session at five tools or under, so a smaller group after one that didn't fit
+may still be kept (house rule 3). It hands the seam the kept groups' tools, and the domain's
+instructions ended with their sentences as one paragraph, from that one choice, so the tools and the
+words can't disagree. It logs a domain mistake, a fault, for each group the limit leaves out and for a
+first group past five, once an engine; for instructions or a `promptPrefix` that name a tool the
+session lacks, once an engine; and for instructions past three paragraphs, once a process. Where it
+counts an on-device session's fixed cost, as it seeds one, a cost past the 3,210 tokens AskKit's
+budgets were measured with is a notice, once a process.
+
+**Why AskKit's own value.** Apple's way to bundle "its own instructions and tools" is a custom
+`DynamicInstructions` ("Composing dynamic sessions with instructions and profiles"), but in the 27.2
+SDK an `Instructions`, a conditional or a tuple of them gives no way to read its tools back, and the
+engine needs each tool: to hold it to a request's calls (`AskLimitedTool`), to count it with
+`tokenCount(for:)`, and to check the instructions against the session's names. So the engine composes
+the groups into the session's instructions and tools itself. A domain that writes `makeTools(_:)` alone
+gets one group of all its tools with no sentence (`toolGroups(_:)`'s default), which the engine keeps
+whole as the first, logging past five as before.
 
 Measured on Apple's on-device model, in the evals of the three apps built on AskKit. The lessons for a
 tool's author, with what was measured for each, are
@@ -1605,20 +1646,39 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    leaves it out (`.hidden`). The policy is the domain's, never the question's: chosen from the
    question's words, it would be a host's word list deciding what is kept after generation (rule 7), and
    what grounds a turn is the session's tools, fixed for its life (rule 6).
-3. **Instructions are the host's and short. Everything the reader or a tool wrote is data.** A domain's
-   instructions run to a few sentences: measured on Private Cloud Compute, three sentences grounded 3 of
-   3 runs and about 1,100 words 0 of 3. AskKit opens them only with Apple's sentences for the person's
-   locale and the answer's language. Mappings, such as which word means which category, live in
-   `@Guide`s and tool descriptions, which the model reads as it uses them. The reader's words are
-   clamped, redacted, neutered and fenced. The engine fences, redacts and neuters the rows the grounded
-   retry searches; a host's tools clamp and neuter theirs, field by field through `AskPrompt.clamp`, in
-   no fence of their own. The answer is stripped of links before it is rendered
+3. **Instructions are the host's and as few as the task needs, and so are a session's tools. Everything
+   the reader or a tool wrote is data.** A domain's instructions are as minimal as possible (Greg,
+   2026-12-08), on both tiers: measured on Private Cloud Compute, three sentences grounded 3 of 3 runs and
+   about 1,100 words 0 of 3. Three paragraphs is the ceiling, not the target: instructions past it, the
+   tool groups' paragraph included, are a domain mistake the engine logs once a process. AskKit opens
+   them only with Apple's sentences for the person's locale and the answer's language, which don't
+   count, and ends them with the sentences of the tool groups the session keeps, as one paragraph: each
+   optional, one short imperative sentence for what its tools' descriptions can't say. On device a
+   session holds at most five tools: a domain declares its tools in groups (`AskDomain.toolGroups(_:)`,
+   [Writing a domain's tools](#writing-a-domains-tools)), and the engine keeps the first and each later
+   one that fits, in the order declared, a group's sentence going with its tools; a group left out is a
+   domain mistake. Mappings, such as which word means which category, live in `@Guide`s and tool
+   descriptions, which the model reads as it uses them, and those are short phrases. The reader's words
+   are clamped, redacted, neutered and fenced. The engine fences, redacts and neuters the rows the
+   grounded retry searches; a host's tools clamp and neuter theirs, field by field through
+   `AskPrompt.clamp`, in no fence of their own. The answer is stripped of links before it is rendered
    ([Prompts and fences](#prompts-and-fences)). The prose's only links are AskKit's: where it names a
    row the turn read, a token of AskKit's own that opens that row through the host's opener, so
    nothing the model wrote becomes a destination.
 
    *Why:* long instructions drown the one that matters, such as to search first, and text the host didn't
-   write must never be able to speak as the host.
+   write must never be able to speak as the host. Apple's "Managing the context window": "Provide only
+   the information the model needs for the specific task. Avoid lengthy background information,
+   policies, or unnecessary context. Reduce prompts to no more than three paragraphs in length", "Limit
+   tool descriptions and `@Guide` annotations to short phrases", and "Provide no more than three to five
+   tools per request", since every tool's definition rides every request: ten took 1,898 of the
+   on-device window's 8,192 tokens. Its `Instructions` page: "Write shorter instructions to save tokens.
+   Provide only the information necessary to perform the task. Use concise and imperative language …
+   Aim for one to three paragraphs instead of including a significant amount of background
+   information, policy, or extra content." A sentence and the tools it names come and go together, as
+   in Apple's own bundles (rule 6): a sentence naming a tool the session lacks has the model call a
+   tool the runtime doesn't have, and the engine logs a domain's instructions or `promptPrefix` that
+   name one.
 4. **Nothing animates on tokens or tool payloads.** Layout's only animation keys are `AskStage` and the
    keyboard's two, though a reader's tap may animate its own change, as New Chat takes the thread away in
    one piece. Glass that comes and goes (the jump pill, the two banners, the photo chip) animates on its
@@ -1653,10 +1713,21 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    one that can't is replaced by a seeded warm, built when the turn that needs it ends, when a thread is
    restored, or as the draft begins. A seed (`AskSession.seed(_:)`) writes the thread's record into a
    session just built; a session that has answered goes on from its own transcript, or is replaced by a
-   seeded one.
+   seeded one. **The tool set is chosen per session, by tier and conversation, never per turn:** the
+   engine takes the domain's tool groups for the session's tier, less the conversation-only ones outside
+   a conversation, held on device to Apple's five (rule 3), as it builds the session, with the
+   instructions that name them.
 
    *Why:* the session caches its prefix (instructions, tool definitions, the reply schema,
-   `promptPrefix`), and changing any of it throws the cache away. A replacement's cache is its seed, which
+   `promptPrefix`), and changing any of it throws the cache away. Apple's "Optimizing key-value caching
+   in language model sessions": "define your instructions and tools up front, and don't change them over
+   the lifetime of the session", since "Adding or removing tools midsession changes the token sequence
+   at the beginning of the transcript, which invalidates the cached values for all of the entries after
+   that point", and a switch of profile "typically changes the entire prefix … treat it as a deliberate
+   reset". So the set is chosen where a session starts anyway, on a new tier or for a turn apart from
+   the thread, as Apple's Origami sample bundles a sentence with its tools (its coach's instructions
+   say to "call the movePhotoToStep tool" beside that tool) and offers origami's bundle only for an
+   origami project, from the app's state, never from the reader's words. A replacement's cache is its seed, which
    a session built at the question prefills between the question and its first token: "The session
    starts without a KV cache, so the model reprocesses the full transcript on the first call to
    `respond(to:options:)` or `prewarm(promptPrefix:)`" ("Optimizing key-value caching in language model
