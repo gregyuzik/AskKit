@@ -636,10 +636,11 @@ public actor AppleModelSeam: AskModelSeam {
     /// model isn't available, or the host holds inference. On device, an
     /// answer is capped at 1,024 tokens and a plan at 256
     /// (`AppleAskSession.onDeviceAnswerCap` and
-    /// `onDevicePlanCap`, which say what reaching each does), and a session
-    /// with a tool to call is built from `AskToolCallingProfile`, so it holds
-    /// a request to the tool calling the engine asks; Private Cloud
-    /// Compute's sessions have no cap and no profile.
+    /// `onDevicePlanCap`, which say what reaching each does); Private Cloud
+    /// Compute's sessions have no cap. On either tier a session with a tool
+    /// to call, on a model that calls tools, is built from
+    /// `AskToolCallingProfile`, so it holds a request to the tool calling the
+    /// engine asks.
     public func makeSession(
         tier: AskTier,
         tools: [any Tool],
@@ -656,13 +657,20 @@ public actor AppleModelSeam: AskModelSeam {
         case .privateCloud:
             guard let model = model() else { return nil }
             let window = await privateCloudWindow(of: model)
-            let session = Self.revertingOnFailure(
-                LanguageModelSession(model: model, tools: tools, instructions: instructions)
+            // From `AskToolCallingProfile` where there is a tool to call, as
+            // on device: one profile, its model the tier's, as Apple's
+            // Origami sample builds every mode from one `DynamicProfile` and
+            // picks the model per profile (`.model(serverModel)`).
+            let (session, toolCalls) = AppleAskSession.makeLanguageModelSession(
+                model: model, tools: tools, instructions: instructions
             )
             return AskSessionBox(
                 session: AppleAskSession(
-                    session: session,
+                    session: Self.revertingOnFailure(session),
+                    toolCalls: toolCalls,
                     contextSize: window,
+                    answerCap: nil,
+                    planCap: nil,
                     noteFailure: { [weak self] error in await self?.noteFailure(error) },
                     makePlanner: { planInstructions in
                         Self.revertingOnFailure(LanguageModelSession(model: model, instructions: planInstructions))

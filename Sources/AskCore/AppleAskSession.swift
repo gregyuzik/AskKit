@@ -17,13 +17,13 @@ import Synchronization
 /// attachment `AppleModelSeam` uses.
 ///
 /// **The tool calling a request asks is held only on a session the seam
-/// built.** On device, with a tool to call, `AppleModelSeam` builds its
+/// built.** On either tier, with a tool to call, `AppleModelSeam` builds its
 /// session from `AskToolCallingProfile`, which holds a request to a tool call
 /// until its first (`AskGenerationRequest.requiresToolCall`), turns its
 /// tools off at its `maximumToolCalls`, and runs no call past them, a step's
-/// parallel calls included (`AskLimitedTool`). A session wrapped through the public
-/// initializer, a host router's or Private Cloud Compute's, streams every
-/// request without them, as before.
+/// parallel calls included (`AskLimitedTool`). A session wrapped through the
+/// public initializer, a host router's, streams every request without them,
+/// as before.
 ///
 /// Behind the Foundation Models platform gate alone, not the seam's stricter
 /// one: it names nothing the watch's SDK marks unavailable, so it builds on
@@ -56,15 +56,15 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// counted against their request's limit (`AskToolCallBudget`): non-nil
     /// only for such a session, so a request's tool calling
     /// (`AskGenerationRequest.requiresToolCall` and `maximumToolCalls`) is
-    /// asked of the model, and held, only on a session the seam built on
-    /// device. One built any other way, Private Cloud Compute's or a host
-    /// router's, streams every request as it did before.
+    /// asked of the model, and held, only on a session the seam built, on
+    /// either tier. One built any other way, a host router's, streams every
+    /// request as it did before.
     private let toolCalls: AskToolCallBudget?
     /// How this session's tokens are counted, by its model's own tokenizer:
     /// non-nil only for an on-device session `AppleModelSeam` built, which
-    /// knows the instructions and tools it was built with. One wrapped
-    /// through the public initializer, a host router's or Private Cloud
-    /// Compute's, counts nothing (`tokenCount(of:)`).
+    /// knows the instructions and tools it was built with. A Private Cloud
+    /// Compute session, or one wrapped through the public initializer, a
+    /// host router's, counts nothing (`tokenCount(of:)`).
     private let counter: AskTokenCounter?
 
     /// The on-device answer cap `AppleModelSeam` gives its sessions, in
@@ -120,8 +120,9 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     }
 
     /// A session the seam built, with the count of its calls where it was
-    /// built from `AskToolCallingProfile` (`makeLanguageModelSession`), and
-    /// its token counter where its model can count (`counter`).
+    /// built from `AskToolCallingProfile` (`makeLanguageModelSession`), its
+    /// token counter where its model can count (`counter`), and, on Private
+    /// Cloud Compute, the seam's ear for its failures (`noteFailure`).
     init(
         session: LanguageModelSession,
         toolCalls: AskToolCallBudget?,
@@ -129,13 +130,14 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         contextSize: Int?,
         answerCap: Int?,
         planCap: Int?,
+        noteFailure: (@Sendable (any Error) async -> Void)? = nil,
         makePlanner: @escaping @Sendable (String) -> LanguageModelSession
     ) {
         self.session = session
         self.window = contextSize
         self.answerCap = answerCap
         self.planCap = planCap
-        self.noteFailure = nil
+        self.noteFailure = noteFailure
         self.makePlanner = makePlanner
         self.toolCalls = toolCalls
         self.counter = counter
