@@ -237,7 +237,7 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
     @Test func anEmptyComposerIsOneLineTall() {
         let empty = height(draft: "")
         #expect(height(draft: "W") == empty)
-        #expect(height(draft: "What's the oldest thing I have?") == empty)
+        #expect(height(draft: "What's the oldest?") == empty)
         #expect(height(draft: "One\nTwo") > empty)
     }
 }

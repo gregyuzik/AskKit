@@ -266,8 +266,8 @@ private struct AskComposerSlot<Domain: AskDomain, Accessory: View>: ViewModifier
 }
 
 /// The composer as it rests in the slot, its face: the accessory button, the
-/// draft on one line, and the send, in the screen's accent
-/// and spectrum (`AskComposerFaceStyle`).
+/// draft on one line, and the send, in the screen's accent and spectrum
+/// (`AskComposerFaceStyle`).
 ///
 /// **A wash, not glass.** The slot draws its own glass capsule, so the accent
 /// is painted inside it, at 35%; a second glass layer would be glass on
@@ -375,8 +375,8 @@ struct AskComposerFace<Domain: AskDomain>: View {
         .accessibilityValue(Text(verbatim: store.draft))
         // The line stops growing at extra-extra-extra-large, so past that a
         // long press shows it at the reader's size, as the circles beside it
-        // do; an empty line, by the field's name, which the viewer would
-        // otherwise show blank.
+        // do. With no draft the viewer shows the field's name, rather than
+        // nothing.
         .accessibilityShowsLargeContentViewer {
             if store.draft.isEmpty {
                 AskComposerWords.yourQuestion
@@ -390,10 +390,9 @@ struct AskComposerFace<Domain: AskDomain>: View {
     /// The draft, and nothing while there is none: only what the reader
     /// types is drawn, as in the composer's field. Underlined under Button
     /// Shapes: the line is a button that raises the composer, and words
-    /// alone (`AskBareButtonShape`). An empty line has nothing to underline,
-    /// and the send circle beside it, "Write a question", raises the composer
-    /// too. The large content viewer's copy as well, which is the same button
-    /// shown larger.
+    /// alone (`AskBareButtonShape`), in the large content viewer too. An
+    /// empty line has nothing to underline; the send circle beside it, "Write
+    /// a question", raises the composer as well.
     private var line: some View {
         Text(verbatim: store.draft)
             .underline(AskBareButtonShape.underlines(showsBorders: showsBorders))

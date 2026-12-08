@@ -860,8 +860,10 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     }
 
     /// The least contrast between two pixels two apart that marks a letter's
-    /// edge.
-    private static let letterStep = 1.5
+    /// edge. Measured on the iPhone 18 Pro simulator: the hint the composer
+    /// drew until 0.8.0 made steps of 7.4:1 to 11:1, in light and dark and
+    /// on the face, and the empty field and face 1.02:1 at most.
+    private static let letterStep = 2.0
 
     /// The sharpest step in `image`, less `inset` points at each edge: the
     /// greatest contrast ratio between a pixel and the one two pixels across
