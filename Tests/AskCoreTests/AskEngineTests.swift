@@ -558,7 +558,9 @@ import Testing
     }
 
     /// A follow-up keeps `.retrieval`'s rule: the thread's rows ground it,
-    /// and prose naming none of them, from a turn that read nothing, fails.
+    /// and prose naming none of them, from a turn that read nothing, fails,
+    /// once its re-ask with a call, which this session can't hold, names
+    /// none either.
     @Test func underToolCallAFollowUpIsGroundedByTheThreadsRows() async throws {
         var domain = FakeDomain()
         domain.grounding = .toolCall

@@ -111,11 +111,11 @@ nonisolated public protocol AskSession: Sendable {
     /// calling the engine asks of it. The engine streams every turn through
     /// this one.
     ///
-    /// **The tool calling is asked, not required.** On device, under the
-    /// `.retrieval` and `.toolCall` policies, the engine asks a fresh
-    /// session's first request to call a tool before it answers
+    /// **The tool calling is asked, not required.** Under the `.retrieval`
+    /// and `.toolCall` policies, the engine asks a fresh session's first
+    /// request to call a tool before it answers, on either tier
     /// (`AskGenerationRequest.requiresToolCall`), so the answer is grounded
-    /// as it is written, and every request there to make at most
+    /// as it is written, and every on-device request there to make at most
     /// `maximumToolCalls` calls. A session that can't hold a request to
     /// either streams it as it would without them: a first answer that read
     /// nothing then gets the grounded retry, as it always has.

@@ -6,18 +6,17 @@ import Synchronization
 import Testing
 @testable import AskCore
 
-/// **Retrieval before the answer, on device** (plan.md §2A, step 4): under
-/// `.retrieval` and `.toolCall`, a request on a session that has read nothing
-/// has to call a tool before it answers, and every on-device request there
-/// may make at most `AskContinuation.onDeviceToolCallsPerRequest` calls. A
-/// follow-up on a session that holds the thread's rows is held to no call,
-/// its model deciding whether to call, in Apple's default mode (`.allowed`),
-/// and is asked again with a call when it calls nothing and its prose names
-/// none of them. A
-/// session that follows it (`AppleAskSession` built from
-/// `AskToolCallingProfile`) answers grounded, so no first answer is thrown
-/// away and no planner runs; one that doesn't, a host's own, and Private
-/// Cloud Compute's run as before, the grounded retry included.
+/// **Retrieval before the answer** (plan.md §2A, step 4): under `.retrieval`
+/// and `.toolCall`, a request on a session that has read nothing has to call
+/// a tool before it answers, on either tier, and every on-device request
+/// there may make at most `AskContinuation.onDeviceToolCallsPerRequest`
+/// calls. A follow-up on a session that holds the thread's rows is held to no
+/// call, its model deciding whether to call, in Apple's default mode
+/// (`.allowed`), and is asked again with a call when it calls nothing and its
+/// prose names none of them. A session that follows it (`AppleAskSession`
+/// built from `AskToolCallingProfile`) answers grounded, so no first answer
+/// is thrown away and no planner runs; one that doesn't, a host's own, runs
+/// as before, the grounded retry included.
 ///
 /// The fake's profile is this suite's model of the SDK's, built on the same
 /// `AskToolCalling.mode`: what these prove is the tool calling the engine
@@ -396,19 +395,21 @@ extension AskEngineTests {
         #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
-    /// **Private Cloud Compute is asked nothing of its tools**, and neither
-    /// is a domain whose answers needn't rest on retrieval: their requests
-    /// run as before, and Private Cloud Compute's answer from nothing still
-    /// gets the grounded retry.
-    @Test func privateCloudAndNotRequiredAreAskedNothing() async throws {
+    /// **Private Cloud Compute is held to a call with no limit**, its
+    /// session built from the same profile, so its answer from nothing is
+    /// grounded as it is written and no planner runs; a domain whose answers
+    /// needn't rest on retrieval is asked nothing, and its requests run as
+    /// before.
+    @Test func privateCloudIsHeldToACallWithNoLimitAndNotRequiredIsAskedNothing() async throws {
         let (engine, seam, _) = makeEngine()
         let cloud = seam.session(for: .privateCloud)
         cloud.followsToolCalling.withLock { $0 = true }
-        cloud.scripts([wanting(0, "From nothing."), wanting(0, "Play **Rumours**.")])
+        cloud.scripts([wanting(0, "Play **Rumours**.")])
         let recording = await record(engine.ask("what should I play?"))
         #expect(recording.answer?.text == "Play **Rumours**.")
-        #expect(cloud.toolCallingAsked.withLock { $0 } == [AskToolCalling(), AskToolCalling()])
-        #expect(cloud.planCalls.withLock { $0 } == 1)
+        #expect(cloud.toolCallingAsked.withLock { $0 } == [asked(requiring: true, limit: nil)])
+        #expect(cloud.toolCallingModes.withLock { $0 } == [[.required, .allowed]])
+        #expect(cloud.planCalls.withLock { $0 } == 0)
         #expect(recording.readsBackAsDrawn(on: .privateCloud))
 
         var domain = FakeDomain()
