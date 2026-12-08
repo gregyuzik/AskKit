@@ -12086,7 +12086,7 @@
       }
     },
     "Starting over…" : {
-      "comment" : "Ask wait row when a turn threw away what it had and began again — because the model answered without reading anything, because the tier serving it went out, or because a follow-up outgrew the model's context and is being asked again on a fresh session.",
+      "comment" : "Ask wait row when a turn threw away what it had and began again — because the model answered without reading anything, because the tier serving it went out, because the question outgrew the on-device model's context and Private Cloud Compute is taking it, or because a follow-up outgrew the model's context and is being asked again on a fresh session.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {

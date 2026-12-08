@@ -1013,8 +1013,8 @@ label is the host's alone, and only the reader's tap reaches `AskDomain.perform(
 proposal never reaches `perform`: confirming it opens the host's own editor, through the
 `askDraftOpener` environment value (an `AskDraftOpenAction` over the host's `AskDraftRouter`). Its
 receipt says confirming opens a form (`AskProposal.handOffReceipt` with no sentence), and with no opener
-the card's action is disabled. (A hand-off is unrelated to the [hand-down](#the-hand-down) between
-tiers.) A standalone turn has no card to confirm on, so a domain leaves proposing tools out of it.
+the card's action is disabled. (A hand-off is unrelated to the [hand-down and the
+hand-over](#the-hand-down) between tiers.) A standalone turn has no card to confirm on, so a domain leaves proposing tools out of it.
 
 A proposal is carried out at most once for each yes. The yes is saved with the turn
 (`AskProposalOutcome.performing`), and `perform` is called only once that write lands. A yes the disk
