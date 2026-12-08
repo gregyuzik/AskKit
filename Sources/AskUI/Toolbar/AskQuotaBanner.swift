@@ -3,9 +3,15 @@
 import AskCore
 public import SwiftUI
 
-/// The banner over the thread when the reader has used Private Cloud
-/// Compute's quota for the day: the limit's sentence, when it resets where the
-/// system says, and "Show options" where Apple offers a way to ask for more.
+/// The banner over the thread once a question has failed because the reader
+/// has used Private Cloud Compute's quota for the day: the limit's sentence,
+/// when it resets where the system says, and "Show options" where Apple offers
+/// a way to ask for more.
+///
+/// A host that mounts it itself shows it while
+/// `AskConversationStore.showsQuotaBanner` is true, as the screen does, not
+/// whenever `AskModelStatus.quotaReached` is: a quota spent while the
+/// on-device model answers is no news to the reader.
 public struct AskQuotaBanner: View {
     private let resetDate: Date?
     private let canRequestMore: Bool

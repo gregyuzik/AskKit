@@ -920,8 +920,8 @@ public actor AskEngine<Domain: AskDomain> {
             // could only fail as the quota, and each would spend one. A
             // cooldown on top changes nothing, since lifting it leaves the
             // quota spent. The turn is still the tier's, as the caption says,
-            // and fails as its quota, with the reset the mirror's banner shows
-            // beside it. The mirror is refreshed for that banner.
+            // and fails as its quota, which puts up the screen's banner with
+            // the reset the mirror holds. The mirror is refreshed for it.
             log.routing("\(tier.rawValue) is out of quota, with no tier below that can serve — asking nothing until its reset")
             refreshStatusAside()
             throw AskError.quotaReached(resetDate: await status.resetDate)

@@ -75,6 +75,7 @@ import Testing
             ("hasRestored", { _ = store.hasRestored }),
             ("offersHistory", { _ = store.offersHistory }),
             ("showsUnreadableThreadNotice", { _ = store.showsUnreadableThreadNotice }),
+            ("showsQuotaBanner", { _ = store.showsQuotaBanner }),
             ("composerIsDisabled", { _ = store.composerIsDisabled }),
             ("threadGeneration", { _ = store.threadGeneration }),
             ("isThinking", { _ = store.isThinking }),

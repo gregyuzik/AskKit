@@ -392,6 +392,38 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// screen reading it doesn't hear every snapshot (`shape`).
     var showsUnreadableThreadNotice: Bool { readFailed && shape.ids.isEmpty }
 
+    /// Whether the quota banner shows over the thread: a question in this
+    /// chat failed because Private Cloud Compute's daily quota is spent
+    /// (`AskError.quotaReached`), and the mirror still says it is spent.
+    /// Private Cloud Compute was asked and refused it, or was held as spent
+    /// and asked nothing, and a turn the device handed over counts as either.
+    ///
+    /// **Not `status.quotaReached` alone.** The on-device model answers every
+    /// question it can, and Private Cloud Compute only the ones it can't
+    /// (house rule 1), so a quota spent while the device answers is no news to
+    /// the reader, and a banner saying so was noise over answers that came
+    /// all the same. Here it explains a question that failed, and stays
+    /// through the answers the device gives after it.
+    ///
+    /// It goes once the mirror says the quota is back, and doesn't come back
+    /// when the quota is spent again until a question fails on it again
+    /// (`AskModelStatus.quotaResets`). New Chat, Delete All and opening an
+    /// earlier chat take it away too: the question it explained has left the
+    /// screen, and the next one that needs Private Cloud Compute puts it back.
+    ///
+    /// An overflow on the device that a spent quota kept from being handed
+    /// over fails as `AskError.contextTooLarge` and shows no banner: Private
+    /// Cloud Compute was asked nothing, and the turn's own line says what to
+    /// do.
+    public var showsQuotaBanner: Bool {
+        status.quotaReached && quotaRefusal == status.quotaResets
+    }
+
+    /// The mirror's `quotaResets` when a question in this chat last failed on
+    /// the quota, or nil while none has: what `showsQuotaBanner` compares, so
+    /// a reset since leaves the refusal behind.
+    private var quotaRefusal: Int?
+
     /// The last write queued. Each later one waits for it rather than racing
     /// it, so the writes land in the order they were made, and a test can
     /// await the last. Out of order, a save landing after New Chat's clear
@@ -1743,6 +1775,7 @@ public final class AskConversationStore<Domain: AskDomain> {
         lastTerminalTurn = nil
         lastTerminalTurnEndedAt = nil
         proposalOutcomeFocus = nil
+        quotaRefusal = nil
         threadEndOrigin = screen
         threadGeneration += 1
     }
@@ -2144,6 +2177,10 @@ public final class AskConversationStore<Domain: AskDomain> {
             )
         }
         noteTerminal(id, at: clock())
+        // Whatever the mirror says yet: where Private Cloud Compute was asked
+        // and refused, the seam's refresh lands beside the failure, after it,
+        // and the banner shows once it has.
+        if case .quotaReached = error { quotaRefusal = status.quotaResets }
         // As in `begin`: never clear the flag on behalf of a turn that has
         // been overtaken.
         if turns.last?.id == id { isThinking = false }
@@ -2957,6 +2994,7 @@ public final class AskConversationStore<Domain: AskDomain> {
         lastTerminalTurn = nil
         lastTerminalTurnEndedAt = nil
         proposalOutcomeFocus = nil
+        quotaRefusal = nil
         openedChatID = summary.id
         // **The list changes with the screen**, to what `loadHistory()` reads
         // once the writes below land: the chat opened off it, and the one it

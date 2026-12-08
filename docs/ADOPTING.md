@@ -300,10 +300,13 @@ nothing else: a process outside an app's context, such as a command-line tool, s
 at once with `LanguageModelError` −1 (`ModelManagerError 1001`), at
 [Private Cloud Compute's context gate](ARCHITECTURE.md#private-cloud-computes-context-gate).
 
-**The daily quota.** Once the reader's quota is spent, the seam holds the tier until the reset, and a
-banner says when the quota comes back. Questions the device can serve go on as before; a turn that
-outgrows the device's window fails there rather than being handed over; and where the on-device model
-can't serve, a question fails at once with the quota's line, asking the tier nothing. Opening the screen warms no session, since a warm session there spends a request: AskKit warms
+**The daily quota.** Once the reader's quota is spent, the seam holds the tier until the reset.
+Questions the device can serve go on as before; a turn that outgrows the device's window fails there
+rather than being handed over; and where the on-device model can't serve, a question fails at once with
+the quota's line, asking the tier nothing. The banner saying when the quota comes back shows only once a
+question has failed on it (`AskConversationStore.showsQuotaBanner`), and stays until the reset or the
+chat ends: a host that mounts `AskQuotaBanner` itself reads that, not `status.quotaReached`, which the
+settings card's status line reads. Opening the screen warms no session, since a warm session there spends a request: AskKit warms
 one once the reader starts a question, by typing it or editing one a link left in the composer. On the
 device, which has no quota, the engine also warms as a turn ends and as a chat opens from history.
 

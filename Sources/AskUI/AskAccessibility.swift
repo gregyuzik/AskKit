@@ -150,8 +150,8 @@ nonisolated public enum AskAccessibility {
     public static let tryAsking = "ask.tryAsking"
     /// The nothing-to-ask screen's button, where the host gives it one.
     public static let nothingAction = "ask.nothingAction"
-    /// "Show options" on the banner over the thread once Private Cloud
-    /// Compute's daily quota is spent.
+    /// "Show options" on the banner over the thread once a question has
+    /// failed on Private Cloud Compute's spent daily quota.
     public static let quotaShowOptions = "ask.quota.showOptions"
     /// `AskPrivateCloudCard`'s "Show options", once the quota is spent.
     public static let privateCloudShowOptions = "ask.privateCloud.showOptions"
@@ -298,7 +298,8 @@ nonisolated struct AskSpeechLedger {
     enum Line: Hashable {
         /// A turn's terminal announcement (`AskAnnouncement.terminal(for:)`).
         case ending(UUID)
-        /// The quota banner's line, once each time the quota is spent.
+        /// The quota banner's line, once each time the banner arrives
+        /// (`AskConversationStore.showsQuotaBanner`).
         case quotaReached
         /// What came of a proposal, by its announcement
         /// (`AskConversationStore.proposalAnnouncement`), which is new for each
@@ -331,7 +332,7 @@ nonisolated struct AskSpeechLedger {
         return true
     }
 
-    /// Lets `line` be spoken again: the quota's, once the quota is back.
+    /// Lets `line` be spoken again: the quota's, once its banner has gone.
     mutating func forget(_ line: Line) {
         claimed.removeAll { $0 == line }
     }

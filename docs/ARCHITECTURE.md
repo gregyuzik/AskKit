@@ -1402,7 +1402,15 @@ keyboard a tap gave it (`AskKeyboard`).
 - **The quota banner** over the thread says when Private Cloud Compute has spent its daily quota and when
   it resets, in the settings card's words: a reset later today as its time, one on a later day as its day
   and time, one already past not at all. "Show options" opens Apple's route to a higher limit, where
-  there is one. At the accessibility sizes the banners over the thread, this one and the unreadable
+  there is one. It shows only once a question in the chat has failed on the quota
+  (`AskConversationStore.showsQuotaBanner`): Private Cloud Compute was asked and refused it, or was held
+  as spent and asked nothing (§2, step 5), a turn the device handed over included. A quota spent while
+  the device answers shows nothing, since the reader lost nothing to it ([house rule
+  1](#5-the-house-rules)). Once up, it stays through the device's answers after it, and goes when the
+  mirror says the quota is back (it doesn't return when the quota is spent again until a question fails
+  on it again, `AskModelStatus.quotaResets`), or when New Chat, Delete All or opening an earlier chat
+  takes the failed question off the screen. An overflow that a spent quota kept from being handed over
+  fails as `.contextTooLarge` and shows none, since Private Cloud Compute was asked nothing. At the accessibility sizes the banners over the thread, this one and the unreadable
   chat's, take at most half the screen's height and scroll in it (`AskScreenBanners`).
 - **`AskPrivateCloudCard`**, a settings card made from the store alone, says where answers come from and
   why, with no toggle. Derived from the mirror, never probed itself, it says nothing about the tier until
