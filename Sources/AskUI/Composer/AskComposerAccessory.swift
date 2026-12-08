@@ -69,8 +69,9 @@ public struct AskComposerAccessory {
     }
 
     /// The photo button: what a domain that accepts photo attachments gets
-    /// when the host passes `onAttach`. Its glyph is `photo`, VoiceOver calls
-    /// it "Add a photo", and its identifier is `AskAccessibility.attach`.
+    /// when the host passes `onAttach`. Its glyph is `photo.on.rectangle.angled`,
+    /// the photo library's, since a tap picks from it; VoiceOver calls it "Add
+    /// a photo", and its identifier is `AskAccessibility.attach`.
     ///
     /// Passed as the accessory button itself, it shows whether or not the
     /// domain accepts photos, and the `onAttach` beside it goes unused. Pass
@@ -81,7 +82,7 @@ public struct AskComposerAccessory {
     ///   photo picker.
     public static func photo(_ action: @escaping () -> Void) -> AskComposerAccessory {
         AskComposerAccessory(
-            systemImage: "photo",
+            systemImage: "photo.on.rectangle.angled",
             label: Text("Add a photo", bundle: #bundle, comment: "VoiceOver label for the Ask composer's button that attaches a photo to the question."),
             identifier: AskAccessibility.attach,
             action: action

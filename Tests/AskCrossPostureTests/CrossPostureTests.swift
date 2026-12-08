@@ -317,7 +317,7 @@ import FoundationModels
         let glyphs = await MainActor.run {
             [setup.scan.systemImage, setup.photo.systemImage, setup.another.systemImage]
         }
-        #expect(glyphs == ["barcode.viewfinder", "photo", "dice"])
+        #expect(glyphs == ["barcode.viewfinder", "photo.on.rectangle.angled", "dice"])
     }
 
     /// A spectrum, built, compared, hashed and read off any actor, as a host
