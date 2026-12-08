@@ -85,7 +85,8 @@ nonisolated public struct AskScenario: Sendable, Identifiable {
 nonisolated public struct AskOutcome: Sendable, Identifiable {
     /// The scenario's id.
     public var id: String
-    /// The tier the turn ended on: after a hand-down, the one that took over.
+    /// The tier the turn ended on: after a hand-down or a hand-over, the one
+    /// that took over.
     /// Nil when no tier was chosen.
     public var tier: AskTier?
     /// Tool calls in the generation that answered, as the engine counts them
@@ -103,7 +104,7 @@ nonisolated public struct AskOutcome: Sendable, Identifiable {
     /// The question kind the answer claimed, in the domain's vocabulary.
     public var questionKind: AskQuestionKind?
     /// The turn threw away what it had and started over: the grounded retry,
-    /// or a hand-down. (A follow-up that outgrew its window starts over too,
+    /// a hand-down or a hand-over. (A follow-up that outgrew its window starts over too,
     /// and no scenario is a follow-up.)
     public var restarts = 0
     /// What the turn failed with: the `AskError`, a tag for any other error,

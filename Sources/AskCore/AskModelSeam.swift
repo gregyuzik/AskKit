@@ -19,8 +19,9 @@ public import FoundationModels
 /// gate.
 nonisolated public protocol AskModelSeam: Sendable {
     /// Every tier's state, most preferred first, from one read, so the tier a
-    /// turn runs on, the one it would hand down to and the reason the reader is
-    /// told can't disagree.
+    /// turn runs on, the one it would hand the turn on to and the reason the
+    /// reader is told can't disagree. `AppleModelSeam` lists the on-device
+    /// model first (house rule 1).
     func tierStates() async -> [AskTierState]
 
     /// A session on `tier` with `tools` registered and `instructions` set, or

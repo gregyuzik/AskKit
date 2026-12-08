@@ -144,23 +144,29 @@ nonisolated public enum AskPrivateCloudState: Sendable, Equatable {
 /// status line: what the engine does in the state that line reports.
 ///
 /// **It never says what the status line has just denied.** The engine's rule,
-/// Private Cloud Compute whenever it can serve and the on-device model when it
-/// can't, is true of a build, a device and a language in which the tier can
-/// serve. Under "Private Cloud Compute isn't enabled in this build", the
-/// card's line on every development build, it read as a claim the line above
-/// had just taken back. So where the tier never serves here, the line names
-/// the model that does, and where nothing can answer, it names none.
+/// the on-device model by default and Private Cloud Compute when a question
+/// needs it (house rule 1), is true of a build, a device and a language in
+/// which Private Cloud Compute can serve. Under "Private Cloud Compute isn't
+/// enabled in this build", the card's line on every development build, it
+/// would read as a claim the line above had just taken back. So where the
+/// tier never serves here, the line names the on-device model alone; where
+/// the device can't answer and Private Cloud Compute takes every question,
+/// it names Private Cloud Compute alone; and where nothing can answer, it
+/// names none.
 ///
 /// A value, as the state is, so tests that build no view can pin which line
 /// goes under which state (`AskAnswerSourceTests`).
 nonisolated enum AskAnswerSource: Equatable {
-    /// Private Cloud Compute whenever it can serve, and the on-device model
-    /// when it can't: wherever the tier can serve here, and before the mirror
-    /// has heard from its seam, since it holds of any build.
-    case privateCloudFirst
-    /// The on-device model: the tier never serves in this build, on this
-    /// device or in this language, and the on-device model is next.
+    /// The on-device model, and Private Cloud Compute when a question needs
+    /// the larger model: wherever both can serve here, and before the mirror
+    /// has heard from its seam, since it is the rule of any build.
+    case onDeviceFirst
+    /// The on-device model: Private Cloud Compute never serves in this build,
+    /// on this device or in this language.
     case onDevice
+    /// Private Cloud Compute: the on-device model can't serve here, and
+    /// Private Cloud Compute takes every question (`AskModelStatus.nextTier`).
+    case privateCloud
     /// No model can answer, and why, in AskCore's words, the first screen's
     /// (`AskError.unavailableMessage(_:)`).
     case noModel(AskUnavailability)
@@ -179,7 +185,7 @@ nonisolated enum AskAnswerSource: Equatable {
         nextTier: AskTier?,
         unavailability: AskUnavailability?
     ) -> AskAnswerSource? {
-        guard let state else { return .privateCloudFirst }
+        guard let state else { return .onDeviceFirst }
         if nextTier == nil, let unavailability {
             // A tier that can't write the language is AskCore's own sentence
             // on the status line already.
@@ -188,21 +194,28 @@ nonisolated enum AskAnswerSource: Equatable {
         }
         switch state {
         case .notEntitled, .deviceNotEligible, .languageNotSupported:
-            return nextTier == .onDevice ? .onDevice : .privateCloudFirst
+            // Private Cloud Compute serves nothing here, whatever is next.
+            return .onDevice
         case .serving, .approachingLimit, .limitReached, .offline, .unavailable:
-            return .privateCloudFirst
+            // The device first wherever it can serve. Where it can't,
+            // Private Cloud Compute is next, a spent or cooled one included,
+            // since the next question goes to it.
+            return nextTier == .privateCloud ? .privateCloud : .onDeviceFirst
         }
     }
 
     /// The sentence, localized.
     var text: String {
         switch self {
-        case .privateCloudFirst:
-            String(localized: "Answers come from Apple's Private Cloud Compute whenever it can serve, and from the on-device model when it can't.", bundle: #bundle,
-                   comment: "Settings explanation under the Ask status line: which model answers a question, and when.")
+        case .onDeviceFirst:
+            String(localized: "Answers come from the on-device model, and from Apple's Private Cloud Compute when a question needs the larger model.", bundle: #bundle,
+                   comment: "Settings explanation under the Ask status line: answers come from the Apple Intelligence model running on this device by default, and from Apple's Private Cloud Compute (a larger model on Apple's servers) only when a question needs it, such as one too long for the on-device model. Private Cloud Compute is Apple's product name and stays in English.")
         case .onDevice:
             String(localized: "Answers come from the on-device model.", bundle: #bundle,
                    comment: "Settings explanation under the Ask status line, when this build, this device or the app's language keeps Private Cloud Compute from answering: every answer comes from the Apple Intelligence model running on this device.")
+        case .privateCloud:
+            String(localized: "Answers come from Apple's Private Cloud Compute.", bundle: #bundle,
+                   comment: "Settings explanation under the Ask status line, when the on-device model can't answer here (Apple Intelligence off, still downloading, or not writing the app's language) and Apple's Private Cloud Compute answers every question instead. Private Cloud Compute is Apple's product name and stays in English.")
         case .noModel(let why):
             AskError.unavailableMessage(why)
         }
@@ -212,10 +225,10 @@ nonisolated enum AskAnswerSource: Equatable {
 /// The Settings → Ask card: where answers come from, and what to do when Apple
 /// has an option to offer.
 ///
-/// **No toggle.** Private Cloud Compute serves every turn it can and the
-/// on-device model serves the rest. That is house rule 1, and a switch here
-/// would be a second, contradictory answer to a question the engine decides
-/// on every turn. The card reports, and the navigation bar over the thread
+/// **No toggle.** The on-device model serves every turn it can, and Private
+/// Cloud Compute the turns that need it. That is house rule 1, and a switch
+/// here would be a second, contradictory answer to a question the engine
+/// decides on every turn. The card reports, and the navigation bar over the thread
 /// says which tier is answering.
 ///
 /// Made from the store, and not generic over its domain: it lives in an app's

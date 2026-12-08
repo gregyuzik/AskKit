@@ -38,9 +38,10 @@ nonisolated public enum AskActivity: Sendable, Equatable {
     case custom(String)
     /// The turn threw away what it had and started over: the model answered
     /// without reading anything and the app is searching for it, the tier
-    /// serving the turn went out and the one below is taking the question, or
-    /// a follow-up outgrew its conversation's window and is asked again on a
-    /// fresh session. Whatever prose the abandoned attempt had drawn is
+    /// serving the turn went out and the one below is taking the question,
+    /// the device's window couldn't hold the turn and Private Cloud Compute is
+    /// taking it, or a follow-up outgrew its conversation's window and is
+    /// asked again on a fresh session. Whatever prose the abandoned attempt had drawn is
     /// cleared (`AskTurnEvent.restarted` says why).
     ///
     /// No tool raises it: the store sets it when the engine reports

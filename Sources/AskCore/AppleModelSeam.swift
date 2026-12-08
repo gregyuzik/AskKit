@@ -215,20 +215,31 @@ public actor AppleModelSeam: AskModelSeam {
 
     // MARK: - Tier states
 
-    /// Private Cloud Compute's state, then the on-device model's.
+    /// The on-device model's state, then Private Cloud Compute's: the device
+    /// first, so a turn runs there wherever it can serve, and Private Cloud
+    /// Compute takes one only when the device can't, or when the device's
+    /// window can't hold it (house rule 1). Apple's "Adding server-side
+    /// intelligence with Private Cloud Compute": "Start with the on-device
+    /// model … If you determine your feature needs more reasoning capability
+    /// or context size, then use PCC." Its quota is a limit per day; the
+    /// device's is none.
+    ///
+    /// Read in that order too, so Private Cloud Compute's holds, read after
+    /// its locale probe, the slow read, are the last thing read.
     public func tierStates() async -> [AskTierState] {
         if isHeld() { return Self.heldStates }
-        return [await privateCloudState(), await onDeviceState()]
+        let device = await onDeviceState()
+        return [device, await privateCloudState()]
     }
 
-    /// The tiers while the host holds inference, read from nothing: Private
-    /// Cloud Compute as a build that may not reach it, the on-device model as
-    /// one that is ready and writes the app's language. So the screen shows
-    /// what a reader with a working model sees, in any language and on any
-    /// simulator, with no availability, language or quota read behind it.
+    /// The tiers while the host holds inference, read from nothing: the
+    /// on-device model as one that is ready and writes the app's language,
+    /// Private Cloud Compute as a build that may not reach it. So the screen
+    /// shows what a reader with a working model sees, in any language and on
+    /// any simulator, with no availability, language or quota read behind it.
     nonisolated static let heldStates: [AskTierState] = [
-        AskTierState(tier: .privateCloud, speaksLanguage: true, unavailability: .notEntitled),
-        AskTierState(tier: .onDevice, speaksLanguage: true)
+        AskTierState(tier: .onDevice, speaksLanguage: true),
+        AskTierState(tier: .privateCloud, speaksLanguage: true, unavailability: .notEntitled)
     ]
 
     /// `AskInferenceHold`, with the hold logged once per process, so a

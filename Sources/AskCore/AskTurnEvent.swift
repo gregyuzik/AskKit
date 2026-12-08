@@ -7,7 +7,7 @@
 @nonexhaustive
 nonisolated public enum AskTurnEvent<Row: AskRow>: Sendable, Equatable {
     /// The tier this turn runs on, chosen once at its start, and again for
-    /// the tier a hand-down moves it to, or for the tier a host's session
+    /// the tier a hand-down or a hand-over moves it to, or for the tier a host's session
     /// runs on where that isn't the one asked for (`AskSessionBox.tier`).
     ///
     /// A Private Cloud Compute whose quota is spent, with no tier below that
@@ -42,15 +42,16 @@ nonisolated public enum AskTurnEvent<Row: AskRow>: Sendable, Equatable {
     case rowsRead([Row])
     /// The turn threw away what it had and started over on `tier`: the app
     /// searching for a model that wouldn't (the grounded retry), the tier
-    /// below taking over from one that went out (a hand-down), or a follow-up
-    /// that outgrew its conversation's window asked again on a fresh session
-    /// (a rollover). A listener clears any prose already on screen, and the
+    /// below taking over from one that went out (a hand-down), Private Cloud
+    /// Compute taking over a turn the device's window couldn't hold (a
+    /// hand-over), or a follow-up that outgrew its conversation's window
+    /// asked again on a fresh session (a rollover). A listener clears any prose already on screen, and the
     /// rows the thrown-away attempt had read.
     ///
     /// **The one place drawn prose is taken back.** The grounded retry
     /// follows an attempt that drew nothing: it runs only under
     /// `AskGroundingPolicy.retrieval`, where ungrounded prose never reaches
-    /// the screen. A hand-down or a rollover follows one that may have drawn
+    /// the screen. A hand-down, a hand-over or a rollover follows one that may have drawn
     /// prose, grounded or not, and it goes too: the question is asked again
     /// from the start, and its answer replaces the turn's whole prose
     /// snapshot by snapshot, so kept, the old prose would only be swapped out
@@ -60,7 +61,7 @@ nonisolated public enum AskTurnEvent<Row: AskRow>: Sendable, Equatable {
     /// The turn started a fresh session with a recap of the thread. That
     /// happens whenever the thread has something to recap and no kept
     /// conversation goes on with it, as after a rollover, a turn that failed,
-    /// was stopped or was cut short, a hand-down or a change of tier, or in a
+    /// was stopped or was cut short, a hand-down, a hand-over or a change of tier, or in a
     /// thread read back after a relaunch or opened from the history. AskUI
     /// draws a hairline saying so above the turn
     /// (`AskThreadEntry.summarizedBefore`), rather than recapping in silence.
