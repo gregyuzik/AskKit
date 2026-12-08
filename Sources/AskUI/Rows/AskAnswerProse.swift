@@ -51,6 +51,8 @@ struct AskAnswerProse: View {
     /// Button Shapes underlines the links, as it outlines a button, where
     /// they aren't underlined anyway (`AskProseLinks.look`).
     @Environment(\.accessibilityShowButtonShapes) private var showsButtonShapes
+    /// The host's look for the links (`AskScreen.proseLinkLook(_:)`).
+    @Environment(\.askProseLinkLook) private var linkLook
     /// The app's language, which the paragraphs written in it read in the
     /// direction of (`AskWritingDirection`).
     @Environment(\.locale) private var locale
@@ -94,14 +96,19 @@ struct AskAnswerProse: View {
         self.links = links
     }
 
-    /// The prose, each paragraph in the direction of its language
-    /// (`AskWritingDirection`), and its links drawn in the accent, or on
-    /// visionOS's glass in the prose's own color and underlined
+    /// How the links are drawn, under the host's look: in the accent, the
+    /// system's primary color on visionOS's glass, or the prose's own color
     /// (`AskProseLinks.look`).
+    private var look: (color: Color?, underlined: Bool) {
+        AskProseLinks.look(linkLook, accent: accent, showsButtonShapes: showsButtonShapes)
+    }
+
+    /// The prose, each paragraph in the direction of its language
+    /// (`AskWritingDirection`), and its links drawn as `look` says.
     private var drawn: AttributedString {
         let directed = AskWritingDirection.directed(attributed, in: locale)
         guard let links else { return directed }
-        let look = AskProseLinks.look(accent: accent, showsButtonShapes: showsButtonShapes)
+        let look = self.look
         return AskProseLinks.drawn(
             directed, links: links.spans.map(\.characters), color: look.color, underlined: look.underlined
         )
@@ -127,6 +134,9 @@ struct AskAnswerProse: View {
             showsCaret: !isComplete,
             caret: AskSpectrumLook.of(accent: accent, spectrum: spectrum, contrast: contrast).caret
         )
+        // A link with no color of its own takes the prose's through its tint,
+        // set here, inside the host's foreground style (`AskProseLinkInk`).
+        .modifier(AskProseLinkInk(color: look.color))
         .font(.body)
         .lineSpacing(3)
         // **A link opens its row, and nothing else opens.** Each link's

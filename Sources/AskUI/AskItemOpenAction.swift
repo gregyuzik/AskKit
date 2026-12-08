@@ -148,7 +148,8 @@ extension EnvironmentValues {
     /// tap that does nothing. AskUI's default tiles read it, and so does the
     /// `open` that `AskScreen.tiles(_:)` hands a builder. With it, the names
     /// an answer's prose gives the rows it read are links that open them too,
-    /// drawn in the screen's accent; without it, the prose has no links.
+    /// drawn as `AskScreen.proseLinkLook(_:)` says; without it, the prose has
+    /// no links.
     @Entry public var askItemOpener: AskItemOpenAction?
 }
 

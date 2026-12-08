@@ -1225,11 +1225,19 @@ caret goes after the glyph the reading ends on, as its run reads, which in an Ar
 inside the English it quotes is mid-line, where the next word lands.
 
 **Names that open their rows.** Where the prose names a row the turn read, the first place it names
-each one is a link in the screen's accent, underlined under Button Shapes, that opens the row through
-`askItemOpener` as its tile does; with no opener the prose has none. On visionOS a link keeps the
-prose's own color and is always underlined (`AskProseLinks.look`): a window there is glass, on which
-Apple's guidance uses color sparingly, in bold text and large areas, and keeps text the system's
-white, and the underline marks the link without color. Which words name which row is
+each one is a link that opens the row through `askItemOpener` as its tile does; with no opener the
+prose has none. How a link looks is the host's choice (`AskScreen.proseLinkLook(_:)`,
+`AskProseLinks.look`). By default (`.automatic`) it is in the screen's accent, underlined under Button
+Shapes, and on visionOS in the system's primary color, always underlined: a window there is glass, on
+which Apple's guidance uses color sparingly, in bold text and large areas, and keeps text the system's
+white, and the underline marks the link without color. That is the system's white, not the prose's
+color: a host that sets a foreground style above the screen gets its links in white there. Under
+`.prose` a link is in the prose's own color, always underlined, on every platform, for a host whose
+accent is close to its prose's color or faint against its ground (vultyr's terminal themes drew the
+accent at 1.00:1 against the prose). A run of an `AttributedString` can only be given a `Color`, and
+`Color.primary` is the system's, so the link gets no color of its own, a `Text` draws it in its tint,
+and the prose's tint is the first level of its foreground style, set on the text inside the host's
+style (`AskProseLinkInk`): set outside it, the tint maps to the system's color. Which words name which row is
 `AskAnswer.mentioned`'s reading, run over the rendered text, after the Markdown's marks and the
 taken-over bold's are gone (`AskAnswer.mentionSpans(in:among:whileWriting:)`): the longer title wins,
 a title cut short counts, a short title only as a word, and a title two rows share links to the one

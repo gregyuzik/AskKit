@@ -43,7 +43,7 @@ An enum that grows is open (`@nonexhaustive`): a `switch` over one needs `@unkno
 a later version adds then goes instead of breaking your build. The open ones are `AskError`,
 `AskUnavailability`, `AskTier`, `AskActivity`, `AskTurnEvent`, `AskReasoningLevel`, `AskGrounding`,
 `AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome` and `AskOutcome.Miss`, and
-in AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase` and `AskPrivateCloudState`.
+in AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState` and `AskProseLinkLook`.
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
 `AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`,
@@ -246,7 +246,9 @@ the only way to replace AskKit's mark and tiles with your views, in any order: `
 `evidenceDisclosure(_:)` and `answerFooter(_:)`. A `tiles` builder is handed the rows; the turn and the
 rows; or the turn, the rows and an `open` closure, nil where nothing opens. Return an `AskTileGrid`, so
 the tiles arrive one at a time. A value a builder captures reaches answers already on screen only through
-`buildersDepend(on:)`.
+`buildersDepend(on:)`. `proseLinkLook(_:)` sets how the names an answer's prose links look: `.automatic`,
+the default, or `.prose`, in the prose's own color and always underlined, for an accent close to your
+prose's color or faint against its ground.
 
 An empty overview shows the nothing-to-ask screen only when your brand gives `nothingToAskCopy`, with a
 button only when you pass `nothingToAskAction:` (an `AskNothingToAskAction`: its label and what it
@@ -256,7 +258,7 @@ does). On iPhone Duo's inner display the screen arranges itself around the fold,
 
 | Piece | How | Notes |
 |---|---|---|
-| Tiles that open a row | A class conformed to `AskItemRouter` (`func open(_ id: Book.ID)`), and `.environment(\.askItemOpener, AskItemOpenAction(router))` above the screen | The router's `open(_:)` types the id: one for another id type opens nothing, and AskKit logs that once per id type. With no opener, tiles are inert. The same opener makes the names an answer's prose gives the rows the turn read into links, in the screen's accent, that open them as their tiles do; with none, the prose has no links. An id can name a row deleted since its chat was saved, from a tile or a link: open nothing for it, not an empty page. Keep the router in `@State` or on an object the app holds: two actions on one router are equal, so building the action in a body redraws nothing, and a new router redraws every bank of tiles. |
+| Tiles that open a row | A class conformed to `AskItemRouter` (`func open(_ id: Book.ID)`), and `.environment(\.askItemOpener, AskItemOpenAction(router))` above the screen | The router's `open(_:)` types the id: one for another id type opens nothing, and AskKit logs that once per id type. With no opener, tiles are inert. The same opener makes the names an answer's prose gives the rows the turn read into links that open them as their tiles do: in the screen's accent, underlined under Button Shapes (on visionOS in the system's primary color, always underlined), or, with `.proseLinkLook(.prose)` on the screen, in the prose's own color, your foreground style's where you set one, always underlined. With no opener, the prose has no links. An id can name a row deleted since its chat was saved, from a tile or a link: open nothing for it, not an empty page. Keep the router in `@State` or on an object the app holds: two actions on one router are equal, so building the action in a body redraws nothing, and a new router redraws every bank of tiles. |
 | A page pushed over the screen | `.environment(\.askItemIsPushed, pushedID != nil)` on the screen | The screen holds its navigation bar open while it's true: a page pushed while the bar is minimized hangs the app. |
 | Actions the model proposes | A tool records an `AskProposal`, and you implement `AskDomain.perform(_:)` | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches `perform`, off the main actor and once AskKit has saved the yes, so it runs at most once per yes. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept as the tile opener's router is; `perform` is then never called. Leave a proposing tool out where `context.isConversation` is false. |
 | A photo or a scan | `acceptsPhotoAttachments`, `AskScreen(store:onAttach:)` and `store.attachPhoto(_:label:reference:)`, or `AskScreen(store:composerAccessory:)` | The composer has one accessory button: yours (`AskComposerAccessory`), which wins when you pass both, or the photo button. The photo goes to whichever model answers, the on-device one by default; a model that can't see fails the question with `.photosNotSupported`. |

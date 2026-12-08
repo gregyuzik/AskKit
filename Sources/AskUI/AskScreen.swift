@@ -1717,6 +1717,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     onCopy: { copy($0) },
                     onEdit: { editAndResend($0) }
                 )
+                // Read by each answer's prose, beside Button Shapes, so a
+                // change reaches the rows the thread's comparison would skip.
+                .environment(\.askProseLinkLook, configuration.proseLinkLook)
                 // A 12 pt spacer under the last turn, so the newest line is
                 // never pinned against the bar, and the scroll target for the
                 // follow and for the scroll that brings a new question into
@@ -2782,11 +2785,32 @@ extension AskScreen {
         screen.configuration.buildersToken = AskBuildersToken(value)
         return screen
     }
+
+    /// Sets how the names an answer's prose links look (`AskProseLinkLook`).
+    ///
+    /// `.automatic`, the default, draws them in the screen's accent on iOS
+    /// and the Mac, underlined under Button Shapes, and in the system's
+    /// primary color on visionOS, always underlined. `.prose` draws them in
+    /// the prose's own color, always underlined, on every platform: for an
+    /// accent close to the prose's color, or faint against the screen's
+    /// ground. The prose has links only where the host sets an
+    /// `askItemOpener`. A change redraws the links on screen, and the
+    /// modifiers that set the host's views keep it, so it can be named before
+    /// or after them.
+    ///
+    /// - Parameter look: How the links look.
+    /// - Returns: The same screen, drawing its prose's links this way.
+    public func proseLinkLook(_ look: AskProseLinkLook) -> Self {
+        var screen = self
+        screen.configuration.proseLinkLook = look
+        return screen
+    }
 }
 
 /// What `AskScreen` is handed besides its store and the host's four views:
 /// the accent and the spectrum, the nothing-to-ask button, what the photo
-/// button does, the accessory button, and what the builders depend on.
+/// button does, the accessory button, what the builders depend on, and how
+/// the prose's links look.
 ///
 /// **One value, so a modifier that replaces one view carries the rest over
 /// whole.** Each of `mark(_:)`, `tiles(_:)`, `evidenceDisclosure(_:)` and
@@ -2815,6 +2839,9 @@ struct AskScreenConfiguration {
     /// host names it (`AskScreen.buildersDepend(on:)`). The thread's rows
     /// compare it.
     var buildersToken: AskBuildersToken?
+    /// How the names an answer's prose links look
+    /// (`AskScreen.proseLinkLook(_:)`).
+    var proseLinkLook: AskProseLinkLook = .automatic
 }
 
 #endif
