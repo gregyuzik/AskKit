@@ -300,7 +300,7 @@ import Testing
         #expect(prompts.count == 2)
         #expect(prompts.last?.contains("<tool_result>") == true)
         #expect(prompts.last?.contains("Abbey Road") == true)
-        #expect(prompts.last?.contains("do not search again") == true)
+        #expect(prompts.last?.contains("Answer only from these, without searching again: <tool_result>") == true)
     }
 
     @Test func theRetrysRowsReachThePromptWithNoStraightDoubleQuote() async {

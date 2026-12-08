@@ -2034,8 +2034,7 @@ public actor AskEngine<Domain: AskDomain> {
         // rolled back out of the transcript the re-ask runs on (`AskRunaway`).
         let lines = [rolledBack?.recap].compactMap(\.self) + domainLines + [rolledBack?.steer].compactMap(\.self)
         let found = (
-            "These are the things the app found for this question — answer only from them, "
-            + "and do not search again: <tool_result>"
+            "Answer only from these, without searching again: <tool_result>"
             // Both, and in this order: `sanitizeForFence` drops what a reader
             // can't see and the controls, turns each straight double quote
             // into ″ (`AskPrompt.clamp` says why) and redacts the tags AskKit

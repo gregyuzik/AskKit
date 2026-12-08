@@ -71,10 +71,7 @@ nonisolated struct AssistantDomain: AskDomain {
 
     func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String {
         // In English, naming no language: AskKit adds Apple's sentences for the locale and the language.
-        """
-        You are a helpful assistant inside an app. Answer in a few plain sentences.
-        To convert a distance, call convert_distance and give its result.
-        """
+        "Call convert_distance for any distance conversion."
     }
 }
 

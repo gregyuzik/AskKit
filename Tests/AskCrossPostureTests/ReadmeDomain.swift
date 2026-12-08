@@ -105,10 +105,7 @@ nonisolated struct LibraryDomain: AskDomain {
 
     func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String {
         // In English, naming no language: AskKit adds Apple's sentences for the locale and the language.
-        """
-        You answer questions about the books one person owns, and about nothing else.
-        Call search_books before you answer, and name only titles it returned.
-        """
+        "Answer questions about the books one person owns. Call search_books first, and name only titles it returns."
     }
 
     func search(_ arguments: BookQuery, context: AskToolContext<Book>) async throws -> String {
