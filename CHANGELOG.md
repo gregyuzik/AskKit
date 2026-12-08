@@ -69,10 +69,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   planned that way holds up to 1,494 tokens of the 8,192-token window, not 1,103, so it keeps an older
   exchange it used to recap. The seeded session's worst turn still ends at 7,781, since the seed takes
   what the fixed cost leaves, and the notice for a costlier session starts past 2,819.
-- **`AskBrand.help`'s documentation asks for a hint that says what asking gives**, such as "Answers
-  from what you own.", not an instruction such as "Ask a question": UIKit's `accessibilityHint`
-  describes "the result of performing an action on the element without identifying the element or the
-  action". ADOPTING.md says the same.
+- **`AskBrand.help`'s documentation asks for a hint that says what asking gives**, in the third person,
+  such as "Gets answers about your books", not an instruction such as "Ask about your books": UIKit's
+  `accessibilityHint` describes "the result of performing an action on the element without identifying
+  the element or the action". ADOPTING.md says the same.
 
 ## [0.8.1] - 2026-12-08
 
