@@ -1043,10 +1043,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// **Animated on whether it shows, on the group alone**, as the jump pill
     /// is (`conversation`): it arrives with a turn's failure or the seam's
     /// update of the mirror, neither with an animation of its own, so the
-    /// glass had no transaction to materialize in. On the group, so the animation is the banner's and not
-    /// the thread's below it (house rule 4). Neither banner has been watched
-    /// arriving on a simulator: the demo can't spend a quota or write a thread
-    /// that doesn't decode.
+    /// glass had no transaction to materialize in. On the group, so the
+    /// animation is the banner's and not the thread's below it (house rule
+    /// 4). Neither banner has been watched arriving on a simulator: the demo
+    /// can't spend a quota or write a thread that doesn't decode.
     private var quotaBanner: some View {
         AskGlassGroup {
             if store.showsQuotaBanner {
