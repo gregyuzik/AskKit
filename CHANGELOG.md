@@ -62,6 +62,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   header; "Another pick"'s steer reads "Choose a pick other than: …"; a photo's line reads "A photo is
   attached"; and a tool call past the request's limit returns "Not run: tool call limit reached."
   Apple's own locale and language sentences are as they were. No API changes.
+- **Private Cloud Compute's sessions are built from the same tool-calling profile as on-device ones.**
+  `AppleModelSeam` builds a Private Cloud Compute session with a tool to call from
+  `AskToolCallingProfile`, its model the tier's, as Apple's Origami sample builds every mode from one
+  `DynamicProfile` and picks the model per profile (`OrchestratorProfile`'s `.model(serverModel)`). So
+  under `.retrieval` and `.toolCall` a request there on a session that has read nothing calls a tool
+  before it writes, as Apple's `RecipeDynamicProfile` does, and a follow-up on the thread's rows that
+  calls nothing and names none of them is asked again with a call, where before only the grounded retry
+  caught an answer that read nothing. Private Cloud Compute's requests keep no call limit: the three
+  calls stay on device, where they were measured. Its window, its uncapped answers, its planner and its
+  failure handling are as before. House rule 2 now names every tier the profile holds. No API changes.
 
 ## [0.8.1] - 2026-12-08
 

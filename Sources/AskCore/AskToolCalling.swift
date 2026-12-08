@@ -153,7 +153,7 @@ nonisolated struct AskLimitedTool<Base: Tool>: Tool {
     }
 }
 
-/// An on-device session's profile: its instructions and tools on `model`,
+/// A session's profile, on either tier: its instructions and tools on `model`,
 /// with the tool calling each request asks (`AskToolCalling`), switched as
 /// the request's calls are made, and each tool held to the request's limit
 /// where its calls run (`AskLimitedTool`). Both counts are `budget`'s.
@@ -177,6 +177,13 @@ nonisolated struct AskLimitedTool<Base: Tool>: Tool {
 /// answers is grounded by the time it writes, at 0.58× that time in Japanese
 /// and 0.95× in English, 60 of 60 first asks grounded and ended by themselves
 /// (the architecture trial's arm Tp and its re-measure).
+///
+/// **On both tiers.** `model` is the tier's, as Apple's Origami sample builds
+/// every mode from one `DynamicProfile` and picks the model per profile
+/// (`OrchestratorProfile`'s `.model(serverModel)`); `RecipeDynamicProfile`
+/// names no tier. Private Cloud Compute's requests ask no limit
+/// (`maximumToolCalls`), so there the tools stay allowed after the first
+/// call, as they always were.
 nonisolated struct AskToolCallingProfile: LanguageModelSession.DynamicProfile {
     let model: any LanguageModel
     let tools: [any Tool]
