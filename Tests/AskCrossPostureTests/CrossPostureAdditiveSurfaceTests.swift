@@ -26,6 +26,18 @@ import AskUI
         #expect(engine.domain.brand.title == SurfaceDomain.title)
     }
 
+    /// A domain that declares its tools in groups writes no `makeTools(_:)`,
+    /// whose default gives none, and a group built with its defaults is
+    /// offered on every tier and in every session: both read off any actor.
+    @Test func aDomainsToolGroupsAreReadOffAnyActor() {
+        let context = AskToolContext<AskNoRow>(
+            collector: AskCollector(), relay: AskActivityRelay(), rowLimit: 12, tier: .onDevice, isConversation: false
+        )
+        let groups = SurfaceDomain().toolGroups(context)
+        #expect(SurfaceDomain().makeTools(context).isEmpty)
+        #expect(groups.map(\.tiers) == [Set(AskTier.allCases)] && groups.allSatisfy { !$0.conversationOnly && $0.instructions == nil })
+    }
+
     /// House rule 5's constant and the tags a tool's lines must not name,
     /// read synchronously off any actor. A tag a tool did write reaches the
     /// model redacted.
@@ -166,7 +178,7 @@ private struct SurfaceDomain: AskDomain {
 
     var grounding: AskGroundingPolicy { .notRequired }
 
-    func makeTools(_ context: AskToolContext<AskNoRow>) -> [any Tool] { [] }
+    func toolGroups(_ context: AskToolContext<AskNoRow>) -> [AskToolGroup] { [AskToolGroup(tools: [])] }
 
     func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String {
         "Answer briefly."
