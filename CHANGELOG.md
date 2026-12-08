@@ -12,6 +12,42 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Added
+
+- **`AskToolGroup` and `AskDomain.toolGroups(_:)`: a domain declares its tools in groups, and AskKit
+  holds each on-device session to Apple's five.** A group is a sentence and the tools it names, kept or
+  dropped together, as Apple bundles instructions with their tools ("Composing dynamic sessions with
+  instructions and profiles", and the Origami sample), with the tiers that offer it
+  (`tiers`, every tier by default) and whether only a conversation does (`conversationOnly`, for
+  proposing tools). As it builds a session, never per turn, the engine keeps the groups for the
+  session's tier and conversation, and on device the first of them and each later one that keeps the
+  session at five tools or under ("Provide no more than three to five tools per request"). It ends the
+  domain's instructions with the kept groups' sentences, as one paragraph, so the tools and the words
+  come from one choice. The sentence is optional: one short imperative sentence, for what the tools'
+  descriptions can't say. AskKit keeps a value of its own because the 27.2 SDK's `DynamicInstructions`
+  give no way to read their tools back. `toolGroups(_:)` defaults to one group of `makeTools(_:)`'s
+  tools, kept whole, and `makeTools(_:)` now defaults to none, so a domain writes one or the other: a
+  domain that writes `makeTools(_:)` alone builds and runs as before.
+- **Four new domain mistakes, each a fault under the brand's `logSubsystem` and a `routing` line to a
+  host's sink.** An on-device group the limit of five leaves out, once an engine for each group, and a
+  first group past five, which is kept whole, once an engine: for a domain that writes `makeTools(_:)`
+  alone, the line it had. Instructions or a `promptPrefix` that name a tool the session lacks, by a
+  group's tier, conversation or the limit, once an engine. And instructions past Apple's three
+  paragraphs ("Reduce prompts to no more than three paragraphs in length"), the groups' paragraph
+  included and AskKit's locale and language sentences not, on both tiers, once a process.
+- **A notice when an on-device session costs more than AskKit's budgets assume.** Where the engine
+  counts an on-device session's instructions, tools and reply schema, as it seeds one, a count past the
+  3,210 tokens the turn limit and the seed's fallback were measured with is a `routing` line, once a
+  process.
+
+### Changed
+
+- **House rules 3 and 6.** Instructions are as minimal as possible, on both tiers, with three paragraphs
+  Apple's ceiling, not the target, and an on-device session holds at most five tools, from the domain's
+  groups. A session's tool set is chosen per session, by tier and conversation, never per turn, as
+  Apple's "Optimizing key-value caching in language model sessions" asks ("define your instructions and
+  tools up front, and don't change them over the lifetime of the session").
+
 ## [0.8.1] - 2026-12-08
 
 Ask answers on the device by default, photos included, and asks Private Cloud Compute only when the

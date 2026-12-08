@@ -4,6 +4,29 @@ public import Foundation
 import FoundationModels
 import Synchronization
 
+/// The engine's lines said once a process, whichever engine meets them
+/// first: a host builds an engine for each screen, and a line about the
+/// domain, which every one of them shares, said by each would say nothing
+/// new. Not on `AskEngine`, which, being generic, can hold no static state.
+nonisolated enum AskOncePerProcess {
+    /// A line said once a process.
+    enum Line: Hashable {
+        /// Instructions past Apple's three paragraphs, a domain mistake.
+        case longInstructions
+        /// An on-device session's counted fixed cost past
+        /// `AskContinuation.onDeviceSessionCost`, an advisory.
+        case largeFixedCost
+    }
+
+    private static let said = Mutex<Set<Line>>([])
+
+    /// Whether `line` is said here for the first time in the process, so the
+    /// caller says it: true once, and false after.
+    static func first(_ line: Line) -> Bool {
+        said.withLock { $0.insert(line).inserted }
+    }
+}
+
 /// How the engine runs one turn: on the thread, on the thread for another
 /// pick, or apart from it.
 ///
@@ -63,10 +86,18 @@ public actor AskEngine<Domain: AskDomain> {
     /// the brand's subsystem and a `routing` line to a sink of the host's
     /// (`init(domain:seam:log:)`).
     private let domainMistake: @Sendable (String) -> Void
-    /// Whether the domain's tools for an on-device session were found past
+    /// Whether the first tool group of an on-device session was found past
     /// Apple's five and logged (`makeSession`), so it is said once an engine,
     /// as `init`'s checks are.
     private var saidTooManyTools = false
+    /// The on-device tool groups the limit has left out and the engine has
+    /// logged, each by its tools' names (`makeSession`): a conversation's
+    /// session and a standalone one leave out different groups, and each is
+    /// said once an engine.
+    private var saidSkippedGroups: Set<[String]> = []
+    /// Whether a session's instructions or prompt prefix were found naming a
+    /// tool the session lacks, and logged (`makeSession`), once an engine.
+    private var saidLackingTool = false
     private let log: any AskLogSink
     /// What a warm session's age (`warmMaxAge`) and a turn's deadline are
     /// read against, and what the deadline waits on: the continuous clock, or
@@ -144,11 +175,20 @@ public actor AskEngine<Domain: AskDomain> {
     /// kinds no answer can have, by its kinds or by its reply shape, a domain
     /// with no search arguments under the grounded retry, and nothing-to-ask
     /// copy (`AskBrand.nothingToAskCopy`) from a domain that doesn't
-    /// retrieve. It logs a sixth once, the first time it builds an on-device
-    /// session, since only then does it hold the tools: more than five of
-    /// them (`AskDomain.makeTools(_:)`). Each is a fault under that
+    /// retrieve. It logs four more as it builds sessions, since only then
+    /// does it hold the tools (`AskDomain.toolGroups(_:)`) and the
+    /// instructions: an on-device session's first tool group with more than
+    /// five tools, and each later group the on-device limit of five leaves
+    /// out, each once an engine; instructions or a prompt prefix that name a
+    /// tool the session lacks, once an engine; and instructions past Apple's
+    /// three paragraphs, once a process. Each is a fault under that
     /// subsystem, whatever `log` is, and a `routing` line to a `log` passed
     /// here as well.
+    ///
+    /// One advisory goes to `log` as a `routing` line alone, at notice
+    /// level, once a process: an on-device session's counted fixed cost past
+    /// the one AskKit's budgets were measured with
+    /// (`AskContinuation.onDeviceSessionCost`).
     public init(domain: Domain, seam: any AskModelSeam, log: (any AskLogSink)? = nil) {
         self.init(domain: domain, seam: seam, log: log, clock: .continuous)
     }
@@ -1771,6 +1811,17 @@ public actor AskEngine<Domain: AskDomain> {
         let counted = tier == .onDevice && window != nil
             ? await countedSeedCosts(session, record: record, deadline: deadline) : nil
         let sessionCost = counted?.fixedCost ?? AskContinuation.onDeviceSessionCost
+        // The one place the engine holds a counted fixed cost: a seed on
+        // device. An advisory, once a process, at notice level: the turn
+        // limit and the seed's fallback were measured at
+        // `onDeviceSessionCost`, and a session that starts above it reaches
+        // its window sooner.
+        if let counted, counted.fixedCost > AskContinuation.onDeviceSessionCost,
+           AskOncePerProcess.first(.largeFixedCost) {
+            log.routing(
+                "an on-device session's instructions, tools and reply schema count \(counted.fixedCost) tokens, past the \(AskContinuation.onDeviceSessionCost) AskKit's on-device budgets were measured with: each turn starts that much nearer the window's end"
+            )
+        }
         let budget = AskContinuation.seedBudget(contextSize: window, tier: tier, sessionCost: sessionCost)
         let cost: (AskExchange) -> Int = if let counted {
             { counted.cost(of: $0) }
@@ -2934,43 +2985,35 @@ public actor AskEngine<Domain: AskDomain> {
             collector: collector, relay: relay,
             rowLimit: domain.rowLimit(for: tier), tier: tier, isConversation: isConversation
         )
-        let tools = domain.makeTools(context)
-        // The sixth domain mistake, said here, where the tools exist, and
-        // never by building them at init: "Managing the context window", *Use
-        // tool calling efficiently*: "Provide no more than three to five tools
-        // per request." Every tool's definition rides the session's prefix,
-        // and AskKit's on-device window figures were measured with ten tools
-        // taking 1,898 of 8,192 tokens (`AskContinuation.onDeviceSessionCost`).
-        // A warning only: the tool set stays the domain's (house rule 6).
-        if tier == .onDevice, tools.count > 5, !saidTooManyTools {
-            saidTooManyTools = true
-            domainMistake(
-                "makeTools gave \(tools.count) tools for an on-device session, past Apple's \"no more than three to five tools per request\": each one's definition takes window from every turn"
-            )
-        }
+        // The tools and the sentences come from one choice, so they cannot
+        // disagree about what is registered (`AskToolGroup`).
+        let selection = AskToolGroup.selection(domain.toolGroups(context), tier: tier, isConversation: isConversation)
+        noteToolLimit(selection, tier: tier)
+        let tools = selection.tools
         let seam = self.seam
         let domain = self.domain
-        let build: @Sendable () async throws -> (box: AskSessionBox?, language: String?) = {
+        let build: @Sendable () async throws -> (box: AskSessionBox?, language: String?, text: String) = {
             // Asked of the seam, not of the locale: a tier that cannot write
             // the app's language answers in English rather than spending a
             // request that bounces `unsupportedLanguageOrLocale`, and only the
             // seam knows which.
             let language = await seam.answerLanguage(for: tier)
-            // The same `isConversation` the tool set was just built with, so
-            // the sentences and the tools cannot disagree about what is
-            // registered. Opened with Apple's sentences for the locale and
-            // the language (`AskPrompt.instructions`), so the domain's own
-            // words name neither.
-            let instructions = AskPrompt.instructions(
-                domain.instructions(tier: tier, isConversation: isConversation, answerLanguage: language),
-                answerLanguage: language
+            // The same `isConversation` the tool set was just chosen with,
+            // and ended with the kept groups' sentences. Opened with Apple's
+            // sentences for the locale and the language
+            // (`AskPrompt.instructions`), so the domain's own words name
+            // neither.
+            let text = selection.instructions(
+                after: domain.instructions(tier: tier, isConversation: isConversation, answerLanguage: language)
             )
-            return (try await seam.makeSession(tier: tier, tools: tools, instructions: instructions), language)
+            let instructions = AskPrompt.instructions(text, answerLanguage: language)
+            return (try await seam.makeSession(tier: tier, tools: tools, instructions: instructions), language, text)
         }
-        guard let (made, language) = try await AskDeadline.run(until: deadline, on: clock, build) else {
+        guard let (made, language, text) = try await AskDeadline.run(until: deadline, on: clock, build) else {
             log.routing("ran out of time building a \(tier.rawValue) session")
             throw AskError.couldNotAnswer
         }
+        noteInstructions(text, selection: selection, tier: tier, isConversation: isConversation)
         guard let made else { return nil }
         // A seam bridging a host's router may answer with another tier's
         // session. The engine runs the turn on the box's tier, and says so
@@ -2979,6 +3022,86 @@ public actor AskEngine<Domain: AskDomain> {
             log.routing("asked for a \(tier.rawValue) session and was given a \(made.tier.rawValue) one")
         }
         return (made, language)
+    }
+
+    /// The domain mistakes of Apple's on-device tool limit, said where the
+    /// tools exist and never by building them at init: "Managing the context
+    /// window", *Use tool calling efficiently*: "Provide no more than three to
+    /// five tools per request." Every tool's definition rides the session's
+    /// prefix, and AskKit's on-device window figures were measured with ten
+    /// tools taking 1,898 of 8,192 tokens
+    /// (`AskContinuation.onDeviceSessionCost`). The first group stays whole
+    /// whatever its size, which keeps a domain that lists its tools in
+    /// `makeTools(_:)` as it was, so past five it is a warning; a later group
+    /// that would pass five was left out (`AskToolGroup.selection`), and is
+    /// said once an engine for each group.
+    private func noteToolLimit(_ selection: AskToolSelection, tier: AskTier) {
+        guard tier == .onDevice else { return }
+        let limit = AskToolGroup.onDeviceToolLimit
+        let apple = "past Apple's \"no more than three to five tools per request\""
+        if let first = selection.kept.first, first.tools.count > limit, !saidTooManyTools {
+            saidTooManyTools = true
+            if first.wrapsMakeTools {
+                domainMistake(
+                    "makeTools gave \(first.tools.count) tools for an on-device session, \(apple): each one's definition takes window from every turn"
+                )
+            } else {
+                domainMistake(
+                    "toolGroups' first group, \(Self.list(first.tools.map(\.name))), has \(first.tools.count) tools for an on-device session, \(apple): each one's definition takes window from every turn, and the first group is kept whole"
+                )
+            }
+        }
+        for group in selection.skipped {
+            let names = group.tools.map(\.name)
+            guard saidSkippedGroups.insert(names).inserted else { continue }
+            domainMistake(
+                "toolGroups' group of \(Self.list(names)) was left out of an on-device session, \(apple) with the groups before it: its sentence went with it"
+            )
+        }
+    }
+
+    /// What a session's instructions say, checked once they are written, on
+    /// either tier, each a domain mistake: where the domain's own
+    /// instructions or `promptPrefix` name a tool the session lacks, once an
+    /// engine; and where the instructions run past Apple's three paragraphs,
+    /// once a process. `text` is the domain's instructions ended with the
+    /// kept groups' sentences, without AskKit's locale and language
+    /// sentences (`AskPrompt.instructions`), which no domain can shorten.
+    private func noteInstructions(_ text: String, selection: AskToolSelection, tier: AskTier, isConversation: Bool) {
+        if !saidLackingTool, !selection.lacking.isEmpty {
+            // A sentence naming a tool the session doesn't hold is not a
+            // spare sentence: the model calls it, the runtime has no such
+            // tool, and the turn spends its budget failing.
+            let session = (tier == .onDevice ? "an on-device session" : "a Private Cloud Compute session")
+                + (isConversation ? "" : " outside a conversation")
+            let found = [("instructions", text), ("promptPrefix", domain.promptPrefix)].compactMap { place, words in
+                let named = selection.lacking.filter { AskToolGroup.names($0, in: words) }
+                return named.isEmpty ? nil : "\(place) name \(Self.list(named))"
+            }
+            if !found.isEmpty {
+                saidLackingTool = true
+                domainMistake(
+                    "\(found.joined(separator: " and ")), which \(session) lacks: the model calls a tool it isn't given, and the turn spends its budget failing"
+                )
+            }
+        }
+        // "Managing the context window", *Write concise prompts and
+        // instructions*: "Reduce prompts to no more than three paragraphs in
+        // length", a ceiling, not a target (house rule 3). Apple's guidance
+        // names no tier, and on Private Cloud Compute long instructions were
+        // measured keeping the model from its search, so both are held to it.
+        // Once a process, not an engine: a host builds an engine per screen.
+        let paragraphs = AskToolGroup.paragraphCount(text)
+        if paragraphs > 3, AskOncePerProcess.first(.longInstructions) {
+            domainMistake(
+                "instructions run to \(paragraphs) paragraphs, past Apple's \"Reduce prompts to no more than three paragraphs in length\": long instructions drown the one that matters (house rule 3)"
+            )
+        }
+    }
+
+    /// `names` as a log line lists them: comma-separated, in order.
+    private static func list(_ names: [String]) -> String {
+        names.isEmpty ? "no tools" : names.joined(separator: ", ")
     }
 
     /// Whether a follow-up's prose names something the thread has read — the

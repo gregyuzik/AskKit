@@ -52,9 +52,10 @@ The rest are closed, sets fixed by what they are, which a `switch` covers case b
 
 ## The domain
 
-`brand`, `makeTools(_:)` and `instructions(…)` have no default. The two associated types, `overview()`
-and `search(_:context:)` have defaults that suit only a domain whose tools read no rows, so a domain over
-your data gives all seven:
+`brand` and `instructions(…)` have no default, and the tools come from `toolGroups(_:)` or, listed in
+one, `makeTools(_:)`: each defaults to the other, and a domain writes one. The two associated types,
+`overview()` and `search(_:context:)` have defaults that suit only a domain whose tools read no rows, so
+a domain over your data gives all seven:
 
 | Member | What you give it |
 |---|---|
@@ -62,7 +63,7 @@ your data gives all seven:
 | `SearchArguments` | A `@Generable` type, your tool's arguments, so that when the model won't call the tool, the app's own search chooses them as the model would have. |
 | `brand` | An `AskBrand`: your copy, the Application Support folder the thread is kept in, and the log subsystem every AskKit logger writes under. `help` is the composer's VoiceOver hint, read after the field's name, "Your question": a short phrase such as "Ask about your books". It is never drawn, so an empty field shows nothing. |
 | `overview()` | What the reader has to ask about: scopes and counts. |
-| `makeTools(_:)` | The tools a session offers the model, built around the `AskToolContext` it is handed. |
+| `toolGroups(_:)` or `makeTools(_:)` | The tools a session may offer the model, built around the `AskToolContext` it is handed: in groups (`AskToolGroup`), each with an optional sentence, the tiers that offer it and whether only a conversation does, or in one list. [The rules for tools](#the-rules-for-tools) has both. |
 | `instructions(tier:isConversation:answerLanguage:)` | The session's instructions: yours, short and in English. AskKit opens them with Apple's sentences for the locale and the language, so they name no language ([The answer's language](#the-answers-language)). |
 | `search(_:context:)` | The search the app runs when the model won't call a tool, through the tool's own code. |
 
@@ -128,11 +129,40 @@ calling"): give a search's words and its category as lists, each bounded with `m
 README's `BookQuery` and the demo's `DemoSearchArguments` do. The model wrote 3.20 calls in a demo
 follow-up, up to 14, with one query, and 1.08, none over 2, with the lists, the titles listed in one call.
 
-**On device, five tools at most.** Apple's guidance is "Provide no more than three to five tools per
-request" ("Managing the context window", *Use tool calling efficiently*): each tool's definition rides
-every request, and with ten tools they took 1,898 of the on-device window's 8,192 tokens. The first time
-an engine builds an on-device session with more than five, it logs a fault under your `logSubsystem`, and
-a `routing` line to a log you pass.
+**On device, five tools at most, in groups.** Apple's guidance is "Provide no more than three to five
+tools per request" ("Managing the context window", *Use tool calling efficiently*): each tool's
+definition rides every request, and with ten tools they took 1,898 of the on-device window's 8,192
+tokens. Declare the tools in `toolGroups(_:)`, in the order they matter, and AskKit holds each
+on-device session to five:
+
+```swift
+func toolGroups(_ context: AskToolContext<Book>) -> [AskToolGroup] {
+    [
+        AskToolGroup(tools: [SearchBooks(context: context)]),
+        AskToolGroup(tiers: [.privateCloud], tools: [SummarizeShelf(context: context)]),
+        AskToolGroup(
+            "Call add_book only when the reader asks to add a book.",
+            conversationOnly: true,
+            tools: [AddBook(context: context)]
+        ),
+    ]
+}
+```
+
+- **The set is chosen per session, never per turn.** As it builds a session, the engine keeps the groups
+  whose `tiers` hold the session's tier, leaves out a `conversationOnly` group outside a conversation
+  (put every proposing tool in one), and on device keeps the first group and each later one that keeps
+  the session at five tools or under. A later, smaller group may still fit where one before it didn't.
+  The set stays for the session's life ([house rule 6](ARCHITECTURE.md#5-the-house-rules)).
+- **A group's sentence goes with its tools.** It is optional, and best left out: one short imperative
+  sentence, only for what the tools' descriptions can't say. The engine ends your instructions with the
+  kept groups' sentences, as one paragraph, so no sentence names a tool the session lacks. Name a
+  group's tools only in its sentence: where your `instructions(…)` or `promptPrefix` name a tool the
+  session lacks, the engine logs a domain mistake.
+- **What the engine logs**, each a fault under your `logSubsystem` and a `routing` line to a log you
+  pass: a group the five left out, and a first group of more than five, which it keeps whole, each once
+  an engine. A domain that writes `makeTools(_:)` gets one group of all its tools, kept whole, and the
+  same line past five.
 
 The evals of the three apps built on AskKit measured these too, on Apple's on-device model:
 - **Counts before the total.** A stats tool that opened on the closet's total had counts answered with
@@ -157,9 +187,15 @@ payload you record needs it, or its conformance is main-actor isolated), and mar
 `@concurrent`, since an `async` function that isn't runs on its caller's actor. A target with neither
 setting needs neither keyword: AskKit's public API is `nonisolated` throughout.
 
-Keep `instructions` to a few sentences that name only tools the session holds. Put mappings, such as
-which word means which category, in `@Guide`s and tool descriptions, where the model reads them as it
-uses them. [The rules for tools](#the-rules-for-tools) has what was measured on Apple's model.
+Keep `instructions` as minimal as possible, on both tiers, naming only tools the session holds. Apple's
+"Managing the context window": "Provide only the information the model needs for the specific task.
+Avoid lengthy background information, policies, or unnecessary context. Reduce prompts to no more than
+three paragraphs in length." Its `Instructions` page: "Use concise and imperative language". Three
+paragraphs is the ceiling, not the target: past it, your tool groups' paragraph included and AskKit's
+locale and language sentences not, the engine logs a domain mistake, once a process. Put mappings, such
+as which word means which category, in `@Guide`s and tool descriptions, where the model reads them as it
+uses them, as short phrases ("Limit tool descriptions and `@Guide` annotations to short phrases").
+[The rules for tools](#the-rules-for-tools) has what was measured on Apple's model.
 
 ### The answer's language
 

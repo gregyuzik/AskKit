@@ -7,9 +7,10 @@ public import FoundationModels
 /// What a session's tools are given: where to record what they read, where to
 /// say what they are doing, and the budgets for this tier.
 ///
-/// Built once per session and handed to `AskDomain.makeTools(_:)`, because the
-/// tool set stays the same for the session's life: changing it would throw
-/// away the session's cached prefix (house rule 6). That is why the activity
+/// Built once per session and handed to `AskDomain.toolGroups(_:)`, whose
+/// default hands it to `makeTools(_:)`, because the tool set stays the same
+/// for the session's life: changing it would throw away the session's cached
+/// prefix (house rule 6). That is why the activity
 /// relay is a stable object whose listener the engine swaps each turn, rather
 /// than a closure captured per turn.
 ///
@@ -109,6 +110,189 @@ nonisolated extension AskToolContext {
         }
         if let report = outcome.report { await relay.report(report) }
         return outcome.0
+    }
+}
+
+/// A sentence of a session's instructions and the tools it names, kept or
+/// dropped together: a domain's `AskDomain.toolGroups(_:)` declares its tools
+/// in these, and the engine chooses each session's from them.
+///
+/// **Apple's shape, as an AskKit value.** In "Composing dynamic sessions with
+/// instructions and profiles" a custom `DynamicInstructions` "bundles its own
+/// instructions and tools", and Apple's Origami sample does the same: its
+/// coach's instructions say to "call the movePhotoToStep tool" and name that
+/// tool in the same body, and its tutorial's take origami's instructions and
+/// tools only for an origami project. A sentence that names a tool the
+/// session lacks has the model call a tool the runtime doesn't have, and a
+/// tool no sentence routes to goes uncalled, so neither comes or goes alone.
+/// AskKit keeps a value of its own rather than taking a `DynamicInstructions`
+/// because the 27.2 SDK's are opaque: an `Instructions`, a conditional or a
+/// tuple of them gives no way to read its tools back, and the engine needs
+/// each tool: to hold it to a request's calls (`AskLimitedTool`), to count it
+/// with `tokenCount(for:)`, and to check that the instructions name none the
+/// session lacks. The engine composes the groups into the session's
+/// instructions and tools itself.
+///
+/// **What the engine does with a domain's groups**, as it builds each
+/// session, never per turn (house rule 6):
+/// - It keeps the groups whose `tiers` hold the session's tier, and leaves out
+///   a `conversationOnly` group outside a conversation.
+/// - On device it holds the session to Apple's "no more than three to five
+///   tools per request" ("Managing the context window", *Use tool calling
+///   efficiently*): it takes the groups in the order declared, always the
+///   first, and each later one only while the session's tools stay at five or
+///   under. A group that would pass five is left out, sentence and tools, and
+///   a later, smaller one may still fit. Each one left out is a domain
+///   mistake, logged once an engine. So declare the groups in the order they
+///   matter. Private Cloud Compute takes every group its filter keeps.
+/// - It ends the domain's `instructions(tier:isConversation:answerLanguage:)`
+///   with the kept groups' sentences, in order, as one paragraph, which
+///   counts toward Apple's three paragraphs: keep each sentence to what the
+///   tool's own description can't say, or give none.
+nonisolated public struct AskToolGroup: Sendable {
+    /// The one sentence the model needs to use these tools, or nil, the
+    /// default: optional, and best left out. Write it only for what the
+    /// tools' own descriptions can't say, such as when to reach for one tool
+    /// rather than another, as one short imperative sentence ("Call add_item
+    /// only when the reader asks to add something."), naming only this
+    /// group's tools and those of groups always kept with it. Apple's
+    /// `Instructions` page: "Use concise and imperative language".
+    public let instructions: String?
+    /// The tiers whose sessions offer these tools: every tier by default.
+    public let tiers: Set<AskTier>
+    /// Whether only a session in a conversation offers these tools
+    /// (`AskToolContext.isConversation`). For proposing tools: a one-shot
+    /// answer has no card to confirm a proposal on (`AskProposal`).
+    public let conversationOnly: Bool
+    /// The tools, built around the session's `AskToolContext` as
+    /// `AskDomain.makeTools(_:)` says a tool is.
+    public let tools: [any Tool]
+    /// Whether this is the default group of a domain that implements
+    /// `makeTools(_:)` alone, so a log line can name the member the domain
+    /// wrote.
+    let wrapsMakeTools: Bool
+
+    /// A group of `tools`, with the sentence that routes the model to them,
+    /// offered on `tiers`, and only in a conversation if `conversationOnly`.
+    public init(
+        _ instructions: String? = nil,
+        tiers: Set<AskTier> = Set(AskTier.allCases),
+        conversationOnly: Bool = false,
+        tools: [any Tool]
+    ) {
+        self.instructions = instructions
+        self.tiers = tiers
+        self.conversationOnly = conversationOnly
+        self.tools = tools
+        self.wrapsMakeTools = false
+    }
+
+    /// The default `AskDomain.toolGroups(_:)`'s one group: every tool
+    /// `makeTools(_:)` gave, on every tier, with no sentence.
+    init(makeTools tools: [any Tool]) {
+        self.instructions = nil
+        self.tiers = Set(AskTier.allCases)
+        self.conversationOnly = false
+        self.tools = tools
+        self.wrapsMakeTools = true
+    }
+}
+
+/// What the engine chose for one session from a domain's tool groups
+/// (`AskToolGroup.selection(_:tier:isConversation:)`): the groups it keeps,
+/// the ones the on-device limit left out, and the names of the tools in no
+/// kept group.
+nonisolated struct AskToolSelection {
+    /// The groups the session holds, in the order the domain declared them.
+    let kept: [AskToolGroup]
+    /// The groups its tier and conversation offered that the on-device limit
+    /// left out.
+    let skipped: [AskToolGroup]
+    /// The names of the domain's tools the session lacks, each once, in the
+    /// order declared: in no kept group, whatever left it out.
+    let lacking: [String]
+
+    /// The session's tools: every kept group's.
+    var tools: [any Tool] { kept.flatMap(\.tools) }
+
+    /// The kept groups' sentences as one paragraph, or nil where none has one.
+    var paragraph: String? {
+        let sentences = kept.compactMap { $0.instructions?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return sentences.isEmpty ? nil : sentences.joined(separator: " ")
+    }
+
+    /// `domainText`, the domain's own instructions, ended with the kept
+    /// groups' paragraph after a blank line. `domainText` as it is where no
+    /// kept group has a sentence, so a domain that writes `makeTools(_:)`
+    /// alone sends the instructions it always did.
+    func instructions(after domainText: String) -> String {
+        guard let paragraph else { return domainText }
+        let text = domainText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? paragraph : text + "\n\n" + paragraph
+    }
+}
+
+nonisolated extension AskToolGroup {
+    /// The most tools an on-device session holds: the top of Apple's "no more
+    /// than three to five tools per request" ("Managing the context window",
+    /// *Use tool calling efficiently*). Every tool's definition rides the
+    /// session's prefix, in the 8,192-token window, on every request.
+    static let onDeviceToolLimit = 5
+
+    /// The groups of `groups` a session on `tier` holds: those whose tiers
+    /// hold `tier`, less the conversation-only ones outside a conversation,
+    /// and on device the first of those and each later one that keeps the
+    /// tools at `onDeviceToolLimit` or under.
+    static func selection(_ groups: [AskToolGroup], tier: AskTier, isConversation: Bool) -> AskToolSelection {
+        var kept: [AskToolGroup] = []
+        var skipped: [AskToolGroup] = []
+        var count = 0
+        for group in groups where group.tiers.contains(tier) && (isConversation || !group.conversationOnly) {
+            if tier == .onDevice, !kept.isEmpty, count + group.tools.count > onDeviceToolLimit {
+                skipped.append(group)
+                continue
+            }
+            kept.append(group)
+            count += group.tools.count
+        }
+        let held = Set(kept.flatMap { $0.tools.map(\.name) })
+        var lacking: [String] = []
+        for name in groups.flatMap({ $0.tools.map(\.name) }) where !held.contains(name) && !lacking.contains(name) {
+            lacking.append(name)
+        }
+        return AskToolSelection(kept: kept, skipped: skipped, lacking: lacking)
+    }
+
+    /// Whether `text` names the tool `name` as a word of its own: with no
+    /// letter, digit or underscore either side, so "search" isn't found in
+    /// "search_my_closet". Case-sensitive, as the model's call is.
+    static func names(_ name: String, in text: String) -> Bool {
+        guard !name.isEmpty else { return false }
+        func isWord(_ character: Character) -> Bool {
+            character.isLetter || character.isNumber || character == "_"
+        }
+        var start = text.startIndex
+        while let range = text[start...].firstRange(of: name) {
+            let before = range.lowerBound == text.startIndex ? nil : text[text.index(before: range.lowerBound)]
+            let after = range.upperBound == text.endIndex ? nil : text[range.upperBound]
+            if !(before.map(isWord) ?? false), !(after.map(isWord) ?? false) { return true }
+            start = text.index(after: range.lowerBound)
+        }
+        return false
+    }
+
+    /// The paragraphs of `text`: its runs of lines with something on them,
+    /// apart from the blank lines between them.
+    static func paragraphCount(_ text: String) -> Int {
+        var count = 0
+        var inParagraph = false
+        for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let blank = line.allSatisfy(\.isWhitespace)
+            if !blank, !inParagraph { count += 1 }
+            inParagraph = !blank
+        }
+        return count
     }
 }
 
@@ -246,8 +430,11 @@ nonisolated public protocol AskDomain: Sendable {
 
     // MARK: The model's side
 
-    /// The tools a session offers the model, built around `context`. Three
-    /// rules:
+    /// The tools a session offers the model, built around `context`, for a
+    /// domain that declares them all in one list: implement this or
+    /// `toolGroups(_:)`, whose default offers these as one group. The engine
+    /// asks only `toolGroups(_:)`. None by default. Three rules, which hold
+    /// for the tools of every group too:
     ///
     /// 1. **Built once per session.** The engine calls this as it builds a
     ///    session, a warm one nobody takes included, and the session keeps
@@ -257,7 +444,9 @@ nonisolated public protocol AskDomain: Sendable {
     /// 2. **No proposing tool outside a conversation.** When
     ///    `context.isConversation` is false, leave out any tool that records
     ///    an `AskProposal` (which says why), and name only the tools you
-    ///    return in `instructions(tier:isConversation:answerLanguage:)`.
+    ///    return in `instructions(tier:isConversation:answerLanguage:)`. In
+    ///    `toolGroups(_:)`, put a proposing tool in a `conversationOnly`
+    ///    group, with the sentence that names it.
     /// 3. **Every call reported to the collector.** A tool runs each call's
     ///    work in `context.withToolCall(_:_:)`, which notes the call as it
     ///    starts, finishes it however the work ends, and only then reports
@@ -269,18 +458,57 @@ nonisolated public protocol AskDomain: Sendable {
     /// What a tool returns reaches the model as it stands, and its rows are
     /// the reader's own data: show at most `context.rowLimit` of them, and
     /// clamp or neuter each field with `AskPrompt` (house rule 3).
+    ///
+    /// On device, more than five tools from here is a domain mistake, logged
+    /// once an engine: Apple's guidance is "no more than three to five tools
+    /// per request". They are one group, so the engine keeps them all; to have
+    /// it keep the five that matter, declare them in `toolGroups(_:)`.
     func makeTools(_ context: AskToolContext<Row>) -> [any Tool]
+    /// The tools a session may offer the model, each group with the sentence
+    /// that routes the model to its tools (`AskToolGroup`), built around
+    /// `context` as `makeTools(_:)` builds its tools and under its three
+    /// rules. One group over `makeTools(_:)`, with no sentence, by default.
+    ///
+    /// **The engine chooses each session's set**, as it builds the session
+    /// and never per turn (house rule 6): the groups for `context.tier`, less
+    /// the `conversationOnly` ones outside a conversation, and on device the
+    /// first of those and each later one that keeps the session at Apple's
+    /// five tools or under. It ends `instructions(tier:isConversation:answerLanguage:)`
+    /// with the kept groups' sentences, as one paragraph, so a sentence never
+    /// names a tool the session lacks. Return every group the domain has for
+    /// `context`, in the order they matter; the filter by tier and by
+    /// conversation is the engine's.
+    ///
+    /// Name a group's tools in its sentence, not in the domain's
+    /// instructions or `promptPrefix`: where either names a tool the session
+    /// lacks, the engine logs a domain mistake, once an engine.
+    func toolGroups(_ context: AskToolContext<Row>) -> [AskToolGroup]
     /// The session's instructions: the host's own words, **short**, and never
     /// mixed with the reader's. Measured on Private Cloud Compute, three
     /// sentences of instructions grounded 3 of 3 runs where about 1,100 words
     /// grounded 0 of 3 (house rule 3). Mappings such as which word means
     /// which category belong in the tools' `@Guide`s, not restated here.
     ///
-    /// `isConversation` is the same flag `makeTools` gets, and it is here for
-    /// the same reason: a domain whose tool set narrows for a one-shot must be
-    /// able to narrow the sentences describing it. Naming a tool the session
-    /// doesn't hold is not a spare sentence: the model calls it, the runtime
-    /// has no such tool, and the turn spends its budget failing.
+    /// `isConversation` is the same flag the tools are built with, and it is
+    /// here for the same reason: a domain whose tool set narrows for a
+    /// one-shot must be able to narrow the sentences describing it. Naming a
+    /// tool the session doesn't hold is not a spare sentence: the model calls
+    /// it, the runtime has no such tool, and the turn spends its budget
+    /// failing. A sentence that names one group's tools is best that group's
+    /// (`AskToolGroup.instructions`), which the engine adds where it keeps
+    /// the group.
+    ///
+    /// **As few words as the task needs** (Greg, 2026-12-08), on both tiers.
+    /// Apple's "Managing the context window": "Provide only the information
+    /// the model needs for the specific task. Avoid lengthy background
+    /// information, policies, or unnecessary context. Reduce prompts to no
+    /// more than three paragraphs in length." Its `Instructions` page: "Use
+    /// concise and imperative language … Aim for one to three paragraphs
+    /// instead of including a significant amount of background information,
+    /// policy, or extra content." Three paragraphs is the ceiling, not the
+    /// target: instructions past it, the kept tool groups' paragraph
+    /// included and AskKit's locale and language sentences not, are a domain
+    /// mistake, logged once a process.
     ///
     /// `answerLanguage` is the English name of the language to answer in, or
     /// nil for English (`AskModelSeam.answerLanguage(for:)`). **AskKit names
@@ -598,6 +826,18 @@ nonisolated extension AskDomain {
     /// `.empty`: nothing counted, for a domain whose subject isn't rows the
     /// reader keeps.
     public func overview() async -> AskOverview { .empty }
+
+    /// No tools: a domain that declares its tools in `toolGroups(_:)` writes
+    /// no `makeTools(_:)`.
+    public func makeTools(_ context: AskToolContext<Row>) -> [any Tool] { [] }
+
+    /// One group of every tool `makeTools(_:)` gives, on every tier and in
+    /// every session, with no sentence: the set a domain that lists its tools
+    /// in one has always had. On device the engine keeps it whole, as the
+    /// first group, however many tools it has.
+    public func toolGroups(_ context: AskToolContext<Row>) -> [AskToolGroup] {
+        [AskToolGroup(makeTools: makeTools(context))]
+    }
 
     /// No lines of the domain's own between the prefix and the question.
     public func promptLines(question: String, overview: AskOverview) async -> [String] { [] }

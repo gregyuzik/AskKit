@@ -44,9 +44,11 @@ nonisolated public enum AskProposalKind: String, Codable, Sendable {
 /// `title` and `detail` are drawn verbatim, never as Markdown.
 ///
 /// **Only in a conversation.** A standalone turn (`AskTurnMode.standalone`:
-/// Siri, a widget) has no card to confirm on, so a domain's `makeTools`
-/// leaves a proposing tool out when `context.isConversation` is false, and
-/// its `instructions` leave out any sentence naming it.
+/// Siri, a widget) has no card to confirm on, so a domain puts a proposing
+/// tool in a `conversationOnly` tool group (`AskToolGroup`), with the
+/// sentence naming it, or its `makeTools` leaves the tool out when
+/// `context.isConversation` is false and its `instructions` leave out any
+/// sentence naming it.
 ///
 /// Behind no platform gate, like `AskAnswer`, which carries it into the
 /// thread file.
