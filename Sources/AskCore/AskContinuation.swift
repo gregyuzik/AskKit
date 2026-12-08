@@ -290,9 +290,12 @@ nonisolated package enum AskContinuation {
     /// Whether a kept conversation may carry this question.
     ///
     /// Three conditions, and the tier is the interesting one: the kept tier
-    /// must still be the FIRST servable tier, not merely servable. A thread
-    /// kept on the device moves back to Private Cloud Compute, with a recap,
-    /// on the better model, the moment Private Cloud Compute is back.
+    /// must still be the turn's, the FIRST servable tier, not merely
+    /// servable. A thread kept on Private Cloud Compute while the device
+    /// couldn't serve, or after a hand-over, moves back to the device, with a
+    /// recap, the moment the device can serve the next question (house
+    /// rule 1): Private Cloud Compute is asked only for a turn that needs
+    /// it.
     static func shouldContinue(
         keptTier: AskTier,
         servable: [AskTier],
@@ -503,6 +506,15 @@ nonisolated package enum AskContinuation {
     /// window, and an overflow throws away everything the turn wrote.
     /// Private Cloud Compute's 32K window absorbs the same turn in under 6%, so
     /// its rule is the 75% alone.
+    ///
+    /// **A photo is in the headroom, not the reserve.** Counted on the
+    /// on-device model's tokenizer (`fm count-tokens --image`, 2026-12-08),
+    /// one picture cost 67 to 195 tokens across the sizes and shapes
+    /// measured, from a 256 px square to a 4,032 × 3,024 photo, and the most
+    /// a turn can reach above, 7,607, leaves 585 of the window. Once sent it is in the usage of the
+    /// response that carried it, which the next turn's rule reads, as on
+    /// Private Cloud Compute. A turn that overflows all the same rolls over,
+    /// and then hands over (`askHandsOver(_:from:)`).
     static let onDeviceTurnReserve = 1_800
 
     /// The longest on-device answer, in tokens: a guard against a runaway, not

@@ -2359,22 +2359,23 @@ import Testing
         #expect(turn.answeredWithoutPhoto)
     }
 
+    /// Every tier is sent the photo, so the thread says the answer read only
+    /// the words only where no model answered: the app's own answer.
     @Test func theThreadSaysWhenTheAnswerReadOnlyTheWords() async {
         let asker = ScriptedAsker()
         asker.scripts([
-            .init(events: [.tier(.onDevice), .answer(.of("From the words."))]),
-            .init(events: [.tier(.privateCloud), .restarted(.onDevice), .tier(.onDevice), .answer(.of("Handed down."))]),
+            .init(events: [.tier(.onDevice), .answer(.of("From the device."))]),
+            .init(events: [.tier(.onDevice), .restarted(.privateCloud), .tier(.privateCloud), .answer(.of("Handed over."))]),
             .init(events: [.answer(.of("The app's own."))])
         ])
         let store = makeStore(asker: asker)
-        for question in ["On the device?", "Handed down?", "With no model?"] {
+        for question in ["On the device?", "Handed over?", "With no model?"] {
             store.attachPhoto(onePixel(), label: "Navy blazer")
             store.ask(question)
             await settle(store)
         }
-        // The photo went to Private Cloud Compute on the second, and the answer
-        // on screen still came from the device.
-        #expect(store.turns.map(\.answeredWithoutPhoto) == [true, true, true])
+        #expect(store.turns.map(\.answerSawPhoto) == [true, true, false])
+        #expect(store.turns.map(\.answeredWithoutPhoto) == [false, false, true])
     }
 
     @Test func tryAgainSendsThePhotoAgain() async throws {
@@ -2401,23 +2402,24 @@ import Testing
         defer { try? FileManager.default.removeItem(at: url) }
         var domain = UIDomain()
         domain.persistenceMode = .thread
-        let asker = ScriptedAsker(.init(events: [.tier(.onDevice), .answer(.of("From the words."))]))
+        let asker = ScriptedAsker(.init(events: [.tier(.onDevice), .answer(.of("From the device."))]))
         let store = makeStore(domain: domain, asker: asker, threadURL: url)
         store.attachPhoto(onePixel(), label: "Navy blazer", reference: "asset-1")
         store.ask("What goes with this?")
         await settle(store)
         await store.flushPersistence()
 
-        let again = ScriptedAsker(.init(events: [.tier(.privateCloud), .answer(.of("Asked again."))]))
+        let again = ScriptedAsker(.init(events: [.tier(.onDevice), .answer(.of("Asked again."))]))
         let reopened = makeStore(domain: domain, asker: again, threadURL: url)
         await reopened.restoreIfNeeded()
         let restored = try #require(reopened.turns.last)
         #expect(restored.photo == Self.blazer)
         #expect(restored.photoImage == nil)
-        #expect(restored.answeredWithoutPhoto, "The line under the question comes back with it.")
+        #expect(restored.answerSawPhoto, "The answer that saw it is read back as having seen it.")
+        #expect(!restored.answeredWithoutPhoto)
 
         // Asked again, it goes on the words alone: there are no pixels to send,
-        // so even Private Cloud Compute answering has not seen the photo.
+        // so the model answering has not seen the photo.
         reopened.askAgain(restored)
         await settle(reopened)
         #expect(again.imageLabels.withLock { $0 } == [[]])

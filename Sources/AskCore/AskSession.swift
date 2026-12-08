@@ -35,7 +35,7 @@ nonisolated public struct AskUsage: Sendable, Equatable {
 ///
 /// **This exists so the engine never names `LanguageModelSession`.** Everything
 /// the turn loop does (hold prose back until the policy keeps it, count tool
-/// calls, race a deadline, hand down on an outage, roll over on overflow) is
+/// calls, race a deadline, hand a turn to the other tier, roll over on overflow) is
 /// logic that must be tested without a model, and a `swift test` runner can't
 /// reach Private Cloud Compute at all. The seam builds one of these; the tests
 /// build one that emits scripted snapshots.

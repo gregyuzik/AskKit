@@ -3,8 +3,8 @@
 AskKit gives any app an Ask screen: a reader asks in their own words, and a language model answers
 briefly from the app's own data, through the tools the app gives it, or alone where the app allows. A
 tool can also propose an action, which the app carries out only once the reader confirms it. Apple's
-Foundation Models write the answer: Private Cloud Compute when it can serve, the on-device model when
-it can't. AskKit is what each such app would otherwise write itself: model routing, grounding, keeping
+Foundation Models write the answer: the on-device model by default, and Private Cloud Compute when a
+turn needs it, because the device can't serve or the turn outgrows the device's window. AskKit is what each such app would otherwise write itself: model routing, grounding, keeping
 a conversation going, error handling and the screen.
 
 This document is for a developer adopting or changing AskKit. It describes behavior and its reasons;
@@ -136,9 +136,11 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    (`AskTriage.tag(for:)`) and fails the turn as `.model(tag:)`, which Try Again retries, as a failed
    domain search does.
 5. **The tier.** The engine reads every tier's state once (`AskModelSeam.tierStates()`). A servable tier
-   is available, speaks the answer language, has quota left and isn't cooling down. Private Cloud
-   Compute, listed first, serves whenever it can. With nothing servable, it takes the turn anyway when
-   held off only by its cooldown, since the outage that cooled it was a turn's error, which Try Again
+   is available, speaks the answer language, has quota left and isn't cooling down. The on-device model,
+   listed first, serves whenever it can, a question with a photo included, since it reads images too.
+   Private Cloud Compute serves when the device can't, and takes over, once, a turn the device's window
+   can't hold ([the hand-over](#the-hand-down)). With nothing servable, Private Cloud Compute takes the
+   turn anyway when held off only by its cooldown, since the outage that cooled it was a turn's error, which Try Again
    retries ([house rule 1](#5-the-house-rules)). With its quota spent it takes the turn too, but is asked
    nothing: the turn fails at once as `AskError.quotaReached`, with the mirror's reset date, since until
    then every request would fail the same way and spend one. Otherwise the turn fails with the reason
@@ -323,8 +325,8 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    and grounding where it brings none. The stream ends with `.answer`; the mirror's refresh runs beside
    the turn, so nothing follows.
 10. **Failures.** Any failure is triaged into an `AskError`, never shown as the SDK's text
-    ([Triage](#triage)), and a Private Cloud Compute outage is handed down once ([The
-    hand-down](#the-hand-down)). If the deadline passes with prose the policy keeps on screen, that prose
+    ([Triage](#triage)); a Private Cloud Compute outage is handed down once, and an overflow on the
+    device handed over once ([The hand-down](#the-hand-down)). If the deadline passes with prose the policy keeps on screen, that prose
     becomes the answer, flagged as truncated, with the model's tiles and basis line only if the model had
     begun its follow-ups, its last field; a reply that stopped at its token cap in its prose, with nothing
     to say the model ended it, is kept the same way (step 9). Otherwise the turn fails. A stop from below once prose is drawn, as a tool's own
@@ -339,9 +341,18 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
 
 ### Tiers and the seam
 
-`AskTier` has two cases: `.privateCloud`, the larger model, the only one that reads photos, with a
-32,768-token window and a daily quota; and `.onDevice`, with an 8,192-token window. A session reads its
-window at runtime.
+`AskTier` has two cases: `.onDevice`, the on-device system model, with an 8,192-token window and no
+quota; and `.privateCloud`, the larger model, with a 32,768-token window and a daily quota. Both read
+photos, and a session reads its window at runtime. **The device comes first** ([house rule
+1](#5-the-house-rules)): `AppleModelSeam` lists it ahead of Private Cloud Compute, as Apple's "Adding
+server-side intelligence with Private Cloud Compute" says to: "Start with the on-device model … If you
+determine your feature needs more reasoning capability or context size, then use PCC." Its table gives
+the on-device model no limit and Private Cloud Compute a "Limit per day" (and the device a 4K window,
+where AskKit's sessions report 8,192). "Analyzing images with multimodal prompting" analyzes images
+"with the on-device model first", so a photo goes to whichever tier takes the turn; on device it costs
+67 to 195 tokens, by its shape (`fm count-tokens --image`), which the window's headroom takes
+(`AskContinuation.onDeviceTurnReserve`). A model that can't see fails the turn as
+`.photosNotSupported`, and nothing hands that on.
 
 `AskModelSeam` is the one owner of the process's model facts: which tiers can serve and why not,
 building sessions, cooldowns and quota holds, the generation gate and the mirror (`AskModelStatus`) the
@@ -354,9 +365,9 @@ cooldowns and two quota holds run against one Private Cloud Compute, though both
 fault. The router's sessions reach the engine wrapped in `AppleAskSession`, whose `noteFailure` hands
 the router each raw failure for `AskTriage.retryAfter(from:)` to read a quota's or rate limit's reset. A
 router answering one tier's request with the other's session says so in the box (`AskSessionBox.tier`),
-and the engine runs the turn on the box's tier, generation gate, reasoning level, caption and photos
-included, triages the session's errors as that tier's and logs the swap: an on-device session answering
-for Private Cloud Compute gets no photo, and its errors cool nothing.
+and the engine runs the turn on the box's tier, generation gate, reasoning level and caption included,
+triages the session's errors as that tier's and logs the swap: an on-device session answering for
+Private Cloud Compute is gated and asked no reasoning level, and its errors cool nothing.
 
 Only `AppleModelSeam` constructs the Private Cloud Compute model, and sends it nothing unless the host
 declared the entitlement, the build doesn't prove it absent and the process isn't parked. It reads
@@ -510,9 +521,28 @@ Compute despite it.
 
 ### The hand-down
 
-A failure is a tier outage (`askIsTierOutage`) when it triages to `.privateCloudUnreachable` (a network
-failure, the service unavailable, a rate limit, a timeout, being offline or the context gate) or
-`.quotaReached`. An outage on Private Cloud Compute hands the turn down once, to the next servable tier:
+A failed attempt hands the turn on, once, to the next servable tier, in one of two directions
+(`askHandsOver(_:from:)`), and nothing is handed on twice.
+
+**The hand-over: up from the device, for an overflow.** A turn the on-device model's window can't hold
+(`.contextTooLarge`), even after the engine's own rollover onto a seeded session and its recap ([the
+rollover](#continuation-tail-referent-recap-rollover)), goes to Private Cloud Compute, whose window is four
+times larger: "If you determine your feature needs more reasoning capability or context size, then use
+PCC" ("Adding server-side intelligence with Private Cloud Compute"). It takes the photo and the thread's
+tail with it, and cools nothing. It is the one thing the device hands over: a refusal, an ungrounded
+answer, a photo or a request the device's model can't take, or an answer it couldn't finish, are
+verdicts on the question or the request, and AskKit adds no second model to overrule a model's mistakes.
+With Private Cloud Compute out of reach, held or out of quota, the overflow is the turn's error, as it
+was. Under `AppleModelSeam` this is the only way a turn the device took reaches Private Cloud Compute,
+and so the only fallback a device turn has.
+
+**The hand-down: down from Private Cloud Compute, for an outage.** A failure is a tier outage
+(`askIsTierOutage`) when it triages to `.privateCloudUnreachable` (a network failure, the service
+unavailable, a rate limit, a timeout, being offline or the context gate) or `.quotaReached`. An outage
+on Private Cloud Compute hands the turn down once, to the next servable tier, where the seam lists one
+below it. `AppleModelSeam` lists the device first, so it asks Private Cloud Compute only for a turn the
+device can't serve or has handed over, and there an outage is the turn's error; a host's seam that
+lists Private Cloud Compute first gets the hand-down:
 - **Only an unreachable tier cools, or one that said nothing.** A spent quota is no network fault and
   already holds the tier until its reset. A Private Cloud Compute generation asked with half the turn's
   deadline or more left that sent no snapshot and no tool call before the deadline abandoned it, as on a
@@ -526,20 +556,22 @@ failure, the service unavailable, a rate limit, a timeout, being offline or the 
   the cooldown lands first: both can wait on the tier that just went out, and a turn waiting on them
   would hold back the answer the hand-down is for. The tier caption names the fallback from the
   stream's `.tier` event, not the mirror.
-- **The question starts a new conversation.** A session is bound to its model, so the question goes to
-  the fallback with the thread's tail: a handed-down follow-up or "Another pick" still has the last
-  exchanges.
+- **The question starts a new conversation**, after a hand-over too. A session is bound to its model, so
+  the question goes to the fallback with the thread's tail: a follow-up or "Another pick" handed on still
+  has the last exchanges.
 
 With nothing to hand down to, the outage is the turn's error, and Try Again retries it on Private Cloud
 Compute, which takes the turn while cooling since nothing else can; but a spent quota is asked nothing
 until its reset, and the turn fails at once as the quota (§2, step 5). **Nor with no time to answer:** a
-turn that has drawn prose hands down only with at least 10 s of its deadline left
+turn that has drawn prose hands down, or over, only with at least 10 s of its deadline left
 (`AskEngine.restartFloor`), since a fallback with less is likelier to draw nothing than something, and
-the reader would lose the prose for an empty turn. Below that the outage is the turn's error, under the
-prose, and the tier still cools. A turn that has drawn nothing hands down however little is left. The
+the reader would lose the prose for an empty turn. Below that the outage, or the overflow, is the turn's
+error, under the prose, and an outage still cools the tier. A turn that has drawn nothing hands on
+however little is left. The
 10 s is bounded by measurements (Private Cloud Compute's first word at 5 to 20 s, a whole on-device
 answer at about 13 s), not one itself. A refusal, an overflowing context or an ungrounded answer is
-never handed down: the other model would reach the same verdict, only later. Nor is a request the model
+never handed down: the other model would reach the same verdict, only later, and the device's window is
+the smaller. Nor is a request the model
 can't take (`.requestNotSupported`, or `.photosNotSupported` for its photo), which fails the same way on
 that tier every turn: a hand-down would spend a request there before every answer and hide the mismatch
 from the host. Nor is a failure of the host's own search (`AskDomain.search`), which fails the turn as
@@ -571,7 +603,7 @@ never enters, and no reply is answer-only: in #145's trial an answer-only respon
 to write only an answer and close it with `」}<ctrl46>}`. The newest exchange also carries the rows its
 tools read, as its response's snapshots carried them (`AskSession.newestToolEntries()`), kept when the
 SDK rolls a stopped exchange back. A kept conversation ends when it rolls over, when a turn on it fails,
-is stopped, is abandoned by the deadline or is handed down, when a reply on it reaches its token cap or a
+is stopped, is abandoned by the deadline or is handed down or over, when a reply on it reaches its token cap or a
 runaway on it is stopped ([step 7](#2-the-life-of-a-turn): the runaway is on the session, or rolled back
 out of it with the turn the reader saw), and on relaunch. A new session is built and **seeded** before
 its first request (`AskSession.seed(_:)`; [house rule 6](#5-the-house-rules)), by the warm ahead of the
@@ -601,8 +633,8 @@ house rule 6), by the predicate the question continues by: a kept conversation c
   follow-up's opening, the referent's line, and nothing is built beside it: "If you know a prefix for
   the future prompt, passing it to `prewarm(promptPrefix:)` allows the system to process the prompt
   eagerly and reduce latency for the future request" (`LanguageModelSession.prewarm(promptPrefix:)`).
-- **One that can't** (a turn that needs a fresh session, a rollover, a Stop, a hand-down, a chat read
-  back) is replaced as Apple's sample replaces a session that can't go on ("Managing the context window",
+- **One that can't** (a turn that needs a fresh session, a rollover, a Stop, a hand-down or a hand-over,
+  a turn on the other tier, a chat read back) is replaced as Apple's sample replaces a session that can't go on ("Managing the context window",
   *Handle context window errors*: "extract key entries from the original transcript and use them to seed
   the new session", then `newSession.prewarm()`). A new session is built, seeded, given the thread's rows
   and prewarmed with the opening the question's prompt will have, the recap of what the seed left out
@@ -981,8 +1013,8 @@ label is the host's alone, and only the reader's tap reaches `AskDomain.perform(
 proposal never reaches `perform`: confirming it opens the host's own editor, through the
 `askDraftOpener` environment value (an `AskDraftOpenAction` over the host's `AskDraftRouter`). Its
 receipt says confirming opens a form (`AskProposal.handOffReceipt` with no sentence), and with no opener
-the card's action is disabled. (A hand-off is unrelated to the [hand-down](#the-hand-down) between
-tiers.) A standalone turn has no card to confirm on, so a domain leaves proposing tools out of it.
+the card's action is disabled. (A hand-off is unrelated to the [hand-down and the
+hand-over](#the-hand-down) between tiers.) A standalone turn has no card to confirm on, so a domain leaves proposing tools out of it.
 
 A proposal is carried out at most once for each yes. The yes is saved with the turn
 (`AskProposalOutcome.performing`), and `perform` is called only once that write lands. A yes the disk
@@ -1415,7 +1447,7 @@ what it left as it is.
     sends it to the new turn's wait row (for Try Again under the prose a failed turn kept, the wait row
     of the question asked below it); a typed question leaves it with the reader.
   - A wait row that has it as it goes hands it to what replaces it (`AskWaitRowHandoff`): the prose at
-    its first word or, for a turn that ended before one, the failure line. A hand-down or a rollover that
+    its first word or, for a turn that ended before one, the failure line. A hand-down, a hand-over or a rollover that
     takes away the prose VoiceOver was on gives it to the returning wait row, which hands it on at the
     new attempt's first word.
   - Opening an earlier chat moves no focus: beside the fold the reader stays on the row they tapped, now
@@ -1515,17 +1547,24 @@ hand-rolled blur doesn't.
 
 Code comments cite these by number ("house rule 4"), so the numbers are fixed.
 
-1. **Private Cloud Compute answers every turn it can, and the on-device model answers the rest. The
-   reader gets no switch.** The tier is chosen once a turn, from one read of every tier's state. A
-   Private Cloud Compute outage (unreachable, offline, rate-limited, timed out, over quota, or stopped by
-   its context gate) hands the turn down once; with nowhere to hand it, it is the turn's error, which Try
-   Again retries, though a spent quota is asked nothing until its reset. Refusals, overflows, ungrounded
-   answers and requests the model can't take are never handed down, and the caption names the tier
-   answering.
+1. **The on-device model answers every turn it can, and Private Cloud Compute only the turns that need
+   it. The reader gets no switch.** The tier is chosen once a turn, from one read of every tier's state:
+   the device whenever it can serve, a question with a photo included, and Private Cloud Compute when
+   it can't. A turn the device's window can't hold, after its own rollover, is handed over to Private
+   Cloud Compute once. A Private Cloud Compute outage (unreachable, offline, rate-limited, timed out, over
+   quota, or stopped by its context gate) hands the turn down once where a tier below can serve; with
+   nowhere to hand it, it is the turn's error, which Try Again retries, though a spent quota is asked
+   nothing until its reset. Refusals, ungrounded answers and requests or photos the model can't take
+   are never handed on, and the caption names the tier answering.
 
-   *Why:* the larger model answers better and reads photos, and a reader shouldn't see an error while a
-   model on their own device could answer. A toggle would be a second, contradictory answer to what the
-   engine decides every turn.
+   *Why:* Apple's "Adding server-side intelligence with Private Cloud Compute": "Start with the
+   on-device model … If you determine your feature needs more reasoning capability or context size, then
+   use PCC." The device has no limit; Private Cloud Compute has a limit per day, which belongs to the
+   iCloud account and which readers were reaching. The device reads photos too
+   ("Analyzing images with multimodal prompting": "Perform image analysis with the on-device model
+   first"), so a photo needs nothing more. A reader shouldn't see an error while the other model could
+   answer, and a turn the device can't hold is one the larger window can. A toggle would be a second,
+   contradictory answer to what the engine decides every turn.
 2. **By default, an answer with no retrieval behind it is never shown.** Grounded is judged one way: the
    model called a tool, the app searched for it, or, on a follow-up, the turn read rows or its prose
    names a row the thread has read. What becomes of a turn that isn't is the domain's grounding policy,
@@ -1585,7 +1624,7 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
 5. **Nothing shown is taken back.** A failure renders beneath whatever prose the turn had drawn, a
    stopped turn keeps its text as its answer, and the deadline truncates an answer rather than wiping it.
    Tiles appear only once chosen, never as tiles of everything read, and a turn from an ended chat writes
-   nothing into the next. *The one exception:* a hand-down or a rollover asks the question again from the
+   nothing into the next. *The one exception:* a hand-down, a hand-over or a rollover asks the question again from the
    start and clears the prose already drawn, grounded or not (`AskTurnEvent.restarted`): kept, it would
    be swapped out under the reader's eyes at the new attempt's first words, and a Stop before them would
    keep half an answer from a thrown-away attempt. The exception takes prose back only with time left for
@@ -1794,6 +1833,9 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   `.retrieval`, `.toolCall` or `.notRequired`, one per domain for its life (house rule 2).
 - **hand-down**: a turn moved once from Private Cloud Compute to the on-device model after an outage,
   starting a new conversation that carries the tail ([The hand-down](#the-hand-down)).
+- **hand-over**: a turn moved once from the on-device model to Private Cloud Compute because the
+  device's window couldn't hold it, starting a new conversation that carries the tail ([The
+  hand-down](#the-hand-down)).
 - **ink**: what the reveal paints: glyphs already laid out, brought up from a blur (`AskRevealRenderer`).
 - **making room**: the ready first screen closing up for the keyboard, over the keyboard's own 0.38 s.
 - **mark**: the host's glyph (`mark(_:)`, or `AskDefaultMark`), lit in the wait row and on the ready
@@ -1859,8 +1901,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   lines, a scope line, or "Another pick"'s list of what not to choose again (`AskTurnMode.reroll`).
 - **tail**: the thread's last three exchanges, each an `AskThreadTail`: a question, its answer and the
   titles of the rows it showed. It outlives its session, and a relaunch.
-- **tier**: which model serves a turn (`AskTier`): `.privateCloud` or `.onDevice`, chosen as the turn
-  starts.
+- **tier**: which model serves a turn (`AskTier`): `.onDevice` wherever it can serve, or
+  `.privateCloud`, chosen as the turn starts (house rule 1).
 - **tool calling**: what a request asks of its model's tools (`AskGenerationRequest.requiresToolCall` and
   `maximumToolCalls`): on device, under `.retrieval` and `.toolCall`, required until the first call of a
   request on a session that has read nothing, then allowed, Apple's default, as on every other request,

@@ -26,6 +26,38 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   is open (`@nonexhaustive`). Seen in a Mac render under a red foreground style; not yet seen on an
   iPhone or Apple Vision Pro.
 
+### Changed
+
+- **Ask answers on the device by default, and asks Private Cloud Compute only when a turn needs it.**
+  Private Cloud Compute answered every turn it could, so readers spent its daily quota, which belongs to
+  their iCloud account, on questions the device could answer. Now `AppleModelSeam` lists the on-device
+  model first, as Apple's "Adding server-side intelligence with Private Cloud Compute" asks ("Start with
+  the on-device model … If you determine your feature needs more reasoning capability or context size,
+  then use PCC"), and Private Cloud Compute takes a turn only in two cases. One is a device that can't
+  serve: Apple Intelligence off, still downloading, or not writing the app's language. The other is a
+  turn the device's window can't hold, even after the engine's own rollover: the engine hands it over,
+  once, to Private Cloud Compute, whose window is four times larger, with the thread so far
+  (`AskError.contextTooLarge` from the device; a refusal, an ungrounded answer or a request or photo the
+  device can't take is never handed over). A Private Cloud Compute turn doesn't stick: once the device can
+  serve, the next question goes back to it, with a recap. A spent quota now touches only the turns that
+  need Private Cloud Compute. The settings card's line under its status says so: "Answers come from the
+  on-device model, and from Apple's Private Cloud Compute when a question needs the larger model", or
+  "Answers come from Apple's Private Cloud Compute" where the device can't serve. A seam of a host's own
+  keeps its own order: the engine still runs a turn on the first servable tier it lists.
+- **A photo goes to the on-device model too.** The on-device model reads images ("Analyzing images with
+  multimodal prompting": "Perform image analysis with the on-device model first"), so a question with a
+  photo goes to whichever tier takes the turn, the device by default, with its line in the prompt, and a
+  hand-down or a hand-over takes it along. A model that can't see fails the turn with
+  `.photosNotSupported`, as before. The photo chip's "Photos need Private Cloud Compute" line is gone,
+  and the thread's "This answer read your words only." now shows only where the app answered on its own,
+  or where a thread read back says so.
+
+### Removed
+
+- **`AskTier.readsPhotos`.** Every tier reads photos, so the property, true for `.privateCloud` alone,
+  has nothing left to say. A host that read it sends a photo to whichever tier answers. This is a break
+  in the API, allowed in a 0.x minor version.
+
 ### Fixed
 
 - **An Arabic or Hebrew answer reads right to left, even where a paragraph opens on a Latin name.** A

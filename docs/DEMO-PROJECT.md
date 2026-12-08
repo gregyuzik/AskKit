@@ -36,7 +36,7 @@ are under [Imaging the Mac window](#imaging-the-mac-window).
 | `-askFreshHistory` | The thread kept, but everything AskKit keeps for the demo deleted before the store reads it, in both domains: the saved thread, every earlier chat, any thread set aside as unreadable, and the feedback attachments, for a clean History sheet. The remembered domain goes too, so it opens on the library, or the assistant under `-askAssistant`. |
 | `-askScriptedAnswer` | The app answers every question, with no model. "What should I read tonight?" gets a pick with a basis line and Another pick, a question with "lend" in it a confirmation card, and anything else a two-tile lookup. The first screen keeps its starters even where Apple Intelligence is off. |
 | `-askPrefill <link>` | An Ask link opened once at launch, such as `askkitdemo://ask?q=…`: the question lands in the composer with the keyboard up, unsent. Reopening a window, returning to a tab or switching domains doesn't open it again. |
-| `-askPhotos` | The photo button in place of "Surprise me". It attaches a record sleeve the demo draws, and the answer notes that it read only the words. |
+| `-askPhotos` | The photo button in place of "Surprise me". It attaches a record sleeve the demo draws, which goes to the on-device model with the question; with `-askScriptedAnswer`, where the app answers on its own, the answer notes that it read only the words. |
 | `-askTabs` (iOS) | The screen in a `TabView` of two tabs, Ask and Library. |
 | `-askSlot` (iOS, with `-askTabs`) | The composer's face in the tab bar's bottom accessory. The Library tab puts a host's own accessory there. |
 | `-askPush` | A tile pushes its row onto the Ask tab's stack instead of showing it in a sheet. |

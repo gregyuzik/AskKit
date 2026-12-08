@@ -169,7 +169,7 @@ nonisolated public protocol AskDomain: Sendable {
     /// `deterministicAnswer(for:)`, `overview()` and
     /// `promptLines(question:overview:)`, every generation in it, the tools
     /// they call, the grounded retry's search, the refine pass and a
-    /// hand-down to the other tier all share it. When it passes during the
+    /// turn handed to the other tier all share it. When it passes during the
     /// answer, the prose on screen, all of it prose the domain's `grounding`
     /// keeps, becomes the answer, marked truncated; with none, the turn
     /// fails. A refine pass it cuts short leaves the first answer.
@@ -311,7 +311,7 @@ nonisolated public protocol AskDomain: Sendable {
     /// today's date or what the reader has.
     ///
     /// Asked when a question starts a fresh session (the thread's first, a
-    /// rollover, a hand-down), and reused by that attempt's grounded retry. A
+    /// rollover, a hand-down or a hand-over), and reused by that attempt's grounded retry. A
     /// follow-up on a kept session sends none: the session's transcript
     /// already holds the lines its first prompt carried.
     ///
@@ -554,7 +554,7 @@ nonisolated extension AskDomain {
     /// 45 seconds. Measured, Private Cloud Compute takes 5 to 20 s to its first
     /// word, and a pairing question answered on device takes about 13 s, so
     /// 45 s clears the slow end of both without holding a wedged turn forever.
-    /// A grounded retry or a hand-down runs on what is left of it. A domain
+    /// A grounded retry, a hand-down or a hand-over runs on what is left of it. A domain
     /// whose tools wait on the network sets a longer one.
     public var turnDeadline: Duration { .seconds(45) }
     /// False: the composer has no photo button.

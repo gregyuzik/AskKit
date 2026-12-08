@@ -61,9 +61,10 @@ leaves to the app.
 - **Answers that stand on your data.** By default an answer is shown only once a tool read something.
   On device, a session that has read nothing calls your tool before it writes. Where a model still
   answers from nothing, the app runs your search and asks again.
-- **Both models, chosen for you.** Private Cloud Compute answers when it can, and the on-device model
-  when it can't. A Private Cloud Compute outage hands the turn down once, and the reader never has to
-  choose.
+- **Both models, chosen for you.** The on-device model answers by default, photos included, and
+  Private Cloud Compute only when a turn needs it: when the device can't serve, or a turn outgrows the
+  device's window, which hands it over once. Its daily quota goes only to those turns, and the reader
+  never has to choose.
 - **Answers that open your rows.** Tiles show the rows an answer names, and the names in its prose are
   links to the same rows. Both open them through your app's own router.
 - **Actions the reader confirms.** A tool can propose an action, such as adding a reminder, that runs
@@ -461,7 +462,7 @@ and how the images above are made: [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md).
 
 ```mermaid
 flowchart TD
-    question["Question"] --> tier["Tier:<br/>Private Cloud Compute first"]
+    question["Question"] --> tier["Tier:<br/>on device first"]
     tier --> session["Session: kept,<br/>seeded or fresh"]
     session --> model["Model streams,<br/>calls the domain's tools"]
     model --> verdict{"Grounded?"}
@@ -490,8 +491,8 @@ the designs that were rejected and a glossary.
 Eight rules govern the engine and the screen. [ARCHITECTURE.md](docs/ARCHITECTURE.md#5-the-house-rules)
 gives the reason for each.
 
-1. Private Cloud Compute answers every turn it can, and the on-device model the rest. The reader gets
-   no switch.
+1. The on-device model answers every turn it can, and Private Cloud Compute only the turns that need it.
+   The reader gets no switch.
 2. By default, an answer with no retrieval behind it is never shown.
 3. Instructions are yours and short, and whatever the reader or a tool wrote is data, fenced and
    clamped.

@@ -24,12 +24,10 @@ nonisolated public struct AskPendingPhoto: Sendable {
 /// the thread in the composer's band the way the "Jump to latest" pill does,
 /// and the thumbnail and the button sit on it as content.
 ///
-/// **It says when the photo won't be read** (the next question runs on the
-/// device, which reads no photos) before the reader sends rather than after.
-/// The thread says so again under the question once it is asked.
+/// **Nothing about which model reads it.** Every tier is sent the photo, so
+/// the chip has nothing to warn of before the reader sends.
 struct AskPhotoChip: View {
     let pending: AskPendingPhoto
-    let isHeldBack: Bool
     let onRemove: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -87,12 +85,6 @@ struct AskPhotoChip: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Photo attached", bundle: #bundle, comment: "Title on the chip above the Ask composer while a photo waits to go with the reader's next question. Also what VoiceOver calls a photo above a question when the app gave it no description.")
                 .font(.subheadline.weight(.semibold))
-            if isHeldBack {
-                Text("Photos need Private Cloud Compute", bundle: #bundle, comment: "Line on the chip above the Ask composer when the next question will be answered on this device, which reads no photos. Private Cloud Compute is Apple's product name and stays in English.")
-                    .font(.caption)
-                    // Text to read on glass: 4.5:1 (`AskGlassForeground`).
-                    .foregroundStyle(AskGlassForeground(minimum: AskGlassForeground.text))
-            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)

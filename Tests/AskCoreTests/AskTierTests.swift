@@ -18,9 +18,4 @@ import Testing
             #expect(try JSONDecoder().decode(AskTier.self, from: data) == tier)
         }
     }
-
-    @Test func onlyPrivateCloudComputeReadsPhotos() {
-        #expect(AskTier.privateCloud.readsPhotos)
-        #expect(!AskTier.onDevice.readsPhotos)
-    }
 }

@@ -1976,11 +1976,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // a simulator.
             AskGlassGroup {
                 if let pending = store.pendingPhoto {
-                    AskPhotoChip(
-                        pending: pending,
-                        isHeldBack: store.status.nextTier.map { !$0.readsPhotos } ?? false,
-                        onRemove: { store.removePhoto() }
-                    )
+                    AskPhotoChip(pending: pending, onRemove: { store.removePhoto() })
                     .padding(.bottom, Self.photoChipGap)
                     .askGlassTransition(reduceMotion: reduceMotion)
                 }

@@ -306,8 +306,9 @@ nonisolated struct DemoDomain: AskDomain {
 
     /// The demo takes a photo, so the composer has its photo button to show
     /// (under `DemoLaunchArgument.photos`) and the thread what becomes of a
-    /// photo. It reads none: with no Private Cloud Compute entitlement, the
-    /// demo only ever answers on the device.
+    /// photo: the on-device model, which answers the demo's every question,
+    /// reads it, and under `-askScriptedAnswer`, with the app answering on
+    /// its own, the thread says the answer read only the words.
     var acceptsPhotoAttachments: Bool { true }
 
     /// A restored question's thumbnail: the sleeve drawn again, off the main
