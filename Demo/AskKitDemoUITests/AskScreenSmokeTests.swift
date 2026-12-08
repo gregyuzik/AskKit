@@ -826,7 +826,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// hint and nothing else, and SwiftUI draws no prompt for a field with an
     /// empty title.
     ///
-    /// **Read off the pixels.** The hint the composer drew until 0.8.0 had no
+    /// **Read off the pixels.** The hint the composer drew through 0.8.0 had no
     /// element, so XCUI never saw it: only a screenshot does. Unfocused, so
     /// the field holds no caret.
     @MainActor
@@ -850,18 +850,16 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let screenshot = element.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = what
-        attachment.lifetime = .keepAlways
         add(attachment)
         guard let step = Self.sharpestStep(in: screenshot.image, inset: inset) else {
             return XCTFail("\(what) couldn't be read.", file: file, line: line)
         }
-        print("ask.noInk \(what): sharpest step \(step)")
         XCTAssertLessThan(step, Self.letterStep, "\(what) shows words: a step of \(step):1.", file: file, line: line)
     }
 
     /// The least contrast between two pixels two apart that marks a letter's
     /// edge. Measured on the iPhone 18 Pro simulator: the hint the composer
-    /// drew until 0.8.0 made steps of 7.4:1 to 11:1, in light and dark and
+    /// drew through 0.8.0 made steps of 7.4:1 to 11:1, in light and dark and
     /// on the face, and the empty field and face 1.02:1 at most.
     private static let letterStep = 2.0
 
@@ -2612,15 +2610,15 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         try auditTheEmptyComposer(in: .dark)
     }
 
-    /// The composer with nothing in it, in `appearance`: the placeholder, the
-    /// host's hint, drawn on the capsule's accent tint, and the accessory
-    /// button's glyph beside it. Launched scripted, which leaves the first
+    /// The composer with nothing in it, in `appearance`: the accessory
+    /// button's glyph on the capsule's accent tint, and the send circle, with
+    /// nothing drawn in the field between them. Launched scripted, which leaves the first
     /// screen as it is wherever a model can serve (`DemoDomain.answersWithoutModel`)
     /// and keeps the composer live where none can.
     ///
     /// **The one measurement of the glass AskUI can't make itself.** What the
-    /// placeholder is drawn in is chosen from an estimate of the tinted glass
-    /// as a flat blend (`AskGlassForeground`), and Liquid Glass isn't one.
+    /// glyph is drawn in is chosen from an estimate of the tinted glass as a
+    /// flat blend (`AskGlassForeground`), and Liquid Glass isn't one.
     /// This reads the pixels. Scoped to issues on the composer's own elements,
     /// so it says nothing new about the rest of the screen, which
     /// `auditTheFirstScreen` covers.
@@ -2628,7 +2626,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     private func auditTheEmptyComposer(in appearance: DemoAppearance) throws {
         let app = launchScripted(DemoLaunchArgument.appearance, appearance.rawValue)
         let field = app.textFields[Ids.field]
-        // Empty at launch, since no draft outlives one, so the placeholder shows.
+        // Empty at launch, since no draft outlives one.
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout), "The composer came up.")
         let composer = [field.frame, app.buttons[Ids.send].frame, app.buttons[DemoAccessibility.surprise].frame]
             .reduce(CGRect.null) { $0.union($1) }
