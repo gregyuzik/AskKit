@@ -472,8 +472,8 @@ its `noteFailure` are as before.
 schemas sharing their `answer` and `followUps` guides. A session built outside AskKit without its own
 shaped stream gets a default streaming the full reply for either shape; the engine reads only a prose
 turn's answer and follow-ups, so its answers are the same, without the saving. By the on-device model's
-count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 309 tokens and `AskProseReply`'s
-124, so a prose session's first request saves 185. Every guide is a short phrase ("Managing the context
+count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 337 tokens and `AskProseReply`'s
+124, so a prose session's first request saves 213. Every guide is a short phrase ("Managing the context
 window", *Use tool calling efficiently*: "Limit tool descriptions and @Guide annotations to short
 phrases"), and the constraints carry the rules: `.anyOf` the question kinds, `.count` the two chips,
 `.maximumCount` the tiles. **The schema rides a session's first request alone**, on both tiers, or a seed's first prompt:
@@ -682,8 +682,8 @@ house rule 6), by the predicate the question continues by: a kept conversation c
   Chat.
 
 **The seed's budget.** On device the session's fixed cost (instructions, ten tools and the schema, about
-2,819), the seed and one measured follow-up (850) end at the line a turn may start at, 5,163 (85% of the
-window, 6,963, less the 1,800-token reserve), so a seed holds at most 1,494 tokens, and the seeded
+2,847), the seed and one measured follow-up (850) end at the line a turn may start at, 5,163 (85% of the
+window, 6,963, less the 1,800-token reserve), so a seed holds at most 1,466 tokens, and the seeded
 session takes a second turn before it rolls over. Its worst turn (a follow-up prompt, a reply to the cap,
 the app's rows and a re-ask to the cap) ends at 7,781, whatever the fixed cost, since the seed takes what
 the cost leaves, before a recap of what the seed left out and the re-ask's domain lines, inside the
@@ -737,7 +737,7 @@ with Try Again. In the docs probe the largest on-device request came to 4,259 to
 overflowed.
 
 The on-device numbers are measured. Before any tool runs, a session's fixed cost is about 3,560 of its
-8,192 tokens: instructions 612, ten tools 1,898, `AskReply`'s schema 698 (309 since its guides became short
+8,192 tokens: instructions 612, ten tools 1,898, `AskReply`'s schema 698 (337 since its guides became short
 phrases) and a first prompt about 350.
 Three turns ended at 4,272, 5,061 and 5,908 tokens, with replies of 130 to 300 tokens, under the cap. A
 turn starts at 5,163 tokens at most (85% of the window less the reserve), so one whose reply runs to the
@@ -903,7 +903,7 @@ instructions ended with their sentences as one paragraph, from that one choice, 
 words can't disagree. It logs a domain mistake, a fault, for each group the limit leaves out and for a
 first group past five, once an engine; for instructions or a `promptPrefix` that name a tool the
 session lacks, once an engine; and for instructions past three paragraphs, once a process. Where it
-counts an on-device session's fixed cost, as it seeds one, a cost past the 2,819 tokens AskKit's
+counts an on-device session's fixed cost, as it seeds one, a cost past the 2,847 tokens AskKit's
 budgets were measured with is a notice, once a process.
 
 **Why AskKit's own value.** Apple's way to bundle "its own instructions and tools" is a custom

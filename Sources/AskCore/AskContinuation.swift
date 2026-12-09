@@ -495,7 +495,7 @@ nonisolated package enum AskContinuation {
     /// **Why the 75% rule isn't enough on device.** Measured on a domain with
     /// ten tools: a session's fixed cost is ~3,560 of the 8,192 tokens before
     /// any tool runs (instructions 612, ten tools 1,898, `AskReply`'s schema
-    /// 698, or `AskProseReply`'s 186, today 309 and 124 with their guides
+    /// 698, or `AskProseReply`'s 186, today 337 and 124 with their guides
     /// short phrases; the first prompt ~350), and three turns
     /// ended at 4,272, 5,061 and 5,908, the schema sent with the first alone.
     /// A turn that starts at 74% passes the 75% rule and can end past the
@@ -609,10 +609,10 @@ nonisolated package enum AskContinuation {
 
     /// An on-device session's fixed cost before its first prompt, in tokens,
     /// for a domain with ten tools: instructions 612 and the tools 1,898,
-    /// measured for 0.1.0 (2026-10-27), and `AskReply`'s schema 309,
-    /// counted with `SystemLanguageModel.tokenCount(for:)` once its guides
-    /// became short phrases (#186, 2026-12-08). A seed's first prompt carries
-    /// the schema, as a session's first request does (`AskSession.seed(_:)`).
+    /// measured for 0.1.0 (2026-10-27), and `AskReply`'s schema 337,
+    /// counted with `SystemLanguageModel.tokenCount(for:)` with its guides as
+    /// short phrases (2026-12-08). A seed's first prompt carries the schema,
+    /// as a session's first request does (`AskSession.seed(_:)`).
     ///
     /// **The fallback, where the session's own count isn't there**
     /// (`AskSession.fixedTokenCost(for:)`): Private Cloud Compute's sessions,
@@ -622,7 +622,7 @@ nonisolated package enum AskContinuation {
     /// goes to the recap. Ten tools, not the five the engine holds a domain's
     /// groups to (`AskToolGroup.onDeviceToolLimit`): a domain that writes
     /// `makeTools(_:)` alone keeps its one group whole, at any size.
-    static let onDeviceSessionCost = 2_819
+    static let onDeviceSessionCost = 2_847
 
     /// What one on-device follow-up added to its session, in tokens, at the
     /// most of three measured: 712, 789 and 847, each sent without the
@@ -642,7 +642,7 @@ nonisolated package enum AskContinuation {
     /// can go on from, with room for one measured follow-up**: the session's
     /// fixed cost, the seed and a follow-up (`onDeviceMeasuredTurn`) end at
     /// the line a turn may start at (85% of the window less
-    /// `onDeviceTurnReserve`): 6,963 − 1,800 − 2,819 − 850 = 1,494 tokens on
+    /// `onDeviceTurnReserve`): 6,963 − 1,800 − 2,847 − 850 = 1,466 tokens on
     /// 8,192. The seeded session takes a second turn before it rolls over and
     /// seeds again. Its worst turn, a follow-up prompt (about 220), a first
     /// reply to the answer cap (1,024), the app's rows for the grounded retry

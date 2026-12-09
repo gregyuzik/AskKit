@@ -14,7 +14,7 @@ import Testing
 /// seed opens with a recap, as before.
 extension AskEngineTests {
     /// An answer the on-device seed's fallback budget holds one exchange of
-    /// and not two (`AskContinuation.seedBudget`, 1,494 tokens): about 1,050
+    /// and not two (`AskContinuation.seedBudget`, 1,466 tokens): about 1,050
     /// estimated tokens an exchange.
     static let longAnswer = String(repeating: "Play it loud. ", count: 300)
 
@@ -566,7 +566,7 @@ extension AskEngineTests {
         #expect(third.summarizedCount == 1)
         #expect(thirdQuestionsSeed(session)?.count == 1)
         let routings = log.routings.withLock { $0 }
-        #expect(routings.contains("onDevice planned the seed from estimated tokens: budget 1494"))
+        #expect(routings.contains("onDevice planned the seed from estimated tokens: budget 1466"))
     }
 
     /// **A session that counts no fixed cost is asked for no exchange's
@@ -578,7 +578,7 @@ extension AskEngineTests {
         #expect(third.summarizedCount == 1)
         #expect(session.countedEntries.withLock { $0 }.isEmpty)
         #expect(log.routings.withLock { $0 }.filter { $0.contains("planned the seed from") }
-            == Array(repeating: "onDevice planned the seed from estimated tokens: budget 1494", count: 3),
+            == Array(repeating: "onDevice planned the seed from estimated tokens: budget 1466", count: 3),
             "each turn's end's warm")
     }
 
@@ -624,7 +624,7 @@ extension AskEngineTests {
         try await spin("the count to be held") { session.tokenCountHold.waiters > 0 }
         clock.advance(by: .milliseconds(200))
         await engine.settledWarm()
-        #expect(log.routings.withLock { $0 }.contains("onDevice planned the seed from estimated tokens: budget 1494"))
+        #expect(log.routings.withLock { $0 }.contains("onDevice planned the seed from estimated tokens: budget 1466"))
     }
 
     /// **A seed the estimate let past the window starts over with a recap**,
@@ -694,15 +694,15 @@ extension AskEngineTests {
 
     /// **On device, a seeded session starts where a kept one can go on
     /// from, with room for a follow-up**, at the documented costs: a fixed
-    /// cost of 2,819, a reserve of 1,800 and one measured follow-up of 850.
+    /// cost of 2,847, a reserve of 1,800 and one measured follow-up of 850.
     /// The seed leaves room for that second turn, and its worst turn fits the
     /// window.
     @Test func theDevicesSeedFitsItsWindowAndLeavesATurn() throws {
         let window = 8_192
-        #expect(AskContinuation.onDeviceSessionCost == 2_819 && AskContinuation.onDeviceTurnReserve == 1_800)
+        #expect(AskContinuation.onDeviceSessionCost == 2_847 && AskContinuation.onDeviceTurnReserve == 1_800)
         #expect(AskContinuation.onDeviceMeasuredTurn == 850)
         let budget = try #require(AskContinuation.seedBudget(contextSize: window, tier: .onDevice))
-        #expect(budget == 1_494)
+        #expect(budget == 1_466)
         let line = Int(Double(window) * AskContinuation.onDeviceCeiling) - AskContinuation.onDeviceTurnReserve
         #expect(line == 5_163)
         #expect(AskContinuation.onDeviceSessionCost + budget + AskContinuation.onDeviceMeasuredTurn <= line)

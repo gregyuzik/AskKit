@@ -12,6 +12,14 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Fixed
+
+- **Answers show the tiles they mean again.** Since 0.9.0 the on-device model could mark a pick, a
+  superlative or a pairing as showing everything it read, which tiled every row, and could file a
+  how-many question as `other`, which put tiles under a number. `AskReply`'s guides for
+  `showsEveryMatch` and `questionKind` now say when each applies. The schema is 337 tokens, up from
+  309, and the on-device budget follows it.
+
 ## [0.9.1] - 2026-12-08
 
 A photo can be sent on its own, with no words.
