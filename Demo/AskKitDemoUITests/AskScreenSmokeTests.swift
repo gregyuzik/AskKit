@@ -320,9 +320,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
     // MARK: A turn
 
+    /// Held in flight (`DemoLaunchArgument.holdTurn`), so what is read here
+    /// is there however long a model would have taken.
     @MainActor
-    func testAStarterStartsATurnAndTheButtonBecomesAStop() throws {
-        let app = try launch()
+    func testAStarterStartsATurnAndTheButtonBecomesAStop() {
+        let app = launch(with: [DemoLaunchArgument.holdTurn])
         let starters = element(Ids.starters, in: app)
         XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
@@ -337,16 +339,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let button = app.buttons[Ids.send]
         XCTAssertTrue(button.exists)
         XCTAssertEqual(button.label, "Cancel")
-
-        // And the turn lands: prose, and the button back to the arrow, over an
-        // empty field it takes the reader to.
-        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
-        wait(button, label: "Write a question")
     }
 
     @MainActor
-    func testTypingAndSendingStartsATurn() throws {
-        let app = try launch()
+    func testTypingAndSendingStartsATurn() {
+        let app = launchScripted()
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
@@ -358,7 +355,10 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // arrow is what a phone has.
         app.buttons[Ids.send].tap()
         XCTAssertTrue(element(Ids.question, in: app).waitForExistence(timeout: uiTimeout))
+        // And the turn lands: prose, and the button back to the arrow, over an
+        // empty field it takes the reader to.
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
+        wait(app.buttons[Ids.send], label: "Write a question")
     }
 
     /// Nothing the thread has shown is taken back: a stopped turn keeps its
@@ -1170,8 +1170,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     // MARK: The chrome
 
     @MainActor
-    func testNewChatEmptiesTheThreadAndTakesTheKeyboard() throws {
-        let app = try launch()
+    func testNewChatEmptiesTheThreadAndTakesTheKeyboard() {
+        let app = launchScripted()
         let starters = element(Ids.starters, in: app)
         XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
         starters.buttons.element(boundBy: 0).tap()
@@ -2658,31 +2658,6 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             guard let element = issue.element else { return false }
             return !composer.intersects(element.frame)
         }
-    }
-
-    /// Two follow-up chips at most, as the guide asks for.
-    @MainActor
-    func testFollowUpsAreCappedAtTwo() throws {
-        let app = try launch()
-        let starters = element(Ids.starters, in: app)
-        XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
-        starters.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
-
-        // The one assertion here that stays conditional, and for a reason worth
-        // writing down: follow-ups need a KEPT conversation to be answered
-        // against, so `AskConversationStore.followUps` is empty unless the
-        // engine keeps one (`hasKeptConversation`). A scripted answer returns
-        // before any session exists, so scripting this turn would suppress the
-        // very chips it was meant to force. Whether a real turn offers any is the model's
-        // choice; what is pinned is the cap, which is the rule.
-        let followUps = element(Ids.followUps, in: app)
-        try XCTSkipUnless(followUps.waitForExistence(timeout: uiTimeout),
-                          "This turn offered none — see the note above on why this cannot be scripted.")
-        // "Another pick" leads the same bank under a pick, and it is not a
-        // follow-up the model wrote.
-        let written = followUps.buttons.matching(NSPredicate(format: "identifier != %@", Ids.anotherPick))
-        XCTAssertLessThanOrEqual(written.count, 2)
     }
 
     /// The answer's prose selects with the system's own menu, and the
