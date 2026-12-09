@@ -27,10 +27,13 @@ nonisolated public struct AskReply: Sendable {
     /// **A short phrase, and the schema's words carry the rest.** "Managing
     /// the context window", *Use tool calling efficiently*: "Limit tool
     /// descriptions and @Guide annotations to short phrases." The `.anyOf`
-    /// list is the vocabulary, and the guide glosses only the words whose
-    /// meaning their name doesn't give: `pick` against `suggestion`, and the
-    /// wardrobe's `pairing` and `wear`. Every host's model reads this text, so
-    /// a word here changes every host's answers.
+    /// list is the vocabulary, and the guide glosses only the words the model
+    /// can't place by name: `count` and `superlative`, `pick` against
+    /// `suggestion`, and the wardrobe's `pairing` and `wear`. Every host's
+    /// model reads this text, so a word here changes every host's answers.
+    /// With `count` unglossed, a host's how-many questions came back `other`
+    /// (2026-12-08), and only `AskQuestionKind.showNoTiles` keeps tiles from
+    /// under a number.
     ///
     /// It once carried examples and a rule against filing a question by what
     /// its own answer mentioned, each measured against a misfiling ("What
@@ -39,14 +42,20 @@ nonisolated public struct AskReply: Sendable {
     /// no workaround for a model's mistakes, so they went, and the phrase that
     /// replaced them is unmeasured.
     @Guide(
-        description: "The kind of question asked. pick: a recommendation; suggestion: a plan for a day or occasion; pairing: what goes with one thing; wear: what has or hasn't been used",
+        description: "The kind of question asked. count: how many; superlative: the one ranking first; pick: a recommendation; suggestion: a plan for a day or occasion; pairing: what goes with one thing; wear: what has or hasn't been used",
         .anyOf(AskQuestionKind.all.map(\.rawValue))
     )
     public var questionKind: String
 
     /// Whether the answer is every row the tools found, so all of them show as
     /// tiles.
-    @Guide(description: "Whether the answer is everything the tools found")
+    ///
+    /// **The guide says when it is false.** `tiles(named:showsEveryMatch:…)`
+    /// drops the model's own titles when this is true, and "everything the
+    /// tools found" alone was read as true for a pick, a superlative and a
+    /// pairing (two hosts' on-device evals, 2026-12-08), which tiled every row
+    /// the turn read.
+    @Guide(description: "True only if they asked for all of them. False for a pick, superlative, pairing, count or yes/no")
     public var showsEveryMatch: Bool
 
     /// The titles of the rows to show as tiles, in order, when
