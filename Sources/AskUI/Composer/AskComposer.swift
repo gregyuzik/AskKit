@@ -36,6 +36,8 @@ public struct AskComposer: View {
     private let hint: String
     private let accent: Color
     private let isThinking: Bool
+    /// Whether a photo waits to be sent, which is enough to send without words.
+    private let hasPhoto: Bool
     private let acceptsAttachments: Bool
     private let onSend: () -> Void
     private let onStop: () -> Void
@@ -104,7 +106,7 @@ public struct AskComposer: View {
     ///     `onAttach`, it puts the photo button before the field, unless
     ///     `accessory` is set.
     ///   - onSend: Sends the draft. Called from the circle, a hardware Return
-    ///     or ⌘Return, and only while the draft holds more than whitespace and
+    ///     or ⌘Return, and only while the draft holds more than whitespace, or on `AskScreen` a photo waits, and
     ///     no turn is in flight.
     ///   - onStop: Stops the turn in flight, from the circle or ⌘.
     ///   - onAttach: What the photo button does, such as presenting a picker.
@@ -130,12 +132,13 @@ public struct AskComposer: View {
             draft: draft, isFocused: isFocused, placeholder: placeholder,
             accent: accent, isThinking: isThinking,
             acceptsAttachments: acceptsAttachments, onSend: onSend, onStop: onStop,
-            onAttach: onAttach, accessory: accessory, onPastePhoto: nil
+            onAttach: onAttach, accessory: accessory, hasPhoto: false, onPastePhoto: nil
         )
     }
 
-    /// The composer `AskScreen` draws, with what an image pasted into its
-    /// field does (`onPastePhoto`).
+    /// The composer `AskScreen` draws, with whether a photo waits to be sent
+    /// (`hasPhoto`) and what an image pasted into its field does
+    /// (`onPastePhoto`).
     init(
         draft: Binding<String>,
         isFocused: FocusState<Bool>.Binding,
@@ -147,6 +150,7 @@ public struct AskComposer: View {
         onStop: @escaping () -> Void,
         onAttach: (() -> Void)?,
         accessory: AskComposerAccessory?,
+        hasPhoto: Bool,
         onPastePhoto: ((CGImage) -> Void)?
     ) {
         _draft = draft
@@ -159,6 +163,7 @@ public struct AskComposer: View {
         self.onStop = onStop
         self.onAttach = onAttach
         self.accessory = accessory
+        self.hasPhoto = hasPhoto
         self.onPastePhoto = onPastePhoto
     }
 
@@ -178,6 +183,17 @@ public struct AskComposer: View {
 
     private var trimmed: String {
         draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Whether a tap on the circle has something to send: words, or a photo.
+    private var hasSomethingToSend: Bool {
+        Self.hasSomethingToSend(draft: draft, hasPhoto: hasPhoto)
+    }
+
+    /// `hasSomethingToSend` for the circle, a hardware Return, the menu bar's
+    /// Send and the face in a host's slot alike.
+    nonisolated static func hasSomethingToSend(draft: String, hasPhoto: Bool) -> Bool {
+        hasPhoto || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Whether an input method is composing in the field (`AskMarkedText`),
@@ -229,6 +245,7 @@ public struct AskComposer: View {
         .focusedSceneValue(\.askComposer, AskComposerCommand(
             isThinking: isThinking,
             draft: draft,
+            hasPhoto: hasPhoto,
             isEnabled: isEnabled,
             actions: commandActions.holding(send: onSend, stop: onStop)
         ))
@@ -378,7 +395,7 @@ public struct AskComposer: View {
             .onKeyPress(.return, phases: AskComposerReturn.phases) { press in
                 let route = AskComposerReturn.of(
                     shift: press.modifiers.contains(.shift), draft: draft,
-                    isThinking: isThinking, isComposing: isComposing
+                    isThinking: isThinking, isComposing: isComposing, hasPhoto: hasPhoto
                 )
                 if route == .send { onSend() }
                 return route.result
@@ -397,7 +414,7 @@ public struct AskComposer: View {
     /// focus is the normal resting state and there is no keyboard to put away.
     private var dismissesKeyboard: Bool {
         #if os(iOS) || os(visionOS)
-        isFocused && trimmed.isEmpty
+        isFocused && !hasSomethingToSend
         #else
         false
         #endif
@@ -412,7 +429,7 @@ public struct AskComposer: View {
     /// each thing a tap on it does (`sendButton`). The smoke suite reads this
     /// label to know which state the button is in.
     private var buttonLabel: Text {
-        Self.buttonLabel(isThinking: isThinking, dismissesKeyboard: dismissesKeyboard, hasQuestion: !trimmed.isEmpty)
+        Self.buttonLabel(isThinking: isThinking, dismissesKeyboard: dismissesKeyboard, hasQuestion: hasSomethingToSend)
     }
 
     /// `buttonLabel` for each state, apart from the view so the words, which
@@ -432,7 +449,8 @@ public struct AskComposer: View {
         return Text("Send", bundle: #bundle, comment: "VoiceOver label for the Ask composer's send button; and the Mac menu item, shortcut ⌘↩, that sends the question.")
     }
 
-    /// Send, or stop, or put the keyboard away. An empty field sends nothing:
+    /// Send, or stop, or put the keyboard away. An empty field with no photo
+    /// waiting sends nothing:
     /// unfocused, the tap says "I want to ask", and the keyboard comes up
     /// rather than a dimmed button doing nothing; focused, the tap says the
     /// opposite, and the keyboard goes.
@@ -440,7 +458,7 @@ public struct AskComposer: View {
         Button {
             if isThinking {
                 onStop()
-            } else if trimmed.isEmpty {
+            } else if !hasSomethingToSend {
                 // The action follows the glyph. An arrow focuses; the chevron
                 // dismisses, through `AskKeyboard` rather than by writing the
                 // binding (`AskKeyboard` says why), on iOS in the screen's own
@@ -465,7 +483,7 @@ public struct AskComposer: View {
                 // Filled with the accent while it sends or stops, and a bare
                 // glyph on the capsule while the field is empty
                 // (`AskSendCircle`).
-                .askSendCircle(accent: accent, ground: capsuleTint, fills: isThinking || !trimmed.isEmpty, diameter: circle)
+                .askSendCircle(accent: accent, ground: capsuleTint, fills: isThinking || hasSomethingToSend, diameter: circle)
                 // The circle grows by what its widest glyph grows from 34 pt,
                 // and the hit region by the same from 44 (28 and 32 on the
                 // Mac, and a 60 pt region on visionOS), so the glyph never
@@ -598,8 +616,8 @@ struct AskComposerCommand: Equatable {
 
 extension AskComposerCommand {
     /// What a composer offers the menu bar: Send while `draft` holds more
-    /// than whitespace and no turn is in flight, Stop while one is, and
-    /// neither while the composer is disabled.
+    /// than whitespace or a photo waits, and no turn is in flight, Stop while
+    /// one is, and neither while the composer is disabled.
     ///
     /// **`isEnabled` is the composer's environment**, which `.disabled` on it
     /// or on anything round it sets. `.disabled` reaches the composer's
@@ -607,8 +625,8 @@ extension AskComposerCommand {
     /// draft from `AskScreen`'s can't-serve first screen, whose composer is
     /// disabled (`composerIsDisabled`), and a failed thread took that
     /// screen's place.
-    init(isThinking: Bool, draft: String, isEnabled: Bool, actions: AskComposerActions) {
-        let hasQuestion = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    init(isThinking: Bool, draft: String, hasPhoto: Bool = false, isEnabled: Bool, actions: AskComposerActions) {
+        let hasQuestion = AskComposer.hasSomethingToSend(draft: draft, hasPhoto: hasPhoto)
         self.init(sends: isEnabled && !isThinking && hasQuestion, stops: isEnabled && isThinking, actions: actions)
     }
 }
@@ -744,10 +762,10 @@ nonisolated enum AskComposerReturn: Equatable {
     /// **Composing comes first**, before nothing to send and a turn in
     /// flight as well as before a send: each of those takes the key, and the
     /// Return that confirms a conversion would never reach the input method.
-    static func of(shift: Bool, draft: String, isThinking: Bool, isComposing: Bool) -> Self {
+    static func of(shift: Bool, draft: String, isThinking: Bool, isComposing: Bool, hasPhoto: Bool = false) -> Self {
         if isComposing { return .composing }
         if shift { return .newline }
-        if isThinking || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .nothing }
+        if isThinking || !AskComposer.hasSomethingToSend(draft: draft, hasPhoto: hasPhoto) { return .nothing }
         return .send
     }
 

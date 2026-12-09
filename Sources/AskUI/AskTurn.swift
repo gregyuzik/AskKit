@@ -235,6 +235,11 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// a bare "From 40 items" where **Try Again** belongs.
     public var hasContent: Bool { !text.isEmpty }
 
+    /// Whether there is anything to ask again: the question's words, or its
+    /// photo while this process has the pixels. A photo sent alone and read
+    /// back from disk has neither.
+    var canAskAgain: Bool { !question.isEmpty || photoImage != nil }
+
     /// Whether the thread says, under the question, that the answer read only
     /// its words: a photo went with the question and no model that saw it is
     /// answering, as when the app answered on its own, or the pixels were gone

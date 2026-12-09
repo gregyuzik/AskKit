@@ -31,6 +31,19 @@ import Testing
         #expect(AskComposerReturn.of(shift: false, draft: "What's the oldest?", isThinking: true, isComposing: false) == .nothing)
     }
 
+    /// A waiting photo is something to send with the field empty: from a
+    /// hardware Return and from the face in a host's slot alike.
+    @Test func aWaitingPhotoSendsWithNoWords() {
+        #expect(AskComposerReturn.of(shift: false, draft: "", isThinking: false, isComposing: false, hasPhoto: true) == .send)
+        #expect(AskComposerReturn.of(shift: false, draft: "", isThinking: true, isComposing: false, hasPhoto: true) == .nothing)
+        #expect(AskComposerFaceAction.of(isThinking: false, draft: "", hasPhoto: true) == .send)
+        #expect(AskComposerFaceAction.of(isThinking: true, draft: "", hasPhoto: true) == .stop)
+        #if os(macOS)
+        #expect(AskComposerCommand(isThinking: false, draft: "", hasPhoto: true, isEnabled: true, actions: AskComposerActions()).sends)
+        #expect(!AskComposerCommand(isThinking: false, draft: "", hasPhoto: true, isEnabled: false, actions: AskComposerActions()).sends)
+        #endif
+    }
+
     /// The handler takes the key to send or to type nothing, and lets it
     /// through to the field for Shift's newline.
     @Test func sendingAndNothingTakeTheKeyAndANewlineLetsItThrough() {

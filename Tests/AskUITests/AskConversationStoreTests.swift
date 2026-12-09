@@ -2427,6 +2427,82 @@ import Testing
         #expect(reopened.turns.last?.answeredWithoutPhoto == true)
     }
 
+    @Test func aPhotoSendsWithNoWords() async throws {
+        let asker = ScriptedAsker(.init(events: [.tier(.onDevice), .answer(.of("A blazer."))]))
+        let store = makeStore(asker: asker)
+        store.attachPhoto(onePixel(), label: "Navy blazer")
+        store.draft = " \n"
+        store.ask(store.draft)
+        await settle(store)
+
+        let turn = try #require(store.turns.last)
+        #expect(turn.question.isEmpty)
+        #expect(turn.photoImage != nil)
+        #expect(store.pendingPhoto == nil)
+        #expect(store.draft.isEmpty)
+        #expect(asker.questions.withLock { $0.map(\.0) } == [""])
+        #expect(asker.imageLabels.withLock { $0 } == [["Navy blazer"]])
+
+        store.edit(turn)
+        #expect(store.pendingPhoto?.photo.label == "Navy blazer")
+    }
+
+    /// Only the composer's own send takes the waiting photo, so nothing else
+    /// asks an empty question with it.
+    @Test func noWordsAndNoPhotoStartNoTurn() {
+        let store = makeStore(asker: ScriptedAsker())
+        store.ask("")
+        store.attachPhoto(onePixel(), label: "Navy blazer")
+        store.ask("", origin: .followUp)
+        #expect(store.turns.isEmpty)
+        #expect(store.pendingPhoto != nil)
+    }
+
+    /// Read back from disk, a photo sent alone has neither words nor pixels,
+    /// so there is nothing to ask again. Try Again must not take the turn off
+    /// the thread on its way to asking nothing.
+    @Test func aPhotoSentAloneAndReadBackOffersNothingToAskAgain() async throws {
+        let url = temporaryLocation("askkit-photo-alone").appendingPathExtension("json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var domain = UIDomain()
+        domain.persistenceMode = .thread
+        let asker = ScriptedAsker(.init(events: [.tier(.onDevice)], error: AskError.couldNotAnswer))
+        let store = makeStore(domain: domain, asker: asker, threadURL: url)
+        store.attachPhoto(onePixel(), label: "Navy blazer", reference: "asset-1")
+        store.ask("")
+        await settle(store)
+        let live = try #require(store.turns.last)
+        #expect(live.offersRetry(isNewest: true, whileThinking: false))
+        await store.flushPersistence()
+
+        let again = ScriptedAsker(.init(events: [.answer(.of("Asked again."))]))
+        let reopened = makeStore(domain: domain, asker: again, threadURL: url)
+        await reopened.restoreIfNeeded()
+        let restored = try #require(reopened.turns.last)
+        #expect(restored.question.isEmpty)
+        #expect(restored.photo == Self.blazer)
+        #expect(!restored.offersRetry(isNewest: true, whileThinking: false))
+
+        reopened.retry(restored)
+        reopened.askAgain(restored)
+        reopened.rerollPick(restored)
+        #expect(reopened.turns.count == 1)
+        #expect(again.questions.withLock { $0.isEmpty })
+
+        reopened.draft = "Still typing"
+        reopened.attachPhoto(onePixel(), label: "A shelf")
+        reopened.edit(restored)
+        #expect(reopened.draft == "Still typing")
+        #expect(reopened.pendingPhoto?.photo.label == "A shelf")
+    }
+
+    @Test func aChatThatBeganWithAPhotoAloneIsCalledPhoto() {
+        let untitled = AskThreadSummary(id: UUID(), title: "", startedAt: nil, updatedAt: .distantPast, turnCount: 1)
+        #expect(untitled.shownTitle == "Photo")
+        let titled = AskThreadSummary(id: UUID(), title: "What do I own?", startedAt: nil, updatedAt: .distantPast, turnCount: 1)
+        #expect(titled.shownTitle == "What do I own?")
+    }
+
     @Test func newChatTakesTheWaitingPhotoWithIt() {
         let store = makeStore(asker: ScriptedAsker())
         store.attachPhoto(onePixel(), label: "Navy blazer")

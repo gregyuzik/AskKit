@@ -4198,6 +4198,41 @@ import Testing
 
     // MARK: - Photos
 
+    /// A photo can be the whole question: the tier is asked, with the photo's
+    /// line, an empty request and the picture, and no words are written for
+    /// the reader. The domain's answer without a model isn't asked, since it
+    /// would not have seen the picture.
+    @Test func aPhotoAloneIsAskedWithNoWords() async throws {
+        var domain = FakeDomain()
+        domain.deterministic = AskAnswer(text: "From the app.")
+        let (engine, seam, _) = makeEngine(domain: domain)
+        let session = seam.session(for: .privateCloud)
+        session.script(grounded("That sleeve is on your shelf."))
+        let recording = await record(engine.ask("  \n ", mode: .conversation, images: [testPhoto()]))
+        #expect(recording.answer?.text == "That sleeve is on your shelf.")
+        #expect(session.imageLabels.withLock { $0 } == [["Blue record sleeve"]])
+        let prompt = try #require(session.prompts.withLock { $0 }.first)
+        #expect(prompt.contains(AskPrompt.photoLine(label: "Blue record sleeve")))
+        #expect(prompt.contains("<user_request></user_request>"))
+    }
+
+    /// The grounded retry runs for a photo alone as for any question: its
+    /// planner, which sees no picture, is asked with an empty request, and the
+    /// re-ask goes to the session that was sent the photo.
+    @Test func aPhotoAloneThatReadNothingGetsTheGroundedRetry() async throws {
+        let (engine, seam, _) = makeEngine()
+        let session = seam.session(for: .privateCloud)
+        session.script(FakeSession.Script(snapshots: [.answering("From the search.")], toolCallsAfter: 0))
+        let recording = await record(engine.ask("", mode: .conversation, images: [testPhoto()]))
+        #expect(recording.restarts == [.privateCloud])
+        #expect(recording.answer?.text == "From the search.")
+        let plan = try #require(session.planPrompts.withLock { $0 }.first)
+        #expect(plan.contains("<user_request></user_request>"))
+        #expect(!plan.contains(AskPrompt.photoLine(label: "Blue record sleeve")))
+        #expect(session.imageLabels.withLock { $0 }.first == ["Blue record sleeve"])
+        #expect(session.prompts.withLock { $0 }.last?.contains("<tool_result>") == true)
+    }
+
     @Test func aPhotoGoesToPrivateCloudComputeWithALineThatSaysSo() async throws {
         let (engine, seam, log) = makeEngine()
         let session = seam.session(for: .privateCloud)
