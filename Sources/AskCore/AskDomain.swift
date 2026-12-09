@@ -542,7 +542,8 @@ nonisolated public protocol AskDomain: Sendable {
     /// Asked when a question starts a fresh session (the thread's first, a
     /// rollover, a hand-down or a hand-over), and reused by that attempt's grounded retry. A
     /// follow-up on a kept session sends none: the session's transcript
-    /// already holds the lines its first prompt carried.
+    /// already holds the lines its first prompt carried. `question` is empty
+    /// for a photo sent alone.
     ///
     /// It runs inside the turn's deadline (`turnDeadline`): one still running
     /// when it passes is abandoned, and the turn fails.
@@ -720,7 +721,8 @@ nonisolated public protocol AskDomain: Sendable {
     /// An answer the app can give without a model: small talk, or a starter on
     /// a device where nothing can serve (`answersWithoutModel`). An answer
     /// returned here is the whole turn, and no model is asked; nil leaves the
-    /// question to one.
+    /// question to one. Not asked about a photo sent alone, which has no words
+    /// to answer.
     ///
     /// **A throw fails the turn**, and no model is asked either: the domain
     /// took the question and couldn't answer it. An `AskError` it throws is

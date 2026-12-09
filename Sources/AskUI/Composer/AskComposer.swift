@@ -616,8 +616,8 @@ struct AskComposerCommand: Equatable {
 
 extension AskComposerCommand {
     /// What a composer offers the menu bar: Send while `draft` holds more
-    /// than whitespace and no turn is in flight, Stop while one is, and
-    /// neither while the composer is disabled.
+    /// than whitespace or a photo waits, and no turn is in flight, Stop while
+    /// one is, and neither while the composer is disabled.
     ///
     /// **`isEnabled` is the composer's environment**, which `.disabled` on it
     /// or on anything round it sets. `.disabled` reaches the composer's

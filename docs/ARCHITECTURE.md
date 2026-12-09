@@ -248,7 +248,9 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      the domain's `SearchArguments`; the app runs `AskDomain.search`; and the question is asked again
      with the rows fenced in `<tool_result>` as data. `AskNoSearchArguments` has nothing to fill in, so no
      planner is asked and the search runs with no arguments; the planner, which sees no transcript, is
-     told what the thread's last answer was about (#159). The conversation counts as retrieved by the
+     told what the thread's last answer was about (#159). It is not shown a question's photo, so for a photo
+     alone it chooses from the domain's lines and that referent, and the re-ask runs on the session that saw
+     the picture. The conversation counts as retrieved by the
      app from then on, and so does one seeded with the exchange that holds the app's rows. An ungrounded follow-up on a kept conversation fails with coaching.
      On either tier the retry is the fallback: a session that holds its first request to a tool call
      ([retrieval before the answer](#tiers-and-the-seam)) has no ungrounded first answer, and a follow-up

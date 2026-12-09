@@ -7,11 +7,11 @@ import SwiftUI
 /// or stops, and a bare glyph on the glass while there is nothing to send.
 ///
 /// **Prominent only with something to send**, as Messages' send button is.
-/// With the field empty a tap only puts the reader in the field, or puts the
-/// keyboard away, so the glyph is drawn as the accessory button's is, on the
-/// capsule's tint. A draft or a turn in flight fills it: the send, or the
-/// stop, is then the composer's one primary action, and on Liquid Glass tint
-/// marks the primary action only.
+/// With the field empty and no photo waiting, a tap only puts the reader in
+/// the field, or puts the keyboard away, so the glyph is drawn as the
+/// accessory button's is, on the capsule's tint. A draft, a waiting photo or a
+/// turn in flight fills it: the send, or the stop, is then the composer's one
+/// primary action, and on Liquid Glass tint marks the primary action only.
 ///
 /// **The accent, never a host's spectrum** (Greg, 2026-12-08: "the color of
 /// the send button should be themed better - right now it stands out too
