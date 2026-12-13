@@ -198,7 +198,7 @@ in two runs under one label, the newer run counts.
 finishes, so a run that stops half-way keeps what it found. A line is an `AskRecord`: the instructions and
 prompt as they were sent, every tool call with its arguments and its result, the answer and each verdict.
 Apple's own result is in Xcode's Report navigator, under Evaluations, where two runs can be compared too;
-`swift test --attachments-path <folder>` saves it as a file.
+`swift test --attachments-path <folder>` saves it as a file, in a folder that has to be there already.
 
 ## What your app hands in
 
@@ -214,12 +214,15 @@ Apple's own result is in Xcode's Report navigator, under Evaluations, where two 
 A run stops, and the test fails, when your instructions name a tool the session doesn't have: the model
 would call it, and every number after that would measure the mistake.
 
-## One question at a time
+## One run at a time
 
-A Mac has one on-device model, and two runs that ask it at once slow each other down. So each question
-waits for a lock that every evaluation on the Mac shares, `~/Library/Caches/ask-live-eval.lock`. A script
-can wait for it too, with `lockf -k`. Don't start an evaluation under `lockf` on that file: it would wait
-for itself. A test target with a sandboxed host app has a caches folder of its own, so it waits for nobody.
+A Mac has one on-device model, and two runs that ask it at once slow each other down. So a run waits for a
+lock that every evaluation on the Mac shares, `~/Library/Caches/ask-live-eval.lock`, says so while it
+waits, and lets others in once a minute, between two questions.
+
+A script can wait for the lock too, with `lockf -k`. Don't start an evaluation under `lockf` on that file:
+it would wait for itself. A test target with a sandboxed host app has a caches folder of its own, so it
+waits for nobody.
 
 ## In the app: `AskEval`
 
