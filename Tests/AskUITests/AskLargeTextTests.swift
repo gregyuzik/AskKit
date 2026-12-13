@@ -99,18 +99,26 @@ import Testing
 
     // MARK: The photo chip
 
-    /// The thumbnail grows by what a line of its title grows, and the remove
-    /// button's target by what its glyph grows. In proportion they were 125
-    /// and 137 pt at the largest size, beside a column of words about 66 pt
-    /// wide.
-    @Test func thePhotoChipGrowsByItsTextNotInProportion() {
-        #expect(AskPhotoChipMetrics.thumbnail(titleSize: AskPhotoChipMetrics.titleSize) == AskPhotoChipMetrics.thumbnail)
-        #expect(AskPhotoChipMetrics.target(removeGlyph: AskPhotoChipMetrics.removeGlyph) == AskPhotoChipMetrics.target)
-        // `.subheadline` is 48 pt at the largest size, and `.title3` 55.
-        #expect(AskPhotoChipMetrics.thumbnail(titleSize: 48) == AskPhotoChipMetrics.thumbnail + 33)
+    /// The photo and the remove button's target grow by what the cross grows,
+    /// so at the largest size the cross still leaves most of the photo to see.
+    @Test func thePhotoChipGrowsByItsCrossNotInProportion() {
+        let glyph = AskPhotoChipMetrics.removeGlyph
+        #expect(AskPhotoChipMetrics.thumbnail(removeGlyph: glyph) == AskPhotoChipMetrics.thumbnail)
+        #expect(AskPhotoChipMetrics.target(removeGlyph: glyph) == AskPhotoChipMetrics.target)
+        // `.title3` is 55 pt at the largest size.
+        #expect(AskPhotoChipMetrics.thumbnail(removeGlyph: 55) == AskPhotoChipMetrics.thumbnail + 35)
         #expect(AskPhotoChipMetrics.target(removeGlyph: 55) == AskPhotoChipMetrics.target + 35)
-        #expect(AskPhotoChipMetrics.thumbnail(titleSize: 12) == AskPhotoChipMetrics.thumbnail)
+        #expect(AskPhotoChipMetrics.thumbnail(removeGlyph: 17) == AskPhotoChipMetrics.thumbnail)
         #expect(AskPhotoChipMetrics.target(removeGlyph: 17) == AskPhotoChipMetrics.target)
+    }
+
+    /// The disc stays `inset` inside the photo's corner at every size, and the
+    /// room over the photo is what the rest of the target needs, no more.
+    @Test(arguments: [17.0, 20, 31, 55]) func theCrossSitsInsideThePhotosCorner(glyph: Double) {
+        let target = AskPhotoChipMetrics.target(removeGlyph: glyph)
+        let overhang = AskPhotoChipMetrics.overhang(removeGlyph: glyph)
+        #expect(overhang >= 0)
+        #expect(abs((target - glyph) / 2 - overhang - AskPhotoChipMetrics.inset) < 1e-9 || overhang == 0)
     }
 
     // MARK: visionOS

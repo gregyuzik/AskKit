@@ -427,7 +427,7 @@ private struct AskQuestionPhotoView: View {
 
     static func label(for photo: AskQuestionPhoto) -> Text {
         photo.label.isEmpty
-            ? Text("Photo attached", bundle: #bundle, comment: "Title on the chip above the Ask composer while a photo waits to go with the reader's next question. Also what VoiceOver calls a photo above a question when the app gave it no description.")
+            ? AskPhotoChip.attachedLabel
             : Text(verbatim: photo.label)
     }
 }

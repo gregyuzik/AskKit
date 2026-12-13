@@ -1746,8 +1746,9 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    name one.
 4. **Nothing animates on tokens or tool payloads.** Layout's only animation keys are `AskStage` and the
    keyboard's two, though a reader's tap may animate its own change, as New Chat takes the thread away in
-   one piece. Glass that comes and goes (the jump pill, the two banners, the photo chip) animates on its
-   own show flag, on `AskStage.animation` in its own glass group, moving no other frame. The reveal
+   one piece. Glass that comes and goes (the jump pill, the two banners) animates on its own show flag,
+   on `AskStage.animation` in its own glass group, moving no other frame, and so does the photo waiting
+   over the composer, which has no glass. The reveal
    paints ink over text already laid out and never holds text back. What an answer brings besides words
    arrives once, without moving a frame: tiles only through `AskTileGrid`, a late picture only through
    `AskPictureArrival`, the rest through `askArrival`. The wait row shows the turn's real tool events,

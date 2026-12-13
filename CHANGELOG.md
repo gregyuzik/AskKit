@@ -38,6 +38,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   `for:` is nil by default, so a call without it still compiles. If your `refine` calls it, pass the first
   answer's `questionKind`: a count or a total then shows no tiles, and a superlative leaves out its
   runner-up.
+- **A photo waiting to be sent is just the photo, with an ✕ on its corner.** The "Photo attached" line and the
+  glass behind it are gone, and the photo is bigger. VoiceOver still says "Photo attached" and your label.
 - **A yes-or-no can show tiles.** Nothing else about it changes: it has no basis line and no "Another
   pick". `AskQuestionKind.showNoTiles` still lists it, and no longer says which answers show tiles.
 

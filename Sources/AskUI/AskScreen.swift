@@ -1975,28 +1975,24 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     /// The room between the photo waiting for the next question and the
     /// composer under it.
-    private static var photoChipGap: CGFloat { 6 }
+    private static var photoChipGap: CGFloat { 8 }
 
     private var composerBar: some View {
         VStack(spacing: 0) {
             // The photo waiting for the next question, over the field it goes
-            // with: glass that comes and goes on its own, so it materializes,
-            // in a glass group of its own that holds nothing while it's away
-            // (`askGlassTransition`). The gap under it is its own, so the
-            // empty group adds nothing to the bar.
+            // with. The gap under it is its own, so the stack adds nothing to
+            // the bar while it's empty.
             //
-            // **Animated on whether it shows, on the group alone**, as the
+            // **Animated on whether it shows, on the stack alone**, as the
             // banners are (`quotaBanner`): it arrives when the host hands it
-            // over, in an update with no animation of its own, so the glass
-            // would have no transaction to materialize in. The bar grows up
-            // from the composer, which stays where it is, and the thread's
-            // inset changes in place as it did (house rule 4). Not watched on
-            // a simulator.
-            AskGlassGroup {
+            // over, in an update with no animation of its own. The bar grows
+            // up from the composer, which stays where it is, and the thread's
+            // inset changes in place as it did (house rule 4).
+            ZStack {
                 if let pending = store.pendingPhoto {
                     AskPhotoChip(pending: pending, onRemove: { store.removePhoto() })
-                    .padding(.bottom, Self.photoChipGap)
-                    .askGlassTransition(reduceMotion: reduceMotion)
+                        .padding(.bottom, Self.photoChipGap)
+                        .transition(reduceMotion ? AnyTransition(.opacity) : AnyTransition(.blurReplace))
                 }
             }
             .animation(reduceMotion ? .none : AskStage.animation, value: store.pendingPhoto != nil)

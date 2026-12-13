@@ -9674,7 +9674,7 @@
       }
     },
     "Photo attached" : {
-      "comment" : "Title on the chip above the Ask composer while a photo waits to go with the reader's next question. Also what VoiceOver calls a photo above a question when the app gave it no description.",
+      "comment" : "What VoiceOver calls the photo waiting above the Ask composer to go with the reader's next question, and a photo above a question when the app gave it no description.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -11341,7 +11341,7 @@
       }
     },
     "Remove photo" : {
-      "comment" : "VoiceOver label for the button on the chip above the Ask composer that takes the waiting photo back out.",
+      "comment" : "VoiceOver label for the cross on the photo waiting above the Ask composer, which takes the photo back out.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
