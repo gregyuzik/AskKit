@@ -107,10 +107,10 @@ nonisolated public struct AskStage: Equatable, Sendable {
     /// instead (house rule 8).
     static let animation = Animation.spring(keyboardSpring)
 
-    /// The spring the system's keyboard comes and goes on. UIKit names it only
-    /// by the curve in the keyboard's notifications, which no SwiftUI animation
-    /// takes, so the spring is written out here, and `AskKeyboardSpringTests`
-    /// holds it to the one UIKit makes for that curve.
+    /// The spring the system's keyboard comes and goes on. Nothing public names
+    /// it (the curve in the keyboard's notifications is no SwiftUI animation's,
+    /// and gives UIKit another spring), so it is written out here, as read off
+    /// the layers the keyboard moves (`AskKeyboardSpringTests`).
     static let keyboardSpring = Spring(duration: 4.0 / 15.0)
 
     /// The stage a thread is at.

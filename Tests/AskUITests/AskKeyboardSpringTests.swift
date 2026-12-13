@@ -2,9 +2,6 @@
 
 import SwiftUI
 import Testing
-#if os(iOS)
-import UIKit
-#endif
 
 @testable import AskUI
 
@@ -32,27 +29,18 @@ import UIKit
         #expect(zip(positions, positions.dropFirst()).allSatisfy { $0 <= $1 })
     }
 
-    #if os(iOS)
-    /// The spring UIKit makes for the curve and the duration the keyboard's
-    /// notifications carry (`keyboardAnimationCurveUserInfoKey`,
-    /// `keyboardAnimationDurationUserInfoKey`). The curve is none of
-    /// `UIView.AnimationCurve`'s named ones, so a system that changed it would
-    /// say so nowhere but here.
-    @Test func theSpringIsTheOneUIKitMovesTheKeyboardOn() throws {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 800))
-        let view = UIView(frame: CGRect(x: 0, y: 700, width: 100, height: 50))
-        window.addSubview(view)
-        let keyboardCurve: UInt = 7
-        UIView.animate(withDuration: 0.3833, delay: 0, options: .init(rawValue: keyboardCurve << 16)) {
-            view.frame.origin.y = 300
-        }
-        let animation = try #require(view.layer.animation(forKey: "position") as? CASpringAnimation)
-        #expect(animation.mass == 1)
-        #expect(abs(animation.stiffness - AskStage.keyboardSpring.stiffness) < 1)
-        #expect(abs(animation.damping - AskStage.keyboardSpring.damping) < 0.1)
-        view.layer.removeAllAnimations()
+    /// The spring read off the layers the keyboard moves, its own and the
+    /// screen's: mass 1, stiffness 555.03, damping 47.12 (2026-12-13).
+    ///
+    /// Read by hand, with the demo's keyboard coming up, because nothing public
+    /// gives it: the curve the keyboard's notifications name makes
+    /// `UIView.animate` another spring (mass 3, stiffness 1000, damping 500).
+    @Test func theSpringIsTheOneTheKeyboardWasSeenMovingOn() {
+        let spring = AskStage.keyboardSpring
+        #expect(spring.mass == 1)
+        #expect(abs(spring.stiffness - 555.03) < 1)
+        #expect(abs(spring.damping - 47.12) < 0.1)
     }
-    #endif
 }
 
 #endif
