@@ -8,7 +8,8 @@ is a menu on iOS and iPadOS, the last of the bar's leading items; the title's me
 Mac a pop-up in the toolbar and the View menu (⌘1 and ⌘2). The demo opens where it was left, on the
 library the first time. Both domains share one model seam, as a host's Asks would, and each keeps its
 turn going while the other is on screen. The demo declares no Private Cloud Compute entitlement, so it
-always answers on the device.
+always answers on the device. Its App Intent, "Ask the Demo" (`AskDemoIntent`), asks the library one
+question from the Shortcuts app.
 
 Its Ask tab wears `askkit.bubbles`, a custom symbol in its asset catalog, and its mark the symbol's
 `askkit.bubbles.fill` sibling: three speech bubbles of one size, each up and to the right of the one in
