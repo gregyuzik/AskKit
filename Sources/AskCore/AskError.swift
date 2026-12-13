@@ -195,55 +195,73 @@ nonisolated public enum AskError: LocalizedError, Equatable, Sendable, Codable {
 
     /// The line the thread shows. Copy that names the app stays in the host's
     /// catalog and reaches AskUI through `AskBrand`; these are the neutral
-    /// lines AskCore owns.
-    public var errorDescription: String? {
-        switch self {
-        case .modelUnavailable(let why):
-            return Self.unavailableMessage(why)
-        case .couldNotAnswer, .model, .stopped:
-            // One line for the three: from the reader's side these are the same
-            // event, the app having nothing trustworthy to say.
-            return String(localized: "Couldn't answer that just now. Please try again.", bundle: #bundle,
-                          comment: "Shown when a model was available but the Ask turn timed out, failed, or produced no answer. Retryable, so Try Again is offered.")
-        case .ungrounded, .refused:
-            return String(localized: "Couldn't answer that question. Try asking it another way.", bundle: #bundle,
-                          comment: "Shown when the model refused an Ask question, or answered without reading the reader's own data so the answer was discarded.")
-        case .privateCloudUnreachable:
-            return String(localized: "Couldn't reach Private Cloud Compute. Try again.", bundle: #bundle,
-                          comment: "Shown when an Ask turn failed because Private Cloud Compute could not be reached. Retryable.")
-        case .contextTooLarge:
-            return String(localized: "This conversation got too long to carry on. Start a new chat and ask again.", bundle: #bundle,
-                          comment: "Shown when an Ask conversation overflowed the model's context window. New Chat is the toolbar button that starts over.")
-        case .photosNotSupported:
-            return String(localized: "Couldn't read the photo. Ask again without it.", bundle: #bundle,
-                          comment: "Shown when a question was asked with a photo and the model answering it can't take photos. Not retryable: asking again with the photo fails the same way, so the reader is told to ask without it.")
-        case .requestNotSupported:
-            return String(localized: "Couldn't answer that. The model doesn't support what this app asks of it.", bundle: #bundle,
-                          comment: "Shown when the model answering can't take what the app's request asks of it: a feature, an output format or content the model doesn't support. Not the reader's doing, and not retryable: asking again fails the same way. \"The model\" is the Apple Intelligence model answering; \"this app\" is the app showing the line, unnamed.")
-        case .quotaReached:
-            return String(localized: "Private Cloud Compute has reached today's limit.", bundle: #bundle,
-                          comment: "Shown when Private Cloud Compute's daily quota, the reader's iCloud account's, is spent. When it comes back is a sentence of its own after this one, on the quota banner and on the settings card, as a time or as a day and a time.")
-        }
-    }
+    /// lines AskCore owns, in the app's language.
+    public var errorDescription: String? { String(localized: localizedStringResource) }
 
     /// The line for a reason no tier can serve.
     public static func unavailableMessage(_ why: AskUnavailability) -> String {
+        String(localized: unavailableResource(why))
+    }
+
+    private static func unavailableResource(_ why: AskUnavailability) -> LocalizedStringResource {
         switch why {
         case .appleIntelligenceOff:
-            return String(localized: "Apple Intelligence is turned off. Turn it on in Settings.", bundle: #bundle,
-                          comment: "Shown when no model can answer because the reader has not turned Apple Intelligence on. The Mac variation names the Mac's app, System Settings, where the other says Settings.")
+            return LocalizedStringResource("Apple Intelligence is turned off. Turn it on in Settings.", bundle: #bundle,
+                                           comment: "Shown when no model can answer because the reader has not turned Apple Intelligence on. The Mac variation names the Mac's app, System Settings, where the other says Settings.")
         case .deviceNotEligible:
-            return String(localized: "This device can't run Apple Intelligence.", bundle: #bundle,
-                          comment: "Shown when the hardware is not eligible for Apple Intelligence — there is nothing the reader can turn on. The Mac variation says \"this Mac\" where the other says \"this device\".")
+            return LocalizedStringResource("This device can't run Apple Intelligence.", bundle: #bundle,
+                                           comment: "Shown when the hardware is not eligible for Apple Intelligence — there is nothing the reader can turn on. The Mac variation says \"this Mac\" where the other says \"this device\".")
         case .modelNotReady:
-            return String(localized: "Apple Intelligence is still downloading. Ask again once it has finished.", bundle: #bundle,
-                          comment: "Shown when the Apple Intelligence model assets are still downloading.")
+            return LocalizedStringResource("Apple Intelligence is still downloading. Ask again once it has finished.", bundle: #bundle,
+                                           comment: "Shown when the Apple Intelligence model assets are still downloading.")
         case .languageNotSupported:
-            return String(localized: "Apple Intelligence doesn't support this language yet.", bundle: #bundle,
-                          comment: "Shown when Apple Intelligence works but does not support the app's language, so no question can be answered. Hebrew is one such language.")
+            return LocalizedStringResource("Apple Intelligence doesn't support this language yet.", bundle: #bundle,
+                                           comment: "Shown when Apple Intelligence works but does not support the app's language, so no question can be answered. Hebrew is one such language.")
         case .notEntitled, .offline, .systemNotReady, .unknown:
-            return String(localized: "Couldn't reach Apple Intelligence right now. Try again later.", bundle: #bundle,
-                          comment: "Shown when no model can answer for a reason the app cannot name — a tier that is not ready, no network behind Private Cloud Compute, or a reason newer than this build.")
+            return LocalizedStringResource("Couldn't reach Apple Intelligence right now. Try again later.", bundle: #bundle,
+                                           comment: "Shown when no model can answer for a reason the app cannot name — a tier that is not ready, no network behind Private Cloud Compute, or a reason newer than this build.")
+        }
+    }
+}
+
+/// What Siri and Shortcuts say when an App Intent throws one, so an intent
+/// throws an `AskError` as it is, with no error of its own around it.
+///
+/// **The one line of an error's they read.** AppIntents' `AppIntentError` page:
+/// define an error "that conforms to `CustomLocalizedStringResourceConvertible`
+/// and throw it from your intent's `perform()` method". Any other error is the
+/// system's own "something went wrong", one with an `errorDescription` too.
+///
+/// A resource rather than a string, so the system reads it in the language the
+/// person asked in, which needn't be the app's.
+nonisolated extension AskError: CustomLocalizedStringResourceConvertible {
+    public var localizedStringResource: LocalizedStringResource {
+        switch self {
+        case .modelUnavailable(let why):
+            return Self.unavailableResource(why)
+        case .couldNotAnswer, .model, .stopped:
+            // One line for the three: from the reader's side these are the same
+            // event, the app having nothing trustworthy to say.
+            return LocalizedStringResource("Couldn't answer that just now. Please try again.", bundle: #bundle,
+                                           comment: "Shown when a model was available but the Ask turn timed out, failed, or produced no answer. Retryable, so Try Again is offered.")
+        case .ungrounded, .refused:
+            return LocalizedStringResource("Couldn't answer that question. Try asking it another way.", bundle: #bundle,
+                                           comment: "Shown when the model refused an Ask question, or answered without reading the reader's own data so the answer was discarded.")
+        case .privateCloudUnreachable:
+            return LocalizedStringResource("Couldn't reach Private Cloud Compute. Try again.", bundle: #bundle,
+                                           comment: "Shown when an Ask turn failed because Private Cloud Compute could not be reached. Retryable.")
+        case .contextTooLarge:
+            return LocalizedStringResource("This conversation got too long to carry on. Start a new chat and ask again.", bundle: #bundle,
+                                           comment: "Shown when an Ask conversation overflowed the model's context window. New Chat is the toolbar button that starts over.")
+        case .photosNotSupported:
+            return LocalizedStringResource("Couldn't read the photo. Ask again without it.", bundle: #bundle,
+                                           comment: "Shown when a question was asked with a photo and the model answering it can't take photos. Not retryable: asking again with the photo fails the same way, so the reader is told to ask without it.")
+        case .requestNotSupported:
+            return LocalizedStringResource("Couldn't answer that. The model doesn't support what this app asks of it.", bundle: #bundle,
+                                           comment: "Shown when the model answering can't take what the app's request asks of it: a feature, an output format or content the model doesn't support. Not the reader's doing, and not retryable: asking again fails the same way. \"The model\" is the Apple Intelligence model answering; \"this app\" is the app showing the line, unnamed.")
+        case .quotaReached:
+            return LocalizedStringResource("Private Cloud Compute has reached today's limit.", bundle: #bundle,
+                                           comment: "Shown when Private Cloud Compute's daily quota, the reader's iCloud account's, is spent. When it comes back is a sentence of its own after this one, on the quota banner and on the settings card, as a time or as a day and a time.")
         }
     }
 }
