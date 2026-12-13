@@ -83,11 +83,25 @@ nonisolated extension SessionPropertyValues {
 /// place is one check and one count under one lock, so calls that run at
 /// once can't all pass the check before any counts.
 nonisolated final class AskToolCallBudget: Sendable {
-    private let state = Mutex<(limit: Int?, taken: Int, made: Set<String>)>((nil, 0, []))
+    private struct State {
+        var limit: Int?
+        var taken = 0
+        var made: Set<String> = []
+        var holder: AskGenerationHolder?
+    }
+    private let state = Mutex(State())
 
     /// A new request's counts, at zero, under `limit`: nil runs every call.
-    func begin(limit: Int?) {
-        state.withLock { $0 = (limit, 0, []) }
+    /// `holder` is the generation gate's holder the request runs under, which
+    /// lends its place to the tools' own generations, and nil on Private Cloud
+    /// Compute, which holds no gate.
+    func begin(limit: Int?, holder: AskGenerationHolder? = nil) {
+        state.withLock { $0 = State(limit: limit, holder: holder) }
+    }
+
+    /// The generation gate's holder the request runs under.
+    var holder: AskGenerationHolder? {
+        state.withLock { $0.holder }
     }
 
     /// The call with this ID was made: what the profile's `onToolCall` hears.
@@ -157,9 +171,14 @@ nonisolated struct AskLimitedTool<Base: Tool>: Tool {
     var parameters: GenerationSchema { held.tool.parameters }
     var includesSchemaInInstructions: Bool { held.tool.includesSchemaInInstructions }
 
+    /// A call within the limit borrows the turn's place at the generation
+    /// gate, for a tool that asks the model (`AskGenerationHolder.lending(_:)`).
     @concurrent func call(arguments: Base.Arguments) async throws -> Prompt {
         guard budget.take() else { return Prompt(AskContinuation.toolCallLimitLine) }
-        return try await held.tool.call(arguments: arguments).promptRepresentation
+        guard let holder = budget.holder else {
+            return try await held.tool.call(arguments: arguments).promptRepresentation
+        }
+        return try await holder.lending { try await held.tool.call(arguments: arguments).promptRepresentation }
     }
 }
 

@@ -24,6 +24,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   The tools of a `conversationOnly` group stay on, so a change the model looks up first still reaches its
   card. It is false by default, and changes nothing on Private Cloud Compute. A seam of your own finds the
   tools to keep in `AskGenerationRequest.toolsAfterFirstCalls`.
+- **A tool can ask the model.** A domain's tool can run a generation of its own through
+  `AskGenerationGate.run` while its on-device turn is answering, as Apple's Foundation Models skill shows.
+  It used to wait for the turn that was waiting for it, until the turn ran out of time. The app's other
+  generations still wait for the turn.
 
 ### Changed
 

@@ -126,6 +126,14 @@ from `answersAfterFirstCalls` and the tools that read go off after a request's f
 once all run. The tools of a `conversationOnly` group stay: asked to lend or retire something, the model
 looks it up before it proposes, whatever the instructions say.
 
+**A tool can ask the model.** Run its generation through `AskGenerationGate.run`, as anywhere else in
+your app: in a tool that an on-device turn's model called, it goes ahead inside the turn, while the
+app's other generations wait. The turn's deadline keeps running, so keep the tool's own generation short.
+Call `run` from the tool's own task or from one it starts with `Task { }`; a `Task.detached` doesn't know
+its turn, and waits for the turn that is waiting for it. A tool that stops its generation and answers
+without it returns once that generation has ended. All this holds in a session `AppleModelSeam` made, a
+seam that wraps it included. In a session your own seam builds, the tool's generation waits for the turn.
+
 **A search takes lists, so several things are one call.** Asked about several things, the model writes a
 call for each, all in one step, and a call past a request's three still costs the model its writing.
 With the demo's one query and one kind, "Which of those is the oldest?" searched each title the turn had

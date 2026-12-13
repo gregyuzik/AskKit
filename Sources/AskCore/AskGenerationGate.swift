@@ -26,8 +26,14 @@ import Synchronization
 /// the generation gate moves on without it: the wedged task stays suspended
 /// on its own call, but every caller after it proceeds.
 ///
-/// Not re-entrant: a `run` body that calls `run` waits behind itself until
-/// its own deadline presumes it wedged.
+/// **A tool can ask the model.** An on-device turn holds the generation gate
+/// until it has answered, its tools' calls included, and lends its place to
+/// those calls: a generation a tool runs through `run` goes ahead inside the
+/// turn, one at a time among the turn's tools, while the app's other
+/// generations wait as ever (`AskGenerationLoan`).
+///
+/// Not re-entrant otherwise: a `run` body that itself calls `run` waits behind
+/// itself until its own deadline presumes it wedged.
 public actor AskGenerationGate {
     /// The process's one generation gate, where `run` and every
     /// `AppleModelSeam` wait. There is no other: the initializer isn't
@@ -154,8 +160,15 @@ public actor AskGenerationGate {
     ///
     /// The generation gate moves on once the body has returned and so has
     /// every generation it started in a task of its own
-    /// (`AskGenerationProducers`): an `AppleAskSession` stream the body let
+    /// (`AskGenerationHolder`): an `AppleAskSession` stream the body let
     /// go of holds it until the task running `streamResponse` has returned.
+    ///
+    /// **In a tool that an on-device turn's model called, `body` runs inside
+    /// the turn**, which holds the gate and is waiting for the tool. Call
+    /// this from the tool's own task, or from one it starts with `Task { }`:
+    /// a `Task.detached` doesn't carry the turn's loan, so it waits at the
+    /// gate for a turn that is waiting for it. So does a tool of a session
+    /// `AppleModelSeam` didn't make, whose calls AskKit never sees.
     ///
     /// The body waits at the process's one generation gate, where every
     /// `AppleModelSeam`'s on-device generations wait too, and a holder
@@ -204,34 +217,54 @@ public actor AskGenerationGate {
             )
             throw AskInferenceHold.HeldError()
         }
-        let id = try await gate.acquire()
+        // A tool's generation goes ahead inside the turn whose model called
+        // the tool: the turn holds the gate until the tool has answered.
+        if let loan = AskGenerationLoan.current, let place = loan.take() {
+            defer { loan.giveBack() }
+            return try await hold(
+                place.queue, deadline: min(deadline, place.remaining), logSubsystem: logSubsystem, body
+            )
+        }
+        return try await hold(gate, deadline: deadline, logSubsystem: logSubsystem, body)
+    }
+
+    /// Runs `body` once `queue`, the generation gate or a turn's queue for its
+    /// tools (`AskGenerationHolder.toolQueue`), lets it in.
+    private static func hold<T>(
+        isolation: isolated (any Actor)? = #isolation,
+        _ queue: AskGenerationGate,
+        deadline: Duration,
+        logSubsystem: String?,
+        _ body: () async throws -> T
+    ) async throws -> T {
+        let id = try await queue.acquire()
         // The holder's time starts here, for the watchdog and for the wait on
-        // its producers alike.
-        let acquired = ContinuousClock.now
+        // its generations alike.
+        let holder = AskGenerationHolder(until: .now + deadline)
         // Detached, so the watchdog takes neither the caller's actor nor its
         // priority: it only sleeps, then tells the generation gate this
         // holder's time is up.
         let watchdog = Task.detached(priority: .utility) {
             try? await Task.sleep(for: deadline)
             guard !Task.isCancelled else { return }
-            await gate.expire(owner: id, after: deadline, loggingUnder: logSubsystem)
+            await queue.expire(owner: id, after: deadline, loggingUnder: logSubsystem)
         }
-        let producers = AskGenerationProducers()
         // However the body ends, in this order: the generations it started
         // return, the generation gate moves on, then the watchdog stands
         // down. One `defer` rather than a release on each path: Swift 6.4
         // lets a `defer` await (SE-0493).
         defer {
-            await producers.settle(by: acquired + deadline)
-            await gate.release(owner: id)
+            await holder.settle()
+            await queue.release(owner: id)
             watchdog.cancel()
         }
-        return try await AskGenerationProducers.$current.withValue(producers) { try await body() }
+        return try await AskGenerationHolder.$current.withValue(holder) { try await body() }
     }
 }
 
-/// The generations a holder's body started that run in a task of their own,
-/// which the generation gate waits for before it lets the next caller in.
+/// One holder of the generation gate, and what the gate waits for before it
+/// lets the next caller in: the generations the holder's body started that run
+/// in a task of their own, and those of the tools its model called.
 ///
 /// **A reader that stops reading doesn't stop the generation.** A streamed
 /// generation runs in a task of its own (`AppleAskSession`'s `stream`), which
@@ -242,38 +275,165 @@ public actor AskGenerationGate {
 /// prevent. So the session hands that task to the holder it was started
 /// under (`current`), and `AskGenerationGate.run` waits for it to return,
 /// for no longer than the holder's deadline.
-nonisolated final class AskGenerationProducers: Sendable {
-    /// The producers of the holder whose body this task runs in, or nil
-    /// outside one: a Private Cloud Compute generation, and a stream read
-    /// outside the generation gate, hand their task to nobody.
-    @TaskLocal static var current: AskGenerationProducers?
+nonisolated final class AskGenerationHolder: Sendable {
+    /// The holder whose body this task runs in, or nil outside one: a Private
+    /// Cloud Compute generation, and a stream read outside the generation
+    /// gate, hand their task to nobody, and lend their tools nothing.
+    @TaskLocal static var current: AskGenerationHolder?
 
-    private let tasks = Mutex<[Task<Void, Never>]>([])
+    /// Where the generations of the tools its model called take turns: one
+    /// queue for them all, since a model can call several tools at once.
+    let toolQueue = AskGenerationGate()
+    /// When the holder is presumed wedged, and the generation gate moves on
+    /// without it. It waits for nothing, and lends nothing, past this.
+    let deadline: ContinuousClock.Instant
+
+    private struct State {
+        /// The generations it started in a task of their own.
+        var tasks: [Task<Void, Never>] = []
+        /// Its model's tool calls that haven't ended.
+        var loans: [AskGenerationLoan] = []
+        /// It is letting the generation gate go.
+        var hasEnded = false
+    }
+    private let state = Mutex(State())
+
+    init(until deadline: ContinuousClock.Instant) {
+        self.deadline = deadline
+    }
 
     /// Hold the generation gate until `task` has returned too.
     func adopt(_ task: Task<Void, Never>) {
-        tasks.withLock { $0.append(task) }
+        state.withLock { $0.tasks.append(task) }
     }
 
-    /// Wait until every task adopted has returned, or `deadline` passes.
+    /// Runs `call`, a call its model made to a tool, with the holder's place
+    /// lent to the generations the tool asks for, and returns once those have
+    /// ended too.
+    ///
+    /// **The runtime is free while a tool runs.** Apple's Foundation Models
+    /// skill gives a second session as a use of a tool (`tool-calling.md`):
+    /// "You can run a new `LanguageModelSession` with a different model
+    /// _inside a tool body_ and original model will wait for the tool to
+    /// return the result". It is free only until then, so a generation the
+    /// call let go of, as a tool that gives up on one does, is waited for
+    /// before the model is given the result and goes on.
+    nonisolated(nonsending) func lending<T>(
+        _ call: nonisolated(nonsending) () async throws -> T
+    ) async rethrows -> T {
+        let loan = AskGenerationLoan(from: self)
+        let isLent = state.withLock { state in
+            if !state.hasEnded { state.loans.append(loan) }
+            return !state.hasEnded
+        }
+        guard isLent else { return try await AskGenerationLoan.$current.withValue(nil) { try await call() } }
+        defer {
+            if !loan.end() { await wait { await loan.becomeIdle() } }
+            state.withLock { state in state.loans.removeAll { $0 === loan } }
+        }
+        return try await AskGenerationLoan.$current.withValue(loan) { try await call() }
+    }
+
+    /// Wait until every generation the holder answers for has ended, or its
+    /// deadline passes. The tasks it adopted come first: one may be waiting
+    /// for a tool, which goes on borrowing until that task has returned. A
+    /// tool still running after them waits at the generation gate for its
+    /// next generation, as anyone does.
+    func settle() async {
+        let tasks = state.withLock { state in
+            defer { state.tasks = [] }
+            return state.tasks
+        }
+        if !tasks.isEmpty {
+            await wait { for task in tasks { await task.value } }
+        }
+        let busy = state.withLock { state in
+            state.hasEnded = true
+            return state.loans
+        }.filter { !$0.end() }
+        if !busy.isEmpty {
+            await wait { for loan in busy { await loan.becomeIdle() } }
+        }
+    }
+
+    /// Waits for `work`, or until the holder's deadline passes, since a
+    /// generation stuck on a hung framework call never returns.
     ///
     /// **Deaf to the caller's cancellation**, since a cancelled caller is the
     /// case it exists for: a stopped turn's generation is cancelled, not
     /// awaited. So the wait runs in a task of its own, which inherits no
     /// cancellation, and awaiting that task's value doesn't answer to it
-    /// either. `AskDeadline` bounds it, because a producer stuck on a hung
-    /// framework call never returns.
-    func settle(by deadline: ContinuousClock.Instant) async {
-        let pending = tasks.withLock { tasks in
-            defer { tasks = [] }
-            return tasks
+    /// either.
+    private func wait(for work: @escaping @Sendable () async -> Void) async {
+        await Task { [deadline] in _ = try? await AskDeadline.run(until: deadline, on: .continuous, work) }.value
+    }
+}
+
+/// One tool call's loan of its turn's place at the generation gate
+/// (`AskGenerationHolder.lending(_:)`).
+///
+/// **It ends with the call.** A tool can start work that outlives it, and by
+/// then the turn's model is writing again, so a generation that work asks for
+/// waits at the generation gate.
+nonisolated final class AskGenerationLoan: Sendable {
+    /// The loan of the tool call this task runs in, or nil outside one.
+    @TaskLocal static var current: AskGenerationLoan?
+
+    private struct State {
+        var hasEnded = false
+        /// The generations asked for under the loan that haven't ended.
+        var running = 0
+        /// Who waits for `running` to reach zero, once the loan has ended.
+        var waiting: [CheckedContinuation<Void, Never>] = []
+    }
+    private let state = Mutex(State())
+    private let holder: AskGenerationHolder
+
+    init(from holder: AskGenerationHolder) {
+        self.holder = holder
+    }
+
+    /// A generation's place inside the turn: the queue it waits in, and how
+    /// long the turn may still hold the generation gate. Nil once the loan
+    /// has ended or that time is up, and the generation waits at the gate
+    /// instead. A place taken is given back (`giveBack()`).
+    func take() -> (queue: AskGenerationGate, remaining: Duration)? {
+        let remaining = holder.deadline - .now
+        guard remaining > .zero else { return nil }
+        let isOpen = state.withLock { state in
+            if !state.hasEnded { state.running += 1 }
+            return !state.hasEnded
         }
-        guard !pending.isEmpty else { return }
-        let wait = Task {
-            _ = try? await AskDeadline.run(until: deadline, on: .continuous) {
-                for task in pending { await task.value }
+        return isOpen ? (holder.toolQueue, remaining) : nil
+    }
+
+    func giveBack() {
+        let waiting = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+            state.running -= 1
+            guard state.running == 0 else { return [] }
+            defer { state.waiting = [] }
+            return state.waiting
+        }
+        for waiter in waiting { waiter.resume() }
+    }
+
+    /// Ends the loan: nothing starts under it from here on. False while a
+    /// generation is still running under it (`becomeIdle()`).
+    func end() -> Bool {
+        state.withLock { state in
+            state.hasEnded = true
+            return state.running == 0
+        }
+    }
+
+    /// Returns once the generations under an ended loan have ended.
+    func becomeIdle() async {
+        await withCheckedContinuation { continuation in
+            let isIdle = state.withLock { state in
+                if state.running > 0 { state.waiting.append(continuation) }
+                return state.running == 0
             }
+            if isIdle { continuation.resume() }
         }
-        await wait.value
     }
 }

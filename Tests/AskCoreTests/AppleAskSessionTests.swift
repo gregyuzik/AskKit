@@ -929,6 +929,101 @@ struct AppleAskSessionTests {
         #expect(!unwinding.hasLeft)
         unwinding.release()
     }
+
+    // MARK: - A tool that asks the model
+
+    /// A turn's session as the seam builds one, with `tool`, read as the
+    /// engine reads it: under the generation gate on device, and outside it on
+    /// Private Cloud Compute.
+    private func makeAskingTurn(_ tool: AskingTool, onDevice: Bool = true) -> (AskGatedSession, LanguageModelSession) {
+        let model = ScriptedModel(responses: [], calling: ToolCallingRecorder(wanted: 1))
+        let (inner, toolCalls) = AppleAskSession.makeLanguageModelSession(
+            model: model, tools: [tool], instructions: "Answer."
+        )
+        let session = AppleAskSession(
+            session: inner, toolCalls: toolCalls, contextSize: 4096, answerCap: nil, planCap: nil
+        ) { instructions in LanguageModelSession(model: model, instructions: instructions) }
+        let seam = AppleModelSeam(status: AskModelStatus(), privateCloudCompute: .undeclared, gate: tool.gate)
+        return (AskGatedSession(base: session, seam: seam, onDevice: onDevice) {}, inner)
+    }
+
+    private func drain(_ turn: AskGatedSession) async throws {
+        for try await _ in turn.stream(request("What should I play?", requiresToolCall: true, maximumToolCalls: 3)) {}
+    }
+
+    /// **A tool can ask the model while its turn holds the gate**, as Apple's
+    /// Foundation Models skill has one do (`AskGenerationHolder.lending(_:)`),
+    /// and the app's other generations still wait for the turn: one that
+    /// queued before the tool asked goes in after it. A tool that waited at
+    /// the gate would wait for the turn that is waiting for it, until the
+    /// turn was presumed wedged.
+    @Test func aToolAsksTheModelInsideItsTurn() async throws {
+        let gate = AskGenerationGate()
+        let order = Mutex<[String]>([])
+        let other = Mutex<Task<Void, any Error>?>(nil)
+        let (turn, inner) = makeAskingTurn(AskingTool(gate: gate) {
+            // Detached: a `Task` started in the tool would be the tool's own.
+            other.withLock {
+                $0 = Task.detached {
+                    try await AskGenerationGate.run(gate: gate) { order.withLock { $0.append("the app's") } }
+                }
+            }
+            try await spin("the app's generation to queue") { await gate.queueDepth == 1 }
+        } duringItsGeneration: {
+            order.withLock { $0.append("the tool's") }
+        })
+        try await drain(turn)
+        try await other.withLock { $0 }?.value
+        #expect(order.withLock { $0 } == ["the tool's", "the app's"])
+        #expect(toolOutputs(inner.transcript) == ["The model says: Scripted."])
+    }
+
+    /// A turn stopped while its tool is asking the model: the next generation
+    /// waits for the tool's to return.
+    @Test func aStoppedTurnHoldsTheGenerationGateUntilItsToolsGenerationReturns() async throws {
+        let gate = AskGenerationGate()
+        let unwinding = GateTestHold()
+        let (turn, _) = makeAskingTurn(AskingTool(gate: gate) {} duringItsGeneration: { await unwinding.hold() })
+        let reader = Task { try await drain(turn) }
+        try await spin("the tool's generation to start") { unwinding.hasArrived }
+        let entered = Mutex<[Bool]>([])
+        let next = Task {
+            try await AskGenerationGate.run(gate: gate) { entered.withLock { $0.append(unwinding.hasLeft) } }
+        }
+        // Or until it went straight in, which the expectation below catches.
+        try await spin("the next generation to queue") {
+            await gate.queueDepth == 1 || !entered.withLock { $0 }.isEmpty
+        }
+        reader.cancel()
+        _ = await reader.result
+        // Room for a release that must not happen.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(entered.withLock { $0 }.isEmpty)
+        unwinding.release()
+        try await next.value
+        #expect(entered.withLock { $0 } == [true])
+    }
+
+    /// Private Cloud Compute holds no gate, so it has no place there to lend:
+    /// its tool's own generation, on device, waits for the app's.
+    @Test func aPrivateCloudTurnsToolWaitsAtTheGenerationGate() async throws {
+        let gate = AskGenerationGate()
+        let running = GateTestHold()
+        let app = Task { try await AskGenerationGate.run(gate: gate) { await running.hold() } }
+        try await spin("the app's generation to start") { running.hasArrived }
+        let entered = Mutex<[Bool]>([])
+        let (turn, _) = makeAskingTurn(AskingTool(gate: gate) {} duringItsGeneration: {
+            entered.withLock { $0.append(running.hasLeft) }
+        }, onDevice: false)
+        let reader = Task { try await drain(turn) }
+        try await spin("the tool's generation to queue") {
+            await gate.queueDepth == 1 || !entered.withLock { $0 }.isEmpty
+        }
+        running.release()
+        try await reader.value
+        try await app.value
+        #expect(entered.withLock { $0 } == [true])
+    }
 }
 
 // MARK: - A model that fails
@@ -1094,6 +1189,36 @@ nonisolated struct LatchedSearch: Tool {
         runs.note()
         await latch.arrive()
         return "Rumours"
+    }
+}
+
+/// A tool that asks the model for its answer through `gate`, as any feature
+/// of the host's does.
+nonisolated struct AskingTool: Tool {
+    let name = ScriptedSearch.toolName
+    let description = "Searches the reader's records."
+    let gate: AskGenerationGate
+    let beforeAsking: @Sendable () async throws -> Void
+    let duringItsGeneration: @Sendable () async -> Void
+
+    init(
+        gate: AskGenerationGate,
+        beforeAsking: @escaping @Sendable () async throws -> Void,
+        duringItsGeneration: @escaping @Sendable () async -> Void
+    ) {
+        self.gate = gate
+        self.beforeAsking = beforeAsking
+        self.duringItsGeneration = duringItsGeneration
+    }
+
+    func call(arguments: ScriptedSearch.Arguments) async throws -> String {
+        try await beforeAsking()
+        return try await AskGenerationGate.run(gate: gate) {
+            await duringItsGeneration()
+            let reply = try await LanguageModelSession(model: ScriptedModel(responses: []))
+                .respond(to: arguments.query, generating: AskProseReply.self)
+            return "The model says: \(reply.content.answer)"
+        }
     }
 }
 
