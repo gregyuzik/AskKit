@@ -508,15 +508,15 @@ ios_sim() {
 # does, since some compile for the Mac alone. One floor a way of counting, as
 # `step_test`'s:
 # - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
-#   test function once: 2,041.
+#   test function once: 2,117.
 # - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart:
-#   2,415.
+#   2,585.
 # Like `step_test`'s, both leave no room and move with the tests.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
-IOS_TEST_FUNCTIONS_FLOOR=2041
-IOS_TEST_FLOOR=2415
+IOS_TEST_FUNCTIONS_FLOOR=2117
+IOS_TEST_FLOOR=2585
 step_build_ios_tests() { # simulator
   local log="$logs/build-ios-tests.log"
   say "AskKit-Package tests, built for iPhone 18 Pro ($1)"

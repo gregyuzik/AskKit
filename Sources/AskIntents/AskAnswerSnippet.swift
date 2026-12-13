@@ -29,8 +29,8 @@ public import SwiftUI
 /// (`AskAnswer.mentioned`).
 ///
 /// **It all shows at once, at every text size.** The words come first, whole:
-/// as they or the type grow, rows make way, and only then the last of the
-/// words.
+/// as they or the type grow, rows make way, then an accessibility size steps
+/// down, and only then is the last of the words cut.
 ///
 /// The system draws it once, outside the app, so a row's picture has to be
 /// there already: one still to be loaded stays empty.
@@ -38,6 +38,7 @@ nonisolated public struct AskAnswerSnippet<Row: AskRow, RowContent: View>: View 
     private let words: String
     private let rows: [Row]
     private let content: (Row) -> RowContent
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// A glance, not the list: the app is the list.
     static var rowLimit: Int { 3 }
@@ -55,19 +56,30 @@ nonisolated public struct AskAnswerSnippet<Row: AskRow, RowContent: View>: View 
     @MainActor public var body: some View {
         AskHeightLimit(height: Self.heightLimit) {
             ViewThatFits(in: .vertical) {
-                ForEach((0...rows.count).reversed(), id: \.self) { count in
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(words).frame(maxWidth: .infinity, alignment: .leading)
-                        if count > 0 {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(rows.prefix(count)) { content($0) }
-                            }
-                        }
-                    }
-                    .padding()
+                ForEach((0...rows.count).reversed(), id: \.self) { card(showing: $0) }
+                ForEach(smallerSizes, id: \.self) { card(showing: 0).dynamicTypeSize($0) }
+            }
+        }
+    }
+
+    @MainActor private func card(showing count: Int) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(words).frame(maxWidth: .infinity, alignment: .leading)
+            if count > 0 {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(rows.prefix(count)) { content($0) }
                 }
             }
         }
+        .padding()
+    }
+
+    /// The accessibility sizes under the reader's, the largest first. The
+    /// guidelines' Typography page asks for as much text at the largest of them
+    /// "as you do at the largest standard font size", and five lines are all
+    /// that fits at it.
+    private var smallerSizes: [DynamicTypeSize] {
+        DynamicTypeSize.allCases.filter { $0 >= .accessibility1 && $0 < typeSize }.reversed()
     }
 }
 

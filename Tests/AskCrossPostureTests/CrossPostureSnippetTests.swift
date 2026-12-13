@@ -57,6 +57,18 @@ import Testing
         }
     }
 
+    #if os(iOS)
+    /// The words are nowhere else, so the largest size steps down until they
+    /// all fit, and no further. (The Mac's type has one size.)
+    @Test(arguments: [(sentences: 1, size: DynamicTypeSize.accessibility5), (2, .accessibility2)])
+    func theTypeStepsDownBeforeAWordIsCut(sentences: Int, size: DynamicTypeSize) async throws {
+        let answer = Self.answer(sentences: sentences)
+        let picture = try #require(await drawn(answer, size: .accessibility5).picture)
+        let words = try #require(await Self.heightOfWords(of: answer, size: size))
+        #expect(abs(picture.height - (32 + words)) <= 2)
+    }
+    #endif
+
     /// A short answer is a short card, though the system offers it a screen.
     @Test func aShortAnswerTakesNoMoreThanItNeeds() async throws {
         let picture = try #require(await drawn(AskAnswer(text: "Two.", matches: [], tiles: []), offered: 900).picture)
@@ -81,8 +93,12 @@ import Testing
 
     /// How tall an answer's words stand on their own, at the width a snippet
     /// 402 points wide gives them.
-    @MainActor private static func heightOfWords(of answer: AskAnswer<ShelfBook>, font: Font) -> Int? {
-        let renderer = ImageRenderer(content: Text(answer.plainText).font(font).frame(width: 370))
+    @MainActor private static func heightOfWords(
+        of answer: AskAnswer<ShelfBook>, size: DynamicTypeSize = .large, font: Font? = nil
+    ) -> Int? {
+        let renderer = ImageRenderer(
+            content: Text(answer.plainText).frame(width: 370).environment(\.dynamicTypeSize, size).environment(\.font, font)
+        )
         renderer.scale = 1
         return renderer.cgImage?.height
     }

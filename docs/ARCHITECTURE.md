@@ -1135,7 +1135,8 @@ A stop by the person or the system stays a `CancellationError`, with its reason 
 **The snippet shows the words and the tiles, never `mentioned`**, so a count draws no rows though its words
 may name some. Apple's guidelines give a snippet's view 400 points, and Shortcuts on an iPhone 18 Pro
 shows 340 of them before it scrolls. The snippet keeps to what shows at once, with the words first and
-whole: as they or the type grow, rows make way, and only then the last of the words.
+whole, since they are nowhere else: as they or the type grow, rows make way, then an accessibility size
+steps down, and only then is the last of the words cut.
 
 ### Evaluation and diagnostics
 
