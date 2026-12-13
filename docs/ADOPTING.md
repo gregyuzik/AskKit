@@ -11,8 +11,8 @@ outside the thread, for a Siri intent).
 ## Install
 
 A target that needs only the engine, or a type such as `AskLink`, takes `AskCore` alone. A third product,
-`AskEvaluations`, is for a test target and no other ([EVALUATING.md](EVALUATING.md)). The module
-names are generic, so check that nothing else in your build is called `AskCore` or `AskUI`. AskKit has no
+`AskEvaluations`, is for a test target and no other ([EVALUATING.md](EVALUATING.md)). The module names
+are generic, so check that nothing else in your build is called `AskCore` or `AskUI`. AskKit has no
 dependencies of its own. A shared package that also builds for tvOS or watchOS adds `.tvOS("27.2")` and
 `.watchOS("27.2")`; an app's project sets its deployment target itself.
 

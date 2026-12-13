@@ -56,13 +56,14 @@ median. These are never counted as right, and are named in the row:
 - **threw**: the turn ended in an error. It counts as asked.
 - **from the app**: your app answered without the model (`AskDomain.deterministicAnswer(for:)`). It says
   nothing about the model, so it isn't counted.
-- **not run**: no model could serve, for one because Apple Intelligence is off. Where that is so, the test
-  is cancelled, not passed.
+- **not run**: no model could answer, because Apple Intelligence is off, say. The test is then cancelled,
+  not passed.
 
 ## What a right answer is
 
-An `AskExpectation` checks each part you give it, and no other. Each part has a pass rate of its own, so
-you see what kind of mistake the model makes.
+An `AskExpectation` checks the parts you give it. Each has a pass rate of its own, so you see what kind of
+mistake the model makes. Two parts are checked without being given: a card nobody asked for is wrong, and
+so is an answer in another language than the question's.
 
 | Part | What it checks |
 |---|---|
@@ -70,10 +71,10 @@ you see what kind of mistake the model makes.
 | `says` | What its words say. `["shelf B", ["4", "four"]]` is "shelf B", and either "4" or "four". |
 | `never` | What neither its words nor a tile may hold. |
 | `tiles` | Which tiles show, and how many: `.exactly("1984")`, `.some(of: […])`, `.noTiles`. |
-| `card` | Which confirmation card it offers, by name. Left out, an answer that offers one is wrong. |
+| `card` | Which confirmation card it offers, by name. |
 | `kinds` | Which question kinds are right. |
 | `tools` | Which tools it calls, with which arguments, and which it must not, as Apple's `TrajectoryExpectation`. |
-| `language` | The language of the answer and its follow-ups. Left out, it is the question's. |
+| `language` | Which language the answer and its follow-ups are in. |
 
 Words are compared whole, whatever their case and accents: "3" isn't found in "1973". Two things to watch:
 
@@ -82,36 +83,6 @@ Words are compared whole, whatever their case and accents: "3" isn't found in "1
   compared.
 - **Write your own words for "no".** AskKit has no list of them, since each language has its own:
   `says: [["no", "not", "don't"]]`.
-
-For what these parts can't say, write a check of your own. It reads the answer with your own rows:
-
-```swift
-extension LibraryAnswers {
-    static let everyWay: AskEvaluation<LibraryDomain> = {
-        var evaluation = AskEvaluation("Library, every way", samples: samples) { _ in LibraryDomain() }
-        evaluation.checks = [
-            AskCheck("Names what it shows") { metric, turn in
-                let unnamed = turn.answer.tiles.filter { !turn.answer.plainText.localizedStandardContains($0.title) }
-                if turn.answer.tiles.isEmpty { return metric.ignore() }
-                if unnamed.isEmpty { return metric.passing() }
-                return metric.failing(rationale: "shows \(unnamed.map(\.title).joined(separator: ", ")) and doesn't say so")
-            }
-        ]
-        return evaluation
-    }()
-
-    @Test(.asks(everyWay)) func everyWayToAskIsAnswered() {
-        let result = EvaluationContext.current.result
-        #expect(result.aggregateValue(.mean(of: AskMetric.answered)) >= 0.8)
-        #expect(result.aggregateValue(.median(of: AskMetric.seconds)) < 10)
-    }
-}
-```
-
-For what only a reader can judge, such as tone, add Apple's `ModelJudgeEvaluator`. `AskEvaluation` is an
-`Evaluation`, so write one of your own around it that passes `dataset` and `subject(from:)` on and adds to
-its `evaluators`, as `PoliteAnswers` in
-[CrossPostureEvaluationTests.swift](../Tests/AskCrossPostureTests/CrossPostureEvaluationTests.swift) does.
 
 ## The ways to ask
 
@@ -162,20 +133,54 @@ card's title or an answer given without the model, stay in the language the test
 give an Xcode test plan a configuration for each language (Application Language): Xcode runs the tests once
 for each.
 
+## Checks of your own
+
+For what an `AskExpectation` can't say, write a check. It reads the answer, with your own rows, and passes,
+fails, gives a score or doesn't apply:
+
+```swift
+extension LibraryAnswers {
+    static let everyWay: AskEvaluation<LibraryDomain> = {
+        var evaluation = AskEvaluation("Library, every way", samples: samples) { _ in LibraryDomain() }
+        evaluation.checks = [
+            AskCheck("Names what it shows") { metric, turn in
+                let unnamed = turn.answer.tiles.filter { !turn.answer.plainText.localizedStandardContains($0.title) }
+                if turn.answer.tiles.isEmpty { return metric.ignore() }
+                if unnamed.isEmpty { return metric.passing() }
+                return metric.failing(rationale: "shows \(unnamed.map(\.title).joined(separator: ", ")) and doesn't say so")
+            }
+        ]
+        return evaluation
+    }()
+
+    @Test(.asks(everyWay)) func everyWayToAskIsAnswered() {
+        let result = EvaluationContext.current.result
+        #expect(result.aggregateValue(.mean(of: AskMetric.answered)) >= 0.8)
+        #expect(result.aggregateValue(.median(of: AskMetric.seconds)) < 10)
+    }
+}
+```
+
+For what only a reader can judge, such as tone, add Apple's `ModelJudgeEvaluator`. `AskEvaluation` is an
+`Evaluation`, so write one of your own around it that passes `dataset` and `subject(from:)` on and adds to
+its `evaluators`, as `PoliteAnswers` in
+[CrossPostureEvaluationTests.swift](../Tests/AskCrossPostureTests/CrossPostureEvaluationTests.swift) does.
+
 ## Comparing two wordings
 
 Run it under one label, change the wording, and run it under another:
 
 ```sh
-ASK_EVAL=main ASK_EVAL_RUNS=5 swift test --filter LibraryAnswers
-ASK_EVAL="short guide" ASK_EVAL_RUNS=5 swift test --filter LibraryAnswers
+ASK_EVAL=main ASK_EVAL_RUNS=12 swift test --filter LibraryAnswers
+ASK_EVAL="short guide" ASK_EVAL_RUNS=12 swift test --filter LibraryAnswers
 ```
 
-The report has a column for each label, question by question, and the newest run of a question under a label
-counts. To drop a column, delete its file from the results folder.
+The report lines them up, question by question, with a column for every label in the results folder. Give
+each comparison a folder of its own with `ASK_EVAL_OUT`, or the columns pile up. Where a question was asked
+in two runs under one label, the newer run counts.
 
-- **Read the answers before you believe a number.** The commonest fault in a new evaluation is a wrong
-  expectation.
+- **Read the answers before you believe a number.** A mistake in what you expect looks just like a mistake
+  of the model's.
 - **Ask a dozen times before you trust a difference.** A question the model gets right four times in five
   comes out 5/5 in a third of runs of five, and 3/5 in a fifth.
 - **Keep some questions back.** Mark them `isHeldOut`, and ask them only once the wording is settled, with
@@ -185,7 +190,7 @@ counts. To drop a column, delete its file from the results folder.
 |---|---|
 | `ASK_EVAL` | The run's label. Without it nothing is asked. |
 | `ASK_EVAL_RUNS` | How many times each question is asked. 1 without it. |
-| `ASK_EVAL_ONLY` | The ids or groups to ask, with commas between them. |
+| `ASK_EVAL_ONLY` | The ids or groups to ask, with commas between them, such as `facts`. A sample's id is its question unless you give it an `id:`. |
 | `ASK_EVAL_HELD_OUT` | `1` asks the held-out questions, and no others. |
 | `ASK_EVAL_OUT` | The results folder. `~/Library/Caches/AskEvaluations` without it. |
 

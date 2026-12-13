@@ -9,8 +9,9 @@ public import Evaluations
 /// a wrong one says what was wrong. Each part has a result of its own
 /// (`AskMetric`).
 ///
-/// What you leave out isn't checked, with one exception: an answer that offers
-/// a card it wasn't expected to offer is wrong (`card`).
+/// What you leave out isn't checked, with two exceptions: an answer that offers
+/// a card it wasn't expected to offer is wrong (`card`), and so is one in
+/// another language than the question's (`language`).
 nonisolated public struct AskExpectation: Codable, Sendable {
     /// What the answer names, in its words or on a tile: for each entry, one
     /// of its wordings.

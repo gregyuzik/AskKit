@@ -209,7 +209,7 @@ nonisolated public struct AskEvaluationReport: Sendable, CustomStringConvertible
                 guard !counts.isEmpty else { return nil }
                 return "- \(question)\n" + counts.map { "    \($0.value) × \($0.key)" }.joined(separator: "\n")
             }
-            return lines.isEmpty ? nil : "What \(label) got wrong\n" + lines.joined(separator: "\n")
+            return lines.isEmpty ? nil : "What went wrong under “\(label)”\n" + lines.joined(separator: "\n")
         }.joined(separator: "\n\n")
     }
 

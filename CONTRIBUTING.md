@@ -102,8 +102,8 @@ maintainer fills in the rest before merging, and their push gate fails until the
   docs/EVALUATING.md shows `LibraryAnswers.swift` there. `python3 -I scripts/check-readme-sample.py`, in
   `scripts/ci.sh checks`, fails with a diff when a Swift block there isn't a run of one file's lines, and
   when a file has no block, so change them together. `Tests/AskReadmeApproachableTests` links to all three
-  and builds them again, under the package's own settings but strict memory safety, whose main-actor
-  default isolation a host on Xcode's app template has too.
+  and builds them again, and runs the README's, under the package's own settings but strict memory safety,
+  whose main-actor default isolation a host on Xcode's app template has too.
 
 ## Pull requests
 

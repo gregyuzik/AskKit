@@ -97,7 +97,7 @@ import Testing
             | Tool calls, on average | 1.0               | 1.0                |
             | All                    | 50% · 1/2 · 2.0 s | 100% · 2/2 · 1.0 s |
 
-            What main got wrong
+            What went wrong under “main”
             - count
                 1 × Says: doesn't say “4”
             """, "\(report)")

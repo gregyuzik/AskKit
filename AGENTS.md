@@ -21,10 +21,11 @@ Deeper notes: `.claude/references/`.
   plus `&& !os(watchOS)` around `SystemLanguageModel`, `LanguageModelSession.ToolCallError` and
   `GenerationError` (`platform-gates.md`).
 - **`nonisolated` public API.** Spell every public value type, protocol and extension in AskCore and
-  AskEvaluations `nonisolated`. Otherwise `InferIsolatedConformances` gives it a main-actor conformance that a host
-  without AskKit's posture can't use. A host's "call to main actor-isolated … in a synchronous
-  nonisolated context" is an AskCore bug. Only `AskCrossPostureTests` catches it (no `swiftSettings`, on
-  purpose), and only for API it calls, so add new public API there (`concurrency.md`).
+  AskEvaluations `nonisolated`. Otherwise `InferIsolatedConformances` gives it a main-actor conformance
+  that a host without AskKit's posture can't use. A host's "call to main actor-isolated … in a
+  synchronous nonisolated context" is an AskKit bug. Only `AskCrossPostureTests` catches it (no
+  `swiftSettings`, on purpose), and only for API it calls, so add new public API there
+  (`concurrency.md`).
 - **Public enums.** A new one is `@nonexhaustive`, with a doc paragraph saying it is open, unless its
   cases are fixed by what it is (CONTRIBUTING.md's Pull requests; docs/ADOPTING.md lists both kinds).
 - **`@concurrent`.** The package defaults to the main actor, so tool bodies and file I/O need
@@ -60,19 +61,16 @@ Deeper notes: `.claude/references/`.
   docs/EVALUATING.md's: `scripts/ci.sh checks` runs `scripts/check-readme-sample.py`, which fails with a
   diff when a Swift block there isn't a run of one file's lines, and fails when a file has no block.
   Change them together. `Tests/AskReadmeApproachableTests` holds symlinks to the three, so they build
-  again under the package's posture; edit the files, never the links.
-- **The live example.** `LibraryAnswers` is the only test that asks a real model. It is skipped without
-  `ASK_EVAL`, and it waits for the lock every evaluation on the Mac shares, so never start it under
-  `lockf`.
+  again, and the README's run, under the package's posture; edit the files, never the links.
 - **The demo.** `Demo/AskKitDemo.xcodeproj` is committed, its project file in Xcode 27.2's JSON
   format (`project.xcproj`). Edit it in Xcode, with `xcrun xcodeproj` or in `Demo/Signing.xcconfig`;
   how, and why its settings are what they are: `docs/DEMO-PROJECT.md`.
 - **Simulators.** `ci.sh` picks a simulator by UDID, since two devices with one name make `name=`
   ambiguous, or takes the one in `ASKKIT_SIM`, which the push gate sets to the seat it holds.
 - **Two gates, one set of steps.** CI (`.github/workflows/ci.yml`) runs on every PR and push to main
-  (a change only to docs other than `README.md` and `docs/EVALUATING.md` skips its jobs; `CI passed`, the one check of CI's
-  that main requires, still reports on a pull request), weekly on main and on `gh workflow run
-  ci.yml`; main also takes a PR only once CodeQL reports no new high alert. It runs on the image's
+  (a change only to docs other than `README.md` and `docs/EVALUATING.md` skips its jobs; `CI passed`,
+  the one check of CI's that main requires, still reports on a pull request), weekly on main and on
+  `gh workflow run ci.yml`; main also takes a PR only once CodeQL reports no new high alert. It runs on the image's
   newest Xcode release or release candidate, 27.2 or later (a beta, with a warning, only when
   neither exists), and fails at setup with none, or on a runner that isn't GitHub-hosted. On a
   runner whose macOS is under the package's floor, `ci.sh test` builds the tests without running

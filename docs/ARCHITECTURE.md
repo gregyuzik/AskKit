@@ -27,7 +27,7 @@ doc comments describe the API. Where this document and the code disagree, the co
 | `AskEvaluations` | What a host's tests ask its questions with, on Apple's Evaluations framework ([EVALUATING.md](EVALUATING.md)). Depends on `AskCore`. Only a test target links it. |
 | `AskCoreTests`, `AskUITests`, `AskEvaluationsTests` | Swift Testing suites. |
 | `AskCrossPostureTests` | Calls the public API, and in a file of its own the SPI, from a target with no settings. |
-| `AskReadmeApproachableTests` | README.md's two samples and EVALUATING.md's, `AskCrossPostureTests`' `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift` and `LibraryAnswers.swift` through symlinks, built again under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
+| `AskReadmeApproachableTests` | README.md's two samples and EVALUATING.md's, `AskCrossPostureTests`' `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift` and `LibraryAnswers.swift` through symlinks, built again, and the README's run, under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
 
 The libraries compile for iOS, macOS, visionOS, tvOS and watchOS 27.2, since a host's shared package
 may link them on every platform it ships. Ask shows only where AskUI's views compile: iOS, macOS and
@@ -43,9 +43,9 @@ tests with strict memory safety too. So an `import` is internal unless a public 
 signature (`public import`) or only a `package` one (`package import`) names its module, and every
 unsafe use is marked `unsafe`, with why it is sound. A host needn't share the posture, so the public API
 of AskCore and AskEvaluations spells out its isolation: value types, protocols and extensions are
-`nonisolated`, the stateful parts actors and the screen's state `@MainActor`. `AskCrossPostureTests` has no settings, on
-purpose: it fails to compile when public API it calls has picked up a main-actor conformance, which no
-target sharing the posture can catch (`.claude/references/concurrency.md`).
+`nonisolated`, the stateful parts actors and the screen's state `@MainActor`. `AskCrossPostureTests` has
+no settings, on purpose: it fails to compile when public API it calls has picked up a main-actor
+conformance, which no target sharing the posture can catch (`.claude/references/concurrency.md`).
 
 **Public, SPI and internal.** A host builds its Ask from the public API:
 - the domain and its values, the seam, the engine, the store and the screen;
