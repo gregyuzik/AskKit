@@ -84,22 +84,29 @@ import Testing
         #expect(generation.instructions.contains("The person's locale is en_GB.") && generation.prompt.contains("How far is 10 miles in km?"))
     }
 
-    /// An app adds Apple's own evaluators, such as a model that judges, by
-    /// writing an `Evaluation` around AskKit's.
-    @Test func anAppAddsApplesEvaluatorsAroundIt() async throws {
+    private static let polite: PoliteAnswers = {
         let folder = URL.temporaryDirectory.appending(path: "AskKitCrossPosture-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let status = await MainActor.run { AskModelStatus() }
         var asked = AskEvaluation(
             "Distances", samples: [AskSample("How far is 10 miles in km?", expecting: AskExpectation(says: ["km"]))],
             run: AskEvaluationRun(label: "cross", folder: folder)
         ) { _ in AssistantDomain() }
-        asked.seam = { EvaluationSeam(status: status) }
+        asked.seam = { EvaluationSeam(status: await AskModelStatus()) }
         asked.lock = nil
         asked.output = { _ in }
-        let result = try await PoliteAnswers(asked: asked).run()
+        return PoliteAnswers(asked: asked)
+    }()
+
+    /// An app adds Apple's own evaluators, such as a model that judges, by
+    /// writing an `Evaluation` around AskKit's. Its test has Apple's trait, as
+    /// docs/EVALUATING.md says to write it.
+    @Test(.enabled(if: polite.asked.isAskedFor), .evaluates(polite, info: polite.asked.info))
+    func anAppAddsApplesEvaluatorsAroundIt() {
+        let answers = Self.polite.asked
+        defer { try? FileManager.default.removeItem(at: answers.run.folder) }
+        let result = EvaluationContext.current.result
         #expect(result.aggregateValue(.mean(of: AskMetric.right)) == 1)
         #expect(result.aggregateValue(.mean(of: PoliteAnswers.polite)) == 0)
+        #expect(result.evaluationInfo["label"] == "cross" && answers.report.tally("cross").right == 1)
     }
 
     /// The trait reads off any actor, and so do the run's own parts.

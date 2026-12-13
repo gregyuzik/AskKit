@@ -165,8 +165,9 @@ extension LibraryAnswers {
 For what only a reader can judge, such as tone, add Apple's `ModelJudgeEvaluator`. `AskEvaluation` is an
 `Evaluation`, so write one of your own around it that passes `dataset` and `subject(from:)` on and adds to
 its `evaluators`, as `PoliteAnswers` in
-[CrossPostureEvaluationTests.swift](../Tests/AskCrossPostureTests/CrossPostureEvaluationTests.swift) does. Its
-test takes Apple's `.evaluates(_:info:)`, with `.enabled(if: answers.isAskedFor)` to skip it every day.
+[CrossPostureEvaluationTests.swift](../Tests/AskCrossPostureTests/CrossPostureEvaluationTests.swift) does.
+Give its test Apple's trait, `.evaluates(_:info:)`, with `.enabled(if: answers.isAskedFor)` before it, so it
+is skipped without `ASK_EVAL`. `print(answers.report)` in the body prints the report.
 
 ## Comparing two wordings
 
