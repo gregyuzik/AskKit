@@ -283,11 +283,11 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    characters, without repeats, two at most. Its tiles are rows the turn or the thread read, at most 24,
    chosen in this order:
    1. none for a count or a total;
-   2. when the model says the answer is every match (`showsEveryMatch`), the rows this turn read, never
-      for a follow-up that read nothing, which has no set to show whole;
-   3. for a superlative whose prose names a row, the rows named by the end of the sentence that names the
+   2. for a superlative whose prose names a row, the rows named by the end of the sentence that names the
       first: a tie shows both, and a runner-up in a later sentence doesn't show. A domain that doesn't
       list `superlative` never gets this rule, its kinds being normalized first;
+   3. when the model says the answer is every match (`showsEveryMatch`), the rows this turn read, never
+      for a follow-up that read nothing, which has no set to show whole;
    4. otherwise the rows that both the model's titles resolve to and its prose names, in the titles'
       order, since the on-device model names the right row and then lists every row it read. Where they
       share none, the titles' rows, as prose in another language can translate a title. Where no title

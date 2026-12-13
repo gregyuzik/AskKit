@@ -852,12 +852,14 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// prose names, so the pictures say what the words over them do. In this
     /// order:
     /// 1. **A count or a total: none.** The number is the answer.
-    /// 2. **The whole set** (`showsEveryMatch`): every row this turn read, in
+    /// 2. **A superlative whose prose names a row**: the rows named by the end
+    ///    of the sentence that names the first. A tie named together keeps
+    ///    both, and a runner-up in a later sentence gets no tile. It comes
+    ///    before the whole set, which the model can ask for with the rows it
+    ///    ranked: "**Catan** is the oldest" stood over all three games.
+    /// 3. **The whole set** (`showsEveryMatch`): every row this turn read, in
     ///    reading order. That is a decision a small model gets right where a
     ///    list of nine exact titles is one it shortens.
-    /// 3. **A superlative whose prose names a row**: the rows named by the end
-    ///    of the sentence that names the first. A tie named together keeps
-    ///    both, and a runner-up in a later sentence gets no tile.
     /// 4. **Otherwise the rows the list and the prose share**, in the list's
     ///    order. The on-device model names the right row and then lists every
     ///    row it read, so a row it only listed gets no tile, nor does one the
@@ -914,7 +916,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         // Not `AskQuestionKind.showNoTiles`, which holds the yes-or-no too.
         guard kind != .count, kind != .totalValue else { return [] }
         let turn = turnMatches.isEmpty ? matches : turnMatches
-        if showsEveryMatch, !turn.isEmpty { return Array(turn.prefix(maxTiles)) }
+        let showsTurn = showsEveryMatch && !turn.isEmpty
+        if showsTurn, kind != .superlative { return Array(turn.prefix(maxTiles)) }
         let prose = plainPunctuation(text)
         let turnIDs = Set(turn.map(\.id))
         let named = namedRows(inPlain: prose, among: turn, then: matches.filter { !turnIDs.contains($0.id) })
@@ -927,6 +930,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
                 .filter { places.insert($0.place.range).inserted }
                 .prefix(maxTiles).map(\.row)
         }
+        if showsTurn { return Array(turn.prefix(maxTiles)) }
         let listed = resolve(names, in: turn, then: matches)
         guard !listed.isEmpty else { return said.prefix(maxTiles).map(\.row) }
         let saidIDs = Set(said.map(\.row.id))

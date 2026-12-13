@@ -34,7 +34,7 @@ import Testing
     }
 
     /// An answer that is the whole set shows it, whatever its prose names.
-    @Test(arguments: [nil, AskQuestionKind.everyMatch, .superlative, .yesNo, .lookup])
+    @Test(arguments: [nil, AskQuestionKind.everyMatch, .yesNo, .lookup])
     func everyMatchShowsEveryRowWhateverTheProseNames(kind: AskQuestionKind?) {
         #expect(shown("Six, **Rumours** among them.", listing: ["Rumours"], for: kind, showsEveryMatch: true)
                 == FakeRow.six.map(\.displayTitle))
@@ -140,6 +140,16 @@ import Testing
         #expect(shown("**Kind of Blue** is the oldest.", listing: ["Rumours"], for: .superlative) == ["Kind of Blue"])
         #expect(shown("It's the one from 1959.", listing: ["Kind of Blue"], for: .superlative) == ["Kind of Blue"])
         #expect(shown("It's the one from 1959.", listing: [], for: .superlative).isEmpty)
+    }
+
+    /// A model that ranked three rows can ask for all three to show under the
+    /// one that came first. Where the prose names it, it stands alone; where
+    /// the prose names none, the set is all there is to go by.
+    @Test func aSuperlativeShowsItsAnswerEvenWithTheSetAskedFor() {
+        #expect(shown("Among the six, **Kind of Blue** is the oldest.", listing: [], for: .superlative, showsEveryMatch: true)
+                == ["Kind of Blue"])
+        #expect(shown("They are all from 1959.", listing: [], for: .superlative, showsEveryMatch: true)
+                == FakeRow.six.map(\.displayTitle))
     }
 
     /// Two rows of one title are one answer, the first one read, as a listed
