@@ -29,7 +29,7 @@ steps:
 
 | Command | What it runs |
 |---|---|
-| `scripts/ci.sh checks` | ShellCheck, the test steps' pass counts against stand-ins (`scripts/test-ci-counts.sh`), actionlint, zizmor over `.github/` (offline), `swiftlint lint --strict`, the strings' lookups and count keys (`scripts/check-strings.py`, below), README.md's Adopt code against its sample files (below), and the demo's project file: no `project.pbxproj` beside it, as `xcrun xcprojformatter` writes it, and loadable by `xcrun xcodeproj`. |
+| `scripts/ci.sh checks` | ShellCheck, the test steps' pass counts against stand-ins (`scripts/test-ci-counts.sh`), actionlint, zizmor over `.github/` (offline), `swiftlint lint --strict`, the strings' lookups and count keys (`scripts/check-strings.py`, below), the code README.md and docs/EVALUATING.md show against its files (below), and the demo's project file: no `project.pbxproj` beside it, as `xcrun xcprojformatter` writes it, and loadable by `xcrun xcodeproj`. |
 | `scripts/ci.sh test` | `swift test`, cold. It fails when fewer than 2,089 tests run, skipped ones included, since `swift test` exits 0 when an over-tight `#if` compiles a suite out. A pull request that grows the suite well past that raises it. The maintainers' push gate counts each argument of a parameterized test apart instead, against a floor of its own that moves with every change to the tests (`scripts/ci.sh`'s comments). |
 | `scripts/ci.sh api` | `swift package diagnose-api-breaking-changes` against the newest `v*` tag in the branch's history, over the macOS build's public and `package` API, in about 30 seconds. It fails on anything removed, renamed or changed, a new enum case included, unless `.github/api-breakage-allowlist.txt` lists it (below). It can't see a public declaration made `package`, or a change of isolation alone. |
 | `scripts/ci.sh builds` | The `AskKit-Package` scheme for eight generic destinations: iOS, macOS, visionOS, tvOS and watchOS on the simulator or the Mac, then the iOS, visionOS and watchOS devices. `scripts/ci.sh build DESTINATION` builds one, and `scripts/ci.sh destinations` lists them for CI's matrix. |
@@ -38,8 +38,9 @@ steps:
 | `scripts/ci.sh test-ios` | The package's tests on an iPhone 18 Pro simulator, failing under 2,041 passes: lower than `test`'s floor, since some of AskUI's tests compile for the Mac alone and a skipped test doesn't count here. The push gate counts each argument apart here too, as `test` says. It builds them first, as `scripts/ci.sh build-ios-tests` does alone. Not in CI; the maintainers' push gate runs it. |
 | `scripts/ci.sh ui-smoke [TEST]` | The demo's UI tests on that simulator, or only `TEST`, such as `AskScreenSmokeTests/<test>`; `scripts/ui-smoke.sh` runs the same. It builds them first, as `scripts/ci.sh build-ui-smoke` does alone. Not in CI; the maintainers' push gate runs it when a push changes `Sources/AskUI/`, `Demo/` or the scripts that run it. |
 
-While you work, `swift test` and `swiftlint lint` are the quick ones. No test asks a real model: the
-engine and the store run against scripted sessions. Any warning that names a file under `Sources/`,
+While you work, `swift test` and `swiftlint lint` are the quick ones. No test asks a real model
+unless you ask it to ([docs/EVALUATING.md](docs/EVALUATING.md)): the engine and the store run against
+scripted sessions. Any warning that names a file under `Sources/`,
 `Tests/` or `Demo/`, `Package.swift`, a macro's expansion or one of AskKit's targets fails the tests,
 builds and demo. Logs and DerivedData go under `$ASKKIT_CI_WORK` (`${TMPDIR}askkit-ci` by default), and a
 failing step names its log.
@@ -56,10 +57,11 @@ symbol graphs).
 CI (`.github/workflows/ci.yml`) runs `checks`, `test`, `api`, `builds` and `demo`, a job each, on every
 pull request and push to `main`, weekly on `main` and on demand (`gh workflow run ci.yml`), on the
 image's newest Xcode release or release candidate at 27.2 or later. On a runner whose macOS is under the
-package's floor, `test` builds the tests without running them, and says so. A change only to `docs/`,
-`.claude/`, `LICENSE`, the GitHub templates and `CODEOWNERS`, or root Markdown other than `README.md`,
-skips the jobs, and `CI passed`, the check `main` requires, still reports. `main` also needs CodeQL,
-over the workflows and the Python scripts, to report no new high-severity alert.
+package's floor, `test` builds the tests without running them, and says so. A change only to
+`.claude/`, `LICENSE`, the GitHub templates and `CODEOWNERS`, or to `docs/` and root Markdown other than
+`README.md` and `docs/EVALUATING.md`, skips the jobs, and `CI passed`, the check `main` requires, still
+reports. `main` also needs CodeQL, over the workflows and the Python scripts, to report no new
+high-severity alert.
 
 The push gate is optional: `git config core.hooksPath scripts/git-hooks` makes
 `scripts/git-hooks/pre-push` run `scripts/ci.sh all` before every push. It proves the checkout as it
@@ -82,8 +84,8 @@ maintainer fills in the rest before merging, and their push gate fails until the
 ## Code
 
 - **Concurrency.** AskKit builds with main-actor default isolation and `NonisolatedNonsendingByDefault`,
-  and a host needn't. So every public value type, protocol and extension in AskCore is spelled
-  `nonisolated`, new public API is called from `Tests/AskCrossPostureTests` (a target with no
+  and a host needn't. So every public value type, protocol and extension in AskCore and AskEvaluations is
+  spelled `nonisolated`, new public API is called from `Tests/AskCrossPostureTests` (a target with no
   `swiftSettings`, on purpose), and a tool body or file I/O is `@concurrent`.
 - **Platforms.** Compile for all five. A Foundation Models file takes
   `#if canImport(FoundationModels) && !os(tvOS)`, with `&& !os(watchOS)` around `SystemLanguageModel`,
@@ -95,13 +97,13 @@ maintainer fills in the rest before merging, and their push gate fails until the
   behind a number, not its history. A change fixes the comments and docs it makes untrue, and uses the
   glossary's terms in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Never interpolate a Foundation Models error into text the reader sees**: log `AskTriage.tag(for:)`.
-- **README.md's Adopt code is `Tests/AskCrossPostureTests/ReadmeDomain.swift` and
-  `ReadmeAssistantDomain.swift`,** word for word. `python3 -I scripts/check-readme-sample.py`, in
-  `scripts/ci.sh checks`, fails with a diff when a Swift block in the Adopt section isn't a run of one
-  file's lines, and when a file has no block there, so change them together.
-  `Tests/AskReadmeApproachableTests` links to both and builds and runs them again, under the package's own
-  settings but strict memory safety, whose main-actor default isolation a host on Xcode's app template has
-  too.
+- **The code the docs show is code the tests build,** word for word: README.md's Adopt section shows
+  `ReadmeDomain.swift` and `ReadmeAssistantDomain.swift` in `Tests/AskCrossPostureTests`, and
+  docs/EVALUATING.md shows `LibraryAnswers.swift` there. `python3 -I scripts/check-readme-sample.py`, in
+  `scripts/ci.sh checks`, fails with a diff when a Swift block there isn't a run of one file's lines, and
+  when a file has no block, so change them together. `Tests/AskReadmeApproachableTests` links to all three
+  and builds them again, under the package's own settings but strict memory safety, whose main-actor
+  default isolation a host on Xcode's app template has too.
 
 ## Pull requests
 

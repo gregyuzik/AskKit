@@ -75,6 +75,8 @@ leaves to the app.
 - **Every platform that shows it.** iPhone (iPhone Duo included), iPad, Mac and Apple Vision Pro, laid
   out by size class and measured size.
 - **Every reader.** 25 languages, VoiceOver, Dynamic Type and Reduce Motion.
+- **Answers you can measure.** `AskEvaluations` asks the model your own questions from your tests, on
+  Apple's Evaluations framework, scores each answer, and compares one wording with another.
 - **Private.** No dependencies, no analytics and no network requests of its own.
 
 ## Requirements
@@ -93,7 +95,7 @@ leaves to the app.
 | visionOS | ✓ | ✓ |
 | tvOS and watchOS | | ✓ |
 
-Both libraries build for tvOS and watchOS, so a package your app shares with them can depend on
+AskKit's libraries build for tvOS and watchOS too, so a package your app shares with them can depend on
 AskKit ([Platforms](docs/ADOPTING.md#platforms)).
 
 ## Install
@@ -109,7 +111,8 @@ dependencies: [.product(name: "AskCore", package: "AskKit"), .product(name: "Ask
 
 `AskUI` doesn't re-export `AskCore`, so a file that uses both imports both. AskKit is at 0.x, where a
 minor version may break the API: [CHANGELOG.md](CHANGELOG.md) says what changed. For Enhanced Security,
-versions and switching over AskKit's enums, see [docs/ADOPTING.md](docs/ADOPTING.md#install).
+versions and switching over AskKit's enums, see [docs/ADOPTING.md](docs/ADOPTING.md#install). A third
+product, `AskEvaluations`, is for your test target ([docs/EVALUATING.md](docs/EVALUATING.md)).
 
 ## Adopt
 
@@ -504,6 +507,7 @@ gives the reason for each.
 | Document | What it covers |
 |---|---|
 | [docs/ADOPTING.md](docs/ADOPTING.md) | Every member of `AskDomain`, the rules for tools, the optional pieces, Private Cloud Compute, what is stored and localization |
+| [docs/EVALUATING.md](docs/EVALUATING.md) | Asking the model your own questions from your tests, scoring the answers and comparing two wordings |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The life of a turn, the engine, the screen, the house rules, the rejected designs and a glossary |
 | [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md) | The demo's launch arguments and project, and how the README's images are made |
 | [docs/DESIGN-RESEARCH.md](docs/DESIGN-RESEARCH.md) | What the screen's design draws on |

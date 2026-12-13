@@ -9,8 +9,9 @@
   adds no workaround for a model's mistakes: the models update often, and the workaround outlives the
   mistake.
 
-`AskCore` is the engine and `AskUI` the Ask screen; a host supplies its own `AskDomain`. How it works,
-the house rules and the glossary: `docs/ARCHITECTURE.md`. What a change has to pass: `CONTRIBUTING.md`.
+`AskCore` is the engine and `AskUI` the Ask screen; a host supplies its own `AskDomain`, and its tests
+ask that domain questions with `AskEvaluations` (`docs/EVALUATING.md`). How it works, the house rules and
+the glossary: `docs/ARCHITECTURE.md`. What a change has to pass: `CONTRIBUTING.md`.
 Deeper notes: `.claude/references/`.
 
 - **Five platforms**, each at a deployment target of 27.2, so an API of 27.2 or earlier takes no
@@ -19,8 +20,8 @@ Deeper notes: `.claude/references/`.
   push gate builds all five. Foundation Models files take `#if canImport(FoundationModels) && !os(tvOS)`,
   plus `&& !os(watchOS)` around `SystemLanguageModel`, `LanguageModelSession.ToolCallError` and
   `GenerationError` (`platform-gates.md`).
-- **`nonisolated` public API.** Spell every public value type, protocol and extension in AskCore
-  `nonisolated`. Otherwise `InferIsolatedConformances` gives it a main-actor conformance that a host
+- **`nonisolated` public API.** Spell every public value type, protocol and extension in AskCore and
+  AskEvaluations `nonisolated`. Otherwise `InferIsolatedConformances` gives it a main-actor conformance that a host
   without AskKit's posture can't use. A host's "call to main actor-isolated … in a synchronous
   nonisolated context" is an AskCore bug. Only `AskCrossPostureTests` catches it (no `swiftSettings`, on
   purpose), and only for API it calls, so add new public API there (`concurrency.md`).
@@ -54,19 +55,22 @@ Deeper notes: `.claude/references/`.
 - **Tool output.** A tool clamps each field with `AskPrompt.clamp` and returns its lines bare: no fence
   of its own and none of AskKit's fence tag names (`AskPrompt.fenceTags`). AskKit fences what it
   composes, and redacts a tag it finds there.
-- **The README's samples.** `Tests/AskCrossPostureTests/ReadmeDomain.swift` and
-  `ReadmeAssistantDomain.swift` are README.md's Adopt code word for word: `scripts/ci.sh checks` runs
-  `scripts/check-readme-sample.py`, which fails with a diff when a Swift block there isn't a run of
-  one file's lines, and fails when a file has no block. Change them together.
-  `Tests/AskReadmeApproachableTests` holds symlinks to both, so they build and run again under the
-  package's posture; edit the files, never the links.
+- **The docs' samples.** In `Tests/AskCrossPostureTests`, `ReadmeDomain.swift` and
+  `ReadmeAssistantDomain.swift` are README.md's Adopt code word for word, and `LibraryAnswers.swift` is
+  docs/EVALUATING.md's: `scripts/ci.sh checks` runs `scripts/check-readme-sample.py`, which fails with a
+  diff when a Swift block there isn't a run of one file's lines, and fails when a file has no block.
+  Change them together. `Tests/AskReadmeApproachableTests` holds symlinks to the three, so they build
+  again under the package's posture; edit the files, never the links.
+- **The live example.** `LibraryAnswers` is the only test that asks a real model. It is skipped without
+  `ASK_EVAL`, and it waits for the lock every evaluation on the Mac shares, so never start it under
+  `lockf`.
 - **The demo.** `Demo/AskKitDemo.xcodeproj` is committed, its project file in Xcode 27.2's JSON
   format (`project.xcproj`). Edit it in Xcode, with `xcrun xcodeproj` or in `Demo/Signing.xcconfig`;
   how, and why its settings are what they are: `docs/DEMO-PROJECT.md`.
 - **Simulators.** `ci.sh` picks a simulator by UDID, since two devices with one name make `name=`
   ambiguous, or takes the one in `ASKKIT_SIM`, which the push gate sets to the seat it holds.
 - **Two gates, one set of steps.** CI (`.github/workflows/ci.yml`) runs on every PR and push to main
-  (a change only to docs other than `README.md` skips its jobs; `CI passed`, the one check of CI's
+  (a change only to docs other than `README.md` and `docs/EVALUATING.md` skips its jobs; `CI passed`, the one check of CI's
   that main requires, still reports on a pull request), weekly on main and on `gh workflow run
   ci.yml`; main also takes a PR only once CodeQL reports no new high alert. It runs on the image's
   newest Xcode release or release candidate, 27.2 or later (a beta, with a warning, only when

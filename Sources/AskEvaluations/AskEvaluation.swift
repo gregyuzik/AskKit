@@ -2,6 +2,7 @@
 
 public import AskCore
 public import CoreGraphics
+import Darwin
 public import Evaluations
 public import Foundation
 import FoundationModels
@@ -80,7 +81,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     /// Where each turn is written as it ends: what was asked, the tool calls,
     /// the answer, and what was wrong with it. Standard output unless you say
     /// otherwise.
-    public var output: @Sendable (String) -> Void = { print($0) }
+    public var output: @Sendable (String) -> Void = { AskEvaluation.write($0) }
 
     private let makeDomain: @Sendable (AskSample) async throws -> Domain
     private let ledger = AskLedger()
@@ -159,7 +160,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     /// the domain or a photo couldn't be made, or the run was stopped.
     public func subject(from sample: AskSample) async throws -> ModelSubject<AskRecord> {
         try Task.checkCancellation()
-        if ledger.begins() { announce() }
+        if ledger.isFirst(.begins) { announce() }
         if let reason = ledger.stopped { throw AskEvaluationStopped(reason: reason) }
 
         let asked = Mutex<(turns: [AskTurnRecord], transcript: StructuredTranscript)?>(nil)
@@ -221,7 +222,8 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         }
         guard let lock else { return try await ask(sample, photos: photos, domain: domain, seam: seam) }
         return try await lock.withLock {
-            output("Waiting for another run to finish with the on-device model (\(lock.file.path(percentEncoded: false))). "
+            guard ledger.isFirst(.waits) else { return }
+            output("\(name): waiting, since another evaluation has the on-device model (\(lock.file.path(percentEncoded: false))). "
                 + "If `lockf` started this one on that file, it is waiting for itself: start it without `lockf`.")
         } _: {
             try await ask(sample, photos: photos, domain: domain, seam: seam)
@@ -423,7 +425,16 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         } catch {
             Issue.record(error, "\(name): the record of “\(record.sample.id)” couldn't be kept in \(run.folder.path(percentEncoded: false))")
         }
-        output("\n[\(ledger.kept) of \(questions.count * run.runs)] \(record.lines.joined(separator: "\n"))")
+        output("\n[\(name), \(ledger.kept) of \(questions.count * run.runs)] \(record.lines.joined(separator: "\n"))")
+    }
+
+    /// Prints `text` now. `swift test` reads a test's output through a pipe,
+    /// and into a pipe a print waits for a full buffer: a run would say
+    /// nothing for minutes, not even that it is waiting its turn.
+    private static func write(_ text: String) {
+        print(text)
+        // Nil flushes every stream, standard output among them.
+        fflush(nil)
     }
 
     /// A payload as text: its JSON, or how long it is when it isn't any.

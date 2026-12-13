@@ -63,6 +63,25 @@ import Testing
         }
     }
 
+    /// An evaluation asks nothing while somebody else has the lock, and says
+    /// that it waits.
+    @Test func aSampleWaitsForTheLock() async throws {
+        let lock = lock
+        let sample = AskSample("How many books do I own?", expecting: AskExpectation(says: ["4"]))
+        var scripted = try await Scripted([sample]) { _ in .reading("You own 4 books.") }
+        let (lines, said) = AsyncStream<String>.makeStream()
+        scripted.evaluation.lock = lock
+        scripted.evaluation.output = { said.yield($0) }
+        let asking = try await lock.withLock { [scripted] in
+            let asking = Task { try await scripted.record(of: sample) }
+            for await line in lines where line.contains("waiting, since another evaluation has the on-device model") { break }
+            #expect(scripted.seam.requests.isEmpty)
+            return asking
+        }
+        #expect(try await asking.value.turns.first?.isRight == true)
+        #expect(scripted.seam.requests.count == 1)
+    }
+
     #if os(macOS)
     /// `lockf(1)` holding the file keeps this process out until it ends.
     @Test(arguments: [["-k"], []]) func lockfKeepsUsOut(options: [String]) async throws {

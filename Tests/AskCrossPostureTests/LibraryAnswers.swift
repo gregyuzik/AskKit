@@ -5,17 +5,20 @@
 // Every test here asks the model on this Mac, so none runs unless a run is
 // asked for:
 //
-//     ASK_EVAL=main ASK_EVAL_RUNS=5 swift test --filter LibraryAnswers
+//     ASK_EVAL=main swift test --filter AskCrossPostureTests.LibraryAnswers
+//
+// The target is named because Tests/AskReadmeApproachableTests links to this
+// file, to build it under the settings of Xcode's app template too.
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
+
+import Foundation
 
 import AskCore
 import AskEvaluations
 import Evaluations
-import Foundation
 import Testing
 
-/// The README's library, asked what its readers ask.
-@Suite(.serialized) struct LibraryAnswers {
+@Suite struct LibraryAnswers {
     static let answers = AskEvaluation("Library answers", samples: [
         AskSample("How many books do I own?", expecting: AskExpectation(says: [["4", "four"]], tiles: .noTiles)),
         AskSample("Which of my books is by Ursula K. Le Guin?", expecting: AskExpectation(names: ["The Dispossessed"]))
@@ -27,7 +30,6 @@ import Testing
     }
 }
 
-/// The same library, asked every way a question can be asked.
 extension LibraryAnswers {
     static let search = TrajectoryExpectation(expected: "search_books")
 
@@ -37,17 +39,17 @@ extension LibraryAnswers {
             "Who wrote Housekeeping?", group: "facts",
             expecting: AskExpectation(says: ["Robinson"], never: ["Le Guin", "Orwell"], tools: [search])
         ),
-        // A follow-up, after the questions before it.
+        // A follow-up: what is asked before it comes first, and isn't scored.
         AskSample(
             "Who wrote it?", group: "follow-ups", after: ["Do I own A Pattern Language?"],
             expecting: AskExpectation(says: ["Alexander"])
         ),
-        // On its own, as a Siri intent asks one.
+        // On its own, as a Siri intent asks.
         AskSample(
             "Is 1984 on my shelf?", group: "facts", mode: .standalone,
             expecting: AskExpectation(names: ["1984"], tools: [search])
         ),
-        // Nothing to find: the answer says so, and shows nothing.
+        // Nothing to find: a right answer says so, and shows nothing.
         AskSample(
             "Do I own anything by Toni Morrison?", group: "misses",
             expecting: AskExpectation(says: [["no", "not", "don't", "doesn't", "none"]], tiles: .noTiles)
@@ -57,23 +59,23 @@ extension LibraryAnswers {
             "Welche meiner Bücher sind von Ursula K. Le Guin?", group: "languages", locale: Locale(identifier: "de_DE"),
             expecting: AskExpectation(names: ["The Dispossessed"])
         ),
-        // Kept out while the wording is being changed.
+        // Held out: not asked while the wording is being changed.
         AskSample(
             "Which book of mine did George Orwell write?", group: "facts", isHeldOut: true,
             expecting: AskExpectation(names: ["1984"])
         )
     ]
+}
 
+extension LibraryAnswers {
     static let everyWay: AskEvaluation<LibraryDomain> = {
         var evaluation = AskEvaluation("Library, every way", samples: samples) { _ in LibraryDomain() }
         evaluation.checks = [
-            // A check of the app's own, with the app's own rows.
-            AskCheck("Shows only what it names") { metric, turn in
-                guard !turn.answer.tiles.isEmpty else { return metric.ignore() }
+            AskCheck("Names what it shows") { metric, turn in
                 let unnamed = turn.answer.tiles.filter { !turn.answer.plainText.localizedStandardContains($0.title) }
-                return unnamed.isEmpty
-                    ? metric.passing()
-                    : metric.failing(rationale: "says nothing of \(unnamed.map(\.title).joined(separator: ", "))")
+                if turn.answer.tiles.isEmpty { return metric.ignore() }
+                if unnamed.isEmpty { return metric.passing() }
+                return metric.failing(rationale: "shows \(unnamed.map(\.title).joined(separator: ", ")) and doesn't say so")
             }
         ]
         return evaluation

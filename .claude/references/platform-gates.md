@@ -22,6 +22,13 @@ won't tell you:
   `import Security` and the `SecTask` reads, and `#if targetEnvironment(simulator)` for `import MachO`
   and the section read. Don't "tidy" it into either of the other two.
 
+## AskEvaluations
+
+Every file, and its tests', takes `#if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)`:
+Apple's Evaluations framework has no tvOS version. On the watch the module builds and has no model to ask:
+`AskOnDeviceSeam` hands back `AskNoModelSeam`, and the check that reads tool calls is compiled out, since
+Apple's `ToolCallEvaluator` is unavailable there.
+
 ## AskUI
 
 View files take `#if os(iOS) || os(macOS) || os(visionOS)`. The exceptions, which

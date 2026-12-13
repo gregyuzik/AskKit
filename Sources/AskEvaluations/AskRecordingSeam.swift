@@ -199,6 +199,10 @@ nonisolated struct AskRecordingSeam: AskModelSeam {
 
 /// A session, with each request it is sent and each tool call it makes taken
 /// down. Everything else passes straight through.
+///
+/// A requirement added to `AskSession` with a default has to be passed on here
+/// by hand, as in `AskGatedSession`: the compiler doesn't ask for it, and the
+/// default would answer for the session underneath.
 nonisolated struct AskRecordingSession: AskSession {
     let base: any AskSession
     let recorder: AskTurnRecorder

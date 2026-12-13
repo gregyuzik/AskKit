@@ -115,10 +115,10 @@ nonisolated struct AskChecks {
         let titles = turn.rowsRead + turn.tiles
         guard let expected = expectation.language ?? locale?.language.maximalIdentifier
             ?? AskLanguage.language(of: turn.question, leavingOut: titles) else { return nil }
-        let texts = [("the answer", words), ("the follow-ups", turn.followUps.joined(separator: "\n"))]
-        // The answer as it was written: what is in bold is a name.
+        // The answer as it was written, since what it sets in bold is a name.
+        let texts = [("the answer", turn.text), ("the follow-ups", turn.followUps.joined(separator: "\n"))]
         let read = texts.compactMap { part, text in
-            AskLanguage.language(of: part == "the answer" ? turn.text : text, leavingOut: titles).map { (part, $0) }
+            AskLanguage.language(of: text, leavingOut: titles).map { (part, $0) }
         }
         guard !read.isEmpty else { return nil }
         return read.filter { !AskLanguage.isSame($0.1, expected) }
@@ -147,10 +147,13 @@ nonisolated struct AskChecks {
                     subject: ModelSubject(value: turn.text, transcript: transcript),
                     input: ModelSample(prompt: turn.question, expectations: tools)
                 )
-                guard let verdict = found[AskMetric.tools], verdict.value != .passing else {
-                    return AskTurnRecord.Check(name: AskMetric.tools.name, passed: true)
+                let verdict = found[AskMetric.tools]
+                switch verdict?.value {
+                case .passing: return AskTurnRecord.Check(name: AskMetric.tools.name, passed: true)
+                case .failing: faults.append(verdict?.rationale ?? "not the calls expected")
+                // No verdict is not a pass, and not a fault of the model's.
+                default: return AskTurnRecord.Check(name: AskMetric.tools.name, reason: "couldn't be judged")
                 }
-                faults.append(verdict.rationale ?? "not the calls expected")
             } catch {
                 // An argument judged in words asks a model, which can fail.
                 return AskTurnRecord.Check(

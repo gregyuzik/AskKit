@@ -205,9 +205,10 @@ nonisolated extension AskTurnRecord {
             ].compactMap(\.self).joined(separator: " · "))
             if !followUps.isEmpty { lines.append("  offered   " + followUps.joined(separator: " · ")) }
         }
-        // A line the engine logs of every turn says nothing here that the
-        // rest doesn't; one about a retry or a tool left out does.
-        lines += log.map { "  logged    \($0)" }
+        // The engine logs the tier it chose on every turn, which says nothing
+        // here. What it logs on only some, such as a second try or a tool
+        // group left out, explains the answer.
+        lines += log.filter { !$0.contains(" chosen (servable: ") }.map { "  logged    \($0)" }
         switch outcome {
         case .appAnswered: lines.append("  => from the app, without the model")
         case .modelAnswered where !checks.isEmpty: lines.append("  => " + (faults.isEmpty ? "right" : "WRONG. \(faults.joined(separator: "; "))"))

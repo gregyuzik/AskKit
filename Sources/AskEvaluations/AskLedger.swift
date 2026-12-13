@@ -13,8 +13,11 @@ nonisolated final class AskLedger: Sendable {
     /// When the run began.
     let started = Date.now
 
+    /// What is said once in a run.
+    enum Notice { case begins, waits }
+
     private struct State {
-        var hasBegun = false
+        var said: Set<Notice> = []
         var kept = 0
         var file: URL?
         /// Why nothing more is asked.
@@ -23,12 +26,9 @@ nonisolated final class AskLedger: Sendable {
 
     private let state = Mutex(State())
 
-    /// True the first time it is asked, and never again.
-    func begins() -> Bool {
-        state.withLock { state in
-            defer { state.hasBegun = true }
-            return !state.hasBegun
-        }
+    /// True the first time it is asked of `notice`, and never again.
+    func isFirst(_ notice: Notice) -> Bool {
+        state.withLock { $0.said.insert(notice).inserted }
     }
 
     /// How many records it has kept.

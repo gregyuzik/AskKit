@@ -1,0 +1,228 @@
+# Evaluating your answers
+
+A unit test can show that your search finds the right rows. It can't show that the model answers well,
+because a model doesn't answer the same way twice. An evaluation can: it asks the model your own
+questions, several times each, holds every answer to what you said a right one is, and counts.
+
+`AskEvaluations` does this for AskKit, on Apple's
+[Evaluations](https://developer.apple.com/documentation/evaluations) framework. It puts each question
+through your `AskDomain` and the real engine, so it measures what a reader would get.
+
+## The smallest example
+
+1. Add the `AskEvaluations` product to a **test target**, beside `AskCore`
+   (`.product(name: "AskEvaluations", package: "AskKit")` in a `Package.swift`). Never to the app: it uses
+   Swift Testing and Apple's Evaluations framework, which come with Xcode and not with the system, so an
+   app that linked it wouldn't launch.
+2. Write a test. This one asks the [README's library](../README.md#adopt) two questions:
+
+```swift
+import AskCore
+import AskEvaluations
+import Evaluations
+import Testing
+
+@Suite struct LibraryAnswers {
+    static let answers = AskEvaluation("Library answers", samples: [
+        AskSample("How many books do I own?", expecting: AskExpectation(says: [["4", "four"]], tiles: .noTiles)),
+        AskSample("Which of my books is by Ursula K. Le Guin?", expecting: AskExpectation(names: ["The Dispossessed"]))
+    ]) { _ in LibraryDomain() }
+
+    @Test(.asks(answers)) func theLibraryIsAnswered() {
+        let result = EvaluationContext.current.result
+        #expect(result.aggregateValue(.mean(of: AskMetric.right)) >= 0.8)
+    }
+}
+```
+
+3. Run it, with a name for the run:
+
+```sh
+ASK_EVAL=main ASK_EVAL_RUNS=5 swift test --filter LibraryAnswers
+```
+
+Without `ASK_EVAL` the test is skipped, so your everyday tests never wait for a model. In Xcode, set the
+variables in a test plan, under Environment Variables.
+
+Each answer is printed as it comes, with the tool calls behind it. The report comes last:
+
+```text
+LIVE-REPORT
+```
+
+`5/5` is how many answers were right, of how many times the model was asked, and the seconds are the
+median. These are never counted as right, and are named in the row:
+
+- **threw**: the turn ended in an error. It counts as asked.
+- **from the app**: your app answered without the model (`AskDomain.deterministicAnswer(for:)`). It says
+  nothing about the model, so it isn't counted.
+- **not run**: no model could serve, for one because Apple Intelligence is off. Where that is so, the test
+  is cancelled, not passed.
+
+## What a right answer is
+
+An `AskExpectation` checks each part you give it, and no other. Each part has a pass rate of its own, so
+you see what kind of mistake the model makes.
+
+| Part | What it checks |
+|---|---|
+| `names` | What the answer names, in its words or on a tile. |
+| `says` | What its words say. `["shelf B", ["4", "four"]]` is "shelf B", and either "4" or "four". |
+| `never` | What neither its words nor a tile may hold. |
+| `tiles` | Which tiles show, and how many: `.exactly("1984")`, `.some(of: […])`, `.noTiles`. |
+| `card` | Which confirmation card it offers, by name. Left out, an answer that offers one is wrong. |
+| `kinds` | Which question kinds are right. |
+| `tools` | Which tools it calls, with which arguments, and which it must not, as Apple's `TrajectoryExpectation`. |
+| `language` | The language of the answer and its follow-ups. Left out, it is the question's. |
+
+Words are compared whole, whatever their case and accents: "3" isn't found in "1973". Two things to watch:
+
+- **Leave out what can't be picked.** One app's right answers to "What should I read next?" held a book
+  that was lent out. An answer that picked it passed, so the mistake stayed hidden in every wording the app
+  compared.
+- **Write your own words for "no".** AskKit has no list of them, since each language has its own:
+  `says: [["no", "not", "don't"]]`.
+
+For what these parts can't say, write a check of your own. It reads the answer with your own rows:
+
+```swift
+extension LibraryAnswers {
+    static let everyWay: AskEvaluation<LibraryDomain> = {
+        var evaluation = AskEvaluation("Library, every way", samples: samples) { _ in LibraryDomain() }
+        evaluation.checks = [
+            AskCheck("Names what it shows") { metric, turn in
+                let unnamed = turn.answer.tiles.filter { !turn.answer.plainText.localizedStandardContains($0.title) }
+                if turn.answer.tiles.isEmpty { return metric.ignore() }
+                if unnamed.isEmpty { return metric.passing() }
+                return metric.failing(rationale: "shows \(unnamed.map(\.title).joined(separator: ", ")) and doesn't say so")
+            }
+        ]
+        return evaluation
+    }()
+
+    @Test(.asks(everyWay)) func everyWayToAskIsAnswered() {
+        let result = EvaluationContext.current.result
+        #expect(result.aggregateValue(.mean(of: AskMetric.answered)) >= 0.8)
+        #expect(result.aggregateValue(.median(of: AskMetric.seconds)) < 10)
+    }
+}
+```
+
+For what only a reader can judge, such as tone, add Apple's `ModelJudgeEvaluator`. `AskEvaluation` is an
+`Evaluation`, so write one of your own around it that passes `dataset` and `subject(from:)` on and adds to
+its `evaluators`, as `PoliteAnswers` in
+[CrossPostureEvaluationTests.swift](../Tests/AskCrossPostureTests/CrossPostureEvaluationTests.swift) does.
+
+## The ways to ask
+
+```swift
+extension LibraryAnswers {
+    static let search = TrajectoryExpectation(expected: "search_books")
+
+    static let samples = [
+        // A chat's first question, as a reader types it.
+        AskSample(
+            "Who wrote Housekeeping?", group: "facts",
+            expecting: AskExpectation(says: ["Robinson"], never: ["Le Guin", "Orwell"], tools: [search])
+        ),
+        // A follow-up: what is asked before it comes first, and isn't scored.
+        AskSample(
+            "Who wrote it?", group: "follow-ups", after: ["Do I own A Pattern Language?"],
+            expecting: AskExpectation(says: ["Alexander"])
+        ),
+        // On its own, as a Siri intent asks.
+        AskSample(
+            "Is 1984 on my shelf?", group: "facts", mode: .standalone,
+            expecting: AskExpectation(names: ["1984"], tools: [search])
+        ),
+        // Nothing to find: a right answer says so, and shows nothing.
+        AskSample(
+            "Do I own anything by Toni Morrison?", group: "misses",
+            expecting: AskExpectation(says: [["no", "not", "don't", "doesn't", "none"]], tiles: .noTiles)
+        ),
+        // A reader whose Mac is in German.
+        AskSample(
+            "Welche meiner Bücher sind von Ursula K. Le Guin?", group: "languages", locale: Locale(identifier: "de_DE"),
+            expecting: AskExpectation(names: ["The Dispossessed"])
+        ),
+        // Held out: not asked while the wording is being changed.
+        AskSample(
+            "Which book of mine did George Orwell write?", group: "facts", isHeldOut: true,
+            expecting: AskExpectation(names: ["1984"])
+        )
+    ]
+}
+```
+
+A sample also takes a `scope` and `photos`. To score every question of a chat, and not only the last, use
+`AskSample(id:chat:)`.
+
+**The reader's locale** reaches what the model is told, and nothing else. Your app's own words, such as a
+card's title or an answer given without the model, stay in the language the tests run in. To test those,
+give an Xcode test plan a configuration for each language (Application Language): Xcode runs the tests once
+for each.
+
+## Comparing two wordings
+
+Run it under one label, change the wording, and run it under another:
+
+```sh
+ASK_EVAL=main ASK_EVAL_RUNS=5 swift test --filter LibraryAnswers
+ASK_EVAL="short guide" ASK_EVAL_RUNS=5 swift test --filter LibraryAnswers
+```
+
+The report has a column for each label, question by question, and the newest run of a question under a label
+counts. To drop a column, delete its file from the results folder.
+
+- **Read the answers before you believe a number.** The commonest fault in a new evaluation is a wrong
+  expectation.
+- **Ask a dozen times before you trust a difference.** A question the model gets right four times in five
+  comes out 5/5 in a third of runs of five, and 3/5 in a fifth.
+- **Keep some questions back.** Mark them `isHeldOut`, and ask them only once the wording is settled, with
+  `ASK_EVAL_HELD_OUT=1`. If they do worse than the rest, the wording has learned your questions.
+
+| Variable | What it does |
+|---|---|
+| `ASK_EVAL` | The run's label. Without it nothing is asked. |
+| `ASK_EVAL_RUNS` | How many times each question is asked. 1 without it. |
+| `ASK_EVAL_ONLY` | The ids or groups to ask, with commas between them. |
+| `ASK_EVAL_HELD_OUT` | `1` asks the held-out questions, and no others. |
+| `ASK_EVAL_OUT` | The results folder. `~/Library/Caches/AskEvaluations` without it. |
+
+**The results.** The folder has a file for each run, with one line of JSON for each question as it
+finishes, so a run that stops half-way keeps what it found. A line is an `AskRecord`: the instructions and
+prompt as they were sent, every tool call with its arguments and its result, the answer and each verdict.
+Apple's own result is in Xcode's Report navigator, under Evaluations, where two runs can be compared too;
+`swift test --attachments-path <folder>` saves it as a file.
+
+## What your app hands in
+
+- **The domain.** The closure makes one for each asking. Give it fresh data, and fix the date if an answer
+  depends on it. A turn has the domain's own `turnDeadline`, so set a longer one there if you want to see
+  how long a slow answer takes.
+- **A card's name and payload**, with `cardName` and `cardPayload`. A card is named for its
+  `AskProposalKind` and its payload is written as JSON unless you say otherwise.
+- **A photo**, with `photo`. A sample names one by its `reference`, which is read as a file's path unless
+  you say otherwise.
+- **What has to be in place around a sample**, with `around`, such as a task-local value your tools read.
+
+A run stops, and the test fails, when your instructions name a tool the session doesn't have: the model
+would call it, and every number after that would measure the mistake.
+
+## One question at a time
+
+A Mac has one on-device model, and two runs that ask it at once slow each other down. So each question
+waits for a lock that every evaluation on the Mac shares, `~/Library/Caches/ask-live-eval.lock`. A script
+can wait for it too, with `lockf -k`. Don't start an evaluation under `lockf` on that file: it would wait
+for itself. A test target with a sandboxed host app has a caches folder of its own, so it waits for nobody.
+
+## In the app: `AskEval`
+
+| | `AskEvaluation` | `AskEval`, in AskCore |
+|---|---|---|
+| Runs in | a test | your app, from a diagnostics row ([Optional pieces](ADOPTING.md#optional-pieces)) |
+| Measures | the on-device model | the model that serves, Private Cloud Compute included |
+| Use it to | change a wording, a guide or a tool, and compare | check Private Cloud Compute in a signed build |
+
+Private Cloud Compute refuses a process that isn't an app, a test's among them
+([why](ARCHITECTURE.md#private-cloud-computes-context-gate)), so no test can measure it.

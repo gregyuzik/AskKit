@@ -14,6 +14,14 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Added
 
+- **`AskEvaluations`: ask the model your own questions from your tests, and score the answers.** A new
+  product, for a test target only, on Apple's Evaluations framework. An `AskEvaluation` puts each
+  `AskSample`, a question on its own, a chat's first or a follow-up, through your domain and the real
+  engine, and holds the answer to an `AskExpectation`: what it names and says, what it must never say,
+  its tiles, its card, its tool calls and its language, with checks of your own beside them.
+  `AskEvaluationReport` lines up runs under different labels, question by question. A turn that threw, an
+  answer your app gave without the model and a question no model could serve are each counted apart, and
+  never as right. [docs/EVALUATING.md](docs/EVALUATING.md) starts with the smallest example.
 - **`AskAnswer.plainText`: an answer's words without their Markdown.** AskKit asks the model for names in
   bold, so `text` can hold `**Kind of Blue**`, and a `Text` given that string, as on a Siri card, draws the
   asterisks. `plainText` reads the Markdown as AskUI does, bold against Chinese and Japanese punctuation

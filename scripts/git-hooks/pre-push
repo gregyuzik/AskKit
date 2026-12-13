@@ -42,7 +42,7 @@
 # after a dozen xcodebuilds:
 #   1. ci.sh checks          (shellcheck, the test steps' counts, actionlint
 #                             and zizmor, swiftlint, the strings' lookups and
-#                             count keys, the README sample's, the project
+#                             count keys, the docs' samples, the project
 #                             file's)
 #   2. gate_shellcheck, gate_swiftlint, gate_check_xcproj
 #                            (three of step 1's checks, by the library's
@@ -107,19 +107,19 @@ gate_irrelevant() {
 # `gate_irrelevant` doesn't call docs, this hook included, which git runs from
 # the working tree and check-shell.sh lints there, and some files it does call
 # docs, which reach no compiler but which a check reads where it stands:
-# - README.md, whose Adopt code `ci.sh checks` compares with the README sample
-#   files;
+# - README.md and docs/EVALUATING.md, whose code `ci.sh checks` compares with
+#   the sample files;
 # - a tracked `*.sh` anywhere, which check-shell.sh lints, and a `*.swift`
 #   anywhere but .claude/, which swiftlint lints;
 # - the workflows, the setup action, Dependabot's config and the two linters'
 #   configs, which actionlint and zizmor read.
-# Not by widening `gate_irrelevant`: it keys the cache too, and every README
-# edit would then cost the full build. An uncommitted `.gitignore` is no change
-# this counts: what it hides is still on disk, and the ignored files there are
-# gate_build_roots' to refuse.
+# Not by widening `gate_irrelevant`: it keys the cache too, and every edit of
+# either page would then cost the full build. An uncommitted `.gitignore` is no
+# change this counts: what it hides is still on disk, and the ignored files
+# there are gate_build_roots' to refuse.
 gate_reads() {
   case "$1" in
-    README.md|*.sh) return 0 ;;
+    README.md|docs/EVALUATING.md|*.sh) return 0 ;;
     .github/workflows/*|.github/actions/*|.github/dependabot.yml) return 0 ;;
     .github/actionlint.yaml|.github/zizmor.yml) return 0 ;;
     .claude/*) return 1 ;;

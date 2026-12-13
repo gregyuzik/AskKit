@@ -2,26 +2,29 @@
 
 The README's [Adopt](../README.md#adopt) gets an app answering. This page has the rest: every option,
 and what AskKit expects of a host. The doc comments describe each API, and
-[ARCHITECTURE.md](ARCHITECTURE.md) how it all works. Besides the domain and the screen, a host can use
-`AskEval` (scenarios run through a real engine), `AskLink` (a deep link that prefills the composer and
-never sends), `AskProposal`, `AskPrompt`'s clamps and `AskEngine.answerOnce(_:)` (one answer outside the
-thread, for a Siri intent).
+[ARCHITECTURE.md](ARCHITECTURE.md) how it all works. To ask the model your own questions from your tests
+and score the answers, see [EVALUATING.md](EVALUATING.md). Besides the domain and the screen, a host can
+use `AskEval` (scenarios run through a real engine, in the app), `AskLink` (a deep link that prefills the
+composer and never sends), `AskProposal`, `AskPrompt`'s clamps and `AskEngine.answerOnce(_:)` (one answer
+outside the thread, for a Siri intent).
 
 ## Install
 
-A target that needs only the engine, or a type such as `AskLink`, takes `AskCore` alone. The module
+A target that needs only the engine, or a type such as `AskLink`, takes `AskCore` alone. A third product,
+`AskEvaluations`, is for a test target and no other ([EVALUATING.md](EVALUATING.md)). The module
 names are generic, so check that nothing else in your build is called `AskCore` or `AskUI`. AskKit has no
 dependencies of its own. A shared package that also builds for tvOS or watchOS adds `.tvOS("27.2")` and
 `.watchOS("27.2")`; an app's project sets its deployment target itself.
 
 ### Platforms
 
-Both products build for iOS, macOS, visionOS, tvOS and watchOS, so a shared package can depend on them,
+Every product builds for iOS, macOS, visionOS, tvOS and watchOS, so a shared package can depend on them,
 but Ask shows only on iOS, macOS and visionOS. On tvOS, AskCore compiles out its Foundation Models half
 (`AskDomain` and the engine), and on watchOS also whatever names `SystemLanguageModel`, such as
 `AppleModelSeam`; `AppleAskSession` names nothing the watch lacks, and builds there. A target that builds
 for tvOS wraps its domain in `#if canImport(FoundationModels) && !os(tvOS)`, as the README's sample
-files, `ReadmeDomain.swift` and `ReadmeAssistantDomain.swift`, do.
+files, `ReadmeDomain.swift` and `ReadmeAssistantDomain.swift`, do. `AskEvaluations` is empty on tvOS, which
+has no Evaluations framework: wrap a test that uses it in `#if canImport(Evaluations) && !os(tvOS)`.
 
 ### Enhanced Security
 
@@ -42,8 +45,9 @@ At 0.x a minor version may break the API. `from:` takes any release below 1.0.0,
 An enum that grows is open (`@nonexhaustive`): a `switch` over one needs `@unknown default`, where a case
 a later version adds then goes instead of breaking your build. The open ones are `AskError`,
 `AskUnavailability`, `AskTier`, `AskActivity`, `AskTurnEvent`, `AskReasoningLevel`, `AskGrounding`,
-`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome` and `AskOutcome.Miss`, and
-in AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState` and `AskProseLinkLook`.
+`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome` and `AskOutcome.Miss`; in
+AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState` and `AskProseLinkLook`; and
+in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and `AskTurnRecord.Generation.Purpose`.
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
 `AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`,
@@ -177,7 +181,7 @@ The evals of the three apps built on AskKit measured these too, on Apple's on-de
   lookahead. `.` works but cost about 82 s an answer; an alternation of the characters allowed works.
 - **A dozen runs.** Three runs can't tell a prompt change from noise: one scenario's Korean pairing went
   4 of 6 one night and 4 of 12 the next. Run each scenario 12 times, and count the proposing tools'
-  calls as well as the answers.
+  calls as well as the answers. [EVALUATING.md](EVALUATING.md) has the runner that does both.
 
 ### Isolation and instructions
 
