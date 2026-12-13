@@ -225,6 +225,7 @@ for first:
 |---|---|---|
 | `starters(overview:window:)` | none | The first screen's questions, and the coaching under a refused or ungrounded answer. `window` is the most that show at once: three on iOS, eight on macOS and visionOS, fewer where the screen is short. |
 | `grounding` | `.retrieval` | Which answers are kept: those grounded in your data, with the grounded retry (`.retrieval`); those a tool call grounded (`.toolCall`); or every answer, recording what grounded it (`.notRequired`). |
+| `questionKinds` | lookup, count, pick, every match, yes or no, other | The kinds your questions come in. List `superlative` if a reader can ask for the oldest or the best: its tiles then leave out a runner-up its answer goes on to name. Without it, a superlative arrives as a pick. |
 | `evidence(for:)` | `.counted` | The line under an answer: AskKit's count of the rows it read, your own words (`.line`), or none. |
 | `replyShape` | `.full` | The answer, its question kind, its tiles and the follow-ups (`.full`), or the answer and follow-ups alone (`.prose`). On the device the prose schema costs 124 tokens of the window, the full one 337. |
 | `promptLines(question:overview:)` | none | Lines such as today's date, sent when a question starts a fresh session. |

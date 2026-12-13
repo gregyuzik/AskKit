@@ -142,6 +142,16 @@ import Testing
         #expect(shown("It's the one from 1959.", listing: [], for: .superlative).isEmpty)
     }
 
+    /// Two rows of one title are one answer, the first one read, as a listed
+    /// title is: the oldest of two pressings isn't both.
+    @Test func aSuperlativeShowsOneOfTwoRowsWithItsTitle() {
+        let pressings = [FakeRow(id: "1977", displayTitle: "Rumours"), FakeRow(id: "2011", displayTitle: "Rumours")]
+        for names in [["Rumours"], []] {
+            let tiles = Answer.tiles(named: names, for: .superlative, text: "**Rumours**, from 1977.", matches: pressings)
+            #expect(tiles.map(\.id) == ["1977"], "\(names)")
+        }
+    }
+
     /// Any other kind, and a call that names none, shows what the list and
     /// the prose agree on, the later sentences' rows included.
     @Test(arguments: [nil, AskQuestionKind.pick, .lookup])

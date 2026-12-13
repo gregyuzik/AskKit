@@ -817,8 +817,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         ///   or the same place with the title whole where `place` is cut: a
         ///   title that ends in an ellipsis is that title, not the start of a
         ///   longer one.
-        /// - The same words, cut or whole alike, are this turn's row's before
-        ///   a row's only an earlier turn read.
+        /// - Where the same words, cut or whole alike, name a row of this turn
+        ///   and one only an earlier turn read, this turn's holds the other.
         func holds(_ place: Place) -> Bool {
             if place.isWholeTitle(atTheStemOf: self) { return false }
             if isWholeTitle(atTheStemOf: place) { return true }
@@ -849,8 +849,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     }
 
     /// The tiles a turn shows, from what the model returned: the things its
-    /// prose names, so the pictures never contradict the words over them. In
-    /// this order:
+    /// prose names, so the pictures say what the words over them do. In this
+    /// order:
     /// 1. **A count or a total: none.** The number is the answer.
     /// 2. **The whole set** (`showsEveryMatch`): every row this turn read, in
     ///    reading order. That is a decision a small model gets right where a
@@ -865,8 +865,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///    another language can translate a title, and the list is asked for
     ///    the exact one. Where no title resolves, the rows the prose names.
     ///
-    /// Of a host's 45 recorded on-device answers (2026-12-13), the list alone
-    /// showed the right tiles on 31 and this rule on 39.
+    /// Of a host's 45 recorded on-device answers (2026-12-13), this showed the
+    /// right tiles on 39, where the model's list, with none for a yes-or-no,
+    /// did on 31.
     ///
     /// **Never every row read, by default.** The rows a turn read are its
     /// grounding, not its answer, and an answer that chose to show nothing
@@ -920,7 +921,11 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         let said = firstOwnPlaces(of: named)
         if kind == .superlative, let first = said.first {
             let end = sentenceEnd(past: first.place, among: named.flatMap(\.places), inPlain: prose)
-            return said.prefix { $0.place.range.lowerBound < end }.prefix(maxTiles).map(\.row)
+            // Two rows of one title share its place: the first read, as of a listed title.
+            var places = Set<Range<String.Index>>()
+            return said.prefix { $0.place.range.lowerBound < end }
+                .filter { places.insert($0.place.range).inserted }
+                .prefix(maxTiles).map(\.row)
         }
         let listed = resolve(names, in: turn, then: matches)
         guard !listed.isEmpty else { return said.prefix(maxTiles).map(\.row) }

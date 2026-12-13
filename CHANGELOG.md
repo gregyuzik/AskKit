@@ -19,6 +19,22 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   asterisks. `plainText` reads the Markdown as AskUI does, bold against Chinese and Japanese punctuation
   included, and keeps line breaks. Use it for an App Intent's dialog and card.
 
+### Changed
+
+- **`AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)` takes the question's kind.**
+  `for:` is nil by default, so a call without it still compiles. If your `refine` calls it, pass the first
+  answer's `questionKind`: a count or a total then shows no tiles, and a superlative leaves out its
+  runner-up.
+- **A yes-or-no can show tiles.** Nothing else about it changes: it has no basis line and no "Another
+  pick". `AskQuestionKind.showNoTiles` still lists it, and no longer says which answers show tiles.
+
+### Fixed
+
+- **The tiles under an answer are the things it names.** The on-device model could name the right thing
+  and then list everything it had read, so the pictures contradicted the words. Now a thing it listed
+  gets no tile when the words name only others, and "which is my oldest?" shows the oldest without the
+  runner-up its next sentence names. That last one needs `superlative` in your `questionKinds`.
+
 ## [0.9.2] - 2026-12-08
 
 Answers show the tiles they mean again.
