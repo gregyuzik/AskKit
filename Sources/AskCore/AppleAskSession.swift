@@ -258,7 +258,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         let (prompt, images) = (request.prompt, request.images)
         // The generation gate's holder this stream is read under, if any:
         // read here, in the reader's task, where the holder bound it.
-        let producers = AskGenerationProducers.current
+        let holder = AskGenerationHolder.current
         return AsyncThrowingStream { continuation in
             let task = Task { [session, answerCap, self] in
                 do {
@@ -341,20 +341,20 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
             // Letting the stream go only cancels this task, and the reader's
             // loop ends at once while `streamResponse` is still unwinding. So
             // the holder waits for the task itself before the generation gate
-            // lets the next generation in (`AskGenerationProducers`).
-            producers?.adopt(task)
+            // lets the next generation in (`AskGenerationHolder`).
+            holder?.adopt(task)
             continuation.onTermination = { _ in task.cancel() }
         }
     }
 
     /// A request's tool calling, written where the profile reads it before
-    /// the request is sent, and its counts begun at zero under its limit
-    /// (`AskToolCallBudget`): only on a session built from
-    /// `AskToolCallingProfile`.
+    /// the request is sent, and its counts begun at zero under its limit, with
+    /// the generation gate's holder it runs under (`AskToolCallBudget`): only
+    /// on a session built from `AskToolCallingProfile`.
     private func beginToolCalling(_ calling: AskToolCalling) {
         guard let toolCalls else { return }
         session.properties.askToolCalling = calling
-        toolCalls.begin(limit: calling.maximumToolCalls)
+        toolCalls.begin(limit: calling.maximumToolCalls, holder: .current)
     }
 
     private static func level(_ level: AskReasoningLevel?) -> ContextOptions.ReasoningLevel? {
