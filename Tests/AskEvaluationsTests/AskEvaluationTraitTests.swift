@@ -8,6 +8,10 @@ import Testing
 @testable import AskEvaluations
 
 /// An evaluation run from a test's traits, as an app runs one.
+///
+/// That a test with no label is skipped is seen in `LibraryAnswers`
+/// (AskCrossPostureTests), which is one: skipping is the testing library's to
+/// do, and a test that made it skip another would be skipped itself.
 @Suite(.timeLimit(.minutes(1))) struct AskEvaluationTraitTests {
     private nonisolated static let sample = AskSample("How many books do I own?", expecting: AskExpectation(says: ["4"]))
 
@@ -34,18 +38,6 @@ import Testing
         let result = EvaluationContext.current.result
         #expect(result.aggregateValue(.mean(of: AskMetric.right)) == 1)
         #expect(result.evaluationInfo["label"] == "test")
-    }
-
-    /// Without a label nothing was asked for, so the trait skips the test.
-    @Test func withoutALabelTheTestIsSkipped() async throws {
-        let test = try #require(Test.current)
-        // Outside a test, where there is none to skip: here it would be this
-        // one.
-        let skipped = Task.detached {
-            try await AskEvaluationTrait.asks(Self.evaluation(label: nil)).prepare(for: test)
-        }
-        await #expect(throws: (any Error).self) { try await skipped.value }
-        try await AskEvaluationTrait.asks(Self.evaluation(label: "test")).prepare(for: test)
     }
 
     /// With no model to ask, the body is left out, and the report says why.
