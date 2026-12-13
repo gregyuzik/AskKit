@@ -15,6 +15,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// one's is as far as the stream got, as its last partial drew it
     /// (`AskReplyReader.partial(_:)`). A thread reads one an earlier build
     /// saved as the reader would have read it (`AskReplyReader.readBack(_:)`).
+    ///
+    /// It can hold inline Markdown, since the answer guide asks the model for
+    /// names in bold, and AskUI draws it. `plainText` is the words alone.
     public let text: String
     /// The rows behind the answer, each once, in the order they were read:
     /// the rows this turn's tools read, or, for a follow-up that read none,
@@ -241,6 +244,14 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         }
         return rows
     }
+
+    // MARK: - Plain text
+
+    /// `text` without its Markdown: the words AskUI draws, for a place that
+    /// takes a string as it is, such as an App Intent's dialog, its snippet's
+    /// `Text` or a notification. A `Text` given `text` itself draws the
+    /// asterisks round a name. Line breaks stay, and a link keeps its label.
+    public var plainText: String { AskMarkdown.plainText(text) }
 
     // MARK: - Payload, basis, proposal and grounding
 
