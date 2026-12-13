@@ -441,7 +441,12 @@ retrieved for, is thrown away unseen and asked again, once, on the same session,
 reads what it is about in its own words; a stopped one takes the path any stopped answer does. Every
 on-device request under those policies makes at most three calls (`maximumToolCalls`,
 `AskContinuation.onDeviceToolCallsPerRequest`), its tools off from the third, so the model answers from
-what they found, and the routing log says when a request reached them. **The limit
+what they found, and the routing log says when a request reached them. A domain whose every tool returns
+all an answer needs can stop sooner: under `AskDomain.answersAfterFirstCalls`, false by default, an
+on-device request's tools are off once its first step has called any, its parallel calls all run. The
+on-device model calls again after a read that answered it: over 24 questions of a host's fixture library
+(2026-12-13) it made 2.0 calls a turn and was right on 21, against 1.2 and 22 from one step, the median
+turn 1.5 s shorter. **The limit
 binds where the calls run**: every tool of such a session is wrapped (`AskLimitedTool`), and a call past
 the limit, one of a step's parallel calls included, never reaches the host's tool and returns a fixed line
 saying the limit is reached (`AskContinuation.toolCallLimitLine`), since the mode changes only between

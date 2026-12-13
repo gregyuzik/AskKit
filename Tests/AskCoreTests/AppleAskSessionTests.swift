@@ -469,11 +469,13 @@ struct AppleAskSessionTests {
     }
 
     private func request(
-        _ prompt: String, requiresToolCall: Bool = false, maximumToolCalls: Int? = nil
+        _ prompt: String, requiresToolCall: Bool = false, maximumToolCalls: Int? = nil,
+        answersAfterFirstCalls: Bool = false
     ) -> AskGenerationRequest {
         var request = AskGenerationRequest(prompt: prompt, temperature: 0, includeSchemaInPrompt: true)
         request.requiresToolCall = requiresToolCall
         request.maximumToolCalls = maximumToolCalls
+        request.answersAfterFirstCalls = answersAfterFirstCalls
         return request
     }
 
@@ -498,6 +500,23 @@ struct AppleAskSessionTests {
         #expect(calling.modes == [.required, .allowed])
         #expect(await session.toolCallCount() == 1)
         #expect(await session.newestToolEntries()?.count == 2, "its call and its output")
+    }
+
+    /// **A request that answers after its first calls has its tools off from
+    /// the second step**, under its limit still, and the next request starts
+    /// over.
+    @Test func aRequestThatAnswersAfterItsFirstCallsTakesOneStep() async throws {
+        let calling = ToolCallingRecorder(wanted: 22)
+        let (session, _) = makeProfiledSession(ScriptedModel(responses: [], calling: calling))
+        try await drain(session, request(
+            "What should I play?", requiresToolCall: true, maximumToolCalls: 3, answersAfterFirstCalls: true
+        ))
+        #expect(calling.modes == [.required, .disallowed])
+        #expect(calling.tools == [1, 0])
+        #expect(await newestCalls(session) == 1)
+        calling.reset()
+        try await drain(session, request("Which of those is oldest?", maximumToolCalls: 3))
+        #expect(calling.modes == [nil, nil, nil, .disallowed])
     }
 
     /// **A response's tool entries and calls are read from its snapshots**

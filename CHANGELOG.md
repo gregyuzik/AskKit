@@ -18,6 +18,11 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   bold, so `text` can hold `**Kind of Blue**`, and a `Text` given that string, as on a Siri card, draws the
   asterisks. `plainText` reads the Markdown as AskUI does, bold against Chinese and Japanese punctuation
   included, and keeps line breaks. Use it for an App Intent's dialog and card.
+- **`AskDomain.answersAfterFirstCalls`: an on-device answer written from one step of tool calls.** The
+  on-device model often calls a tool again after a read that already answered the question, which takes
+  longer and adds rows that don't belong to the answer. Return true when each of your tools returns all an
+  answer needs. It is false by default, and changes nothing on Private Cloud Compute. A seam of your own
+  finds it on `AskGenerationRequest.answersAfterFirstCalls`.
 
 ### Changed
 

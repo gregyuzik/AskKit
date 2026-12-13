@@ -399,7 +399,10 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// The request's generation on `build`, one session `FakeSeam` built, or
     /// on this one used directly.
     func stream(_ request: AskGenerationRequest, on build: FakeBuiltSession?) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        let calling = AskToolCalling(requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls)
+        let calling = AskToolCalling(
+            requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls,
+            answersAfterFirstCalls: request.answersAfterFirstCalls
+        )
         toolCallingAsked.withLock { $0.append(calling) }
         if followsToolCalling.withLock({ $0 }) { pendingToolCalling.withLock { $0 = calling } }
         return stream(
@@ -1272,6 +1275,8 @@ nonisolated struct FakeDomain: AskDomain {
     /// The protocol's default, `.full`, unless a test sets another; as with
     /// `grounding`, a test about the default uses a domain that names none.
     var replyShape: AskReplyShape = .full
+    /// The protocol's default, false, unless a test sets it.
+    var answersAfterFirstCalls = false
 
     /// The nothing-to-ask copy only while the domain retrieves: a domain
     /// that doesn't gives none, or the engine logs the copy as a mistake.

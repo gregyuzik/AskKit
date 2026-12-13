@@ -2273,7 +2273,8 @@ public actor AskEngine<Domain: AskDomain> {
         // to 22 calls and 23 s), in an 8,192-token window. Private Cloud
         // Compute is asked none, as before: past its first call its request
         // runs in Apple's default, `.allowed`, as every one there did, and
-        // the turn's deadline bounds it.
+        // the turn's deadline bounds it. `answersAfterFirstCalls`, a domain's
+        // own stricter limit, is the device's alone too.
         //
         // **A follow-up on a session that holds the thread's rows** (a kept
         // conversation's, or a seed's that carried them, unless the app
@@ -2290,6 +2291,7 @@ public actor AskEngine<Domain: AskDomain> {
         if grounding != .notRequired {
             asked.requiresToolCall = requiresToolCall && !appRetrieved
             asked.maximumToolCalls = isPCC ? nil : AskContinuation.onDeviceToolCallsPerRequest
+            asked.answersAfterFirstCalls = !isPCC && domain.answersAfterFirstCalls
         }
         let request = asked
 

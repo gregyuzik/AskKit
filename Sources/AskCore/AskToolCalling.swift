@@ -12,9 +12,9 @@ import Synchronization
 /// deadline (the architecture trial's arm T, 23 and 26 calls and no answer).
 ///
 /// `AppleAskSession` writes a new one before each request, from
-/// `AskGenerationRequest.requiresToolCall` and `maximumToolCalls`, so nothing
-/// a request asked carries over into the next, and the profile counts the
-/// request's calls into it as they are made.
+/// `AskGenerationRequest.requiresToolCall`, `maximumToolCalls` and
+/// `answersAfterFirstCalls`, so nothing a request asked carries over into the
+/// next, and the profile counts the request's calls into it as they are made.
 ///
 /// **The mode changes only between steps.** A step's calls are all made
 /// before the profile reads the mode again, so a step that calls seven times
@@ -28,6 +28,9 @@ nonisolated struct AskToolCalling: Sendable, Equatable {
     /// are `.disallowed`, so the model answers from what they found. Nil: no
     /// limit.
     var maximumToolCalls: Int?
+    /// The request's tools are `.disallowed` after the step that first calls
+    /// one, so the model answers from what that step found.
+    var answersAfterFirstCalls = false
     /// The tool calls the request has made so far: the profile sets it from
     /// its `AskToolCallBudget` before it reads `mode`, and never stores it
     /// back.
@@ -38,6 +41,7 @@ nonisolated struct AskToolCalling: Sendable, Equatable {
     /// session with no profile does.
     var mode: GenerationOptions.ToolCallingMode? {
         if let maximumToolCalls, calls >= maximumToolCalls { return .disallowed }
+        if answersAfterFirstCalls, calls > 0 { return .disallowed }
         if requiresToolCall { return calls == 0 ? .required : .allowed }
         return nil
     }

@@ -396,9 +396,14 @@ nonisolated public struct AskGenerationRequest: Sendable {
     /// past it, one of a step's parallel calls included, doesn't run. Nil,
     /// the default, sets no limit.
     public var maximumToolCalls: Int?
+    /// The request's tools go off once its first step has called any, and the
+    /// model answers from what those calls found
+    /// (`AskDomain.answersAfterFirstCalls`). The calls one step makes at once
+    /// all run, up to `maximumToolCalls`. False by default.
+    public var answersAfterFirstCalls = false
 
-    /// A request with no tool calling asked: `requiresToolCall` and
-    /// `maximumToolCalls` are set after.
+    /// A request with no tool calling asked: `requiresToolCall`,
+    /// `maximumToolCalls` and `answersAfterFirstCalls` are set after.
     public init(
         prompt: String,
         images: [AskImageAttachment] = [],

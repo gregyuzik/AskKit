@@ -376,6 +376,25 @@ nonisolated public protocol AskDomain: Sendable {
     /// generation (house rule 7), and the tools a turn is grounded by are
     /// fixed for a session's life (house rule 6).
     var grounding: AskGroundingPolicy { get }
+    /// Whether an on-device answer is written from one step of tool calls:
+    /// once the model has called a tool, its tools are off, and it answers
+    /// from what that step found. The calls it makes at once all run, so a
+    /// question about two artists still searches for both. False by default,
+    /// where it may go on calling, three calls a request at most. Private
+    /// Cloud Compute's requests are the same either way.
+    ///
+    /// **For a domain whose every tool returns all an answer needs.** The
+    /// on-device model calls again after a read that answered the question,
+    /// and the rows that second call adds reach the answer and its tiles.
+    /// Asked 24 questions of a host's fixture library both ways (2026-12-13),
+    /// it made 2.0 calls a turn and was right on 21, against 1.2 and 22 from
+    /// one step, with the median turn 1.5 s shorter.
+    ///
+    /// The mode is Apple's `.disallowed`, for "when you know the model already
+    /// has enough context in the session to respond without calling any
+    /// tools" ("Expanding generation with tool calling"). Leave it false where
+    /// one tool needs what another found, since that call comes a step later.
+    var answersAfterFirstCalls: Bool { get }
     /// Which reply the model writes for each turn (`AskReplyShape`): the full
     /// one, which says what kind of question it was and which rows to show as
     /// tiles, or `.prose`, the answer and its follow-ups alone.
@@ -796,6 +815,9 @@ nonisolated extension AskDomain {
     /// `.retrieval`: an answer with no retrieval behind it is never shown,
     /// and the app searches for a model that didn't (house rule 2).
     public var grounding: AskGroundingPolicy { .retrieval }
+    /// False: an on-device request may call tools again after its first step,
+    /// three calls at most.
+    public var answersAfterFirstCalls: Bool { false }
     /// `.full`: the model says what kind of question it was and chooses the
     /// tiles.
     public var replyShape: AskReplyShape { .full }

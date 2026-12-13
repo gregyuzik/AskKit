@@ -96,10 +96,11 @@ import AskUI
     /// passes the prompt on and asks the model nothing of its tools.
     @Test func aHostsSessionStreamsARequestAsItsWordsAlone() async throws {
         var request = AskGenerationRequest(prompt: "How many?", temperature: 0.4, includeSchemaInPrompt: true)
-        #expect(!request.requiresToolCall && request.maximumToolCalls == nil)
+        #expect(!request.requiresToolCall && request.maximumToolCalls == nil && !request.answersAfterFirstCalls)
         #expect(request.images.isEmpty && request.reasoningLevel == nil && request.shape == .full)
         request.requiresToolCall = true
         request.maximumToolCalls = 3
+        request.answersAfterFirstCalls = true
         var answers: [String?] = []
         for try await snapshot in EchoSession().stream(request) { answers.append(snapshot.answer) }
         #expect(answers == ["How many?"])

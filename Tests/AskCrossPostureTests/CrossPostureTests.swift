@@ -1074,6 +1074,7 @@ extension CrossPostureTests {
     @Test func theDomainsOtherDefaultsServeAConsumerThatWritesNone() async throws {
         let domain = CrossPostureDomain()
         #expect(domain.turnDeadline == .seconds(45))
+        #expect(!domain.answersAfterFirstCalls)
         #expect(domain.questionKinds == AskQuestionKind.default)
         #expect(domain.maxTurns(for: .privateCloud) == 8 && domain.maxTurns(for: .onDevice) == 3)
         #expect(domain.scopeLine(for: "albums") == nil)

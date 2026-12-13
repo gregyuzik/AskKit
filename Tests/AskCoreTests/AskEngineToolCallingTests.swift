@@ -155,6 +155,32 @@ extension AskEngineTests {
         #expect(!log.routings.withLock { $0 }.contains { $0.contains("its limit for one request") })
     }
 
+    /// **A domain that answers after the first calls gets one step of them**,
+    /// on device alone: a model that would search on is stopped after its
+    /// first step, on a follow-up too, and Private Cloud Compute's is not.
+    @Test func aDomainThatAnswersAfterTheFirstCallsGetsOneStep() async throws {
+        var domain = FakeDomain()
+        domain.answersAfterFirstCalls = true
+        let (engine, _, session, log) = makeFollowingEngine(domain: domain)
+        session.scripts([
+            wanting(22, "Play **Rumours**.", kind: .pick, tiles: ["Rumours"]),
+            wanting(22, "**Go** is your book.")
+        ])
+        let first = await record(engine.ask("what should I play?"))
+        let next = await record(engine.ask("and my books?"))
+        #expect(first.answer?.grounding == .toolCall)
+        #expect(next.answer?.text == "**Go** is your book.")
+        #expect(session.toolCallingModes.withLock { $0 } == [[.required, .disallowed], [nil, .disallowed]])
+        #expect(!log.routings.withLock { $0 }.contains { $0.contains("its limit for one request") })
+
+        let (cloudEngine, seam, _) = makeEngine(domain: domain)
+        let cloud = seam.session(for: .privateCloud)
+        cloud.followsToolCalling.withLock { $0 = true }
+        cloud.scripts([wanting(2, "Play **Rumours**.")])
+        _ = await record(cloudEngine.ask("what should I play?"))
+        #expect(cloud.toolCallingModes.withLock { $0 } == [[.required, .allowed, .allowed]])
+    }
+
     // MARK: - Follow-ups on a session that holds the thread's rows
 
     /// **A kept follow-up's model decides whether to call**, in Apple's
