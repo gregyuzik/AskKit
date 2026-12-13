@@ -1947,7 +1947,7 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
 - **chunk**: a stretch of an answer's prose that arrived in one snapshot (`AskRevealChunk`), drawn in as
   a unit.
 - **coaching**: the two starters offered under a refused or ungrounded failure, as a way forward.
-- **cover**, **covered**: an item the host pushes over the Ask screen covers it, taking the face out of
+- **cover**, **covered**: an item pushed over the Ask screen covers it, taking the face out of
   the slot (`AskComposerSlotCover`); switching tabs doesn't.
 - **domain**: the host's `AskDomain`: the tools a session offers the model, its instructions and copy,
   and which answers are kept. One over the reader's own rows names its `Row`; one without takes the

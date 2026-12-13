@@ -2274,8 +2274,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// Each tip's surface as this screen has it now (`AskTipGates`): on
     /// screen, with nothing over it.
     ///
-    /// **Nothing over it** is the app in front, no item a host has pushed
-    /// over the screen, and no keyboard up for the composer, which takes half
+    /// **Nothing over it** is the app in front, no page pushed over the
+    /// screen, and no keyboard up for the composer, which takes half
     /// a phone's screen and brings the composer up out of a host's slot
     /// (`typingRaisesComposer`); and for the thread and the first screen, the
     /// chats' sheet not up. Delete All Chats' confirmation is the one cover
