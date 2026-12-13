@@ -43,6 +43,9 @@ nonisolated public enum AskMetric {
     public static let language = Metric("Language", description: "The answer and its follow-ups are in the right language")
 
     /// The seconds the sample's last turn took, where it was answered.
+    ///
+    /// A chat's first question is asked cold. On screen its answer comes
+    /// sooner, since AskKit warms a session there before the reader asks.
     public static let seconds = Metric("Seconds", description: "The time from the question to the whole answer")
     /// The tool calls the sample's last turn made, where it was answered.
     /// Every call costs a step of the model, so more calls mean a slower

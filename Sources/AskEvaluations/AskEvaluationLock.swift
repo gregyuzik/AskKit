@@ -235,7 +235,13 @@ nonisolated final class AskLockTurns: Sendable {
                 state.kept = (held, until)
                 return true
             }
-            if !isKept { held.release() }
+            if !isKept {
+                held.release()
+                // Whoever waits for the file is woken now, and isn't handed
+                // it. The next sample asks for it half a millisecond later,
+                // and on a busy Mac that came first 4 times in 60.
+                try? await Task.sleep(for: .milliseconds(50))
+            }
         }
         return try await body()
     }

@@ -414,6 +414,17 @@ import Testing
         #expect(try await asked(label: nil) == (["one 1", "two 1"], false))
     }
 
+    /// A skipped test says which it is: no run was asked for, or the run asks
+    /// other questions.
+    @Test func aSkippedTestSaysWhy() async throws {
+        func why(label: String?, only: [String] = []) async throws -> String? {
+            try await Scripted([Self.count], label: label, only: only) { _ in .reading("You own 4.") }.evaluation.whyNotAsked
+        }
+        #expect(try await why(label: "test") == nil)
+        #expect(try await why(label: nil)?.contains("ASK_EVAL to a label") == true)
+        #expect(try await why(label: "test", only: ["misspelled"])?.contains("ASK_EVAL_ONLY") == true)
+    }
+
     @Test func theEnvironmentSaysWhatToRun() {
         let none = AskEvaluationRun(environment: [:])
         #expect(none.label == nil && none.runs == 1 && none.only.isEmpty && !none.asksHeldOut)

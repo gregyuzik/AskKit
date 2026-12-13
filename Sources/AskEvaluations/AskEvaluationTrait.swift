@@ -24,21 +24,22 @@ public import Testing
 ///   fail.
 nonisolated public struct AskEvaluationTrait: TestTrait, TestScoping {
     private let evaluates: EvaluationTrait
-    private let isAskedFor: @Sendable () -> Bool
+    private let whyNotAsked: @Sendable () -> String?
     private let begin: @Sendable () -> Void
     private let end: @Sendable () -> Void
     private let finish: @Sendable () -> Bool
 
     fileprivate init<Domain: AskDomain>(_ evaluation: AskEvaluation<Domain>) {
         evaluates = .evaluates(evaluation, info: evaluation.info, recordTranscripts: true)
-        isAskedFor = { evaluation.isAskedFor }
+        whyNotAsked = { evaluation.whyNotAsked }
         begin = { evaluation.begin() }
         end = { evaluation.end() }
         finish = { evaluation.finish() }
     }
 
     public func prepare(for test: Test) async throws {
-        try await ConditionTrait.enabled(if: isAskedFor(), "set ASK_EVAL to a label to run it").prepare(for: test)
+        let reason = whyNotAsked()
+        try await ConditionTrait.enabled(if: reason == nil, reason.map(Comment.init(rawValue:))).prepare(for: test)
     }
 
     public func provideScope(

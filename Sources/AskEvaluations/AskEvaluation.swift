@@ -123,7 +123,13 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
 
     /// Whether a run was asked for, and has a question of this evaluation's to
     /// ask. The trait `.asks(_:)` skips the test without one.
-    public var isAskedFor: Bool { run.label != nil && !questions.isEmpty }
+    public var isAskedFor: Bool { whyNotAsked == nil }
+
+    /// What the skipped test says, or nil when it isn't skipped.
+    var whyNotAsked: String? {
+        if run.label == nil { return "set ASK_EVAL to a label to run it" }
+        return questions.isEmpty ? "the run asks none of its questions (ASK_EVAL_ONLY, ASK_EVAL_HELD_OUT)" : nil
+    }
 
     /// What a saved result says of the run. The trait `.asks(_:)` hands it to
     /// Apple's framework; with Apple's own trait or `run(info:)`, hand it in.

@@ -44,7 +44,8 @@ ASK_EVAL=main ASK_EVAL_RUNS=5 swift test --filter LibraryAnswers
 Without `ASK_EVAL` the test is skipped, so your everyday tests never wait for a model. In Xcode, set the
 variables in a test plan, under Environment Variables.
 
-Each answer is printed as it comes, with the tool calls behind it. The report comes last:
+Each answer is printed as it comes, with the tool calls behind it. Into a file or a pipe, `swift test` holds
+the lines back, unless you put `NSUnbufferedIO=YES` in front too. The report comes last:
 
 ```text
 LIVE-REPORT
@@ -164,7 +165,8 @@ extension LibraryAnswers {
 For what only a reader can judge, such as tone, add Apple's `ModelJudgeEvaluator`. `AskEvaluation` is an
 `Evaluation`, so write one of your own around it that passes `dataset` and `subject(from:)` on and adds to
 its `evaluators`, as `PoliteAnswers` in
-[CrossPostureEvaluationTests.swift](../Tests/AskCrossPostureTests/CrossPostureEvaluationTests.swift) does.
+[CrossPostureEvaluationTests.swift](../Tests/AskCrossPostureTests/CrossPostureEvaluationTests.swift) does. Its
+test takes Apple's `.evaluates(_:info:)`, with `.enabled(if: answers.isAskedFor)` to skip it every day.
 
 ## Comparing two wordings
 
