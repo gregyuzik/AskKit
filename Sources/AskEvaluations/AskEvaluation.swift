@@ -419,9 +419,17 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         output("\n[\(ledger.kept) of \(questions.count * run.runs)] \(record.lines.joined(separator: "\n"))")
     }
 
-    /// A payload as text: its JSON, or how long it is when it isn't text.
+    /// A payload as text: its JSON, or how long it is when it isn't any.
+    ///
+    /// The keys are sorted. An encoder writes them in no fixed order, so the
+    /// same payload would read differently from one turn to the next.
     private static func text(of payload: Data) -> String {
-        String(data: payload, encoding: .utf8) ?? "\(payload.count) bytes"
+        let options: JSONSerialization.WritingOptions = [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed]
+        guard let content = try? JSONSerialization.jsonObject(with: payload, options: .fragmentsAllowed),
+              let sorted = try? JSONSerialization.data(withJSONObject: content, options: options) else {
+            return String(data: payload, encoding: .utf8) ?? "\(payload.count) bytes"
+        }
+        return String(decoding: sorted, as: UTF8.self)
     }
 
     /// The picture in the file a photo refers to, turned the way up it was

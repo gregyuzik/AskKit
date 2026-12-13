@@ -180,11 +180,11 @@ nonisolated public struct AskEvaluationReport: Sendable, CustomStringConvertible
                 return made.isEmpty ? "–" : "\(made.count { $0.passed == true })/\(made.count)"
             }
         }
+        func all(_ label: String) -> Tally { tally(answers.filter { $0.record.label == label }) }
+        rows.append(row("Tool calls, on average") { label in all(label).meanToolCalls.map(Self.number) ?? "–" })
         rows.append(row("All") { label in
-            let all = tally(answers.filter { $0.record.label == label })
-            guard let rate = all.passRate else { return Self.words(all) }
-            let calls = all.meanToolCalls.map { " · \(Self.number($0)) tool calls" } ?? ""
-            return "\(Int((rate * 100).rounded()))% · \(Self.words(all))\(calls)"
+            let all = all(label)
+            return (all.passRate.map { "\(Int(($0 * 100).rounded()))% · " } ?? "") + Self.words(all)
         })
         let footnote = isChanged
             ? "\n\n* Not asked, or not scored, the same way under every label, so its numbers don't compare." : ""
