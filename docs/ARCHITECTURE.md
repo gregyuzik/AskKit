@@ -1068,8 +1068,9 @@ performs. The tool calls `AskToolContext.offer(notYet:_:)`, which records the pr
 and returns its receipt, `modelReceipt(notYet:)`. The receipt opens with the host's sentence telling the
 model nothing has happened yet ("Jaws is not marked as opened yet."), since the on-device model repeats
 that and otherwise echoes the request as done, and then names the card's button. A turn holds one
-proposal: a second is dropped, and its tool says, after its own sentence, to ask again for it. One that
-can't be made says nothing is offered. A tool with no sentence records its own
+proposal. A second one is dropped, and its tool says, after its own sentence, to ask again for it. A call
+that makes the same card again, as the on-device model's repeated calls do, is told what the first was. A
+card that can't be made says nothing is offered. A tool with no sentence records its own
 (`AskCollector.record(proposal:)`) and returns `AskProposal.modelReceipt`.
 
 The answer carries the proposal to a card under it, in the host's words, never the model's: written from

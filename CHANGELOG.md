@@ -21,7 +21,7 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **`AskToolContext.offer(notYet:_:)`: a tool offers a card in one call.** A proposing tool gives it the
   sentence that says what hasn't happened and a closure that makes the `AskProposal`. It records the card
   and returns the text for the model: the proposal's receipt, or why there is no card (the answer already
-  holds one, or this one couldn't be made). Each way out is logged, with none of the card's words.
+  holds another, or this one couldn't be made). Each way out is logged, with none of the card's words.
   `AskCollector.record(proposal:)` and `modelReceipt(notYet:)` still work on their own.
 - **`AskSettingTool`: Ask can turn your app's settings on or off.** Describe each setting Ask may change as
   an `AskSetting`, once. The tool, `change_setting`, offers a change on a card, and only to a setting in

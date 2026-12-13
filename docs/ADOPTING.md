@@ -212,7 +212,7 @@ nonisolated struct AddBook: Tool {
 
 The model repeats what a tool says, so `notYet` is the change an answer would claim, said not to have
 happened, in English and to the person asking: never "the user". An answer holds one card. Where the turn
-already has one, or the card can't be made, the text says so after the same sentence, and the log says
+already has another, or the card can't be made, the text says so after the same sentence, and the log says
 why.
 
 **For the app's own on/off settings the tool is written.** Describe each setting Ask may change, once:
