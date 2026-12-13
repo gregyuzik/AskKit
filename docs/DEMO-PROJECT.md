@@ -39,7 +39,6 @@ are under [Imaging the Mac window](#imaging-the-mac-window).
 | `-askPhotos` | The photo button in place of "Surprise me". It attaches a record sleeve the demo draws, which goes to the on-device model with the question; with `-askScriptedAnswer`, where the app answers on its own, the answer notes that it read only the words. |
 | `-askTabs` (iOS) | The screen in a `TabView` of two tabs, Ask and Library. |
 | `-askSlot` (iOS, with `-askTabs`) | The composer's face in the tab bar's bottom accessory. The Library tab puts a host's own accessory there. |
-| `-askPush` | A tile pushes its row onto the Ask tab's stack instead of showing it in a sheet. |
 | `-askFold <shape>` | The screen arranged around a fold the simulator doesn't have: `book`, `bookBent`, `upright` or `uprightBent`. |
 | `-askEmptyLibrary` | An empty library, so the first screen is the nothing-to-ask one; `-askEmptyLibrary button` adds its button. |
 | `-askHoldTurn` | Every turn held in flight until Stop, answered as under `-askScriptedAnswer` with an answer that never comes: the wait row stays up, for screenshots and profiles of a turn in flight. |

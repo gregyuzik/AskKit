@@ -290,13 +290,60 @@ An empty overview shows the nothing-to-ask screen only when your brand gives `no
 button only when you pass `nothingToAskAction:` (an `AskNothingToAskAction`: its label and what it
 does). On iPhone Duo's inner display the screen arranges itself around the fold, with nothing to wire.
 
+## Opening an item
+
+An answer names your reader's items in its tiles, in the list behind its evidence line and in its prose.
+One modifier opens them from all three:
+
+```swift
+NavigationStack {
+    AskScreen(store: store)
+        .askItemDestination(for: Book.ID.self) { id in
+            if let book = library.book(id) { BookPage(book: book) }
+        }
+}
+```
+
+AskKit pushes the page. From a tile it grows out of the tile; from a line of text it is a plain push. Give
+no page for an item you no longer have, as the `if let` does, and nothing opens: a chat saved last month
+can name a book deleted since.
+
+| You want | Write |
+|---|---|
+| Tiles of your own | `AskItemLink(id: book.id) { BookCover(book: book) }` in your `AskTileGrid`. It is the button and the zoom. AskKit's own tiles need nothing. |
+| To go back to the thread from code, or to know which item is open | `.askItemDestination(item: $openBook) { id in … }`, with `@State private var openBook: Book.ID?`. Nil closes the page. |
+| An item's page that pushes values (`NavigationLink(value:)`) | `.askItemDestination(for: Book.ID.self, path: $path) { id in … }`, with the stack's own path. Without it, SwiftUI takes the item's page off the stack as the next one comes on, and Back skips it. |
+| A window or a sheet, as on the Mac | `.askItemOpener(for: Book.ID.self) { id in openWindow(value: id) }` |
+| An object of your own that opens items | Conform it to `AskItemRouter`, and set `.environment(\.askItemOpener, AskItemOpenAction(router))`. Keep it in `@State`: a new object redraws every tile in the thread. |
+
+With none of these, tiles open nothing and the prose has no links.
+
+**Pages you push yourself over the screen** need one more line,
+`.environment(\.askItemIsPushed, pushedID != nil)`. The screen holds its navigation bar open while it's
+true, because a page pushed while the bar is minimized hangs the app. `askItemDestination` does this for
+its own pages.
+
+**The list behind the evidence line** is ready made:
+
+```swift
+AskScreen(store: store)
+    .evidenceDisclosure { turn in
+        AskEvidenceRows(turn.answer?.matches ?? []) { book in
+            AskEvidenceRow(book, detail: book.author, opens: library.has(book.id))
+        }
+    }
+```
+
+It lists every row the turn read, in order. A row is a button, and plain text where `opens` is false. A
+detail the title already contains is left out. Put `.appEntityIdentifier(…)` on a row and Siri knows what
+"this" is.
+
 ## Optional pieces
 
 | Piece | How | Notes |
 |---|---|---|
-| Tiles that open a row | A class conformed to `AskItemRouter` (`func open(_ id: Book.ID)`), and `.environment(\.askItemOpener, AskItemOpenAction(router))` above the screen | The router's `open(_:)` types the id: one for another id type opens nothing, and AskKit logs that once per id type. With no opener, tiles are inert. The same opener makes the names an answer's prose gives the rows the turn read into links that open them as their tiles do: in the screen's accent, underlined under Button Shapes (on visionOS in the system's primary color, always underlined), or, with `.proseLinkLook(.prose)` on the screen, in the prose's own color, your foreground style's where you set one, always underlined. With no opener, the prose has no links. An id can name a row deleted since its chat was saved, from a tile or a link: open nothing for it, not an empty page. Keep the router in `@State` or on an object the app holds: two actions on one router are equal, so building the action in a body redraws nothing, and a new router redraws every bank of tiles. |
-| A page pushed over the screen | `.environment(\.askItemIsPushed, pushedID != nil)` on the screen | The screen holds its navigation bar open while it's true: a page pushed while the bar is minimized hangs the app. |
-| Actions the model proposes | A tool records an `AskProposal`, and you implement `AskDomain.perform(_:)` | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches `perform`, off the main actor and once AskKit has saved the yes, so it runs at most once per yes. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept as the tile opener's router is; `perform` is then never called. Leave a proposing tool out where `context.isConversation` is false. |
+| Names in the prose that open their rows | `askItemDestination` or `askItemOpener`, as [above](#opening-an-item) | In the screen's accent, underlined under Button Shapes (on visionOS in the system's primary color, always underlined), or, with `.proseLinkLook(.prose)` on the screen, in the prose's own color, your foreground style's where you set one, always underlined. An opener for another id type than your rows' opens nothing, and AskKit logs that once per id type. |
+| Actions the model proposes | A tool records an `AskProposal`, and you implement `AskDomain.perform(_:)` | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches `perform`, off the main actor and once AskKit has saved the yes, so it runs at most once per yes. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept in `@State` as an `AskItemRouter` is; `perform` is then never called. Leave a proposing tool out where `context.isConversation` is false. |
 | A photo or a scan | `acceptsPhotoAttachments`, `AskScreen(store:onAttach:)` and `store.attachPhoto(_:label:reference:)`, or `AskScreen(store:composerAccessory:)` | The composer has one accessory button: yours (`AskComposerAccessory`), which wins when you pass both, or the photo button. The photo goes to whichever model answers, the on-device one by default; a model that can't see fails the question with `.photosNotSupported`. On iOS and macOS an image pasted into the field attaches too, with no label (VoiceOver calls it "Photo attached") and no reference. |
 | A spectrum look | `AskScreen(store:spectrum:)` with `.aurora`, or `AskSpectrum([…])` of your colors | The reveal's caret takes a gradient of the colors; the rest keeps `accent`, the composer's send circle included. Increase Contrast puts the accent back. |
 | The Ask tab's glyph | An SF Symbol such as `Image(systemName: "text.bubble.badge.sparkles")`, or a custom symbol through `Image(_:)`, as the tab's `Label` icon | In one color like the bar's other items; AskKit ships none, and the bar swaps in the `.fill` variant itself, a custom symbol's `.fill` sibling included. The demo wears `askkit.bubbles`, a custom symbol in its asset catalog; `Image(systemName:)` finds only SF Symbols. With `.symbolRenderingMode(.palette)` (sparkles first, bubble second) the bar draws the colors as given and doesn't mark the selection, so pass a fixed selected color, resolved for the color scheme: in a tab item's palette, `.tint` and `Color.accentColor` come out system blue, `.primary` black on a dark bar, and a gradient its first color. |
@@ -306,7 +353,7 @@ does). On iPhone Duo's inner display the screen arranges itself around the fold,
 | The settings card | `AskPrivateCloudCard(store: ask.store)` in your settings | Where answers come from, and why, with no toggle. `AskPrivateCloudCard(store:onRunEval:)` adds a row that runs your evaluation where diagnostics are on: a Debug build, a TestFlight build (the Mac's too) once StoreKit has said so (`AskDiagnostics.isTestFlight`), or wherever you set `AskDiagnostics.enabledByApp`. A build under App Review most likely reads as TestFlight, so pass `showsDiagnostics:` to keep the rows from a reviewer. |
 | The tips | `try Tips.configure()` in your `App.init`, after `Tips.hideAllTipsForTesting()` for screenshot and UI-test launches | AskKit never configures TipKit: an app that does gets AskUI's three tips beside its own, at its own `displayFrequency`, and one that doesn't sees none. They teach the menu on a question (its Copy answer copies a whole answer in one tap, where the answer's prose selects with the system's menu), "Don't suggest this" on a starter, and deleting one chat. A tip shows only while its surface is on screen and uncovered, the starter's from the reader's second visit to Ask on, and goes once the reader has done what it says or closed it. |
 | Siri's answer | `AskEngine.answerOnce(_:)` in an App Intent of yours, with the answer's `plainText` as its dialog and on its card | One answer, which shares nothing with the thread. `text` can hold Markdown, because AskKit asks the model for names in bold, and a `Text` given a string draws the asterisks; `plainText` is the same words without them. |
-| Siri and UI tests | `.appEntityIdentifier(…)` on each tile your `AskTileGrid` draws; `AskAccessibility` | An annotation per tile lets Siri resolve "this" to the item the reader means (`AskDefaultTiles` carries none). Every control has an `ask.*` identifier, so one UI-test recipe drives every host. |
+| Siri and UI tests | `.appEntityIdentifier(…)` on each tile your `AskTileGrid` draws, and on each `AskEvidenceRow`; `AskAccessibility` | An annotation lets Siri resolve "this" to the item the reader means (`AskDefaultTiles` carries none). Every control has an `ask.*` identifier, so one UI-test recipe drives every host. |
 
 ## Private Cloud Compute
 

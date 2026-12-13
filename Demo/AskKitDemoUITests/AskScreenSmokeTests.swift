@@ -456,7 +456,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// foot under the reader as Back landed, the earlier answer gone.
     @MainActor
     func testBackFromAPushedItemTheReaderIsWhereTheyLeftTheThread() throws {
-        let app = launchScripted(DemoLaunchArgument.push)
+        let app = launchScripted()
         let place = scrollUpToTheFirstOfFiveTurns(in: app)
         let banks = app.descendants(matching: .any).matching(identifier: Ids.results)
         let bank = banks.allElementsBoundByIndex
@@ -1048,7 +1048,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     @MainActor
     func testAnItemPushedOverTheThreadTakesTheFaceWithIt() throws {
         try requireTheFaceInTheSlot()
-        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot, DemoLaunchArgument.push)
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         let face = element(Ids.slotField, in: app)
         let glance = element(DemoAccessibility.glance, in: app)
         XCTAssertTrue(face.waitForExistence(timeout: uiTimeout))
@@ -1606,10 +1606,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let detailTitle = app.staticTexts[DemoAccessibility.rowDetailTitle]
         XCTAssertTrue(detailTitle.waitForExistence(timeout: uiTimeout), "A tap on the link opens something.")
         XCTAssertTrue(tileLabel.hasPrefix(detailTitle.label), "And it is the row the tile opens.")
-        // The sheet's close button, the system's own and its only one: by
-        // label, as below, since this suite runs in English.
-        app.buttons["Close"].firstMatch.tap()
-        XCTAssertTrue(detailTitle.waitForNonExistence(timeout: uiTimeout), "The sheet closes.")
+        app.buttons["BackButton"].tap()
+        XCTAssertTrue(detailTitle.waitForNonExistence(timeout: uiTimeout), "Back on the thread.")
 
         // A long press selects, as it does anywhere in the prose, and opens
         // nothing. The label, on purpose: the system's Copy carries no
@@ -1618,6 +1616,85 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: uiTimeout),
                       "A long press on a link selects its words with the system's menu.")
         XCTAssertFalse(detailTitle.exists, "And opens nothing.")
+    }
+
+    /// An item opens from a tile, from a row behind the evidence line and
+    /// from a name in the prose, each time with the navigation bar minimized,
+    /// and Back comes back to the thread.
+    ///
+    /// The failure it guards: a page pushed while the bar is minimized never
+    /// finishes its first layout, and the app hangs until the system kills it
+    /// (`AskNavigationBarMinimization`). The demo says nothing of its pushes,
+    /// as no host that uses `askItemDestination` has to.
+    @MainActor
+    func testAnItemOpensFromEveryPlaceWithTheBarMinimized() throws {
+        let app = launchScripted()
+        try requireBarsAlongTheTopAndFoot(app, "nothing minimizes there, so there is no minimized bar to push under.")
+        askUntilTheThreadOverflows(app)
+
+        minimizeTheNavigationBar(in: app)
+        let tile = try XCTUnwrap(lowestInReach(tiles(in: app)), "A tile is in reach.")
+        assertItOpensItsRow(tile, in: app, "A tile")
+
+        // The newest answer's line, with room under it for its rows once the
+        // reader scrolls on.
+        minimizeTheNavigationBar(in: app)
+        let line = try XCTUnwrap(
+            lowestInReach(app.buttons.matching(identifier: Ids.evidence)), "The evidence line has a chevron."
+        )
+        line.tap()
+        let list = element(Ids.evidenceRows, in: app)
+        XCTAssertTrue(list.waitForExistence(timeout: uiTimeout), "The chevron opens the rows the answer read.")
+        minimizeTheNavigationBar(in: app)
+        let row = try XCTUnwrap(lowestInReach(list.buttons), "A row behind the evidence line is in reach.")
+        assertItOpensItsRow(row, in: app, "A row behind the evidence line")
+
+        minimizeTheNavigationBar(in: app)
+        let name = try XCTUnwrap(
+            lowestInReach(element(Ids.root, in: app).links), "A name the prose links is in reach."
+        )
+        assertItOpensItsRow(name, in: app, "A name in the prose")
+    }
+
+    /// The tiles of every bank on the thread.
+    @MainActor
+    private func tiles(in app: XCUIApplication) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(identifier: Ids.results).buttons
+    }
+
+    /// The lowest of `elements` the reader can tap, or nil with none.
+    @MainActor
+    private func lowestInReach(_ elements: XCUIElementQuery) -> XCUIElement? {
+        elements.allElementsBoundByIndex.filter { $0.isHittable }.max { $0.frame.minY < $1.frame.minY }
+    }
+
+    /// Up the thread and back down it, so the scroll down is the reader's and
+    /// the navigation bar minimizes, which a bar with no buttons shows.
+    @MainActor
+    private func minimizeTheNavigationBar(in app: XCUIApplication) {
+        root(app).swipeDown()
+        root(app).swipeUp()
+        XCTAssertTrue(
+            app.navigationBars.buttons[Ids.clear].waitForNonExistence(timeout: uiTimeout),
+            "The reader's scroll down minimizes the bar."
+        )
+    }
+
+    /// `element` opens the row it names, and Back leaves that row's page.
+    @MainActor
+    private func assertItOpensItsRow(
+        _ element: XCUIElement, in app: XCUIApplication, _ what: String,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        // "The Long Goodbye, books, 1953": the title leads a tile's label and
+        // a row's, and is the whole of a link's.
+        let label = element.label
+        element.tap()
+        let title = app.staticTexts[DemoAccessibility.rowDetailTitle]
+        XCTAssertTrue(title.waitForExistence(timeout: uiTimeout), "\(what) opens a page.", file: file, line: line)
+        XCTAssertTrue(label.hasPrefix(title.label), "\(what) opens the row it names.", file: file, line: line)
+        app.buttons["BackButton"].tap()
+        XCTAssertTrue(title.waitForNonExistence(timeout: uiTimeout), "Back leaves the page.", file: file, line: line)
     }
 
     /// Copy, Copy answer, Edit & Resend and Ask again reach a reader's touch

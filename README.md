@@ -66,7 +66,7 @@ leaves to the app.
   device's window, which hands it over once. Its daily quota goes only to those turns, and the reader
   never has to choose.
 - **Answers that open your rows.** Tiles show the rows an answer names, and the names in its prose are
-  links to the same rows. Both open them through your app's own router.
+  links to the same rows. One modifier pushes your page for either.
 - **Actions the reader confirms.** A tool can propose an action, such as adding a reminder, that runs
   only once the reader taps yes.
 - **The whole screen.** Streaming answers, a wait row that shows what the tools are doing, follow-ups,
@@ -294,9 +294,10 @@ toolbar, so it needs a navigation stack.
 
 ### Then add what you need
 
-Tiles and links that open your rows, actions the model proposes, photos, the composer in the tab bar,
-the Mac menu, the settings card and tips: [Optional pieces](docs/ADOPTING.md#optional-pieces) covers
-each, and [The domain](docs/ADOPTING.md#the-domain) every member of `AskDomain`.
+Pages for the rows an answer names: [Opening an item](docs/ADOPTING.md#opening-an-item). Actions the
+model proposes, photos, the composer in the tab bar, the Mac menu, the settings card and tips:
+[Optional pieces](docs/ADOPTING.md#optional-pieces) covers each, and
+[The domain](docs/ADOPTING.md#the-domain) every member of `AskDomain`.
 
 <details>
 <summary>A domain without rows</summary>
