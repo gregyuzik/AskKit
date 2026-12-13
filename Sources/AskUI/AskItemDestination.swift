@@ -81,6 +81,12 @@ extension View {
     ///     }
     /// ```
     ///
+    /// **A page that stands for no item can go the same way**, such as one a
+    /// chart under an answer opens: a second modifier, after the items' own,
+    /// with the host's value for that page. After, because the tiles open
+    /// through the one nearest the screen. The screen's bar stays open for
+    /// either page.
+    ///
     /// - Parameters:
     ///   - item: The id of the item whose page is open, or nil for none.
     ///   - destination: The page for an item's id, or nothing for an item the
@@ -112,6 +118,10 @@ extension View {
     /// ```
     ///
     /// To take the reader back to the thread, take its pages off the path.
+    ///
+    /// **Every page on the path holds the screen's navigation bar open**, the
+    /// host's own as well as an item's, so none of them needs
+    /// `askItemIsPushed`.
     ///
     /// - Parameters:
     ///   - type: The type of the rows' ids: the `ID` of the domain's `AskRow`.
@@ -262,19 +272,19 @@ private struct AskItemPathDestination<ID: Hashable & Sendable, Destination: View
     @Binding var path: NavigationPath
     let destination: (ID) -> Destination?
 
-    /// How many pages the path held with the last item on it.
+    /// How many pages the path holds with the screen in front: the fewest it
+    /// has held while the screen was up.
     ///
-    /// Counted, since a path doesn't say what is on it, and never compared
-    /// with an empty one: a host can push the Ask screen itself on this path.
-    @State private var depth = Int.max
+    /// Any more are over the screen, whoever pushed them. Counted, since a
+    /// path doesn't say what is on it, and not taken for none: a host can push
+    /// the Ask screen itself on this path.
+    @State private var countInFront = Int.max
 
     func body(content: Content) -> some View {
         content
             .navigationDestination(for: AskPushedItem<ID>.self) { AskItemPage(item: $0, destination: destination) }
-            .modifier(AskItemOpening(isPushed: path.count >= depth, destination: destination) {
-                depth = path.count + 1
-                path.append($0)
-            })
+            .modifier(AskItemOpening(isPushed: path.count > countInFront, destination: destination) { path.append($0) })
+            .onChange(of: path.count, initial: true) { countInFront = min(countInFront, $1) }
     }
 }
 
@@ -286,6 +296,9 @@ private struct AskItemOpening<ID: Hashable & Sendable, Destination: View>: ViewM
     let push: (AskPushedItem<ID>) -> Void
 
     @State private var pushes = AskItemPushes<ID>()
+    /// Whether a modifier outside this one has a page over the screen. Passed
+    /// on, since this one's word is the nearer and would hide it.
+    @Environment(\.askItemDestinationIsPushed) private var anotherIsPushed
 
     func body(content: Content) -> some View {
         content
@@ -297,7 +310,7 @@ private struct AskItemOpening<ID: Hashable & Sendable, Destination: View>: ViewM
             }))
             // From the state the push reads, so the bar opens in the push's
             // own update (`AskNavigationBarMinimization`).
-            .environment(\.askItemDestinationIsPushed, isPushed)
+            .environment(\.askItemDestinationIsPushed, isPushed || anotherIsPushed)
     }
 }
 

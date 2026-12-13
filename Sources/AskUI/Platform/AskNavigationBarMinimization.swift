@@ -3,8 +3,11 @@
 public import SwiftUI
 
 extension EnvironmentValues {
-    /// Whether the host has pushed an item over the Ask screen, from the
-    /// update that pushes it until the one that pops it.
+    /// Whether the host has pushed a page of its own over the Ask screen, from
+    /// the update that pushes it until the one that pops it.
+    ///
+    /// **Not for an item's page that `askItemDestination` pushes**, which
+    /// tells the screen itself.
     ///
     /// Set it on the screen from the state the push itself reads, such as
     /// `detail != nil` for a `navigationDestination(item:)` or `!path.isEmpty`
@@ -34,7 +37,8 @@ extension EnvironmentValues {
 /// a tile under an answer. On an iPhone 18 Pro simulator it hung with the zoom
 /// and with a plain push, and marking the pushed page `.never` didn't help.
 /// Holding this screen's bar open in the push's own update opened the page
-/// normally. Only the host knows when it pushes, so it says so
+/// normally. So the screen hears of every push: AskKit's own modifier tells it
+/// (`askItemDestination`), and a host that pushes a page itself says so
 /// (`askItemIsPushed`).
 ///
 /// **Open while the thread moves on the screen's own scroll**, and for a beat

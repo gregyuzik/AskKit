@@ -2685,7 +2685,8 @@ extension AskScreen {
     /// rows it chose.
     ///
     /// Called only for an answer that chose rows. Return an `AskTileGrid` of
-    /// the host's tiles, so they come in a tile at a time (house rule 4).
+    /// the host's tiles, so they come in a tile at a time (house rule 4), each
+    /// in an `AskItemLink`, so a tap opens its row.
     ///
     /// - Parameter tiles: The bank, handed the rows the answer chose.
     /// - Returns: The same screen, drawing these tiles.
@@ -2742,8 +2743,8 @@ extension AskScreen {
     }
 
     /// Sets what the evidence line's chevron opens: a view beneath the line,
-    /// handed the turn, such as the rows the line counts
-    /// (`turn.answer?.matches`).
+    /// handed the turn, such as the rows the line counts (`AskEvidenceRows`
+    /// over `turn.answer?.matches`).
     ///
     /// The line gets its chevron from this view alone, keyed on its type: any
     /// type but `EmptyView` puts a chevron on every evidence line with rows

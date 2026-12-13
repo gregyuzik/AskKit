@@ -26,8 +26,8 @@ private struct Tile: View {
     @Environment(\.askItemOpener) private var opener
 
     var body: some View {
-        _ = seen.openers.append(opener)
-        Color.clear
+        seen.openers.append(opener)
+        return Color.clear
     }
 }
 
@@ -37,8 +37,8 @@ private struct Screen: View {
     @Environment(\.askItemDestinationIsPushed) private var isPushed
 
     var body: some View {
-        _ = seen.pushed.append(isPushed)
-        Tile(seen: seen)
+        seen.pushed.append(isPushed)
+        return Tile(seen: seen)
     }
 }
 
@@ -64,6 +64,8 @@ private struct Screen: View {
 /// The host's state, as a view of its own would keep it.
 @MainActor @Observable private final class Host {
     var item: String?
+    /// A page that stands for no item, such as a chart of a year.
+    var year: Int?
     var path = NavigationPath()
     /// The items the host still has.
     var items: Set<String> = ["Rumours", "Blue"]
@@ -187,6 +189,33 @@ private struct Screen: View {
         #expect(seen.pushed == [false, true], "the screen heard of the push")
         #expect(seen.openers == [opener], "and its tile was not drawn for it")
     }
+
+    /// A page of the host's own goes through the same modifier, outside the
+    /// items'. The screen hears of either page, and its tiles still open
+    /// items.
+    @Test func aPageThatIsNoItemCoversTheScreenToo() {
+        let host = Host()
+        let seen = Seen()
+        let drawing = Drawing {
+            Screen(seen: seen)
+                .askItemDestination(item: Binding { host.item } set: { host.item = $0 }) { id in
+                    if host.items.contains(id) { Text(verbatim: id) }
+                }
+                .askItemDestination(item: Binding { host.year } set: { host.year = $0 }) { Text(verbatim: "\($0)") }
+        }
+        host.year = 1977
+        drawing.drawAgain()
+        drawing.drawAgain()
+        #expect(seen.pushed.last == true)
+        host.year = nil
+        drawing.drawAgain()
+        drawing.drawAgain()
+        #expect(seen.pushed.last == false)
+        seen.tap("Rumours")
+        drawing.drawAgain()
+        #expect(host.item == "Rumours")
+        #expect(seen.pushed.last == true)
+    }
 }
 
 /// The same over the path of a stack the host pushes on too.
@@ -234,6 +263,21 @@ private struct Screen: View {
         #expect(seen.pushed.last == false)
     }
 
+    /// A page the host pushes straight from the thread is over the screen as
+    /// an item's is, and under a minimized bar it would hang the app as one
+    /// would.
+    @Test func theScreenHearsOfTheHostsOwnPagesToo() {
+        let host = Host()
+        let seen = Seen()
+        let drawing = drawing(host, seen)
+        host.path.append(1977)
+        drawing.drawAgain()
+        #expect(seen.pushed.last == true)
+        host.path.removeLast()
+        drawing.drawAgain()
+        #expect(seen.pushed.last == false)
+    }
+
     /// A path with pages on it isn't a page over the screen: the screen can be
     /// one of them.
     @Test func aScreenTheHostPushedIsNotCoveredByItself() {
@@ -250,6 +294,22 @@ private struct Screen: View {
         #expect(seen.pushed.last == false)
         #expect(host.path.count == 1)
     }
+
+    /// A host can bring its stack back with pages on it, and the path can't
+    /// say the screen is under them. Once the reader has gone back to the
+    /// thread, the screen hears of the next page.
+    @Test func aScreenThatCameUpUnderAPageHearsOfTheNextOne() {
+        let host = Host()
+        host.path.append(1977)
+        let seen = Seen()
+        let drawing = drawing(host, seen)
+        host.path.removeLast()
+        drawing.drawAgain()
+        #expect(seen.pushed.last == false)
+        host.path.append(1959)
+        drawing.drawAgain()
+        #expect(seen.pushed.last == true)
+    }
 }
 
 /// Which tile a page grows out of, and that a line of text has none.
@@ -262,8 +322,8 @@ private struct Screen: View {
         @Namespace private var second
 
         var body: some View {
-            _ = made(first, second)
-            Color.clear
+            made(first, second)
+            return Color.clear
         }
     }
 

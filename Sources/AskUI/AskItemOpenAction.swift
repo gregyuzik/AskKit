@@ -29,7 +29,7 @@ public import SwiftUI
 /// **`askItemDestination` is the way to push a page, and most hosts need
 /// nothing else.** It sets this opener, pushes the page, zooms it out of the
 /// tapped tile and holds the screen's navigation bar open while it's up
-/// (`SwiftUICore.View.askItemDestination(for:page:)`). A host that opens a
+/// (`SwiftUICore.View.askItemDestination(for:destination:)`). A host that opens a
 /// window or a sheet says so in a closure
 /// (`SwiftUICore.View.askItemOpener(for:perform:)`). A host whose own object
 /// opens its rows conforms that to `AskItemRouter` and builds this from it;

@@ -326,10 +326,11 @@ can name a book deleted since.
 
 With none of these, tiles open nothing and the prose has no links.
 
-**Pages you push yourself over the screen** need one more line,
-`.environment(\.askItemIsPushed, pushedID != nil)`. The screen holds its navigation bar open while it's
-true, because a page pushed while the bar is minimized hangs the app. `askItemDestination` does this for
-its own pages.
+**Pages of your own over the screen.** A page pushed while the screen's navigation bar is minimized hangs
+the app, so the screen keeps its bar open while a page is up, and has to hear of every one. With `path:`
+it hears of each page on the path, yours too. Without a path, push yours with a second modifier, after
+the one for your items: `.askItemDestination(item: $chart) { ChartPage(chart: $0) }`. A page you push any
+other way needs `.environment(\.askItemIsPushed, chart != nil)` on the screen.
 
 **The list behind the evidence line** is ready made:
 
