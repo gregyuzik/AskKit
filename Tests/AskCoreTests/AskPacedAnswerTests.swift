@@ -114,6 +114,24 @@ import Testing
         #expect(progress.completedUnitCount > before)
     }
 
+    /// A turn given up on can't always notice, and the events it had already
+    /// sent are still read: none of them may move an intent that is over.
+    @Test func nothingMovesTheProgressOfATurnThatIsOver() async {
+        let stopped = Progress()
+        let pace = AskPace(stopped, clock: AskClock(TestClock()))
+        await pace.hear(AskTurnEvent<FakeRow>.tier(.onDevice))
+        let before = stopped.completedUnitCount
+        await pace.stop()
+        await pace.hear(AskTurnEvent<FakeRow>.partial("Late."))
+        #expect(stopped.completedUnitCount == before)
+
+        let answered = Progress()
+        let other = AskPace(answered, clock: AskClock(TestClock()))
+        await other.finish()
+        await other.hear(AskTurnEvent<FakeRow>.partial("Late."))
+        #expect(answered.completedUnitCount == answered.totalUnitCount)
+    }
+
     @Test func aFailedTurnNeverReachesTheEnd() async {
         let (engine, _) = makeEngine(states: [.down(.onDevice, .appleIntelligenceOff)])
         let progress = Progress()
@@ -189,7 +207,7 @@ import Testing
     // MARK: - The limit
 
     /// The failure comes at the limit, though the turn it gives up on can't
-    /// notice it was stopped, and that turn moves nothing once it has.
+    /// notice it was stopped.
     @Test func aTurnPastTheLimitFailsWithoutBeingWaitedFor() async throws {
         let (engine, seam) = makeEngine()
         let session = seam.session(for: .onDevice)
@@ -203,16 +221,12 @@ import Testing
         }
         defer { siri.cancel() }
         try await session.generationIsHeld()
+        defer { session.releaseGeneration() }
         clock.advance(by: .seconds(20))
         await #expect(throws: AskError.couldNotAnswer) { try await valueOf(siri) }
-
-        let atTheLimit = progress.completedUnitCount
-        #expect(atTheLimit < progress.totalUnitCount)
-        session.releaseGeneration()
-        clock.advance(by: .seconds(5))
-        try await spin("the turn to be let go") { session.generationsCancelled.withLock { $0 } >= 1 }
+        #expect(progress.completedUnitCount < progress.totalUnitCount)
+        // And nothing is left counting: no second goes on being reported.
         await yieldUntil { clock.sleepers == 0 }
-        #expect(progress.completedUnitCount == atTheLimit)
     }
 
     /// The limit is what the person waits, so it counts the app's step too.
