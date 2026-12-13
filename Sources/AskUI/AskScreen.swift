@@ -763,13 +763,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             slotTabBar.wrappedValue = runsAlongBottom
         }
         // A composer held up where no keyboard came would sit over its own
-        // face, so the slot empties while it's up, and the composer comes up
-        // in the face's place (`AskComposerSlotPolicy.showsFace`). On the
-        // rise's own animation, since the slot giving back its inset is the same
-        // rise.
+        // face, so the slot empties while it's up, and the composer stands in
+        // the face's place (`AskComposerSlotPolicy.showsFace`). At once, with no
+        // animation, as the composer takes it: the one looks like the other, so
+        // nothing has to move.
         .onChange(of: composerHeldUp) { _, heldUp in
             guard let slotHeldUp, slotHeldUp.wrappedValue != heldUp else { return }
-            withAnimation(reduceMotion ? .none : AskStage.animation) { slotHeldUp.wrappedValue = heldUp }
+            slotHeldUp.wrappedValue = heldUp
         }
         #endif
         .onChange(of: scenePhase) { _, phase in
@@ -1218,11 +1218,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .environment(\.askFirstScreenAccent, accent)
     }
 
-    /// The space over and under the first screen's column: 24 pt, 12 in compact
-    /// height, which has little height to spare, and none where it is arranged
-    /// around a fold across it, whose halves are measured from the bars' edges.
+    /// The space over and under the first screen's column: 24 pt, 12 where there
+    /// is little height to spare, in compact height and on visionOS, whose
+    /// starters are 60 pt tall each, and none where it is arranged around a fold
+    /// across it, whose halves are measured from the bars' edges.
     private var firstScreenMargin: CGFloat {
+        #if os(visionOS)
+        12
+        #else
         firstScreenFoldSplit != nil ? 0 : isCompactHeight ? 12 : 24
+        #endif
     }
 
     /// Whether the first screen on show has two halves to part around iPhone
@@ -1921,12 +1926,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // **The composer rising out of a host's slot is the keyboard's to
         // animate**: the bar is UIKit's, and its new place, height and opacity
         // are laid out inside the keyboard's animation (`AskKeyboardReader`).
-        // Only where no keyboard comes does the rise need an animation of its
-        // own.
+        // Where no keyboard comes, it takes the face's place at once
+        // (`composerHeldUp`).
         // A change to the slot itself lands in place: a tab switch takes the
         // slot down as Ask goes and brings it back as Ask returns, and shows
         // the tab as it was left.
-        .animation(reduceMotion ? .none : AskStage.animation, value: composerHeldUp)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
     }
 
@@ -2301,7 +2305,9 @@ extension View {
     /// line in the closure, which stayed silent through every tap until the
     /// modifier moved inside, onto the content stack, where it fired and focus
     /// dropped. The content shape is what makes the gaps between chips count
-    /// as the content and not as nothing.
+    /// as the content and not as nothing, and it runs past the content's edges
+    /// so that the space around a column shorter than the scroll view counts
+    /// too. The scroll view takes no touch outside itself.
     ///
     /// The keyboard goes through `AskKeyboard`, as it does for the chevron and
     /// Done, and not through the binding: `putAway` is the screen's
@@ -2312,7 +2318,7 @@ extension View {
     @ViewBuilder
     fileprivate func askDismissesKeyboardOnTap(_ putAway: @escaping @MainActor () -> Void) -> some View {
         #if os(iOS) || os(visionOS)
-        contentShape(.rect)
+        contentShape(.rect.inset(by: -2000))
             .simultaneousGesture(TapGesture().onEnded { putAway() })
         #else
         self

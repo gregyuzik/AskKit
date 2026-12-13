@@ -43,7 +43,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **The first screen slides up whole with the keyboard.** The gaps between its lines no longer close, and
   the mark, the headline, the sentence and the caveat fade together where the keyboard leaves no room for
   them. On a tall phone the mark and the headline used to stay; an iPad held upright still shows all of it.
-  At rest on an iPhone the column sits a little lower, in the middle of the space over the composer.
+  At rest the column sits a little lower on an iPhone, an iPad and the Mac, in the middle of the space over
+  the composer.
 
 ### Fixed
 
@@ -57,6 +58,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **Dragging the screen takes the keyboard and the composer down together.** The composer used to drop behind
   the keyboard at once and leave it to finish alone.
 - **A suggestion you dismiss goes smoothly**, and the others close up after it. They used to jump.
+- **Typing on a hardware keyboard moves nothing.** In a tab bar's slot, the composer takes the place of the
+  face it looks like. The suggestions used to jump up and slide back.
+- **A tap on the empty space around the first screen puts the keyboard away.** Only the column and a little
+  under it did.
 - **The tiles under an answer are the things it names.** The on-device model could name the right thing
   and then list everything it had read, so the pictures contradicted the words. Now a thing it listed
   gets no tile when the words name only others, and "which is my oldest?" shows the oldest without the

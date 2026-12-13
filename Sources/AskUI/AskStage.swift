@@ -30,9 +30,8 @@ import SwiftUI
 /// the screen's layout for the keyboard runs inside the keyboard's animation
 /// (`AskKeyboardReader`). What SwiftUI draws with that move is on the same
 /// spring (`animation`): the top of the column fading where there is no room
-/// for it, Done arriving in the bar, the composer rising out of a host's slot
-/// where no keyboard comes. All of it changes as the keyboard or the focus
-/// does, so no stream reaches it.
+/// for it, and Done arriving in the bar. All of it changes as the keyboard or
+/// the focus does, so no stream reaches it.
 nonisolated public struct AskStage: Equatable, Sendable {
     /// Every turn on the thread, so an insertion or a New Chat is a change.
     public let turns: [UUID]

@@ -1458,7 +1458,7 @@ side are regular width with the bar along the bottom, and under an iPad's top ta
 in the screen's own bar.
 - The slot can't take typing, so it holds the face: the draft on one line, the accessory button and the
   send. A tap on the face raises the screen's own composer over the keyboard; with no keyboard on screen
-  it comes up all the same, the slot emptied for it.
+  the composer takes the face's place, the slot emptied for it, and nothing moves.
 - The face is in the slot from the Ask tab's first frame, and switching tabs never animates it. An item
   pushed over the thread takes it out, a push the screen reports itself, so a host never tracks its own.
   A keyboard put away stays away, back on the tab or back from a pushed item.
