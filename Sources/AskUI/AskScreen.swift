@@ -98,8 +98,15 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     private var accent: Color { configuration.accent }
     private var spectrum: AskSpectrum? { configuration.spectrum }
     private var nothingToAskAction: AskNothingToAskAction? { configuration.nothingToAskAction }
-    private var onAttach: (() -> Void)? { configuration.onAttach }
-    private var composerAccessory: AskComposerAccessory? { configuration.composerAccessory }
+    private var onAttach: (() -> Void)? { configuration.onAttach.map(holdingTips) }
+    private var composerAccessory: AskComposerAccessory? {
+        configuration.composerAccessory.map {
+            AskComposerAccessory(
+                systemImage: $0.systemImage, label: $0.label, identifier: $0.identifier,
+                action: holdingTips($0.action)
+            )
+        }
+    }
     private var buildersToken: AskBuildersToken? { configuration.buildersToken }
 
     @FocusState private var isComposerFocused: Bool
@@ -225,6 +232,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// the window is at the back, so only the window the reader is in draws
     /// a tip.
     @State private var settledTipGates = AskTipGates.Reading()
+    /// Whether the reader has tapped the button before the field since this
+    /// screen's last question or new chat, which closes the tips' gates
+    /// (`holdingTips(_:)`).
+    @State private var accessoryHoldsTips = false
     #if os(visionOS)
     /// How many times the window has changed size, which the tips' gates
     /// settle again on (`settleTipGates()`): a visionOS popover doesn't
@@ -924,6 +935,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
         #endif
         .onChange(of: store.lastTurnID) { _, id in
+            // The reader is back from whatever the button before the field
+            // presented (`holdingTips(_:)`).
+            accessoryHoldsTips = false
             // **A new question lands at the foot of the thread, and the
             // thread follows its own foot as the answer arrives.**
             // `AskScrollFollow` is the whole of that behavior. Why not pin the
@@ -2266,8 +2280,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// screen, with nothing over it.
     ///
     /// **Nothing over it** is the app in front, no item a host has pushed
-    /// over the screen, and no keyboard up for the composer, which takes half
-    /// a phone's screen and brings the composer up out of a host's slot
+    /// over the screen, nothing the button before the field may have presented
+    /// (`holdingTips(_:)`), and no keyboard up for the composer, which takes
+    /// half a phone's screen and brings the composer up out of a host's slot
     /// (`typingRaisesComposer`); and for the thread and the first screen, the
     /// chats' sheet not up. Delete All Chats' confirmation is the one cover
     /// the screen can't see: it belongs to the button.
@@ -2277,7 +2292,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// whether or not a view draws it, and one nobody draws would hold the
     /// others back (`AskTips.group`).
     private var tipGates: AskTipGates.Reading {
-        let uncovered = scenePhase == .active && !itemIsPushed && !typingRaisesComposer
+        let uncovered = scenePhase == .active && !itemIsPushed && !typingRaisesComposer && !accessoryHoldsTips
         let screenUncovered = uncovered && !showsHistory
         return AskTipGates.Reading(
             questionMenu: screenUncovered && newestQuestionOffersItsMenu,
@@ -2286,6 +2301,22 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 ? scenePhase == .active && !store.history.isEmpty
                 : uncovered && chatsPaneOffersDelete
         )
+    }
+
+    /// `action`, the host's, for the button before the field, with the tips
+    /// held back from the tap on.
+    ///
+    /// **What it presents is the host's, and covers the screen unseen.** A
+    /// photo picker took the keyboard down as it came up, which opened the
+    /// starter's gate, and half a second later the tip was over the picker
+    /// and the picker took no taps until the tip was closed (Klosyt, iPhone
+    /// 18 Pro simulator, 2026-12-13). Nothing tells the screen when the host's
+    /// sheet has gone, so the tips wait for the next question or a new chat.
+    private func holdingTips(_ action: @escaping () -> Void) -> () -> Void {
+        {
+            accessoryHoldsTips = true
+            action()
+        }
     }
 
     /// Whether the reader is in this screen's window, whose screen writes the
