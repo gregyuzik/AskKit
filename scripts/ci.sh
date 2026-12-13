@@ -588,12 +588,26 @@ step_build_ui_smoke() { # simulator
   no_warnings "$log" "building the UI smoke suite" || exit 1
 }
 
+# Keeps the software keyboard on screen for the UI tests. `typeText` types as a
+# hardware keyboard does, and a simulator that has seen one can put its own
+# keyboard away for good: a tap on the field then shows none, and the tests of
+# the keyboard fail (gate #81: the keyboard sat below the window, on a seat
+# whose preferences said HardwareKeyboardLastSeen). The setting lives on the
+# simulator, so it is written before every run, with the simulator booted.
+show_software_keyboard() { # simulator
+  { xcrun simctl bootstatus "$1" -b >/dev/null &&
+    xcrun simctl spawn "$1" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool false; } ||
+    fail "couldn't keep the software keyboard on screen on simulator $1"
+}
+
 step_ui_smoke() { # [test]
   local sim log="$logs/ui-smoke.log" results="$work/ui-smoke.xcresult" only=() passes
   sim=$(ios_sim)
   [ "${ASKKIT_TESTS_BUILT:-}" = 1 ] || step_build_ui_smoke "$sim"
+  show_software_keyboard "$sim"
   if [ -z "${1:-}" ] && [ -n "${ASKKIT_SIM_2:-}" ] && [ "$ASKKIT_SIM_2" != "$sim" ]; then
     if ui_smoke_plan; then
+      show_software_keyboard "$ASKKIT_SIM_2"
       ui_smoke_two "$sim" "$ASKKIT_SIM_2"
       return 0
     fi
