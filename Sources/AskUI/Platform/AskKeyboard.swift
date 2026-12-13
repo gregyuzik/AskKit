@@ -6,8 +6,8 @@ import UIKit
 #endif
 
 /// How the screen puts the composer's keyboard away (the composer's chevron,
-/// the bar's Done, a tap on the screen and a turn starting), and how the first
-/// screen makes room for it, in `change(_:to:duration:curve:in:)`.
+/// the bar's Done, a tap or a drag on the screen and a turn starting).
+/// `AskKeyboardReader` is how the screen hears it come and go.
 ///
 /// **On iOS, through UIKit on the next turn of the main queue, not by writing
 /// the focus binding.** Written in place, the binding can put the keyboard

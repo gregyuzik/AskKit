@@ -55,7 +55,7 @@ nonisolated public struct AskBrand: Sendable {
     /// The ready first screen's headline.
     public let firstScreenHeadline: String
     /// The ready first screen's sentence under the headline, saying what Ask
-    /// is. It goes while the screen is making room.
+    /// is. It fades while the keyboard leaves no room for it.
     public let firstScreenSentence: String
     /// What the nothing-to-ask first screen says. Its presence is the
     /// policy: with copy, an empty overview (`AskOverview.isEmpty`) shows that
@@ -98,8 +98,8 @@ nonisolated public struct AskBrand: Sendable {
     public let disclosureSentenceWithoutModel: String?
     /// One line saying what Ask reads and that it can be wrong, such as "Ask
     /// reads only what you own. It can't search the web, and it can be wrong."
-    /// The ready first screen shows it under its sentence, and lets it go
-    /// while making room.
+    /// The ready first screen shows it under its sentence, and it fades with
+    /// the sentence while the keyboard leaves no room for them.
     public let scopeCaveat: String
 
     /// A brand with each field as given: the host's copy, resolved against

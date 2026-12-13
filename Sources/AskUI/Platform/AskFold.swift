@@ -325,9 +325,7 @@ nonisolated struct AskFoldSplit: Equatable, Sendable {
     /// 316. The column is 509 pt in a view of 730, so the scroll view would
     /// center it, and its halves would part 28 pt below the fold, half the
     /// difference between the insets, each crowded toward it: in a tabletop
-    /// the ready screen's caveat would end 16 pt above the bend. And the
-    /// split would come back late from the keyboard, which
-    /// `AskFirstScreen.onKeyboard` has.
+    /// the ready screen's caveat would end 16 pt above the bend.
     static func around(_ fold: AskFold?, height: CGFloat) -> AskFoldSplit? {
         guard let fold, !fold.isVertical else { return nil }
         let around = fold.arranged

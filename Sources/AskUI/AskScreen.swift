@@ -67,10 +67,9 @@ private let askThreadEnd = "ask.thread.end"
 /// question begins. As it goes, it releases that session. When the app comes
 /// back to the foreground, it refreshes again.
 ///
-/// Layout animates on `AskStage`, and on the keyboard's two keys: the first
-/// screen making room, and the composer rising out of a host's slot. What an
-/// answer brings besides its words is drawn in rather than laid out, a piece at
-/// a time (`AskArrival`).
+/// Layout animates on `AskStage`, and with the keyboard, on the keyboard's own
+/// animation (`AskKeyboardReader`). What an answer brings besides its words is
+/// drawn in rather than laid out, a piece at a time (`AskArrival`).
 public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View, Footer: View>: View {
     /// The host's row type, which the tiles and the other views are handed.
     public typealias Row = Domain.Row
@@ -133,28 +132,17 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// room for: `firstScreenIsMakingRoom` says where it does, and
     /// `AskFirstScreen` how.
     ///
-    /// **Changed by the keyboard's own notifications, inside its animation,
-    /// and not mirrored from focus.** Mirrored inside `withAnimation` on a
-    /// focus flip, the column's change animated while the keyboard moved the
-    /// scroll view under it, and the two fought: recorded at 120 fps in a host
-    /// with a 24 fps `TimelineView` behind the screen, the column rose 55 pt past
-    /// its resting place toward the navigation bar and came back in 15 to 29 pt
-    /// steps. Changed in `keyboardWillShow` inside `withAnimation`, it overshot
-    /// the same way, 79 pt on a cold show; changed there with no animation, it
-    /// landed a frame before the keyboard's layout, and the headline jumped
-    /// 81 pt in that frame. `AskKeyboard.change(_:to:duration:curve:in:)` has
-    /// what works.
+    /// **Changed by the keyboard reaching the screen (`keyboardMoved(isUp:)`),
+    /// and not mirrored from focus**, which lands 59 to 438 ms before the
+    /// keyboard starts to move and leaves after it has started back. Only for
+    /// this screen's own field: a keyboard raised for a host's field moves
+    /// nothing here but what it covers.
     ///
-    /// Only for this screen's own field: the notifications are app-wide, and a
-    /// keyboard raised anywhere else must not close the column up. But on the
-    /// thread as well as the first screen: following that keyboard there is
-    /// what lets New Chat, tapped with it up, build the first screen already
-    /// making room, and it is what raises the composer out of a host's tab bar
-    /// slot on either screen (`composerRests`). On iOS alone: the Mac keeps
-    /// focus at rest with no keyboard to make room for, and visionOS draws its
-    /// keyboard outside the window. An iPad with a hardware keyboard wasn't
-    /// recorded: the show can arrive there for the shortcut bar alone, and the
-    /// column would close up for a keyboard that hides little of it.
+    /// On the thread as well as the first screen: that is what lets New Chat,
+    /// tapped with the keyboard up, build the first screen already making room,
+    /// and what raises the composer out of a host's tab bar slot on either
+    /// screen (`composerRests`). On iOS alone: the Mac has no keyboard to make
+    /// room for, and visionOS draws its own outside the window.
     @State private var firstScreenMakesRoom = false
     /// Whether the software keyboard is over the foot of the screen, whichever
     /// field it is up for (`AskKeyboardReader`). Always false off iOS.
@@ -188,9 +176,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// back to the front and takes it again.
     @State private var hostFocusHandedOver = false
     #if os(iOS)
-    /// The window this screen is in, which the keyboard's change lays out
-    /// (`AskKeyboard.change(_:to:duration:curve:in:)`) and the screen and its
-    /// composer's chevron put the keyboard away in (`putKeyboardAway()`,
+    /// The window this screen is in, which the keyboard's reader lays out
+    /// (`AskKeyboardReader`) and the screen and its composer's chevron put the
+    /// keyboard away in (`putKeyboardAway()`,
     /// `askScreenWindow`): this screen's and not the key window, which with
     /// two scenes up can be another's. Found by the probe that reads
     /// `windowHeight`.
@@ -336,7 +324,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     @Environment(\.askComposerSlotHeldUp) private var slotHeldUp
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     // Compact height is a phone on its side, where the first screen never
-    // closes up for the keyboard: `firstScreenIsMakingRoom` says why.
+    // makes room for the keyboard: `firstScreenIsMakingRoom` says why.
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
 
@@ -472,15 +460,22 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         #if os(iOS)
         // The window's height, from behind the screen rather than around it:
         // `AskWindowHeightReader` says why the window's and not a SwiftUI one.
-        .background { AskWindowHeightReader(window: screenWindow) { windowHeight = $0 } }
+        .background {
+            AskWindowHeightReader(window: screenWindow) { height in
+                windowHeight = height
+                // Another window, or this one turned: a fold held from before
+                // is no longer where it was (`heldFoldSplit`).
+                heldFoldSplit = foldSplit
+            }
+        }
         .background { AskKeyboardReader(window: screenWindow) { keyboardMoved(isUp: $0) } }
         #endif
         // Below the bar, so the composer is inside the Stage transaction. Above
         // it, the bar's contents are outside every animation scope on the
         // screen, and the send-to-stop `symbolEffect(.replace)`, which needs a
-        // transaction to run in, never runs. House rule 4 makes `stage` and the
-        // keyboard's two keys layout's only animation keys, and this is also how
-        // the composer inherits the Reduce Motion answer rather than restating it.
+        // transaction to run in, never runs. House rule 4 makes `stage` the one
+        // key a turn can reach, and this is also how the composer inherits the
+        // Reduce Motion answer rather than restating it.
         .animation(reduceMotion ? .none : AskStage.animation, value: stage)
         // In a glass group of its own, which outlives the pill, so the pill's
         // glass materializes as it comes and goes (`askGlassTransition`).
@@ -770,8 +765,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // A composer held up where no keyboard came would sit over its own
         // face, so the slot empties while it's up, and the composer comes up
         // in the face's place (`AskComposerSlotPolicy.showsFace`). On the
-        // rise's own clock, since the slot giving back its inset is the same
-        // rise: the second of the keyboard's two keys (house rule 4).
+        // rise's own animation, since the slot giving back its inset is the same
+        // rise.
         .onChange(of: composerHeldUp) { _, heldUp in
             guard let slotHeldUp, slotHeldUp.wrappedValue != heldUp else { return }
             withAnimation(reduceMotion ? .none : AskStage.animation) { slotHeldUp.wrappedValue = heldUp }
@@ -886,10 +881,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
         #if os(iOS)
         // The fallback for raising the composer out of a host's slot
-        // (`composerHeldUp`). Focus lands 59 to 438 ms before the keyboard's
-        // show (logged below, beside the observers), so 600 ms of focus with
-        // no show is a reader with no keyboard on screen. Focus dropping takes
-        // it down, keyboard or not.
+        // (`composerHeldUp`). Focus was logged 59 to 438 ms before the
+        // keyboard's show, so 600 ms of focus with no show is a reader with no
+        // keyboard on screen. Focus dropping takes it down, keyboard or not.
         .task(id: showsDoneItem) {
             guard showsDoneItem else {
                 composerHeldUp = false
@@ -1091,32 +1085,24 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// leaving this column about 436 pt on an iPhone 17 Pro against the 525 pt
     /// or so it wants at the default text size.
     /// - `.initialOffset` opens an overflowing column at the top: at the
-    ///   accessibility sizes, the headline is what a reader wants first.
-    /// - `.alignment` centers a column that fits, which includes a column
-    ///   making room under the keyboard. It also moves a column the keyboard
-    ///   still makes overflow: the column stops fitting, the scroll view keeps
-    ///   its center where it was, and that lifts the chips and the disclosure
-    ///   above the composer, where the reader about to type can reach them,
-    ///   while the mark scrolls away under the bar rather than being cut. A
-    ///   column that still fits under the keyboard is re-centered both ways:
-    ///   the centering inset changes and the column stays scrolled to its top.
-    /// - `.sizeChanges` is `.bottom`, but the keyboard never reaches it at the
-    ///   default text size: `.bottom`, `.top` and no anchor at all recorded
-    ///   identically, read frame by frame.
+    ///   accessibility sizes, the headline is what a reader wants first. Built
+    ///   with the keyboard up, as New Chat builds it, a column making room opens
+    ///   at its end instead, where the keyboard would have brought it.
+    /// - `.alignment` centers a column that fits.
+    /// - Neither moves a column for the keyboard, nor takes it back down:
+    ///   `AskFirstScreenScrollTarget` does.
     ///
-    /// The anchors bring a column the keyboard makes overflow up, and never
-    /// take it back down: `AskInRangeScrollTarget` does that. Either way the
-    /// column moves with the keyboard only while the keyboard isn't put away
-    /// from inside a SwiftUI render, which `AskKeyboard` keeps the screen's own
-    /// ways out from doing.
+    /// **Under the keyboard, the column slides up whole.** The scroll view goes
+    /// to the column's end, which puts what to ask right over the composer, and
+    /// nothing in the column moves against the rest of it: the same gaps, the
+    /// same lines. So the whole move is the scroll view's, and the scroll view's
+    /// is the keyboard's (`AskKeyboardReader`). What no longer fits at the top,
+    /// the half that only informs, fades as it goes (`AskFirstScreen`).
     ///
-    /// **Making room.** Keyed on focus, the column's change would pop, since a
-    /// focus flip isn't a Stage change and nothing animates it; and closing
-    /// the gaps alone doesn't make the column fit. So the column makes room on
-    /// the keyboard's own animation (`firstScreenMakesRoom`), and
-    /// `AskFirstScreen` lets its sentence and caveat go as well as closing its
-    /// gaps, so the column fits through extra-large text. Above that it doesn't
-    /// make room at all (`firstScreenIsMakingRoom`).
+    /// Closing the column's gaps instead kept the mark and the headline in
+    /// sight on a tall phone. But that is SwiftUI's layout inside the scroll
+    /// view, and on the keyboard's own spring it still started two to three
+    /// frames behind the keyboard, with the suggestions trailing the composer.
     ///
     /// **The anchors are chosen, not measured.** Why not measure the column:
     /// ARCHITECTURE.md, Rejected designs. The window's height is read
@@ -1154,31 +1140,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             if let split { heldFoldSplit = split }
         }
         #endif
-        // `.initialOffset` stays `.top`, and one path is knowingly left with it
-        // wherever a column still overflows under the keyboard: New Chat tapped
-        // from a thread whose field had focus builds this screen straight into
-        // the keyboard-sized container, so no size change fires, and the
-        // column opens from the top with its last chip under the composer.
-        // Where the column makes room, that path fits, because
-        // `firstScreenMakesRoom` is already true when the screen is built:
-        // recorded at the default text size, the screen came in making room,
-        // mark to disclosure above the composer, and nothing on it moved once
-        // the blur had cleared.
-        //
-        // Opening from the bottom when the field has focus
-        // (`isComposerFocused ? .bottom : .top`) is the obvious fix, and isn't
-        // taken: a first screen built already scrolled to its end under an up
-        // keyboard is where `.interactively` was seen to strand the keyboard
-        // half-way down, and whether `.immediately` does the same wasn't
-        // measured. A chip a scroll reaches isn't worth finding out on a
-        // reader. Every other way the keyboard meets this screen arrives as a
-        // size change.
         .defaultScrollAnchor(firstScreenIsMakingRoom ? .bottom : .top, for: .initialOffset)
         .defaultScrollAnchor(.center, for: .alignment)
-        // The way back down, on iOS alone. A target behavior also decides
-        // where a finger's scroll comes to rest, so it reaches no platform
-        // beyond the one the stranding was measured on. That was an iPhone;
-        // the iPad shares its platform and is unmeasured there.
+        // Where the column goes as the keyboard comes and goes, on iOS alone,
+        // where one does. A target behavior also decides where a finger's
+        // scroll comes to rest.
         #if os(iOS)
         .scrollTargetBehavior(AskFirstScreenScrollTarget(showsEnd: firstScreenIsMakingRoom))
         #endif
@@ -1201,48 +1167,30 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .askScreenScrollChrome(composerHasFocus: isComposerFocused) { putKeyboardAway() }
     }
 
-    /// Whether the first screen makes room for the keyboard: on the ready
-    /// screen, under this screen's own keyboard, and at a text size where the
-    /// column making room was seen to fit.
+    /// Whether the first screen makes room for the keyboard: its column slides
+    /// up until its end stands over the composer, and the half that only informs
+    /// fades where there is no room left for it (`firstScreen`,
+    /// `AskFirstScreen`).
     ///
-    /// **Through extra-large, because making room costs the space under the
-    /// column.** A column that fits wants 12 pt under it and no more; a column
-    /// that overflows wants the whole space, which is what keeps its disclosure
-    /// clear of the composer. Recorded on an iPhone 17 Pro with the column
-    /// making room at every size, it fit at large and at extra-large. At
-    /// extra-extra-large the disclosure's second line went under the composer,
-    /// at extra-extra-extra-large most of the disclosure did, and at the first
-    /// accessibility size the mark went under the navigation bar while the
-    /// third starter went under the composer with the disclosure. Above
-    /// extra-large the screen keeps its copy, its gaps and its whole space. The
-    /// column's height is the host's copy's, so a host with longer copy than
-    /// the column recorded here may not fit at extra-large.
+    /// **A screen with two halves alone** (`firstScreenHasTwoHalves`): what it
+    /// makes room for is what to ask, and the nothing-to-ask screen and the one
+    /// that can't serve with no starters have only something to read.
     ///
-    /// **The ready screen alone.** It is the one that closes up, and the one
-    /// recorded doing it: `AskFirstScreen`'s `spacing` says why the other two
-    /// keep their gaps, and they keep their space with them.
-    /// `firstScreenMakesRoom` follows the keyboard whatever the screen, because
-    /// the notifications' guards read it, and because every first screen's
-    /// arrangement around a fold across it ends on it (`firstScreenFoldSplit`).
+    /// **Not at the accessibility sizes**, where the starters alone are taller
+    /// than what the keyboard leaves and the reader scrolls the column: it stays
+    /// where they have it.
     ///
-    /// **Never in compact height.** Every size above was recorded on a phone
-    /// held upright. Turned on its side, an iPhone 18 Pro has 402 pt in all,
-    /// and the keyboard leaves the column a sliver between the navigation bar
-    /// and the composer, so no column fits there, closed up or not, and the
-    /// copy and the gaps stay put. iPhone Duo's outer display is the same case
-    /// turned. Upright, that display is regular height but 678 pt tall, and
-    /// closed up isn't enough there: the keyboard left the column 238 pt of
-    /// the 314 it wants, so in a window that short the mark and the headline go
-    /// too (`AskFirstScreenArrangement.shortMakingRoomHeight` has the
-    /// measurements).
+    /// **Nor in compact height**, a phone on its side, where the halves are side
+    /// by side and the keyboard leaves about 50 pt: the column's end there is
+    /// its disclosure and no starter, so the scroll view keeps the column's
+    /// middle.
     private var firstScreenIsMakingRoom: Bool {
         firstScreenMakesRoom && firstScreenHasTwoHalves && !isCompactHeight && !dynamicTypeSize.isAccessibilitySize
     }
 
     /// The first screen's column, whole or one half of it
     /// (`AskFirstScreenPart`). The same arguments either way, so the two
-    /// halves in two panes close up for the keyboard as one column does, and
-    /// both hear the keyboard the same.
+    /// halves in two panes are drawn as one column's are.
     private func firstScreenView(_ part: AskFirstScreenPart) -> some View {
         AskFirstScreen(
             phase: stage.phase,
@@ -1339,20 +1287,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// (`firstScreenHasTwoHalves`). **A screen with none keeps clear of a
     /// bend alone**: the nothing-to-ask screen and the one that can't serve
     /// with no starters stand in the upper half of a tabletop, and lying flat
-    /// they get no split, so they keep the lead and the space under them and
-    /// stay the one column they are with no fold
+    /// they get no split, so they stay the one column they are with no fold
     /// (`AskFirstScreenArrangement.foldSplit(_:hasTwoHalves:)`).
     ///
-    /// **Not while this screen's keyboard is up.** The keyboard covers the
-    /// lower half, and the column is one column instead, centered in what the
-    /// keyboard leaves, as it is on any phone. The keyboard's hide brings
-    /// the arrangement back on the keyboard's first key (house rule 4): the
-    /// ready column animates it on its making room, which ends in the same
-    /// update wherever it makes room, and the other two on the flag itself
-    /// (`AskFirstScreen.onKeyboard`, which has why the split is in hand by
-    /// then, and what its show does). Above extra-large text the ready
-    /// screen doesn't make room (`firstScreenIsMakingRoom`), and nothing
-    /// animates its split there.
+    /// **With this screen's keyboard up, the split stays as it was**
+    /// (`heldFoldSplit`). The keyboard covers the lower half, and the column
+    /// slides up whole from where it stood, the space around the fold with it,
+    /// as it does on any phone.
     ///
     /// **Not at the accessibility sizes**, where a half outgrows its side and
     /// the column scrolls anyway.
@@ -1819,7 +1760,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// it. The field stays in the bar at no height the whole time, because
     /// focus goes to a field that exists; it is the keyboard arriving that
     /// raises it, on the flag the first screen makes room on, so the composer
-    /// comes up with the keyboard rather than a beat before it, over the face.
+    /// comes up with the keyboard and goes back down with it, from the face and
+    /// to it.
     /// `composerHeldUp` raises it where no keyboard comes.
     private var composerRests: Bool {
         composerRestsInSlot && !typingRaisesComposer
@@ -1849,7 +1791,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     /// Whether the reader typing here raises the composer out of a host's
     /// slot: this screen's keyboard is up, or focus has held where none comes.
-    /// The composer's rise animates on this and nothing else (`composerBar`).
     private var typingRaisesComposer: Bool {
         firstScreenMakesRoom || composerHeldUp
     }
@@ -1950,6 +1891,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             #endif
             // Resting in the slot: no height, so the bar adds nothing to the
             // inset the slot already takes, and nothing to see or touch.
+            // Aligned to its top, so it hangs from the bar's edge behind the
+            // face, and rises from there.
             .opacity(composerRests && !composerAwaitsKeyboard ? 0 : 1)
             .frame(height: composerRests ? 0 : nil, alignment: .top)
             // **Not out of touch while the field has focus.** Hit testing off
@@ -1976,9 +1919,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .padding(.bottom, composerRests && store.pendingPhoto == nil ? 0 : 6)
         .disabled(store.composerIsDisabled)
         // **The composer rising out of a host's slot is the keyboard's to
-        // animate**: the bar is UIKit's, and its new place and height are laid
-        // out inside the keyboard's animation (`AskKeyboard.change`). Only
-        // where no keyboard comes does the rise need an animation of its own.
+        // animate**: the bar is UIKit's, and its new place, height and opacity
+        // are laid out inside the keyboard's animation (`AskKeyboardReader`).
+        // Only where no keyboard comes does the rise need an animation of its
+        // own.
         // A change to the slot itself lands in place: a tab switch takes the
         // slot down as Ask goes and brings it back as Ask returns, and shows
         // the tab as it was left.
@@ -2391,12 +2335,19 @@ extension View {
     /// `.automatic`, whose look under a Mac toolbar wasn't measured, since the
     /// toolbar's own glass is already the separation.
     ///
-    /// **The keyboard: `.immediately`**, so a drag puts it away the instant it
-    /// begins, on the keyboard's own animation. It serves the reader who
-    /// tapped the field and changed their mind; a turn starting already drops
-    /// focus (see `onChange(of: store.isThinking)`), so no answer is read
-    /// behind a keyboard. Why not `.interactively`: ARCHITECTURE.md, Rejected
-    /// designs.
+    /// **The keyboard: gone the instant a drag begins**, on the keyboard's own
+    /// animation. It serves the reader who tapped the field and changed their
+    /// mind; a turn starting already drops focus (see
+    /// `onChange(of: store.isThinking)`), so no answer is read behind a
+    /// keyboard. Why not `.interactively`: ARCHITECTURE.md, Rejected designs.
+    ///
+    /// **On iOS the composer's keyboard goes as a tap puts it away**
+    /// (`putKeyboardAway()`), not by `.immediately`. There the scroll view
+    /// takes the keyboard away first and resigns the field when it has gone:
+    /// recorded, the composer dropped to the bottom edge at once, behind a
+    /// keyboard still on its way down, and Done stayed in the bar until the
+    /// keyboard was away. `.immediately` still serves a host's own field, in an
+    /// answer's footer or beside the screen.
     ///
     /// **Neither on visionOS**, where both modifiers are unavailable, as
     /// `ToolbarItemVisibilityPriority.high` is. Its keyboard floats outside
@@ -2422,34 +2373,22 @@ extension View {
 }
 
 #if os(iOS)
-/// Where the first screen's scroll view may come to rest: never past either
-/// end of its own content.
+/// Where the first screen's scroll view comes to rest: at the column's end
+/// while it makes room for the keyboard (`showsEnd`), and otherwise never past
+/// either end.
 ///
-/// **Without it, the keyboard going away leaves the column past the end.**
-/// Under the keyboard the column no longer fits, and the scroll view keeps the
-/// column's center where it was: the container shrinks 294 pt on an iPhone 17
-/// Pro and the offset moves 147. When the keyboard goes, the column fits again,
-/// and the scroll view adds back its centering inset without undoing that
-/// move: offset −97.7 where −180.3 is the only offset a fitting column has,
-/// the column 83 pt above its rest and staying there. A drag comes to rest in
-/// range on its own, but the composer's chevron, Done and a tap on the screen
-/// never end a scroll gesture, and without this all three leave the column
-/// stranded.
+/// **Without the second, the keyboard going away leaves the column past the
+/// end.** The scroll view adds back the inset that centers a column that fits
+/// without undoing the offset the keyboard gave it, and the column was left
+/// 83 pt above its rest on an iPhone 17 Pro. A drag comes to rest in range on
+/// its own, but the composer's chevron, Done and a tap on the screen never end
+/// a scroll gesture.
 ///
-/// **A target behavior, because it runs inside the keyboard's update.** The
-/// scroll view asks for a target when its size changes, so the clamped offset
-/// lands in the same update as the keyboard's own layout and animates with
-/// it. Corrections made after that update snap instead: scrolling a bound
-/// `ScrollPosition` to an edge, plain or inside `withAnimation`, moved the
-/// column its 83 pt in a single frame. Recorded on the demo and read frame by
-/// frame, the chevron, Done and the tap bring the column the full 147 pt back,
-/// the largest single-frame step about 21 pt, the size of the keyboard's own
-/// on the way up.
-///
-/// **The keyboard's update is inside its animation only if the keyboard isn't
-/// put away from inside a SwiftUI render.** When it is, the clamp runs with
-/// the rest of that layout on the frame after, outside the animation:
-/// `AskKeyboard` has the recordings and how the screen puts the keyboard away.
+/// **A target behavior, because the scroll view asks for one when its size
+/// changes** (`ScrollTargetBehavior.updateTarget(_:context:)`), as the keyboard
+/// changes it, so the offset it gives is part of the keyboard's move
+/// (`AskKeyboardReader`). Scrolling a bound `ScrollPosition` to an edge moved
+/// the column in a single frame, inside `withAnimation` or not.
 ///
 /// The target's origin is in content coordinates, so 0 is the top and
 /// `contentSize − containerSize` the largest offset; a column that fits has
