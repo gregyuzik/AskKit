@@ -46,7 +46,8 @@ let package = Package(
     platforms: [.iOS("27.2"), .macOS("27.2"), .visionOS("27.2"), .tvOS("27.2"), .watchOS("27.2")],
     products: [
         .library(name: "AskCore", targets: ["AskCore"]),
-        .library(name: "AskUI", targets: ["AskUI"])
+        .library(name: "AskUI", targets: ["AskUI"]),
+        .library(name: "AskIntents", targets: ["AskIntents"])
     ],
     targets: [
         .target(
@@ -60,6 +61,16 @@ let package = Package(
             dependencies: ["AskCore"],
             path: "Sources/AskUI",
             resources: [.process("Resources")],
+            swiftSettings: memorySafe
+        ),
+        // A library of its own, because it links AppIntents: in AskCore, every
+        // app and extension that links AskCore would load that framework at
+        // launch, and Xcode would extract intents from it in every host's
+        // build, whether or not the host has an intent that asks.
+        .target(
+            name: "AskIntents",
+            dependencies: ["AskCore"],
+            path: "Sources/AskIntents",
             swiftSettings: memorySafe
         ),
         .testTarget(
@@ -85,7 +96,7 @@ let package = Package(
         // stops it testing anything.
         .testTarget(
             name: "AskCrossPostureTests",
-            dependencies: ["AskCore", "AskUI"],
+            dependencies: ["AskCore", "AskUI", "AskIntents"],
             path: "Tests/AskCrossPostureTests"
         ),
         // README.md's two samples, built and run again under the approachable
