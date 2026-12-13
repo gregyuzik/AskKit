@@ -19,16 +19,18 @@ public import SwiftUI
 /// **The words are the snippet's to show.** The Human Interface Guidelines'
 /// Snippets page: "Don't rely on showing the dialogue text to convey a
 /// snippet's purpose", and "prefer to omit it from a snippet's visual
-/// representation". The system draws a dialog of one text above the view, so
-/// the answer would be there twice; of a dialog of two it draws the
-/// `supporting` one, and nothing where that is empty.
+/// representation". Of a dialog's two texts Siri reads the `full` one where
+/// there is no screen, and shows the `supporting` one with the view (WWDC26,
+/// session 343), so an empty one leaves the words to this. A dialog of one text
+/// is drawn above the view, with the answer there twice.
 ///
 /// **The rows are the answer's tiles and nothing else.** An answer with none,
 /// such as a count, shows only its words, though they may name rows
 /// (`AskAnswer.mentioned`).
 ///
-/// **It fits at every text size.** As the type grows, rows go first, then the
-/// last of the words.
+/// **It all shows at once, at every text size.** The words come first, whole:
+/// as they or the type grow, rows make way, and only then the last of the
+/// words.
 ///
 /// The system draws it once, outside the app, so a row's picture has to be
 /// there already: one still to be loaded stays empty.
@@ -39,8 +41,6 @@ nonisolated public struct AskAnswerSnippet<Row: AskRow, RowContent: View>: View 
 
     /// A glance, not the list: the app is the list.
     static var rowLimit: Int { 3 }
-    /// Enough for an answer and its reason, and it leaves the rows their place.
-    static var wordLineLimit: Int { 6 }
     /// What shows at once. The guidelines' Snippets page gives a snippet's view
     /// 400 points at most; Shortcuts on an iPhone 18 Pro shows 340 of them and
     /// scrolls to the rest.
@@ -53,24 +53,37 @@ nonisolated public struct AskAnswerSnippet<Row: AskRow, RowContent: View>: View 
     }
 
     @MainActor public var body: some View {
-        ViewThatFits(in: .vertical) {
-            ForEach((0...rows.count).reversed(), id: \.self) { count in
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(words)
-                        .lineLimit(Self.wordLineLimit)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if count > 0 {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(rows.prefix(count)) { content($0) }
+        AskHeightLimit(height: Self.heightLimit) {
+            ViewThatFits(in: .vertical) {
+                ForEach((0...rows.count).reversed(), id: \.self) { count in
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(words).frame(maxWidth: .infinity, alignment: .leading)
+                        if count > 0 {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(rows.prefix(count)) { content($0) }
+                            }
                         }
                     }
+                    .padding()
                 }
-                .padding()
             }
         }
-        // As tall as what it draws, however much the system offers.
-        .frame(maxHeight: Self.heightLimit)
-        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Offers its one view no more than `height`, and is as tall as that view comes
+/// out. `frame(maxHeight:)` would take all the height the system offers or,
+/// with `fixedSize`, what the view needs when nothing limits it, so a snippet
+/// that left a row out would keep the row's space.
+nonisolated private struct AskHeightLimit: Layout {
+    let height: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: height))
     }
 }
 

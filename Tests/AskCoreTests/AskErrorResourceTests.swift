@@ -3,9 +3,8 @@ import Testing
 
 @testable import AskCore
 
-/// What Siri and Shortcuts say when an App Intent throws an `AskError`: they
-/// read `localizedStringResource` and no other line of an error's, so without
-/// it every failure is the system's own "something went wrong".
+/// What Siri and Shortcuts say when an App Intent throws an `AskError`: its
+/// `localizedStringResource`, which is the thread's own line.
 @Suite(.hangBackstop) struct AskErrorResourceTests {
 
     nonisolated static let all: [AskError] = AskUnavailability.allCases.map { .modelUnavailable($0) } + [

@@ -32,7 +32,8 @@ import Testing
         #expect(prepared.withLock { $0 } == 1)
     }
 
-    /// Thrown as it is: the one kind of error whose words Siri says.
+    /// Thrown as it is: the type Apple's `AppIntentError` page has an intent
+    /// throw.
     @Test func aFailureGoesOnOutOfTheIntentWithItsWords() async throws {
         let error = await #expect(throws: AskError.self) { try await AskShelfIntent(question: " ").perform() }
         let said: any CustomLocalizedStringResourceConvertible = try #require(error)

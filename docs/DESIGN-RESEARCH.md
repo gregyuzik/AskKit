@@ -84,7 +84,7 @@ favors. Its **pitfall list** is a review checklist for any change here:
 | 10 | Help a blocked request along. | Two coaching chips under a refused or ungrounded failure. | HIG "help people improve requests when blocked" |
 | 11 | Attachments. | A photo in the composer, read by whichever model answers, the on-device one by default ("Analyzing images with multimodal prompting"); where the app answers on its own, the thread says the answer read only the words, and VoiceOver hears it. | Siri 27; Shape of AI "attachments" |
 | 12 | Voice. | The keyboard's dictation. A microphone in the composer waits until readers expect one. | NN/g #10; Siri 27 |
-| 13 | Siri parity. | `AskEngine.answerOnce(_:)` answers a one-shot question, such as an intent's, outside the thread; the snippet is the host's, under 400 pt, with the visual carrying the meaning. | HIG Snippets |
+| 13 | Siri parity. | `AskIntents`: an App Intent asks one question outside the thread, and its snippet shows the answer's words and up to three of its tiles, sized to show whole at once, with the dialogue left for where there is no screen. | HIG Snippets |
 | 14 | Confirm an action before taking it. | `AskProposal`: the model proposes, the reader confirms, the app performs. | HIG irreversible actions |
 | 15 | Glass that holds at the extremes. | Real glass only, never a `Material` imitation, and nothing meant only by translucency; text on glass is held to a contrast bar, and Increase Contrast takes it to primary. | iOS 27's Liquid Glass |
 | 16 | Labels on controls, conventional icons only. | Done, New Chat and Ask again are named; there is no wand. | NN/g prompt controls |

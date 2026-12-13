@@ -225,15 +225,15 @@ nonisolated public enum AskError: LocalizedError, Equatable, Sendable, Codable {
 }
 
 /// What Siri and Shortcuts say when an App Intent throws one, so an intent
-/// throws an `AskError` as it is, with no error of its own around it.
+/// throws an `AskError` as it is, with no error of its own around it. Apple's
+/// way, by AppIntents' `AppIntentError` page: an error that "conforms to
+/// `CustomLocalizedStringResourceConvertible`", thrown from `perform()`.
 ///
-/// **The one line of an error's they read.** AppIntents' `AppIntentError` page:
-/// define an error "that conforms to `CustomLocalizedStringResourceConvertible`
-/// and throw it from your intent's `perform()` method". Any other error is the
-/// system's own "something went wrong", one with an `errorDescription` too.
-///
-/// A resource rather than a string, so the system reads it in the language the
-/// person asked in, which needn't be the app's.
+/// **In the language the person asked in**, which needn't be the app's.
+/// Shortcuts shows an error's `errorDescription` as well, but that is a string
+/// the app has already read in its own language: thrown by an app set to
+/// French on an iPhone in English, it came out in French, and this resource in
+/// English.
 nonisolated extension AskError: CustomLocalizedStringResourceConvertible {
     public var localizedStringResource: LocalizedStringResource {
         switch self {

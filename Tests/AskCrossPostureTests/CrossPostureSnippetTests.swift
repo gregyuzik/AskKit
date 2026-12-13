@@ -35,18 +35,26 @@ import Testing
     /// and every text size (which the Mac's type doesn't follow).
     @Test(arguments: [320, 402, 500, 680] as [CGFloat], DynamicTypeSize.allCases)
     func itFitsWhateverTheAnswerHolds(width: CGFloat, size: DynamicTypeSize) async throws {
-        let picture = try #require(await drawn(Self.long, width: width, size: size).picture)
+        let picture = try #require(await drawn(Self.answer(sentences: 12), width: width, size: size).picture)
         #expect(picture.height <= 340)
         #expect(picture.height > 100)
     }
 
     /// The words are the answer, so it's the rows that make way as the type
-    /// grows, the last one first.
-    @Test(arguments: [(type: 17.0, rows: 3), (26, 2), (34, 1), (60, 0)])
-    func rowsMakeWayForTheWords(type: Double, rows: Int) async throws {
-        let picture = try #require(await drawn(Self.long, font: .system(size: type)).picture)
+    /// grows or the words do, the last one first, and a card with a row on it
+    /// has every word on it too.
+    @Test(arguments: [
+        (type: 17.0, sentences: 2, rows: 3), (26, 2, 2), (30, 2, 1), (40, 2, 0), (17, 3, 2), (17, 4, 1), (17, 5, 0)
+    ])
+    func rowsMakeWayForTheWords(type: Double, sentences: Int, rows: Int) async throws {
+        let answer = Self.answer(sentences: sentences)
+        let picture = try #require(await drawn(answer, font: .system(size: type)).picture)
         #expect(Self.rowsIn(picture) == rows)
-        #expect(picture.height <= 340)
+        if rows > 0 {
+            let words = try #require(await Self.heightOfWords(of: answer, font: .system(size: type)))
+            // Padding, the words, 12 points, then rows of 44 points, 8 apart.
+            #expect(abs(picture.height - (32 + words + 12 + rows * 52 - 8)) <= 2)
+        }
     }
 
     /// A short answer is a short card, though the system offers it a screen.
@@ -61,12 +69,23 @@ import Testing
         _ = try await ShowBooksIntent().perform()
     }
 
-    /// Long words over more rows than a snippet draws.
-    private static let long = AskAnswer(
-        text: Array(repeating: "**Kind of Blue** is the one you play most, above all late at night.", count: 12)
-            .joined(separator: "\n\n"),
-        matches: books(9), tiles: books(9)
-    )
+    /// So many sentences, a paragraph each, over more rows than a snippet
+    /// draws.
+    private static func answer(sentences: Int) -> AskAnswer<ShelfBook> {
+        AskAnswer(
+            text: Array(repeating: "**Kind of Blue** is the one you play most, above all late at night.", count: sentences)
+                .joined(separator: "\n\n"),
+            matches: books(9), tiles: books(9)
+        )
+    }
+
+    /// How tall an answer's words stand on their own, at the width a snippet
+    /// 402 points wide gives them.
+    @MainActor private static func heightOfWords(of answer: AskAnswer<ShelfBook>, font: Font) -> Int? {
+        let renderer = ImageRenderer(content: Text(answer.plainText).font(font).frame(width: 370))
+        renderer.scale = 1
+        return renderer.cgImage?.height
+    }
 
     /// What a snippet of `answer` draws: the rows it asks for, each once, and
     /// its picture, a point to a pixel. `offered` is the height it may take,

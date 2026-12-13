@@ -4,8 +4,8 @@ import AskIntents
 import SwiftUI
 
 /// "Ask the Demo" in the Shortcuts app: one question of the library
-/// (`DemoDomain`), answered outside its chat, as docs/ADOPTING.md's "Answer
-/// Siri and Shortcuts" shows it.
+/// (`DemoDomain`), answered outside its chat, as docs/ADOPTING.md's "Siri and
+/// Shortcuts" shows it.
 struct AskDemoIntent: LongRunningIntent, CancellableIntent {
     static let title: LocalizedStringResource = "Ask the Demo"
     static let description = IntentDescription("Ask about the thirty things in the demo's library.")

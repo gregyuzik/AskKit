@@ -1,5 +1,5 @@
 // The breaks of AskKit's public API that are meant, which `scripts/ci.sh api`
-// lets through. The check compares AskCore and AskUI with the newest release
+// lets through. The check compares the libraries with the newest release
 // tag and fails on any other break.
 //
 // A break you mean goes here in the pull request that makes it, with its entry

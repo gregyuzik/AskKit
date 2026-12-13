@@ -9,9 +9,9 @@
   adds no workaround for a model's mistakes: the models update often, and the workaround outlives the
   mistake.
 
-`AskCore` is the engine and `AskUI` the Ask screen; a host supplies its own `AskDomain`. How it works,
-the house rules and the glossary: `docs/ARCHITECTURE.md`. What a change has to pass: `CONTRIBUTING.md`.
-Deeper notes: `.claude/references/`.
+`AskCore` is the engine, `AskUI` the Ask screen and `AskIntents` one answer for an App Intent; a host
+supplies its own `AskDomain`. How it works, the house rules and the glossary: `docs/ARCHITECTURE.md`.
+What a change has to pass: `CONTRIBUTING.md`. Deeper notes: `.claude/references/`.
 
 - **Five platforms**, each at a deployment target of 27.2, so an API of 27.2 or earlier takes no
   `#available`. Compile for all five, though Ask shows only on iOS, macOS and visionOS. A host's
