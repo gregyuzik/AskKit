@@ -16,6 +16,10 @@ import Testing
 @Suite(.timeLimit(.minutes(1))) struct AskEvaluationTraitTests {
     private nonisolated static let sample = AskSample("How many books do I own?", expecting: AskExpectation(says: ["4"]))
 
+    private nonisolated static let off = AskTierState(
+        tier: .onDevice, speaksLanguage: true, unavailability: .appleIntelligenceOff
+    )
+
     /// An evaluation made with the test's traits, before there is a test to
     /// make anything in.
     private nonisolated static func evaluation(
@@ -42,20 +46,13 @@ import Testing
         #expect(result.evaluationInfo["label"] == "test")
     }
 
-    /// With no model to ask, the body is left out, and the report says why.
-    @Test func withoutAModelTheBodyIsLeftOut() async throws {
-        let off = AskTierState(tier: .onDevice, speaksLanguage: true, unavailability: .appleIntelligenceOff)
-        let written = Mutex<[String]>([])
-        let ran = Mutex(false)
-        let test = try #require(Test.current)
-        let trait = AskEvaluationTrait.asks(Self.evaluation(label: "test", state: off) { line in written.withLock { $0.append(line) } })
-        // Outside a test, where there is none to cancel: here it would be this
-        // one.
-        try await Task.detached {
-            try await trait.provideScope(for: test, testCase: nil) { ran.withLock { $0 = true } }
-        }.value
-        #expect(!ran.withLock { $0 })
-        #expect(written.withLock { $0.last }?.contains("not run: appleIntelligenceOff") == true, "\(written.withLock { $0 })")
+    /// With no model to ask, the test is cancelled, which reads as not run, and
+    /// its body is left out.
+    ///
+    /// A whole test, as an app has it: Apple's trait attaches the run to the
+    /// test it runs in, and with none, Xcode's test runner traps.
+    @Test(.asks(evaluation(label: "test", state: off))) func withoutAModelTheBodyIsLeftOut() {
+        Issue.record("The body ran with no model to ask.")
     }
 
     /// The lock is given back once the questions are in, before the body, which
