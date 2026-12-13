@@ -87,6 +87,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   and then list everything it had read, so the pictures contradicted the words. Now a thing it listed
   gets no tile when the words name only others, and "which is my oldest?" shows the oldest without the
   runner-up its next sentence names. That last one needs `superlative` in your `questionKinds`.
+- **"Don't suggest this" works wherever its menu opens.** Where the menu lay over another chip, a tap on it
+  could do nothing.
 
 ## [0.9.2] - 2026-12-08
 

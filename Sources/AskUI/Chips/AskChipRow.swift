@@ -389,7 +389,11 @@ private struct AskChipSurface<ID: Hashable & Sendable>: ViewModifier {
         switch surface {
         case .glass:
             content
-                .askGlass(.interactive, in: outline)
+                // Not `.interactive`, though a chip is pressed: with a chip's
+                // menu open over another chip, interactive glass took the tap
+                // on "Don't suggest this" as a press of its own, and the item
+                // did nothing (Apple's FB22054300, found in vultyr).
+                .askGlass(.regular, in: outline)
                 .askGlassID(id, in: namespace)
                 .askGlassMaterialize()
         case .fill:
