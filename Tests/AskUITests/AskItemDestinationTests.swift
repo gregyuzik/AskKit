@@ -109,6 +109,24 @@ private struct Screen: View {
         #expect(seen.pushed.allSatisfy { !$0 })
     }
 
+    /// A tap asks the closure of the newest pass. A host's closure can hold a
+    /// value it read in its body, and the first pass's would be out of date.
+    @Test func aTapAsksTheNewestPassForThePage() {
+        let host = Host()
+        host.items = []
+        let seen = Seen()
+        let drawing = Drawing {
+            let items = host.items
+            Screen(seen: seen).askItemDestination(item: Binding { host.item } set: { host.item = $0 }) { id in
+                if items.contains(id) { Text(verbatim: id) }
+            }
+        }
+        host.items = ["Rumours"]
+        drawing.drawAgain()
+        seen.tap("Rumours")
+        #expect(host.item == "Rumours")
+    }
+
     /// The hang: a page pushed while the navigation bar is minimized never
     /// finishes its first layout, so the screen has to hear of every push.
     @Test func theScreenHearsOfAPageAndOfItsGoing() {
