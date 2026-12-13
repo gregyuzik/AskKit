@@ -19,17 +19,22 @@ import Testing
         #expect(result.value == "Try Arrival.")
     }
 
-    /// The step an intent has run before its question, and a limit of its own.
-    @Test func anIntentCanPrepareAndGiveUpSooner() async throws {
+    @Test func anIntentCanHaveAStepRunBeforeItsQuestion() async throws {
+        let engine = await AskShelfIntent.engine
+        let intent = AskShelfIntent(question: "What should I read?")
+        let prepared = Mutex(0)
+        let answer = try await engine.answerOnce(intent.question, for: intent, after: { prepared.withLock { $0 += 1 } })
+        #expect(answer.plainText == "Try Arrival.")
+        #expect(prepared.withLock { $0 } == 1)
+    }
+
+    /// The question is never answered, so the limit has only to pass.
+    @Test func anIntentCanGiveUpSooner() async {
         let engine = await AskShelfIntent.engine
         let intent = AskShelfIntent(question: "hold")
-        let prepared = Mutex(0)
         await #expect(throws: AskError.couldNotAnswer) {
-            try await engine.answerOnce(
-                intent.question, for: intent, within: .milliseconds(50), after: { prepared.withLock { $0 += 1 } }
-            )
+            try await engine.answerOnce(intent.question, for: intent, within: .milliseconds(50))
         }
-        #expect(prepared.withLock { $0 } == 1)
     }
 
     /// Thrown as it is: the type Apple's `AppIntentError` page has an intent
