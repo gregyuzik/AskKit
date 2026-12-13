@@ -48,11 +48,28 @@ Each answer is printed as it comes, with the tool calls behind it. Into a file o
 the lines back, unless you put `NSUnbufferedIO=YES` in front too. The report comes last:
 
 ```text
-LIVE-REPORT
+Library answers
+
+| Question                                   | main               |
+|--------------------------------------------|--------------------|
+| How many books do I own?                   | 4/5 · 2.9 s        |
+| Which of my books is by Ursula K. Le Guin? | 5/5 · 2.5 s        |
+| Check: Names                               | 5/5                |
+| Check: Says                                | 5/5                |
+| Check: Tiles                               | 4/5                |
+| Check: Language                            | 10/10              |
+| Tool calls, on average                     | 1.0                |
+| All                                        | 90% · 9/10 · 2.9 s |
+
+What went wrong under “main”
+- How many books do I own?
+    1 × Tiles: shows 4 tiles, at most 0 expected
 ```
 
 `5/5` is how many answers were right, of how many times the model was asked, and the seconds are the
-median. These are never counted as right, and are named in the row:
+median. Below the table is what was wrong with the others: here, one count came with all four books under it.
+
+These are never counted as right, and are named in the row:
 
 - **threw**: the turn ended in an error. It counts as asked.
 - **from the app**: your app answered without the model (`AskDomain.deterministicAnswer(for:)`). It says
