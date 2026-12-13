@@ -103,6 +103,18 @@ import Testing
             """, "\(report)")
     }
 
+    /// AskKit's checks are in one order whichever was made first, and the
+    /// app's own after them.
+    @Test func theChecksAreInOneOrder() {
+        var turn = Self.turn()
+        turn.checks = ["By Orwell", "Language", "Tiles", "Names"].map { .init(name: $0, passed: true) }
+        let report = AskEvaluationReport(records: [Self.record(Self.count, "main", turn)])
+        let checks = report.description.split(separator: "\n").compactMap { line in
+            line.firstMatch(of: /^\| Check: (.+?) +\|/).map { String($0.1) }
+        }
+        #expect(checks == ["Names", "Tiles", "Language", "By Orwell"], "\(report)")
+    }
+
     /// Asking a question again under the same label replaces its numbers, and
     /// leaves the other questions' as they were.
     @Test func aLabelsNewestRunOfAQuestionCounts() {

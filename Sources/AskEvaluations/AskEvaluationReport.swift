@@ -1,5 +1,6 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+import Evaluations
 public import Foundation
 
 /// What an evaluation found, question by question, with a column for each
@@ -173,7 +174,7 @@ nonisolated public struct AskEvaluationReport: Sendable, CustomStringConvertible
         let isChanged = rows.contains { $0[0].hasSuffix(" *") }
         let groups = answers.compactMap(\.record.sample.group).unique
         if groups.count > 1 { rows += groups.map { group in row("Group: \(group)") { $0.record.sample.group == group } } }
-        rows += answers.flatMap(\.turn.checks).filter { $0.passed != nil }.map(\.name).unique.map { name in
+        rows += Self.checks(made: answers).map { name in
             row("Check: \(name)") { label in
                 let made = answers.filter { $0.record.label == label && $0.turn.outcome == .modelAnswered }
                     .flatMap(\.turn.checks).filter { $0.name == name && $0.passed != nil }
@@ -189,6 +190,14 @@ nonisolated public struct AskEvaluationReport: Sendable, CustomStringConvertible
         let footnote = isChanged
             ? "\n\n* Not asked, or not scored, the same way under every label, so its numbers don't compare." : ""
         return Self.align([row("Question") { $0 }] + rows) + footnote
+    }
+
+    /// The checks that passed or failed, by name: AskKit's in an order of
+    /// their own, so two reports read alike, then the app's.
+    private static func checks(made answers: [Answer]) -> [String] {
+        let made = answers.flatMap(\.turn.checks).filter { $0.passed != nil }.map(\.name).unique
+        let own = AskMetric.checks.map(\.name)
+        return own.filter(made.contains) + made.filter { !own.contains($0) }
     }
 
     /// What was wrong, label by label and question by question, the commonest
