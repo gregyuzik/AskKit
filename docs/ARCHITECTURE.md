@@ -1095,19 +1095,31 @@ which is public and `Codable`.
 ### Proposals
 
 A tool may offer to act, not just read (`AskProposal`): the model proposes, the reader confirms, the app
-performs. The tool records the proposal with the collector and returns its receipt,
-`modelReceipt(notYet:)`, which opens with the host's sentence telling the model nothing has happened yet
-("Jaws is not marked as opened yet."), since the on-device model repeats that and otherwise echoes the
-request as done, and then names the card's button; a tool with no sentence returns
-`AskProposal.modelReceipt`. The answer carries the proposal to a card under it, in the host's words,
-never the model's: written from the row it acts on or, with none (a reminder), showing what it will keep
-as it will keep it, the model's reading of the request clamped inside the host's words. The button's
-label is the host's alone, and only the reader's tap reaches `AskDomain.perform(_:)`. A `.handOff`
-proposal never reaches `perform`: confirming it opens the host's own editor, through the
-`askDraftOpener` environment value (an `AskDraftOpenAction` over the host's `AskDraftRouter`). Its
-receipt says confirming opens a form (`AskProposal.handOffReceipt` with no sentence), and with no opener
-the card's action is disabled. (A hand-off is unrelated to the [hand-down and the
-hand-over](#the-hand-down) between tiers.) A standalone turn has no card to confirm on, so a domain leaves proposing tools out of it.
+performs. The tool calls `AskToolContext.offer(notYet:_:)`, which records the proposal with the collector
+and returns its receipt, `modelReceipt(notYet:)`. The receipt opens with the host's sentence telling the
+model nothing has happened yet ("Jaws is not marked as opened yet."), since the on-device model otherwise
+echoes the request as done, and then names the card's button. An answer can still say it is done
+(`modelReceipt(notYet:)` has the numbers), so the card is what the reader goes by. A turn holds one
+proposal. A second one is dropped, and its tool says, after its own sentence, to ask again for it. A call
+that makes the same card again, as the on-device model can, gets the same receipt. A card that can't be
+made says nothing is offered. A tool with no sentence records its own (`AskCollector.record(proposal:)`)
+and returns `AskProposal.modelReceipt`.
+
+The answer carries the proposal to a card under it, in the host's words, never the model's: written from
+the row it acts on or, with none (a reminder), showing what it will keep as it will keep it, the model's
+reading of the request clamped inside the host's words. The button's label is the host's alone, and only
+the reader's tap reaches `AskDomain.perform(_:)`. A `.handOff` proposal never reaches `perform`:
+confirming it opens the host's own editor, through the `askDraftOpener` environment value (an
+`AskDraftOpenAction` over the host's `AskDraftRouter`). Its receipt says confirming opens a form
+(`AskProposal.handOffReceipt` with no sentence), and with no opener the card's action is disabled. (A
+hand-off is unrelated to the [hand-down and the hand-over](#the-hand-down) between tiers.) A standalone
+turn has no card to confirm on, so a domain leaves proposing tools out of it.
+
+`AskSettingTool`, `change_setting`, is AskKit's own proposing tool, for the host's on/off settings. The
+host lists the ones Ask may change (`AskSetting`), and the tool's schema gives the model their ids as a
+closed list, so no question reaches a setting the host left out. The card carries an `AskSettingRequest`,
+which the host's `perform(_:)` applies to the same list. A setting already as asked gets no card, nor
+does one whose own check says why it can't change now.
 
 A proposal is carried out at most once for each yes. The yes is saved with the turn
 (`AskProposalOutcome.performing`), and `perform` is called only once that write lands. A yes the disk
@@ -2048,6 +2060,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   (`AskSession.seed(_:)`), so it goes on from the thread where the session it replaces couldn't.
 - **seam**: `AskModelSeam`, the one owner of the process's model facts. `AppleModelSeam` implements it on
   Foundation Models.
+- **setting**: one of the host's own on/off settings that Ask may offer to change (`AskSetting`), never
+  the system's. Not the **settings card**, `AskPrivateCloudCard`, which a host shows in its settings.
 - **settle**: a turn settles when it ends, with an answer, a failure or a stop; a chunk, once drawn
   (`AskArrivals.settle(forLength:)`).
 - **spectrum**: a host's run of colors (`AskSpectrum`) that the caret wears in place of the accent.

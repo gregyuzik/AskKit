@@ -68,7 +68,7 @@ leaves to the app.
 - **Answers that open your rows.** Tiles show the rows an answer names, and the names in its prose are
   links to the same rows. Both open them through your app's own router.
 - **Actions the reader confirms.** A tool can propose an action, such as adding a reminder, that runs
-  only once the reader taps yes.
+  only once the reader taps yes. AskKit ships one for your app's own on/off settings.
 - **The whole screen.** Streaming answers, a wait row that shows what the tools are doing, follow-ups,
   chat history, photos, a Mac menu and a settings card. The next question's session is made ready while
   the reader reads.

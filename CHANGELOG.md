@@ -31,6 +31,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   `AskGenerationGate.run` while its on-device turn is answering, as Apple's Foundation Models skill shows.
   It used to wait for the turn that was waiting for it, until the turn ran out of time. The app's other
   generations still wait for the turn.
+- **`AskToolContext.offer(notYet:_:)`: a tool offers a card in one call.** A proposing tool gives it the
+  sentence that says what hasn't happened and a closure that makes the `AskProposal`. It records the card
+  and returns the text for the model: the proposal's receipt, or why there is no card (the answer already
+  holds another, or this one couldn't be made). Each way out is logged, with none of the card's words.
+  `AskCollector.record(proposal:)` and `modelReceipt(notYet:)` still work on their own.
+- **`AskSettingTool`: Ask can turn your app's settings on or off.** Describe each setting Ask may change as
+  an `AskSetting`, once. The tool, `change_setting`, offers a change on a card, and only to a setting in
+  your list. In `perform(_:)`, `AskSettingRequest.apply(to:)` makes the change the reader confirmed. The
+  card's words come in AskKit's 25 languages. A payload an app saved as
+  `{"kind":"setting","setting":"…","on":true}` reads as an `AskSettingRequest`.
 
 ### Changed
 
