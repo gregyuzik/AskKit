@@ -26,10 +26,12 @@ nonisolated public enum AskProposalKind: String, Codable, Sendable {
 /// Something an answer offers to do, which happens only if the reader says so.
 ///
 /// **The model proposes, the reader confirms, the app performs.** A proposing
-/// tool records one of these with `AskCollector.record(proposal:)` and returns
-/// its receipt, `modelReceipt(notYet:)`; it never acts itself. The answer
-/// carries the proposal out of the turn, AskUI draws it as a card under the
-/// answer, and only the reader's tap reaches `AskDomain.perform(_:)`.
+/// tool offers one of these with `AskToolContext.offer(notYet:_:)`, which
+/// records it and gives back its receipt, `modelReceipt(notYet:)`; it never
+/// acts itself. The answer carries the proposal out of the turn, AskUI draws
+/// it as a card under the answer, and only the reader's tap reaches
+/// `AskDomain.perform(_:)`. For the app's own on/off settings the tool is
+/// written already (`AskSettingTool`).
 ///
 /// **In the app's words.** The card is what the reader agrees to, so it says
 /// what the app will do in the app's words, never in the model's words about
@@ -148,11 +150,9 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
     /// instructions, the demo's model called its reminder tool 0 times in 16,
     /// so no receipt was read.
     public func modelReceipt(notYet: String) -> String {
-        var sentence = AskPrompt.clamp(notYet, AskPrompt.longClamp)
-        guard let last = sentence.last else {
+        guard let sentence = Self.sentence(notYet) else {
             return kind == .handOff ? Self.handOffReceipt : Self.modelReceipt
         }
-        if !".!?…。！？".contains(last) { sentence += "." }
         let label = AskPrompt.clamp(actionLabel, AskPrompt.shortClamp)
         let button = label.isEmpty ? "the card below" : "the \(label) button on the card below"
         switch kind {
@@ -161,6 +161,15 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
         case .handOff:
             return "\(sentence) Nothing opens until \(button) is confirmed, and confirming it opens a form to finish it."
         }
+    }
+
+    /// A `notYet` as every text that opens with one writes it: clamped as tool
+    /// output is, on one line, and ended with a full stop where it closes with
+    /// no punctuation. Nil when it clamps to nothing.
+    static func sentence(_ notYet: String) -> String? {
+        let sentence = AskPrompt.clamp(notYet, AskPrompt.longClamp)
+        guard let last = sentence.last else { return nil }
+        return ".!?…。！？".contains(last) ? sentence : sentence + "."
     }
 
     /// A proposal with each field as given and no payload, for one that
