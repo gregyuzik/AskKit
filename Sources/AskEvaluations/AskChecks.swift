@@ -1,0 +1,183 @@
+#if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
+
+import AskCore
+import Evaluations
+import Foundation
+import FoundationModels
+
+/// Holds one answer to what was expected of it.
+///
+/// Each check that has something to say gives one `AskTurnRecord.Check`. A
+/// check with nothing to say gives none, so it counts for nothing.
+nonisolated struct AskChecks {
+    let turn: AskTurnRecord
+    let expectation: AskExpectation
+
+    /// The answer's words, without the Markdown around them.
+    private let words: String
+
+    init(_ turn: AskTurnRecord, against expectation: AskExpectation) {
+        self.turn = turn
+        self.expectation = expectation
+        words = AskAnswer<AskNoRow>(text: turn.text).plainText
+    }
+
+    /// Every check but the tools', which Apple's evaluator makes
+    /// (`tools(called:returning:)`).
+    ///
+    /// - Parameter locale: whose phone or Mac the question was asked on
+    ///   (`AskSample.locale`).
+    func all(locale: Locale?) -> [AskTurnRecord.Check] {
+        [
+            names.map { check(AskMetric.names, $0) },
+            says.map { check(AskMetric.says, $0) },
+            never.map { check(AskMetric.never, $0) },
+            tiles.map { check(AskMetric.tiles, $0) },
+            card.map { check(AskMetric.card, $0) },
+            kind.map { check(AskMetric.kind, $0) },
+            language(locale: locale).map { check(AskMetric.language, $0) }
+        ].compactMap(\.self)
+    }
+
+    /// Passed when there is nothing wrong.
+    private func check(_ metric: Metric, _ faults: [String]) -> AskTurnRecord.Check {
+        AskTurnRecord.Check(
+            name: metric.name, passed: faults.isEmpty, reason: faults.isEmpty ? nil : faults.joined(separator: ", ")
+        )
+    }
+
+    // MARK: - What each finds wrong, or nil where it wasn't asked
+
+    private var names: [String]? {
+        guard !expectation.names.isEmpty else { return nil }
+        return expectation.names
+            .filter { name in !AskWords.hold(name, in: words) && !turn.tiles.contains { AskWords.hold(name, in: $0) } }
+            .map { "doesn't name \(Self.list($0.anyOf))" }
+    }
+
+    private var says: [String]? {
+        guard !expectation.says.isEmpty else { return nil }
+        return expectation.says.filter { !AskWords.hold($0, in: words) }
+            .map { "doesn't say \(Self.list($0.anyOf))" }
+    }
+
+    private var never: [String]? {
+        guard !expectation.never.isEmpty else { return nil }
+        return expectation.never.compactMap { wording in
+            if AskWords.hold(wording, in: words) { return "says \(wording)" }
+            return turn.tiles.contains { AskWords.hold(wording, in: $0) } ? "shows \(wording)" : nil
+        }
+    }
+
+    private var tiles: [String]? {
+        let expected = expectation.tiles
+        guard expected != AskExpectation.Tiles() else { return nil }
+        func shows(_ title: String) -> Bool { turn.tiles.contains { AskMatching.isTitle($0, named: title) } }
+        var faults: [String] = []
+        let missing = expected.including.filter { !shows($0) }
+        if !missing.isEmpty { faults.append("doesn't show \(Self.list(missing, "and"))") }
+        if let only = expected.only {
+            let strangers = turn.tiles.filter { tile in !only.contains { AskMatching.isTitle(tile, named: $0) } }
+            if !strangers.isEmpty { faults.append("shows \(Self.list(strangers, "and"))") }
+        }
+        if turn.tiles.count < expected.fewest {
+            faults.append("shows \(Self.count(turn.tiles)), at least \(expected.fewest) expected")
+        }
+        if let most = expected.most, turn.tiles.count > most {
+            faults.append("shows \(Self.count(turn.tiles)), at most \(most) expected")
+        }
+        return faults
+    }
+
+    /// Says nothing of an answer that offered no card and wasn't meant to: in
+    /// an app with no cards it would pass every time, and say nothing.
+    private var card: [String]? {
+        switch expectation.card {
+        case .unchecked: nil
+        case .notOffered: turn.card.map { ["offers the card \($0.name)"] }
+        case .offered(let name):
+            switch turn.card {
+            case nil: ["offers no card, \(name) expected"]
+            case let card?: card.name == name ? [] : ["offers the card \(card.name), \(name) expected"]
+            }
+        }
+    }
+
+    private var kind: [String]? {
+        guard !expectation.kinds.isEmpty else { return nil }
+        if let kind = turn.kind, expectation.kinds.contains(kind) { return [] }
+        return ["taken for \(turn.kind?.rawValue ?? "no kind"), \(Self.list(expectation.kinds.map(\.rawValue))) expected"]
+    }
+
+    /// Nil where the answer's language can't be told, or the question's, when
+    /// nothing says which was expected.
+    private func language(locale: Locale?) -> [String]? {
+        let titles = turn.rowsRead + turn.tiles
+        guard let expected = expectation.language ?? locale?.language.maximalIdentifier
+            ?? AskLanguage.language(of: turn.question, leavingOut: titles) else { return nil }
+        let texts = [("the answer", words), ("the follow-ups", turn.followUps.joined(separator: "\n"))]
+        // The answer as it was written: what is in bold is a name.
+        let read = texts.compactMap { part, text in
+            AskLanguage.language(of: part == "the answer" ? turn.text : text, leavingOut: titles).map { (part, $0) }
+        }
+        guard !read.isEmpty else { return nil }
+        return read.filter { !AskLanguage.isSame($0.1, expected) }
+            .map { part, found in "\(part) in \(AskLanguage.name(found)), \(AskLanguage.name(expected)) expected" }
+    }
+
+    /// The tool calls, read by Apple's `ToolCallEvaluator`: passed when any of
+    /// the calls expected matches.
+    ///
+    /// Apple's evaluator reads them from a transcript, so this hands it one
+    /// with this turn's calls alone. A whole chat's would let a call its first
+    /// question made count for its second.
+    func tools(called calls: [Transcript.ToolCall], returning outputs: [Transcript.ToolOutput]) async -> AskTurnRecord.Check? {
+        guard !expectation.tools.isEmpty else { return nil }
+        #if os(watchOS)
+        // Apple's evaluator needs a model here, and the watch has none of its
+        // own. No question is ever answered there, so none is ever checked.
+        return nil
+        #else
+        let transcript = StructuredTranscript(toolCalls: calls, toolOutputs: outputs, prompts: [turn.question])
+        let evaluator = ToolCallEvaluator<ModelSample<String>>(allPass: AskMetric.tools, percentagePass: .toolsPercentagePass)
+        var faults: [String] = []
+        for tools in expectation.tools {
+            do {
+                let found = try await evaluator.metrics(
+                    subject: ModelSubject(value: turn.text, transcript: transcript),
+                    input: ModelSample(prompt: turn.question, expectations: tools)
+                )
+                guard let verdict = found[AskMetric.tools], verdict.value != .passing else {
+                    return AskTurnRecord.Check(name: AskMetric.tools.name, passed: true)
+                }
+                faults.append(verdict.rationale ?? "not the calls expected")
+            } catch {
+                // An argument judged in words asks a model, which can fail.
+                return AskTurnRecord.Check(
+                    name: AskMetric.tools.name, reason: "couldn't be judged: \(AskTriage.tag(for: error))"
+                )
+            }
+        }
+        return AskTurnRecord.Check(name: AskMetric.tools.name, passed: false, reason: faults.joined(separator: ", or "))
+        #endif
+    }
+
+    // MARK: - Words
+
+    private static func list(_ items: [String], _ last: String = "or") -> String {
+        let shown = items.prefix(4).map { "“\($0)”" }
+        let joined = items.count > 4 ? shown + ["\(items.count - 4) more"] : shown
+        guard joined.count > 1 else { return joined.first ?? "" }
+        return joined.dropLast().joined(separator: ", ") + " \(last) " + (joined.last ?? "")
+    }
+
+    private static func count(_ tiles: [String]) -> String {
+        switch tiles.count {
+        case 0: "no tile"
+        case 1: "1 tile"
+        default: "\(tiles.count) tiles"
+        }
+    }
+}
+
+#endif

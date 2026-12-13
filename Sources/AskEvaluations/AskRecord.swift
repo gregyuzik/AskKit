@@ -1,0 +1,220 @@
+#if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
+
+public import AskCore
+public import Foundation
+
+/// What one asking of a sample came to: the sample, and a record of each turn.
+///
+/// It is the value Apple's results hold for the sample, and one line of the
+/// file a run keeps (`AskEvaluationRun.folder`), so everything a report says
+/// can be traced to what was asked, what was sent and what came back.
+nonisolated public struct AskRecord: Codable, Sendable {
+    /// The evaluation's name.
+    public var evaluation: String
+    /// The run's label.
+    public var label: String
+    /// When the run began. Every record of one run has the same.
+    public var started: Date
+    /// What was asked, and what was expected.
+    public var sample: AskSample
+    /// The turns, in order. A chat ends at a turn that failed, so there can be
+    /// fewer than the sample has.
+    public var turns: [AskTurnRecord]
+
+    /// The turns that say what they expect, with the question of each.
+    var scored: [AskTurnRecord] {
+        zip(sample.turns, turns).filter { $0.0.expectation != nil }.map(\.1)
+    }
+}
+
+/// Everything one turn did.
+nonisolated public struct AskTurnRecord: Codable, Sendable {
+    /// The question, as it was asked.
+    public var question: String
+    /// How the turn ended.
+    public var outcome: Outcome
+    /// Why it has no answer, for a turn that threw or that no model could
+    /// serve: the name of an `AskError`, or the tag `AskTriage` gives another.
+    public var error: String?
+    /// The tier that answered. Nil when the app answered without a model.
+    public var tier: AskTier?
+    /// The answer, with the Markdown it was given with.
+    public var text = ""
+    /// What kind of question the model took it for.
+    public var kind: AskQuestionKind?
+    /// The titles of the tiles under the answer.
+    public var tiles: [String] = []
+    /// The titles of the rows behind the answer.
+    public var rowsRead: [String] = []
+    /// The line on why the answer chose what it shows.
+    public var basis: String?
+    /// The questions offered next.
+    public var followUps: [String] = []
+    /// The confirmation card the answer offers.
+    public var card: Card?
+    /// The answer's payload, as text.
+    public var payload: String?
+    /// What grounded the answer.
+    public var grounding: AskGrounding?
+    /// The answer was cut short.
+    public var isTruncated = false
+    /// How long the turn took, from the question to the whole answer.
+    public var seconds = 0.0
+    /// How long the first word took. Nil when the turn wrote none.
+    public var secondsToFirstWord: Double?
+    /// Every request the turn made of a model, in order. Empty when the app
+    /// answered without one.
+    public var generations: [Generation] = []
+    /// What the engine logged: why a tier was chosen, a tool group it left
+    /// out, an answer it threw away.
+    public var log: [String] = []
+    /// What the answer was held to, and whether it held. Empty for a turn that
+    /// says nothing of what it expects.
+    public var checks: [Check] = []
+
+    /// Every tool call the model made, in order.
+    public var toolCalls: [ToolCall] { generations.flatMap(\.toolCalls) }
+    /// The model answered, and every check that applied passed.
+    public var isRight: Bool { outcome == .modelAnswered && checks.allSatisfy { $0.passed != false } }
+
+    /// How a turn ended.
+    ///
+    /// New cases can be added, so a `switch` over this needs an
+    /// `@unknown default`.
+    @nonexhaustive
+    nonisolated public enum Outcome: String, Codable, Sendable {
+        /// A model wrote the answer.
+        case modelAnswered
+        /// The app answered without a model
+        /// (`AskDomain.deterministicAnswer(for:)`). It says nothing about the
+        /// model, so it is never counted as a pass.
+        case appAnswered
+        /// The turn failed, for `error`. Counted apart from a wrong answer.
+        case threw
+        /// No model could serve, for `error`. The question wasn't asked.
+        case notRun
+    }
+
+    /// One request of a model, and what it did.
+    nonisolated public struct Generation: Codable, Sendable {
+        /// What the request was for.
+        public var purpose: Purpose
+        /// The tier that took it.
+        public var tier: AskTier
+        /// The session's instructions, as the model was given them.
+        public var instructions: String
+        /// The names of the tools the session had.
+        public var tools: [String]
+        /// The prompt, as the model was given it.
+        public var prompt: String
+        /// The labels of the photos sent with it.
+        public var photos: [String] = []
+        /// The tool calls the model made. Empty for a session of the app's own
+        /// that doesn't report them (`AskSession.newestToolEntries()`).
+        public var toolCalls: [ToolCall] = []
+        /// What came back, as JSON, for a request that isn't the answer's.
+        public var reply: String?
+        /// Why it failed, if it did.
+        public var error: String?
+
+        /// What a request was for.
+        ///
+        /// New cases can be added, so a `switch` over this needs an
+        /// `@unknown default`.
+        @nonexhaustive
+        nonisolated public enum Purpose: String, Codable, Sendable {
+            /// The answer.
+            case answer
+            /// The arguments of a search the app runs itself, or the
+            /// follow-ups on their own.
+            case plan
+            /// A request of the domain's `refine` pass.
+            case refine
+        }
+    }
+
+    /// One tool call.
+    nonisolated public struct ToolCall: Codable, Sendable, Equatable {
+        /// The tool's name.
+        public var name: String
+        /// What the model passed it, as JSON.
+        public var arguments: String
+        /// What it returned. Nil when the turn ended before it did.
+        public var output: String?
+    }
+
+    /// The confirmation card an answer offers.
+    nonisolated public struct Card: Codable, Sendable, Equatable {
+        /// What the app calls this kind of card (`AskEvaluation.cardName`).
+        public var name: String
+        /// The card's title.
+        public var title: String
+        /// The card's second line.
+        public var detail: String?
+        /// The words on its button.
+        public var actionLabel: String
+        /// What confirming it would do, as text (`AskEvaluation.cardPayload`).
+        public var payload: String
+    }
+
+    /// One thing an answer was held to.
+    nonisolated public struct Check: Codable, Sendable, Equatable {
+        /// The check's name, which is its metric's (`AskMetric`).
+        public var name: String
+        /// Whether the answer held. Nil for a score.
+        public var passed: Bool?
+        /// The score, for a check of the app's own that gives one.
+        public var score: Double?
+        /// What was wrong, or why the score is what it is.
+        public var reason: String?
+    }
+}
+
+// MARK: - As it is written while a run goes on
+
+nonisolated extension AskRecord {
+    /// What was asked, what the model did and how it was judged: read these
+    /// before believing a rate.
+    var lines: [String] {
+        ["“\(sample.id)”" + (sample.run > 1 ? ", asking \(sample.run)" : "")] + turns.flatMap(\.lines)
+    }
+}
+
+nonisolated extension AskTurnRecord {
+    var lines: [String] {
+        var lines = ["  asked     \(question)"]
+        for call in toolCalls {
+            lines.append("  called    \(call.name) \(call.arguments)")
+            lines += (call.output ?? "(nothing came back)").split(separator: "\n", omittingEmptySubsequences: false)
+                .map { "            | \($0)" }
+        }
+        let time = "\(seconds.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US_POSIX")))) s"
+        switch outcome {
+        case .threw: lines.append("  threw     \(error ?? "an error"), after \(time)")
+        case .notRun: lines.append("  not run   \(error ?? "no model")")
+        case .modelAnswered, .appAnswered:
+            lines.append("  answered  \(text.replacing("\n", with: "\n            "))"
+                + (isTruncated ? " (cut short)" : ""))
+            lines.append("  with      " + [
+                tiles.isEmpty ? "no tiles" : "tiles " + tiles.joined(separator: ", "),
+                "\(rowsRead.count) \(rowsRead.count == 1 ? "row" : "rows") read",
+                kind.map { "kind \($0.rawValue)" },
+                basis.map { "basis “\($0)”" },
+                card.map { "card \($0.name) “\($0.title)” \($0.payload)" },
+                time
+            ].compactMap(\.self).joined(separator: " · "))
+            if !followUps.isEmpty { lines.append("  offered   " + followUps.joined(separator: " · ")) }
+        }
+        // A line the engine logs of every turn says nothing here that the
+        // rest doesn't; one about a retry or a tool left out does.
+        lines += log.map { "  logged    \($0)" }
+        switch outcome {
+        case .appAnswered: lines.append("  => from the app, without the model")
+        case .modelAnswered where !checks.isEmpty: lines.append("  => " + (faults.isEmpty ? "right" : "WRONG. \(faults.joined(separator: "; "))"))
+        default: break
+        }
+        return lines
+    }
+}
+
+#endif

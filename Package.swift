@@ -46,7 +46,8 @@ let package = Package(
     platforms: [.iOS("27.2"), .macOS("27.2"), .visionOS("27.2"), .tvOS("27.2"), .watchOS("27.2")],
     products: [
         .library(name: "AskCore", targets: ["AskCore"]),
-        .library(name: "AskUI", targets: ["AskUI"])
+        .library(name: "AskUI", targets: ["AskUI"]),
+        .library(name: "AskEvaluations", targets: ["AskEvaluations"])
     ],
     targets: [
         .target(
@@ -60,6 +61,12 @@ let package = Package(
             dependencies: ["AskCore"],
             path: "Sources/AskUI",
             resources: [.process("Resources")],
+            swiftSettings: memorySafe
+        ),
+        .target(
+            name: "AskEvaluations",
+            dependencies: ["AskCore"],
+            path: "Sources/AskEvaluations",
             swiftSettings: memorySafe
         ),
         .testTarget(
