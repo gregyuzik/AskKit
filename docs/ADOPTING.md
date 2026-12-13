@@ -11,8 +11,8 @@ never sends), `AskProposal`, `AskPrompt`'s clamps and `AskIntents` (one answer o
 
 A target that needs only the engine, or a type such as `AskLink`, takes `AskCore` alone. The module
 names are generic, so check that nothing else in your build is called `AskCore`, `AskUI` or `AskIntents`.
-AskKit has no dependencies of its own. A shared package that also builds for tvOS or watchOS adds `.tvOS("27.2")` and
-`.watchOS("27.2")`; an app's project sets its deployment target itself.
+AskKit has no dependencies of its own. A shared package that also builds for tvOS or watchOS adds
+`.tvOS("27.2")` and `.watchOS("27.2")`; an app's project sets its deployment target itself.
 
 ### Platforms
 

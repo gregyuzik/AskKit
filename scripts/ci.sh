@@ -302,15 +302,15 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 2,089 (AskCoreTests 1,109, AskUITests 866, AskCrossPostureTests 110,
+#   in: 2,162 (AskCoreTests 1,154, AskUITests 882, AskCrossPostureTests 122,
 #   AskReadmeApproachableTests 4).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 2,465. The gate's record holds it, and the
+#   runs' count less the skipped: 2,632. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=2089
-SWIFT_TEST_FLOOR=2465
+SWIFT_TEST_FUNCTIONS_FLOOR=2162
+SWIFT_TEST_FLOOR=2632
 step_test() {
   local scratch="$work/coldtest" log="$logs/swift-test.log" events="$logs/swift-test.events.jsonl"
   local ran left passed per floor host stream=()
