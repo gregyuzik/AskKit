@@ -1143,6 +1143,10 @@ nonisolated final class ToolCallingRecorder: Sendable {
     /// is a step's parallel calls, all of which the session runs before the
     /// next step.
     let parallel: Int
+    /// The tools each step calls, by name and in order, in place of `wanted`
+    /// and `parallel`: one entry a step, whatever its mode, and none past the
+    /// last, which answers.
+    let steps: [[String]]?
     private let state = Mutex<[(mode: GenerationOptions.ToolCallingMode?, tools: [Transcript.ToolDefinition])]>([])
     var modes: [GenerationOptions.ToolCallingMode?] { state.withLock { $0.map(\.mode) } }
     /// How many tool definitions each step was sent.
@@ -1153,6 +1157,13 @@ nonisolated final class ToolCallingRecorder: Sendable {
     init(wanted: Int, parallel: Int = 1) {
         self.wanted = wanted
         self.parallel = parallel
+        self.steps = nil
+    }
+
+    init(steps: [[String]]) {
+        self.wanted = 0
+        self.parallel = 1
+        self.steps = steps
     }
 
     func record(_ mode: GenerationOptions.ToolCallingMode?, tools: [Transcript.ToolDefinition]) {
@@ -1373,7 +1384,17 @@ nonisolated final class ScriptedExecutor: LanguageModelExecutor {
             let mode = request.generationOptions.toolCallingMode
             calling.record(mode, tools: request.enabledToolDefinitions)
             let made = Self.callsSinceThePrompt(in: request.transcript)
-            if mode == .required || (mode != .disallowed && made < calling.wanted) {
+            if let steps = calling.steps {
+                let step = Self.stepsSinceThePrompt(in: request.transcript)
+                let names = steps.indices.contains(step) ? steps[step] : []
+                for (call, name) in names.enumerated() {
+                    await channel.send(.toolCalls(action: .toolCall(
+                        id: "call-\(step)-\(call)", name: name,
+                        action: .appendArguments(#"{"query":"\#(call)"}"#, tokenCount: 4)
+                    )))
+                }
+                if !names.isEmpty { return }
+            } else if mode == .required || (mode != .disallowed && made < calling.wanted) {
                 for call in 0..<calling.parallel {
                     await channel.send(.toolCalls(action: .toolCall(
                         id: calling.parallel == 1 ? "call-\(made)" : "call-\(made)-\(call)",
@@ -1412,6 +1433,18 @@ nonisolated final class ScriptedExecutor: LanguageModelExecutor {
             }
         }
         return calls
+    }
+
+    /// The steps the request has taken so far that called a tool: each one's
+    /// calls are one entry.
+    private static func stepsSinceThePrompt(in transcript: Transcript) -> Int {
+        transcript.reduce(into: 0) { steps, entry in
+            switch entry {
+            case .prompt: steps = 0
+            case .toolCalls: steps += 1
+            default: break
+            }
+        }
     }
 
     /// Whether `schema` is `AskProseReply`'s, by the title it carries.
