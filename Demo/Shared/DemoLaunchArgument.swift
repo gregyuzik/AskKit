@@ -97,12 +97,6 @@ nonisolated enum DemoLaunchArgument {
     /// `tabs` there is no tab bar and no slot, and the flag does nothing.
     static let slot = "-askSlot"
 
-    /// A tile pushes the row it names onto the Ask tab's stack, as a host on
-    /// the phone pushes its own, instead of showing it in a sheet. A sheet
-    /// leaves the thread on screen under it; a push takes the thread off
-    /// screen, and with it the face out of the slot (`AskComposerSlotCover`).
-    static let push = "-askPush"
-
     /// Arrange the screen around a fold the simulator doesn't have: the
     /// argument after this flag is `book`, `bookBent`, `upright` or
     /// `uprightBent` (`AskSimulatedFold`). iPhone Duo's two panes, or the

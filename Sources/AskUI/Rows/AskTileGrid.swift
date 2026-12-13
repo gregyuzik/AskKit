@@ -10,7 +10,8 @@ public import SwiftUI
 /// its `tiles` builder the rows and gets one view back, so the screen can't
 /// bring the tiles in one by one from outside: a grid of twenty is a single
 /// view to it. So the builder returns this grid, and draws only the tile
-/// inside it, with the tile's gesture and its zoom source.
+/// inside it: an `AskItemLink` where a tap opens the item, which is the button
+/// and the zoom's source.
 ///
 /// **The entrance lands outside everything the tile draws**, its
 /// `matchedTransitionSource` included, so a zoom grows out of the tile's
@@ -22,12 +23,13 @@ public import SwiftUI
 /// its picture loads, as a framed `AskPictureArrival` does, so nothing under
 /// the bank moves when the picture lands.
 ///
-/// **Each tile is handed a zoom source id of its own**: this bank's, then the
-/// item's. The item's id alone isn't unique in the thread: ask the same thing
-/// twice and one item has a tile under both answers, and a zoom keyed on the
-/// item would have two sources under one id to grow out of, not necessarily
-/// the one under the reader's finger. Tagging the tile stays the host's, since
-/// only the host knows whether it zooms at all (`AskItemOpenAction`).
+/// **Each tile is handed a zoom source id of its own**, for a host that pushes
+/// the page and draws the zoom itself (`AskItemOpenAction`); an `AskItemLink`
+/// needs none. It is this bank's id, then the item's. The item's alone isn't
+/// unique in the thread: ask the same thing twice and one item has a tile
+/// under both answers, and a zoom keyed on the item would have two sources
+/// under one id to grow out of, not necessarily the one under the reader's
+/// finger.
 ///
 /// The arrangement for pictures is
 /// `AskLayout.tileColumns(for:tallestAspect:spacing:)`. A bank that isn't
@@ -57,7 +59,7 @@ public struct AskTileGrid<Item: Identifiable, Tile: View>: View {
     ///   - firstStep: The step the first tile arrives on, for a bank drawn
     ///     after other pieces of its wave (`askArrival`).
     ///   - tile: The host's tile for an item, handed the id to tag it with as
-    ///     a zoom's source where the host zooms.
+    ///     a zoom's source where the host draws the zoom itself.
     public init(
         _ items: [Item],
         tallestAspect: CGFloat = 1,

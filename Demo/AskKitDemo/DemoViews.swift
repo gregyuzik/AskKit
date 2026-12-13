@@ -30,14 +30,12 @@ struct DemoMark: View {
 /// place below the prose, how it behaves at Dynamic Type XXL and in Hebrew —
 /// rather than to look like a host's own grid of pictures.
 ///
-/// Each card opens through `askItemOpener`, so the demo exercises the
-/// environment value a host sets to open its rows — the grid asks, the host
-/// answers. A host that wires nothing gets plain cards rather than a tap that
-/// does nothing, which is the whole reason the value is optional.
+/// Each card is an `AskItemLink`, so it opens its row however the demo opens
+/// rows (`ContentView`), and where that is a push the page grows out of the
+/// card.
 struct DemoTiles: View {
     let rows: [DemoRow]
 
-    @Environment(\.askItemOpener) private var open
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Deliberately NOT AskKit's picture arrangement (`AskLayout.tileColumns`).
@@ -56,28 +54,27 @@ struct DemoTiles: View {
 
     var body: some View {
         // The bank every host draws its tiles in, so the cards come in a step
-        // behind each other the way a host's do. Nothing here zooms, so the
-        // zoom source id goes unused.
+        // behind each other the way a host's do. The link zooms under a name
+        // of its own, so the grid's zoom source id goes unused.
         AskTileGrid(rows, columns: columns, spacing: 10) { row, _ in
-            card(row)
+            AskItemLink(id: row.id) { card(row) }
         }
     }
 
-    @ViewBuilder
     private func card(_ row: DemoRow) -> some View {
-        let content = VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(row.title)
                 .font(.subheadline.weight(.medium))
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             // The deemphasized gray: on the card's fill over white, 4.88:1 in
             // light where `.secondary` is 3.25:1 (`askDeemphasizedText`).
-            Text(verbatim: "\(row.kind.scope) · \(year(of: row))")
+            Text(verbatim: "\(row.kind.scope) · \(row.yearText)")
                 .font(.caption)
                 .askDeemphasizedText()
                 // The middle dot is for the eye. Read with punctuation on,
                 // VoiceOver would say "middle dot" on every tile, so it hears
                 // the two with a pause between, as AskKit's wait row does.
-                .accessibilityLabel(Text(verbatim: "\(row.kind.scope), \(year(of: row))"))
+                .accessibilityLabel(Text(verbatim: "\(row.kind.scope), \(row.yearText)"))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
@@ -85,18 +82,6 @@ struct DemoTiles: View {
         // Its own height, at the top of its row, beside a card with a title a
         // line longer — `AskTileGrid` sets it there.
         .background(.fill.tertiary, in: .rect(cornerRadius: 12))
-
-        if let open {
-            Button { open(row.id) } label: { content }
-                .buttonStyle(.plain)
-        } else {
-            content
-        }
-    }
-
-    /// The year as a year, with no grouping separator.
-    private func year(of row: DemoRow) -> String {
-        row.year.formatted(.number.grouping(.never))
     }
 }
 

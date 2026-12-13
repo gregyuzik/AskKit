@@ -113,7 +113,7 @@ nonisolated public enum AskDeadline {
 
 /// What a deadline is counted on: the continuous clock, or a test's, which
 /// moves only when the test moves it (`AskEngine`'s internal initializer).
-nonisolated struct AskClock: Sendable {
+nonisolated package struct AskClock: Sendable {
     let now: @Sendable () -> ContinuousClock.Instant
     /// Returns once `now` has reached the instant, or throws when the task
     /// sleeping is cancelled first.
@@ -124,5 +124,5 @@ nonisolated struct AskClock: Sendable {
         sleep = { try await clock.sleep(until: $0, tolerance: nil) }
     }
 
-    static let continuous = AskClock(ContinuousClock())
+    package static let continuous = AskClock(ContinuousClock())
 }

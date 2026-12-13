@@ -1,0 +1,507 @@
+#if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
+
+import AskCore
+import Evaluations
+import Foundation
+import FoundationModels
+import Synchronization
+import TabularData
+import Testing
+
+@testable import AskEvaluations
+
+/// One sample put through the real engine, with the model's side scripted.
+@Suite(.timeLimit(.minutes(1))) struct AskEvaluationTests {
+    private static let count = AskSample("How many books do I own?", expecting: AskExpectation(says: [["4", "four"]]))
+
+    // MARK: - The record
+
+    /// Everything a turn did is in its record: what was asked and answered,
+    /// each tool call with what it was passed and what it returned, and what
+    /// the model was sent, word for word.
+    @Test func aRecordHoldsEverythingTheTurnDid() async throws {
+        let sample = AskSample("Lend 1984 to Sam.", expecting: AskExpectation(card: "perform"))
+        let scripted = try await Scripted([sample]) { _ in
+            ScriptedReply(
+                calls: [("search_books", #"{"query": "1984"}"#), ("lend_book", #"{"title": "1984", "to": "Sam"}"#)],
+                answer: "Confirm to lend **1984** to Sam.", kind: "other", tiles: ["1984"],
+                followUps: ["What else is out on loan?"]
+            )
+        }
+        let record = try await scripted.record(of: sample)
+        let turn = try #require(record.turns.first)
+        #expect(record.evaluation == "Shelf" && record.label == "test" && record.sample.id == sample.id)
+        #expect(turn.question == "Lend 1984 to Sam.")
+        #expect(turn.outcome == .modelAnswered && turn.error == nil)
+        #expect(turn.tier == .onDevice)
+        #expect(turn.text == "Confirm to lend **1984** to Sam.")
+        #expect(turn.kind == .other)
+        #expect(turn.tiles == ["1984"] && turn.rowsRead == ["1984"])
+        #expect(turn.followUps == ["What else is out on loan?"])
+        #expect(turn.grounding == .toolCall)
+        #expect(turn.payload == #"{"found":1}"#)
+        #expect(turn.card == .init(
+            name: "perform", title: "Lend 1984", detail: "To Sam", actionLabel: "Lend", payload: #"{"title":"1984","to":"Sam"}"#
+        ))
+        #expect(turn.toolCalls.map(\.name) == ["search_books", "lend_book"])
+        #expect(turn.toolCalls.first == .init(name: "search_books", arguments: #"{"query": "1984"}"#, output: "1984"))
+        #expect(turn.seconds > 0 && turn.secondsToFirstWord != nil)
+
+        let generation = try #require(turn.generations.first)
+        let request = try #require(scripted.seam.requests.first)
+        #expect(turn.generations.count == 1 && scripted.seam.requests.count == 1)
+        #expect(generation.purpose == .answer && generation.tier == .onDevice)
+        #expect(generation.instructions == request.instructions && generation.instructions.contains("Answer about the books."))
+        #expect(generation.prompt == request.prompt && generation.prompt.contains("Lend 1984 to Sam."))
+        #expect(generation.tools == ["search_books", "lend_book"])
+        #expect(turn.isRight)
+    }
+
+    /// The app names its cards and writes their payloads.
+    @Test func theAppNamesItsCards() async throws {
+        let sample = AskSample("Lend 1984 to Sam.", expecting: AskExpectation(card: "loan"))
+        var scripted = try await Scripted([sample]) { _ in
+            ScriptedReply(calls: [("lend_book", #"{"title": "1984", "to": "Sam"}"#)], answer: "Confirm it.")
+        }
+        scripted.evaluation.cardName = { $0.payload(as: LendBook.self) == nil ? "other" : "loan" }
+        scripted.evaluation.cardPayload = { $0.payload(as: LendBook.self).map { "\($0.title) → \($0.to)" } ?? "" }
+        let turn = try #require(try await scripted.record(of: sample).turns.first)
+        #expect(turn.card?.name == "loan" && turn.card?.payload == "1984 → Sam")
+        #expect(turn.isRight)
+    }
+
+    // MARK: - The ways to ask
+
+    /// The same words asked another way are another question, and are called
+    /// so.
+    @Test func aQuestionIsNamedForHowItIsAsked() {
+        let plain = AskExpectation()
+        #expect(AskSample("Any jazz?", expecting: plain).id == "Any jazz?")
+        #expect(AskSample("Any jazz?", mode: .standalone, expecting: plain).id == "Any jazz? (on its own)")
+        #expect(AskSample("Any jazz?", scope: "records", photos: [.init(label: "a sleeve")], expecting: plain).id
+            == "Any jazz? (from records, with a sleeve)")
+        #expect(AskSample("Any jazz?", after: ["Any rock?"], locale: Locale(identifier: "en_GB"), expecting: plain).id
+            == "Any rock? → Any jazz? (en_GB)")
+        #expect(AskSample("Any jazz?", id: "jazz", mode: .reroll, expecting: plain).id == "jazz")
+    }
+
+    /// A chat's first question has every tool. One asked on its own has those
+    /// a one-shot turn is given.
+    @Test func aQuestionIsAskedOnItsOwnOrInAChat() async throws {
+        let alone = AskSample("How many books?", mode: .standalone, expecting: AskExpectation())
+        let first = AskSample("How many books?", expecting: AskExpectation())
+        let scripted = try await Scripted([alone, first]) { _ in .reading("You own 4.") }
+        #expect(try await scripted.record(of: alone).turns.first?.generations.first?.tools == ["search_books"])
+        #expect(try await scripted.record(of: first).turns.first?.generations.first?.tools == ["search_books", "lend_book"])
+    }
+
+    /// A follow-up is asked in the chat of the questions before it, and only
+    /// what it did itself is in its record.
+    @Test func aFollowUpIsAskedInItsChat() async throws {
+        let sample = AskSample(
+            "Who wrote it?", after: ["Do I own 1984?"],
+            expecting: AskExpectation(says: ["Orwell"], tools: [TrajectoryExpectation(expected: "search_books")])
+        )
+        #expect(sample.id == "Do I own 1984? → Who wrote it?")
+        let scripted = try await Scripted([sample]) { request in
+            request.number == 0 ? .reading("Yes, 1984.", searching: "1984", tiles: ["1984"]) : ScriptedReply(answer: "George Orwell wrote 1984.")
+        }
+        let record = try await scripted.record(of: sample)
+        #expect(record.turns.map(\.question) == ["Do I own 1984?", "Who wrote it?"])
+        #expect(record.turns.map { $0.toolCalls.count } == [1, 0])
+        // The first turn says nothing of what it expects, so it isn't scored.
+        #expect(record.turns[0].checks.isEmpty && record.scored.count == 1)
+        // The search the first question made doesn't count for the second.
+        #expect(record.turns[1].checks.first { $0.name == "Tools" }?.passed == false)
+        #expect(record.turns[1].checks.first { $0.name == "Says" }?.passed == true)
+        #expect(record.turns[1].grounding == .followUp)
+    }
+
+    /// The scope and the photos go with the question they were given to.
+    @Test func aScopeAndPhotosGoWithTheQuestion() async throws {
+        let sample = AskSample(
+            "Do I own this one?", scope: "novels", photos: [AskQuestionPhoto(label: "A blue cover", reference: "cover")],
+            expecting: AskExpectation()
+        )
+        var scripted = try await Scripted([sample]) { _ in .reading("No.") }
+        let pixel = try onePixel()
+        scripted.evaluation.photo = { photo in
+            #expect(photo.reference == "cover")
+            return pixel
+        }
+        let turn = try #require(try await scripted.record(of: sample).turns.first)
+        #expect(scripted.seam.requests.first?.photos == ["A blue cover"])
+        #expect(turn.generations.first?.photos == ["A blue cover"])
+        #expect(turn.generations.first?.prompt.contains("Asked from the shelf novels.") == true)
+    }
+
+    /// Without the app's own way to find a photo, its reference is a file.
+    @Test func aPhotosReferenceIsAFile() async throws {
+        let folder = TestFolder()
+        try folder.make()
+        let file = folder.url.appending(path: "cover.png")
+        try png(onePixel()).write(to: file)
+        let there = AskSample(
+            "This one?", id: "there", photos: [AskQuestionPhoto(label: "cover", reference: file.path(percentEncoded: false))],
+            expecting: AskExpectation()
+        )
+        let scripted = try await Scripted([there]) { _ in .reading("No.") }
+        #expect(try await scripted.record(of: there).turns.first?.generations.first?.photos == ["cover"])
+
+        let missing = AskSample(
+            "This one?", id: "missing", photos: [AskQuestionPhoto(label: "cover", reference: "/nowhere.png")], expecting: AskExpectation()
+        )
+        try await withKnownIssue {
+            _ = try await scripted.record(of: missing)
+        } matching: { $0.comments.contains { $0.rawValue.contains("couldn't be asked") } || $0.error is CocoaError }
+    }
+
+    /// The reader's locale reaches what the model is told, in the words the
+    /// app itself would use for a reader whose app runs in that language.
+    @Test func aReadersLocaleReachesTheModel() async throws {
+        let german = AskSample("Wie viele Bücher habe ich?", locale: Locale(identifier: "de_DE"), expecting: AskExpectation())
+        let british = AskSample("How many books do I have?", locale: Locale(identifier: "en_GB"), expecting: AskExpectation())
+        let plain = AskSample("How many books have I got?", expecting: AskExpectation())
+        let scripted = try await Scripted([german, british, plain]) { request in
+            .reading(request.number == 0 ? "Du hast vier Bücher in deinem Regal." : "You have four books on your shelf.")
+        }
+        let record = try await scripted.record(of: german)
+        let instructions = try #require(record.turns.first?.generations.first?.instructions)
+        #expect(instructions.hasPrefix("The person's locale is de_DE.\nYou MUST respond in German.\n\nAnswer about the books."))
+        #expect(scripted.seam.requests.first?.instructions == instructions)
+        #expect(record.turns.first?.checks == [.init(name: "Language", passed: true)])
+
+        _ = try await scripted.record(of: british)
+        #expect(scripted.seam.requests[1].instructions.hasPrefix("The person's locale is en_GB.\n\nAnswer about"))
+        _ = try await scripted.record(of: plain)
+        #expect(scripted.seam.requests[2].instructions.contains("Answer about the books."))
+        #expect(!scripted.seam.requests[2].instructions.contains("German"))
+    }
+
+    /// The screen reads the overview before a reader can ask anything, so it
+    /// is read before the first session is made.
+    @Test func theOverviewIsReadFirst() async throws {
+        let order = Mutex<[String]>([])
+        var domain = ShelfDomain()
+        domain.onOverview = { order.withLock { $0.append("overview") } }
+        let scripted = try await Scripted([Self.count], domain: domain) { _ in
+            order.withLock { $0.append("asked") }
+            return .reading("You own 4.")
+        }
+        _ = try await scripted.record(of: Self.count)
+        #expect(order.withLock(\.self).first == "overview")
+        #expect(order.withLock(\.self).contains("asked"))
+    }
+
+    private nonisolated enum Reader { @TaskLocal static var name = "nobody" }
+
+    /// `around` holds the domain being made and every turn.
+    @Test func whatTheAppPutsAroundASampleHoldsAllOfIt() async throws {
+        let heard = Mutex<[String]>([])
+        let folder = TestFolder()
+        let sample = AskSample("How many books?", after: ["Any books?"], expecting: AskExpectation())
+        let seam = ScriptedSeam(status: AskModelStatus()) { _ in
+            heard.withLock { $0.append("asked of \(Reader.name)") }
+            return .reading("You own 4.")
+        }
+        var evaluation = AskEvaluation("Shelf", samples: [sample], run: AskEvaluationRun(label: "test", folder: folder.url)) { _ in
+            heard.withLock { $0.append("made for \(Reader.name)") }
+            return ShelfDomain()
+        }
+        evaluation.seam = { seam }
+        evaluation.lock = nil
+        evaluation.output = { _ in }
+        evaluation.around = { _, ask in try await Reader.$name.withValue("Ada", operation: ask) }
+        _ = try await evaluation.subject(from: sample)
+        #expect(heard.withLock(\.self) == ["made for Ada", "asked of Ada", "asked of Ada"])
+    }
+
+    // MARK: - What isn't a wrong answer
+
+    /// A turn that threw is named as one, with its seconds and what it read,
+    /// and the chat ends there.
+    @Test func aThrownTurnIsToldFromAWrongAnswer() async throws {
+        let sample = AskSample("Who wrote it?", after: ["Do I own 1984?"], expecting: AskExpectation(says: ["Orwell"]))
+        let scripted = try await Scripted([sample]) { _ in ScriptedReply(error: AskError.refused) }
+        let evaluated = try await scripted.evaluation.subject(from: sample)
+        let turn = try #require(evaluated.value.turns.first)
+        #expect(evaluated.value.turns.count == 1, "what follows was asked anyway")
+        #expect(turn.outcome == .threw && turn.error == "refused")
+        #expect(turn.seconds > 0 && turn.generations.first?.error == "refused" && turn.checks.isEmpty)
+
+        let metrics = try await scripted.metrics(of: evaluated, sample)
+        #expect(metrics[AskMetric.answered]?.value == .failing)
+        #expect(metrics[AskMetric.right]?.value == .failing && metrics[AskMetric.right]?.rationale == "threw refused")
+        #expect(metrics[AskMetric.says]?.value == .ignore && metrics[AskMetric.seconds]?.value == .ignore)
+    }
+
+    /// An answer nothing grounded is thrown away by the engine. The record
+    /// keeps its words, which say what the model did instead of looking.
+    @Test func anAnswerTheEngineThrewAwayIsInTheLog() async throws {
+        let scripted = try await Scripted([Self.count]) { request in
+            request.tools.isEmpty ? ScriptedReply(error: AskError.couldNotAnswer) : ScriptedReply(answer: "Around a dozen.")
+        }
+        let turn = try #require(try await scripted.record(of: Self.count).turns.first)
+        #expect(turn.outcome == .threw)
+        #expect(turn.log.contains { $0.contains("threw an answer away, ungrounded: Around a dozen.") }, "\(turn.log)")
+        // The engine asked for a search of its own, which is a request too.
+        #expect(turn.generations.map(\.purpose).contains(.plan))
+    }
+
+    /// An answer the app gave without the model is never counted as the
+    /// model's, right as it is.
+    @Test func anAnswerFromTheAppIsNotTheModels() async throws {
+        let scripted = try await Scripted([Self.count], domain: ShelfDomain(answersItself: Self.count.id)) { _ in
+            .reading("never asked")
+        }
+        let evaluated = try await scripted.evaluation.subject(from: Self.count)
+        let turn = try #require(evaluated.value.turns.first)
+        #expect(turn.outcome == .appAnswered && turn.tier == nil && turn.generations.isEmpty)
+        #expect(scripted.seam.requests.isEmpty)
+        #expect(!turn.isRight && turn.checks.allSatisfy { $0.passed == true })
+
+        let metrics = try await scripted.metrics(of: evaluated, Self.count)
+        #expect(metrics[AskMetric.fromTheModel]?.value == .failing)
+        #expect(metrics[AskMetric.right]?.value == .ignore && metrics[AskMetric.says]?.value == .ignore)
+        #expect(metrics[AskMetric.answered]?.value == .passing)
+    }
+
+    /// A domain can answer by itself while the model's status says nothing
+    /// can serve, as it does until somebody reads it.
+    @Test func theModelsStatusIsReadBeforeTheDomainIsMade() async throws {
+        let seam = ScriptedSeam(status: AskModelStatus()) { _ in .reading("You own 4 books.") }
+        let readsWhenMade = Mutex<[Int]>([])
+        var evaluation = AskEvaluation(
+            "Shelf", samples: [Self.count], run: AskEvaluationRun(label: "test", folder: TestFolder().url)
+        ) { _ in
+            readsWhenMade.withLock { $0.append(seam.statusReads) }
+            return ShelfDomain()
+        }
+        evaluation.seam = { seam }
+        evaluation.lock = nil
+        evaluation.output = { _ in }
+        _ = try await evaluation.subject(from: Self.count)
+        #expect(readsWhenMade.withLock { $0.first } == 1)
+    }
+
+    /// With no model to ask, nothing was measured: no metric passes or fails,
+    /// and nothing more is asked.
+    @Test func aModelThatCantServeIsNotRun() async throws {
+        let off = AskTierState(tier: .onDevice, speaksLanguage: true, unavailability: .appleIntelligenceOff)
+        let scripted = try await Scripted([Self.count], states: [off]) { _ in .reading("never asked") }
+        // Outside a test, so that the evaluation doesn't cancel this one, as
+        // it would to read as not run.
+        let (evaluated, next) = try await Task.detached { [scripted] in
+            let evaluated = try await scripted.evaluation.subject(from: Self.count)
+            let next = await #expect(throws: AskEvaluationStopped.self) {
+                try await scripted.evaluation.subject(from: Self.count)
+            }
+            return (evaluated, next)
+        }.value
+        #expect(evaluated.value.turns.map(\.outcome) == [.notRun])
+        #expect(evaluated.value.turns.first?.error == "appleIntelligenceOff")
+        #expect(next?.reason == "not run, no model can serve: appleIntelligenceOff")
+
+        let metrics = try await scripted.metrics(of: evaluated, Self.count)
+        #expect(metrics.allSatisfy { $0.value == .ignore }, "\(metrics)")
+        #expect(scripted.evaluation.report.tally("test") == .init(notRun: 1))
+    }
+
+    /// A language the model doesn't write is one question's matter, and the
+    /// next is asked.
+    @Test func aLanguageTheModelDoesntWriteStopsOneQuestion() async throws {
+        let mute = AskTierState(tier: .onDevice, speaksLanguage: false)
+        let hebrew = AskSample("כמה ספרים יש לי?", locale: Locale(identifier: "he_IL"), expecting: AskExpectation())
+        let scripted = try await Scripted([hebrew], states: [mute]) { _ in .reading("never asked") }
+        // The scripted seam names Hebrew, so the tier counts as writing it.
+        #expect(try await scripted.record(of: hebrew).turns.first?.outcome == .modelAnswered)
+
+        // English needs no name, and every tier writes it.
+        let british = AskSample("How many books do I have?", locale: Locale(identifier: "en_GB"), expecting: AskExpectation())
+        #expect(try await scripted.record(of: british).turns.first?.outcome == .modelAnswered)
+    }
+
+    /// The engine says in its log that the instructions name a tool the
+    /// session lacks. The test fails, and nothing more is asked.
+    ///
+    /// It also pins the engine's words, which the evaluation looks for.
+    @Test func aMissingToolFailsTheRun() async throws {
+        let alone = AskSample("Lend 1984 to Sam.", mode: .standalone, expecting: AskExpectation())
+        let scripted = try await Scripted([alone], domain: ShelfDomain(namesAMissingTool: true)) { _ in .reading("Done.") }
+        await withKnownIssue {
+            await #expect(throws: AskEvaluationStopped.self) { try await scripted.evaluation.subject(from: alone) }
+        } matching: { issue in
+            issue.comments.contains { $0.rawValue.contains("lend_book") && $0.rawValue.contains("Lend 1984 to Sam.") }
+        }
+        let asked = scripted.seam.requests.count
+        await #expect(throws: AskEvaluationStopped.self) { try await scripted.evaluation.subject(from: alone) }
+        #expect(scripted.seam.requests.count == asked)
+    }
+
+    /// Two samples under one id would be counted as one question.
+    @Test func twoSamplesOfOneNameFailTheRun() async throws {
+        let twin = AskSample("How many novels?", id: Self.count.id, expecting: AskExpectation())
+        let scripted = try await Scripted([Self.count, twin]) { _ in .reading("You own 4.") }
+        await withKnownIssue {
+            await #expect(throws: AskEvaluationStopped.self) { try await scripted.evaluation.subject(from: Self.count) }
+        } matching: { $0.comments.contains { $0.rawValue.contains("more than one sample is called “How many books do I own?”") } }
+        #expect(scripted.seam.requests.isEmpty)
+    }
+
+    /// A domain the app couldn't make is the app's fault, not the model's: the
+    /// test fails, and no record counts it.
+    @Test func aDomainThatCantBeMadeFailsTheTest() async throws {
+        let folder = TestFolder()
+        var evaluation = AskEvaluation<ShelfDomain>("Shelf", samples: [Self.count], run: .init(label: "test", folder: folder.url)) { _ in
+            throw ScriptError(what: "no store")
+        }
+        evaluation.lock = nil
+        evaluation.output = { _ in }
+        try await withKnownIssue {
+            _ = try await evaluation.subject(from: Self.count)
+        } matching: { $0.error is ScriptError }
+        #expect(evaluation.report.records.isEmpty)
+    }
+
+    // MARK: - Checks of the app's own
+
+    /// The app's check reads the answer itself, with its rows, and counts for
+    /// right. A score doesn't.
+    @Test func theAppsOwnCheckReadsTheAnswer() async throws {
+        let sample = AskSample(
+            id: "orwell", chat: [.init("Do I own 1984?", expecting: AskExpectation()), .init("And the rest?", expecting: AskExpectation())]
+        )
+        var scripted = try await Scripted([sample]) { request in
+            request.number == 0 ? .reading("Yes.", searching: "1984", tiles: ["1984"]) : .reading("Yes.", tiles: ["Housekeeping"])
+        }
+        scripted.evaluation.checks = [
+            AskCheck("By Orwell") { metric, turn in
+                #expect(turn.sample.id == "orwell" && turn.record.text == turn.answer.text)
+                guard let author = turn.answer.tiles.first?.author else { return metric.ignore() }
+                return author == "George Orwell" ? metric.passing() : metric.failing(rationale: "by \(author)")
+            },
+            AskCheck("Tiles so far") { metric, turn in
+                metric.scoring(Double(turn.earlier.reduce(turn.answer.tiles.count) { $0 + $1.answer.tiles.count }))
+            },
+            AskCheck("Never applies") { metric, _ in metric.ignore() },
+            AskCheck("Can't be made") { metric, turn in
+                if turn.earlier.isEmpty { return metric.passing() }
+                throw ScriptError(what: "no judge")
+            }
+        ]
+        let evaluated = try await scripted.evaluation.subject(from: sample)
+        let turns = evaluated.value.turns
+        #expect(turns[0].checks.filter { $0.name != AskMetric.language.name } == [
+            .init(name: "By Orwell", passed: true), .init(name: "Tiles so far", score: 1), .init(name: "Can't be made", passed: true)
+        ])
+        #expect(turns[0].isRight)
+        #expect(turns[1].faults == ["By Orwell: by Marilynne Robinson", "Can't be made: couldn't be checked: ScriptError"])
+
+        // For the sample, a check passes when it passed on every turn.
+        let metrics = try await scripted.metrics(of: evaluated, sample)
+        #expect(metrics[Metric("By Orwell")]?.value == .failing)
+        #expect(metrics[Metric("Tiles so far")]?.value == .scoring(2))
+        #expect(metrics[Metric("Never applies")]?.value == .ignore)
+        #expect(metrics[AskMetric.right]?.value == .failing)
+    }
+
+    // MARK: - Which questions a run asks
+
+    @Test func aRunAsksTheQuestionsItNames() async throws {
+        let samples = [
+            AskSample("One?", id: "one", group: "counts", expecting: AskExpectation()),
+            AskSample("Two?", id: "two", group: "facts", expecting: AskExpectation()),
+            AskSample("Three?", id: "three", group: "facts", isHeldOut: true, expecting: AskExpectation())
+        ]
+        func asked(only: [String] = [], heldOut: Bool = false, runs: Int = 1, label: String? = "test") async throws -> ([String], Bool) {
+            let scripted = try await Scripted(samples, label: label, runs: runs, only: only, asksHeldOut: heldOut) { _ in .reading("Yes.") }
+            var ids: [String] = []
+            for try await sample in scripted.evaluation.dataset.stream { ids.append("\(sample.id) \(sample.run)") }
+            return (ids, scripted.evaluation.isAskedFor)
+        }
+        // Held-out questions aren't asked unless the run asks for them, and
+        // then nothing else is.
+        #expect(try await asked() == (["one 1", "two 1"], true))
+        #expect(try await asked(heldOut: true) == (["three 1"], true))
+        #expect(try await asked(only: ["one"]) == (["one 1"], true))
+        #expect(try await asked(only: ["facts"]) == (["two 1"], true))
+        // Every question once, then every question again.
+        #expect(try await asked(runs: 2) == (["one 1", "two 1", "one 2", "two 2"], true))
+        // With nothing to ask, or no run asked for, the test is skipped.
+        #expect(try await asked(only: ["three"]) == ([], false))
+        #expect(try await asked(label: nil) == (["one 1", "two 1"], false))
+    }
+
+    /// A skipped test says which it is: no run was asked for, or the run asks
+    /// other questions.
+    @Test func aSkippedTestSaysWhy() async throws {
+        func why(label: String?, only: [String] = []) async throws -> String? {
+            try await Scripted([Self.count], label: label, only: only) { _ in .reading("You own 4.") }.evaluation.whyNotAsked
+        }
+        #expect(try await why(label: "test") == nil)
+        #expect(try await why(label: nil)?.contains("ASK_EVAL to a label") == true)
+        #expect(try await why(label: "test", only: ["misspelled"])?.contains("ASK_EVAL_ONLY") == true)
+    }
+
+    @Test func theEnvironmentSaysWhatToRun() {
+        let none = AskEvaluationRun(environment: [:])
+        #expect(none.label == nil && none.runs == 1 && none.only.isEmpty && !none.asksHeldOut)
+        #expect(none.folder.lastPathComponent == "AskEvaluations")
+        let full = AskEvaluationRun(environment: [
+            "ASK_EVAL": " main ", "ASK_EVAL_RUNS": "5", "ASK_EVAL_ONLY": "one, two,", "ASK_EVAL_HELD_OUT": "1",
+            "ASK_EVAL_OUT": "~/evals"
+        ])
+        #expect(full.label == "main" && full.runs == 5 && full.only == ["one", "two"] && full.asksHeldOut)
+        #expect(full.folder.path(percentEncoded: false).hasSuffix("/evals/") && !full.folder.path().contains("~"))
+        let off = AskEvaluationRun(environment: ["ASK_EVAL": "0", "ASK_EVAL_RUNS": "many", "ASK_EVAL_HELD_OUT": "0"])
+        #expect(off.label == nil && off.runs == 1 && !off.asksHeldOut)
+    }
+
+    // MARK: - Apple's framework
+
+    /// The whole of it, run by Apple's framework: the pass rate, what is
+    /// counted apart, the labels, and a saved result that still holds every
+    /// record.
+    @Test func applesFrameworkRunsAndSavesIt() async throws {
+        let samples = [
+            AskSample("How many books do I own?", id: "count", group: "counts", expecting: AskExpectation(says: ["4"])),
+            AskSample("Do I own 1984?", id: "orwell", group: "facts", expecting: AskExpectation(names: ["1984"])),
+            AskSample("Who wrote 1984?", id: "author", group: "facts", expecting: AskExpectation(says: ["Orwell"]))
+        ]
+        let scripted = try await Scripted(samples, runs: 2) { request in
+            if request.prompt.contains("Who wrote") { return ScriptedReply(error: AskError.refused) }
+            if request.prompt.contains("How many") { return .reading(request.number < 3 ? "You own 4 books." : "You own 5 books.") }
+            return .reading("Yes, you own **1984**.", searching: "1984")
+        }
+        let evaluation = scripted.evaluation
+        let result = try await evaluation.run(info: evaluation.info)
+        #expect(result.errors.inferenceFailureCount == 0 && result.errors.metricsNotFound.isEmpty)
+        #expect(result.aggregateValue(.mean(of: AskMetric.right)) == 3.0 / 6)
+        #expect(result.aggregateValue(.mean(of: AskMetric.answered)) == 4.0 / 6)
+        #expect(result.aggregateValue(.mean(of: AskMetric.says)) == 0.5)
+        #expect(result.aggregateValue(.mean(of: AskMetric.right(in: "facts"))) == 0.5)
+        #expect(result.aggregateValue(.mean(of: AskMetric.toolCalls)) == 1)
+        #expect(result.aggregateValue(.median(of: AskMetric.seconds)) > 0)
+        #expect(result.evaluationInfo["label"] == "test" && result.evaluationInfo["questions"] == "in tuning")
+
+        let file = try result.saveJSON(to: scripted.folder.url, includeTranscripts: true)
+        let loaded = try EvaluationResult.loadJSON(from: file)
+        #expect(loaded.detailed.rows.count == 6)
+        #expect(loaded.aggregateValue(.mean(of: AskMetric.right)) == 0.5)
+
+        // AskKit's own file has the same six, and the report reads it.
+        let tally = evaluation.report.tally("test")
+        #expect(tally.right == 3 && tally.wrong == 1 && tally.threw == 2 && tally.passRate == 0.5)
+    }
+}
+
+extension Scripted {
+    /// What Apple's framework is told of one sample.
+    func metrics(of subject: ModelSubject<AskRecord>, _ sample: AskSample) async throws -> [Metric] {
+        var metrics: [Metric] = []
+        for evaluator in evaluation.evaluators { metrics += try await evaluator.metrics(subject: subject, input: sample) }
+        return metrics
+    }
+}
+
+#endif

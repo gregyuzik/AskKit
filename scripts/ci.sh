@@ -7,9 +7,9 @@
 # usage: scripts/ci.sh [step]
 #   checks           shellcheck, the test steps' counts against stand-ins,
 #                    actionlint and zizmor, swiftlint, the strings' lookups
-#                    and count keys, README's samples against
-#                    ReadmeDomain.swift and ReadmeAssistantDomain.swift, and
-#                    the project file's
+#                    and count keys, the code README.md and
+#                    docs/EVALUATING.md show against its files in
+#                    Tests/AskCrossPostureTests, and the project file's
 #   test             `swift test`, cold, with a minimum pass count and a
 #                    warning check
 #   api              the public API against the newest release tag, less the
@@ -222,12 +222,12 @@ step_checks() {
   say "String lookups and count keys"
   python3 -I scripts/check-strings.py || fail "scripts/check-strings.py found problems in the strings (above)"
   # README.md's Adopt section shows ReadmeDomain.swift and
-  # ReadmeAssistantDomain.swift, which the package's tests compile and run. An
-  # adopter copies the README's code, so what it shows has to be the code that
-  # builds, and nothing else compares the two.
-  say "README samples"
+  # ReadmeAssistantDomain.swift, and docs/EVALUATING.md LibraryAnswers.swift,
+  # which the package's tests compile. An adopter copies the code a page shows,
+  # so it has to be the code that builds, and nothing else compares the two.
+  say "The samples in README.md and docs/EVALUATING.md"
   python3 -I scripts/check-readme-sample.py ||
-    fail "README.md's Adopt code isn't Tests/AskCrossPostureTests/ReadmeDomain.swift and ReadmeAssistantDomain.swift word for word (above)"
+    fail "the code README.md or docs/EVALUATING.md shows isn't its file's in Tests/AskCrossPostureTests word for word (above)"
   project_files
 }
 
@@ -302,15 +302,15 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 2,089 (AskCoreTests 1,109, AskUITests 866, AskCrossPostureTests 110,
-#   AskReadmeApproachableTests 4).
+#   in: 2,335 (AskCoreTests 1,213, AskUITests 908, AskCrossPostureTests 132,
+#   AskEvaluationsTests 76, AskReadmeApproachableTests 6).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 2,465. The gate's record holds it, and the
+#   runs' count less the skipped: 2,867. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=2089
-SWIFT_TEST_FLOOR=2465
+SWIFT_TEST_FUNCTIONS_FLOOR=2335
+SWIFT_TEST_FLOOR=2867
 step_test() {
   local scratch="$work/coldtest" log="$logs/swift-test.log" events="$logs/swift-test.events.jsonl"
   local ran left passed per floor host stream=()
@@ -368,8 +368,8 @@ step_test() {
   tests_passed "$passed"
 }
 
-# The public API of AskCore and AskUI against the newest release, so a change to
-# what a host compiles against fails here rather than in the host's next bump.
+# The libraries' public API against the newest release, so a change to what a
+# host compiles against fails here rather than in the host's next bump.
 # `swift package diagnose-api-breaking-changes` builds the release tag in a
 # checkout of its own and builds the working tree, dumps each library module's
 # public API, and fails on what was removed, renamed or changed, not on what was
@@ -508,15 +508,15 @@ ios_sim() {
 # does, since some compile for the Mac alone. One floor a way of counting, as
 # `step_test`'s:
 # - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
-#   test function once: 2,041.
+#   test function once: 2,278.
 # - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart:
-#   2,415.
+#   2,812.
 # Like `step_test`'s, both leave no room and move with the tests.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
-IOS_TEST_FUNCTIONS_FLOOR=2041
-IOS_TEST_FLOOR=2415
+IOS_TEST_FUNCTIONS_FLOOR=2278
+IOS_TEST_FLOOR=2812
 step_build_ios_tests() { # simulator
   local log="$logs/build-ios-tests.log"
   say "AskKit-Package tests, built for iPhone 18 Pro ($1)"
@@ -588,12 +588,26 @@ step_build_ui_smoke() { # simulator
   no_warnings "$log" "building the UI smoke suite" || exit 1
 }
 
+# Keeps the software keyboard on screen for the UI tests. `typeText` types as a
+# hardware keyboard does, and a simulator that has seen one can put its own
+# keyboard away for good: a tap on the field then shows none, and the tests of
+# the keyboard fail (gate #81: the keyboard sat below the window, on a seat
+# whose preferences said HardwareKeyboardLastSeen). The setting lives on the
+# simulator, so it is written before every run, with the simulator booted.
+show_software_keyboard() { # simulator
+  { xcrun simctl bootstatus "$1" -b >/dev/null &&
+    xcrun simctl spawn "$1" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool false; } ||
+    fail "couldn't keep the software keyboard on screen on simulator $1"
+}
+
 step_ui_smoke() { # [test]
   local sim log="$logs/ui-smoke.log" results="$work/ui-smoke.xcresult" only=() passes
   sim=$(ios_sim)
   [ "${ASKKIT_TESTS_BUILT:-}" = 1 ] || step_build_ui_smoke "$sim"
+  show_software_keyboard "$sim"
   if [ -z "${1:-}" ] && [ -n "${ASKKIT_SIM_2:-}" ] && [ "$ASKKIT_SIM_2" != "$sim" ]; then
     if ui_smoke_plan; then
+      show_software_keyboard "$ASKKIT_SIM_2"
       ui_smoke_two "$sim" "$ASKKIT_SIM_2"
       return 0
     fi

@@ -56,6 +56,65 @@ import SwiftUI
         }
         #expect(drafts == draftsAgain)
     }
+
+    /// A host's screen that opens items each way AskKit gives it, with tiles
+    /// and evidence rows of its own words. Built and never drawn: that its
+    /// closures read and write the host's main-actor state is the compiler's
+    /// to check.
+    @MainActor
+    @Test func aHostOpensItemsWithoutThePosture() {
+        let routes = CrossPostureRoutes()
+        _ = CrossPostureItems(routes: routes, rows: [])
+        #expect(AskAccessibility.evidenceRows == "ask.evidence.rows")
+    }
+}
+
+private struct CrossPostureItem: AskRow {
+    let id: UUID
+    let displayTitle: String
+}
+
+private struct CrossPostureItems: View {
+    let routes: CrossPostureRoutes
+    let rows: [CrossPostureItem]
+
+    @State private var openItem: UUID?
+    @State private var path = NavigationPath()
+
+    var body: some View {
+        // An id the host no longer has gives no page.
+        tiles.askItemDestination(for: UUID.self) { id in
+            if let row = rows.first(where: { $0.id == id }) { Text(verbatim: row.displayTitle) }
+        }
+        // The open item in the host's hands, closed from its own page.
+        tiles.askItemDestination(item: $openItem) { id in
+            Button(id.uuidString) { openItem = nil }
+        }
+        // On the path of a stack the host pushes on too.
+        tiles.askItemDestination(for: UUID.self, path: $path) { id in
+            NavigationLink(value: rows.count) { Text(verbatim: id.uuidString) }
+        }
+        // A window, from a closure.
+        tiles.askItemOpener(for: UUID.self) { routes.open($0) }
+        AskEvidenceRows(rows) { row in
+            AskEvidenceRow(row, detail: "1959", opens: !routes.pushed.contains(row.id))
+        }
+    }
+
+    private var tiles: some View {
+        AskTileGrid(rows) { row, _ in
+            AskItemLink(id: row.id) { Text(verbatim: row.displayTitle) }
+            // In a style of the host's own.
+            AskItemLink(id: row.id, style: CrossPosturePress()) { Text(verbatim: row.displayTitle) }
+        }
+    }
+}
+
+/// A host's own answer to a press.
+private struct CrossPosturePress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 1.05 : 1)
+    }
 }
 
 /// A host's routing object as the demo's is: observable, and both routers.

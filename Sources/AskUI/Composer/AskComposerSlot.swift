@@ -541,7 +541,7 @@ nonisolated enum AskComposerSlotPolicy {
     }
 }
 
-/// Whether an item the host pushed over the thread hides the Ask screen under
+/// Whether an item pushed over the thread hides the Ask screen under
 /// a host's slot: one of the two things that keep the face out of a slot whose
 /// tab is up, with the screen's composer held up where no keyboard came
 /// (`AskComposerSlotPolicy.showsFace`). The screen reports it as it comes and

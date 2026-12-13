@@ -144,6 +144,9 @@ nonisolated public enum AskAccessibility {
     /// draws the items behind it and the line has some, and a line where it
     /// doesn't.
     public static let evidence = "ask.evidence"
+    /// The list that line opens (`AskEvidenceRows`): one element that contains
+    /// the rows.
+    public static let evidenceRows = "ask.evidence.rows"
     /// "Don't suggest this", on a starter's or a follow-up's long press.
     public static let declineSuggestion = "ask.chip.decline"
     /// "Try asking", the heading over the first screen's starters.

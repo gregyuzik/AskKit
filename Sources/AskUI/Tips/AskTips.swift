@@ -71,7 +71,7 @@ enum AskTips {
         AskVisits.begun.sendDonation()
     }
 
-    /// `screen` has gone, under an item a host pushed over it or for good.
+    /// `screen` has gone, under an item pushed over it or for good.
     static func screenDisappeared(_ screen: UUID, underPushedItem: Bool) {
         visits.screenDisappeared(screen, underPushedItem: underPushedItem, at: .now)
     }
@@ -84,8 +84,8 @@ enum AskTips {
 ///
 /// **Not every appearance begins one.** A host whose layout changes, as
 /// iPhone Duo opens or a size class does, builds the screen again; an item
-/// it pushes over the screen takes the screen off until its pop
-/// (`askItemIsPushed`); and a second window puts up a screen of its own.
+/// pushed over the screen takes the screen off until its pop
+/// (`AskScreen.itemIsPushed`); and a second window puts up a screen of its own.
 /// Counted, any of them would bring the tip up on the visit it sits out. So
 /// a screen appearing while another is up is the same visit, as is one back
 /// from under a pushed item, and one that appears within `rebuild` of the
@@ -122,8 +122,8 @@ nonisolated struct AskVisits: Equatable {
 
     /// The screens on screen, by the identity each holds.
     private var screensUp: Set<UUID> = []
-    /// The screens that went under an item a host pushed over them, until
-    /// each comes back.
+    /// The screens that went under an item pushed over them, until each
+    /// comes back.
     private var screensCovered: Set<UUID> = []
     /// When the last screen up left, other than under a pushed item.
     private var lastLeft: ContinuousClock.Instant?

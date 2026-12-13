@@ -12,7 +12,7 @@ guide in Xcode 27, follow the guide and correct the row.
 
 | Catalog | Holds |
 |---|---|
-| `Sources/AskCore/Resources/Localizable.xcstrings` | The error copy: what the reader is told when a turn can't finish. |
+| `Sources/AskCore/Resources/Localizable.xcstrings` | The error copy: what the reader is told when a turn can't finish. And the card that turns one of the host's settings on or off: its detail line, its button and its line once done. |
 | `Sources/AskUI/Resources/Localizable.xcstrings` | The screen: the wait row, the evidence line, the chips, the composer, the settings card. |
 
 Both carry `en` and these 24, each with every translatable key before a push:
@@ -164,12 +164,11 @@ Vietnamese need three lines. A bare `fixedSize()` suits only a one-line label, l
 ## Editing a catalog
 
 Edit in Xcode, by hand or by script, never by regenerating the file wholesale, which buries the real
-change. The catalogs are the bytes Xcode 27.2 writes: `" : "` after a key, two-space indents, every map
-sorted by key (by code point), non-ASCII kept and no final newline, so a script's default `json.dump`
-fails the maintainers' push gate, which checks them byte for byte.
-`json.dumps(catalog, ensure_ascii=False, indent=2, separators=(",", " : "), sort_keys=True)`, with
-nothing after it, writes them, but for an empty map or list, which Xcode writes with a blank line
-inside. After any edit:
+change. The catalogs are the bytes Xcode writes: `" : "` after a key, two-space indents, every map's keys
+in Xcode's own order, non-ASCII kept and no final newline. That order is a dictionary's, not the code
+points', so no option of `json.dump` writes it, and the maintainers' push gate checks the files byte for
+byte. A script saves with `ensure_ascii=False`, and then the maintainers' `xcstrings.py normalize`, or an
+edit saved in Xcode, puts the rest in its place. After any edit:
 
 ```
 python3 scripts/check-strings.py
