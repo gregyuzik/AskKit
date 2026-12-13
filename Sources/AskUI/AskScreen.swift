@@ -156,6 +156,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// recorded: the show can arrive there for the shortcut bar alone, and the
     /// column would close up for a keyboard that hides little of it.
     @State private var firstScreenMakesRoom = false
+    /// The composer on its way back down to a host's slot with the keyboard:
+    /// in sight until the keyboard has gone, when it has landed on the slot's
+    /// face, which takes its place.
+    @State private var composerIsLanding = false
     /// The composer up for a reader typing with no keyboard on screen (a
     /// hardware keyboard, Full Keyboard Access, a braille display), where no
     /// show arrives to raise it out of a host's tab bar slot. Set once focus
@@ -206,6 +210,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// from the scroll view itself (`firstScreenFoldSplit` says when it
     /// applies, and to which first screen).
     @State private var foldSplit: AskFoldSplit?
+    /// The last fold `foldSplit` read. A keyboard shortens the scroll view until
+    /// the fold leaves no room for a half, and the column keeps its halves
+    /// under it: it slides up as one piece, as it does with no fold
+    /// (`firstScreenFoldSplit`).
+    @State private var heldFoldSplit: AskFoldSplit?
     /// Which turns have their evidence rows open. Held on the screen and not
     /// in the row, whose own state doesn't outlive the lazy stack rebuilding
     /// it when it scrolls away and back.
@@ -384,7 +393,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             onOpen: { summary, report in Task { await store.openThread(summary, reporting: report) } },
             onDelete: deleteChat,
             // Animated as New Chat is, since the chat on screen ends here too.
-            onDeleteAll: { withAnimation(reduceMotion ? .none : .snappy) { store.deleteAllThreads(from: screenID) } }
+            onDeleteAll: { withAnimation(reduceMotion ? .none : AskStage.animation) { store.deleteAllThreads(from: screenID) } }
         )
         .task { await store.loadHistory() }
     }
@@ -661,7 +670,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // Animated as New Chat is, since the chat on screen ends here too.
                 onDeleteAll: {
                     headlineAwaitsSheet = true
-                    withAnimation(reduceMotion ? .none : .snappy) { store.deleteAllThreads(from: screenID) }
+                    withAnimation(reduceMotion ? .none : AskStage.animation) { store.deleteAllThreads(from: screenID) }
                 }
             )
             // Set again here: the sheet is presented from outside the
@@ -765,7 +774,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // rise: the second of the keyboard's two keys (house rule 4).
         .onChange(of: composerHeldUp) { _, heldUp in
             guard let slotHeldUp, slotHeldUp.wrappedValue != heldUp else { return }
-            withAnimation(reduceMotion ? .none : .easeOut(duration: 0.2)) { slotHeldUp.wrappedValue = heldUp }
+            withAnimation(reduceMotion ? .none : AskStage.animation) { slotHeldUp.wrappedValue = heldUp }
         }
         #endif
         .onChange(of: scenePhase) { _, phase in
@@ -867,7 +876,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             #endif
         }
         .onChange(of: isComposerFocused) { _, focused in
-            withAnimation(reduceMotion ? .none : .snappy) { showsDoneItem = focused }
+            withAnimation(reduceMotion ? .none : AskStage.animation) { showsDoneItem = focused }
         }
         #if os(iOS)
         // The fallback for raising the composer out of a host's slot
@@ -904,21 +913,20 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             let center = NotificationCenter.default
             let focused = $isComposerFocused
             let makesRoom = $firstScreenMakesRoom
+            let isLanding = $composerIsLanding
             let window = screenWindow
             keyboardObservations = [
-                center.addObserver(of: UIScreen.self, for: .keyboardWillShow) { keyboard in
+                center.addObserver(of: UIScreen.self, for: .keyboardWillShow) { _ in
                     guard focused.wrappedValue, !makesRoom.wrappedValue else { return }
-                    AskKeyboard.change(
-                        makesRoom, to: true, duration: keyboard.animationDuration, curve: keyboard.animationCurve,
-                        in: window.window
-                    )
+                    AskKeyboard.change(makesRoom, to: true, in: window.window)
                 },
-                center.addObserver(of: UIScreen.self, for: .keyboardWillHide) { keyboard in
+                center.addObserver(of: UIScreen.self, for: .keyboardWillHide) { _ in
                     guard makesRoom.wrappedValue else { return }
-                    AskKeyboard.change(
-                        makesRoom, to: false, duration: keyboard.animationDuration, curve: keyboard.animationCurve,
-                        in: window.window
-                    )
+                    isLanding.wrappedValue = true
+                    AskKeyboard.change(makesRoom, to: false, in: window.window)
+                },
+                center.addObserver(of: UIScreen.self, for: .keyboardDidHide) { _ in
+                    isLanding.wrappedValue = false
                 }
             ]
         }
@@ -1147,13 +1155,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// only to choose the column's arrangement.
     private var firstScreen: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                // What to ask alone where the screen takes both panes beside
-                // iPhone Duo's fold: what only informs is in the leading pane
-                // (`firstScreenAbout`).
-                firstScreenView(
-                    firstScreenTakesBothPanes ? .ask : .whole
-                )
+            // What to ask alone where the screen takes both panes beside iPhone
+            // Duo's fold: what only informs is in the leading pane
+            // (`firstScreenAbout`).
+            firstScreenView(firstScreenTakesBothPanes ? .ask : .whole)
                 .frame(maxWidth: .infinity)
                 // Around a fold across it, where there is one: what only
                 // informs above the fold and what to tap below
@@ -1163,15 +1168,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // tab bar and the face take the foot of the screen
                 // (`AskFirstScreenArrangement.trimsOverSlot`).
                 .environment(\.askFirstScreenIsOverSlot, firstScreenIsOverSlot)
-                // Half the lead in compact height, where the screen has little
-                // height to spare. None around a fold, whose halves are
-                // measured from the bar's edge.
-                .padding(.top, firstScreenLead)
-                // Space under the column for the composer bar
-                // (`firstScreenSpaceUnder`).
-                Color.clear.frame(height: firstScreenSpaceUnder)
-            }
-            .askDismissesKeyboardOnTap { putKeyboardAway() }
+                .padding(.vertical, firstScreenMargin)
+                .askDismissesKeyboardOnTap { putKeyboardAway() }
         }
         #if os(iOS)
         // A fold across the scroll view, read from the scroll view and not
@@ -1184,6 +1182,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             AskFoldSplit.around(AskFold.read(from: proxy, simulated: simulatedFold), height: proxy.size.height)
         } action: { split in
             foldSplit = split
+            if let split { heldFoldSplit = split }
         }
         #endif
         // `.initialOffset` stays `.top`, and one path is knowingly left with it
@@ -1205,15 +1204,14 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // measured. A chip a scroll reaches isn't worth finding out on a
         // reader. Every other way the keyboard meets this screen arrives as a
         // size change.
-        .defaultScrollAnchor(.top, for: .initialOffset)
+        .defaultScrollAnchor(firstScreenIsMakingRoom ? .bottom : .top, for: .initialOffset)
         .defaultScrollAnchor(.center, for: .alignment)
-        .defaultScrollAnchor(.bottom, for: .sizeChanges)
         // The way back down, on iOS alone. A target behavior also decides
         // where a finger's scroll comes to rest, so it reaches no platform
         // beyond the one the stranding was measured on. That was an iPhone;
         // the iPad shares its platform and is unmeasured there.
         #if os(iOS)
-        .scrollTargetBehavior(AskInRangeScrollTarget())
+        .scrollTargetBehavior(AskFirstScreenScrollTarget(showsEnd: firstScreenIsMakingRoom))
         #endif
         // `.always` on iOS, so a drag has travel when the column fits:
         // `.immediately` dismisses on a drag, and a scroll view that won't move
@@ -1269,14 +1267,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// too (`AskFirstScreenArrangement.shortMakingRoomHeight` has the
     /// measurements).
     private var firstScreenIsMakingRoom: Bool {
-        firstScreenMakesRoom && firstScreenWouldMakeRoom
-    }
-
-    /// Whether the first screen makes room once this screen's keyboard is up
-    /// (`firstScreenIsMakingRoom` says where and why), which the space under
-    /// its column reads with the keyboard down too.
-    private var firstScreenWouldMakeRoom: Bool {
-        stage.phase == .ready && dynamicTypeSize <= .xLarge && !isCompactHeight
+        firstScreenMakesRoom && firstScreenHasTwoHalves && !dynamicTypeSize.isAccessibilitySize
     }
 
     /// The first screen's column, whole or one half of it
@@ -1298,7 +1289,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             nothingToAskAction: nothingToAskAction,
             onDecline: { starter in
                 AskStarterDeclineTip().invalidate(reason: .actionPerformed)
-                store.decline(starter)
+                withAnimation(reduceMotion ? .none : AskStage.animation) { store.decline(starter) }
             },
             mark: mark
         )
@@ -1306,7 +1297,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // The keyboard itself, for the two first screens that don't make
         // room: what they animate the end of a fold's arrangement on
         // (`AskFirstScreen.onKeyboard`).
-        .environment(\.askFirstScreenKeyboardIsUp, firstScreenMakesRoom)
         // The headline takes VoiceOver's focus after New Chat.
         .environment(\.askVoiceOverTarget, $voiceOverTarget)
         // The nothing-to-ask button is filled with the host's accent, and its
@@ -1314,55 +1304,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .environment(\.askFirstScreenAccent, accent)
     }
 
-    /// The lead over the first screen's column: 24 pt, 12 in compact height,
-    /// and none where it is arranged around a fold across it.
-    private var firstScreenLead: CGFloat {
+    /// The space over and under the first screen's column: 24 pt, 12 in compact
+    /// height, which has little height to spare, and none where it is arranged
+    /// around a fold across it, whose halves are measured from the bars' edges.
+    private var firstScreenMargin: CGFloat {
         firstScreenFoldSplit != nil ? 0 : isCompactHeight ? 12 : 24
-    }
-
-    /// The space under the first screen's column, for the composer bar: the
-    /// bar's height and 24 pt more, 12 pt (`keepsWholeSpace` says when, and
-    /// it is always 12 on visionOS, whose keyboard never rises in the
-    /// window), or none around a fold.
-    ///
-    /// **The whole space keeps the disclosure above the bar's glass.** With
-    /// the keyboard up, a column that no longer fits keeps its center, which
-    /// leaves the content's last 83 pt under the glass; this space is what
-    /// goes there, so the disclosure stays above the capsule instead of behind
-    /// it. Measured on the demo, the bar's height alone left the disclosure
-    /// 18 pt inside the capsule's top, so the 24 pt also pays for the bar's own
-    /// spacing above the keyboard.
-    ///
-    /// **12 pt where the whole space does no good**, since the space is
-    /// content too, and the whole of it under a column that otherwise fits
-    /// tips it back into overflowing.
-    ///
-    /// **None around a fold**: the column fills what the bars leave, down to
-    /// the composer's edge, in two halves or with its lower half empty, and
-    /// the keyboard never meets it, since its show ends the split
-    /// (`firstScreenFoldSplit`).
-    private var firstScreenSpaceUnder: CGFloat {
-        if firstScreenFoldSplit != nil { return 0 }
-        return AskFirstScreenArrangement.keepsWholeSpace(
-            keyboardRisesInWindow: Self.keyboardRisesInWindow,
-            isMakingRoom: firstScreenIsMakingRoom,
-            isCompactHeight: isCompactHeight,
-            wouldMakeRoom: firstScreenWouldMakeRoom,
-            windowHeight: windowHeight
-        ) ? composerBarHeight + 24 : 12
-    }
-
-    /// Whether a keyboard rises inside this screen's window, shortening it:
-    /// everywhere but visionOS, whose keyboard floats outside the window.
-    /// Read where the first screen keeps space for one
-    /// (`firstScreenSpaceUnder`). The Mac's is a hardware keyboard too, but
-    /// its column was never measured without the space, so it keeps it.
-    private static var keyboardRisesInWindow: Bool {
-        #if os(visionOS)
-        false
-        #else
-        true
-        #endif
     }
 
     /// Whether the first screen on show has two halves to part around iPhone
@@ -1408,13 +1354,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// being cut. Centered where it fits, which is nearly always.
     private var firstScreenAbout: some View {
         ScrollView {
-            VStack(spacing: 0) {
-                firstScreenView(.about)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, firstScreenLead)
-                Color.clear.frame(height: firstScreenSpaceUnder)
-            }
-            .askDismissesKeyboardOnTap { putKeyboardAway() }
+            firstScreenView(.about)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, firstScreenMargin)
+                .askDismissesKeyboardOnTap { putKeyboardAway() }
         }
         .defaultScrollAnchor(.top, for: .initialOffset)
         .defaultScrollAnchor(.center, for: .alignment)
@@ -1448,8 +1391,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// **Not at the accessibility sizes**, where a half outgrows its side and
     /// the column scrolls anyway.
     private var firstScreenFoldSplit: AskFoldSplit? {
-        guard !firstScreenMakesRoom, !dynamicTypeSize.isAccessibilitySize else { return nil }
-        return AskFirstScreenArrangement.foldSplit(foldSplit, hasTwoHalves: firstScreenHasTwoHalves)
+        guard !dynamicTypeSize.isAccessibilitySize else { return nil }
+        let split = foldSplit ?? (isComposerFocused || firstScreenMakesRoom ? heldFoldSplit : nil)
+        return AskFirstScreenArrangement.foldSplit(split, hasTwoHalves: firstScreenHasTwoHalves)
     }
 
     /// Whether the first screen sits over a host's slot with a tab bar along
@@ -1970,7 +1914,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         var cover = slotCover.wrappedValue
         change(&cover)
         guard cover != slotCover.wrappedValue else { return }
-        withAnimation(reduceMotion ? .none : .smooth(duration: 0.28)) { slotCover.wrappedValue = cover }
+        withAnimation(reduceMotion ? .none : AskStage.animation) { slotCover.wrappedValue = cover }
     }
 
     /// The room between the photo waiting for the next question and the
@@ -2029,7 +1973,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             #endif
             // Resting in the slot: no height, so the bar adds nothing to the
             // inset the slot already takes, and nothing to see or touch.
-            .opacity(composerRests ? 0 : 1)
+            .opacity(composerRests && !composerIsLanding ? 0 : 1)
             .frame(height: composerRests ? 0 : nil, alignment: .top)
             // **Not out of touch while the field has focus.** Hit testing off
             // turns the text view's `isUserInteractionEnabled` off, and UIKit,
@@ -2054,23 +1998,14 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .askReadingColumn()
         .padding(.bottom, composerRests && store.pendingPhoto == nil ? 0 : 6)
         .disabled(store.composerIsDisabled)
-        // **The composer rising out of a host's slot animates on its own key,
-        // the second of the keyboard's two that house rule 4 allows.** The
-        // flag changes inside the keyboard's animation, which carries the bar
-        // up and down with the keyboard but can't move SwiftUI's layout inside
-        // it (`AskKeyboard.change`), so the composer's fade and its height
-        // take an animation of their own. It changes only with this screen's
-        // keyboard, never on a stream.
-        //
-        // **Keyed on the typing, not on `composerRests`.** A change to the
-        // slot itself lands in place: a tab switch takes the slot down as Ask
-        // goes and brings it back as Ask returns, and a change of size class
-        // moves the composer between the slot and this bar. Keyed on
-        // `composerRests`, this would run on every tab switch: logged on the
-        // demo, the composer rose as Ask went and was put down again as Ask
-        // came back, and in a host's recorded frames it faded out over the
-        // face. A tab switch shows the tab as it was left, with no animation.
-        .animation(reduceMotion ? .none : .easeOut(duration: 0.2), value: typingRaisesComposer)
+        // **The composer rising out of a host's slot is the keyboard's to
+        // animate**: the bar is UIKit's, and its new place and height are laid
+        // out inside the keyboard's animation (`AskKeyboard.change`). Only
+        // where no keyboard comes does the rise need an animation of its own.
+        // A change to the slot itself lands in place: a tab switch takes the
+        // slot down as Ask goes and brings it back as Ask returns, and shows
+        // the tab as it was left.
+        .animation(reduceMotion ? .none : AskStage.animation, value: composerHeldUp)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
     }
 
@@ -2260,7 +2195,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     private var newChatButton: some View {
         AskNewChatButton(isEnabled: store.hasTurns) {
-            withAnimation(reduceMotion ? .none : .snappy) { store.startOver(from: screenID) }
+            withAnimation(reduceMotion ? .none : AskStage.animation) { store.startOver(from: screenID) }
         }
     }
 
@@ -2539,10 +2474,12 @@ extension View {
 /// The target's origin is in content coordinates, so 0 is the top and
 /// `contentSize − containerSize` the largest offset; a column that fits has
 /// only 0.
-nonisolated private struct AskInRangeScrollTarget: ScrollTargetBehavior {
+nonisolated private struct AskFirstScreenScrollTarget: ScrollTargetBehavior {
+    let showsEnd: Bool
+
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        let maxOffset = max(0, context.contentSize.height - context.containerSize.height)
-        target.rect.origin.y = min(max(target.rect.origin.y, 0), maxOffset)
+        let end = max(0, context.contentSize.height - context.containerSize.height)
+        target.rect.origin.y = showsEnd ? end : min(max(target.rect.origin.y, 0), end)
     }
 }
 

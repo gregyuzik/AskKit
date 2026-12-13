@@ -123,7 +123,13 @@ nonisolated public struct AskStage: Equatable, Sendable {
     /// host's slot, which sits outside the screen's transaction
     /// (`AskComposerFace`). One value, so what one change of Stage moves, it
     /// moves on one curve. Reduce Motion takes none instead (house rule 8).
-    static let animation = Animation.snappy(duration: 0.28)
+    static let animation = Animation.spring(keyboardSpring)
+
+    /// The spring the system's keyboard comes and goes on, so what SwiftUI
+    /// moves beside the keyboard starts, travels and settles with it.
+    /// `AskKeyboardSpringTests` holds it to the one UIKit gives the keyboard's
+    /// curve.
+    static let keyboardSpring = Spring(duration: 4.0 / 15.0)
 
     /// The stage a thread is at.
     static func of<Row: AskRow>(
