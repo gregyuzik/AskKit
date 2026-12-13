@@ -16,15 +16,15 @@ import Testing
 ///         AskSample("How many books do I own?", expecting: AskExpectation(says: [["4", "four"]]))
 ///     ]) { _ in LibraryDomain() }
 ///
-///     @Test(.enabled(if: answers.isAskedFor), .evaluates(answers, info: answers.info))
-///     func theLibraryIsAnswered() {
-///         print(answers.report)
+///     @Test(.asks(answers)) func theLibraryIsAnswered() {
+///         let result = EvaluationContext.current.result
+///         #expect(result.aggregateValue(.mean(of: AskMetric.right)) >= 0.8)
 ///     }
 ///
 /// It is an `Evaluation` like any other: the dataset, the evaluators, the
 /// aggregates, the run's labels and the saved result are Apple's. What AskKit
 /// adds is the subject, one sample put through the app's `AskDomain` and an
-/// `AskEngine`, what an answer's shape is held to (`AskExpectation`), and a
+/// `AskEngine`; what an answer's shape is held to (`AskExpectation`); and a
 /// report that compares runs (`AskEvaluationReport`). `docs/EVALUATING.md`
 /// says how to use it.
 ///
@@ -116,11 +116,11 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     }
 
     /// Whether a run was asked for, and has a question of this evaluation's to
-    /// ask. Give it to the test's `.enabled(if:)`.
+    /// ask. The trait `.asks(_:)` skips the test without one.
     public var isAskedFor: Bool { run.label != nil && !questions.isEmpty }
 
-    /// What a saved result says of the run: pass it to Apple's trait, or to
-    /// `run(info:)`.
+    /// What a saved result says of the run. The trait `.asks(_:)` hands it to
+    /// Apple's framework; with Apple's own trait or `run(info:)`, hand it in.
     ///
     /// Apple's "Designing effective evaluations" asks for the model, the
     /// dataset's version and the prompt's version. The label stands for the
@@ -410,6 +410,13 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         }
     }
 
+    /// Writes the report out once every question is in. False when the run was
+    /// stopped, and its numbers say nothing.
+    func finish() -> Bool {
+        output("\n\(report)\n")
+        return ledger.stopped == nil
+    }
+
     private func keep(_ record: AskRecord) {
         do {
             try ledger.keep(record, in: run.folder)
@@ -425,11 +432,9 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     /// same payload would read differently from one turn to the next.
     private static func text(of payload: Data) -> String {
         let options: JSONSerialization.WritingOptions = [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed]
-        guard let content = try? JSONSerialization.jsonObject(with: payload, options: .fragmentsAllowed),
-              let sorted = try? JSONSerialization.data(withJSONObject: content, options: options) else {
-            return String(data: payload, encoding: .utf8) ?? "\(payload.count) bytes"
-        }
-        return String(decoding: sorted, as: UTF8.self)
+        let content = try? JSONSerialization.jsonObject(with: payload, options: .fragmentsAllowed)
+        let sorted = content.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: options) }
+        return String(data: sorted ?? payload, encoding: .utf8) ?? "\(payload.count) bytes"
     }
 
     /// The picture in the file a photo refers to, turned the way up it was

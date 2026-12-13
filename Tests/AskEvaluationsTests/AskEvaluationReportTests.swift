@@ -185,19 +185,19 @@ import Testing
         #expect(report.records.map(\.sample.id) == ["count", "orwell", "count"])
         #expect(report.records.map(\.sample.run) == [1, 1, 2])
         #expect(report.tally("test").right == 3)
-        let files = try FileManager.default.contentsOfDirectory(atPath: scripted.folder.url.path(percentEncoded: false))
+        let files = try scripted.folder.files().map(\.lastPathComponent)
         #expect(files.count == 1 && files[0].hasPrefix("Shelf, test, ") && files[0].hasSuffix(".jsonl"), "\(files)")
     }
 
     /// Two runs kept in one folder are two files, one a label's, and a report
     /// of one evaluation leaves another's out.
     @Test func runsKeepFilesOfTheirOwn() async throws {
-        let folder = try TestFolder()
+        let folder = TestFolder()
         for label in ["main", "next"] {
             let scripted = try await Scripted([Self.count], label: label, in: folder) { _ in .reading("You own 4.") }
             _ = try await scripted.record(of: Self.count)
         }
-        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path(percentEncoded: false)).count == 2)
+        #expect(try folder.files().count == 2)
         #expect(AskEvaluationReport(folder: folder.url, evaluation: "Shelf").labels.sorted() == ["main", "next"])
         #expect(AskEvaluationReport(folder: folder.url, evaluation: "Another").records.isEmpty)
     }
@@ -207,8 +207,7 @@ import Testing
     @Test func aLineCutShortIsLeftOut() async throws {
         let scripted = try await Scripted([Self.count]) { _ in .reading("You own 4.") }
         _ = try await scripted.record(of: Self.count)
-        let name = try #require(try FileManager.default.contentsOfDirectory(atPath: scripted.folder.url.path(percentEncoded: false)).first)
-        let file = scripted.folder.url.appending(path: name)
+        let file = try #require(try scripted.folder.files().first)
         let whole = try Data(contentsOf: file)
         try (whole + whole.prefix(whole.count / 2)).write(to: file)
         let report = AskEvaluationReport(folder: scripted.folder.url)

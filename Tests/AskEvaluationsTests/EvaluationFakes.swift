@@ -307,12 +307,18 @@ nonisolated extension Optional {
 
 // MARK: - An evaluation over them
 
-/// A folder of a test's own, deleted when the test lets go of it.
+/// A folder of a test's own, deleted when the test lets go of it. It isn't
+/// there until something is kept in it, or `make()` is called.
 nonisolated final class TestFolder: Sendable {
     let url = URL.temporaryDirectory.appending(path: "AskEvaluationsTests-\(UUID().uuidString)", directoryHint: .isDirectory)
 
-    init() throws {
+    func make() throws {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    /// The files in it.
+    func files() throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)
     }
 
     deinit { try? FileManager.default.removeItem(at: url) }
@@ -327,11 +333,10 @@ nonisolated struct Scripted {
 
     init(
         _ samples: [AskSample], label: String? = "test", runs: Int = 1, only: [String] = [], asksHeldOut: Bool = false,
-        in folder: TestFolder? = nil, domain: ShelfDomain = ShelfDomain(),
+        in folder: TestFolder = TestFolder(), domain: ShelfDomain = ShelfDomain(),
         states: [AskTierState] = [AskTierState(tier: .onDevice, speaksLanguage: true)],
         _ script: @escaping @Sendable (ScriptedRequest) -> ScriptedReply
     ) async throws {
-        let folder = try folder ?? TestFolder()
         let seam = ScriptedSeam(status: await AskModelStatus(), states: states, script)
         self.folder = folder
         self.seam = seam

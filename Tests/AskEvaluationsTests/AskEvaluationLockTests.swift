@@ -8,7 +8,7 @@ import Testing
 
 /// One holder at a time, whichever process it is in.
 @Suite(.timeLimit(.minutes(1))) struct AskEvaluationLockTests {
-    private let folder = try! TestFolder()
+    private let folder = TestFolder()
     private var lock: AskEvaluationLock { AskEvaluationLock(file: folder.url.appending(path: "locks/one.lock")) }
 
     /// A second caller in this process waits for the first, and goes in once
@@ -114,7 +114,7 @@ import Testing
 
         /// The first thing it writes.
         func line() throws -> String {
-            String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+            try String(data: output.fileHandleForReading.availableData, encoding: .utf8).orThrow("not text")
                 .trimmingCharacters(in: .newlines)
         }
 

@@ -137,7 +137,8 @@ import Testing
 
     /// Without the app's own way to find a photo, its reference is a file.
     @Test func aPhotosReferenceIsAFile() async throws {
-        let folder = try TestFolder()
+        let folder = TestFolder()
+        try folder.make()
         let file = folder.url.appending(path: "cover.png")
         try png(onePixel()).write(to: file)
         let there = AskSample(
@@ -197,7 +198,7 @@ import Testing
     /// `around` holds the domain being made and every turn.
     @Test func whatTheAppPutsAroundASampleHoldsAllOfIt() async throws {
         let heard = Mutex<[String]>([])
-        let folder = try TestFolder()
+        let folder = TestFolder()
         let sample = AskSample("How many books?", after: ["Any books?"], expecting: AskExpectation())
         let seam = ScriptedSeam(status: AskModelStatus()) { _ in
             heard.withLock { $0.append("asked of \(Reader.name)") }
@@ -332,7 +333,7 @@ import Testing
     /// A domain the app couldn't make is the app's fault, not the model's: the
     /// test fails, and no record counts it.
     @Test func aDomainThatCantBeMadeFailsTheTest() async throws {
-        let folder = try TestFolder()
+        let folder = TestFolder()
         var evaluation = AskEvaluation<ShelfDomain>("Shelf", samples: [Self.count], run: .init(label: "test", folder: folder.url)) { _ in
             throw ScriptError(what: "no store")
         }
