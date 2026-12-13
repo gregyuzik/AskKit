@@ -1076,7 +1076,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// rather than overflowing, and nothing about that is visible at the
     /// default size.
     ///
-    /// **Three anchors, one for each kind of change, and none keyed on focus.**
+    /// **Two anchors, neither keyed on focus.**
     /// `.defaultScrollAnchor(.center)` alone centers the content whether or not
     /// it fits, so a column taller than the viewport opens scrolled to its own
     /// middle: the mark cut in half by the navigation bar and the disclosure
@@ -1089,8 +1089,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     ///   with the keyboard up, as New Chat builds it, a column making room opens
     ///   at its end instead, where the keyboard would have brought it.
     /// - `.alignment` centers a column that fits.
-    /// - Neither moves a column for the keyboard, nor takes it back down:
-    ///   `AskFirstScreenScrollTarget` does.
+    ///
+    /// Neither moves a column for the keyboard, nor takes it back down:
+    /// `AskFirstScreenScrollTarget` does.
     ///
     /// **Under the keyboard, the column slides up whole.** The scroll view goes
     /// to the column's end, which puts what to ask right over the composer, and
@@ -1148,9 +1149,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         #if os(iOS)
         .scrollTargetBehavior(AskFirstScreenScrollTarget(showsEnd: firstScreenIsMakingRoom))
         #endif
-        // `.always` on iOS, so a drag has travel when the column fits:
-        // `.immediately` dismisses on a drag, and a scroll view that won't move
-        // for a column shorter than itself gives the finger nothing to drag.
+        // `.always` on iOS, so a drag has travel when the column fits: a drag
+        // puts the keyboard away, and a scroll view that won't move for a
+        // column shorter than itself gives the finger nothing to drag.
         // Everywhere else a column that fits stays still.
         #if os(iOS)
         .scrollBounceBehavior(.always)
@@ -1161,9 +1162,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // thread takes them (`askScreenScrollChrome()`): the first screen
         // passes under the same bar the moment the keyboard makes it
         // scrollable, and the composer sits under it too, so the keyboard can
-        // be up here just as over the thread. A first screen scrolled to its
-        // end under an up keyboard is one of the two places `.interactively`
-        // stranded the keyboard.
+        // be up here just as over the thread.
         .askScreenScrollChrome(composerHasFocus: isComposerFocused) { putKeyboardAway() }
     }
 
