@@ -4,19 +4,19 @@ The README's [Adopt](../README.md#adopt) gets an app answering. This page has th
 and what AskKit expects of a host. The doc comments describe each API, and
 [ARCHITECTURE.md](ARCHITECTURE.md) how it all works. Besides the domain and the screen, a host can use
 `AskEval` (scenarios run through a real engine), `AskLink` (a deep link that prefills the composer and
-never sends), `AskProposal`, `AskPrompt`'s clamps and `AskEngine.answerOnce(_:)` (one answer outside the
-thread, for a Siri intent).
+never sends), `AskProposal`, `AskPrompt`'s clamps and `AskIntents` (one answer outside the thread, for
+[Siri and Shortcuts](#siri-and-shortcuts)).
 
 ## Install
 
 A target that needs only the engine, or a type such as `AskLink`, takes `AskCore` alone. The module
-names are generic, so check that nothing else in your build is called `AskCore` or `AskUI`. AskKit has no
-dependencies of its own. A shared package that also builds for tvOS or watchOS adds `.tvOS("27.2")` and
-`.watchOS("27.2")`; an app's project sets its deployment target itself.
+names are generic, so check that nothing else in your build is called `AskCore`, `AskUI` or `AskIntents`.
+AskKit has no dependencies of its own. A shared package that also builds for tvOS or watchOS adds
+`.tvOS("27.2")` and `.watchOS("27.2")`; an app's project sets its deployment target itself.
 
 ### Platforms
 
-Both products build for iOS, macOS, visionOS, tvOS and watchOS, so a shared package can depend on them,
+The products build for iOS, macOS, visionOS, tvOS and watchOS, so a shared package can depend on them,
 but Ask shows only on iOS, macOS and visionOS. On tvOS, AskCore compiles out its Foundation Models half
 (`AskDomain` and the engine), and on watchOS also whatever names `SystemLanguageModel`, such as
 `AppleModelSeam`; `AppleAskSession` names nothing the watch lacks, and builds there. A target that builds
@@ -467,8 +467,74 @@ detail the title already contains is left out. Put `.appEntityIdentifier(…)` o
 | Entry points | `store.prefill(_:scope:send:)` and `store.focusComposer()` | `prefill` puts a question in the composer and the reader in front of it. `AskLink` builds and reads `<scheme>://ask?q=…` links, and a link only ever prefills. `scope` is your id for where the question came from, and `scopeLine(for:)` tells the prompt what it means. |
 | The settings card | `AskPrivateCloudCard(store: ask.store)` in your settings | Where answers come from, and why, with no toggle. `AskPrivateCloudCard(store:onRunEval:)` adds a row that runs your evaluation where diagnostics are on: a Debug build, a TestFlight build (the Mac's too) once StoreKit has said so (`AskDiagnostics.isTestFlight`), or wherever you set `AskDiagnostics.enabledByApp`. A build under App Review most likely reads as TestFlight, so pass `showsDiagnostics:` to keep the rows from a reviewer. |
 | The tips | `try Tips.configure()` in your `App.init`, after `Tips.hideAllTipsForTesting()` for screenshot and UI-test launches | AskKit never configures TipKit: an app that does gets AskUI's three tips beside its own, at its own `displayFrequency`, and one that doesn't sees none. They teach the menu on a question (its Copy answer copies a whole answer in one tap, where the answer's prose selects with the system's menu), "Don't suggest this" on a starter, and deleting one chat. A tip shows only while its surface is on screen and uncovered, the starter's from the reader's second visit to Ask on, and goes once the reader has done what it says or closed it. |
-| Siri's answer | `AskEngine.answerOnce(_:)` in an App Intent of yours, with the answer's `plainText` as its dialog and on its card | One answer, which shares nothing with the thread. `text` can hold Markdown, because AskKit asks the model for names in bold, and a `Text` given a string draws the asterisks; `plainText` is the same words without them. |
+| One answer outside the thread | `AskEngine.answerOnce(_:)`, or [Siri and Shortcuts](#siri-and-shortcuts) for an App Intent | It shares nothing with the thread. `text` can hold Markdown, because AskKit asks the model for names in bold, and a `Text` given a string draws the asterisks; `plainText` is the same words without them. |
 | Siri and UI tests | `.appEntityIdentifier(…)` on each tile your `AskTileGrid` draws, and on each `AskEvidenceRow`; `AskAccessibility` | An annotation lets Siri resolve "this" to the item the reader means (`AskDefaultTiles` carries none). Every control has an `ask.*` identifier, so one UI-test recipe drives every host. |
+
+## Siri and Shortcuts
+
+An App Intent of yours can ask one question and show the answer on a card. That takes the `AskIntents`
+library, which is a product of its own so that an app with no such intent doesn't link App Intents.
+
+```swift
+import AppIntents
+import AskCore
+import AskIntents
+import SwiftUI
+
+struct AskLibraryIntent: LongRunningIntent, CancellableIntent {
+    static let title: LocalizedStringResource = "Ask My Library"
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "Question", requestValueDialog: "What would you like to know about your books?")
+    var question: String
+
+    @Dependency private var engine: AskEngine<LibraryDomain>
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
+        let answer = try await engine.answerOnce(question, for: self)
+        return .result(
+            value: answer.plainText,
+            dialog: IntentDialog(full: "\(answer.plainText)", supporting: ""),
+            view: AskAnswerSnippet(answer) { book in
+                AskSnippetRow(book.title, detail: Text(book.author), opens: book.link) {
+                    Image(systemName: "book.closed")
+                }
+            }
+        )
+    }
+}
+```
+
+`book.link` is your app's own link to the book, such as an `AskLink`. The engine is the one your screen
+uses. Keep it in a property of the README's `LibraryAsk`, and hand it over in your `App`'s `init`, since
+the system starts the app with no window to run an intent:
+
+```swift
+init() {
+    let ask = LibraryAsk()
+    _ask = State(initialValue: ask)
+    AppDependencyManager.shared.add { ask.engine }
+}
+```
+
+- **The answer can take its time.** The system stops an intent after 30 seconds in the background unless
+  it goes on reporting progress. `answerOnce(_:for:)` does that, so leave `progress` and
+  `performBackgroundTask` alone. `within: .seconds(20)` gives up sooner, and `after: { … }` runs a step of
+  yours before the question, such as reading the weather.
+- **Let its errors out of `perform()`.** It throws an `AskError`, which Siri and Shortcuts say in the
+  reader's language, or a `CancellationError` when it was stopped. AskKit logs which, under your brand's
+  `logSubsystem` (category `intent`).
+- **The dialog has two texts.** Siri reads `full` where there is no screen, such as on AirPods, and shows
+  `supporting` above the card. The card has the answer already, so `supporting` is empty: a dialog of one
+  text would show the answer twice.
+- **The card** has the answer's words, then up to three of its tiles, or fewer where the words or the type
+  need the room. An answer without tiles, such as a count, is words alone. The system draws the card
+  outside your app, once, so load a row's picture before you return. `AskSnippetRow` is a picture, a
+  title, a detail and a link, and a row can be any view.
+- **The rest is yours**: the title, the phrases, `authenticationPolicy`, how much of the answer Siri reads,
+  and asking again for a blank question, which `answerOnce(_:for:)` fails at once without asking a model.
+
+The card is on iOS, macOS and visionOS, and `answerOnce(_:for:)` on watchOS too.
 
 ## Private Cloud Compute
 

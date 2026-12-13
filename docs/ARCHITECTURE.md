@@ -24,11 +24,12 @@ doc comments describe the API. Where this document and the code disagree, the co
 |---|---|
 | `AskCore` | The engine, the model seam, triage, persistence and the evaluation harness. No UI. |
 | `AskUI` | The Ask screen, the conversation store that drives it, and a settings card. Depends on `AskCore`. |
+| `AskIntents` | One answer for an App Intent, and the snippet under it. Depends on `AskCore`. A library of its own because it links App Intents ([An answer for an App Intent](#an-answer-for-an-app-intent)). |
 | `AskCoreTests`, `AskUITests` | Swift Testing suites. |
 | `AskCrossPostureTests` | Calls the public API, and in a file of its own the SPI, from a target with no settings. |
 | `AskReadmeApproachableTests` | README.md's two samples, `AskCrossPostureTests`' `ReadmeDomain.swift` and `ReadmeAssistantDomain.swift` through symlinks, built and run again under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
 
-Both libraries compile for iOS, macOS, visionOS, tvOS and watchOS 27.2, since a host's shared package
+The libraries compile for iOS, macOS, visionOS, tvOS and watchOS 27.2, since a host's shared package
 may link them on every platform it ships. Ask shows only where AskUI's views compile: iOS, macOS and
 visionOS. AskCore's Foundation Models half is compiled out on tvOS, and anything naming
 `SystemLanguageModel` on watchOS too, which has the framework but no on-device model. The rest builds
@@ -37,7 +38,7 @@ on all five, so a widget can build an Ask link (`AskLink`) where Ask never shows
 
 **Concurrency posture.** Every target but `AskCrossPostureTests` builds with main-actor default
 isolation, `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`, `MemberImportVisibility`,
-`ExistentialAny`, `InternalImportsByDefault` and `ImmutableWeakCaptures`, and the two libraries and
+`ExistentialAny`, `InternalImportsByDefault` and `ImmutableWeakCaptures`, and the libraries and
 their tests with strict memory safety too. So an `import` is internal unless a public or `@inlinable`
 signature (`public import`) or only a `package` one (`package import`) names its module, and every
 unsafe use is marked `unsafe`, with why it is sound. A host needn't share the posture, so AskCore's
@@ -57,6 +58,8 @@ target sharing the posture can catch (`.claude/references/concurrency.md`).
 - what a refine pass calls to choose its tiles and clean its follow-ups the engine's way:
   `AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)`, given the first answer's
   `questionKind`, and `AskAnswer.cleanedFollowUps(_:)`;
+- in AskIntents, what an App Intent calls: `AskEngine.answerOnce(_:for:)`, `AskAnswerSnippet` and
+  `AskSnippetRow`;
 - for a host with more of its own, `AppleAskSession` and `AskTriage.retryAfter(from:)` for a seam over
   its own model router, and `AskAnswering` for its own engine behind the store.
 
@@ -1138,6 +1141,37 @@ as a join knows one, since one read back gets a new identity. A card read back w
 nothing in the process carrying it out, as after an app quit, takes no tap and draws the proposal alone,
 since its outcome is unknown and confirmed again it could be done twice. So does one whose outcome this
 build can't decode, such as a case a later AskKit wrote.
+
+### An answer for an App Intent
+
+`AskIntents` asks one question from an App Intent's `perform()` (`AskEngine.answerOnce(_:for:within:after:)`)
+and draws the snippet under the answer (`AskAnswerSnippet`, `AskSnippetRow`). The intent is the host's:
+[ADOPTING.md](ADOPTING.md#siri-and-shortcuts) has a whole one, and the demo's is `AskDemoIntent`.
+
+**A library of its own, because it links App Intents.** With the import in AskCore, a Mac client that used
+none of it loaded 17 more libraries at launch, and Xcode extracts intents from every target that links the
+framework. What needs no App Intents, the turn and the progress it reports, is AskCore's
+(`answerOnce(_:reporting:within:after:on:)`, which is `package`), and AskIntents gives it the intent's own.
+
+**Progress moves for as long as the turn runs.** The system gives an intent 30 seconds in the background,
+and longer only inside `performBackgroundTask` and while it reports progress (Apple's `LongRunningIntent`
+page). A turn can be silent for longer than that, and nobody knows how long it will take, so `AskPace`
+moves the progress once a second as well as at the turn's events. Each step covers part of what is left,
+so it never reaches the end, which is the answer's to reach. On an iPhone simulator, a 45-second turn
+whose progress stood still was stopped at 30 seconds, and the same turn answered once its progress moved.
+
+**It always returns.** A process the system launched for this one question has read no model's status, so
+that is read first, beside the host's own step. Neither is waited for past `AskDomain.turnDeadline`, and a
+host's shorter limit counts them too. `AskDeadline` ends the wait at the limit without waiting for the turn.
+A stop by the person or the system stays a `CancellationError`, with its reason logged. Anything else is an
+`AskError`, and Siri and Shortcuts look its line up in their own language, which needn't be the app's
+(`CustomLocalizedStringResourceConvertible`).
+
+**The snippet shows the words and the tiles, never `mentioned`**, so a count draws no rows though its words
+may name some. Apple's guidelines give a snippet's view 400 points, and Shortcuts on an iPhone 18 Pro
+shows 340 of them before it scrolls. The snippet keeps to what shows at once, with the words first and
+whole, since they are nowhere else: as they or the type grow, rows make way, then an accessibility size
+steps down, and only then is the last of the words cut.
 
 ### Evaluation and diagnostics
 

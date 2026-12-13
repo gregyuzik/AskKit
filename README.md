@@ -93,7 +93,7 @@ leaves to the app.
 | visionOS | ✓ | ✓ |
 | tvOS and watchOS | | ✓ |
 
-Both libraries build for tvOS and watchOS, so a package your app shares with them can depend on
+The libraries build for tvOS and watchOS too, so a package your app shares with them can depend on
 AskKit ([Platforms](docs/ADOPTING.md#platforms)).
 
 ## Install
@@ -294,8 +294,9 @@ toolbar, so it needs a navigation stack.
 
 ### Then add what you need
 
-Pages for the rows an answer names: [Opening an item](docs/ADOPTING.md#opening-an-item). Actions the
-model proposes, photos, the composer in the tab bar, the Mac menu, the settings card and tips:
+Pages for the rows an answer names: [Opening an item](docs/ADOPTING.md#opening-an-item). An App Intent
+that asks: [Siri and Shortcuts](docs/ADOPTING.md#siri-and-shortcuts). Actions the model proposes, photos,
+the composer in the tab bar, the Mac menu, the settings card and tips:
 [Optional pieces](docs/ADOPTING.md#optional-pieces) covers each, and
 [The domain](docs/ADOPTING.md#the-domain) every member of `AskDomain`.
 

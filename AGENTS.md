@@ -9,9 +9,9 @@
   adds no workaround for a model's mistakes: the models update often, and the workaround outlives the
   mistake.
 
-`AskCore` is the engine and `AskUI` the Ask screen; a host supplies its own `AskDomain`. How it works,
-the house rules and the glossary: `docs/ARCHITECTURE.md`. What a change has to pass: `CONTRIBUTING.md`.
-Deeper notes: `.claude/references/`.
+`AskCore` is the engine, `AskUI` the Ask screen and `AskIntents` one answer for an App Intent; a host
+supplies its own `AskDomain`. How it works, the house rules and the glossary: `docs/ARCHITECTURE.md`.
+What a change has to pass: `CONTRIBUTING.md`. Deeper notes: `.claude/references/`.
 
 - **Five platforms**, each at a deployment target of 27.2, so an API of 27.2 or earlier takes no
   `#available`. Compile for all five, though Ask shows only on iOS, macOS and visionOS. A host's
@@ -122,5 +122,7 @@ Deeper notes: `.claude/references/`.
   floor means every build is against an SDK of 27.2 or later, so the Duo draws the screen edge to edge
   and, on its side, puts the bars in a strip at the side of the display (ARCHITECTURE.md's bar strip).
   The fold code's gotchas, how to test on a Duo simulator and what's still open: `iphone-duo.md`.
+- **App Intents.** How to try `AskIntents` on a simulator, what the system was seen to do with it there,
+  and what takes a device: `app-intents.md`.
 - **Tips.** Why each tip is as it is: the doc comments of `AskTips.swift`, `AskScreen.swift`'s tip gates
   and the views ARCHITECTURE.md's Tips names. The walk behind them and what it left as it is: `tips.md`.

@@ -368,8 +368,8 @@ step_test() {
   tests_passed "$passed"
 }
 
-# The public API of AskCore and AskUI against the newest release, so a change to
-# what a host compiles against fails here rather than in the host's next bump.
+# The libraries' public API against the newest release, so a change to what a
+# host compiles against fails here rather than in the host's next bump.
 # `swift package diagnose-api-breaking-changes` builds the release tag in a
 # checkout of its own and builds the working tree, dumps each library module's
 # public API, and fails on what was removed, renamed or changed, not on what was

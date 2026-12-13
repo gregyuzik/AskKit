@@ -8,7 +8,8 @@ is a menu on iOS and iPadOS, the last of the bar's leading items; the title's me
 Mac a pop-up in the toolbar and the View menu (⌘1 and ⌘2). The demo opens where it was left, on the
 library the first time. Both domains share one model seam, as a host's Asks would, and each keeps its
 turn going while the other is on screen. The demo declares no Private Cloud Compute entitlement, so it
-always answers on the device.
+always answers on the device. Its App Intent, "Ask the Demo" (`AskDemoIntent`), asks the library one
+question from the Shortcuts app.
 
 Its Ask tab wears `askkit.bubbles`, a custom symbol in its asset catalog, and its mark the symbol's
 `askkit.bubbles.fill` sibling: three speech bubbles of one size, each up and to the right of the one in
@@ -113,8 +114,8 @@ shared schemes (`xcshareddata/xcschemes/`), `project.xcworkspace/contents.xcwork
   Without them a Mac build stops at "Unable to resolve module dependency: 'AskCore'", and a device build
   can't link AskCore and AskUI ("Undefined symbols for architecture arm64e").
 - **One target per platform**, `AskKitDemo_iOS`, `AskKitDemo_macOS` and `AskKitDemo_visionOS`, with a
-  scheme apiece, each compiling `AskKitDemo/` and `Shared/` and linking AskCore and AskUI from the
-  package at `..`. `AskKitDemo_macOS` is a plain window, not Catalyst, so it declares its own category
+  scheme apiece, each compiling `AskKitDemo/` and `Shared/` and linking AskCore, AskUI and AskIntents
+  from the package at `..`. `AskKitDemo_macOS` is a plain window, not Catalyst, so it declares its own category
   (`INFOPLIST_KEY_LSApplicationCategoryType`), and it asks for the App Sandbox and the hardened runtime
   (`ENABLE_APP_SANDBOX`, `ENABLE_HARDENED_RUNTIME`), as a shipping Mac app does. Signed, it carries
   those settings' entitlements and its entitlements file's together, and runs in its container, where
