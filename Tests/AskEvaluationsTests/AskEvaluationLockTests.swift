@@ -112,7 +112,9 @@ import Testing
         #expect(isFree())
     }
 
-    /// Two samples asked at once still go one after the other.
+    /// Two samples asked at once still go one after the other, and the first
+    /// doesn't keep the lock the second waits for: nothing else would give it
+    /// back before the run ends, and the run waits for the second.
     @Test func aKeptLockIsUsedOnceAtATime() async throws {
         let turns = AskLockTurns(length: .seconds(600))
         let lock = lock
@@ -126,12 +128,14 @@ import Testing
             }
             for await _ in waits { break }
             order.withLock { $0.append("first") }
-            // So the first doesn't keep the lock the second waits for.
-            turns.end()
             return second
         })
-        try await second.value
+        // Cancelled with the test, so a lock that is never given back fails
+        // at the time limit and doesn't hang the run.
+        try await withTaskCancellationHandler { try await second.value } onCancel: { second.cancel() }
         #expect(order.withLock { $0 } == ["first", "second"])
+        turns.end()
+        #expect(isFree())
     }
 
     /// Whether somebody else could have the lock now. It asks without waiting,

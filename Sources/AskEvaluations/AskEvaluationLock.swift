@@ -192,6 +192,9 @@ nonisolated final class AskLockTurns: Sendable {
         var isRunning = false
         /// The lock between two samples, and until when it may be kept.
         var kept: (lock: AskEvaluationLock.Held, until: ContinuousClock.Instant)?
+        /// The run's own samples that wait for the file, asked at the same
+        /// time as the one that has it.
+        var waiting = 0
     }
 
     private let length: Duration
@@ -209,7 +212,7 @@ nonisolated final class AskLockTurns: Sendable {
     /// The run is over, and others can have the lock.
     func end() {
         let kept = state.withLock { state in
-            defer { state = State() }
+            defer { (state.isRunning, state.kept) = (false, nil) }
             return state.kept
         }
         kept?.lock.release()
@@ -224,14 +227,23 @@ nonisolated final class AskLockTurns: Sendable {
         // this one waits for the file like anybody else.
         let kept = state.withLock { state in
             defer { state.kept = nil }
+            if state.kept == nil { state.waiting += 1 }
             return state.kept
         }
         let held: AskEvaluationLock.Held
-        if let kept { held = kept.lock } else { held = try await lock.take(onWait: onWait) }
+        if let kept {
+            held = kept.lock
+        } else {
+            defer { state.withLock { $0.waiting -= 1 } }
+            held = try await lock.take(onWait: onWait)
+        }
         let until = kept?.until ?? .now + length
         defer {
             let isKept = state.withLock { state in
-                guard state.isRunning, state.kept == nil, .now < until else { return false }
+                // Not while one of the run's own samples waits for the file:
+                // the run ends after that sample, so nothing would give the
+                // lock back.
+                guard state.isRunning, state.kept == nil, state.waiting == 0, .now < until else { return false }
                 state.kept = (held, until)
                 return true
             }
