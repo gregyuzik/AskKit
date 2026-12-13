@@ -253,9 +253,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// Not through the tab bar: an iPad's along the top is no `TabBar`
     /// element, and in iPhone Duo's strip the tab buttons aren't the
     /// `TabBar`'s descendants. The first match, because the iPad lists each
-    /// tab's button twice, one inside the other. A minimized tab bar lists the
-    /// selected tab alone, so a query for the other one finds nothing, by
-    /// label as through the bar.
+    /// tab's button twice, one inside the other. A minimized tab bar lists
+    /// neither tab (`testTheSlotRidesBesideTheMinimizedTabBar()` says why), so
+    /// a query for one finds nothing, by label as through the bar.
     @MainActor
     private func tab(_ label: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
@@ -644,9 +644,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// The host's tab bar minimizes with it, for the reader alone too.
     ///
     /// In tabs, as a host usually has Ask. The bars are read by their items:
-    /// XCUI reports a minimized bar at its expanded frame, but a minimized
-    /// navigation bar lists no buttons, and a minimized tab bar lists one, the
-    /// tab the reader is on. An iPad's tab bar, along the top, lists none.
+    /// XCUI reports a minimized navigation bar at its expanded frame, but with
+    /// no buttons, and a minimized tab bar, an iPad's along the top included,
+    /// lists no tabs.
     @MainActor
     func testTheNavigationBarMinimizesForTheReaderAndOpensForTheKeyboard() throws {
         let app = launchScripted(DemoLaunchArgument.tabs)
@@ -927,6 +927,17 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// The face rides with the tab bar as it minimizes: above the expanded bar,
     /// beside the Ask button on its row once the reader's scroll minimizes the
     /// bar, and back above the bar when it expands.
+    ///
+    /// **The minimized bar's button is placed, not read.** iOS 27.3 draws it
+    /// and takes its taps, but lists nothing for it: while a tab bar is
+    /// minimized, UIKit hides the whole `UITabBar` from accessibility
+    /// (`accessibilityElementsHidden`), in a plain `TabView` with no slot too.
+    /// So its place is taken from the expanded bar: the square at the leading
+    /// end of the Ask button, which the minimized one is drawn in the middle
+    /// of. A tap there has to expand the bar, so the test fails if the button
+    /// is drawn anywhere else or the face covers it. iOS has stopped hiding
+    /// the bar once `ask.exists` is true with the bar minimized; `ask.frame`
+    /// is the place to read then.
     @MainActor
     func testTheSlotRidesBesideTheMinimizedTabBar() throws {
         try requireTheFaceInTheSlot()
@@ -951,19 +962,33 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let ask = tab("Ask", in: app)
         let library = tab("Library", in: app)
         XCTAssertTrue(library.exists, "The bar is expanded.")
-        _ = restingFrames(of: [face, ask], "Expanded, the face sits above the bar") { $0[0].maxY <= $0[1].minY }
+        let expanded = restingFrames(
+            of: [face, ask], "Expanded, the face sits above the bar"
+        ) { $0[0].maxY <= $0[1].minY }
+        let side = expanded[1].height
+        let minimizedAsk = CGRect(x: expanded[1].minX, y: expanded[1].minY, width: side, height: side)
+        let isBesideAsk = { (face: CGRect) in
+            face.minX > minimizedAsk.maxX && abs(face.midY - minimizedAsk.midY) <= 4
+        }
 
         // Up the thread and back down it, so the scroll down is the reader's.
         root(app).swipeDown()
         root(app).swipeUp()
         XCTAssertTrue(library.waitForNonExistence(timeout: uiTimeout), "The reader's scroll down minimizes the bar.")
-        _ = restingFrames(
-            of: [face, ask], "With the bar minimized, the face is beside the Ask button, on its row"
-        ) { $0[0].minX > $0[1].maxX && abs($0[0].midY - $0[1].midY) <= 4 }
+        _ = restingFrame(
+            of: face, "With the bar minimized, the face is beside the Ask button, on its row", where: isBesideAsk
+        )
 
         root(app).swipeDown()
         XCTAssertTrue(library.waitForExistence(timeout: uiTimeout), "The reader's scroll up expands the bar.")
         _ = restingFrames(of: [face, ask], "The face goes back above it") { $0[0].maxY <= $0[1].minY }
+
+        // Minimized again, for a tap on the button where the test places it.
+        root(app).swipeUp()
+        XCTAssertTrue(library.waitForNonExistence(timeout: uiTimeout), "The next scroll down minimizes it again.")
+        _ = restingFrame(of: face, "The face is beside the Ask button again", where: isBesideAsk)
+        tapThePoint(CGPoint(x: minimizedAsk.midX, y: minimizedAsk.midY), in: app)
+        XCTAssertTrue(library.waitForExistence(timeout: uiTimeout), "A tap on the minimized Ask button expands the bar.")
     }
 
     /// The slot is the Ask tab's: another tab has no composer in it but the
@@ -2713,18 +2738,23 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     }
 
     /// A tap that does nothing but put away what a long press brought up: in
-    /// the middle of the navigation bar, where a phone has its title, at a
-    /// point taken from the window.
+    /// the middle of the navigation bar, where a phone has its title.
+    @MainActor
+    private func tapTheNavigationBar(of app: XCUIApplication) {
+        let bar = app.navigationBars.firstMatch.frame
+        tapThePoint(CGPoint(x: bar.midX, y: bar.midY), in: app)
+    }
+
+    /// A tap at a point on screen, taken from the window.
     ///
-    /// Not `app.tap()`: on iPhone Duo's inner display on its side the
+    /// Not from `app`: on iPhone Duo's inner display on its side the
     /// application's frame reads upright, 669 × 951, in a window 951 × 669,
     /// and a tap at its middle left the question's menu up.
     @MainActor
-    private func tapTheNavigationBar(of app: XCUIApplication) {
+    private func tapThePoint(_ point: CGPoint, in app: XCUIApplication) {
         let window = app.windows.firstMatch
-        let bar = app.navigationBars.firstMatch.frame
         window.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: bar.midX - window.frame.minX, dy: bar.midY - window.frame.minY))
+            .withOffset(CGVector(dx: point.x - window.frame.minX, dy: point.y - window.frame.minY))
             .tap()
     }
 }
