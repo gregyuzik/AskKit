@@ -768,11 +768,21 @@ spending quota until it finishes on Apple's side, and its session is never conti
 
 `AskGenerationGate.shared` serializes on-device generation across the process, first in, first out,
 because overlapping ones race inside the framework and can trip an internal trap. Private Cloud Compute
-passes straight through, a waiter whose task is cancelled leaves the queue, a holder past 90 s is
-presumed wedged and passed over, and the gate isn't re-entrant. A holder lets the next generation in
-only once the generations it started have returned too, within its 90 s (`AskGenerationProducers`): an
-`AppleAskSession` stream generates in a task of its own, which a stopped or abandoned turn lets go of
-while `streamResponse` is still unwinding.
+passes straight through, a waiter whose task is cancelled leaves the queue, and a holder past 90 s is
+presumed wedged and passed over. A holder lets the next generation in only once the generations it
+started have returned too, within its 90 s (`AskGenerationHolder`): an `AppleAskSession` stream generates
+in a task of its own, which a stopped or abandoned turn lets go of while `streamResponse` is still
+unwinding.
+
+**A turn lends its place to its tools.** Apple's Foundation Models skill gives a second session inside a
+tool's body as a use of a tool, since the model that called it generates nothing until the tool returns.
+The turn holds the gate all that time, so a tool that waited there would wait for the turn that is
+waiting for it, until the turn ran out of time. Instead `AskLimitedTool` runs each call of an on-device
+request under a loan of its turn's place (`AskGenerationLoan`). `AskGenerationGate.run` finds
+the loan and lets the tool's generation go ahead, one at a time among the turn's tools. The loan ends
+with the call, which returns only once the generations started under it have ended. Work a tool leaves
+running past that waits at the gate, as does a tool of a Private Cloud Compute turn, which holds no
+gate. Otherwise the gate isn't re-entrant.
 
 **One gate per process.** A host that generates on device outside Ask goes through
 `AskGenerationGate.run`, which always waits at `shared`, as every `AppleModelSeam` does. Neither the

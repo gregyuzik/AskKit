@@ -18,6 +18,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   bold, so `text` can hold `**Kind of Blue**`, and a `Text` given that string, as on a Siri card, draws the
   asterisks. `plainText` reads the Markdown as AskUI does, bold against Chinese and Japanese punctuation
   included, and keeps line breaks. Use it for an App Intent's dialog and card.
+- **A tool can ask the model.** A domain's tool can run a generation of its own through
+  `AskGenerationGate.run` while its on-device turn is answering, as Apple's Foundation Models skill shows.
+  It used to wait for the turn that was waiting for it, until the turn ran out of time. The app's other
+  generations still wait for the turn.
 - **`AskToolContext.offer(notYet:_:)`: a tool offers a card in one call.** A proposing tool gives it the
   sentence that says what hasn't happened and a closure that makes the `AskProposal`. It records the card
   and returns the text for the model: the proposal's receipt, or why there is no card (the answer already

@@ -204,7 +204,7 @@ import Testing
                     await unwinding.hold()
                     order.withLock { $0.append("producer returned") }
                 }
-                AskGenerationProducers.current?.adopt(producer)
+                AskGenerationHolder.current?.adopt(producer)
                 // The reader, which stops when its task is cancelled, as the
                 // engine's loop does when a turn is stopped or abandoned at
                 // its deadline.
@@ -237,7 +237,7 @@ import Testing
         let holder = Task {
             try await AskGenerationGate.run(gate: gate, deadline: .milliseconds(100)) {
                 let producer = Task { await wedged.hold() }
-                AskGenerationProducers.current?.adopt(producer)
+                AskGenerationHolder.current?.adopt(producer)
             }
         }
         try await spin("the producer to start") { wedged.hasArrived }
