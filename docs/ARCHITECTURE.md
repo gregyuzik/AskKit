@@ -1753,16 +1753,16 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    in Apple's own bundles (rule 6): a sentence naming a tool the session lacks has the model call a
    tool the runtime doesn't have, and the engine logs a domain's instructions or `promptPrefix` that
    name one.
-4. **Nothing animates on tokens or tool payloads.** Layout's only animation keys are `AskStage` and the
-   keyboard's coming and going, on one animation (`AskStage.animation`, the keyboard's own spring), though a
-   reader's tap may animate its own change, as New Chat takes the thread away in one piece. Glass that comes
-   and goes (the jump pill, the two banners, the photo chip) animates on its own show flag, on
-   `AskStage.animation` in its own glass group, moving no other frame. The reveal paints ink over text
-   already laid out and never holds text back. What an answer brings besides words arrives once, without
-   moving a frame: tiles only through `AskTileGrid`, a late picture only through `AskPictureArrival`, the
-   rest through `askArrival`. The wait row shows the turn's real tool events, never an invented delay; a
-   tool event animates only a new phrase there, a 0.2 s cross-fade in a row that reserves both its lines
-   from its first frame.
+4. **Nothing animates on tokens or tool payloads.** Layout's only animation keys are `AskStage`, the
+   keyboard's coming and going, and the photo waiting over the composer, for which the first screen's column
+   moves up, all on one animation (`AskStage.animation`, the keyboard's own spring), though a reader's tap
+   may animate its own change, as New Chat takes the thread away in one piece. Glass that comes and goes
+   (the jump pill, the two banners) animates on its own show flag, on `AskStage.animation` in its own glass
+   group, moving no other frame. The reveal paints ink over text already laid out and never holds text back.
+   What an answer brings besides words arrives once, without moving a frame: tiles only through
+   `AskTileGrid`, a late picture only through `AskPictureArrival`, the rest through `askArrival`. The wait
+   row shows the turn's real tool events, never an invented delay; a tool event animates only a new phrase
+   there, a 0.2 s cross-fade in a row that reserves both its lines from its first frame.
 
    *Why:* a stream produces about thirty snapshots a second, and a layout animation keyed to any of them
    re-runs the whole thread as often while the reader is trying to read it.

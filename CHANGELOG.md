@@ -58,6 +58,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **Dragging the screen takes the keyboard and the composer down together.** The composer used to drop behind
   the keyboard at once and leave it to finish alone.
 - **A suggestion you dismiss goes smoothly**, and the others close up after it. They used to jump.
+- **A photo moves the first screen with it** as it arrives over the composer or is taken out. The first
+  screen used to jump.
 - **Typing on a hardware keyboard moves nothing.** In a tab bar's slot, the composer takes the place of the
   face it looks like. The suggestions used to jump up and slide back.
 - **A tap on the empty space around the first screen puts the keyboard away.** Only the column and a little

@@ -209,7 +209,10 @@ public struct AskFirstScreen<Mark: View>: View {
     /// Stacked only: side by side, or in a pane of its own beside iPhone Duo's
     /// fold, nothing to ask stands under it. Nor while VoiceOver is running,
     /// for which it is still the top of the screen: New Chat puts VoiceOver's
-    /// focus on the headline with the keyboard on its way up.
+    /// focus on the headline with the keyboard on its way up. So it never has
+    /// to be hidden from VoiceOver, which a modifier here that came and went
+    /// would do at a cost: `.accessibilityHidden(false)` brings back the mark
+    /// the half hides (`AskAccessibilityHidden.swift`).
     private var aboutLeaves: Bool {
         isMakingRoom && aboutIsCut && !voiceOverIsRunning && !isSideBySide && part == .whole
     }
@@ -421,7 +424,6 @@ public struct AskFirstScreen<Mark: View>: View {
                     .opacity(aboutLeaves ? 0 : 1)
                     // A fade, so it is Reduce Motion's answer as well.
                     .animation(AskStage.animation, value: aboutLeaves)
-                    .accessibilityHidden(aboutLeaves)
                     .frame(minHeight: split?.above)
             }
             if part != .about {

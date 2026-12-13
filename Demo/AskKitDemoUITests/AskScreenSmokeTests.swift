@@ -1405,31 +1405,34 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let rest = restingFrame(of: starters, "The first screen at launch").minY
         let field = app.textFields[Ids.field]
         let button = app.buttons[Ids.send]
-        // The first screen lets its caveat fade while it makes room, and only
-        // then: a column that moved without it would be the keyboard's inset
-        // alone, with the screen never told the keyboard was there.
-        let caveat = app.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH %@", "Ask reads only what you own")
+        // Making room, the column's last line stands clear over the composer: a
+        // column that moved without it would be the keyboard's inset alone, with
+        // the screen never told the keyboard was there, and end under it.
+        let disclosure = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Questions are answered")
         ).firstMatch
-        XCTAssertTrue(caveat.exists)
+        let disclosureAtRest = restingFrame(of: disclosure, "The disclosure at launch").minY
+        let makesRoom = { (message: String) in
+            _ = self.restingFrame(of: disclosure, message) {
+                $0.minY < disclosureAtRest - 1 && $0.maxY <= field.frame.minY
+            }
+        }
 
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
-        XCTAssertTrue(caveat.waitForNonExistence(timeout: uiTimeout), "The keyboard's show makes room.")
+        makesRoom("The keyboard's show makes room")
         wait(button, label: "Dismiss keyboard")
         button.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout))
         _ = restingFrame(of: starters, "The chevron leaves the first screen where it was") { abs($0.minY - rest) <= 1 }
-        XCTAssertTrue(caveat.exists, "Its hide gives the room back.")
 
         field.tap()
         let done = app.buttons[Ids.done]
         XCTAssertTrue(done.waitForExistence(timeout: uiTimeout))
-        XCTAssertTrue(caveat.waitForNonExistence(timeout: uiTimeout), "The second show makes room too.")
+        makesRoom("The second show makes room too")
         done.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout))
         _ = restingFrame(of: starters, "Done leaves the first screen where it was") { abs($0.minY - rest) <= 1 }
-        XCTAssertTrue(caveat.exists, "Its hide gives the room back.")
     }
 
     /// Turned on its side, the first screen sets its copy beside its starters,
