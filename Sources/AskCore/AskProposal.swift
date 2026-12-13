@@ -107,6 +107,7 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
     /// proposal: `notYet`, the host's sentence saying the change hasn't
     /// happened, then where it waits, by the button's own label. The kind
     /// picks the ending, so a hand-off's says confirming opens a form.
+    /// `AskToolContext.offer(notYet:_:)` records a proposal and returns this.
     ///
     ///     return proposal.modelReceipt(notYet: "Jaws is not marked as opened yet.")
     ///     // Jaws is not marked as opened yet. Nothing changes until the

@@ -179,6 +179,87 @@ The evals of the three apps built on AskKit measured these too, on Apple's on-de
   4 of 6 one night and 4 of 12 the next. Run each scenario 12 times, and count the proposing tools'
   calls as well as the answers.
 
+### Actions and settings
+
+**A tool never changes anything itself.** It offers to, on a card under the answer, and `perform(_:)` makes
+the change once the reader confirms it. `context.offer(notYet:_:)`, called inside the tool's
+`withToolCall`, records the card and returns the text for the model:
+
+```swift
+@Generable
+nonisolated struct NewBook: Codable {
+    var bookTitle: String
+}
+
+/// `add_book`: offers to put a book on the reader's shelf.
+nonisolated struct AddBook: Tool {
+    let name = "add_book"
+    let description = "Offers to add a book the user names to their shelf."
+
+    let context: AskToolContext<Book>
+
+    @concurrent func call(arguments: NewBook) async throws -> String {
+        await context.withToolCall { _ in
+            let title = AskPrompt.clamp(arguments.bookTitle, AskPrompt.shortClamp)
+            let said = await context.offer(notYet: "\(title) is not on your shelf yet.") {
+                try AskProposal(title: "Add \(title)", actionLabel: "Add", payload: NewBook(bookTitle: title))
+            }
+            return (said, report: nil)
+        }
+    }
+}
+```
+
+The model repeats what a tool says, so `notYet` is the change an answer would claim, said not to have
+happened, in English and to the person asking: never "the user". An answer holds one card. Where the turn
+already has one, or the card can't be made, the text says so after the same sentence, and the log says
+why.
+
+**For the app's own on/off settings the tool is written.** Describe each setting Ask may change, once:
+
+```swift
+nonisolated enum ShelfSettings {
+    static let all = [
+        AskSetting(
+            id: "dailyPick",
+            title: String(localized: "Daily Pick"),
+            stillOn: "The daily pick is still on.",
+            stillOff: "The daily pick is still off.",
+            isOn: { Shelf.shared.dailyPick },
+            set: { Shelf.shared.setDailyPick($0) }
+        ),
+    ]
+}
+```
+
+Then give the list to both halves, the tool that offers a change and the `perform(_:)` that makes it:
+
+```swift
+func toolGroups(_ context: AskToolContext<Book>) -> [AskToolGroup] {
+    [
+        AskToolGroup(tools: [SearchBooks(context: context)]),
+        AskToolGroup(conversationOnly: true, tools: [
+            AddBook(context: context),
+            AskSettingTool(ShelfSettings.all, context: context),
+        ]),
+    ]
+}
+
+func perform(_ proposal: AskProposal) async throws -> String {
+    if let change = proposal.payload(as: AskSettingRequest.self) {
+        return try await change.apply(to: ShelfSettings.all)
+    }
+    guard let book = proposal.payload(as: NewBook.self) else { throw AskProposalFailure() }
+    return await Shelf.shared.add(book.bookTitle)
+}
+```
+
+The model can pick only an id from the list, so leave out what a question should never change, such as a
+purchase. `title` is the name your settings screen shows, and the rest of the card's words are AskKit's,
+in its 25 languages. The closures run on the main actor, and `set` does everything your own switch does. A
+setting that can't work yet, such as a reminder while notifications are off for your app, says so through
+`refusal:` in place of a card.
+
 ### Isolation and instructions
 
 AskKit builds with main-actor default isolation and `NonisolatedNonsendingByDefault`. In a target that
@@ -296,7 +377,7 @@ does). On iPhone Duo's inner display the screen arranges itself around the fold,
 |---|---|---|
 | Tiles that open a row | A class conformed to `AskItemRouter` (`func open(_ id: Book.ID)`), and `.environment(\.askItemOpener, AskItemOpenAction(router))` above the screen | The router's `open(_:)` types the id: one for another id type opens nothing, and AskKit logs that once per id type. With no opener, tiles are inert. The same opener makes the names an answer's prose gives the rows the turn read into links that open them as their tiles do: in the screen's accent, underlined under Button Shapes (on visionOS in the system's primary color, always underlined), or, with `.proseLinkLook(.prose)` on the screen, in the prose's own color, your foreground style's where you set one, always underlined. With no opener, the prose has no links. An id can name a row deleted since its chat was saved, from a tile or a link: open nothing for it, not an empty page. Keep the router in `@State` or on an object the app holds: two actions on one router are equal, so building the action in a body redraws nothing, and a new router redraws every bank of tiles. |
 | A page pushed over the screen | `.environment(\.askItemIsPushed, pushedID != nil)` on the screen | The screen holds its navigation bar open while it's true: a page pushed while the bar is minimized hangs the app. |
-| Actions the model proposes | A tool records an `AskProposal`, and you implement `AskDomain.perform(_:)` | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches `perform`, off the main actor and once AskKit has saved the yes, so it runs at most once per yes. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept as the tile opener's router is; `perform` is then never called. Leave a proposing tool out where `context.isConversation` is false. |
+| Actions the model proposes | A tool offers an `AskProposal`, and you implement `AskDomain.perform(_:)` ([Actions and settings](#actions-and-settings)) | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches `perform`, off the main actor and once AskKit has saved the yes, so it runs at most once per yes. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept as the tile opener's router is; `perform` is then never called. Put a proposing tool in a `conversationOnly` group. |
 | A photo or a scan | `acceptsPhotoAttachments`, `AskScreen(store:onAttach:)` and `store.attachPhoto(_:label:reference:)`, or `AskScreen(store:composerAccessory:)` | The composer has one accessory button: yours (`AskComposerAccessory`), which wins when you pass both, or the photo button. The photo goes to whichever model answers, the on-device one by default; a model that can't see fails the question with `.photosNotSupported`. On iOS and macOS an image pasted into the field attaches too, with no label (VoiceOver calls it "Photo attached") and no reference. |
 | A spectrum look | `AskScreen(store:spectrum:)` with `.aurora`, or `AskSpectrum([…])` of your colors | The reveal's caret takes a gradient of the colors; the rest keeps `accent`, the composer's send circle included. Increase Contrast puts the accent back. |
 | The Ask tab's glyph | An SF Symbol such as `Image(systemName: "text.bubble.badge.sparkles")`, or a custom symbol through `Image(_:)`, as the tab's `Label` icon | In one color like the bar's other items; AskKit ships none, and the bar swaps in the `.fill` variant itself, a custom symbol's `.fill` sibling included. The demo wears `askkit.bubbles`, a custom symbol in its asset catalog; `Image(systemName:)` finds only SF Symbols. With `.symbolRenderingMode(.palette)` (sparkles first, bubble second) the bar draws the colors as given and doesn't mark the selection, so pass a fixed selected color, resolved for the color scheme: in a tab item's palette, `.tint` and `Color.accentColor` come out system blue, `.primary` black on a dark bar, and a gradient its first color. |
@@ -399,7 +480,8 @@ third party. `AskUI` calls none of these APIs and carries no manifest.
 ## Localization
 
 The screen ships in 25 languages, `en ar cs da de es es-MX fr he id it ja ko nb nl pl pt-BR ru sv th tr uk
-vi zh-Hans zh-Hant`, from two String Catalogs: AskUI's for the screen, AskCore's for the error lines.
+vi zh-Hans zh-Hant`, from two String Catalogs: AskUI's for the screen, AskCore's for the error lines and
+the card that changes one of your settings.
 
 Your copy is yours to localize: AskKit shows your `AskBrand`'s strings, your starters and what your
 domain returns, such as `phrase(for:)` and `basis(for:)`, as you give them. Resolve each from your own

@@ -78,27 +78,31 @@ nonisolated public struct AskSettingTool<Row: AskRow>: Tool {
 
     private func answer(to arguments: Arguments) async -> String {
         guard let setting = settings.first(where: { $0.id == arguments.setting }) else {
-            return AskSettingToolWords.noCard(for: nil, because: .notInTheList, AskSettingToolWords.notInTheList)
+            return noCard(.notInTheList)
         }
         // Ahead of the switch: a reminder that can't arrive isn't "already on".
-        if let refusal = await setting.refusal?(arguments.on) {
-            return AskSettingToolWords.noCard(for: setting, because: .refused, AskSettingToolWords.refusal(refusal))
+        if let line = await setting.refusal?(arguments.on) {
+            return noCard(.refused(setting, line))
         }
         guard await setting.isOn() != arguments.on else {
-            return AskSettingToolWords.noCard(
-                for: setting, because: .alreadySet, AskSettingToolWords.alreadySet(setting, on: arguments.on)
-            )
+            return noCard(.alreadySet(setting, on: arguments.on))
         }
         return await context.offer(notYet: arguments.on ? setting.stillOff : setting.stillOn) {
             try setting.proposal(on: arguments.on)
         }
     }
+
+    /// Logs why there is no card, and returns what the model is told.
+    private func noCard(_ why: AskSettingToolWords.NoCard) -> String {
+        Logger(subsystem: AskBrand.subsystem(nil), category: "ask").notice("[offer] \(why.logLine, privacy: .public)")
+        return why.text
+    }
 }
 
 /// Every word of AskKit's the model reads from `change_setting`, in one place:
 /// the tool's name and description, its arguments' schema, and what it says
-/// where it offers nothing. The rest is the app's (`AskSetting`), or
-/// `AskToolContext.offer(notYet:_:)`'s.
+/// where it offers nothing. The rest is the app's own (`AskSetting`), or what
+/// `AskToolContext.offer(notYet:_:)` says of any card.
 nonisolated enum AskSettingToolWords {
     static let name = "change_setting"
 
@@ -123,40 +127,46 @@ nonisolated enum AskSettingToolWords {
         ])
     }
 
-    /// For a setting that already is what was asked. "The … setting", since
-    /// its name can be a plural or a command, in any language.
-    static func alreadySet(_ setting: AskSetting, on: Bool) -> String {
-        "The \(AskPrompt.clamp(setting.title, AskPrompt.shortClamp)) setting is already \(on ? "on" : "off"), so there is nothing to change."
-    }
+    /// Why a call offers no card: what the model is told, and what the log
+    /// says.
+    nonisolated enum NoCard: Sendable {
+        /// The id isn't one of the app's, which only a model not held to the
+        /// schema can write.
+        case notInTheList
+        /// The setting's own check answered with a line to say instead.
+        case refused(AskSetting, String)
+        /// The setting already is what was asked.
+        case alreadySet(AskSetting, on: Bool)
 
-    /// For an id outside the list, which only a model not held to the schema
-    /// can write. It isn't repeated, since it could be anything.
-    static let notInTheList = "That isn't a setting this app can change here, so nothing is offered."
+        var text: String {
+            switch self {
+            case .notInTheList:
+                // The id isn't repeated, since it could be anything.
+                "That isn't a setting this app can change here, so nothing is offered."
+            case .refused(_, let line):
+                // Made safe as tool output and never cut: the end of it is
+                // often what to do about it.
+                AskPrompt.clamp(line, line.count)
+            case .alreadySet(let setting, let on):
+                // "The … setting", since its name can be a plural or a
+                // command, in any language.
+                "The \(AskPrompt.clamp(setting.title, AskPrompt.shortClamp)) setting is already \(on ? "on" : "off"), so there is nothing to change."
+            }
+        }
 
-    /// The app's own line, made safe as tool output and never cut: the end of
-    /// it is often what to do about it.
-    static func refusal(_ line: String) -> String {
-        AskPrompt.clamp(line, line.count)
-    }
-
-    /// Why a call offered no card.
-    nonisolated enum Reason: String {
-        case notInTheList = "the id isn't in the app's list"
-        case refused = "the app's check refused it"
-        case alreadySet = "it is already as asked"
-    }
-
-    /// `text`, for the model, once the call is logged.
-    static func noCard(for setting: AskSetting?, because reason: Reason, _ text: String) -> String {
-        Logger(subsystem: AskBrand.subsystem(nil), category: "ask")
-            .notice("[offer] \(logLine(noCardFor: setting?.id, because: reason), privacy: .public)")
-        return text
-    }
-
-    /// The setting by the app's own id, and never which way it was asked to
-    /// go. An id outside the list is the model's own words, so it is left out.
-    static func logLine(noCardFor id: String?, because reason: Reason) -> String {
-        "\(name) offered nothing\(id.map { " for \($0)" } ?? ""): \(reason.rawValue)"
+        /// The setting by the app's own id, and never which way it was asked
+        /// to go. An id outside the list is the model's own words, so it is
+        /// left out.
+        var logLine: String {
+            switch self {
+            case .notInTheList:
+                "change_setting offered nothing: the id isn't in the app's list"
+            case .refused(let setting, _):
+                "change_setting offered nothing for \(setting.id): the app's check refused it"
+            case .alreadySet(let setting, _):
+                "change_setting offered nothing for \(setting.id): it is already as asked"
+            }
+        }
     }
 }
 

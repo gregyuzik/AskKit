@@ -18,6 +18,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   bold, so `text` can hold `**Kind of Blue**`, and a `Text` given that string, as on a Siri card, draws the
   asterisks. `plainText` reads the Markdown as AskUI does, bold against Chinese and Japanese punctuation
   included, and keeps line breaks. Use it for an App Intent's dialog and card.
+- **`AskToolContext.offer(notYet:_:)`: a tool offers a card in one call.** A proposing tool gives it the
+  sentence that says what hasn't happened and a closure that makes the `AskProposal`. It records the card
+  and returns the text for the model: the proposal's receipt, or why there is no card (the answer already
+  holds one, or this one couldn't be made). Each way out is logged, with none of the card's words.
+  `AskCollector.record(proposal:)` and `modelReceipt(notYet:)` still work on their own.
+- **`AskSettingTool`: Ask can turn your app's settings on or off.** Describe each setting Ask may change as
+  an `AskSetting`, once. The tool, `change_setting`, offers a change on a card, and only to a setting in
+  your list. In `perform(_:)`, `AskSettingRequest.apply(to:)` makes the change the reader confirmed. The
+  card's words come in AskKit's 25 languages. A payload an app saved as
+  `{"kind":"setting","setting":"…","on":true}` reads as an `AskSettingRequest`.
 
 ## [0.9.2] - 2026-12-08
 

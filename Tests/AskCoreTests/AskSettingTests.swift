@@ -212,13 +212,19 @@ private final class Switches {
         #expect(own.description == "Offers to change an alert setting.")
     }
 
-    /// The line each call leaves in the log: the setting by the app's id, and
-    /// never whether it was asked on or off. An id outside the list is the
-    /// model's own words, so it isn't there.
-    @Test func everyCallWithNoCardIsLoggedByIDAlone() {
-        #expect(AskSettingToolWords.logLine(noCardFor: "backup", because: .refused) == "change_setting offered nothing for backup: the app's check refused it")
-        #expect(AskSettingToolWords.logLine(noCardFor: "backup", because: .alreadySet) == "change_setting offered nothing for backup: it is already as asked")
-        #expect(AskSettingToolWords.logLine(noCardFor: nil, because: .notInTheList) == "change_setting offered nothing: the id isn't in the app's list")
+    /// Each call with no card leaves its line in the log: the setting by the
+    /// app's id, and never its title, the app's line or which way it was asked
+    /// to go.
+    @Test func everyCallWithNoCardIsLoggedByIDAlone() throws {
+        let backup = try #require(switches.settings.last)
+        let lines = [
+            AskSettingToolWords.NoCard.notInTheList, .refused(backup, "Reminders can't arrive."), .alreadySet(backup, on: true)
+        ].map(\.logLine)
+        #expect(lines == [
+            "change_setting offered nothing: the id isn't in the app's list",
+            "change_setting offered nothing for backup: the app's check refused it",
+            "change_setting offered nothing for backup: it is already as asked"
+        ])
     }
 
     /// AskCore's own line for `key`, in whatever language this process reads.
