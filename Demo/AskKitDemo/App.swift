@@ -697,7 +697,7 @@ struct DemoRowPage: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(24)
+            .padding()
         }
         .navigationTitle(Text(verbatim: row.kind.scope.capitalized))
         #if !os(macOS)
