@@ -44,9 +44,12 @@ nonisolated enum AskLanguage {
         return (name == "no" ? "nb" : name, language.script?.identifier)
     }
 
-    /// The language's name in English, for a verdict.
+    /// The language's name in English, for a verdict. Chinese is named with its
+    /// script, which is what tells one from the other.
     static func name(_ code: String) -> String {
-        Locale(identifier: "en").localizedString(forIdentifier: code) ?? code
+        let (language, script) = spoken(code)
+        let identifier = language == "zh" ? "zh-\(script ?? "")" : language ?? code
+        return Locale(identifier: "en").localizedString(forIdentifier: identifier) ?? code
     }
 }
 

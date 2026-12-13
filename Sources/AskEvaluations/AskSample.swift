@@ -57,8 +57,8 @@ nonisolated public struct AskSample: ModelSampleProtocol, Identifiable {
     ///
     /// - Parameters:
     ///   - question: the question, as the reader types it.
-    ///   - id: what a report calls it. Nil uses the question itself, with the
-    ///     ones before it.
+    ///   - id: what a report calls it. Nil uses the question, with the ones
+    ///     before it and how it was asked: "Who wrote it? (on its own)".
     ///   - group: what kind of question it is.
     ///   - earlier: what is asked before it, in the same chat. Those answers
     ///     aren't scored.
@@ -84,7 +84,7 @@ nonisolated public struct AskSample: ModelSampleProtocol, Identifiable {
         let last = Turn(question, mode: mode, scope: scope, photos: photos, expecting: expectation)
         let turns = earlier + [last]
         self.init(
-            id: id ?? turns.map(\.question).joined(separator: " → "),
+            id: id ?? turns.map(\.name).joined(separator: " → ") + (locale.map { " (\($0.identifier))" } ?? ""),
             group: group, chat: turns, locale: locale, isHeldOut: isHeldOut
         )
     }
@@ -142,6 +142,18 @@ nonisolated public struct AskSample: ModelSampleProtocol, Identifiable {
 
         public init(stringLiteral question: String) {
             self.init(question)
+        }
+
+        /// The question, with what tells it from the same words asked another
+        /// way.
+        fileprivate var name: String {
+            let way: String? = switch mode {
+            case .conversation: nil
+            case .reroll: "another pick"
+            case .standalone: "on its own"
+            }
+            let ways = [way, scope.map { "from \($0)" }].compactMap(\.self) + photos.map { "with \($0.label)" }
+            return ways.isEmpty ? question : "\(question) (\(ways.joined(separator: ", ")))"
         }
 
         /// `AskTurnMode`, as it is written to a file.

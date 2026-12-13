@@ -63,6 +63,9 @@ let package = Package(
             resources: [.process("Resources")],
             swiftSettings: memorySafe
         ),
+        // Only a test target links it. It imports Apple's Evaluations
+        // framework and Swift Testing, which ship beside XCTest in Xcode and
+        // not in the system, so an app that linked it wouldn't launch.
         .target(
             name: "AskEvaluations",
             dependencies: ["AskCore"],
@@ -81,6 +84,12 @@ let package = Package(
             path: "Tests/AskUITests",
             swiftSettings: memorySafe
         ),
+        .testTarget(
+            name: "AskEvaluationsTests",
+            dependencies: ["AskCore", "AskEvaluations"],
+            path: "Tests/AskEvaluationsTests",
+            swiftSettings: memorySafe
+        ),
         // **No `swiftSettings`, deliberately.** Nonisolated default isolation,
         // none of the upcoming features — the posture a consumer that does not
         // share ours compiles under.
@@ -92,7 +101,7 @@ let package = Package(
         // stops it testing anything.
         .testTarget(
             name: "AskCrossPostureTests",
-            dependencies: ["AskCore", "AskUI"],
+            dependencies: ["AskCore", "AskUI", "AskEvaluations"],
             path: "Tests/AskCrossPostureTests"
         ),
         // README.md's two samples, built and run again under the approachable
