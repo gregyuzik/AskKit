@@ -25,11 +25,15 @@ public import Testing
 nonisolated public struct AskEvaluationTrait: TestTrait, TestScoping {
     private let evaluates: EvaluationTrait
     private let isAskedFor: @Sendable () -> Bool
+    private let begin: @Sendable () -> Void
+    private let end: @Sendable () -> Void
     private let finish: @Sendable () -> Bool
 
     fileprivate init<Domain: AskDomain>(_ evaluation: AskEvaluation<Domain>) {
         evaluates = .evaluates(evaluation, info: evaluation.info, recordTranscripts: true)
         isAskedFor = { evaluation.isAskedFor }
+        begin = { evaluation.begin() }
+        end = { evaluation.end() }
         finish = { evaluation.finish() }
     }
 
@@ -40,7 +44,11 @@ nonisolated public struct AskEvaluationTrait: TestTrait, TestScoping {
     public func provideScope(
         for test: Test, testCase: Test.Case?, performing function: @concurrent @Sendable () async throws -> Void
     ) async throws {
+        begin()
+        defer { end() }
         try await evaluates.provideScope(for: test, testCase: testCase) {
+            // Before the body, which can take as long as it likes.
+            end()
             if finish() { try await function() }
         }
     }

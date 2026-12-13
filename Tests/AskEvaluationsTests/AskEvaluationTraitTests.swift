@@ -2,6 +2,7 @@
 
 import AskCore
 import Evaluations
+import Foundation
 import Synchronization
 import Testing
 
@@ -19,6 +20,7 @@ import Testing
     /// make anything in.
     private nonisolated static func evaluation(
         label: String?, state: AskTierState = AskTierState(tier: .onDevice, speaksLanguage: true),
+        lock: AskEvaluationLock? = nil,
         output: @escaping @Sendable (String) -> Void = { _ in }
     ) -> AskEvaluation<ShelfDomain> {
         let folder = TestFolder()
@@ -27,7 +29,7 @@ import Testing
             _ = folder
             return ScriptedSeam(status: await AskModelStatus(), states: [state]) { _ in .reading("You own 4 books.") }
         }
-        evaluation.lock = nil
+        evaluation.lock = lock
         evaluation.output = output
         return evaluation
     }
@@ -54,6 +56,20 @@ import Testing
         }.value
         #expect(!ran.withLock { $0 })
         #expect(written.withLock { $0.last }?.contains("not run: appleIntelligenceOff") == true, "\(written.withLock { $0 })")
+    }
+
+    /// The lock is given back once the questions are in, before the body, which
+    /// can take as long as it likes.
+    @Test func theBodyRunsWithoutTheLock() async throws {
+        let folder = TestFolder()
+        let lock = AskEvaluationLock(file: folder.url.appending(path: "one.lock"))
+        let ran = Mutex(false)
+        let test = try #require(Test.current)
+        try await AskEvaluationTrait.asks(Self.evaluation(label: "test", lock: lock)).provideScope(for: test, testCase: nil) {
+            try await lock.withLock(onWait: { Issue.record("the run still has the lock") }, {})
+            ran.withLock { $0 = true }
+        }
+        #expect(ran.withLock { $0 })
     }
 
     /// The report is written out once every question is in.

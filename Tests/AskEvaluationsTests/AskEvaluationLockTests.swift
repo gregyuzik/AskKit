@@ -1,5 +1,6 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+import Darwin
 import Foundation
 import Synchronization
 import Testing
@@ -80,6 +81,67 @@ import Testing
         }
         #expect(try await asking.value.turns.first?.isRight == true)
         #expect(scripted.seam.requests.count == 1)
+    }
+
+    /// A run keeps the lock from one sample to the next, and gives it back at
+    /// its end.
+    @Test func aRunKeepsItBetweenSamples() async throws {
+        let turns = AskLockTurns(length: .seconds(600))
+        turns.begin()
+        for _ in 1...2 {
+            try await turns.withLock(lock, onWait: { Issue.record("a run waited for itself") }, {})
+            #expect(!isFree())
+        }
+        turns.end()
+        #expect(isFree())
+    }
+
+    /// Once its time is up it lets others in, between two samples.
+    @Test func aRunLetsOthersIn() async throws {
+        let turns = AskLockTurns(length: .zero)
+        turns.begin()
+        try await turns.withLock(lock, onWait: {}, {})
+        #expect(isFree())
+        turns.end()
+    }
+
+    /// With no run to end, nothing would give the lock back, so it isn't kept.
+    @Test func aSampleOnItsOwnGivesItBack() async throws {
+        let turns = AskLockTurns(length: .seconds(600))
+        try await turns.withLock(lock, onWait: {}, {})
+        #expect(isFree())
+    }
+
+    /// Two samples asked at once still go one after the other.
+    @Test func aKeptLockIsUsedOnceAtATime() async throws {
+        let turns = AskLockTurns(length: .seconds(600))
+        let lock = lock
+        let (waits, waiting) = AsyncStream<Void>.makeStream()
+        let order = Mutex<[String]>([])
+        turns.begin()
+        try await turns.withLock(lock, onWait: {}, {})
+        let second = try await turns.withLock(lock, onWait: {}, {
+            let second = Task.detached {
+                try await turns.withLock(lock, onWait: { waiting.yield() }, { order.withLock { $0.append("second") } })
+            }
+            for await _ in waits { break }
+            order.withLock { $0.append("first") }
+            // So the first doesn't keep the lock the second waits for.
+            turns.end()
+            return second
+        })
+        try await second.value
+        #expect(order.withLock { $0 } == ["first", "second"])
+    }
+
+    /// Whether somebody else could have the lock now. It asks without waiting,
+    /// so no wait is left behind to take the lock later.
+    private func isFree() -> Bool {
+        // `unsafe`: the path is read as a C string, which lives as long as the
+        // call.
+        let file = unsafe open(lock.file.path(percentEncoded: false), O_RDWR | O_CLOEXEC)
+        defer { close(file) }
+        return flock(file, LOCK_EX | LOCK_NB) == 0
     }
 
     #if os(macOS)

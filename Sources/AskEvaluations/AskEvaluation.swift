@@ -74,8 +74,12 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         try await ask()
     }
 
-    /// The lock each sample is asked under, so that no two processes on the
+    /// The lock the samples are asked under, so that no two processes on the
     /// Mac ask the on-device model at once. Nil for a seam that doesn't ask it.
+    ///
+    /// The trait `.asks(_:)` lets others in once a minute, between two samples.
+    /// With Apple's own trait or `run(info:)` the lock is given back after
+    /// every sample.
     public var lock: AskEvaluationLock? = .shared
 
     /// Where each turn is written as it ends: what was asked, the tool calls,
@@ -85,6 +89,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
 
     private let makeDomain: @Sendable (AskSample) async throws -> Domain
     private let ledger = AskLedger()
+    private let turns = AskLockTurns()
 
     /// An evaluation of the answers one domain gives.
     ///
@@ -221,7 +226,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
             photos.append(attached)
         }
         guard let lock else { return try await ask(sample, photos: photos, domain: domain, seam: seam) }
-        return try await lock.withLock {
+        return try await turns.withLock(lock) {
             guard ledger.isFirst(.waits) else { return }
             output("\(name): waiting, since another evaluation has the on-device model (\(lock.file.path(percentEncoded: false))). "
                 + "If `lockf` started this one on that file, it is waiting for itself: start it without `lockf`.")
@@ -411,6 +416,12 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
             Issue.record("\(name): \(reason)")
         }
     }
+
+    /// A test's trait starts a run. `end()` is always called after it.
+    func begin() { turns.begin() }
+
+    /// The questions are all in, or the run failed: others can have the lock.
+    func end() { turns.end() }
 
     /// Writes the report out once every question is in. False when the run was
     /// stopped, and its numbers say nothing.

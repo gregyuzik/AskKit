@@ -12,8 +12,9 @@ import Synchronization
 /// `AskGenerationGate` keeps order inside one process. This lock keeps it
 /// between processes, with a file that each of them locks.
 ///
-/// `AskEvaluation` takes it around each sample. Take it yourself around any
-/// other code of yours that asks the on-device model from a test:
+/// `AskEvaluation` takes it around its samples, and lets others in once a
+/// minute. Take it yourself around any other code of yours that asks the
+/// on-device model from a test:
 ///
 ///     try await AskEvaluationLock.shared.withLock { … }
 ///
@@ -60,19 +61,20 @@ nonisolated public struct AskEvaluationLock: Sendable {
         onWait: () -> Void = {},
         _ body: () async throws -> T
     ) async throws -> T {
-        let held: Held
-        if let free = try Held(locking: file, waits: false) {
-            held = free
-        } else {
-            onWait()
-            held = try await Waiter().wait(for: file)
-        }
+        let held = try await take(onWait: onWait)
         defer { held.release() }
         return try await body()
     }
 
+    /// The lock, once this process has it, for the caller to give back.
+    fileprivate func take(onWait: () -> Void) async throws -> Held {
+        if let free = try Held(locking: file, waits: false) { return free }
+        onWait()
+        return try await Waiter().wait(for: file)
+    }
+
     /// The file, open and locked.
-    private struct Held {
+    fileprivate struct Held {
         let descriptor: CInt
 
         /// Opens and locks `file`. Nil when somebody else has it and `waits`
@@ -175,6 +177,67 @@ nonisolated public struct AskEvaluationLock: Sendable {
                 return nil
             }
         }
+    }
+}
+
+/// A run's turns with the lock: kept from one sample to the next, until others
+/// have waited a minute.
+///
+/// Letting go after every sample would put a run at the back of the queue each
+/// time. Behind a script that holds the lock for a whole run of its own, that is
+/// minutes for every question.
+nonisolated final class AskLockTurns: Sendable {
+    private struct State {
+        /// Whether there is a run, whose end gives back what is kept.
+        var isRunning = false
+        /// The lock between two samples, and until when it may be kept.
+        var kept: (lock: AskEvaluationLock.Held, until: ContinuousClock.Instant)?
+    }
+
+    private let length: Duration
+    private let state = Mutex(State())
+
+    init(length: Duration = .seconds(60)) {
+        self.length = length
+    }
+
+    /// A run begins. Until it ends, the lock is kept between samples.
+    func begin() {
+        state.withLock { $0.isRunning = true }
+    }
+
+    /// The run is over, and others can have the lock.
+    func end() {
+        let kept = state.withLock { state in
+            defer { state = State() }
+            return state.kept
+        }
+        kept?.lock.release()
+    }
+
+    /// Runs `body` under `lock`, as `AskEvaluationLock.withLock` does, with the
+    /// one the last sample kept if it did.
+    func withLock<T>(
+        _ lock: AskEvaluationLock, onWait: () -> Void, _ body: () async throws -> T
+    ) async throws -> T {
+        // Taken out while it is used, so a sample asked at the same time as
+        // this one waits for the file like anybody else.
+        let kept = state.withLock { state in
+            defer { state.kept = nil }
+            return state.kept
+        }
+        let held: AskEvaluationLock.Held
+        if let kept { held = kept.lock } else { held = try await lock.take(onWait: onWait) }
+        let until = kept?.until ?? .now + length
+        defer {
+            let isKept = state.withLock { state in
+                guard state.isRunning, state.kept == nil, .now < until else { return false }
+                state.kept = (held, until)
+                return true
+            }
+            if !isKept { held.release() }
+        }
+        return try await body()
     }
 }
 

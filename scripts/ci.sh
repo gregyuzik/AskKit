@@ -302,15 +302,15 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 2,089 (AskCoreTests 1,109, AskUITests 866, AskCrossPostureTests 110,
-#   AskReadmeApproachableTests 4).
+#   in: 2,199 (AskCoreTests 1,127, AskUITests 882, AskCrossPostureTests 117,
+#   AskEvaluationsTests 67, AskReadmeApproachableTests 6).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 2,465. The gate's record holds it, and the
+#   runs' count less the skipped: 2,596. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=2089
-SWIFT_TEST_FLOOR=2465
+SWIFT_TEST_FUNCTIONS_FLOOR=2199
+SWIFT_TEST_FLOOR=2596
 step_test() {
   local scratch="$work/coldtest" log="$logs/swift-test.log" events="$logs/swift-test.events.jsonl"
   local ran left passed per floor host stream=()
@@ -368,8 +368,8 @@ step_test() {
   tests_passed "$passed"
 }
 
-# The public API of AskCore and AskUI against the newest release, so a change to
-# what a host compiles against fails here rather than in the host's next bump.
+# The public API of the three libraries against the newest release, so a change
+# to what a host compiles against fails here rather than in the host's next bump.
 # `swift package diagnose-api-breaking-changes` builds the release tag in a
 # checkout of its own and builds the working tree, dumps each library module's
 # public API, and fails on what was removed, renamed or changed, not on what was
