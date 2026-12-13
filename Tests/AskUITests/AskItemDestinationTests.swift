@@ -127,8 +127,9 @@ private struct Screen: View {
         #expect(host.item == "Rumours")
     }
 
-    /// The hang: a page pushed while the navigation bar is minimized never
-    /// finishes its first layout, so the screen has to hear of every push.
+    /// The hang: a long page under a large title never finishes its first
+    /// layout when it's pushed while the navigation bar is minimized, so the
+    /// screen has to hear of every push.
     @Test func theScreenHearsOfAPageAndOfItsGoing() {
         let host = Host()
         let seen = Seen()
@@ -282,8 +283,7 @@ private struct Screen: View {
     }
 
     /// A page the host pushes straight from the thread is over the screen as
-    /// an item's is, and under a minimized bar it would hang the app as one
-    /// would.
+    /// an item's is, and under a minimized bar it can hang the app as one can.
     @Test func theScreenHearsOfTheHostsOwnPagesToo() {
         let host = Host()
         let seen = Seen()

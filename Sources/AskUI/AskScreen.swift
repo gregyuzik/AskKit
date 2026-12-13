@@ -622,8 +622,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         //
         // **`.never` while a page is pushed over the screen**, AskKit's
         // (`askItemDestination`) or the host's (`askItemIsPushed`), from the
-        // push's own update: a page pushed under a minimized bar hangs the app
-        // (`AskNavigationBarMinimization`).
+        // push's own update: a page with a large title can hang the app when
+        // it's pushed under a minimized bar (`AskNavigationBarMinimization`).
         //
         // The navigation bar alone. The tab bar is the host's, which minimizes
         // it with `tabBarMinimizeBehavior(.onScrollDown)` on its own `TabView`:

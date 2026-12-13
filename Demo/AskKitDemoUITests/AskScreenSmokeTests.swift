@@ -1622,8 +1622,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// from a name in the prose, each time with the navigation bar minimized,
     /// and Back comes back to the thread.
     ///
-    /// The failure it guards: a page pushed while the bar is minimized never
-    /// finishes its first layout, and the app hangs until the system kills it
+    /// The failure it guards: a long page under a large title, as
+    /// `DemoRowPage` is, never finishes its first layout when it's pushed
+    /// while the bar is minimized, and the app hangs until the system kills it
     /// (`AskNavigationBarMinimization`). The demo says nothing of its pushes,
     /// as no host that uses `askItemDestination` has to.
     @MainActor

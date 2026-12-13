@@ -320,17 +320,18 @@ can name a book deleted since.
 |---|---|
 | Tiles of your own | `AskItemLink(id: book.id) { BookCover(book: book) }` in your `AskTileGrid`. It is the button and the zoom. AskKit's own tiles need nothing. |
 | To go back to the thread from code, or to know which item is open | `.askItemDestination(item: $openBook) { id in … }`, with `@State private var openBook: Book.ID?`. Nil closes the page. |
-| An item's page that pushes values (`NavigationLink(value:)`) | `.askItemDestination(for: Book.ID.self, path: $path) { id in … }`, with the stack's own path. Without it, SwiftUI takes the item's page off the stack as the next one comes on, and Back skips it. |
+| An item's page that pushes values (`NavigationLink(value:)`) | `.askItemDestination(for: Book.ID.self, path: $path) { id in … }`, with the stack's own path. Without it, the item's page comes straight back on top of the next one. |
 | A window or a sheet, as on the Mac | `.askItemOpener(for: Book.ID.self) { id in openWindow(value: id) }` |
 | An object of your own that opens items | Conform it to `AskItemRouter`, and set `.environment(\.askItemOpener, AskItemOpenAction(router))`. Keep it in `@State`: a new object redraws every tile in the thread. |
 
 With none of these, tiles open nothing and the prose has no links.
 
-**Pages of your own over the screen.** A page pushed while the screen's navigation bar is minimized hangs
-the app, so the screen keeps its bar open while a page is up, and has to hear of every one. With `path:`
-it hears of each page on the path, yours too. Without a path, push yours with a second modifier, after
-the one for your items: `.askItemDestination(item: $chart) { ChartPage(chart: $0) }`. A page you push any
-other way needs `.environment(\.askItemIsPushed, chart != nil)` on the screen.
+**Pages of your own over the screen.** A page with a large title can hang the app when it's pushed while
+the screen's navigation bar is minimized. So the screen keeps its bar open while a page is up, and has to
+hear of every one. With `path:` it hears of each page on the path, yours too. Without a path, push yours
+with a second modifier, after the one for your items:
+`.askItemDestination(item: $chart) { ChartPage(chart: $0) }`. A page you push any other way needs
+`.environment(\.askItemIsPushed, chart != nil)` on the screen.
 
 **The list behind the evidence line** is ready made:
 

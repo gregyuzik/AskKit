@@ -36,8 +36,9 @@ public import SwiftUI
 /// where that object pushes a page itself, four rules come with the push:
 /// - **Say while something is pushed.** Set `askItemIsPushed` on the screen
 ///   from the state the push reads. The screen holds its navigation bar open
-///   while it's true, because a page pushed under the minimized bar hangs the
-///   app, zoom or not (`AskNavigationBarMinimization`).
+///   while it's true, because a page with a large title can hang the app when
+///   it's pushed under the minimized bar, zoom or not
+///   (`AskNavigationBarMinimization`).
 /// - **A zoom takes one `@Namespace` at both ends**:
 ///   `matchedTransitionSource(id:in:)` on the tile, and
 ///   `navigationTransition(.zoom(sourceID:in:))` on the page. Not on the Mac,

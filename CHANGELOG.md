@@ -25,11 +25,11 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **AskKit opens an item's page itself: `askItemDestination`.** One modifier on the screen pushes your page
   for a tile, a row behind the evidence line or a name in the prose. From a tile the page grows out of the
   tile. An item your app no longer has opens nothing. The screen keeps its navigation bar open while the
-  page is up, so a host no longer has to remember `askItemIsPushed` for it: a page pushed while the bar is
-  minimized hangs the app. AskKit keeps track of the open item, or you do (`item:`), or your stack's path
-  does (`path:`), and then your own pages on that path are covered too. For a window or a sheet,
-  `askItemOpener(for:perform:)` hands the id to a closure. A router of your own and `askItemIsPushed` work
-  as before.
+  page is up, so a host no longer has to remember `askItemIsPushed` for it: a page with a large title can
+  hang the app when it's pushed while the bar is minimized. AskKit keeps track of the open item, or you do
+  (`item:`), or your stack's path does (`path:`), and then your own pages on that path are covered too. For
+  a window or a sheet, `askItemOpener(for:perform:)` hands the id to a closure. A router of your own and
+  `askItemIsPushed` work as before.
 - **`AskItemLink`: a tile that opens its item.** It is the button and the zoom in one, for tiles of your
   own. AskKit's own tiles use it.
 - **`AskEvidenceRows` and `AskEvidenceRow`: the list behind the evidence line**, ready made for

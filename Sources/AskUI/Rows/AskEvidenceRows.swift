@@ -69,6 +69,9 @@ public struct AskEvidenceRow<Row: AskRow>: View {
     @Environment(\.askItemOpener) private var opener
     @Environment(\.accessibilityShowBorders) private var showsBorders
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// The room over and under the words, which sets a row apart from the next
+    /// where they are taller than a touch target. It grows with them.
+    @ScaledMetric(relativeTo: .footnote) private var margin: CGFloat = 4
 
     /// Creates the row.
     ///
@@ -125,9 +128,7 @@ public struct AskEvidenceRow<Row: AskRow>: View {
         .font(.footnote)
         .askDeemphasizedText()
         .lineLimit(isStacked ? nil : 1)
-        // What sets a row apart from the next where its words are taller than
-        // a touch target.
-        .padding(.vertical, 4)
+        .padding(.vertical, margin)
         .frame(maxWidth: .infinity, minHeight: AskEvidenceRowDetail.minimumHeight, alignment: .leading)
         .accessibilityElement(children: .combine)
     }

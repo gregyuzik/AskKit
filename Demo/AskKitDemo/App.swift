@@ -664,29 +664,45 @@ struct DemoRowDetail: View {
 #endif
 
 /// A row's own page, as a push shows it and the Mac's sheet does.
+///
+/// **A scroll view under a large title, long enough to scroll**: the page that
+/// hangs the app when it's pushed under a minimized bar
+/// (`AskNavigationBarMinimization`). So the smoke test that opens one there
+/// fails where the bar isn't held open. The rest of the library is there to
+/// make it that long.
 struct DemoRowPage: View {
     let row: DemoRow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(row.title)
-                .font(.largeTitle.weight(.semibold))
-                // The one thing the smoke test needs from this screen: it
-                // asserts the row that opened is the row the tile named,
-                // which is what says the id survived the erasure
-                // `AskItemOpenAction` needs to exist at all.
-                .accessibilityIdentifier(DemoAccessibility.rowDetailTitle)
-            Text(verbatim: "\(row.kind.scope) · \(row.yearText)")
-                .askDeemphasizedText()
-                // A pause where the eye has a middle dot, as on the tile
-                // (`DemoTiles`): VoiceOver with punctuation on would say
-                // "middle dot".
-                .accessibilityLabel(Text(verbatim: "\(row.kind.scope), \(row.yearText)"))
-            Text(row.note)
-            Spacer()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(row.title)
+                    .font(.title.weight(.semibold))
+                    // The one thing the smoke test needs from this screen: it
+                    // asserts the row that opened is the row the tile named,
+                    // which is what says the id survived the erasure
+                    // `AskItemOpenAction` needs to exist at all.
+                    .accessibilityIdentifier(DemoAccessibility.rowDetailTitle)
+                Text(verbatim: "\(row.kind.scope) · \(row.yearText)")
+                    .askDeemphasizedText()
+                    // A pause where the eye has a middle dot, as on the tile
+                    // (`DemoTiles`): VoiceOver with punctuation on would say
+                    // "middle dot".
+                    .accessibilityLabel(Text(verbatim: "\(row.kind.scope), \(row.yearText)"))
+                Text(row.note)
+                Divider()
+                ForEach(DemoRow.all.filter { $0.id != row.id }) { other in
+                    Text(other.title)
+                        .askDeemphasizedText()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(24)
+        .navigationTitle(Text(verbatim: row.kind.scope.capitalized))
+        #if !os(macOS)
+        .toolbarTitleDisplayMode(.large)
+        #endif
     }
 }
 

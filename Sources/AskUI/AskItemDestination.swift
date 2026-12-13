@@ -40,10 +40,10 @@ extension View {
     /// page on the Mac, which has no zoom.
     ///
     /// **The screen's navigation bar stays open while the page is up.** A page
-    /// pushed under a minimized bar hangs the app
-    /// (`AskNavigationBarMinimization`), and a host that pushes for itself has
-    /// to say so each time (`askItemIsPushed`). Here AskKit does the push, so
-    /// there is nothing to remember.
+    /// with a large title can hang the app when it's pushed under a minimized
+    /// bar (`AskNavigationBarMinimization`), and a host that pushes for itself
+    /// has to say so each time (`askItemIsPushed`). Here AskKit does the push,
+    /// so there is nothing to remember.
     ///
     /// To close the page from code, or to know which item is open, hold the
     /// item yourself (`askItemDestination(item:destination:)`). Where the page
@@ -103,10 +103,11 @@ extension View {
     /// onto the path of a stack the host pushes pages of its own on.
     ///
     /// **For a page that pushes values**, with `NavigationLink(value:)` or by
-    /// adding to the path. SwiftUI takes every page pushed without a path off
-    /// the stack as soon as a value is pushed over it ("Understanding the
-    /// navigation stack"), so Back from the next page would land on the
-    /// thread. On the path, the item's page stays where the reader left it.
+    /// adding to the path. SwiftUI takes a page pushed without the path off
+    /// the stack as a value is pushed ("Understanding the navigation stack"),
+    /// and the item is still open: on an iPhone its page came straight back on
+    /// top of the value's. On the path, the next page goes over the item's and
+    /// Back comes back to it.
     ///
     /// ```swift
     /// NavigationStack(path: $path) {
