@@ -165,9 +165,15 @@ import FoundationModels
         let performing = try JSONEncoder().encode(AskProposalOutcome.performing)
         #expect(try JSONDecoder().decode(AskProposalOutcome.self, from: performing) == .performing)
 
-        // A refine pass resolves its tiles as the engine does: an exact title.
+        // A refine pass resolves its tiles as the engine does: an exact title,
+        // and by the first answer's kind, which a call that names none still
+        // compiles without.
         let rows = [CrossPostureRow(id: "Alien"), CrossPostureRow(id: "Aliens")]
         #expect(AskAnswer<CrossPostureRow>.tiles(named: ["Aliens"], text: "Aliens.", matches: rows) == [rows[1]])
+        let first = AskAnswer(text: "Alien is the oldest. Aliens is next.", matches: rows, questionKind: .superlative)
+        #expect(AskAnswer<CrossPostureRow>.tiles(
+            named: ["Alien", "Aliens"], for: first.questionKind, text: first.text, matches: first.matches
+        ) == [rows[0]])
 
         // The photo a question was asked with, as the thread file keeps it.
         let photo = AskQuestionPhoto(label: "Blue record sleeve", reference: "asset-1")
@@ -1068,6 +1074,7 @@ extension CrossPostureTests {
     @Test func theDomainsOtherDefaultsServeAConsumerThatWritesNone() async throws {
         let domain = CrossPostureDomain()
         #expect(domain.turnDeadline == .seconds(45))
+        #expect(!domain.answersAfterFirstCalls)
         #expect(domain.questionKinds == AskQuestionKind.default)
         #expect(domain.maxTurns(for: .privateCloud) == 8 && domain.maxTurns(for: .onDevice) == 3)
         #expect(domain.scopeLine(for: "albums") == nil)

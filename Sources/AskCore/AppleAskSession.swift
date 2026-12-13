@@ -266,7 +266,8 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                     // come with its own snapshots.
                     self.toolEntries.withLock { $0 = [] }
                     self.beginToolCalling(AskToolCalling(
-                        requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls
+                        requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls,
+                        toolsAfterFirstCalls: request.toolsAfterFirstCalls
                     ))
                     let options = GenerationOptions(temperature: request.temperature, maximumResponseTokens: answerCap)
                     let context = ContextOptions(

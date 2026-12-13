@@ -52,7 +52,9 @@ target sharing the posture can catch (`.claude/references/concurrency.md`).
   `askArrival`), and those drawn where it has none (`AskDefaultMark`, `AskDefaultTiles`);
 - what a tool calls: `AskToolContext.withToolCall(_:_:)`, `AskCollector`, `AskActivityRelay.report(_:)`
   and `AskPrompt`'s clamps;
-- what a refine pass calls to clean its follow-ups the engine's way: `AskAnswer.cleanedFollowUps(_:)`;
+- what a refine pass calls to choose its tiles and clean its follow-ups the engine's way:
+  `AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)`, given the first answer's
+  `questionKind`, and `AskAnswer.cleanedFollowUps(_:)`;
 - for a host with more of its own, `AppleAskSession` and `AskTriage.retryAfter(from:)` for a seam over
   its own model router, and `AskAnswering` for its own engine behind the store.
 
@@ -278,15 +280,23 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    follows those, or with only that structure after it, a fence such as `` ```json `` included), made plain
    text (their Markdown read as the prose's, what draws nothing dropped as from a link's question),
    since a chip shows its text as it is and a tap asks it, then kept only as one line of at most 80
-   characters, without repeats, two at most. Its tiles are rows the turn or the thread read: at most 24,
-   none for a count, a total or a yes-or-no, and otherwise chosen in this order:
-   1. when the model says the answer is every match (`showsEveryMatch`), the rows this turn read, never
+   characters, without repeats, two at most. Its tiles are rows the turn or the thread read, at most 24,
+   chosen in this order:
+   1. none for a count or a total;
+   2. for a superlative whose prose names a row, the rows named by the end of the sentence that names the
+      first: a tie shows both, and a runner-up in a later sentence doesn't show. A domain that doesn't
+      list `superlative` never gets this rule, its kinds being normalized first;
+   3. when the model says the answer is every match (`showsEveryMatch`), the rows this turn read, never
       for a follow-up that read nothing, which has no set to show whole;
-   2. the rows the model's titles resolve to, in its order: exact, then the whole title before a name's
-      ellipsis, then a title the tool cut short, then near, this turn's before the thread's at each, and
-      of near ones the row sharing the most of the title;
-   3. when none resolve, the rows its prose names, among this turn's rows (the thread's, when it read
-      none).
+   4. otherwise the rows that both the model's titles resolve to and its prose names, in the titles'
+      order, since the on-device model names the right row and then lists every row it read. Where they
+      share none, the titles' rows, as prose in another language can translate a title. Where no title
+      resolves, the prose's.
+
+   A title resolves exactly, then to the whole title before a name's ellipsis, then to a title the tool
+   cut short, then nearly, this turn's rows before the thread's at each, and of near ones to the row
+   sharing the most of the title. The prose names a row by its title, never by one inside a longer title
+   it names, and a title that a row of this turn and one of the thread's share is this turn's.
 
    Under `.prose` the model chose nothing: the kind is `other`, with no tiles, not even rows the prose
    names.
@@ -319,7 +329,7 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
    can decode as a finished one: the plan fails the turn (`planCap`), and the refine pass keeps the first
    answer (`answerCap`).
 
-   An answer with tiles gets the domain's basis line, if it writes one. A proposal or payload a tool
+   Tiles get the domain's basis line, if it writes one, except a yes-or-no's. A proposal or payload a tool
    recorded rides along. A payload, the domain's own `Encodable` value, is encoded as JSON by AskKit and
    decoded by `payload(as:)`; a value JSON can't hold, or a `Data`, throws as it is recorded. A domain's
    refine pass then runs on the same session, the stream reporting `.refining` when it first asks the
@@ -431,7 +441,18 @@ retrieved for, is thrown away unseen and asked again, once, on the same session,
 reads what it is about in its own words; a stopped one takes the path any stopped answer does. Every
 on-device request under those policies makes at most three calls (`maximumToolCalls`,
 `AskContinuation.onDeviceToolCallsPerRequest`), its tools off from the third, so the model answers from
-what they found, and the routing log says when a request reached them. **The limit
+what they found, and the routing log says when a request reached them. A domain whose every tool returns
+all an answer needs can stop the reading sooner: under `AskDomain.answersAfterFirstCalls`, false by
+default, an on-device request's tools go off once its first step has called any, that step's parallel
+calls all run (`AskGenerationRequest.toolsAfterFirstCalls`). The on-device model
+calls again after a read that answered it: over 24 questions of a host's fixture library (2026-12-13) it
+made 2.0 calls a turn and was right on 21, against 1.2 and 22 from one step, the median turn 1.5 s
+shorter. A request to change an item is looked up first: no wording of 15 had the model propose the change
+in its first step. So a tool that read for a change says so (`AskToolContext.readsForChange()`, carried to
+the request by the budget its call runs under), and the next step is `.required` with the proposing tools
+alone, a `conversationOnly` group's. A call that proposes ends the calls. Leaving those tools on after
+every read got the cards asked for and others nobody had: 6 of 14 ordinary questions called `add_item`.
+**The limit
 binds where the calls run**: every tool of such a session is wrapped (`AskLimitedTool`), and a call past
 the limit, one of a step's parallel calls included, never reaches the host's tool and returns a fixed line
 saying the limit is reached (`AskContinuation.toolCallLimitLine`), since the mode changes only between
@@ -608,15 +629,15 @@ the store share the rule (`AskContinuation.entersTail(tier:prose:)`), so a follo
 the same recap whether or not the app relaunched. After each answer, `referent(from:)` names the rows it
 was about, and the next follow-up's prompt names them, so "those" or "it" resolves against them. Titles
 carry meaning between turns, so the referent widens the newest exchange's titles, as the store widens a
-thread read back from disk: a count or a yes-or-no shows no tiles, and the rows its prose named are its
-only titles. "Another pick" adds a steer naming the rows the last answer chose ("Choose a pick other
-than: …") and runs at temperature 0.8 rather than 0.4.
+thread read back from disk: a count shows no tiles, and the rows its prose named are its only titles.
+"Another pick" adds a steer naming the rows the last answer chose ("Choose a pick other than: …") and
+runs at temperature 0.8 rather than 0.4.
 
 **The record and the seed.** The engine owns the conversation, and a session is a rendering of it. A kept
 conversation keeps a **record** of the same exchanges (`AskExchange`): each its prompt as sent, without
 its photo lines, and its reply as the reader was shown it, every field of the reply shape written: the
-prose, the kind it used (`other` where it chose none), whether it showed every match, its tiles' titles
-and its chips, a follow-ups request's included; a reply shown with no chips (stopped, cut by the
+prose, its kind (`other` where it chose none), whether it showed every match, its tiles' titles (none for
+a yes-or-no) and its chips, a follow-ups request's included; a reply shown with no chips (stopped, cut by the
 deadline, or read back from a chat saved before chips were kept) is seeded with none, and the final rule
 run, seeded so, had 1 Japanese ask in 156 with fewer than two chips, against main's 22. A runaway's text
 never enters, and no reply is answer-only: in #145's trial an answer-only response taught the next reply
@@ -631,7 +652,7 @@ next question or by that question, with the newest exchanges that fit
 (`AskContinuation.seeding(_:budget:)`), and takes the thread's rows into its collector, so it goes on as
 the session it replaces would have, from a follow-up's prompt. A thread read back from disk is seeded
 with its questions, fenced and, on device, ended with the answer language as a live prompt is, and each
-answer's prose, kind, chips and titles (no tiles for a count, a total or a yes-or-no, which showed none),
+answer's prose, kind, chips and titles (no tiles for a count, a total or a yes-or-no, as in the record),
 with no rows: its rows went with its process. So a restored exchange is seeded as the reader saw it: "The
 model follows patterns established in earlier turns" ("Optimizing key-value caching in language model
 sessions"). In plan.md's trial on device, whose seed was the whole record (about 2,100 tokens, the SDK's

@@ -12,9 +12,9 @@ import Synchronization
 /// deadline (the architecture trial's arm T, 23 and 26 calls and no answer).
 ///
 /// `AppleAskSession` writes a new one before each request, from
-/// `AskGenerationRequest.requiresToolCall` and `maximumToolCalls`, so nothing
-/// a request asked carries over into the next, and the profile counts the
-/// request's calls into it as they are made.
+/// `AskGenerationRequest.requiresToolCall`, `maximumToolCalls` and
+/// `toolsAfterFirstCalls`, so nothing a request asked carries over into the
+/// next, and the profile counts the request's calls into it as they are made.
 ///
 /// **The mode changes only between steps.** A step's calls are all made
 /// before the profile reads the mode again, so a step that calls seven times
@@ -28,18 +28,39 @@ nonisolated struct AskToolCalling: Sendable, Equatable {
     /// are `.disallowed`, so the model answers from what they found. Nil: no
     /// limit.
     var maximumToolCalls: Int?
-    /// The tool calls the request has made so far: the profile sets it from
-    /// its `AskToolCallBudget` before it reads `mode`, and never stores it
-    /// back.
+    /// The tools that propose a change, by name, when the request reads in one
+    /// step: after the step that first calls a tool, the rest are off. Nil:
+    /// every tool stays on.
+    ///
+    /// These stay for one more step, `.required`, where a read said it was for
+    /// a change (`readsForChange`) and none of them has been called. Otherwise
+    /// they are `.disallowed` too, and the model answers from what it has.
+    var toolsAfterFirstCalls: Set<String>?
+    /// The tool calls the request has made so far: the profile sets it, and
+    /// the two below, from its `AskToolCallBudget` before it reads `mode`, and
+    /// never stores them back.
     var calls = 0
+    /// The tools those calls were to, by name.
+    var called: Set<String> = []
+    /// A call said it read for a change (`AskToolContext.readsForChange()`).
+    var readsForChange = false
 
     /// The mode the model's next step is offered its tools in. Nil where the
     /// request asked neither a call nor a limit, so such a request runs as a
     /// session with no profile does.
     var mode: GenerationOptions.ToolCallingMode? {
         if let maximumToolCalls, calls >= maximumToolCalls { return .disallowed }
+        if calls > 0, let toolsAfterFirstCalls {
+            let canOffer = !toolsAfterFirstCalls.isEmpty && toolsAfterFirstCalls.isDisjoint(with: called)
+            return readsForChange && canOffer ? .required : .disallowed
+        }
         if requiresToolCall { return calls == 0 ? .required : .allowed }
         return nil
+    }
+
+    /// Whether the model's next step is offered the tool named `name`.
+    func offers(_ name: String) -> Bool {
+        calls == 0 || toolsAfterFirstCalls?.contains(name) ?? true
     }
 }
 
@@ -77,6 +98,8 @@ nonisolated final class AskToolCallBudget: Sendable {
         var limit: Int?
         var taken = 0
         var made: Set<String> = []
+        var called: Set<String> = []
+        var readsForChange = false
         var holder: AskGenerationHolder?
     }
     private let state = Mutex(State())
@@ -94,14 +117,33 @@ nonisolated final class AskToolCallBudget: Sendable {
         state.withLock { $0.holder }
     }
 
-    /// The call with this ID was made: what the profile's `onToolCall` hears.
-    func noteCall(_ id: String) {
-        _ = state.withLock { $0.made.insert(id) }
+    /// The budget of the tool call this task runs in, or nil outside one: how
+    /// a tool's word that it reads for a change reaches its request.
+    @TaskLocal static var current: AskToolCallBudget?
+
+    /// The call with this ID, to the tool named `name`, was made: what the
+    /// profile's `onToolCall` hears.
+    func noteCall(_ id: String, to name: String) {
+        state.withLock { state in
+            state.made.insert(id)
+            state.called.insert(name)
+        }
     }
 
-    /// The calls the request has made so far.
-    var callsMade: Int {
-        state.withLock { $0.made.count }
+    /// The call running now reads for a change (`AskToolContext.readsForChange()`).
+    func noteReadForChange() {
+        state.withLock { $0.readsForChange = true }
+    }
+
+    /// `calling` with what the request has done so far.
+    func reading(_ calling: AskToolCalling) -> AskToolCalling {
+        state.withLock { state in
+            var calling = calling
+            calling.calls = state.made.count
+            calling.called = state.called
+            calling.readsForChange = state.readsForChange
+            return calling
+        }
     }
 
     /// Takes one call's place: true when the request may still run one,
@@ -162,13 +204,16 @@ nonisolated struct AskLimitedTool<Base: Tool>: Tool {
     var includesSchemaInInstructions: Bool { held.tool.includesSchemaInInstructions }
 
     /// A call within the limit borrows the turn's place at the generation
-    /// gate, for a tool that asks the model (`AskGenerationHolder.lending(_:)`).
+    /// gate, for a tool that asks the model (`AskGenerationHolder.lending(_:)`),
+    /// and runs where it can say what it reads for (`AskToolContext.readsForChange()`).
     @concurrent func call(arguments: Base.Arguments) async throws -> Prompt {
         guard budget.take() else { return Prompt(AskContinuation.toolCallLimitLine) }
-        guard let holder = budget.holder else {
-            return try await held.tool.call(arguments: arguments).promptRepresentation
+        return try await AskToolCallBudget.$current.withValue(budget) {
+            guard let holder = budget.holder else {
+                return try await held.tool.call(arguments: arguments).promptRepresentation
+            }
+            return try await holder.lending { try await held.tool.call(arguments: arguments).promptRepresentation }
         }
-        return try await holder.lending { try await held.tool.call(arguments: arguments).promptRepresentation }
     }
 }
 
@@ -218,17 +263,16 @@ nonisolated struct AskToolCallingProfile: LanguageModelSession.DynamicProfile {
     }
 
     /// Read before each step: the request's asks from the session property,
-    /// its calls so far from the budget.
+    /// what it has called so far from the budget.
     var body: some LanguageModelSession.DynamicProfile {
-        var calling = state.wrappedValue
-        calling.calls = budget.callsMade
+        let calling = budget.reading(state.wrappedValue)
         return LanguageModelSession.Profile {
             Instructions(instructions)
-            tools
+            tools.filter { calling.offers($0.name) }
         }
         .model(model)
         .toolCallingMode(calling.mode)
-        .onToolCall { [budget] call in budget.noteCall(call.id) }
+        .onToolCall { [budget] call in budget.noteCall(call.id, to: call.toolName) }
     }
 
     /// Whether a session for `model` and `tools` is built from this profile:

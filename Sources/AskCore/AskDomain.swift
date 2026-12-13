@@ -77,6 +77,36 @@ nonisolated public struct AskToolContext<Row: AskRow>: Sendable {
 }
 
 nonisolated extension AskToolContext {
+    /// Say that the call now running reads for a change the reader asked for,
+    /// such as finding the item to lend, so a request that reads in one step
+    /// (`AskDomain.answersAfterFirstCalls`) takes one more, in which the model
+    /// has to call a tool that proposes a change.
+    ///
+    /// **The model says which it is, and code decides what follows.** Asked to
+    /// change an item, the on-device model looks it up first, whatever the
+    /// instructions say. Left with the proposing tools after every read, it
+    /// also proposed changes nobody asked for: "What should I watch tonight?"
+    /// offered to add a film already owned. So give a tool that reads an
+    /// argument for what it reads for, a choice of "question", "add" and
+    /// "change". Asked that way the model chose rightly on 33 of 35 questions
+    /// and requests in four languages (2026-12-13). A yes-or-no argument got
+    /// 18 of 30.
+    ///
+    /// **Call it only once the read has found what the change needs.** The next
+    /// step has to propose, so it can't say that nothing was found: asked to
+    /// lend a film nobody owns, it would offer some other change. An add is the
+    /// exception, since what is added isn't there yet. A tool that proposes
+    /// still answers for itself where it can't: nothing by that title, already
+    /// so, or which of two.
+    ///
+    /// Call it from the tool's own task, before the call returns. It does
+    /// nothing in a domain that reads in more than one step, on Private Cloud
+    /// Compute, in a one-shot answer, which has no tool that proposes, and in
+    /// a session a host's own seam builds.
+    public func readsForChange() {
+        AskToolCallBudget.current?.noteReadForChange()
+    }
+
     /// Run one tool call's work inside its bookkeeping, in the order this
     /// type states: the call noted with the collector, with `activity` for
     /// the wait row, `body` run with the collector to record into, the call
@@ -162,7 +192,9 @@ nonisolated public struct AskToolGroup: Sendable {
     public let tiers: Set<AskTier>
     /// Whether only a session in a conversation offers these tools
     /// (`AskToolContext.isConversation`). For proposing tools: a one-shot
-    /// answer has no card to confirm a proposal on (`AskProposal`).
+    /// answer has no card to confirm a proposal on (`AskProposal`). Under
+    /// `answersAfterFirstCalls` they are the ones a request goes on to after a
+    /// read for a change (`AskToolContext.readsForChange()`).
     public let conversationOnly: Bool
     /// The tools, built around the session's `AskToolContext` as
     /// `AskDomain.makeTools(_:)` says a tool is.
@@ -214,6 +246,10 @@ nonisolated struct AskToolSelection {
 
     /// The session's tools: every kept group's.
     var tools: [any Tool] { kept.flatMap(\.tools) }
+
+    /// The names of the tools that propose a change: the conversation-only
+    /// groups', since a proposal needs a card to confirm on.
+    var proposing: Set<String> { Set(kept.filter(\.conversationOnly).flatMap { $0.tools.map(\.name) }) }
 
     /// The kept groups' sentences as one paragraph, or nil where none has one.
     var paragraph: String? {
@@ -347,7 +383,10 @@ nonisolated public protocol AskDomain: Sendable {
     /// Whether the thread survives the process.
     var persistence: AskPersistence { get }
     /// The subset of `AskQuestionKind.all` this domain's questions really come
-    /// in. Anything the model returns outside it is normalized to `other`.
+    /// in. Anything the model returns outside it is normalized to `other`,
+    /// except a superlative where `pick` is listed, which is a pick. List
+    /// `superlative` if the reader can ask for the oldest or the best: only
+    /// that kind's tiles leave out a runner-up its answer goes on to name.
     var questionKinds: [AskQuestionKind] { get }
     /// How long one turn may run, counted from the question: the domain's
     /// `deterministicAnswer(for:)`, `overview()` and
@@ -373,6 +412,33 @@ nonisolated public protocol AskDomain: Sendable {
     /// generation (house rule 7), and the tools a turn is grounded by are
     /// fixed for a session's life (house rule 6).
     var grounding: AskGroundingPolicy { get }
+    /// Whether an on-device answer reads in one step: once the model has
+    /// called a tool, the ones that read are off, and it answers from what
+    /// that step found. The calls it makes at once all run, so a question
+    /// about two artists still searches for both. False by default, where it
+    /// may go on calling, three calls a request at most. Private Cloud
+    /// Compute's requests are the same either way.
+    ///
+    /// **A change the reader asked for takes one step more.** Asked for one,
+    /// the on-device model looks the item up before it proposes ("Lend Jaws to
+    /// Sam" searched first under 15 wordings of 15, 2026-12-13). A tool that
+    /// read for a change says so (`AskToolContext.readsForChange()`), and the
+    /// next step has to call a tool of a `conversationOnly` group. Without
+    /// that word such a request ends at its search, with no card. A call that
+    /// proposes ends the calls either way, so no change is proposed twice.
+    ///
+    /// **For a domain whose every tool returns all an answer needs.** The
+    /// on-device model calls again after a read that answered the question,
+    /// and the rows that second call adds reach the answer and its tiles.
+    /// Asked 24 questions of a host's fixture library both ways (2026-12-13),
+    /// it made 2.0 calls a turn and was right on 21, against 1.2 and 22 from
+    /// one step, with the median turn 1.5 s shorter.
+    ///
+    /// The mode is Apple's `.disallowed`, for "when you know the model already
+    /// has enough context in the session to respond without calling any
+    /// tools" ("Expanding generation with tool calling"). Leave it false where
+    /// one tool needs what another found, since that call comes a step later.
+    var answersAfterFirstCalls: Bool { get }
     /// Which reply the model writes for each turn (`AskReplyShape`): the full
     /// one, which says what kind of question it was and which rows to show as
     /// tiles, or `.prose`, the answer and its follow-ups alone.
@@ -793,6 +859,9 @@ nonisolated extension AskDomain {
     /// `.retrieval`: an answer with no retrieval behind it is never shown,
     /// and the app searches for a model that didn't (house rule 2).
     public var grounding: AskGroundingPolicy { .retrieval }
+    /// False: an on-device request may call tools again after its first step,
+    /// three calls at most.
+    public var answersAfterFirstCalls: Bool { false }
     /// `.full`: the model says what kind of question it was and chooses the
     /// tiles.
     public var replyShape: AskReplyShape { .full }

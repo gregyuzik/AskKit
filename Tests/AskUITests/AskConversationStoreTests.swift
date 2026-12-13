@@ -2079,11 +2079,14 @@ import Testing
         #expect(lookup.offersAnotherPick)
     }
 
-    @Test func aCountIsNeverRerollableWhateverTheDomainSays() async {
+    /// The number or the yes is the answer, even over the tiles a yes-or-no
+    /// may show.
+    @Test(arguments: [AskQuestionKind.count, .totalValue, .yesNo])
+    func aNumberOrAYesIsNeverRerollableWhateverTheDomainSays(kind: AskQuestionKind) async {
         var domain = UIDomain()
-        domain.rerollKinds = [AskQuestionKind.count]
+        domain.rerollKinds = [kind]
         let store = makeStore(domain: domain, asker: ScriptedAsker(.init(events: [
-            .answer(.of("Six.", tiles: [UIRow("Rumours")], kind: AskQuestionKind.count))
+            .answer(.of("Six.", tiles: [UIRow("Rumours")], kind: kind))
         ])))
         store.ask("q")
         await settle(store)

@@ -403,10 +403,10 @@ import Testing
         #expect(prose.exchange.reply == AskReplySnapshot(answer: "Play Rumours.", followUps: ["Why?", "Another?"]))
     }
 
-    /// **A count, a total or a yes-or-no seeds no tiles**, as it showed none:
-    /// the titles the store widened its tail with are the rows its prose
-    /// named, which a recap lists, never tiles it showed. An exchange with no
-    /// kind, from a thread an earlier build saved, keeps its titles as tiles.
+    /// **A count, a total or a yes-or-no seeds no tiles**: its tail's titles
+    /// can be the rows its prose named, which the store widened it with for a
+    /// recap to list. An exchange with no kind, from a thread an earlier build
+    /// saved, keeps its titles as tiles.
     @Test(arguments: [AskQuestionKind.count, .totalValue, .yesNo])
     func aCountKindSeedsNoTiles(kind: AskQuestionKind) {
         let restored = AskRecordedExchange(restoring: AskThreadTail(

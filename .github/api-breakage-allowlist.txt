@@ -10,3 +10,9 @@
 // A comment starts with //. The digester reads this file through the C
 // preprocessor, and a line starting with # makes it read the whole list as
 // empty, so `ci.sh api` refuses one.
+
+API breakage: func AskAnswer.tiles(named:showsEveryMatch:text:matches:turnMatches:) has parameter 1 type change from Swift.Bool to AskCore.AskQuestionKind?
+API breakage: func AskAnswer.tiles(named:showsEveryMatch:text:matches:turnMatches:) has parameter 2 type change from Swift.String to Swift.Bool
+API breakage: func AskAnswer.tiles(named:showsEveryMatch:text:matches:turnMatches:) has parameter 3 type change from [Row] to Swift.String
+API breakage: func AskAnswer.tiles(named:showsEveryMatch:text:matches:turnMatches:) has removed default argument from parameter 4
+API breakage: func AskAnswer.tiles(named:showsEveryMatch:text:matches:turnMatches:) has been renamed to func tiles(named:for:showsEveryMatch:text:matches:turnMatches:)

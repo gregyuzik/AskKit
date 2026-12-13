@@ -399,7 +399,10 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// The request's generation on `build`, one session `FakeSeam` built, or
     /// on this one used directly.
     func stream(_ request: AskGenerationRequest, on build: FakeBuiltSession?) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        let calling = AskToolCalling(requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls)
+        let calling = AskToolCalling(
+            requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls,
+            toolsAfterFirstCalls: request.toolsAfterFirstCalls
+        )
         toolCallingAsked.withLock { $0.append(calling) }
         if followsToolCalling.withLock({ $0 }) { pendingToolCalling.withLock { $0 = calling } }
         return stream(
@@ -1272,6 +1275,8 @@ nonisolated struct FakeDomain: AskDomain {
     /// The protocol's default, `.full`, unless a test sets another; as with
     /// `grounding`, a test about the default uses a domain that names none.
     var replyShape: AskReplyShape = .full
+    /// The protocol's default, false, unless a test sets it.
+    var answersAfterFirstCalls = false
 
     /// The nothing-to-ask copy only while the domain retrieves: a domain
     /// that doesn't gives none, or the engine logs the copy as a mistake.
@@ -1321,6 +1326,15 @@ nonisolated struct FakeDomain: AskDomain {
     /// lists some: tools the fake session never runs, there to be counted
     /// and named.
     var toolNames: [String] = []
+    /// The names of the tools that propose a change, in a conversation-only
+    /// group of their own after the rest.
+    var proposingNames: [String] = []
+
+    func toolGroups(_ context: AskToolContext<FakeRow>) -> [AskToolGroup] {
+        let reads = AskToolGroup(makeTools: makeTools(context))
+        guard !proposingNames.isEmpty else { return [reads] }
+        return [reads, AskToolGroup(conversationOnly: true, tools: proposingNames.map { FakeNamedTool(name: $0) })]
+    }
 
     func makeTools(_ context: AskToolContext<FakeRow>) -> [any Tool] {
         bridge.publish(context.collector, relay: context.relay)

@@ -33,9 +33,10 @@ nonisolated public struct AskExchange: Sendable, Equatable {
     /// The reply as the thread keeps it, every field of `shape` set: the
     /// answer's prose as the reader was shown it, the question kind it used
     /// (`other` where it chose none), whether it showed every match, the
-    /// titles of the tiles it showed, and its chips, a follow-ups request's
-    /// included (`AskFollowUpsRequest`). A `.prose` reply holds its answer
-    /// and follow-ups alone, as `AskProseReply` does.
+    /// titles of the tiles it showed (none for a yes-or-no's, as in a thread
+    /// read back from disk), and its chips, a follow-ups request's included
+    /// (`AskFollowUpsRequest`). A `.prose` reply holds its answer and
+    /// follow-ups alone, as `AskProseReply` does.
     public let reply: AskReplySnapshot
     /// The reply the exchange was asked for: `AskReply` for `.full`,
     /// `AskProseReply` for `.prose`.
@@ -75,13 +76,17 @@ nonisolated public struct AskExchange: Sendable, Equatable {
 
     /// The reply `answer` showed the reader: its prose, its kind, the titles
     /// of its tiles, none where `showsEveryMatch` says it showed every match
-    /// (`AskReply.tiles` is empty then), and its chips.
+    /// (`AskReply.tiles` is empty then), and its chips. A yes-or-no writes no
+    /// tiles, though it may have shown some, as one read back from disk
+    /// writes none (`AskRecordedExchange.init(restoring:shape:)`): a seed
+    /// reads the same whether or not the app relaunched.
     static func shown<Row: AskRow>(_ answer: AskAnswer<Row>, showsEveryMatch: Bool) -> AskReplySnapshot {
-        AskReplySnapshot(
+        let writesNoTiles = answer.questionKind.map(AskQuestionKind.showNoTiles.contains) == true
+        return AskReplySnapshot(
             answer: answer.text,
             questionKind: answer.questionKind?.rawValue,
-            showsEveryMatch: showsEveryMatch,
-            tiles: showsEveryMatch ? [] : answer.tiles.map(\.displayTitle),
+            showsEveryMatch: showsEveryMatch && !writesNoTiles,
+            tiles: showsEveryMatch || writesNoTiles ? [] : answer.tiles.map(\.displayTitle),
             followUps: answer.followUps
         )
     }
@@ -135,10 +140,9 @@ nonisolated struct AskRecordedExchange: Sendable {
     /// no rows.
     ///
     /// **A count, a total or a yes-or-no writes no tiles**
-    /// (`AskQuestionKind.showNoTiles`): it showed none, and the titles its
-    /// tail holds are the rows its prose named, which the store widened it
-    /// with for the recap. Whether it showed every match isn't kept, so it
-    /// reads as not.
+    /// (`AskQuestionKind.showNoTiles`): the titles its tail holds can be the
+    /// rows its prose named, which the store widened it with for the recap.
+    /// Whether it showed every match isn't kept, so it reads as not.
     init(restoring tail: AskThreadTail, shape: AskReplyShape) {
         let showedNoTiles = tail.questionKind.map { AskQuestionKind.showNoTiles.contains(AskQuestionKind(rawValue: $0)) }
         self.init(

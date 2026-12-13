@@ -167,6 +167,29 @@ extension AskEngineTests {
         #expect(third.readsBackAsDrawn(on: .onDevice))
     }
 
+    /// **A yes-or-no that showed tiles is seeded with none**, and as no whole
+    /// set, as its thread read back from disk is
+    /// (`AskContinuationTests.aCountKindSeedsNoTiles(kind:)`): the model reads
+    /// of one what it read when a yes-or-no showed no tiles.
+    @Test(arguments: [false, true])
+    func aYesNoIsSeededWithNoTiles(showingEveryMatch every: Bool) async throws {
+        let (engine, _, session, _) = makeSeedingEngine()
+        let chips = ["Which is older?", "Any on vinyl?"]
+        session.scripts([
+            grounded("Yes, **Rumours** and **Go**.", kind: .yesNo, tiles: ["Rumours", "Go"], showsEveryMatch: every, followUps: chips),
+            FakeSession.Script(error: AskError.couldNotAnswer),
+            grounded("Three.")
+        ])
+        let first = await record(engine.ask("do I own any?"))
+        #expect(first.answer?.tiles.count == (every ? FakeRow.six.count : 2))
+        #expect(await record(engine.ask("and then?")).error != nil)
+        await engine.settledWarm()
+        _ = await record(engine.ask("why?"))
+        #expect(session.seededRecords.withLock { $0 }.map { $0.record.map(\.reply) } == [[
+            shown("Yes, **Rumours** and **Go**.", kind: .yesNo, followUps: chips)
+        ]])
+    }
+
     /// **After the deadline**, the answer it cut enters the record as far as
     /// it was drawn, and the next question is seeded with it. The deadline
     /// passes on a `TestClock` once the cut answer is drawn.

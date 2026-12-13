@@ -120,6 +120,28 @@ reads the whole shelf and says so, as the README's sample does. The demo's retur
 rows lack, and a Japanese question about records before 1975, searched as "1975", was answered "none" 9
 of 9 times; reading the whole shelf, it named records 6 of 6.
 
+**Where one read answers the question, stop the model at it.** The on-device model often calls again
+after a read that answered the question, and the rows it adds reach the answer and its tiles. Return true
+from `answersAfterFirstCalls` and a request's tools go off after its first step, whose calls at once all
+run.
+
+**Where your domain also proposes changes, have the search say what it is for.** Asked to lend or retire
+something, the model looks it up before it proposes, whatever the instructions say, so one step would end
+at the search. Give each tool that reads an argument, `purpose`, with the choices "question", "add" and
+"change", and a guide that says when: "add if they ask to add something or say they got it. change if they
+ask to lend, take back, open, seal or retire something, or say they did." The model chose rightly on 33 of
+35, in four languages. Then call `context.readsForChange()`, and the model's next step has to call a tool
+of a `conversationOnly` group, and the answer follows. Leaving the proposing tools on after every search
+instead had the model offer to add a film the reader owned when asked what to watch.
+
+- **On "change", call it only when the read found the item.** The step it adds can't say that there is no
+  such item, so "Lend Inception to Sam", with no Inception, should end at the search. An "add" goes on from
+  a search that found nothing.
+- **On "change", leave out a status the model filtered by.** "Lend Jaws to Sam" came with the status "on
+  loan", which Jaws didn't have yet, so the search said there was no Jaws.
+- **Let the tool that proposes take a whole row for a title.** The model copies "Abbey Road — The Beatles
+  (1969)" as it read it.
+
 **A tool can ask the model.** Run its generation through `AskGenerationGate.run`, as anywhere else in
 your app: in a tool that an on-device turn's model called, it goes ahead inside the turn, while the
 app's other generations wait. The turn's deadline keeps running, so keep the tool's own generation short.
@@ -233,7 +255,9 @@ for first:
 |---|---|---|
 | `starters(overview:window:)` | none | The first screen's questions, and the coaching under a refused or ungrounded answer. `window` is the most that show at once: three on iOS, eight on macOS and visionOS, fewer where the screen is short. |
 | `grounding` | `.retrieval` | Which answers are kept: those grounded in your data, with the grounded retry (`.retrieval`); those a tool call grounded (`.toolCall`); or every answer, recording what grounded it (`.notRequired`). |
+| `questionKinds` | lookup, count, pick, every match, yes or no, other | The kinds your questions come in. List `superlative` if a reader can ask for the oldest or the best: its tiles then leave out a runner-up its answer goes on to name. Without it, a superlative arrives as a pick. |
 | `evidence(for:)` | `.counted` | The line under an answer: AskKit's count of the rows it read, your own words (`.line`), or none. |
+| `answersAfterFirstCalls` | false | Whether an on-device answer reads in one step, where the model would otherwise call again after a read that answered it. Set it when each tool returns all an answer needs. |
 | `replyShape` | `.full` | The answer, its question kind, its tiles and the follow-ups (`.full`), or the answer and follow-ups alone (`.prose`). On the device the prose schema costs 124 tokens of the window, the full one 337. |
 | `promptLines(question:overview:)` | none | Lines such as today's date, sent when a question starts a fresh session. |
 | `promptPrefix` | empty | Fixed words that open every prompt. Keep them byte-stable: a warm session caches them. |

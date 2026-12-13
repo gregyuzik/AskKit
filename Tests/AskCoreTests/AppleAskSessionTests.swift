@@ -441,10 +441,10 @@ struct AppleAskSessionTests {
     /// A session built as the seam builds one on device, over the scripted
     /// model, with the scripted search as its tool.
     private func makeProfiledSession(
-        _ model: ScriptedModel, tool: ScriptedSearch = ScriptedSearch()
+        _ model: ScriptedModel, tool: ScriptedSearch = ScriptedSearch(), more: [any Tool] = []
     ) -> (AppleAskSession, LanguageModelSession) {
         let (inner, toolCalls) = AppleAskSession.makeLanguageModelSession(
-            model: model, tools: [tool], instructions: "Answer."
+            model: model, tools: [tool] + more, instructions: "Answer."
         )
         #expect(toolCalls != nil)
         let session = AppleAskSession(
@@ -469,11 +469,13 @@ struct AppleAskSessionTests {
     }
 
     private func request(
-        _ prompt: String, requiresToolCall: Bool = false, maximumToolCalls: Int? = nil
+        _ prompt: String, requiresToolCall: Bool = false, maximumToolCalls: Int? = nil,
+        toolsAfterFirstCalls: Set<String>? = nil
     ) -> AskGenerationRequest {
         var request = AskGenerationRequest(prompt: prompt, temperature: 0, includeSchemaInPrompt: true)
         request.requiresToolCall = requiresToolCall
         request.maximumToolCalls = maximumToolCalls
+        request.toolsAfterFirstCalls = toolsAfterFirstCalls
         return request
     }
 
@@ -498,6 +500,90 @@ struct AppleAskSessionTests {
         #expect(calling.modes == [.required, .allowed])
         #expect(await session.toolCallCount() == 1)
         #expect(await session.newestToolEntries()?.count == 2, "its call and its output")
+    }
+
+    /// **A request that keeps no tool after its first calls has them off from
+    /// the second step**, under its limit still, and the next request starts
+    /// over.
+    @Test func aRequestThatKeepsNoToolAfterItsFirstCallsTakesOneStep() async throws {
+        let calling = ToolCallingRecorder(wanted: 22)
+        let (session, _) = makeProfiledSession(ScriptedModel(responses: [], calling: calling), more: [ScriptedOffer()])
+        try await drain(session, request(
+            "What should I play?", requiresToolCall: true, maximumToolCalls: 3, toolsAfterFirstCalls: []
+        ))
+        #expect(calling.modes == [.required, .disallowed])
+        #expect(calling.tools == [2, 0])
+        #expect(await newestCalls(session) == 1)
+        calling.reset()
+        try await drain(session, request("Which of those is oldest?", maximumToolCalls: 3))
+        #expect(calling.modes == [nil, nil, nil, .disallowed])
+        #expect(calling.tools == [2, 2, 2, 0])
+    }
+
+    /// **A read for a change is followed by a call that proposes it**: the
+    /// second step is offered the proposing tools alone and has to call one,
+    /// on a model that would stop at its search, and the third answers. The
+    /// next request starts over: its read is for a question, so it answers
+    /// from that.
+    @Test func aReadForAChangeIsFollowedByACallThatProposesIt() async throws {
+        let calling = ToolCallingRecorder(wanted: 0)
+        let isForChange = Mutex(true)
+        let (session, inner) = makeProfiledSession(
+            ScriptedModel(responses: [], calling: calling),
+            tool: ScriptedSearch(isForChange: { isForChange.withLock { $0 } }), more: [ScriptedOffer()]
+        )
+        let offers: Set = [ScriptedOffer.toolName]
+        try await drain(session, request("Lend Rumours.", requiresToolCall: true, maximumToolCalls: 3, toolsAfterFirstCalls: offers))
+        #expect(calling.modes == [.required, .required, .disallowed])
+        #expect(calling.definitions.map { $0.map(\.name) } == [["search", "offer"], ["offer"], []])
+        #expect(toolOutputs(inner.transcript) == ["Rumours", "Offered."])
+        calling.reset()
+        isForChange.withLock { $0 = false }
+        try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3, toolsAfterFirstCalls: offers))
+        #expect(calling.modes == [.required, .disallowed])
+        #expect(calling.definitions.map { $0.map(\.name) } == [["search", "offer"], []])
+    }
+
+    /// **The word that a read is for a change holds no request past its
+    /// limit, and changes nothing where no tool proposes or where the request
+    /// reads in more than one step.**
+    @Test func aReadForAChangeOnlyAddsAStepThatCanPropose() async throws {
+        for (offers, limit, next) in [
+            ([ScriptedOffer.toolName], 1, .disallowed), ([], 3, .disallowed), (nil, 3, .allowed)
+        ] as [(Set<String>?, Int, GenerationOptions.ToolCallingMode)] {
+            let calling = ToolCallingRecorder(wanted: 0)
+            let (session, _) = makeProfiledSession(
+                ScriptedModel(responses: [], calling: calling), tool: ScriptedSearch(isForChange: { true }), more: [ScriptedOffer()]
+            )
+            try await drain(session, request(
+                "Lend Rumours.", requiresToolCall: true, maximumToolCalls: limit, toolsAfterFirstCalls: offers
+            ))
+            #expect(calling.modes == [.required, next], "\(String(describing: offers)), \(limit)")
+        }
+    }
+
+    /// **A call that proposes ends the calls**, made first or after a read,
+    /// so a change is proposed once.
+    @Test func aCallThatProposesEndsTheCalls() {
+        var calling = AskToolCalling(requiresToolCall: true, maximumToolCalls: 3, toolsAfterFirstCalls: ["offer"])
+        #expect(calling.mode == .required)
+        calling.calls = 1
+        calling.called = ["offer"]
+        #expect(calling.mode == .disallowed)
+        calling.readsForChange = true
+        #expect(calling.mode == .disallowed)
+        calling.called = ["search"]
+        #expect(calling.mode == .required)
+        #expect(calling.offers("offer") && !calling.offers("search"))
+    }
+
+    /// **Said outside a session's tool call, it does nothing**, as in a
+    /// host's own test of its tool.
+    @Test func readingForAChangeOutsideASessionDoesNothing() {
+        #expect(AskToolCallBudget.current == nil)
+        AskToolContext<FakeRow>(
+            collector: AskCollector(), relay: AskActivityRelay(), rowLimit: 8, tier: .onDevice, isConversation: true
+        ).readsForChange()
     }
 
     /// **A response's tool entries and calls are read from its snapshots**
@@ -1083,7 +1169,8 @@ nonisolated final class ToolRuns: Sendable {
     func note() { state.withLock { $0 += 1 } }
 }
 
-/// The session's one tool, which the scripted model calls by name.
+/// The session's tool, which the scripted model calls by name: the first a
+/// step is offered.
 nonisolated struct ScriptedSearch: Tool {
     static let toolName = "search"
     let name = Self.toolName
@@ -1097,11 +1184,27 @@ nonisolated struct ScriptedSearch: Tool {
 
     /// Where each run is counted, when a test asks.
     var runs: ToolRuns?
+    /// Whether a run says it reads for a change.
+    var isForChange: (@Sendable () -> Bool)?
 
     func call(arguments: Arguments) async throws -> String {
         runs?.note()
+        if isForChange?() == true {
+            AskToolContext<FakeRow>(
+                collector: AskCollector(), relay: AskActivityRelay(), rowLimit: 8, tier: .onDevice, isConversation: true
+            ).readsForChange()
+        }
         return "Rumours"
     }
+}
+
+/// A second tool, one that proposes a change.
+nonisolated struct ScriptedOffer: Tool {
+    static let toolName = "offer"
+    let name = Self.toolName
+    let description = "Offers to add a record."
+
+    func call(arguments: ScriptedSearch.Arguments) async throws -> String { "Offered." }
 }
 
 /// A latch the calls that run wait at until `opensAt` of them have arrived,
@@ -1273,7 +1376,8 @@ nonisolated final class ScriptedExecutor: LanguageModelExecutor {
             if mode == .required || (mode != .disallowed && made < calling.wanted) {
                 for call in 0..<calling.parallel {
                     await channel.send(.toolCalls(action: .toolCall(
-                        id: calling.parallel == 1 ? "call-\(made)" : "call-\(made)-\(call)", name: ScriptedSearch.toolName,
+                        id: calling.parallel == 1 ? "call-\(made)" : "call-\(made)-\(call)",
+                        name: request.enabledToolDefinitions.first?.name ?? ScriptedSearch.toolName,
                         action: .appendArguments(#"{"query":"records"}"#, tokenCount: 4)
                     )))
                 }

@@ -18,10 +18,35 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   bold, so `text` can hold `**Kind of Blue**`, and a `Text` given that string, as on a Siri card, draws the
   asterisks. `plainText` reads the Markdown as AskUI does, bold against Chinese and Japanese punctuation
   included, and keeps line breaks. Use it for an App Intent's dialog and card.
+- **`AskDomain.answersAfterFirstCalls`: an on-device answer that reads in one step.** The on-device model
+  often calls a tool again after a read that already answered the question, which takes longer and adds
+  rows that don't belong to the answer. Return true when each of your tools returns all an answer needs.
+  It is false by default, and changes nothing on Private Cloud Compute. A seam of your own finds what to do
+  in `AskGenerationRequest.toolsAfterFirstCalls`.
+- **`AskToolContext.readsForChange()`: the card after the search.** Asked to lend or retire something, the
+  model looks it up first. Under `answersAfterFirstCalls`, call this from the tool that looked it up, once
+  it has found it, and the model's next step has to propose the change. Without it, such a request ends at
+  the search. Give that tool an argument in which the model says "question", "add" or "change".
 - **A tool can ask the model.** A domain's tool can run a generation of its own through
   `AskGenerationGate.run` while its on-device turn is answering, as Apple's Foundation Models skill shows.
   It used to wait for the turn that was waiting for it, until the turn ran out of time. The app's other
   generations still wait for the turn.
+
+### Changed
+
+- **`AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)` takes the question's kind.**
+  `for:` is nil by default, so a call without it still compiles. If your `refine` calls it, pass the first
+  answer's `questionKind`: a count or a total then shows no tiles, and a superlative leaves out its
+  runner-up.
+- **A yes-or-no can show tiles.** Nothing else about it changes: it has no basis line and no "Another
+  pick". `AskQuestionKind.showNoTiles` still lists it, and no longer says which answers show tiles.
+
+### Fixed
+
+- **The tiles under an answer are the things it names.** The on-device model could name the right thing
+  and then list everything it had read, so the pictures contradicted the words. Now a thing it listed
+  gets no tile when the words name only others, and "which is my oldest?" shows the oldest without the
+  runner-up its next sentence names. That last one needs `superlative` in your `questionKinds`.
 
 ## [0.9.2] - 2026-12-08
 

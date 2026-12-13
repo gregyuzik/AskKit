@@ -1025,23 +1025,26 @@ import Testing
         #expect(answer.followUps.isEmpty)
     }
 
-    @Test func aDeadlineKeepsNoTilesForAKindThatShowsNone() async throws {
-        // A finished tile list still yields to the question's kind, as it does
-        // on an answer the deadline never touched.
+    /// A finished tile list still yields to the question's kind, as it does
+    /// on an answer the deadline never touched: none for a count, and a
+    /// yes-or-no's with no basis line, though the cut answer keeps no kind.
+    @Test(arguments: [(AskQuestionKind.count, []), (.yesNo, ["Rumours"])])
+    func aDeadlineKeepsTheTilesTheKindShows(kind: AskQuestionKind, tiles: [String]) async throws {
         let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(120)
+        domain.basisText = "Because."
         let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(FakeSession.Script(
-            snapshots: [.answering(
-                "Yes, two of them", kind: AskQuestionKind.yesNo, tiles: ["Rumours"], followUps: ["Which"]
-            )],
+            snapshots: [.answering("Two of them", kind: kind, tiles: ["Rumours"], followUps: ["Which"])],
             hangsAfterSnapshots: true, toolCallsAfter: 1
         ))
         let recording = await record(engine.ask("q"), advancing: clock, by: .milliseconds(120))
         let answer = try #require(recording.answer)
         #expect(answer.isTruncated)
-        #expect(answer.tiles.isEmpty)
+        #expect(answer.questionKind == nil)
+        #expect(answer.tiles.map(\.displayTitle) == tiles)
+        #expect(answer.basis == nil)
     }
 
     @Test func aDeadlineKeepsNoneOfTheRepliesStructureWrittenIntoTheProse() async throws {
@@ -1691,8 +1694,8 @@ import Testing
     /// it and wrote the reply's structure after it, which is where a Japanese
     /// runaway starts (#145): the follow-ups here are two it recorded. One
     /// the cap cut part-way goes. Cut before its follow-ups, the answer is
-    /// truncated and keeps no tiles and no kind; a kind that shows none shows
-    /// none however far the model got.
+    /// truncated and keeps no tiles and no kind. A count shows none, and a
+    /// yes-or-no has no basis line, however far the model got.
     @Test func aReplyCappedInItsFollowUpsKeepsItsFinishedAnswer() async throws {
         var domain = FakeDomain()
         domain.basisText = "The one you played least."
@@ -1714,7 +1717,8 @@ import Testing
             capped(["Which of"]),
             capped([]),
             capped(nil),
-            capped(["Which", "Who？」]}<ctrl46>"], kind: .yesNo)
+            capped(["Which", "Who？」]}<ctrl46>"], kind: .yesNo),
+            capped(["Which", "Who？」]}<ctrl46>"], kind: .count)
         ])
         let closed = try #require(await record(engine.ask("what should I play?", mode: .standalone)).answer)
         #expect(!closed.isTruncated)
@@ -1747,8 +1751,14 @@ import Testing
         let yesNo = try #require(await record(engine.ask("do I have two?", mode: .standalone)).answer)
         #expect(!yesNo.isTruncated)
         #expect(yesNo.questionKind == AskQuestionKind.yesNo)
-        #expect(yesNo.tiles.isEmpty)
+        #expect(yesNo.tiles.map(\.displayTitle) == ["Rumours"])
+        #expect(yesNo.basis == nil)
         #expect(yesNo.followUps == ["Which", "Who？"])
+        let count = try #require(await record(engine.ask("how many?", mode: .standalone)).answer)
+        #expect(!count.isTruncated)
+        #expect(count.questionKind == AskQuestionKind.count)
+        #expect(count.tiles.isEmpty)
+        #expect(count.basis == nil)
     }
 
     /// Under `.prose` a reply the cap cut in its follow-ups keeps its whole
@@ -4522,18 +4532,43 @@ import Testing
         #expect(log.turns.withLock { $0 }.last?.grounding == AskGrounding.nothing)
     }
 
-    @Test func aYesNoAnswerShowsNoTiles() async {
-        // The schema tells the model a plain yes or no shows none, but an
-        // empty list falls back to the rows the prose names, and this prose
-        // names Rumours. The kind decides: a yes or no shows no tiles
+    @Test func aYesNoAnswerShowsTheRowsItNamesAndNoBasisLine() async {
+        // The rows it names show as any answer's do, and the yes is still the
+        // answer: nothing was chosen, so the domain isn't asked why
         // (`AskQuestionKind.showNoTiles`).
-        let (engine, seam, _) = makeEngine()
-        seam.session(for: .privateCloud).script(grounded(
-            "Yes, **Rumours** is on the shelf.", kind: AskQuestionKind.yesNo, tiles: []
-        ))
-        let recording = await record(engine.ask("Do I own Rumours?"))
-        #expect(recording.answer?.questionKind == AskQuestionKind.yesNo)
-        #expect(recording.answer?.tiles.isEmpty == true)
+        var domain = FakeDomain()
+        domain.basisText = "Because."
+        let (engine, seam, _) = makeEngine(domain: domain)
+        let session = seam.session(for: .privateCloud)
+        session.script(grounded("Yes, **Rumours** is on the shelf.", kind: AskQuestionKind.yesNo, tiles: ["Go", "Rumours"]))
+        let yes = await record(engine.ask("Do I own Rumours?", mode: .standalone))
+        #expect(yes.answer?.questionKind == AskQuestionKind.yesNo)
+        #expect(yes.answer?.tiles.map(\.displayTitle) == ["Rumours"])
+        #expect(yes.answer?.basis == nil)
+        session.script(grounded("No, you don't.", kind: AskQuestionKind.yesNo, tiles: []))
+        let no = await record(engine.ask("Do I own Tusk?", mode: .standalone))
+        #expect(no.answer?.tiles.isEmpty == true)
+        #expect(no.answer?.basis == nil)
+    }
+
+    @Test func onlyADomainThatListsSuperlativesTilesOneByItsFirstSentence() async {
+        // The kind is normalized before it decides the tiles, so without
+        // `superlative` in `questionKinds` this is a pick, and shows what its
+        // list and its prose share, the runner-up too.
+        for (kinds, shown) in [
+            (AskQuestionKind.default + [.superlative], ["Kind of Blue"]),
+            (AskQuestionKind.default, ["Rumours", "Kind of Blue"])
+        ] {
+            var domain = FakeDomain()
+            domain.kinds = kinds
+            let (engine, seam, _) = makeEngine(domain: domain)
+            seam.session(for: .privateCloud).script(grounded(
+                "**Kind of Blue** is the oldest, from 1959. **Rumours** is next.", kind: .superlative,
+                tiles: ["Rumours", "Go", "Kind of Blue"]
+            ))
+            let recording = await record(engine.ask("Which is my oldest record?"))
+            #expect(recording.answer?.tiles.map(\.displayTitle) == shown)
+        }
     }
 
     // MARK: - Scripts written without spaces
