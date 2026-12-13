@@ -85,7 +85,8 @@ extension View {
     /// chart under an answer opens: a second modifier, after the items' own,
     /// with the host's value for that page. After, because the tiles open
     /// through the one nearest the screen. The screen's bar stays open for
-    /// either page.
+    /// either page. The value is `Hashable` and `Sendable`, as an id is, so a
+    /// module that defaults to the main actor declares its type `nonisolated`.
     ///
     /// - Parameters:
     ///   - item: The id of the item whose page is open, or nil for none.
