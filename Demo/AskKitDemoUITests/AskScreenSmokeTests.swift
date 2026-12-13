@@ -1383,7 +1383,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// through the chevron and through Done, the two ways out that never touch
     /// the scroll view, so nothing but the screen itself can put it back.
     ///
-    /// `AskInRangeScrollTarget` is what puts it back. Measured without it, this
+    /// `AskFirstScreenScrollTarget` is what puts it back. Measured without it, this
     /// test failed on its first assertion, the starters 82.7 pt above where
     /// they started.
     ///
@@ -1405,7 +1405,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let rest = restingFrame(of: starters, "The first screen at launch").minY
         let field = app.textFields[Ids.field]
         let button = app.buttons[Ids.send]
-        // The first screen lets its caveat go while it makes room, and only
+        // The first screen lets its caveat fade while it makes room, and only
         // then: a column that moved without it would be the keyboard's inset
         // alone, with the screen never told the keyboard was there.
         let caveat = app.staticTexts.matching(

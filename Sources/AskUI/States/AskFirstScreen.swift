@@ -68,7 +68,7 @@ public struct AskFirstScreen<Mark: View>: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverIsRunning
     /// Whether the half that only informs starts above the top of what the
     /// scroll view shows, as it does where the keyboard leaves no room for the
-    /// whole column.
+    /// whole column. Never where a host draws this view in no scroll view.
     @State private var aboutIsCut = false
     /// Where the column goes around a fold across the screen, from
     /// `AskScreen` (`AskFoldSplit`), and `acrossFold` says what this screen
@@ -415,7 +415,8 @@ public struct AskFirstScreen<Mark: View>: View {
                 VStack(spacing: Self.spacing) { about() }
                     .frame(maxWidth: isSideBySide ? .infinity : Self.stackedWidth)
                     .onGeometryChange(for: Bool.self) { proxy in
-                        proxy.frame(in: .scrollView(axis: .vertical)).minY < 0
+                        let scrollView = NamedCoordinateSpace.scrollView(axis: .vertical)
+                        return proxy.bounds(of: scrollView) != nil && proxy.frame(in: scrollView).minY < 0
                     } action: { aboutIsCut = $0 }
                     .opacity(aboutLeaves ? 0 : 1)
                     // A fade, so it is Reduce Motion's answer as well.

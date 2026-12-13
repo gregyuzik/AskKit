@@ -40,9 +40,23 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   runner-up.
 - **A yes-or-no can show tiles.** Nothing else about it changes: it has no basis line and no "Another
   pick". `AskQuestionKind.showNoTiles` still lists it, and no longer says which answers show tiles.
+- **The first screen slides up whole with the keyboard.** The gaps between its lines no longer close, and
+  the mark, the headline, the sentence and the caveat fade together where the keyboard leaves no room for
+  them. On a tall phone the mark and the headline used to stay; an iPad held upright still shows all of it.
+  At rest on an iPhone the column sits a little lower, in the middle of the space over the composer.
 
 ### Fixed
 
+- **The first screen and the composer move with the keyboard as one piece.** The mark, the suggestions, the
+  composer and the copy going away each ran on an animation of its own, and the suggestions trailed the
+  keyboard by about an eighth of a second. Everything now starts with the keyboard, moves on its spring and
+  turns back with it: the keyboard coming and going, a suggestion tapped, New Chat, and the composer rising
+  out of a tab bar's slot.
+- **A tap counts while the screen is still moving.** A suggestion or Send tapped while the first screen slid
+  up did nothing.
+- **Dragging the screen takes the keyboard and the composer down together.** The composer used to drop behind
+  the keyboard at once and leave it to finish alone.
+- **A suggestion you dismiss goes smoothly**, and the others close up after it. They used to jump.
 - **The tiles under an answer are the things it names.** The on-device model could name the right thing
   and then list everything it had read, so the pictures contradicted the words. Now a thing it listed
   gets no tile when the words name only others, and "which is my oldest?" shows the oldest without the

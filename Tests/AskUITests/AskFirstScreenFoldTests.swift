@@ -24,7 +24,8 @@ import Testing
 /// - the button by the room it takes: in a lower half too short for it, the
 ///   column grows by exactly what the button is over.
 ///
-/// Decided, not yet seen: nothing here has been looked at on an iPhone Duo.
+/// Of these, the nothing-to-ask screen in a tabletop has been looked at on an
+/// iPhone Duo simulator. The rest is decided and not yet seen.
 @MainActor
 @Suite(.hangBackstop) struct AskFirstScreenFoldTests {
 
@@ -49,7 +50,7 @@ import Testing
         var action: String?
         var disclosure = "Questions are answered on this device."
         var part = AskFirstScreenPart.whole
-        var keyboardIsUp = false
+        var isMakingRoom = false
     }
 
     private func cantServe(
@@ -84,13 +85,13 @@ import Testing
             ),
             starters: screen.starters,
             answersWithoutModel: screen.answersWithoutModel,
+            isMakingRoom: screen.isMakingRoom,
             onStarter: { _ in },
             nothingToAskAction: screen.action.map { AskNothingToAskAction($0) {} },
             mark: { _ in Color(red: 1, green: 0, blue: 0) }
         )
         .environment(\.askFoldSplit, split)
         .environment(\.askFirstScreenPart, screen.part)
-        .environment(\.askFirstScreenKeyboardIsUp, screen.keyboardIsUp)
         .environment(\.colorScheme, .light)
         .background(Color.white)
     }
@@ -352,11 +353,8 @@ import Testing
     /// can't serve with no starters to keep, for a host that needs a model
     /// and for one that answers without.
     ///
-    /// Nor does the keyboard's flag move anything of its own: these columns
-    /// animate on it and lay nothing out by it, so with it up and no fold
-    /// each is the picture it is with it down. `AskScreen` ends an
-    /// arrangement while its keyboard is up by setting no split in the
-    /// environment.
+    /// Nor does making room for the keyboard move anything in them
+    /// (`theKeyboardMovesNothingInsideTheColumn`).
     @Test func lyingFlatOrTypingTheScreensWithNoHalvesAreTheColumnTheyAreWithNoFold() async throws {
         let screens = [
             nothing(),
@@ -370,22 +368,28 @@ import Testing
             let lyingFlat = try await render(screen, split: flat)
             #expect(lyingFlat.matches(whole))
             var typing = screen
-            typing.keyboardIsUp = true
+            typing.isMakingRoom = true
             let typed = try await render(typing, split: nil)
             #expect(typed.matches(whole))
         }
     }
 
-    /// The keyboard's flag moves nothing of the screen that can't serve with
-    /// its starters either, in one column or parted at a fold.
-    @Test func theKeyboardsFlagMovesNothingOfAScreenWithTwoHalves() async throws {
-        let screen = cantServe(starters: three, answersWithoutModel: true)
-        var typing = screen
-        typing.keyboardIsUp = true
-        for split in [nil, bent] {
-            let down = try await render(screen, split: split)
-            let up = try await render(typing, split: split)
-            #expect(up.matches(down))
+    /// **The keyboard moves nothing inside the column**, on the ready screen or
+    /// the one that can't serve with its starters, in one column or parted at a
+    /// fold: making room for it, each is the picture it is at rest. So the
+    /// column slides with the keyboard as one piece, by the scroll view's move
+    /// alone, and none of it keeps a clock of its own. What fades is what the
+    /// scroll view has no room for, and these are drawn in none.
+    @Test func theKeyboardMovesNothingInsideTheColumn() async throws {
+        for screen in [Screen(phase: .ready, starters: three), cantServe(starters: three, answersWithoutModel: true)] {
+            var typing = screen
+            typing.isMakingRoom = true
+            for split in [nil, bent] {
+                let down = try await render(screen, split: split)
+                let up = try await render(typing, split: split)
+                #expect(!down.inkRows.isEmpty)
+                #expect(up.matches(down))
+            }
         }
     }
 

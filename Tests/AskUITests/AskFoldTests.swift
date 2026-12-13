@@ -265,7 +265,7 @@ import Testing
     }
 
     /// With the keyboard up, what it leaves below the fold is too short for a
-    /// half, and the column goes back to making room.
+    /// half.
     @Test func aFoldTheKeyboardCoversSplitsNothing() {
         #expect(split(across(at: 369, height: 24, active: true), height: 494) == nil)
     }
@@ -295,29 +295,17 @@ import Testing
         )
     }
 
-    /// **The split is back before the keyboard's hide says so.** The view
-    /// follows the keyboard, the heights here being the ones logged through
-    /// a show and a hide on the same display: the keyboard's coming takes the
-    /// lower half, and its going gives the view back while the composer is
-    /// still held over where it was, 54 pt short of rest. That is tall enough
-    /// for a half, so the screen has the split in hand when the hide's
-    /// message lowers its flag, and the halves part in the flag's own
-    /// transaction, on the keyboard's first key
-    /// (`AskFirstScreen.onKeyboard`).
-    ///
-    /// With the insets taken off twice the lower half read 70 pt there, no
-    /// split, and the split came back after the flag, on no key: the halves
-    /// parted in one frame.
-    @Test func theSplitIsBackWhileTheComposerIsStillUp() {
+    /// **The keyboard's way up takes the split, and its way down gives it
+    /// back**, at the heights logged through a show and a hide on the same
+    /// display. A column that followed would open and close its halves while it
+    /// slid, so the screen keeps the last split while its keyboard is up
+    /// (`AskScreen.firstScreenFoldSplit`).
+    @Test func theKeyboardLeavesNoRoomForTheLowerHalf() {
         let bend = AskFold(frame: CGRect(x: 0, y: 373.5, width: 669, height: 40), isActive: true)
         #expect(AskFoldSplit.around(bend, height: 730)?.below == 316.5)
         for keyboardUp in [519.0, 465, 374, 320] {
             #expect(AskFoldSplit.around(bend, height: keyboardUp) == nil)
         }
-        #expect(
-            AskFoldSplit.around(bend, height: 676)
-                == AskFoldSplit(above: 373.5, gap: 40, below: 262.5, isBent: true)
-        )
     }
 
     /// A fold top to bottom, or none, leaves the first screen centered.

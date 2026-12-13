@@ -1202,9 +1202,10 @@ and persists, restores and archives the thread.
 `AskStage` is the one animation key a turn can reach. It changes only with the thread's shape: a turn
 appears, the last turn gets its first words, a turn completes, the wait row comes or goes, or the screen
 swaps between a first screen and the thread. Layout animates on it with one constant,
-`AskStage.animation` (`.snappy(duration: 0.28)`, none under Reduce Motion), so everything one change of
-Stage moves, even the face in a host's slot outside the screen's transaction, moves on one curve. Its
-`phase` picks the screen:
+`AskStage.animation` (none under Reduce Motion), so everything one change of Stage moves, even the face in
+a host's slot outside the screen's transaction, moves on one curve. That curve is the system keyboard's
+spring, so a suggestion tapped with the keyboard up, which changes the Stage and puts the keyboard away,
+is one move. Its `phase` picks the screen:
 
 | Phase | Shows |
 |---|---|
@@ -1221,13 +1222,20 @@ main actor under the domain's `turnDeadline`. A device that can't serve shows so
 is read, since that outranks the library. An overview still out at the deadline is abandoned: the one
 read before stands, and a first one opens the ready screen, as on a library nothing is known of.
 
-The keyboard drives the two other keys, and neither changes on a stream. One is **making room**: the
-ready first screen closes up for the keyboard over the keyboard's own 0.38 s, dropping its sentence and
-scope caveat and closing its gaps from 16 to 10 pt, through extra-large text and never in compact
-height. In a window under 860 pt tall, such as iPhone Duo's outer display, the mark and headline go too,
-and with the keyboard down the space under the column keeps its making-room 12 pt, since the whole space
-would tip the column into scrolling (`AskFirstScreenArrangement`). The other is **the composer rising
-out of the slot**, over the keyboard.
+**The keyboard moves the rest, on its own animation.** SwiftUI lays the screen out for the keyboard
+inside the keyboard's animation, and `AskKeyboardReader` hears it come and go in that same pass, from the
+safe area it changes (`SafeAreaRegions.keyboard`) and not from its notifications, which reach an observer
+after the pass. So whatever the screen changes in answer is laid out there too, and UIKit carries it from
+where it is to where it ends on the keyboard's spring: one start, one curve, and one turn back if the
+reader changes their mind half-way. It carries two things:
+- **Making room.** A first screen with two halves slides up whole until its end, the starters and the
+  disclosure, stands over the composer. Nothing in the column moves against the rest of it. What no longer
+  fits at the top, the half that only informs, fades on the same spring; where the whole column fits, as on
+  an iPad upright, it stays. Not in compact height or at the accessibility sizes, where the scroll view
+  keeps the reader's place.
+- **The composer rising out of the slot**, from the face's place to the keyboard's top edge, and back.
+
+Neither changes on a stream.
 
 ### The first screens
 
@@ -1251,10 +1259,9 @@ side over a host's slot, the column drops its sentence and offers two starters
 
 On visionOS every target, the starters' chips included, is at least 60 pt tall (`AskGrowth.touchTarget`)
 and the column is always stacked. Its starters take the reading width while its copy keeps 460 pt
-(`AskFirstScreen.columnWidth`), and it keeps 12 pt under it, since no keyboard rises in the window
-(`AskFirstScreenArrangement.keepsWholeSpace`). In a host's 900 × 700 window five starters take three rows
-in English and two in German, and the column fits above the composer; at 460 pt, with the bar's height
-kept under it, the last starter sat behind the composer. At the accessibility sizes the column scrolls,
+(`AskFirstScreen.columnWidth`). In a host's 900 × 700 window five starters take three rows in English and
+two in German, and the column fits above the composer; at 460 pt the last starter sat behind the composer.
+At the accessibility sizes the column scrolls,
 and ends at the composer's top. Side by side, as on iOS, each half would be 320 pt, the starters still
 one to a row.
 
@@ -1378,8 +1385,10 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
   is taken to its end.
 - **The motion.** A new question's scroll, the follow and the pill's jump share one curve, ease-out over
   0.25 s, with no travel under Reduce Motion; a resize's scroll is instant, the resize being the motion.
-- **The keyboard.** `scrollDismissesKeyboard(.immediately)` puts it away as a drag begins, except on
-  visionOS, and sending a question drops it.
+- **The keyboard.** A drag puts it away as it begins, except on visionOS, and sending a question drops it.
+  On iOS the composer's goes as a tap puts it away (`AskKeyboard`), with the composer riding it down:
+  `scrollDismissesKeyboard(.immediately)`, which still serves a host's own field, resigned the composer only
+  once the keyboard had gone, and the composer dropped behind it.
 
 ### The composer and the keyboard
 
@@ -1645,7 +1654,8 @@ measurements):
   conversation keeps to the trailing side of a bend, and flat takes the whole width.
 - **Upright**, the fold runs across, and only the first screens move (`AskFoldSplit`): one with two
   halves parts at the fold, what only informs above and what to ask below, and one with none keeps
-  clear of a bend. No arrangement applies with the keyboard up or at the accessibility sizes.
+  clear of a bend. The keyboard slides the column up with its halves parted as they were. No arrangement
+  applies at the accessibility sizes.
 - **The conversation is one view in every arrangement.** Only the leading pane comes and goes, so
   opening or closing the device keeps the thread's scroll position and the composer's focus.
 
@@ -1745,8 +1755,8 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    tool the runtime doesn't have, and the engine logs a domain's instructions or `promptPrefix` that
    name one.
 4. **Nothing animates on tokens or tool payloads.** Layout's only animation keys are `AskStage` and the
-   keyboard's two, though a reader's tap may animate its own change, as New Chat takes the thread away in
-   one piece. Glass that comes and goes (the jump pill, the two banners, the photo chip) animates on its
+   keyboard's coming and going, on one animation (`AskStage.animation`, the keyboard's own spring), though a
+   reader's tap may animate its own change, as New Chat takes the thread away in one piece. Glass that comes and goes (the jump pill, the two banners, the photo chip) animates on its
    own show flag, on `AskStage.animation` in its own glass group, moving no other frame. The reveal
    paints ink over text already laid out and never holds text back. What an answer brings besides words
    arrives once, without moving a frame: tiles only through `AskTileGrid`, a late picture only through
@@ -1843,13 +1853,20 @@ Each is the obvious thing to try, ruled out for the reason given.
   (`containerSize` minus `contentInsets`) swung from 618 to 414 to 466 pt, settling on the content's own
   height, since the scroll view sizes to its content. A `GeometryReader` around the scroll view gave a
   steady 670 pt, keyboard up or down, but defeated the scroll view's keyboard avoidance, making a clipped
-  disclosure unreachable. Left alone, the scroll view insets itself correctly, and three
-  `defaultScrollAnchor`s tell it which end to show for each kind of change.
+  disclosure unreachable. Left alone, the scroll view insets itself correctly, two `defaultScrollAnchor`s
+  say where a column opens and where one that fits stands, and `AskFirstScreenScrollTarget` where it goes
+  with the keyboard.
+- **Closing the first screen's column up for the keyboard**, to 0.9.2: the sentence and the caveat went and
+  the gaps closed from 16 to 10 pt, so the mark and the headline stayed in sight on a tall phone. It was five
+  clocks: the keyboard's for the scroll view, SwiftUI's for the column inside it, and one each for the copy
+  going, the composer's rise and the swap to the thread. The suggestions reached half-way about 130 ms after
+  the composer did. On the keyboard's own spring, SwiftUI's layout inside the scroll view still started two
+  to three frames late.
 - **`scrollDismissesKeyboard(.interactively)`.** Twice it left the keyboard stopped half-way down, focus
   still on and nothing able to raise it, in a state that survived relaunching the app and rebooting the
   simulator and cleared only by erasing the simulator; one of the two was New Chat building the first
-  screen already scrolled to its end under a raised keyboard. The same flows under `.immediately` on a
-  fresh simulator didn't stick. The cause wasn't established.
+  screen already scrolled to its end under a raised keyboard. The cause wasn't established. New Chat builds
+  that screen again now, and with the keyboard put away as a tap does it has come down clean every time.
 - **A `.hard` top scroll edge effect on the iOS thread.** Apple's guidance names a style only where the
   automatic one doesn't suit, and SDK 27's automatic style is made for a thread passing under a
   navigation bar. Side by side on SDK 27, `.hard` ghosts a little less at rest as an accent-colored
@@ -1993,7 +2010,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   device's window couldn't hold it, starting a new conversation that carries the tail ([The
   hand-down](#the-hand-down)).
 - **ink**: what the reveal paints: glyphs already laid out, brought up from a blur (`AskRevealRenderer`).
-- **making room**: the ready first screen closing up for the keyboard, over the keyboard's own 0.38 s.
+- **making room**: a first screen sliding up whole with the keyboard, so what to ask stands over the
+  composer, and what only informs fading where it no longer fits.
 - **mark**: the host's glyph (`mark(_:)`, or `AskDefaultMark`), lit in the wait row and on the ready
   first screen, unlit on the other two.
 - **mirror**: `AskModelStatus`, the main-actor copy of the seam's state that the screen reads: the next
