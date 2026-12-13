@@ -100,7 +100,7 @@ public actor AskEngine<Domain: AskDomain> {
     /// tool the session lacks, and logged (`makeSession`), once an engine.
     private var saidLackingTool = false
     /// The tools of the newest session built that propose a change, by name:
-    /// the ones a request keeps after its first step under
+    /// the ones a request goes on to after a read for a change, under
     /// `AskDomain.answersAfterFirstCalls`. A domain gives the same groups for
     /// every session, so they are any session's of this engine.
     private var proposingTools: Set<String> = []

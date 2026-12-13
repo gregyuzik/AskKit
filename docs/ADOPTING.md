@@ -122,9 +122,18 @@ of 9 times; reading the whole shelf, it named records 6 of 6.
 
 **Where one read answers the question, stop the model at it.** The on-device model often calls again
 after a read that answered the question, and the rows it adds reach the answer and its tiles. Return true
-from `answersAfterFirstCalls` and the tools that read go off after a request's first step, whose calls at
-once all run. The tools of a `conversationOnly` group stay: asked to lend or retire something, the model
-looks it up before it proposes, whatever the instructions say.
+from `answersAfterFirstCalls` and a request's tools go off after its first step, whose calls at once all
+run.
+
+**Where your domain also proposes changes, have the search say what it is for.** Asked to lend or retire
+something, the model looks it up before it proposes, whatever the instructions say, so one step would end
+at the search. Give each tool that reads an argument, `purpose`, with the choices "question" and "change",
+and call `context.readsForChange()` when it says "change". The model's next step then has to call a tool
+of a `conversationOnly` group, and the answer follows. One app's guide for it reads "change if they ask to
+add, lend, take back, open, seal or retire something, or say they did", and the model chose rightly on 29
+of 30. Leaving the proposing tools on after every search instead had it offer to add a film the reader
+owned when asked what to watch. Where a search named nothing to change, don't call it: "What have I lent
+out?" was the one the model got wrong.
 
 **A tool can ask the model.** Run its generation through `AskGenerationGate.run`, as anywhere else in
 your app: in a tool that an on-device turn's model called, it goes ahead inside the turn, while the

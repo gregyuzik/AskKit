@@ -77,6 +77,28 @@ nonisolated public struct AskToolContext<Row: AskRow>: Sendable {
 }
 
 nonisolated extension AskToolContext {
+    /// Say that the call now running reads for a change the reader asked for,
+    /// such as finding the item to lend, so a request that reads in one step
+    /// (`AskDomain.answersAfterFirstCalls`) takes one more, in which the model
+    /// has to call a tool that proposes a change.
+    ///
+    /// **The model says which it is, and code decides what follows.** Asked to
+    /// change an item, the on-device model looks it up first, whatever the
+    /// instructions say. Left with the proposing tools after every read, it
+    /// also proposed changes nobody asked for: "What should I watch tonight?"
+    /// offered to add a film already owned. So give a tool that reads an
+    /// argument for what it reads for, a choice of "question" and "change",
+    /// and call this on "change". Asked that way the model chose rightly on 29
+    /// of 30 questions and requests (2026-12-13). A yes-or-no argument got 18.
+    ///
+    /// Call it from the tool's own task, before the call returns. It does
+    /// nothing in a domain that reads in more than one step, on Private Cloud
+    /// Compute, in a one-shot answer, which has no tool that proposes, and in
+    /// a session a host's own seam builds.
+    public func readsForChange() {
+        AskToolCallBudget.current?.noteReadForChange()
+    }
+
     /// Run one tool call's work inside its bookkeeping, in the order this
     /// type states: the call noted with the collector, with `activity` for
     /// the wait row, `body` run with the collector to record into, the call
@@ -162,9 +184,9 @@ nonisolated public struct AskToolGroup: Sendable {
     public let tiers: Set<AskTier>
     /// Whether only a session in a conversation offers these tools
     /// (`AskToolContext.isConversation`). For proposing tools: a one-shot
-    /// answer has no card to confirm a proposal on (`AskProposal`). They stay
-    /// on after a request's first step, where `answersAfterFirstCalls` turns
-    /// the rest off.
+    /// answer has no card to confirm a proposal on (`AskProposal`). Under
+    /// `answersAfterFirstCalls` they are the ones a request goes on to after a
+    /// read for a change (`AskToolContext.readsForChange()`).
     public let conversationOnly: Bool
     /// The tools, built around the session's `AskToolContext` as
     /// `AskDomain.makeTools(_:)` says a tool is.
@@ -389,10 +411,13 @@ nonisolated public protocol AskDomain: Sendable {
     /// may go on calling, three calls a request at most. Private Cloud
     /// Compute's requests are the same either way.
     ///
-    /// **The tools of a `conversationOnly` group stay**, up to the same three
-    /// calls: they propose a change, and asked for one, the on-device model
-    /// looks the item up before it proposes ("Lend Jaws to Sam" searched first
-    /// under 15 wordings of 15, 2026-12-13).
+    /// **A change the reader asked for takes one step more.** Asked for one,
+    /// the on-device model looks the item up before it proposes ("Lend Jaws to
+    /// Sam" searched first under 15 wordings of 15, 2026-12-13). A tool that
+    /// read for a change says so (`AskToolContext.readsForChange()`), and the
+    /// next step has to call a tool of a `conversationOnly` group. Without
+    /// that word such a request ends at its search, with no card. A call that
+    /// proposes ends the calls either way, so no change is proposed twice.
     ///
     /// **For a domain whose every tool returns all an answer needs.** The
     /// on-device model calls again after a read that answered the question,

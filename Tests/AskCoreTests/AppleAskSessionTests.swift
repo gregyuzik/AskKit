@@ -520,21 +520,70 @@ struct AppleAskSessionTests {
         #expect(calling.tools == [2, 2, 2, 0])
     }
 
-    /// **A request that keeps some is offered those alone after its first
-    /// calls**: a model that looked an item up goes on to offer the change,
-    /// up to the request's limit, and the next request is offered them all.
-    @Test func aRequestThatKeepsSomeToolsIsOfferedThoseAloneAfterItsFirstCalls() async throws {
-        let calling = ToolCallingRecorder(wanted: 22)
-        let (session, inner) = makeProfiledSession(ScriptedModel(responses: [], calling: calling), more: [ScriptedOffer()])
-        try await drain(session, request(
-            "Add Rumours.", requiresToolCall: true, maximumToolCalls: 3, toolsAfterFirstCalls: [ScriptedOffer.toolName]
-        ))
-        #expect(calling.modes == [.required, .allowed, .allowed, .disallowed])
-        #expect(calling.definitions.map { $0.map(\.name) } == [["search", "offer"], ["offer"], ["offer"], []])
-        #expect(toolOutputs(inner.transcript) == ["Rumours", "Offered.", "Offered."])
+    /// **A read for a change is followed by a call that proposes it**: the
+    /// second step is offered the proposing tools alone and has to call one,
+    /// on a model that would stop at its search, and the third answers. The
+    /// next request starts over: its read is for a question, so it answers
+    /// from that.
+    @Test func aReadForAChangeIsFollowedByACallThatProposesIt() async throws {
+        let calling = ToolCallingRecorder(wanted: 0)
+        let isForChange = Mutex(true)
+        let (session, inner) = makeProfiledSession(
+            ScriptedModel(responses: [], calling: calling),
+            tool: ScriptedSearch(isForChange: { isForChange.withLock { $0 } }), more: [ScriptedOffer()]
+        )
+        let offers: Set = [ScriptedOffer.toolName]
+        try await drain(session, request("Lend Rumours.", requiresToolCall: true, maximumToolCalls: 3, toolsAfterFirstCalls: offers))
+        #expect(calling.modes == [.required, .required, .disallowed])
+        #expect(calling.definitions.map { $0.map(\.name) } == [["search", "offer"], ["offer"], []])
+        #expect(toolOutputs(inner.transcript) == ["Rumours", "Offered."])
         calling.reset()
-        try await drain(session, request("And my books?", maximumToolCalls: 1, toolsAfterFirstCalls: [ScriptedOffer.toolName]))
+        isForChange.withLock { $0 = false }
+        try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3, toolsAfterFirstCalls: offers))
+        #expect(calling.modes == [.required, .disallowed])
         #expect(calling.definitions.map { $0.map(\.name) } == [["search", "offer"], []])
+    }
+
+    /// **The word that a read is for a change holds no request past its
+    /// limit, and changes nothing where no tool proposes or where the request
+    /// reads in more than one step.**
+    @Test func aReadForAChangeOnlyAddsAStepThatCanPropose() async throws {
+        for (offers, limit, next) in [
+            ([ScriptedOffer.toolName], 1, .disallowed), ([], 3, .disallowed), (nil, 3, .allowed)
+        ] as [(Set<String>?, Int, GenerationOptions.ToolCallingMode)] {
+            let calling = ToolCallingRecorder(wanted: 0)
+            let (session, _) = makeProfiledSession(
+                ScriptedModel(responses: [], calling: calling), tool: ScriptedSearch(isForChange: { true }), more: [ScriptedOffer()]
+            )
+            try await drain(session, request(
+                "Lend Rumours.", requiresToolCall: true, maximumToolCalls: limit, toolsAfterFirstCalls: offers
+            ))
+            #expect(calling.modes == [.required, next], "\(String(describing: offers)), \(limit)")
+        }
+    }
+
+    /// **A call that proposes ends the calls**, made first or after a read,
+    /// so a change is proposed once.
+    @Test func aCallThatProposesEndsTheCalls() {
+        var calling = AskToolCalling(requiresToolCall: true, maximumToolCalls: 3, toolsAfterFirstCalls: ["offer"])
+        #expect(calling.mode == .required)
+        calling.calls = 1
+        calling.called = ["offer"]
+        #expect(calling.mode == .disallowed)
+        calling.readsForChange = true
+        #expect(calling.mode == .disallowed)
+        calling.called = ["search"]
+        #expect(calling.mode == .required)
+        #expect(calling.offers("offer") && !calling.offers("search"))
+    }
+
+    /// **Said outside a session's tool call, it does nothing**, as in a
+    /// host's own test of its tool.
+    @Test func readingForAChangeOutsideASessionDoesNothing() {
+        #expect(AskToolCallBudget.current == nil)
+        AskToolContext<FakeRow>(
+            collector: AskCollector(), relay: AskActivityRelay(), rowLimit: 8, tier: .onDevice, isConversation: true
+        ).readsForChange()
     }
 
     /// **A response's tool entries and calls are read from its snapshots**
@@ -1135,9 +1184,16 @@ nonisolated struct ScriptedSearch: Tool {
 
     /// Where each run is counted, when a test asks.
     var runs: ToolRuns?
+    /// Whether a run says it reads for a change.
+    var isForChange: (@Sendable () -> Bool)?
 
     func call(arguments: Arguments) async throws -> String {
         runs?.note()
+        if isForChange?() == true {
+            AskToolContext<FakeRow>(
+                collector: AskCollector(), relay: AskActivityRelay(), rowLimit: 8, tier: .onDevice, isConversation: true
+            ).readsForChange()
+        }
         return "Rumours"
     }
 }

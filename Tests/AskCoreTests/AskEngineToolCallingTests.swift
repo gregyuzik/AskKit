@@ -158,8 +158,8 @@ extension AskEngineTests {
     /// **A domain that answers after the first calls gets one step of them**,
     /// on device alone: a model that would search on is stopped after its
     /// first step, on a follow-up too, and Private Cloud Compute's is not. The
-    /// tools that propose a change stay on past it, in a conversation, the one
-    /// place a session has them.
+    /// request names the tools that propose a change, in a conversation, the
+    /// one place a session has them.
     @Test func aDomainThatAnswersAfterTheFirstCallsGetsOneStep() async throws {
         var domain = FakeDomain()
         domain.answersAfterFirstCalls = true

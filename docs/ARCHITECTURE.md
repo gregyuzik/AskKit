@@ -443,12 +443,16 @@ on-device request under those policies makes at most three calls (`maximumToolCa
 `AskContinuation.onDeviceToolCallsPerRequest`), its tools off from the third, so the model answers from
 what they found, and the routing log says when a request reached them. A domain whose every tool returns
 all an answer needs can stop the reading sooner: under `AskDomain.answersAfterFirstCalls`, false by
-default, an on-device request keeps only the tools that propose a change once its first step has called
-any, that step's parallel calls all run (`AskGenerationRequest.toolsAfterFirstCalls`). The on-device model
+default, an on-device request's tools go off once its first step has called any, that step's parallel
+calls all run (`AskGenerationRequest.toolsAfterFirstCalls`). The on-device model
 calls again after a read that answered it: over 24 questions of a host's fixture library (2026-12-13) it
 made 2.0 calls a turn and was right on 21, against 1.2 and 22 from one step, the median turn 1.5 s
-shorter. The proposing tools, a `conversationOnly` group's, stay because a request to change an item is
-looked up first: no wording of 15 had the model propose the change in its first step. **The limit
+shorter. A request to change an item is looked up first: no wording of 15 had the model propose the change
+in its first step. So a tool that read for a change says so (`AskToolContext.readsForChange()`, carried to
+the request by the budget its call runs under), and the next step is `.required` with the proposing tools
+alone, a `conversationOnly` group's. A call that proposes ends the calls. Leaving those tools on after
+every read got the cards asked for and others nobody had: 6 of 14 ordinary questions called `add_item`.
+**The limit
 binds where the calls run**: every tool of such a session is wrapped (`AskLimitedTool`), and a call past
 the limit, one of a step's parallel calls included, never reaches the host's tool and returns a fixed line
 saying the limit is reached (`AskContinuation.toolCallLimitLine`), since the mode changes only between
