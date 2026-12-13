@@ -14,6 +14,14 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Added
 
+- **`AskEvaluations`: ask the model your own questions from your tests, and score the answers.** A new
+  product, for a test target only, on Apple's Evaluations framework. An `AskEvaluation` puts each
+  `AskSample`, a question on its own, a chat's first or a follow-up, through your domain and the real
+  engine, and holds the answer to an `AskExpectation`: what it names and says, what it must never say,
+  its tiles, its card, its tool calls and its language, with checks of your own beside them.
+  `AskEvaluationReport` lines up runs under different labels, question by question. A turn that threw, an
+  answer your app gave without the model and a question no model could serve are each counted apart, and
+  never as right. [docs/EVALUATING.md](docs/EVALUATING.md) starts with the smallest example.
 - **`AskAnswer.plainText`: an answer's words without their Markdown.** AskKit asks the model for names in
   bold, so `text` can hold `**Kind of Blue**`, and a `Text` given that string, as on a Siri card, draws the
   asterisks. `plainText` reads the Markdown as AskUI does, bold against Chinese and Japanese punctuation
@@ -31,6 +39,38 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   `AskGenerationGate.run` while its on-device turn is answering, as Apple's Foundation Models skill shows.
   It used to wait for the turn that was waiting for it, until the turn ran out of time. The app's other
   generations still wait for the turn.
+- **`AskToolContext.offer(notYet:_:)`: a tool offers a card in one call.** A proposing tool gives it the
+  sentence that says what hasn't happened and a closure that makes the `AskProposal`. It records the card
+  and returns the text for the model: the proposal's receipt, or why there is no card (the answer already
+  holds another, or this one couldn't be made). Each way out is logged, with none of the card's words.
+  `AskCollector.record(proposal:)` and `modelReceipt(notYet:)` still work on their own.
+- **`AskSettingTool`: Ask can turn your app's settings on or off.** Describe each setting Ask may change as
+  an `AskSetting`, once. The tool, `change_setting`, offers a change on a card, and only to a setting in
+  your list. In `perform(_:)`, `AskSettingRequest.apply(to:)` makes the change the reader confirmed. The
+  card's words come in AskKit's 25 languages. A payload an app saved as
+  `{"kind":"setting","setting":"…","on":true}` reads as an `AskSettingRequest`.
+- **AskKit opens an item's page itself: `askItemDestination`.** One modifier on the screen pushes your page
+  for a tile, a row behind the evidence line or a name in the prose. From a tile the page grows out of the
+  tile. An item your app no longer has opens nothing. The screen keeps its navigation bar open while the
+  page is up, so a host no longer has to remember `askItemIsPushed` for it: a page with a large title can
+  hang the app when it's pushed while the bar is minimized. AskKit keeps track of the open item, or you do
+  (`item:`), or your stack's path does (`path:`), and then your own pages on that path are covered too. For
+  a window or a sheet, `askItemOpener(for:perform:)` hands the id to a closure. A router of your own and
+  `askItemIsPushed` work as before.
+- **`AskItemLink`: a tile that opens its item.** It is the button and the zoom in one, for tiles of your
+  own. AskKit's own tiles use it.
+- **`AskEvidenceRows` and `AskEvidenceRow`: the list behind the evidence line**, ready made for
+  `evidenceDisclosure(_:)`. Every row the turn read, in order, each a button where the item can still be
+  opened and plain text where it can't. The list's identifier is `AskAccessibility.evidenceRows`.
+- **`AskIntents`: one answer for Siri and Shortcuts.** A library of its own, for an app with an App Intent that
+  asks. `AskEngine.answerOnce(_:for:)`, called from the intent's `perform()`, asks one question outside the
+  chat and reports progress until the answer comes, because the system stops an intent after 30 seconds in
+  the background unless it does. `within:` gives up sooner, and `after:` runs a step of the app's before the
+  question. `AskAnswerSnippet` is the card: the answer's words, then up to three of its tiles, each drawn as
+  an `AskSnippetRow` or a view of the app's own. docs/ADOPTING.md's "Siri and Shortcuts" has a whole intent.
+- **An App Intent can throw an `AskError` as it is.** It conforms to
+  `CustomLocalizedStringResourceConvertible`, as Apple's `AppIntentError` page asks, so Siri and Shortcuts
+  say its line in the language the person asked in, not the app's.
 
 ### Changed
 
@@ -47,6 +87,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   and then list everything it had read, so the pictures contradicted the words. Now a thing it listed
   gets no tile when the words name only others, and "which is my oldest?" shows the oldest without the
   runner-up its next sentence names. That last one needs `superlative` in your `questionKinds`.
+- **"Don't suggest this" works wherever its menu opens.** Where the menu lay over another chip, a tap on it
+  could do nothing.
 
 ## [0.9.2] - 2026-12-08
 

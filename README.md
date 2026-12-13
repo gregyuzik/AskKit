@@ -66,15 +66,17 @@ leaves to the app.
   device's window, which hands it over once. Its daily quota goes only to those turns, and the reader
   never has to choose.
 - **Answers that open your rows.** Tiles show the rows an answer names, and the names in its prose are
-  links to the same rows. Both open them through your app's own router.
+  links to the same rows. One modifier pushes your page for either.
 - **Actions the reader confirms.** A tool can propose an action, such as adding a reminder, that runs
-  only once the reader taps yes.
+  only once the reader taps yes. AskKit ships one for your app's own on/off settings.
 - **The whole screen.** Streaming answers, a wait row that shows what the tools are doing, follow-ups,
   chat history, photos, a Mac menu and a settings card. The next question's session is made ready while
   the reader reads.
 - **Every platform that shows it.** iPhone (iPhone Duo included), iPad, Mac and Apple Vision Pro, laid
   out by size class and measured size.
 - **Every reader.** 25 languages, VoiceOver, Dynamic Type and Reduce Motion.
+- **Answers you can measure.** `AskEvaluations` asks the model your own questions from your tests, on
+  Apple's Evaluations framework, scores each answer, and compares one wording with another.
 - **Private.** No dependencies, no analytics and no network requests of its own.
 
 ## Requirements
@@ -93,7 +95,7 @@ leaves to the app.
 | visionOS | ✓ | ✓ |
 | tvOS and watchOS | | ✓ |
 
-Both libraries build for tvOS and watchOS, so a package your app shares with them can depend on
+The libraries build for tvOS and watchOS too, so a package your app shares with them can depend on
 AskKit ([Platforms](docs/ADOPTING.md#platforms)).
 
 ## Install
@@ -109,7 +111,10 @@ dependencies: [.product(name: "AskCore", package: "AskKit"), .product(name: "Ask
 
 `AskUI` doesn't re-export `AskCore`, so a file that uses both imports both. AskKit is at 0.x, where a
 minor version may break the API: [CHANGELOG.md](CHANGELOG.md) says what changed. For Enhanced Security,
-versions and switching over AskKit's enums, see [docs/ADOPTING.md](docs/ADOPTING.md#install).
+versions and switching over AskKit's enums, see [docs/ADOPTING.md](docs/ADOPTING.md#install). Two more
+products are optional: `AskIntents`, for an App Intent that asks
+([Siri and Shortcuts](docs/ADOPTING.md#siri-and-shortcuts)), and `AskEvaluations`, for your test target
+([docs/EVALUATING.md](docs/EVALUATING.md)).
 
 ## Adopt
 
@@ -294,9 +299,11 @@ toolbar, so it needs a navigation stack.
 
 ### Then add what you need
 
-Tiles and links that open your rows, actions the model proposes, photos, the composer in the tab bar,
-the Mac menu, the settings card and tips: [Optional pieces](docs/ADOPTING.md#optional-pieces) covers
-each, and [The domain](docs/ADOPTING.md#the-domain) every member of `AskDomain`.
+Pages for the rows an answer names: [Opening an item](docs/ADOPTING.md#opening-an-item). An App Intent
+that asks: [Siri and Shortcuts](docs/ADOPTING.md#siri-and-shortcuts). Actions the model proposes, photos,
+the composer in the tab bar, the Mac menu, the settings card and tips:
+[Optional pieces](docs/ADOPTING.md#optional-pieces) covers each, and
+[The domain](docs/ADOPTING.md#the-domain) every member of `AskDomain`.
 
 <details>
 <summary>A domain without rows</summary>
@@ -504,6 +511,7 @@ gives the reason for each.
 | Document | What it covers |
 |---|---|
 | [docs/ADOPTING.md](docs/ADOPTING.md) | Every member of `AskDomain`, the rules for tools, the optional pieces, Private Cloud Compute, what is stored and localization |
+| [docs/EVALUATING.md](docs/EVALUATING.md) | Asking the model your own questions from your tests, scoring the answers and comparing two wordings |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The life of a turn, the engine, the screen, the house rules, the rejected designs and a glossary |
 | [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md) | The demo's launch arguments and project, and how the README's images are made |
 | [docs/DESIGN-RESEARCH.md](docs/DESIGN-RESEARCH.md) | What the screen's design draws on |

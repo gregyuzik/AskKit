@@ -24,11 +24,13 @@ doc comments describe the API. Where this document and the code disagree, the co
 |---|---|
 | `AskCore` | The engine, the model seam, triage, persistence and the evaluation harness. No UI. |
 | `AskUI` | The Ask screen, the conversation store that drives it, and a settings card. Depends on `AskCore`. |
-| `AskCoreTests`, `AskUITests` | Swift Testing suites. |
+| `AskIntents` | One answer for an App Intent, and the snippet under it. Depends on `AskCore`. A library of its own because it links App Intents ([An answer for an App Intent](#an-answer-for-an-app-intent)). |
+| `AskEvaluations` | What a host's tests ask its questions with, on Apple's Evaluations framework ([EVALUATING.md](EVALUATING.md)). Depends on `AskCore`. Only a test target links it. |
+| `AskCoreTests`, `AskUITests`, `AskEvaluationsTests` | Swift Testing suites. |
 | `AskCrossPostureTests` | Calls the public API, and in a file of its own the SPI, from a target with no settings. |
-| `AskReadmeApproachableTests` | README.md's two samples, `AskCrossPostureTests`' `ReadmeDomain.swift` and `ReadmeAssistantDomain.swift` through symlinks, built and run again under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
+| `AskReadmeApproachableTests` | README.md's two samples and EVALUATING.md's, `AskCrossPostureTests`' `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift` and `LibraryAnswers.swift` through symlinks, built again, and the README's run, under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
 
-Both libraries compile for iOS, macOS, visionOS, tvOS and watchOS 27.2, since a host's shared package
+The libraries compile for iOS, macOS, visionOS, tvOS and watchOS 27.2, since a host's shared package
 may link them on every platform it ships. Ask shows only where AskUI's views compile: iOS, macOS and
 visionOS. AskCore's Foundation Models half is compiled out on tvOS, and anything naming
 `SystemLanguageModel` on watchOS too, which has the framework but no on-device model. The rest builds
@@ -37,24 +39,28 @@ on all five, so a widget can build an Ask link (`AskLink`) where Ask never shows
 
 **Concurrency posture.** Every target but `AskCrossPostureTests` builds with main-actor default
 isolation, `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`, `MemberImportVisibility`,
-`ExistentialAny`, `InternalImportsByDefault` and `ImmutableWeakCaptures`, and the two libraries and
+`ExistentialAny`, `InternalImportsByDefault` and `ImmutableWeakCaptures`, and the libraries and
 their tests with strict memory safety too. So an `import` is internal unless a public or `@inlinable`
 signature (`public import`) or only a `package` one (`package import`) names its module, and every
-unsafe use is marked `unsafe`, with why it is sound. A host needn't share the posture, so AskCore's
-public API spells out its isolation: value types, protocols and extensions are `nonisolated`, the
-stateful parts actors and the screen's state `@MainActor`. `AskCrossPostureTests` has no settings, on
-purpose: it fails to compile when public API it calls has picked up a main-actor conformance, which no
-target sharing the posture can catch (`.claude/references/concurrency.md`).
+unsafe use is marked `unsafe`, with why it is sound. A host needn't share the posture, so the public API
+of AskCore and AskEvaluations spells out its isolation: value types, protocols and extensions are
+`nonisolated`, the stateful parts actors and the screen's state `@MainActor`. `AskCrossPostureTests` has
+no settings, on purpose: it fails to compile when public API it calls has picked up a main-actor
+conformance, which no target sharing the posture can catch (`.claude/references/concurrency.md`).
 
 **Public, SPI and internal.** A host builds its Ask from the public API:
 - the domain and its values, the seam, the engine, the store and the screen;
-- the views a host draws in the screen's builders (`AskTileGrid` in `AskTileColumns`, `AskAnswerCard`,
-  `askArrival`), and those drawn where it has none (`AskDefaultMark`, `AskDefaultTiles`);
+- the views a host draws in the screen's builders (`AskTileGrid` in `AskTileColumns`, `AskItemLink`,
+  `AskEvidenceRows` and `AskEvidenceRow`, `AskAnswerCard`, `askArrival`), and those drawn where it has
+  none (`AskDefaultMark`, `AskDefaultTiles`);
+- what opens an item: `askItemDestination`, which pushes its page, and `askItemOpener(for:perform:)`;
 - what a tool calls: `AskToolContext.withToolCall(_:_:)`, `AskCollector`, `AskActivityRelay.report(_:)`
   and `AskPrompt`'s clamps;
 - what a refine pass calls to choose its tiles and clean its follow-ups the engine's way:
   `AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)`, given the first answer's
   `questionKind`, and `AskAnswer.cleanedFollowUps(_:)`;
+- in AskIntents, what an App Intent calls: `AskEngine.answerOnce(_:for:)`, `AskAnswerSnippet` and
+  `AskSnippetRow`;
 - for a host with more of its own, `AppleAskSession` and `AskTriage.retryAfter(from:)` for a seam over
   its own model router, and `AskAnswering` for its own engine behind the store.
 
@@ -1095,19 +1101,31 @@ which is public and `Codable`.
 ### Proposals
 
 A tool may offer to act, not just read (`AskProposal`): the model proposes, the reader confirms, the app
-performs. The tool records the proposal with the collector and returns its receipt,
-`modelReceipt(notYet:)`, which opens with the host's sentence telling the model nothing has happened yet
-("Jaws is not marked as opened yet."), since the on-device model repeats that and otherwise echoes the
-request as done, and then names the card's button; a tool with no sentence returns
-`AskProposal.modelReceipt`. The answer carries the proposal to a card under it, in the host's words,
-never the model's: written from the row it acts on or, with none (a reminder), showing what it will keep
-as it will keep it, the model's reading of the request clamped inside the host's words. The button's
-label is the host's alone, and only the reader's tap reaches `AskDomain.perform(_:)`. A `.handOff`
-proposal never reaches `perform`: confirming it opens the host's own editor, through the
-`askDraftOpener` environment value (an `AskDraftOpenAction` over the host's `AskDraftRouter`). Its
-receipt says confirming opens a form (`AskProposal.handOffReceipt` with no sentence), and with no opener
-the card's action is disabled. (A hand-off is unrelated to the [hand-down and the
-hand-over](#the-hand-down) between tiers.) A standalone turn has no card to confirm on, so a domain leaves proposing tools out of it.
+performs. The tool calls `AskToolContext.offer(notYet:_:)`, which records the proposal with the collector
+and returns its receipt, `modelReceipt(notYet:)`. The receipt opens with the host's sentence telling the
+model nothing has happened yet ("Jaws is not marked as opened yet."), since the on-device model otherwise
+echoes the request as done, and then names the card's button. An answer can still say it is done
+(`modelReceipt(notYet:)` has the numbers), so the card is what the reader goes by. A turn holds one
+proposal. A second one is dropped, and its tool says, after its own sentence, to ask again for it. A call
+that makes the same card again, as the on-device model can, gets the same receipt. A card that can't be
+made says nothing is offered. A tool with no sentence records its own (`AskCollector.record(proposal:)`)
+and returns `AskProposal.modelReceipt`.
+
+The answer carries the proposal to a card under it, in the host's words, never the model's: written from
+the row it acts on or, with none (a reminder), showing what it will keep as it will keep it, the model's
+reading of the request clamped inside the host's words. The button's label is the host's alone, and only
+the reader's tap reaches `AskDomain.perform(_:)`. A `.handOff` proposal never reaches `perform`:
+confirming it opens the host's own editor, through the `askDraftOpener` environment value (an
+`AskDraftOpenAction` over the host's `AskDraftRouter`). Its receipt says confirming opens a form
+(`AskProposal.handOffReceipt` with no sentence), and with no opener the card's action is disabled. (A
+hand-off is unrelated to the [hand-down and the hand-over](#the-hand-down) between tiers.) A standalone
+turn has no card to confirm on, so a domain leaves proposing tools out of it.
+
+`AskSettingTool`, `change_setting`, is AskKit's own proposing tool, for the host's on/off settings. The
+host lists the ones Ask may change (`AskSetting`), and the tool's schema gives the model their ids as a
+closed list, so no question reaches a setting the host left out. The card carries an `AskSettingRequest`,
+which the host's `perform(_:)` applies to the same list. A setting already as asked gets no card, nor
+does one whose own check says why it can't change now.
 
 A proposal is carried out at most once for each yes. The yes is saved with the turn
 (`AskProposalOutcome.performing`), and `perform` is called only once that write lands. A yes the disk
@@ -1125,6 +1143,37 @@ nothing in the process carrying it out, as after an app quit, takes no tap and d
 since its outcome is unknown and confirmed again it could be done twice. So does one whose outcome this
 build can't decode, such as a case a later AskKit wrote.
 
+### An answer for an App Intent
+
+`AskIntents` asks one question from an App Intent's `perform()` (`AskEngine.answerOnce(_:for:within:after:)`)
+and draws the snippet under the answer (`AskAnswerSnippet`, `AskSnippetRow`). The intent is the host's:
+[ADOPTING.md](ADOPTING.md#siri-and-shortcuts) has a whole one, and the demo's is `AskDemoIntent`.
+
+**A library of its own, because it links App Intents.** With the import in AskCore, a Mac client that used
+none of it loaded 17 more libraries at launch, and Xcode extracts intents from every target that links the
+framework. What needs no App Intents, the turn and the progress it reports, is AskCore's
+(`answerOnce(_:reporting:within:after:on:)`, which is `package`), and AskIntents gives it the intent's own.
+
+**Progress moves for as long as the turn runs.** The system gives an intent 30 seconds in the background,
+and longer only inside `performBackgroundTask` and while it reports progress (Apple's `LongRunningIntent`
+page). A turn can be silent for longer than that, and nobody knows how long it will take, so `AskPace`
+moves the progress once a second as well as at the turn's events. Each step covers part of what is left,
+so it never reaches the end, which is the answer's to reach. On an iPhone simulator, a 45-second turn
+whose progress stood still was stopped at 30 seconds, and the same turn answered once its progress moved.
+
+**It always returns.** A process the system launched for this one question has read no model's status, so
+that is read first, beside the host's own step. Neither is waited for past `AskDomain.turnDeadline`, and a
+host's shorter limit counts them too. `AskDeadline` ends the wait at the limit without waiting for the turn.
+A stop by the person or the system stays a `CancellationError`, with its reason logged. Anything else is an
+`AskError`, and Siri and Shortcuts look its line up in their own language, which needn't be the app's
+(`CustomLocalizedStringResourceConvertible`).
+
+**The snippet shows the words and the tiles, never `mentioned`**, so a count draws no rows though its words
+may name some. Apple's guidelines give a snippet's view 400 points, and Shortcuts on an iPhone 18 Pro
+shows 340 of them before it scrolls. The snippet keeps to what shows at once, with the words first and
+whole, since they are nowhere else: as they or the type grow, rows make way, then an accessibility size
+steps down, and only then is the last of the words cut.
+
 ### Evaluation and diagnostics
 
 `AskEval` runs `AskScenario`s through a real engine and reports each `AskOutcome`. A scenario expects
@@ -1138,6 +1187,15 @@ thread's, whose reset would be New Chat, though it may share the thread's domain
 `AskEngine.hasKeptConversation` is per engine, so an evaluation's resets never hide the thread's
 follow-up chips. Scenarios run one after another, and `table(_:)` ends with
 "N/M grounded, clean and as expected."
+
+`AskEvaluations` asks the same of the on-device model from a host's tests, where Apple's Evaluations
+framework runs the loop, computes the averages and saves the result ([EVALUATING.md](EVALUATING.md)).
+AskKit adds what that framework lacks: a subject that puts one sample, a question or a chat, through a
+fresh domain and engine (`AskEvaluation`), the checks of an answer's shape (`AskExpectation`), and a report
+with a column for each label (`AskEvaluationReport`). The engine is the one the app uses, unchanged. It is
+handed a seam that passes every request on and notes it (`AskRecordingSeam`), and a log that keeps its
+lines (`AskTurnRecorder`). So a requirement added to `AskSession` with a default is passed on by hand in
+two places, `AskGatedSession` and `AskRecordingSession`: the compiler asks for neither.
 
 `AskEval` is compiled into every build, ungated, so a signed build can measure Private Cloud Compute
 from the host's settings: `AskPrivateCloudCard` shows a diagnostics row that runs it when the host
@@ -1497,8 +1555,9 @@ keyboard a tap gave it (`AskKeyboard`).
   for a domain that keeps its thread, except beside iPhone Duo's fold, where the chats are on screen.
   **Done** is the last of the screen's items to overflow; in iPhone Duo's bar strip, which the keyboard
   shortens, History goes while the reader types (`AskHistoryItem`).
-- **The navigation bar** minimizes on iOS only as the reader scrolls down: never while Done shows or an
-  item is pushed (`askItemIsPushed`), nor for a scroll the screen makes itself, whose offset can't say
+- **The navigation bar** minimizes on iOS only as the reader scrolls down: never while Done shows or a
+  page is pushed over the thread, AskKit's (`askItemDestination`) or the host's own
+  (`askItemIsPushed`), nor for a scroll the screen makes itself, whose offset can't say
   whose scroll moved it (`AskNavigationBarMinimization`). A bar the reader's scroll down minimized stays
   so through the screen's own scroll; the screen reads it from a fall in the top inset after that scroll,
   or one the space between the bars takes up, and no other, since a turned phone's inset can arrive
@@ -1890,10 +1949,11 @@ Each is the obvious thing to try, ruled out for the reason given.
   already spells five, across the modifiers that set its views, and every host without an accessory
   button would pay for it in its declarations. The button is always a bare glyph on the composer's glass,
   so `AskComposerAccessory` takes the glyph, the words and the action as a value.
-- **A closure for the openers** (`AskItemOpenAction { id in … }`). A closure never compares equal, so
+- **A closure in the openers** (`AskItemOpenAction { id in … }`). A closure never compares equal, so
   each one written to `askItemOpener` redrew every bank of tiles in the thread, and a struct wrapping one
-  compares no better. The host conforms a class to `AskItemRouter` or `AskDraftRouter`, and the action
-  holds it, equal while it is the same object.
+  compares no better. The action holds an object, equal while it is the same one: the host's
+  `AskItemRouter` or `AskDraftRouter`, or AskKit's, which `askItemDestination` and
+  `askItemOpener(for:perform:)` keep for the modifier's life and hand the host's newest closure.
 - **A pacing buffer for the reveal**, releasing characters at a steady rate to smooth a bursty stream. It
   delays the tail of every burst, so the reader waits for text that has already arrived. The reveal draws
   text where and when it arrives instead; within a chunk the ink crosses the words at 5 ms a character
@@ -1964,7 +2024,7 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
 - **chunk**: a stretch of an answer's prose that arrived in one snapshot (`AskRevealChunk`), drawn in as
   a unit.
 - **coaching**: the two starters offered under a refused or ungrounded failure, as a way forward.
-- **cover**, **covered**: an item the host pushes over the Ask screen covers it, taking the face out of
+- **cover**, **covered**: an item pushed over the Ask screen covers it, taking the face out of
   the slot (`AskComposerSlotCover`); switching tabs doesn't.
 - **domain**: the host's `AskDomain`: the tools a session offers the model, its instructions and copy,
   and which answers are kept. One over the reader's own rows names its `Row`; one without takes the
@@ -2048,6 +2108,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   (`AskSession.seed(_:)`), so it goes on from the thread where the session it replaces couldn't.
 - **seam**: `AskModelSeam`, the one owner of the process's model facts. `AppleModelSeam` implements it on
   Foundation Models.
+- **setting**: one of the host's own on/off settings that Ask may offer to change (`AskSetting`), never
+  the system's. Not the **settings card**, `AskPrivateCloudCard`, which a host shows in its settings.
 - **settle**: a turn settles when it ends, with an answer, a failure or a stop; a chunk, once drawn
   (`AskArrivals.settle(forLength:)`).
 - **spectrum**: a host's run of colors (`AskSpectrum`) that the caret wears in place of the accent.

@@ -35,15 +35,15 @@ public struct AskDefaultMark: View {
 /// The bank `AskScreen` draws when the host gives it no tiles: a card for each
 /// row an answer chose, titled with its `displayTitle`, in an `AskTileGrid`.
 ///
-/// A card is a button that opens its row through `askItemOpener` when the host
-/// wired one for the row's id type, and plain text otherwise, which is what
-/// `askItemOpener` asks of every tile. An opener wired for another id type is
-/// logged, as it is for a builder's tiles (`AskOpeningTiles`).
+/// A card is an `AskItemLink`: a button that opens its row where the host wired
+/// `askItemOpener` for the row's id type, whose page grows out of the card
+/// where AskKit pushes it, and plain text otherwise. An opener wired for
+/// another id type is logged, as it is for a builder's tiles
+/// (`AskOpeningTiles`).
 public struct AskDefaultTiles<Row: AskRow>: View {
     private let rows: [Row]
     private let logSubsystem: String
 
-    @Environment(\.askItemOpener) private var opener
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// Creates the bank. A mismatched opener is logged under the app's bundle
@@ -61,19 +61,20 @@ public struct AskDefaultTiles<Row: AskRow>: View {
     }
 
     public var body: some View {
-        let wired = AskOpenerMismatch.opener(opener, for: Row.ID.self, subsystem: logSubsystem)
         let isAccessibilitySize = dynamicTypeSize.isAccessibilitySize
         AskTileGrid(rows, columns: AskDefaultTileText.columns(isAccessibilitySize: isAccessibilitySize), spacing: 10) { row, _ in
-            card(row, opener: wired, lineLimit: AskDefaultTileText.lineLimit(isAccessibilitySize: isAccessibilitySize))
+            // Lit in the card's own corners. The fill is the card's shape, so
+            // Button Shapes adds none.
+            AskItemLink(id: row.id, hoverShape: AnyShape(Self.shape), logSubsystem: logSubsystem) {
+                card(row, lineLimit: AskDefaultTileText.lineLimit(isAccessibilitySize: isAccessibilitySize))
+            }
         }
     }
 
-    /// The radius of a card's corners.
-    private static var corner: CGFloat { 12 }
+    private static var shape: some Shape { .rect(cornerRadius: 12) }
 
-    @ViewBuilder
-    private func card(_ row: Row, opener: AskItemOpenAction?, lineLimit: Int?) -> some View {
-        let title = Text(verbatim: row.displayTitle)
+    private func card(_ row: Row, lineLimit: Int?) -> some View {
+        Text(verbatim: row.displayTitle)
             .font(.subheadline.weight(.medium))
             .lineLimit(lineLimit)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -83,16 +84,7 @@ public struct AskDefaultTiles<Row: AskRow>: View {
             // whole card is what a tap lands on.
             .frame(minHeight: AskGrowth.touchTarget)
             // A fill, not glass: tiles are content.
-            .background(.fill.tertiary, in: .rect(cornerRadius: Self.corner))
-        if let opener {
-            Button { opener.open(row.id) } label: { title }
-                .buttonStyle(.plain)
-                // Lit in the card's own corners. The fill is the card's
-                // shape, so Button Shapes adds none.
-                .askHoverEffect(in: .rect(cornerRadius: Self.corner))
-        } else {
-            title
-        }
+            .background(.fill.tertiary, in: Self.shape)
     }
 }
 
