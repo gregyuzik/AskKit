@@ -1,3 +1,4 @@
+import AppIntents
 import os
 import SwiftUI
 import TipKit
@@ -16,9 +17,14 @@ import AskCore
 /// Compute is exercised by a host that holds it, never here.
 @main
 struct AskKitDemoApp: App {
-    @State private var host = DemoHost.atLaunch()
+    @State private var host: DemoHost
 
     init() {
+        let host = DemoHost.atLaunch()
+        _host = State(initialValue: host)
+        // The engine `AskDemoIntent` asks, which is the library's own: the
+        // system launches the app with no window to run an intent.
+        AppDependencyManager.shared.add { await host.libraryAsk().engine }
         Self.startTips()
         #if DEBUG && os(macOS)
         // `DemoLaunchArgument.captureWindow`: the window written to a PNG for
