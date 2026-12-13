@@ -308,9 +308,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// as when the app isn't in front, the request waits for the first window
     /// that comes to the front, rather than going to one picked at random.
     @Environment(\.appearsActive) private var windowAppearsActive
-    /// Whether the host has an item pushed over this screen, which keeps the
-    /// navigation bar from minimizing (`AskNavigationBarMinimization`).
-    @Environment(\.askItemIsPushed) private var itemIsPushed
+    /// Whether the host has a page of its own pushed over this screen.
+    @Environment(\.askItemIsPushed) private var hostPageIsPushed
+    /// Whether AskKit has (`askItemDestination`).
+    @Environment(\.askItemDestinationIsPushed) private var itemPageIsPushed
+    /// Whether anything is pushed over this screen, which keeps the navigation
+    /// bar from minimizing (`AskNavigationBarMinimization`).
+    private var itemIsPushed: Bool { hostPageIsPushed || itemPageIsPushed }
     // A tab bar along the bottom is where the composer has a capsule to line
     // up with: `composerMargin` says what with. iPadOS hangs the bar off the
     // top in regular width and there is nothing below to match, and the Mac
@@ -616,9 +620,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // there to put it away, and the bar stays open after it until the
         // reader scrolls down again.
         //
-        // **`.never` while the host has an item pushed over the screen**
-        // (`askItemIsPushed`), from the push's own update: a page pushed under
-        // a minimized bar hangs the app (`AskNavigationBarMinimization`).
+        // **`.never` while a page is pushed over the screen**, AskKit's
+        // (`askItemDestination`) or the host's (`askItemIsPushed`), from the
+        // push's own update: a page pushed under a minimized bar hangs the app
+        // (`AskNavigationBarMinimization`).
         //
         // The navigation bar alone. The tab bar is the host's, which minimizes
         // it with `tabBarMinimizeBehavior(.onScrollDown)` on its own `TabView`:

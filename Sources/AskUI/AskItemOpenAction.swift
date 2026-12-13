@@ -26,18 +26,22 @@ public import SwiftUI
 /// and nil, so the tile is inert, when the host wired this for another type,
 /// which the screen logs once for each id type.
 ///
-/// **A zoom is the host's to draw as well, and AskUI draws no transition
-/// source.** A zoom needs one `@Namespace` at both ends:
-/// `matchedTransitionSource(id:in:)` on the tile, and
-/// `navigationTransition(.zoom(sourceID:in:))` on the destination the host
-/// pushes. The namespace reaches the tile however the host's modules allow:
-/// through the host's own view that builds the tiles, or down the
-/// environment when that view sits in a shared module the destination isn't
-/// in. A tile built for the Mac as well can apply the source through a
-/// wrapper of `matchedTransitionSource(id:in:)` that does nothing there, as
-/// the first rule asks. Four rules:
-/// - **Not on the Mac.** `navigationTransition(.zoom)` doesn't exist there,
-///   and the Mac opens a row in a window, which has no source to match.
+/// **`askItemDestination` is the way to push a page, and most hosts need
+/// nothing else.** It sets this opener, pushes the page, zooms it out of the
+/// tapped tile and holds the screen's navigation bar open while it's up
+/// (`SwiftUICore.View.askItemDestination(for:page:)`). A host that opens a
+/// window or a sheet says so in a closure
+/// (`SwiftUICore.View.askItemOpener(for:perform:)`). A host whose own object
+/// opens its rows conforms that to `AskItemRouter` and builds this from it;
+/// where that object pushes a page itself, four rules come with the push:
+/// - **Say while something is pushed.** Set `askItemIsPushed` on the screen
+///   from the state the push reads. The screen holds its navigation bar open
+///   while it's true, because a page pushed under the minimized bar hangs the
+///   app, zoom or not (`AskNavigationBarMinimization`).
+/// - **A zoom takes one `@Namespace` at both ends**:
+///   `matchedTransitionSource(id:in:)` on the tile, and
+///   `navigationTransition(.zoom(sourceID:in:))` on the page. Not on the Mac,
+///   which has neither.
 /// - **Key the source on the tile, not the row.** A row the thread showed in
 ///   two answers has a tile in each, and two sources under one id let SwiftUI
 ///   grow the zoom out of either, not necessarily the one under the reader's
@@ -45,12 +49,7 @@ public import SwiftUI
 ///   record the tapped one before opening the row.
 /// - **An opening with no picture pushes plainly.** A row opened from text,
 ///   such as one listed in the evidence disclosure or a name the answer's
-///   prose links, names no source, and its destination arrives by a plain
-///   push.
-/// - **Say while something is pushed.** Set `askItemIsPushed` on the screen
-///   from the state the push reads. The screen holds its navigation bar open
-///   while it's true, because a page pushed under the minimized bar hangs the
-///   app, zoom or not (`AskNavigationBarMinimization`).
+///   prose links, names no source, and its page arrives by a plain push.
 ///
 /// **The host conforms a class, and the action holds it.** The verb lives on
 /// the host's own object (`AskItemRouter`), so the action stores no closure,
@@ -59,8 +58,7 @@ public import SwiftUI
 /// again, so an action built in a body is the same opener on every pass for
 /// as long as its router is the same object: keep the router in `@State` or
 /// on an object the app already holds. A new router is a new opener, and
-/// every bank of tiles in the thread draws again. The demo's `DemoRoutes` is
-/// that shape.
+/// every bank of tiles in the thread draws again.
 nonisolated public struct AskItemOpenAction: Sendable, Equatable {
     /// The host's router, compared by identity.
     private let router: any AskItemRouter
@@ -87,11 +85,26 @@ nonisolated public struct AskItemOpenAction: Sendable, Equatable {
         Self.takes(type, router)
     }
 
+    /// Whether the page it opens grows out of the tile that was tapped: only
+    /// where AskKit pushes it (`AskItemPushes`). A tile of a host that pushes,
+    /// or opens a window, for itself is marked as no zoom's source.
+    var zooms: Bool {
+        router is any AskZoomingItemRouter
+    }
+
     /// The tap, by an id that need not be `Sendable`: a row's id is only
     /// `Hashable`, and the tap never leaves the main actor.
+    ///
+    /// - Parameter tile: The tapped tile's namespace, which its page grows
+    ///   out of where AskKit pushes it. Nil for an opening with no picture: a
+    ///   row of the evidence list, or a name in the prose.
     @MainActor
-    func open(_ id: some Hashable) {
-        Self.open(id, through: router)
+    func open(_ id: some Hashable, from tile: Namespace.ID? = nil) {
+        if let tile, let router = router as? any AskZoomingItemRouter {
+            Self.open(id, from: tile, through: router)
+        } else {
+            Self.open(id, through: router)
+        }
     }
 
     /// Two actions are the same opener when they hold the same router.
@@ -111,6 +124,22 @@ nonisolated public struct AskItemOpenAction: Sendable, Equatable {
         guard let id = id as? Router.RowID else { return }
         router.open(id)
     }
+
+    /// The same, with the tile the page grows out of.
+    @MainActor
+    private static func open<Router: AskZoomingItemRouter>(
+        _ id: some Hashable, from tile: Namespace.ID, through router: Router
+    ) {
+        guard let id = id as? Router.RowID else { return }
+        router.open(id, from: tile)
+    }
+}
+
+/// A router that can grow a row's page out of the tile that was tapped:
+/// AskKit's own (`AskItemPushes`). A host's router is handed the id alone.
+protocol AskZoomingItemRouter: AskItemRouter {
+    /// Opens the row with `id` out of `tile`, the tapped tile's namespace.
+    func open(_ id: RowID, from tile: Namespace.ID)
 }
 
 /// The host's object that opens one of its rows by id: what `askItemOpener`
