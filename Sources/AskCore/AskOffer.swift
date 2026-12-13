@@ -22,9 +22,10 @@ nonisolated extension AskToolContext {
     /// (`AskProposal.modelReceipt(notYet:)` says how to write the sentence,
     /// and has the numbers). What follows says which of three things happened:
     /// - **The card is recorded.** The rest is the proposal's receipt: nothing
-    ///   changes until its button is confirmed.
-    /// - **The turn already holds a card.** An answer has one, and the first
-    ///   stands, so the text says to ask again for this one.
+    ///   changes until its button is confirmed. A call that makes the same
+    ///   card again is told the same.
+    /// - **The turn already holds another card.** An answer has one, and the
+    ///   first stands, so the text says to ask again for this one.
     /// - **The card couldn't be made**: `proposal` threw, as `AskProposal`'s
     ///   initializer does for a payload that doesn't encode, or the payload is
     ///   over `AskProposal.maxPayloadBytes`. The text says nothing is offered.
@@ -52,6 +53,10 @@ nonisolated extension AskToolContext {
     /// The payload is weighed here, ahead of `AskCollector.record(proposal:)`,
     /// which refuses a heavy one and a second one alike: told apart, only the
     /// second is worth asking for again.
+    ///
+    /// **The same card again is no second one.** The on-device model can call
+    /// a tool three times in a turn with the same arguments. Told that the
+    /// answer already offers something else, it said the change was made.
     nonisolated(nonsending) func outcome(ofOffering proposal: () throws -> AskProposal) async -> AskOfferOutcome {
         let card: AskProposal
         do {
@@ -62,7 +67,9 @@ nonisolated extension AskToolContext {
         guard card.payload.count <= AskProposal.maxPayloadBytes else {
             return .tooLarge(card.kind, bytes: card.payload.count)
         }
-        return await collector.record(proposal: card) ? .recorded(card) : .second(card.kind)
+        if await collector.record(proposal: card) { return .recorded(card) }
+        guard let held = await collector.turnProposal, held.isSameCard(as: card) else { return .second(card.kind) }
+        return .repeated(held)
     }
 }
 
@@ -71,7 +78,9 @@ nonisolated extension AskToolContext {
 nonisolated enum AskOfferOutcome: Sendable {
     /// The card is under the answer.
     case recorded(AskProposal)
-    /// The turn already holds a card, so this one was dropped.
+    /// The card the turn holds is this one, from an earlier call.
+    case repeated(AskProposal)
+    /// The turn already holds another card, so this one was dropped.
     case second(AskProposalKind)
     /// The payload is over `AskProposal.maxPayloadBytes`.
     case tooLarge(AskProposalKind, bytes: Int)
@@ -85,7 +94,7 @@ nonisolated enum AskOfferOutcome: Sendable {
     func text(notYet: String) -> String {
         let why: String
         switch self {
-        case .recorded(let card):
+        case .recorded(let card), .repeated(let card):
             return card.modelReceipt(notYet: notYet)
         case .second:
             why = "This answer already offers something else, so please ask again for this one."
@@ -101,6 +110,8 @@ nonisolated enum AskOfferOutcome: Sendable {
         switch self {
         case .recorded(let card):
             "a \(card.kind.rawValue) proposal is on its card"
+        case .repeated(let card):
+            "a \(card.kind.rawValue) proposal was offered again: its card is already there"
         case .second(let kind):
             "a \(kind.rawValue) proposal was not offered: the turn already holds one"
         case .tooLarge(let kind, let bytes):
@@ -115,7 +126,7 @@ nonisolated enum AskOfferOutcome: Sendable {
     /// keeps too.
     var logLevel: OSLogType {
         switch self {
-        case .recorded, .second: .default
+        case .recorded, .repeated, .second: .default
         case .tooLarge, .notMade: .error
         }
     }

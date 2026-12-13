@@ -164,6 +164,14 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
         }
     }
 
+    /// Whether the reader would see the same card: every word of it, its symbol
+    /// and what its button does. The payload isn't compared, since one can hold
+    /// an id made for each call.
+    func isSameCard(as other: AskProposal) -> Bool {
+        kind == other.kind && title == other.title && detail == other.detail
+            && actionLabel == other.actionLabel && systemImage == other.systemImage
+    }
+
     /// A `notYet` as every text that opens with one writes it: clamped as tool
     /// output is, on one line, and ended with a full stop where it closes with
     /// no punctuation. Nil when it clamps to nothing.

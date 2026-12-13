@@ -66,6 +66,38 @@ import Testing
         #expect(await context.collector.turnProposal?.title == "Mark Rumours as lent")
     }
 
+    /// The on-device model can call a tool again with the arguments it has
+    /// just sent. That makes the same card, which is there already, so it is
+    /// told what the first call was: "something else" would be untrue, and an
+    /// answer that read it said the change was made.
+    @Test func theSameOfferAgainIsToldWhatTheFirstWas() async throws {
+        let context = context()
+        let first = await context.offer(notYet: Self.notYet) { try Self.lend() }
+        let card = try #require(await context.collector.turnProposal)
+        for _ in 0..<2 {
+            let again = await context.offer(notYet: Self.notYet) { try Self.lend() }
+            #expect(again == first)
+        }
+        #expect(await context.collector.turnProposal == card)
+    }
+
+    /// The same card is one whose every word is the same. Its payload may
+    /// differ, as one that holds an id made for each call does.
+    @Test func aCardIsTheSameByWhatTheReaderSees() async throws {
+        func card(_ title: String = "Lend Jaws", _ label: String = "Lend", detail: String? = "To Sam.", symbol: String? = "book",
+                  kind: AskProposalKind = .perform) throws -> AskProposal {
+            try AskProposal(kind: kind, title: title, detail: detail, actionLabel: label, systemImage: symbol, payload: UUID())
+        }
+        let context = context()
+        _ = await context.offer(notYet: Self.notYet) { try card() }
+        #expect(await context.offer(notYet: Self.notYet) { try card() }.contains("Nothing changes until"))
+        for other in [
+            try card("Lend Alien"), try card("Lend Jaws", "Lend for a Week"), try card(detail: "To Kim."), try card(symbol: nil), try card(kind: .handOff)
+        ] {
+            #expect(await context.offer(notYet: Self.notYet) { other }.contains("already offers something else"))
+        }
+    }
+
     /// A step's parallel calls offer at once. Exactly one card is recorded,
     /// and the tool whose card it isn't never says that it is.
     @Test func twoOffersAtOnceLeaveOneCardAndTellTheOther() async throws {
@@ -144,7 +176,7 @@ import Testing
     @Test func everyTextIsWrittenToThePersonAsking() async throws {
         let context = context()
         var said = [await context.offer(notYet: #"The "Best" single is not lent yet"#) { try Self.lend() }]
-        said.append(await context.offer(notYet: Self.notYet) { try Self.lend() })
+        said.append(await context.offer(notYet: Self.notYet) { try Self.lend("Rumours") })
         said.append(await context.offer(notYet: Self.notYet) { throw NoSuchBook() })
         for text in said {
             for word in ["user", "reader", "tell ", "\""] {
@@ -162,10 +194,10 @@ import Testing
         let sentence = AskPrompt.clamp(long, AskPrompt.longClamp)
         let context = context()
         #expect(await context.offer(notYet: long) { try Self.lend() }.hasPrefix("\(sentence) Nothing changes"))
-        #expect(await context.offer(notYet: long) { try Self.lend() }.hasPrefix("\(sentence) This answer already"))
+        #expect(await context.offer(notYet: long) { try Self.lend("Rumours") }.hasPrefix("\(sentence) This answer already"))
         #expect(await context.offer(notYet: long) { throw NoSuchBook() }.hasPrefix("\(sentence) Something went wrong"))
-        #expect(await context.offer(notYet: "Not lent yet") { try Self.lend() }.hasPrefix("Not lent yet. This answer"))
-        #expect(await context.offer(notYet: " \n") { try Self.lend() }.hasPrefix("This answer already"))
+        #expect(await context.offer(notYet: "Not lent yet") { try Self.lend("Rumours") }.hasPrefix("Not lent yet. This answer"))
+        #expect(await context.offer(notYet: " \n") { try Self.lend("Rumours") }.hasPrefix("This answer already"))
         #expect(await context.offer(notYet: "") { throw NoSuchBook() }.hasPrefix("Something went wrong"))
     }
 
@@ -176,6 +208,7 @@ import Testing
     @Test func everyWayOutIsLoggedWithoutTheReadersData() async throws {
         let context = context()
         let offered = await context.outcome(ofOffering: { try Self.lend() })
+        let again = await context.outcome(ofOffering: { try Self.lend() })
         let second = await context.outcome(ofOffering: { try Self.lend(kind: .handOff) })
         let heavy = await context.outcome(ofOffering: {
             AskProposal(title: "Mark The Peregrine as lent", actionLabel: "Lend", encodedPayload: Data(count: 5_000))
@@ -185,16 +218,17 @@ import Testing
         })
         let thrown = await context.outcome(ofOffering: { throw NoSuchBook() })
         #expect(offered.logLine == "a perform proposal is on its card")
+        #expect(again.logLine == "a perform proposal was offered again: its card is already there")
         #expect(second.logLine == "a handOff proposal was not offered: the turn already holds one")
         #expect(heavy.logLine == "a perform proposal was not offered: its payload is 5000 bytes, over the 4096 a proposal may carry")
         #expect(unencodable.logLine == "a proposal was not offered: building it threw invalidValue")
         #expect(thrown.logLine == "a proposal was not offered: building it threw NoSuchBook")
-        for outcome in [offered, second, heavy, unencodable, thrown] {
+        for outcome in [offered, again, second, heavy, unencodable, thrown] {
             #expect(!outcome.logLine.contains("Peregrine") && !outcome.logLine.contains("Lend"))
         }
-        // A mistake in the app's code is an error in the log; a second card
+        // A mistake in the app's code is an error in the log; a second offer
         // in a turn is the model's doing, and no mistake.
-        #expect([offered, second].allSatisfy { $0.logLevel == .default })
+        #expect([offered, again, second].allSatisfy { $0.logLevel == .default })
         #expect([heavy, unencodable, thrown].allSatisfy { $0.logLevel == .error })
     }
 }
