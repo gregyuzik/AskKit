@@ -156,6 +156,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// recorded: the show can arrive there for the shortcut bar alone, and the
     /// column would close up for a keyboard that hides little of it.
     @State private var firstScreenMakesRoom = false
+    /// Whether the software keyboard is over the foot of the screen, whichever
+    /// field it is up for (`AskKeyboardReader`). Always false off iOS.
+    @State private var keyboardIsUp = false
     /// The composer drawn in its place behind a host's slot's face, from the
     /// focus that brings the keyboard until the keyboard comes: opaque before
     /// the rise starts, so it comes up whole rather than fading in on the way.
@@ -470,7 +473,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // The window's height, from behind the screen rather than around it:
         // `AskWindowHeightReader` says why the window's and not a SwiftUI one.
         .background { AskWindowHeightReader(window: screenWindow) { windowHeight = $0 } }
-        .background { AskKeyboardReader { keyboardMoved(isUp: $0) } }
+        .background { AskKeyboardReader(window: screenWindow) { keyboardMoved(isUp: $0) } }
         #endif
         // Below the bar, so the composer is inside the Stage transaction. Above
         // it, the bar's contents are outside every animation scope on the
@@ -875,6 +878,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .onChange(of: isComposerFocused) { _, focused in
             withAnimation(reduceMotion ? .none : AskStage.animation) { showsDoneItem = focused }
             composerAwaitsKeyboard = focused && composerRests
+            // The reader came to the composer from another field, with the
+            // keyboard up already.
+            if focused, keyboardIsUp, !firstScreenMakesRoom {
+                withAnimation(reduceMotion ? .none : AskStage.animation) { firstScreenMakesRoom = true }
+            }
         }
         #if os(iOS)
         // The fallback for raising the composer out of a host's slot
@@ -890,12 +898,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled, showsDoneItem, composerRestsInSlot, !firstScreenMakesRoom else { return }
             composerHeldUp = true
-        }
-        // The scroll view goes to its end a layout pass after the keyboard
-        // shortens it, so that pass is run here, where the show's message is
-        // still inside the keyboard's animation.
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            if firstScreenMakesRoom { screenWindow.window?.layoutIfNeeded() }
         }
         #endif
         .onChange(of: store.lastTurnID) { _, id in
@@ -1831,13 +1833,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// from inside its animation (`AskKeyboardReader`), so nothing here opens
     /// one.
     private func keyboardMoved(isUp: Bool) {
+        keyboardIsUp = isUp
         composerAwaitsKeyboard = false
-        if isUp {
-            guard isComposerFocused else { return }
-            firstScreenMakesRoom = true
-        } else if firstScreenMakesRoom {
-            firstScreenMakesRoom = false
-        }
+        firstScreenMakesRoom = isUp && isComposerFocused
     }
     #endif
 

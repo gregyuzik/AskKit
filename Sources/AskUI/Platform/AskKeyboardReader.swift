@@ -21,6 +21,8 @@ import SwiftUI
 /// one is a second layout with no animation of UIKit's around it, and what it
 /// moves jumps, or follows on a clock of its own.
 struct AskKeyboardReader: View {
+    /// The window to lay out, the screen's own (`AskScreenWindow`).
+    let window: AskScreenWindow
     /// Told true as the keyboard comes and false as it goes.
     let action: (Bool) -> Void
 
@@ -35,6 +37,12 @@ struct AskKeyboardReader: View {
                 .ignoresSafeArea(.keyboard)
         }
         .onChange(of: heights.keyboardIsUp) { _, isUp in action(isUp) }
+        // A scroll view settles on its offset one layout pass after the one that
+        // changed its size, so that pass is run here: this message comes after
+        // the first and still inside the keyboard's animation.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { _ in
+            window.window?.layoutIfNeeded()
+        }
         .accessibilityHidden(true)
     }
 
