@@ -111,8 +111,10 @@ dependencies: [.product(name: "AskCore", package: "AskKit"), .product(name: "Ask
 
 `AskUI` doesn't re-export `AskCore`, so a file that uses both imports both. AskKit is at 0.x, where a
 minor version may break the API: [CHANGELOG.md](CHANGELOG.md) says what changed. For Enhanced Security,
-versions and switching over AskKit's enums, see [docs/ADOPTING.md](docs/ADOPTING.md#install). A third
-product, `AskEvaluations`, is for your test target ([docs/EVALUATING.md](docs/EVALUATING.md)).
+versions and switching over AskKit's enums, see [docs/ADOPTING.md](docs/ADOPTING.md#install). Two more
+products are optional: `AskIntents`, for an App Intent that asks
+([Siri and Shortcuts](docs/ADOPTING.md#siri-and-shortcuts)), and `AskEvaluations`, for your test target
+([docs/EVALUATING.md](docs/EVALUATING.md)).
 
 ## Adopt
 

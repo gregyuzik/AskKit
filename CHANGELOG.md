@@ -62,7 +62,7 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **`AskEvidenceRows` and `AskEvidenceRow`: the list behind the evidence line**, ready made for
   `evidenceDisclosure(_:)`. Every row the turn read, in order, each a button where the item can still be
   opened and plain text where it can't. The list's identifier is `AskAccessibility.evidenceRows`.
-- **`AskIntents`: one answer for Siri and Shortcuts.** A third library, for an app with an App Intent that
+- **`AskIntents`: one answer for Siri and Shortcuts.** A library of its own, for an app with an App Intent that
   asks. `AskEngine.answerOnce(_:for:)`, called from the intent's `perform()`, asks one question outside the
   chat and reports progress until the answer comes, because the system stops an intent after 30 seconds in
   the background unless it does. `within:` gives up sooner, and `after:` runs a step of the app's before the
