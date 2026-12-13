@@ -148,7 +148,7 @@ nonisolated struct AskGatedSession: AskSession {
     /// lets the stream go ends the generation with it, and the generation
     /// gate waits for the generation, not only the reader: an
     /// `AppleAskSession` hands the task running `streamResponse` to the
-    /// holder (`AskGenerationProducers`). A host's own session that streams
+    /// holder (`AskGenerationHolder`). A host's own session that streams
     /// from a task it keeps to itself is waited for only until its stream
     /// ends.
     private func gated(
