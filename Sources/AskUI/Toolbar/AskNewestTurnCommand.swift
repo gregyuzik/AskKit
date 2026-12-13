@@ -4,7 +4,7 @@ import AskCore
 import Foundation
 import SwiftUI
 
-/// What the menu bar's Copy, Copy answer, Edit & Resend and Ask again act on
+/// What the menu bar's Copy question, Copy answer, Edit & Resend and Ask again act on
 /// (`AskCommands`): the newest turn of the thread in the focused window, which
 /// its `AskScreen` hands up with `focusedSceneValue`. The question bubble's
 /// menu holds the same four for every turn (`AskQuestionBubble`), and a long

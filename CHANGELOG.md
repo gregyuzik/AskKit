@@ -43,6 +43,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Fixed
 
+- **The question's menu opens where you click on the Mac.** Its first item is now "Copy question", in every
+  language: macOS adds an empty row above a menu item called just "Copy", which put the menu 33 pt too high.
+  The item in the File menu has the new name too.
+- **The question's menu and a suggestion's show their icons on the Mac.**
 - **The tiles under an answer are the things it names.** The on-device model could name the right thing
   and then list everything it had read, so the pictures contradicted the words. Now a thing it listed
   gets no tile when the words name only others, and "which is my oldest?" shows the oldest without the

@@ -1411,7 +1411,7 @@ client. On visionOS, and on iOS for a composer a host draws outside `AskScreen`,
 ask, nothing is asked and a Return is routed as above. Not yet watched with an input method on a device.
 ⌘Return sends, ⌘. stops and ⇧⌘N is New Chat; ⌘Return is the circle's keyboard shortcut, which that check
 doesn't see. On the Mac, `AskCommands` in the host's `.commands` puts New Chat, Send and Stop in the File
-menu, acting on the focused window's composer, then Copy, Copy answer, Edit & Resend and Ask again, the
+menu, acting on the focused window's composer, then Copy question, Copy answer, Edit & Resend and Ask again, the
 items of a question's menu (`AskQuestionBubble`), acting on the newest turn of the focused window's
 thread, which its screen hands up (`AskNewestTurnCommand`). Those four have no shortcuts: ⌘C is the
 system's Copy.
@@ -1609,7 +1609,7 @@ what it left as it is.
   are in the doc comments of `AskContrast.swift`, `AskSpectrum.swift` and `AskComposer.swift`, and at
   each button that wears `.tint(.primary)`; how the demo's UI suite runs Apple's audit on the real
   pixels, and what it lets through, is in `AskScreenSmokeTests.swift`.
-- **Copying.** The question's Copy and Copy answer, from its menu or the Mac's menu bar, stay on the
+- **Copying.** The question's Copy question and Copy answer, from its menu or the Mac's menu bar, stay on the
   device, since either can quote the reader's data: `.localOnly` on iOS and visionOS, expiring after
   120 s, and `prepareForNewContents(with: .currentHostOnly)` on the Mac, with no expiry. An answer's
   prose is selectable: on iOS a long press selects a word and raises the system's Copy, Look Up and

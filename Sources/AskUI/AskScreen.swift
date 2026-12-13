@@ -241,7 +241,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// sheet is still closing, the focus goes nowhere.
     @State private var headlineAwaitsSheet = false
     #if os(macOS)
-    /// What the menu bar's Copy, Copy answer, Edit & Resend and Ask again call
+    /// What the menu bar's Copy question, Copy answer, Edit & Resend and Ask again call
     /// (`AskNewestTurnCommand`): one object for the screen's life, so the
     /// value handed up compares equal until what it says changes.
     @State private var newestTurnActions = AskNewestTurnActions()
@@ -2406,7 +2406,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// follows off Universal Clipboard. AppKit has no expiry to set, so there
     /// it stays until something else is copied.
     ///
-    /// Copy and Copy answer are two of the question's menu, so its tip goes
+    /// Copy question and Copy answer are two of the question's menu, so its tip goes
     /// here (`AskQuestionMenuTip`), whichever of the menu, VoiceOver's actions
     /// or the Mac's menu bar the copy came from.
     private func copy(_ text: String) {
