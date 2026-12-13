@@ -396,9 +396,10 @@ struct ContentView: View {
     let host: DemoHost
 
     @State private var showsSettings = false
-    /// Where a tile's row opens: a sheet, or a push. The router the tiles
-    /// open with (`askItemOpener`), one object for the view's life.
-    @State private var routes = DemoRoutes()
+    #if os(macOS)
+    /// The row the reader opened from an answer, in a sheet.
+    @State private var openedRow: DemoRow?
+    #endif
     /// Which tab is up, so the slot holds the face on Ask's alone.
     @State private var selectedTab = DemoTab.ask
 
@@ -512,6 +513,11 @@ struct ContentView: View {
             )
             .mark { DemoMark(isLit: $0) }
             .tiles { DemoTiles(rows: $0) }
+            .evidenceDisclosure { turn in
+                AskEvidenceRows(turn.answer?.matches ?? []) { row in
+                    AskEvidenceRow(row, detail: row.yearText, opens: DemoRow.withID(row.id) != nil)
+                }
+            }
             .answerFooter { turn in
                 if Self.hostsField { DemoHostField() }
                 DemoSpanCard(turn: turn)
@@ -544,21 +550,18 @@ struct ContentView: View {
             .sheet(isPresented: $showsSettings) {
                 DemoSettings(ask: ask)
             }
-            .sheet(item: $routes.openedRow) { row in
-                DemoRowDetail(row: row)
+            // A tile, a row behind the evidence line or a name in the prose
+            // opens its row: pushed, and on the Mac in a sheet, where a host
+            // with more than one window would open another.
+            #if os(macOS)
+            .askItemOpener(for: DemoRow.ID.self) { openedRow = DemoRow.withID($0) }
+            .sheet(item: $openedRow) { DemoRowDetail(row: $0) }
+            #else
+            .askItemDestination(for: DemoRow.ID.self) { id in
+                if let row = DemoRow.withID(id) { DemoRowPage(row: row) }
             }
-            .navigationDestination(item: $routes.pushedRowID) { id in
-                if let row = DemoRow.all.first(where: { $0.id == id }) {
-                    DemoRowPage(row: row)
-                }
-            }
-            // From the same state the push reads, so the screen's bar is open
-            // in the push's own update.
-            .environment(\.askItemIsPushed, routes.pushedRowID != nil)
+            #endif
         }
-        // The verb the tiles open with (`DemoRoutes`). Built in the body, and
-        // the same opener on every pass, since it holds the same router.
-        .environment(\.askItemOpener, AskItemOpenAction(routes))
         .onOpenURL { ask.open($0) }
         // The same link handed over at launch — how the UI tests reach this
         // router, since a test cannot open a URL before the app is up. Once a
@@ -614,39 +617,6 @@ struct ContentView: View {
     }
 }
 
-/// Where a tile's row opens: the router `askItemOpener` carries.
-///
-/// A host on the phone pushes the row, and on the Mac or visionOS it may open
-/// a window; the demo has one row type and one window, so it shows a sheet —
-/// the point is that the grid asks and the host answers, and that the id
-/// survives the erasure the environment value needs to exist at all. Under
-/// `DemoLaunchArgument.push` it pushes, as a phone host does.
-///
-/// **An object, so the opener is compared by identity** (`AskItemRouter`):
-/// the action built from it in `ContentView`'s body is the same on every pass.
-@MainActor
-@Observable
-final class DemoRoutes: AskItemRouter {
-    /// The row a tile opened in a sheet.
-    var openedRow: DemoRow?
-    /// The row a tile pushed onto the Ask tab's stack, under
-    /// `DemoLaunchArgument.push`: by id, since a destination is keyed on a
-    /// hashable value and a row is only identifiable.
-    var pushedRowID: String?
-
-    /// A tile, or a name the answer's prose links, opens its row. An id
-    /// whose row has gone, as one a chat saved before can name, opens
-    /// nothing: pushed, it would be an empty page.
-    func open(_ id: String) {
-        guard let row = DemoRow.all.first(where: { $0.id == id }) else { return }
-        if CommandLine.arguments.contains(DemoLaunchArgument.push) {
-            pushedRowID = row.id
-        } else {
-            openedRow = row
-        }
-    }
-}
-
 /// The demo's two tabs.
 enum DemoTab: Hashable {
     case ask
@@ -670,7 +640,8 @@ struct DemoGlance: View {
 }
 #endif
 
-/// What a tile opens onto, in a sheet.
+#if os(macOS)
+/// A row in the Mac's sheet.
 struct DemoRowDetail: View {
     let row: DemoRow
 
@@ -690,37 +661,48 @@ struct DemoRowDetail: View {
         }
     }
 }
+#endif
 
-/// The row itself, as the sheet shows it and as a push does
-/// (`DemoLaunchArgument.push`).
+/// A row's own page, as a push shows it and the Mac's sheet does.
+///
+/// **A scroll view under a large title, long enough to scroll**: the page that
+/// hangs the app when it's pushed under a minimized bar
+/// (`AskNavigationBarMinimization`). So the smoke test that opens one there
+/// fails where the bar isn't held open. The rest of the library is there to
+/// make it that long.
 struct DemoRowPage: View {
     let row: DemoRow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(row.title)
-                .font(.largeTitle.weight(.semibold))
-                // The one thing the smoke test needs from this screen: it
-                // asserts the row that opened is the row the tile named,
-                // which is what says the id survived the erasure
-                // `AskItemOpenAction` needs to exist at all.
-                .accessibilityIdentifier(DemoAccessibility.rowDetailTitle)
-            Text(verbatim: "\(row.kind.scope) · \(year)")
-                .askDeemphasizedText()
-                // A pause where the eye has a middle dot, as on the tile
-                // (`DemoTiles`): VoiceOver with punctuation on would say
-                // "middle dot".
-                .accessibilityLabel(Text(verbatim: "\(row.kind.scope), \(year)"))
-            Text(row.note)
-            Spacer()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(row.title)
+                    .font(.title.weight(.semibold))
+                    // The one thing the smoke test needs from this screen: it
+                    // asserts the row that opened is the row the tile named,
+                    // which is what says the id survived the erasure
+                    // `AskItemOpenAction` needs to exist at all.
+                    .accessibilityIdentifier(DemoAccessibility.rowDetailTitle)
+                Text(verbatim: "\(row.kind.scope) · \(row.yearText)")
+                    .askDeemphasizedText()
+                    // A pause where the eye has a middle dot, as on the tile
+                    // (`DemoTiles`): VoiceOver with punctuation on would say
+                    // "middle dot".
+                    .accessibilityLabel(Text(verbatim: "\(row.kind.scope), \(row.yearText)"))
+                Text(row.note)
+                Divider()
+                ForEach(DemoRow.all.filter { $0.id != row.id }) { other in
+                    Text(other.title)
+                        .askDeemphasizedText()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(24)
-    }
-
-    /// The year as a year, with no grouping separator.
-    private var year: String {
-        row.year.formatted(.number.grouping(.never))
+        .navigationTitle(Text(verbatim: row.kind.scope.capitalized))
+        #if !os(macOS)
+        .toolbarTitleDisplayMode(.large)
+        #endif
     }
 }
 
@@ -755,7 +737,7 @@ struct DemoSettings<Domain: AskDomain, Extra: View>: View {
             }
             .navigationTitle(Text(verbatim: "Settings"))
             .toolbar {
-                // The system's close button, as `DemoRowDetail` says.
+                // The system's close button, as the History sheet has it.
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) { dismiss() }
                 }

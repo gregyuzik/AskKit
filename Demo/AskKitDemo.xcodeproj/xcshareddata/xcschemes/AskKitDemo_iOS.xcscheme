@@ -90,10 +90,6 @@
             isEnabled = "NO">
          </CommandLineArgument>
          <CommandLineArgument
-            argument = "-askPush"
-            isEnabled = "NO">
-         </CommandLineArgument>
-         <CommandLineArgument
             argument = "-askResetThread"
             isEnabled = "NO">
          </CommandLineArgument>
@@ -181,10 +177,6 @@
             isEnabled = "NO">
          </CommandLineArgument>
          <CommandLineArgument
-            argument = "-askPush"
-            isEnabled = "NO">
-         </CommandLineArgument>
-         <CommandLineArgument
             argument = "-askResetThread"
             isEnabled = "NO">
          </CommandLineArgument>
@@ -265,10 +257,6 @@
          </CommandLineArgument>
          <CommandLineArgument
             argument = "-askPrefill askkitdemo://ask?q=What%27s%20the%20oldest%20thing%20I%20have%3F"
-            isEnabled = "NO">
-         </CommandLineArgument>
-         <CommandLineArgument
-            argument = "-askPush"
             isEnabled = "NO">
          </CommandLineArgument>
          <CommandLineArgument

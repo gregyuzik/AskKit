@@ -29,8 +29,8 @@ iPhone 18 Pro and iPhone Duo simulators with the demo under `-askTabs`:
   `passed`.
 - A `TabView` keeps the screen: a tab switch is the same screen disappearing and appearing. Opening and
   closing iPhone Duo did neither, in the demo.
-- A tile's row pushed over the thread (`-askPush`) took the screen off with `askItemIsPushed` already
-  true, and its pop 16 s later began no visit; New Chat after it showed the first screen with no tip.
+- A tile's row pushed over the thread took the screen off with `askItemIsPushed` already true, and its
+  pop 16 s later began no visit; New Chat after it showed the first screen with no tip.
 - A screen built again (the demo's root swapped between two branches every four seconds) began no
   visit, eleven of eleven. `AskVisits.rebuild` has the order and the gaps.
 - To see a visit begin, log `AskVisits.screenAppeared(_:at:)`'s result in `AskTips.screenAppeared(_:)`.

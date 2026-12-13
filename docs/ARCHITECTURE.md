@@ -48,8 +48,10 @@ target sharing the posture can catch (`.claude/references/concurrency.md`).
 
 **Public, SPI and internal.** A host builds its Ask from the public API:
 - the domain and its values, the seam, the engine, the store and the screen;
-- the views a host draws in the screen's builders (`AskTileGrid` in `AskTileColumns`, `AskAnswerCard`,
-  `askArrival`), and those drawn where it has none (`AskDefaultMark`, `AskDefaultTiles`);
+- the views a host draws in the screen's builders (`AskTileGrid` in `AskTileColumns`, `AskItemLink`,
+  `AskEvidenceRows` and `AskEvidenceRow`, `AskAnswerCard`, `askArrival`), and those drawn where it has
+  none (`AskDefaultMark`, `AskDefaultTiles`);
+- what opens an item: `askItemDestination`, which pushes its page, and `askItemOpener(for:perform:)`;
 - what a tool calls: `AskToolContext.withToolCall(_:_:)`, `AskCollector`, `AskActivityRelay.report(_:)`
   and `AskPrompt`'s clamps;
 - what a refine pass calls to choose its tiles and clean its follow-ups the engine's way:
@@ -1509,8 +1511,9 @@ keyboard a tap gave it (`AskKeyboard`).
   for a domain that keeps its thread, except beside iPhone Duo's fold, where the chats are on screen.
   **Done** is the last of the screen's items to overflow; in iPhone Duo's bar strip, which the keyboard
   shortens, History goes while the reader types (`AskHistoryItem`).
-- **The navigation bar** minimizes on iOS only as the reader scrolls down: never while Done shows or an
-  item is pushed (`askItemIsPushed`), nor for a scroll the screen makes itself, whose offset can't say
+- **The navigation bar** minimizes on iOS only as the reader scrolls down: never while Done shows or a
+  page is pushed over the thread, AskKit's (`askItemDestination`) or the host's own
+  (`askItemIsPushed`), nor for a scroll the screen makes itself, whose offset can't say
   whose scroll moved it (`AskNavigationBarMinimization`). A bar the reader's scroll down minimized stays
   so through the screen's own scroll; the screen reads it from a fall in the top inset after that scroll,
   or one the space between the bars takes up, and no other, since a turned phone's inset can arrive
@@ -1902,10 +1905,11 @@ Each is the obvious thing to try, ruled out for the reason given.
   already spells five, across the modifiers that set its views, and every host without an accessory
   button would pay for it in its declarations. The button is always a bare glyph on the composer's glass,
   so `AskComposerAccessory` takes the glyph, the words and the action as a value.
-- **A closure for the openers** (`AskItemOpenAction { id in … }`). A closure never compares equal, so
+- **A closure in the openers** (`AskItemOpenAction { id in … }`). A closure never compares equal, so
   each one written to `askItemOpener` redrew every bank of tiles in the thread, and a struct wrapping one
-  compares no better. The host conforms a class to `AskItemRouter` or `AskDraftRouter`, and the action
-  holds it, equal while it is the same object.
+  compares no better. The action holds an object, equal while it is the same one: the host's
+  `AskItemRouter` or `AskDraftRouter`, or AskKit's, which `askItemDestination` and
+  `askItemOpener(for:perform:)` keep for the modifier's life and hand the host's newest closure.
 - **A pacing buffer for the reveal**, releasing characters at a steady rate to smooth a bursty stream. It
   delays the tail of every burst, so the reader waits for text that has already arrived. The reveal draws
   text where and when it arrives instead; within a chunk the ink crosses the words at 5 ms a character
@@ -1976,7 +1980,7 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
 - **chunk**: a stretch of an answer's prose that arrived in one snapshot (`AskRevealChunk`), drawn in as
   a unit.
 - **coaching**: the two starters offered under a refused or ungrounded failure, as a way forward.
-- **cover**, **covered**: an item the host pushes over the Ask screen covers it, taking the face out of
+- **cover**, **covered**: an item pushed over the Ask screen covers it, taking the face out of
   the slot (`AskComposerSlotCover`); switching tabs doesn't.
 - **domain**: the host's `AskDomain`: the tools a session offers the model, its instructions and copy,
   and which answers are kept. One over the reader's own rows names its `Row`; one without takes the
