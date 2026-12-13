@@ -24,9 +24,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   It is false by default, and changes nothing on Private Cloud Compute. A seam of your own finds what to do
   in `AskGenerationRequest.toolsAfterFirstCalls`.
 - **`AskToolContext.readsForChange()`: the card after the search.** Asked to lend or retire something, the
-  model looks it up first. Under `answersAfterFirstCalls`, call this from the tool that looked it up, and
-  the model's next step has to propose the change. Without it, such a request ends at the search. Give
-  that tool an argument in which the model says "question" or "change".
+  model looks it up first. Under `answersAfterFirstCalls`, call this from the tool that looked it up, once
+  it has found it, and the model's next step has to propose the change. Without it, such a request ends at
+  the search. Give that tool an argument in which the model says "question", "add" or "change".
 - **A tool can ask the model.** A domain's tool can run a generation of its own through
   `AskGenerationGate.run` while its on-device turn is answering, as Apple's Foundation Models skill shows.
   It used to wait for the turn that was waiting for it, until the turn ran out of time. The app's other

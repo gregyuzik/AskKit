@@ -127,13 +127,20 @@ run.
 
 **Where your domain also proposes changes, have the search say what it is for.** Asked to lend or retire
 something, the model looks it up before it proposes, whatever the instructions say, so one step would end
-at the search. Give each tool that reads an argument, `purpose`, with the choices "question" and "change",
-and call `context.readsForChange()` when it says "change". The model's next step then has to call a tool
-of a `conversationOnly` group, and the answer follows. One app's guide for it reads "change if they ask to
-add, lend, take back, open, seal or retire something, or say they did", and the model chose rightly on 29
-of 30. Leaving the proposing tools on after every search instead had it offer to add a film the reader
-owned when asked what to watch. Where a search named nothing to change, don't call it: "What have I lent
-out?" was the one the model got wrong.
+at the search. Give each tool that reads an argument, `purpose`, with the choices "question", "add" and
+"change", and a guide that says when: "add if they ask to add something or say they got it. change if they
+ask to lend, take back, open, seal or retire something, or say they did." The model chose rightly on 33 of
+35, in four languages. Then call `context.readsForChange()`, and the model's next step has to call a tool
+of a `conversationOnly` group, and the answer follows. Leaving the proposing tools on after every search
+instead had the model offer to add a film the reader owned when asked what to watch.
+
+- **On "change", call it only when the read found the item.** The step it adds can't say that there is no
+  such item, so "Lend Inception to Sam", with no Inception, should end at the search. An "add" goes on from
+  a search that found nothing.
+- **On "change", leave out a status the model filtered by.** "Lend Jaws to Sam" came with the status "on
+  loan", which Jaws didn't have yet, so the search said there was no Jaws.
+- **Let the tool that proposes take a whole row for a title.** The model copies "Abbey Road — The Beatles
+  (1969)" as it read it.
 
 **A tool can ask the model.** Run its generation through `AskGenerationGate.run`, as anywhere else in
 your app: in a tool that an on-device turn's model called, it goes ahead inside the turn, while the

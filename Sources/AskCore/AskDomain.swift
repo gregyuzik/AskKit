@@ -87,9 +87,17 @@ nonisolated extension AskToolContext {
     /// instructions say. Left with the proposing tools after every read, it
     /// also proposed changes nobody asked for: "What should I watch tonight?"
     /// offered to add a film already owned. So give a tool that reads an
-    /// argument for what it reads for, a choice of "question" and "change",
-    /// and call this on "change". Asked that way the model chose rightly on 29
-    /// of 30 questions and requests (2026-12-13). A yes-or-no argument got 18.
+    /// argument for what it reads for, a choice of "question", "add" and
+    /// "change". Asked that way the model chose rightly on 33 of 35 questions
+    /// and requests in four languages (2026-12-13). A yes-or-no argument got
+    /// 18 of 30.
+    ///
+    /// **Call it only once the read has found what the change needs.** The next
+    /// step has to propose, so it can't say that nothing was found: asked to
+    /// lend a film nobody owns, it would offer some other change. An add is the
+    /// exception, since what is added isn't there yet. A tool that proposes
+    /// still answers for itself where it can't: nothing by that title, already
+    /// so, or which of two.
     ///
     /// Call it from the tool's own task, before the call returns. It does
     /// nothing in a domain that reads in more than one step, on Private Cloud
