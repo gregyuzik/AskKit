@@ -229,6 +229,9 @@ Apple's own result is in Xcode's Report navigator, under Evaluations, where two 
   `AskProposalKind` and its payload is written as JSON unless you say otherwise.
 - **A photo**, with `photo`. A sample names one by its `reference`, which is read as a file's path unless
   you say otherwise.
+- **The way to the model**, with `seam`, to measure another model than the on-device one. Set it too if your
+  domain reads the model's `AskModelStatus`: make the seam once, and give your domain the status you made it
+  with. AskKit reads the status before it makes the domain.
 - **What has to be in place around a sample**, with `around`, such as a task-local value your tools read.
 
 A run stops, and the test fails, when your instructions name a tool the session doesn't have: the model
@@ -243,6 +246,9 @@ waits, and lets others in once a minute, between two questions.
 A script can wait for the lock too, with `lockf -k`. Don't start an evaluation under `lockf` on that file:
 it would wait for itself. A test target with a sandboxed host app has a caches folder of its own, so it
 waits for nobody.
+
+The lock is in your account's home folder even where a script gives the test process another one. The
+results go where `~` points, so set `ASK_EVAL_OUT` in a script that does that.
 
 ## In the app: `AskEval`
 

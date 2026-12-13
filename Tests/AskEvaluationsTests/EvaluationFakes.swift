@@ -164,9 +164,12 @@ nonisolated final class ScriptedSeam: AskModelSeam {
     let states: [AskTierState]
     private let script: @Sendable (ScriptedRequest) -> ScriptedReply
     private let log = Mutex<[ScriptedRequest]>([])
+    private let reads = Mutex(0)
 
     /// Every request so far, in order.
     var requests: [ScriptedRequest] { log.withLock(\.self) }
+    /// How many times the model's status has been read.
+    var statusReads: Int { reads.withLock(\.self) }
 
     init(
         status: AskModelStatus, states: [AskTierState] = [AskTierState(tier: .onDevice, speaksLanguage: true)],
@@ -201,7 +204,7 @@ nonisolated final class ScriptedSeam: AskModelSeam {
         try await body()
     }
 
-    func refreshStatus() async {}
+    func refreshStatus() async { reads.withLock { $0 += 1 } }
 
     func answerLanguage(for tier: AskTier) async -> String? { nil }
 }

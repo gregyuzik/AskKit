@@ -266,6 +266,24 @@ import Testing
         #expect(metrics[AskMetric.answered]?.value == .passing)
     }
 
+    /// A domain can answer by itself while the model's status says nothing
+    /// can serve, as it does until somebody reads it.
+    @Test func theModelsStatusIsReadBeforeTheDomainIsMade() async throws {
+        let seam = ScriptedSeam(status: AskModelStatus()) { _ in .reading("You own 4 books.") }
+        let readsWhenMade = Mutex<[Int]>([])
+        var evaluation = AskEvaluation(
+            "Shelf", samples: [Self.count], run: AskEvaluationRun(label: "test", folder: TestFolder().url)
+        ) { _ in
+            readsWhenMade.withLock { $0.append(seam.statusReads) }
+            return ShelfDomain()
+        }
+        evaluation.seam = { seam }
+        evaluation.lock = nil
+        evaluation.output = { _ in }
+        _ = try await evaluation.subject(from: Self.count)
+        #expect(readsWhenMade.withLock { $0.first } == 1)
+    }
+
     /// With no model to ask, nothing was measured: no metric passes or fails,
     /// and nothing more is asked.
     @Test func aModelThatCantServeIsNotRun() async throws {

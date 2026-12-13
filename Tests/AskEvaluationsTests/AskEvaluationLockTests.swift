@@ -64,6 +64,20 @@ import Testing
         }
     }
 
+    /// Where the shared file is: on the Mac itself from a simulator, in the
+    /// account's own home from any other process that can reach it, and in the
+    /// container from a sandboxed one.
+    @Test func theSharedFileIsWhereEveryProcessFindsIt() {
+        let simulator = AskEvaluationLock.sharedFolder(in: ["SIMULATOR_HOST_HOME": "/Users/reader"])
+        #expect(simulator.path(percentEncoded: false).hasPrefix("/Users/reader/Library/Caches"))
+        #expect(AskEvaluationLock.sharedFolder(in: ["APP_SANDBOX_CONTAINER_ID": "dev.askkit.demo"]) == .cachesDirectory)
+        #if os(macOS)
+        // Not from `CFFIXED_USER_HOME` or `HOME`, which a script can set.
+        let home = unsafe String(cString: getpwuid(getuid()).pointee.pw_dir)
+        #expect(AskEvaluationLock.sharedFolder(in: [:]).path(percentEncoded: false).hasPrefix("\(home)/Library/Caches"))
+        #endif
+    }
+
     /// An evaluation asks nothing while somebody else has the lock, and says
     /// that it waits.
     @Test func aSampleWaitsForTheLock() async throws {

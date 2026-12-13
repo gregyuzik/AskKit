@@ -40,14 +40,30 @@ nonisolated public struct AskEvaluationLock: Sendable {
     /// A simulator's processes share it too. A sandboxed test host has a
     /// caches folder of its own, so there it keeps order with nobody else: run
     /// an evaluation with `swift test`, or in a test bundle with no host app.
-    public static let shared = AskEvaluationLock(file: sharedFolder.appending(path: "ask-live-eval.lock"))
+    public static let shared = AskEvaluationLock(
+        file: sharedFolder(in: ProcessInfo.processInfo.environment).appending(path: "ask-live-eval.lock")
+    )
 
-    private static var sharedFolder: URL {
+    static func sharedFolder(in environment: [String: String]) -> URL {
         // In a simulator `cachesDirectory` is the simulated device's own.
-        if let home = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"] {
-            return URL(filePath: home, directoryHint: .isDirectory).appending(path: "Library/Caches")
+        if let home = environment["SIMULATOR_HOST_HOME"] { return caches(in: home) }
+        #if os(macOS)
+        // The account's home, which a sandboxed process can't reach.
+        // `cachesDirectory` follows `CFFIXED_USER_HOME`, and a script can set
+        // that to give each test process a home of its own: the lock would be
+        // in a folder nobody else looks in.
+        //
+        // Sound: the entry is read at once, for the one `shared` a process
+        // makes, and its strings are copied.
+        if environment["APP_SANDBOX_CONTAINER_ID"] == nil, let account = unsafe getpwuid(getuid()) {
+            return caches(in: unsafe String(cString: account.pointee.pw_dir))
         }
+        #endif
         return .cachesDirectory
+    }
+
+    private static func caches(in home: String) -> URL {
+        URL(filePath: home, directoryHint: .isDirectory).appending(path: "Library/Caches")
     }
 
     /// Runs `body` once this process has the lock, and gives it back after.

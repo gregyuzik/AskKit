@@ -223,8 +223,12 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     // MARK: - Asking
 
     private func ask(_ sample: AskSample) async throws -> (turns: [AskTurnRecord], transcript: StructuredTranscript) {
-        let domain = try await makeDomain(sample)
         let seam = await self.seam()
+        // As AskUI's screen does as it comes up. Until then the status says
+        // that nothing can serve, and an app's domain that reads it would
+        // answer by itself.
+        await seam.refreshStatus()
+        let domain = try await makeDomain(sample)
         var photos: [[AskImageAttachment]] = []
         for turn in sample.turns {
             var attached: [AskImageAttachment] = []
