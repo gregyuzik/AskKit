@@ -167,7 +167,8 @@ public actor AskGenerationGate {
     /// the turn**, which holds the gate and is waiting for the tool. Call
     /// this from the tool's own task, or from one it starts with `Task { }`:
     /// a `Task.detached` doesn't carry the turn's loan, so it waits at the
-    /// gate for a turn that is waiting for it.
+    /// gate for a turn that is waiting for it. So does a tool of a session
+    /// `AppleModelSeam` didn't make, whose calls AskKit never sees.
     ///
     /// The body waits at the process's one generation gate, where every
     /// `AppleModelSeam`'s on-device generations wait too, and a holder
