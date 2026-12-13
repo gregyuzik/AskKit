@@ -9,12 +9,13 @@ import Testing
 import AskUI
 #endif
 
-/// What 0.3.0 opens up or adds, called as a host without the posture calls
-/// it: no `swiftSettings`, so nonisolated by default (`CrossPostureTests` says
-/// why the target has none). The engine's domain, the store built from its
-/// engine, an evaluation that builds its own engine, payloads that go in and
-/// come back typed, and the two constants a host reads: house rule 5's
-/// restart floor and the fence tags a tool avoids.
+/// What AskKit opened up or added from 0.3.0 on, called as a host without
+/// the posture calls it: no `swiftSettings`, so nonisolated by default
+/// (`CrossPostureTests` says why the target has none). The engine's domain,
+/// the store built from its engine, an evaluation that builds its own engine,
+/// payloads that go in and come back typed, an answer as plain text, and the
+/// two constants a host reads: house rule 5's restart floor and the fence
+/// tags a tool avoids.
 @Suite(.timeLimit(.minutes(1))) struct CrossPostureAdditiveSurfaceTests {
 
     /// The engine's domain, read synchronously off any actor: the one value
@@ -126,6 +127,12 @@ import AskUI
 
         let proposal = try AskProposal(title: "Shelve them by year", actionLabel: "Shelve", payload: span)
         #expect(proposal.payload(as: SurfaceSpan.self) == span)
+    }
+
+    /// An answer's words without their Markdown, read synchronously off any
+    /// actor, as an App Intent reads them for its dialog.
+    @Test func anAnswersPlainTextIsReadOffAnyActor() {
+        #expect(AskAnswer<AskNoRow>(text: "Play **Kind of Blue**.").plainText == "Play Kind of Blue.")
     }
 
     #if os(iOS) || os(macOS) || os(visionOS)

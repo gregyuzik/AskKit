@@ -228,6 +228,27 @@ import Testing
         #expect(AskReplyReader.savedChips(cleaned) == cleaned)
     }
 
+    // MARK: - The answer as plain text
+
+    @Test func plainTextIsTheAnswerWithoutItsMarkdown() {
+        // What an App Intent shows and speaks: a `Text` given `text` drew the
+        // asterisks the answer guide asks for round a name.
+        let answer = Answer(text: "You own 14.\n\n**Kind of Blue** is the *oldest*, then [Aja](https://elsewhere.example/aja).")
+        #expect(answer.plainText == "You own 14.\n\nKind of Blue is the oldest, then Aja.")
+    }
+
+    @Test func plainTextLosesItsBoldInChineseAndJapanese() {
+        // The bold CommonMark refuses beside a bracket, read as the screen
+        // reads it (`AskMarkdown.unspacedBold(in:)`).
+        #expect(Answer(text: "最旧的是**《三体》**。").plainText == "最旧的是《三体》。")
+        #expect(Answer(text: "おすすめは**「雪国」**です。").plainText == "おすすめは「雪国」です。")
+    }
+
+    @Test func plainTextOfAnUnmarkedAnswerIsItsText() {
+        let text = "Two notes mention snake_case, and 5 * 3 is 15."
+        #expect(Answer(text: text).plainText == text)
+    }
+
     // MARK: - Follow-ups as plain text
 
     @Test func followUpsLoseTheBoldTheModelWritesIntoThem() {
