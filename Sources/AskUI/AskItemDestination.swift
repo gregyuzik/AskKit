@@ -168,7 +168,8 @@ extension View {
 }
 
 extension EnvironmentValues {
-    /// Whether `askItemDestination` has an item's page over the screen.
+    /// Whether `askItemDestination` knows of a page over the screen: one it
+    /// pushed, or any on the path it was given.
     ///
     /// Apart from `askItemIsPushed`, the host's own, so neither can hide the
     /// other: the host's value set inside the modifier would win over one
