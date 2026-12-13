@@ -1261,9 +1261,8 @@ On visionOS every target, the starters' chips included, is at least 60 pt tall (
 and the column is always stacked. Its starters take the reading width while its copy keeps 460 pt
 (`AskFirstScreen.columnWidth`). In a host's 900 × 700 window five starters take three rows in English and
 two in German, and the column fits above the composer; at 460 pt the last starter sat behind the composer.
-At the accessibility sizes the column scrolls,
-and ends at the composer's top. Side by side, as on iOS, each half would be 320 pt, the starters still
-one to a row.
+At the accessibility sizes the column scrolls, and ends at the composer's top. Side by side, as on iOS,
+each half would be 320 pt, the starters still one to a row.
 
 ### The thread, the reveal and the waves
 
@@ -1756,13 +1755,14 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    name one.
 4. **Nothing animates on tokens or tool payloads.** Layout's only animation keys are `AskStage` and the
    keyboard's coming and going, on one animation (`AskStage.animation`, the keyboard's own spring), though a
-   reader's tap may animate its own change, as New Chat takes the thread away in one piece. Glass that comes and goes (the jump pill, the two banners, the photo chip) animates on its
-   own show flag, on `AskStage.animation` in its own glass group, moving no other frame. The reveal
-   paints ink over text already laid out and never holds text back. What an answer brings besides words
-   arrives once, without moving a frame: tiles only through `AskTileGrid`, a late picture only through
-   `AskPictureArrival`, the rest through `askArrival`. The wait row shows the turn's real tool events,
-   never an invented delay; a tool event animates only a new phrase there, a 0.2 s cross-fade in a row
-   that reserves both its lines from its first frame.
+   reader's tap may animate its own change, as New Chat takes the thread away in one piece. Glass that comes
+   and goes (the jump pill, the two banners, the photo chip) animates on its own show flag, on
+   `AskStage.animation` in its own glass group, moving no other frame. The reveal paints ink over text
+   already laid out and never holds text back. What an answer brings besides words arrives once, without
+   moving a frame: tiles only through `AskTileGrid`, a late picture only through `AskPictureArrival`, the
+   rest through `askArrival`. The wait row shows the turn's real tool events, never an invented delay; a
+   tool event animates only a new phrase there, a 0.2 s cross-fade in a row that reserves both its lines
+   from its first frame.
 
    *Why:* a stream produces about thirty snapshots a second, and a layout animation keyed to any of them
    re-runs the whole thread as often while the reader is trying to read it.
