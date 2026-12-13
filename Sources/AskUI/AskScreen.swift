@@ -477,6 +477,12 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // key a turn can reach, and this is also how the composer inherits the
         // Reduce Motion answer rather than restating it.
         .animation(reduceMotion ? .none : AskStage.animation, value: stage)
+        // The photo waiting over the composer, which the host hands over in an
+        // update with no animation of its own. Out here and not on the photo
+        // alone, because the first screen's column moves up for it: animated on
+        // the photo, the column was there in one frame, ahead of it. A thread
+        // stays where it is.
+        .animation(reduceMotion ? .none : AskStage.animation, value: store.pendingPhoto != nil)
         // In a glass group of its own, which outlives the pill, so the pill's
         // glass materializes as it comes and goes (`askGlassTransition`).
         //
@@ -1851,13 +1857,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // (`askGlassTransition`). The gap under it is its own, so the
             // empty group adds nothing to the bar.
             //
-            // **Animated on whether it shows, on the group alone**, as the
-            // banners are (`quotaBanner`): it arrives when the host hands it
-            // over, in an update with no animation of its own, so the glass
-            // would have no transaction to materialize in. The bar grows up
-            // from the composer, which stays where it is, and the thread's
-            // inset changes in place as it did (house rule 4). Not watched on
-            // a simulator.
+            // It comes and goes on the screen's animation (`conversation`). The
+            // bar grows up from the composer, which stays where it is.
             AskGlassGroup {
                 if let pending = store.pendingPhoto {
                     AskPhotoChip(pending: pending, onRemove: { store.removePhoto() })
@@ -1865,7 +1866,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     .askGlassTransition(reduceMotion: reduceMotion)
                 }
             }
-            .animation(reduceMotion ? .none : AskStage.animation, value: store.pendingPhoto != nil)
             AskComposer(
                 draft: $store.draft,
                 isFocused: $isComposerFocused,
