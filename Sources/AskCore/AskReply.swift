@@ -32,8 +32,7 @@ nonisolated public struct AskReply: Sendable {
     /// `suggestion`, and the wardrobe's `pairing` and `wear`. Every host's
     /// model reads this text, so a word here changes every host's answers.
     /// With `count` unglossed, a host's how-many questions came back `other`
-    /// (2026-12-08), and only `AskQuestionKind.showNoTiles` keeps tiles from
-    /// under a number.
+    /// (2026-12-08), and only the kind keeps tiles from under a number.
     ///
     /// It once carried examples and a rule against filing a question by what
     /// its own answer mentioned, each measured against a misfiling ("What
@@ -50,7 +49,7 @@ nonisolated public struct AskReply: Sendable {
     /// Whether the answer is every row the tools found, so all of them show as
     /// tiles.
     ///
-    /// **The guide says when it is false.** `tiles(named:showsEveryMatch:…)`
+    /// **The guide says when it is false.** `AskAnswer.tiles(named:for:…)`
     /// drops the model's own titles when this is true, and "everything the
     /// tools found" alone was read as true for a pick, a superlative and a
     /// pairing (two hosts' on-device evals, 2026-12-08), which tiled every row

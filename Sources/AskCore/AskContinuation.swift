@@ -149,10 +149,10 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
 
     /// The tail as a recap, or a hand-down, is told it: the newest exchange's
     /// titles widened with the last answer's referent, the way AskUI's store
-    /// widens the newest exchange of a thread read back from disk. A count or
-    /// a yes-or-no shows no tiles, and the rows its prose named are the only
-    /// titles it has: kept to the tiles, the recap after a stop, a rollover
-    /// or a hand-down would name none of them, where the same thread after a
+    /// widens the newest exchange of a thread read back from disk. A count
+    /// shows no tiles, and the rows its prose named are the only titles it
+    /// has: kept to the tiles, the recap after a stop, a rollover or a
+    /// hand-down would name none of them, where the same thread after a
     /// relaunch names them all.
     var recapTail: [AskThreadTail] { recapRecord.map(\.tail) }
 
@@ -209,8 +209,8 @@ nonisolated package enum AskContinuation {
 
     /// The newest exchange's row titles widened with what the answer was
     /// about (`AskDomain.referent(from:)`), each once, in that order. A count
-    /// or a yes-or-no shows no tiles, and the rows its prose named are the
-    /// only titles it has: kept to the tiles, its recap would name none.
+    /// shows no tiles, and the rows its prose named are the only titles it
+    /// has: kept to the tiles, its recap would name none.
     static func widened(_ titles: [String], with referent: [String]) -> [String] {
         var widened = titles
         for title in referent where !widened.contains(title) {

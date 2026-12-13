@@ -2527,17 +2527,16 @@ public actor AskEngine<Domain: AskDomain> {
         stats.grounding = appRetrieved
             ? .appRetrieved
             : (calls > 0 ? .toolCall : (isFollowUp && isGrounded ? .followUp : .nothing))
-        // The tiles: none for a kind whose answer is a number or a yes or no,
-        // and otherwise the model's titles, resolved against this turn's rows
-        // and then the thread's, so a follow-up can show a row an earlier turn
+        // The tiles the question's kind, the model's titles and its prose
+        // come to (`AskAnswer.tiles(named:for:…)`), among this turn's rows and
+        // then the thread's, so a follow-up can show a row an earlier turn
         // read.
         //
         // **Every match is every row THIS turn read.** A follow-up answered
         // from the thread read none, so it found no set to show whole, and
         // the thread's rows in its place would stand every row since the
         // first turn under it: the bank of every row read that `AskCollector`
-        // keeps two row sets to prevent. It shows the titles it named, else
-        // the rows its prose names.
+        // keeps two row sets to prevent. It shows the rows it named.
         //
         // **None under `.prose`**, whatever the snapshot holds: the model was
         // asked for no kind and no tile choice, and a session that streamed
@@ -2546,9 +2545,8 @@ public actor AskEngine<Domain: AskDomain> {
         // for a choice the domain never asks the model to make.
         func chosenTiles(_ names: [String]?, showsEveryMatch: Bool?, kind: AskQuestionKind?, text: String) -> [Row] {
             guard shape == .full else { return [] }
-            if let kind, AskQuestionKind.showNoTiles.contains(kind) { return [] }
             return AskAnswer<Row>.tiles(
-                named: names ?? [], showsEveryMatch: (showsEveryMatch ?? false) && !turnRows.isEmpty,
+                named: names ?? [], for: kind, showsEveryMatch: (showsEveryMatch ?? false) && !turnRows.isEmpty,
                 text: text, matches: threadRows, turnMatches: turnRows
             )
         }
@@ -2567,9 +2565,9 @@ public actor AskEngine<Domain: AskDomain> {
         // stays: the cut took the prose, not the tool that proposed, and
         // nothing is done until the reader confirms.
         func truncated(_ snapshot: AskReplySnapshot, text partial: String) async -> AskAnswer<Row> {
+            let kind = domain.normalizedKind(snapshot.questionKind)
             let tiles = snapshot.followUps == nil ? [] : chosenTiles(
-                snapshot.tiles, showsEveryMatch: snapshot.showsEveryMatch,
-                kind: domain.normalizedKind(snapshot.questionKind), text: partial
+                snapshot.tiles, showsEveryMatch: snapshot.showsEveryMatch, kind: kind, text: partial
             )
             let answer = AskAnswer<Row>(
                 text: partial, matches: rows, tiles: tiles, followUps: [],
@@ -2578,7 +2576,8 @@ public actor AskEngine<Domain: AskDomain> {
                 proposal: await collector.turnProposal,
                 grounding: stats.grounding
             )
-            return answer.replacing(basis: basis(for: answer))
+            // The answer keeps no kind, and a cut yes-or-no still has no line.
+            return answer.replacing(basis: basis(for: answer, of: kind))
         }
 
         // The ceiling: the deadline cut the stream where `streamed` got to.
@@ -2933,12 +2932,12 @@ public actor AskEngine<Domain: AskDomain> {
     }
 
     /// The domain's basis line for an answer that chose something to show —
-    /// never for one whose number or yes-or-no is the answer, since a count, a
-    /// total or a yes or no shows no tiles and there is no choice for a basis
-    /// to explain.
-    private func basis(for answer: AskAnswer<Row>) -> String? {
+    /// never for one whose number or yes-or-no is the answer, since there is
+    /// no choice for a basis to explain, the rows a yes-or-no shows included.
+    /// `kind` is the question's, for a truncated answer, which keeps none.
+    private func basis(for answer: AskAnswer<Row>, of kind: AskQuestionKind? = nil) -> String? {
         guard !answer.tiles.isEmpty else { return nil }
-        if let kind = answer.questionKind, AskQuestionKind.showNoTiles.contains(kind) { return nil }
+        if let kind = kind ?? answer.questionKind, AskQuestionKind.showNoTiles.contains(kind) { return nil }
         return domain.basis(for: answer)
     }
 

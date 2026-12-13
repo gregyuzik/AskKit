@@ -25,17 +25,17 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// (`AskCollector.groundingRows`). A turn the reader stopped keeps the
     /// rows it had read by then.
     public let matches: [Row]
-    /// The rows shown as tiles. For a model's answer: the ones the model
-    /// named, in its order; every match this turn read, in reading order,
-    /// when it said the answer is all of them; or, when none of its names
-    /// resolve to a row, the rows the prose names. Empty for a count, a total
-    /// or a yes-or-no. A truncated answer keeps the model's choice only when
-    /// the deadline cut it once its follow-ups had begun, and a stopped one
-    /// keeps none; a reply its token cap cut there, or an on-device runaway
-    /// stopped there (`AskRunaway`), isn't truncated, and keeps it as a
-    /// finished one does. A deterministic answer's, and a refine pass's, are
-    /// the domain's. Whoever chose them, the engine hands out at most
-    /// `maxTiles`.
+    /// The rows shown as tiles. For a model's answer, what its question's
+    /// kind, its list of titles and its prose come to
+    /// (`tiles(named:for:showsEveryMatch:text:matches:turnMatches:)`): the
+    /// rows it names, every match this turn read when it said the answer is
+    /// all of them, and none for a count or a total. A truncated answer keeps
+    /// them only when the deadline cut it once its follow-ups had begun, and a
+    /// stopped one keeps none; a reply its token cap cut there, or an
+    /// on-device runaway stopped there (`AskRunaway`), isn't truncated, and
+    /// keeps them as a finished one does. A deterministic answer's, and a
+    /// refine pass's, are the domain's. Whoever chose them, the engine hands
+    /// out at most `maxTiles`.
     public let tiles: [Row]
     /// Up to two questions offered as the next thing to ask, cleaned to plain
     /// text (`cleanedFollowUps(_:)`), except a deterministic answer's, which
@@ -50,8 +50,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// What kind of question this was, normalized to the domain's vocabulary
     /// (`AskDomain.questionKinds`), or nil when there is none, as for a
     /// truncated answer. It decides "no tiles for a count"
-    /// (`AskQuestionKind.showNoTiles`): a list of English cues would decide
-    /// nothing in the other 24 languages (house rule 7).
+    /// (`tiles(named:for:showsEveryMatch:text:matches:turnMatches:)`): a list
+    /// of English cues would decide nothing in the other 24 languages (house
+    /// rule 7).
     public let questionKind: AskQuestionKind?
     /// The answer ended part-way: the turn's deadline cut the stream, the
     /// model's reply reached its token cap (`AskReplySnapshot.reachedTokenCap`)
@@ -599,8 +600,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// reply's.
     private static func closesTheRepliesField(_ chip: Substring) -> Bool {
         guard chip.last == "\"" else { return false }
-        let before = chip.dropLast().last
-        let endsAQuestion = before?.unicodeScalars.last?.properties.isSentenceTerminal == true
+        let endsAQuestion = chip.dropLast().last.map(isSentenceMark) == true
         return endsAQuestion || chip.count(where: { $0 == "\"" }) % 2 == 1
     }
 
@@ -687,7 +687,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         // engine asks this of every streamed snapshot of a follow-up until one
         // names a row, against up to `AskCollector.maxThreadRows` rows, so once
         // per row would rework the whole answer two hundred times a snapshot.
-        firstOwnPlaces(inPlain: plainPunctuation(text), among: rows).map(\.row)
+        firstOwnPlaces(of: namedRows(inPlain: plainPunctuation(text), among: rows)).map(\.row)
     }
 
     /// Where the prose names each row it names (`mentioned`'s rules): the
@@ -718,7 +718,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         guard !rows.isEmpty, !text.isEmpty else { return [] }
         let haystack = plainPunctuation(text)
         guard let widths = AskPlainWidths(text, plain: haystack) else { return [] }
-        var places = firstOwnPlaces(inPlain: haystack, among: rows)
+        var places = firstOwnPlaces(of: namedRows(inPlain: haystack, among: rows))
         if whileWriting {
             places = places.filter { settles($0.place, named: $0.row, inPlain: haystack, among: rows) }
         }
@@ -753,15 +753,26 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         return written - start > reach + 1 + plainCutMark.count
     }
 
-    /// Each row the prose, its punctuation made plain, names, with the first
-    /// place it names it outside every longer title it names, in the order of
-    /// those places.
-    private static func firstOwnPlaces(inPlain haystack: String, among rows: [Row]) -> [(row: Row, place: Place)] {
+    /// Each row the prose, its punctuation made plain, names, with every
+    /// place it names it: among `rows`, then among `earlier`, the rows only
+    /// an earlier turn read.
+    private static func namedRows(
+        inPlain haystack: String, among rows: [Row], then earlier: [Row] = []
+    ) -> [(row: Row, places: [Place])] {
         let cuts = cutMarks(inPlain: haystack)
-        let named: [(row: Row, places: [Place])] = rows.compactMap { row in
-            let places = places(of: row.displayTitle, inPlain: haystack, cuts: cuts)
-            return places.isEmpty ? nil : (row, places)
+        func named(_ rows: [Row], isEarlier: Bool) -> [(row: Row, places: [Place])] {
+            rows.compactMap { row in
+                var places = places(of: row.displayTitle, inPlain: haystack, cuts: cuts)
+                for index in places.indices { places[index].isEarlier = isEarlier }
+                return places.isEmpty ? nil : (row, places)
+            }
         }
+        return named(rows, isEarlier: false) + named(earlier, isEarlier: true)
+    }
+
+    /// Each of `named` with the first place the prose names it outside every
+    /// longer title it names, in the order of those places.
+    private static func firstOwnPlaces(of named: [(row: Row, places: [Place])]) -> [(row: Row, place: Place)] {
         // A title inside a longer one the prose names is that one's mention:
         // "Aliens" does not also name Alien, nor "Dune Messiah" Dune, nor a
         // title cut short ("Dune: The Machine Crusade and the Butlerian…") the
@@ -790,6 +801,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     private struct Place {
         let range: Range<String.Index>
         var stemEnd: String.Index?
+        /// Whether only an earlier turn read the row it names.
+        var isEarlier = false
 
         var isCut: Bool { stemEnd != nil }
 
@@ -804,11 +817,14 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         ///   or the same place with the title whole where `place` is cut: a
         ///   title that ends in an ellipsis is that title, not the start of a
         ///   longer one.
+        /// - The same words, cut or whole alike, are this turn's row's before
+        ///   a row's only an earlier turn read.
         func holds(_ place: Place) -> Bool {
             if place.isWholeTitle(atTheStemOf: self) { return false }
             if isWholeTitle(atTheStemOf: place) { return true }
             guard range.lowerBound <= place.range.lowerBound, place.range.upperBound <= range.upperBound else { return false }
-            return range != place.range || (place.isCut && !isCut)
+            guard range == place.range else { return true }
+            return isCut == place.isCut ? place.isEarlier && !isEarlier : place.isCut
         }
 
         /// Whether this is a whole title that runs from where `cut` starts to
@@ -832,33 +848,42 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         return places.sorted { $0.range.lowerBound < $1.range.lowerBound }
     }
 
-    /// The tiles a turn shows, from what the model returned.
+    /// The tiles a turn shows, from what the model returned: the things its
+    /// prose names, so the pictures never contradict the words over them. In
+    /// this order:
+    /// 1. **A count or a total: none.** The number is the answer.
+    /// 2. **The whole set** (`showsEveryMatch`): every row this turn read, in
+    ///    reading order. That is a decision a small model gets right where a
+    ///    list of nine exact titles is one it shortens.
+    /// 3. **A superlative whose prose names a row**: the rows named by the end
+    ///    of the sentence that names the first. A tie named together keeps
+    ///    both, and a runner-up in a later sentence gets no tile.
+    /// 4. **Otherwise the rows the list and the prose share**, in the list's
+    ///    order. The on-device model names the right row and then lists every
+    ///    row it read, so a row it only listed gets no tile, nor does one the
+    ///    prose only contrasts. Where the two share none, the list: prose in
+    ///    another language can translate a title, and the list is asked for
+    ///    the exact one. Where no title resolves, the rows the prose names.
     ///
-    /// When the model said the answer *is* the set it found
-    /// (`showsEveryMatch`), every row the turn read, in reading order, up to
-    /// `maxTiles`: a which, what or do-I-have question answered with pictures,
-    /// and a decision a small model gets right where a list of nine exact
-    /// titles is one it shortens. Otherwise the rows its `names` resolve to, in
-    /// its order, or, when none of them resolve but its prose names rows,
-    /// those rows.
+    /// Of a host's 45 recorded on-device answers (2026-12-13), the list alone
+    /// showed the right tiles on 31 and this rule on 39.
     ///
     /// **Never every row read, by default.** The rows a turn read are its
     /// grounding, not its answer, and an answer that chose to show nothing
     /// shows nothing.
     ///
     /// This turn's rows are `turnMatches`, or `matches` when that is empty,
-    /// and they are what `showsEveryMatch` and the prose draw on. Resolution
-    /// walks them first and `matches` second, so given earlier turns' rows as
-    /// `matches`, a follow-up can show a row an earlier turn read without the
-    /// whole thread's history standing under every answer. The engine passes
-    /// the rows its session has read (`AskCollector.rows`) as `matches` and
-    /// this turn's (`AskCollector.turnRows`) as `turnMatches`.
+    /// and they are what `showsEveryMatch` shows. Titles and prose are read
+    /// against them first and `matches` second, so given earlier turns' rows
+    /// as `matches`, a follow-up can show a row an earlier turn read without
+    /// the whole thread's history standing under every answer. The engine
+    /// passes the rows its session has read (`AskCollector.rows`) as
+    /// `matches` and this turn's (`AskCollector.turnRows`) as `turnMatches`.
     ///
     /// A turn that read nothing, such as a follow-up answered from the
     /// thread, found no set to show whole: the engine passes it
     /// `showsEveryMatch` false whatever the model said, so its tiles are the
-    /// titles it named, else the rows its prose names, and never every row
-    /// the thread has read.
+    /// rows it named, and never every row the thread has read.
     ///
     /// Public for a domain's refine pass (`AskDomain.refine`), which builds its
     /// own answer from what the model returned and resolves its tiles the way
@@ -866,25 +891,79 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///
     /// - Parameters:
     ///   - names: The titles the model chose, in its order.
+    ///   - kind: The question's kind, normalized to the domain's vocabulary.
+    ///     A refine pass passes the first answer's `questionKind`. Nil, the
+    ///     default, is judged by the list and the prose alone. A domain whose
+    ///     `questionKinds` leaves `superlative` out never has one here: its
+    ///     superlatives arrive as picks, or as `other`.
     ///   - showsEveryMatch: Whether the model said the answer is the whole set
     ///     the turn found.
-    ///   - text: The answer's prose, whose mentions stand in when no title
-    ///     resolves.
+    ///   - text: The answer's prose.
     ///   - matches: The rows to resolve against after this turn's own.
     ///   - turnMatches: This turn's rows, or none to read `matches` as them.
     /// - Returns: At most `maxTiles` rows, each one a row given here.
     public static func tiles(
         named names: [String],
+        for kind: AskQuestionKind? = nil,
         showsEveryMatch: Bool = false,
         text: String,
         matches: [Row],
         turnMatches: [Row] = []
     ) -> [Row] {
+        // Not `AskQuestionKind.showNoTiles`, which holds the yes-or-no too.
+        guard kind != .count, kind != .totalValue else { return [] }
         let turn = turnMatches.isEmpty ? matches : turnMatches
         if showsEveryMatch, !turn.isEmpty { return Array(turn.prefix(maxTiles)) }
-        let resolved = resolve(names, in: turn, then: matches)
-        guard resolved.isEmpty else { return Array(resolved.prefix(maxTiles)) }
-        return Array(mentioned(in: text, among: turn).prefix(maxTiles))
+        let prose = plainPunctuation(text)
+        let turnIDs = Set(turn.map(\.id))
+        let named = namedRows(inPlain: prose, among: turn, then: matches.filter { !turnIDs.contains($0.id) })
+        let said = firstOwnPlaces(of: named)
+        if kind == .superlative, let first = said.first {
+            let end = sentenceEnd(past: first.place, among: named.flatMap(\.places), inPlain: prose)
+            return said.prefix { $0.place.range.lowerBound < end }.prefix(maxTiles).map(\.row)
+        }
+        let listed = resolve(names, in: turn, then: matches)
+        guard !listed.isEmpty else { return said.prefix(maxTiles).map(\.row) }
+        let saidIDs = Set(said.map(\.row.id))
+        let shared = listed.filter { saidIDs.contains($0.id) }
+        return Array((shared.isEmpty ? listed : shared).prefix(maxTiles))
+    }
+
+    /// Where the sentence that names a title ends: the first end Foundation's
+    /// sentence enumeration gives past it, by Unicode's rules, so `。` ends
+    /// one and no locale changes the answer.
+    ///
+    /// **A mark inside a title is the title's, and ends no sentence.** The
+    /// enumeration breaks after the "Dr." of Dr. No and after Help! in "Help!
+    /// and Rubber Soul", so an end that is a mark of one of `titles` is passed
+    /// over, on to the end of the sentence that title finishes in, and a tie
+    /// named after it is kept. Only the last mark of a title that ends in one
+    /// can end the sentence too, and does where the next one starts straight
+    /// after it: a space and a capital letter, past the asterisks and the
+    /// quotes round either.
+    private static func sentenceEnd(past title: Place, among titles: [Place], inPlain prose: String) -> String.Index {
+        var title = title.range
+        while true {
+            let rest = prose[title.upperBound...]
+            if let last = prose[title].last, isSentenceMark(last),
+               rest.prefixMatch(of: /[*_"'\p{Pe}\p{Pf}]*\s+[*_"'\p{Pi}]*\p{Lu}/) != nil { return title.upperBound }
+            var end = prose.endIndex
+            prose.enumerateSubstrings(
+                in: title.upperBound..., options: [.bySentences, .substringNotRequired]
+            ) { _, _, sentence, stop in
+                end = sentence.upperBound
+                stop = true
+            }
+            guard let mark = prose[title.upperBound..<end].lastIndex(where: isSentenceMark),
+                  let next = titles.map(\.range).filter({ $0.contains(mark) }).max(by: { $0.upperBound < $1.upperBound })
+            else { return end }
+            title = next
+        }
+    }
+
+    /// Whether a sentence can end in `character`, in any script.
+    private static func isSentenceMark(_ character: Character) -> Bool {
+        character.unicodeScalars.last?.properties.isSentenceTerminal == true
     }
 
     /// Resolve the model's tile titles to rows: an exact title first, in

@@ -347,7 +347,10 @@ nonisolated public protocol AskDomain: Sendable {
     /// Whether the thread survives the process.
     var persistence: AskPersistence { get }
     /// The subset of `AskQuestionKind.all` this domain's questions really come
-    /// in. Anything the model returns outside it is normalized to `other`.
+    /// in. Anything the model returns outside it is normalized to `other`, or a
+    /// superlative to `pick` where that is listed, before it decides the
+    /// answer's tiles: leave `superlative` out, and the runner-up a superlative
+    /// names can get one.
     var questionKinds: [AskQuestionKind] { get }
     /// How long one turn may run, counted from the question: the domain's
     /// `deterministicAnswer(for:)`, `overview()` and

@@ -62,8 +62,8 @@ import FoundationModels
     }
 
     @Test func aBareDomainsReferentWithNoTilesIsWhatTheProseNamed() {
-        // A count or a yes-or-no shows no tiles, and "which of those" still
-        // means the rows it talked about, in the order it named them.
+        // A count shows no tiles, and "which of those" still means the rows it
+        // talked about, in the order it named them.
         let answer = AskAnswer(text: "Tusk, then Rumours.", matches: [FakeRow("Rumours"), FakeRow("Tusk")])
         #expect(BareDomain().referent(from: answer) == ["Tusk", "Rumours"])
     }

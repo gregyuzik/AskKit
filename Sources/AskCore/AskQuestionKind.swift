@@ -50,12 +50,13 @@ nonisolated public struct AskQuestionKind: RawRepresentable, Hashable, Sendable,
     public static let pick = AskQuestionKind(rawValue: "pick")
     /// The one that ranks first by a measure: the oldest, the most valuable,
     /// the highest rated. One right answer, so another pick of it is a wrong
-    /// one. A domain that lists `pick` without this kind gets its superlatives
-    /// as picks.
+    /// one, and no tile for the runner-up its prose goes on to name. A domain
+    /// that lists `pick` without this kind gets its superlatives as picks.
     public static let superlative = AskQuestionKind(rawValue: "superlative")
     /// A which/what/do-I-have question asking for all of them.
     public static let everyMatch = AskQuestionKind(rawValue: "everyMatch")
-    /// A plain yes or no: the word is the answer, so no tiles.
+    /// A yes or no: the word is the answer, so no basis line and no other
+    /// pick. The rows it names may show as tiles.
     public static let yesNo = AskQuestionKind(rawValue: "yesNo")
     /// What has or hasn't been used, as in a wardrobe's wear history.
     public static let wear = AskQuestionKind(rawValue: "wear")
@@ -75,10 +76,14 @@ nonisolated public struct AskQuestionKind: RawRepresentable, Hashable, Sendable,
     /// The default a domain gets when it names none.
     public static let `default`: [AskQuestionKind] = [lookup, count, pick, everyMatch, yesNo, other]
 
-    /// The kinds for which a number or a plain yes or no, not the things, is
-    /// the answer, so no tiles are shown whatever the model returned. The kind
-    /// says so, not the `tiles` guide, which names no kind, and not an empty
-    /// list, which falls back to the rows the prose names.
+    /// The kinds for which a number or a yes or no, not the things, is the
+    /// answer: no basis line, no "Another pick", and no tiles in what a new
+    /// session is told of the answer.
+    ///
+    /// **Not which answers show tiles**, whatever the name says. A count and a
+    /// total show none, and a yes-or-no may show the rows it names, as
+    /// `AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)`
+    /// decides.
     public static let showNoTiles: Set<AskQuestionKind> = [count, totalValue, yesNo]
 
     /// Anything in a domain's `questionKinds` that this vocabulary doesn't
