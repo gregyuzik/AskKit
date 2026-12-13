@@ -11,50 +11,53 @@ public import Evaluations
 /// A metric leaves out the questions it has nothing to say about. `tiles`
 /// leaves out a question that expects nothing of the tiles, and every metric
 /// leaves out a question that no model could serve.
+///
+/// None has a description: `Metric`'s initializer takes one only from Xcode
+/// 27.3, and AskKit builds with 27.2.
 nonisolated public enum AskMetric {
     /// The model answered, and every check its sample asks for passed. A turn
     /// that threw fails, and `answered` tells it from a wrong answer. An
     /// answer the app gave without the model is left out.
-    public static let right = Metric("Right", description: "The model answered, and every check passed")
+    public static let right = Metric("Right")
     /// The turn ended in an answer, not an error.
-    public static let answered = Metric("Answered", description: "The turn ended in an answer, not an error")
+    public static let answered = Metric("Answered")
     /// The model wrote the answer. It fails where the app answered without
     /// it, which would otherwise hide what the model can do.
-    public static let fromTheModel = Metric("From the model", description: "The model wrote the answer, not the app")
+    public static let fromTheModel = Metric("From the model")
 
     /// The answer names what it should (`AskExpectation.names`).
-    public static let names = Metric("Names", description: "The answer names what it should")
+    public static let names = Metric("Names")
     /// The answer says what it should (`AskExpectation.says`).
-    public static let says = Metric("Says", description: "The answer says what it should")
+    public static let says = Metric("Says")
     /// The answer holds nothing it must not (`AskExpectation.never`).
-    public static let never = Metric("Never says", description: "The answer holds nothing it must not")
+    public static let never = Metric("Never says")
     /// The right tiles show (`AskExpectation.tiles`).
-    public static let tiles = Metric("Tiles", description: "The right tiles show, and the right number")
+    public static let tiles = Metric("Tiles")
     /// The right card is offered, or none (`AskExpectation.card`).
-    public static let card = Metric("Card", description: "The right card is offered, or none")
+    public static let card = Metric("Card")
     /// The question was taken for the right kind (`AskExpectation.kinds`).
-    public static let kind = Metric("Kind", description: "The question was taken for the right kind")
+    public static let kind = Metric("Kind")
     /// The right tools were called (`AskExpectation.tools`), as Apple's
     /// `ToolCallEvaluator` reads them.
-    public static let tools = Metric("Tools", description: "The right tools were called, and no other")
+    public static let tools = Metric("Tools")
     /// The answer and its follow-ups are in the language asked for
     /// (`AskExpectation.language`). Left out where the text is too short, or
     /// too much of it names, for the language to be told.
-    public static let language = Metric("Language", description: "The answer and its follow-ups are in the right language")
+    public static let language = Metric("Language")
 
     /// The seconds the sample's last turn took, where it was answered.
     ///
     /// A chat's first question is asked cold. On screen its answer comes
     /// sooner, since AskKit warms a session there before the reader asks.
-    public static let seconds = Metric("Seconds", description: "The time from the question to the whole answer")
+    public static let seconds = Metric("Seconds")
     /// The tool calls the sample's last turn made, where it was answered.
     /// Every call costs a step of the model, so more calls mean a slower
     /// answer.
-    public static let toolCalls = Metric("Tool calls", description: "The tool calls the turn made")
+    public static let toolCalls = Metric("Tool calls")
 
     /// `right`, over one group's samples alone (`AskSample.group`).
     public static func right(in group: String) -> Metric {
-        Metric("Right: \(group)", description: "The model was right, over the group \(group)")
+        Metric("Right: \(group)")
     }
 
     /// The checks AskKit has, in the order a report lists them.

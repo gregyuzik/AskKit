@@ -47,7 +47,7 @@ import Testing
         evaluation.around = { _, ask in try await ask() }
         evaluation.output = { _ in written.withLock { $0 += 1 } }
         evaluation.checks = [
-            AskCheck("Short", description: "Fits on one line") { metric, turn in
+            AskCheck("Short") { metric, turn in
                 turn.answer.text.count < 80 && turn.earlier.count == 1 && turn.record.outcome == .modelAnswered && turn.sample.id == "miles"
                     ? metric.passing() : metric.failing()
             }

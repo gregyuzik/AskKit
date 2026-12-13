@@ -27,10 +27,9 @@ nonisolated public struct AskCheck<Row: AskRow>: Sendable {
     /// called, AskKit's included (`AskMetric`).
     public init(
         _ name: String,
-        description: String? = nil,
         _ verdict: @escaping @Sendable (Metric, AskAnsweredTurn<Row>) async throws -> Metric
     ) {
-        metric = Metric(name, description: description)
+        metric = Metric(name)
         self.verdict = verdict
     }
 
