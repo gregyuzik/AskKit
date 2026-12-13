@@ -1,6 +1,6 @@
 #if canImport(FoundationModels) && !os(tvOS) && !os(watchOS)
 
-import Foundation
+package import Foundation
 public import FoundationModels
 import Network
 import os
@@ -578,8 +578,9 @@ public actor AppleModelSeam: AskModelSeam {
         return await answerLanguage(for: tier, locale: Self.appLocale)
     }
 
-    /// `answerLanguage(for:)` for a given locale.
-    func answerLanguage(for tier: AskTier, locale: Locale) async -> String? {
+    /// `answerLanguage(for:)` for a given locale. `AskEvaluations` asks it for
+    /// the reader a test question is asked for (`AskSample.locale`).
+    package func answerLanguage(for tier: AskTier, locale: Locale) async -> String? {
         // English is asked for by asking for nothing, and needs no probe.
         guard let code = locale.language.languageCode?.identifier, code != "en" else { return nil }
         return Self.answerLanguage(for: locale, probed: await speaksAppLanguage(tier, locale: locale))
@@ -604,7 +605,7 @@ public actor AppleModelSeam: AskModelSeam {
     /// Simplified Chinese "Chinese". Built from the locale's language rather
     /// than its identifier, which can also carry a calendar or a region
     /// override that no answer is written in.
-    nonisolated static func languageName(for locale: Locale) -> String? {
+    nonisolated package static func languageName(for locale: Locale) -> String? {
         let language = likelyLanguage(locale.language.maximalIdentifier)
         guard let code = language.languageCode?.identifier, code != "en" else { return nil }
         var tag = code

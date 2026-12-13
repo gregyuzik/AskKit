@@ -7,9 +7,9 @@
 # usage: scripts/ci.sh [step]
 #   checks           shellcheck, the test steps' counts against stand-ins,
 #                    actionlint and zizmor, swiftlint, the strings' lookups
-#                    and count keys, README's samples against
-#                    ReadmeDomain.swift and ReadmeAssistantDomain.swift, and
-#                    the project file's
+#                    and count keys, the code README.md and
+#                    docs/EVALUATING.md show against its files in
+#                    Tests/AskCrossPostureTests, and the project file's
 #   test             `swift test`, cold, with a minimum pass count and a
 #                    warning check
 #   api              the public API against the newest release tag, less the
@@ -222,12 +222,12 @@ step_checks() {
   say "String lookups and count keys"
   python3 -I scripts/check-strings.py || fail "scripts/check-strings.py found problems in the strings (above)"
   # README.md's Adopt section shows ReadmeDomain.swift and
-  # ReadmeAssistantDomain.swift, which the package's tests compile and run. An
-  # adopter copies the README's code, so what it shows has to be the code that
-  # builds, and nothing else compares the two.
-  say "README samples"
+  # ReadmeAssistantDomain.swift, and docs/EVALUATING.md LibraryAnswers.swift,
+  # which the package's tests compile. An adopter copies the code a page shows,
+  # so it has to be the code that builds, and nothing else compares the two.
+  say "The samples in README.md and docs/EVALUATING.md"
   python3 -I scripts/check-readme-sample.py ||
-    fail "README.md's Adopt code isn't Tests/AskCrossPostureTests/ReadmeDomain.swift and ReadmeAssistantDomain.swift word for word (above)"
+    fail "the code README.md or docs/EVALUATING.md shows isn't its file's in Tests/AskCrossPostureTests word for word (above)"
   project_files
 }
 
@@ -302,15 +302,15 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 2,161 (AskCoreTests 1,163, AskUITests 882, AskCrossPostureTests 112,
-#   AskReadmeApproachableTests 4).
+#   in: 2,216 (AskCoreTests 1,137, AskUITests 882, AskCrossPostureTests 117,
+#   AskEvaluationsTests 74, AskReadmeApproachableTests 6).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 2,566. The gate's record holds it, and the
+#   runs' count less the skipped: 2,614. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=2161
-SWIFT_TEST_FLOOR=2566
+SWIFT_TEST_FUNCTIONS_FLOOR=2216
+SWIFT_TEST_FLOOR=2614
 step_test() {
   local scratch="$work/coldtest" log="$logs/swift-test.log" events="$logs/swift-test.events.jsonl"
   local ran left passed per floor host stream=()

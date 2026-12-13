@@ -27,10 +27,10 @@ let approachable: [SwiftSetting] = [
 
 // AskKit's own code, the libraries and their tests, also builds with strict
 // memory safety: each unsafe use is marked `unsafe`, with why it is sound, and
-// an unmarked one is a warning the push gate fails on. Not the README's
-// samples in `AskReadmeApproachableTests`: they are a host's code, Xcode's app
-// template doesn't turn it on, and their `String(format:)` would take an
-// `unsafe` no adopter needs.
+// an unmarked one is a warning the push gate fails on. Not the docs' samples in
+// `AskReadmeApproachableTests`: they are a host's code, Xcode's app template
+// doesn't turn it on, and their `String(format:)` would take an `unsafe` no
+// adopter needs.
 let memorySafe: [SwiftSetting] = approachable + [.strictMemorySafety()]
 
 // All five platforms, even though only iOS, macOS and visionOS ever show Ask:
@@ -47,7 +47,8 @@ let package = Package(
     products: [
         .library(name: "AskCore", targets: ["AskCore"]),
         .library(name: "AskUI", targets: ["AskUI"]),
-        .library(name: "AskIntents", targets: ["AskIntents"])
+        .library(name: "AskIntents", targets: ["AskIntents"]),
+        .library(name: "AskEvaluations", targets: ["AskEvaluations"])
     ],
     targets: [
         .target(
@@ -73,6 +74,15 @@ let package = Package(
             path: "Sources/AskIntents",
             swiftSettings: memorySafe
         ),
+        // Only a test target links it. It imports Apple's Evaluations
+        // framework and Swift Testing, which ship beside XCTest in Xcode and
+        // not in the system, so an app that linked it wouldn't launch.
+        .target(
+            name: "AskEvaluations",
+            dependencies: ["AskCore"],
+            path: "Sources/AskEvaluations",
+            swiftSettings: memorySafe
+        ),
         .testTarget(
             name: "AskCoreTests",
             dependencies: ["AskCore"],
@@ -83,6 +93,12 @@ let package = Package(
             name: "AskUITests",
             dependencies: ["AskUI"],
             path: "Tests/AskUITests",
+            swiftSettings: memorySafe
+        ),
+        .testTarget(
+            name: "AskEvaluationsTests",
+            dependencies: ["AskCore", "AskEvaluations"],
+            path: "Tests/AskEvaluationsTests",
             swiftSettings: memorySafe
         ),
         // **No `swiftSettings`, deliberately.** Nonisolated default isolation,
@@ -96,20 +112,23 @@ let package = Package(
         // stops it testing anything.
         .testTarget(
             name: "AskCrossPostureTests",
-            dependencies: ["AskCore", "AskUI", "AskIntents"],
+            dependencies: ["AskCore", "AskUI", "AskIntents", "AskEvaluations"],
             path: "Tests/AskCrossPostureTests"
         ),
         // README.md's two samples, built and run again under the approachable
         // posture, which a host on Xcode's app template has too (main-actor
-        // default isolation, `NonisolatedNonsendingByDefault`), so the code an
-        // adopter copies is proven in that posture as well as in none.
+        // default isolation, `NonisolatedNonsendingByDefault`), and
+        // docs/EVALUATING.md's, built there: it asks a real model, so it runs
+        // only when it is asked to. So the code an adopter copies is proven in
+        // that posture as well as in none.
         //
-        // The folder holds two symlinks to `AskCrossPostureTests`'
-        // `ReadmeDomain.swift` and `ReadmeAssistantDomain.swift`, so the
-        // README's word-for-word check still compares one file each. SwiftPM
-        // reads `sources:` only inside a target's own path, and a target at
-        // `Tests/` overlaps every other. A link that stops reaching its file
-        // is a warning that names the package, which the push gate fails on.
+        // The folder holds three symlinks to `AskCrossPostureTests`'
+        // `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift` and
+        // `LibraryAnswers.swift`, so the docs' word-for-word check still
+        // compares one file each. SwiftPM reads `sources:` only inside a
+        // target's own path, and a target at `Tests/` overlaps every other. A
+        // link that stops reaching its file is a warning that names the
+        // package, which the push gate fails on.
         //
         // It doesn't prove that the samples need their `nonisolated` or
         // `@concurrent`: with either taken off any one type or `call`, this
@@ -119,7 +138,7 @@ let package = Package(
         // `@concurrent` still satisfies `Tool`.
         .testTarget(
             name: "AskReadmeApproachableTests",
-            dependencies: ["AskCore", "AskUI"],
+            dependencies: ["AskCore", "AskUI", "AskEvaluations"],
             path: "Tests/AskReadmeApproachableTests",
             swiftSettings: approachable
         )

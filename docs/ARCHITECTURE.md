@@ -25,9 +25,10 @@ doc comments describe the API. Where this document and the code disagree, the co
 | `AskCore` | The engine, the model seam, triage, persistence and the evaluation harness. No UI. |
 | `AskUI` | The Ask screen, the conversation store that drives it, and a settings card. Depends on `AskCore`. |
 | `AskIntents` | One answer for an App Intent, and the snippet under it. Depends on `AskCore`. A library of its own because it links App Intents ([An answer for an App Intent](#an-answer-for-an-app-intent)). |
-| `AskCoreTests`, `AskUITests` | Swift Testing suites. |
+| `AskEvaluations` | What a host's tests ask its questions with, on Apple's Evaluations framework ([EVALUATING.md](EVALUATING.md)). Depends on `AskCore`. Only a test target links it. |
+| `AskCoreTests`, `AskUITests`, `AskEvaluationsTests` | Swift Testing suites. |
 | `AskCrossPostureTests` | Calls the public API, and in a file of its own the SPI, from a target with no settings. |
-| `AskReadmeApproachableTests` | README.md's two samples, `AskCrossPostureTests`' `ReadmeDomain.swift` and `ReadmeAssistantDomain.swift` through symlinks, built and run again under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
+| `AskReadmeApproachableTests` | README.md's two samples and EVALUATING.md's, `AskCrossPostureTests`' `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift` and `LibraryAnswers.swift` through symlinks, built again, and the README's run, under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
 
 The libraries compile for iOS, macOS, visionOS, tvOS and watchOS 27.2, since a host's shared package
 may link them on every platform it ships. Ask shows only where AskUI's views compile: iOS, macOS and
@@ -41,11 +42,11 @@ isolation, `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`, `Membe
 `ExistentialAny`, `InternalImportsByDefault` and `ImmutableWeakCaptures`, and the libraries and
 their tests with strict memory safety too. So an `import` is internal unless a public or `@inlinable`
 signature (`public import`) or only a `package` one (`package import`) names its module, and every
-unsafe use is marked `unsafe`, with why it is sound. A host needn't share the posture, so AskCore's
-public API spells out its isolation: value types, protocols and extensions are `nonisolated`, the
-stateful parts actors and the screen's state `@MainActor`. `AskCrossPostureTests` has no settings, on
-purpose: it fails to compile when public API it calls has picked up a main-actor conformance, which no
-target sharing the posture can catch (`.claude/references/concurrency.md`).
+unsafe use is marked `unsafe`, with why it is sound. A host needn't share the posture, so the public API
+of AskCore and AskEvaluations spells out its isolation: value types, protocols and extensions are
+`nonisolated`, the stateful parts actors and the screen's state `@MainActor`. `AskCrossPostureTests` has
+no settings, on purpose: it fails to compile when public API it calls has picked up a main-actor
+conformance, which no target sharing the posture can catch (`.claude/references/concurrency.md`).
 
 **Public, SPI and internal.** A host builds its Ask from the public API:
 - the domain and its values, the seam, the engine, the store and the screen;
@@ -1186,6 +1187,15 @@ thread's, whose reset would be New Chat, though it may share the thread's domain
 `AskEngine.hasKeptConversation` is per engine, so an evaluation's resets never hide the thread's
 follow-up chips. Scenarios run one after another, and `table(_:)` ends with
 "N/M grounded, clean and as expected."
+
+`AskEvaluations` asks the same of the on-device model from a host's tests, where Apple's Evaluations
+framework runs the loop, computes the averages and saves the result ([EVALUATING.md](EVALUATING.md)).
+AskKit adds what that framework lacks: a subject that puts one sample, a question or a chat, through a
+fresh domain and engine (`AskEvaluation`), the checks of an answer's shape (`AskExpectation`), and a report
+with a column for each label (`AskEvaluationReport`). The engine is the one the app uses, unchanged. It is
+handed a seam that passes every request on and notes it (`AskRecordingSeam`), and a log that keeps its
+lines (`AskTurnRecorder`). So a requirement added to `AskSession` with a default is passed on by hand in
+two places, `AskGatedSession` and `AskRecordingSession`: the compiler asks for neither.
 
 `AskEval` is compiled into every build, ungated, so a signed build can measure Private Cloud Compute
 from the host's settings: `AskPrivateCloudCard` shows a diagnostics row that runs it when the host
