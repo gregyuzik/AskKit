@@ -156,10 +156,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// recorded: the show can arrive there for the shortcut bar alone, and the
     /// column would close up for a keyboard that hides little of it.
     @State private var firstScreenMakesRoom = false
-    /// The composer on its way back down to a host's slot with the keyboard:
-    /// in sight until the keyboard has gone, when it has landed on the slot's
-    /// face, which takes its place.
-    @State private var composerIsLanding = false
+    /// The composer drawn in its place behind a host's slot's face, from the
+    /// focus that brings the keyboard until the keyboard comes: opaque before
+    /// the rise starts, so it comes up whole rather than fading in on the way.
+    @State private var composerAwaitsKeyboard = false
     /// The composer up for a reader typing with no keyboard on screen (a
     /// hardware keyboard, Full Keyboard Access, a braille display), where no
     /// show arrives to raise it out of a host's tab bar slot. Set once focus
@@ -185,10 +185,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// back to the front and takes it again.
     @State private var hostFocusHandedOver = false
     #if os(iOS)
-    /// The keyboard's show and hide, observed for `firstScreenMakesRoom`. An
-    /// observation lasts as long as its token, so these last as long as the
-    /// screen.
-    @State private var keyboardObservations: [NotificationCenter.ObservationToken] = []
     /// The window this screen is in, which the keyboard's change lays out
     /// (`AskKeyboard.change(_:to:duration:curve:in:)`) and the screen and its
     /// composer's chevron put the keyboard away in (`putKeyboardAway()`,
@@ -474,6 +470,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // The window's height, from behind the screen rather than around it:
         // `AskWindowHeightReader` says why the window's and not a SwiftUI one.
         .background { AskWindowHeightReader(window: screenWindow) { windowHeight = $0 } }
+        .background { AskKeyboardReader { keyboardMoved(isUp: $0) } }
         #endif
         // Below the bar, so the composer is inside the Stage transaction. Above
         // it, the bar's contents are outside every animation scope on the
@@ -877,6 +874,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
         .onChange(of: isComposerFocused) { _, focused in
             withAnimation(reduceMotion ? .none : AskStage.animation) { showsDoneItem = focused }
+            composerAwaitsKeyboard = focused && composerRests
         }
         #if os(iOS)
         // The fallback for raising the composer out of a host's slot
@@ -893,42 +891,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             guard !Task.isCancelled, showsDoneItem, composerRestsInSlot, !firstScreenMakesRoom else { return }
             composerHeldUp = true
         }
-        // The first screen makes room on the keyboard's clock, and
-        // `firstScreenMakesRoom` says why these and not focus. Focus lands
-        // before the keyboard shows (logged, 59 to 196 ms before on warm shows
-        // and 438 ms on a cold one), so the show can ask whether the field is
-        // this screen's. The hide arrives 6 to 14 ms before focus drops, so it
-        // can't ask, and has no need to: all it does is undo a show.
-        //
-        // **UIKit's typed messages, delivered inside the post** as every
-        // main-actor message is, so the change still opens its animation in
-        // the keyboard's own turn. Observed from the first appearance for as
-        // long as the screen exists, and not from a `task`, which would stop
-        // at every tab switch and miss a hide arriving then. The closures take
-        // the two bindings and the window's holder rather than the screen:
-        // they outlive the body that made them, and a binding reads the state
-        // as it is now, as the holder reads the window.
-        .onAppear {
-            guard keyboardObservations.isEmpty else { return }
-            let center = NotificationCenter.default
-            let focused = $isComposerFocused
-            let makesRoom = $firstScreenMakesRoom
-            let isLanding = $composerIsLanding
-            let window = screenWindow
-            keyboardObservations = [
-                center.addObserver(of: UIScreen.self, for: .keyboardWillShow) { _ in
-                    guard focused.wrappedValue, !makesRoom.wrappedValue else { return }
-                    AskKeyboard.change(makesRoom, to: true, in: window.window)
-                },
-                center.addObserver(of: UIScreen.self, for: .keyboardWillHide) { _ in
-                    guard makesRoom.wrappedValue else { return }
-                    isLanding.wrappedValue = true
-                    AskKeyboard.change(makesRoom, to: false, in: window.window)
-                },
-                center.addObserver(of: UIScreen.self, for: .keyboardDidHide) { _ in
-                    isLanding.wrappedValue = false
-                }
-            ]
+        // The scroll view goes to its end a layout pass after the keyboard
+        // shortens it, so that pass is run here, where the show's message is
+        // still inside the keyboard's animation.
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            if firstScreenMakesRoom { screenWindow.window?.layoutIfNeeded() }
         }
         #endif
         .onChange(of: store.lastTurnID) { _, id in
@@ -1859,6 +1826,21 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         composerRestsInSlot && !typingRaisesComposer
     }
 
+    #if os(iOS)
+    /// The software keyboard came over the foot of the screen, or went. Called
+    /// from inside its animation (`AskKeyboardReader`), so nothing here opens
+    /// one.
+    private func keyboardMoved(isUp: Bool) {
+        composerAwaitsKeyboard = false
+        if isUp {
+            guard isComposerFocused else { return }
+            firstScreenMakesRoom = true
+        } else if firstScreenMakesRoom {
+            firstScreenMakesRoom = false
+        }
+    }
+    #endif
+
     /// The bar's height, for the space the first screen and the jump pill keep
     /// for it: none while the composer rests in a host's slot with no photo
     /// waiting over it, since the bar has none then, whatever was measured
@@ -1973,7 +1955,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             #endif
             // Resting in the slot: no height, so the bar adds nothing to the
             // inset the slot already takes, and nothing to see or touch.
-            .opacity(composerRests && !composerIsLanding ? 0 : 1)
+            .opacity(composerRests && !composerAwaitsKeyboard ? 0 : 1)
             .frame(height: composerRests ? 0 : nil, alignment: .top)
             // **Not out of touch while the field has focus.** Hit testing off
             // turns the text view's `isUserInteractionEnabled` off, and UIKit,

@@ -102,30 +102,6 @@ enum AskKeyboard {
         isFocused.wrappedValue = false
     }
     #endif
-
-    #if os(iOS)
-    /// Changes `flag` as the keyboard moves, and lays the window out there and
-    /// then. Called from the keyboard's own show and hide messages, which UIKit
-    /// posts from inside the keyboard's animation, so what the change does to
-    /// the views UIKit holds (the first screen's scroll view, the composer's
-    /// bar) is part of that animation: one start, one curve, and one hand-over
-    /// if the reader turns the keyboard round half-way.
-    ///
-    /// **Laid out here**, because a change of state only marks the hosting view
-    /// for layout, and the pass that would answer it comes after the message has
-    /// returned, outside the animation.
-    ///
-    /// **In the screen's own window**, which `AskScreen` hands in as its
-    /// `AskWindowHeightReader` probe found it (`AskScreenWindow`). With two
-    /// scenes up, such as two windows on an iPad or iPhone Duo's inner display,
-    /// the key window can be another scene's. With no window yet, no keyboard of
-    /// this screen's can have come up, since its field isn't in one to be
-    /// focused.
-    static func change(_ flag: Binding<Bool>, to value: Bool, in window: UIWindow?) {
-        flag.wrappedValue = value
-        window?.layoutIfNeeded()
-    }
-    #endif
 }
 
 #endif
