@@ -1198,7 +1198,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // be up here just as over the thread. A first screen scrolled to its
         // end under an up keyboard is one of the two places `.interactively`
         // stranded the keyboard.
-        .askScreenScrollChrome()
+        .askScreenScrollChrome(composerHasFocus: isComposerFocused) { putKeyboardAway() }
     }
 
     /// Whether the first screen makes room for the keyboard: on the ready
@@ -1236,7 +1236,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// too (`AskFirstScreenArrangement.shortMakingRoomHeight` has the
     /// measurements).
     private var firstScreenIsMakingRoom: Bool {
-        firstScreenMakesRoom && firstScreenHasTwoHalves && !dynamicTypeSize.isAccessibilitySize
+        firstScreenMakesRoom && firstScreenHasTwoHalves && !isCompactHeight && !dynamicTypeSize.isAccessibilitySize
     }
 
     /// The first screen's column, whole or one half of it
@@ -1263,9 +1263,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             mark: mark
         )
         .environment(\.askFirstScreenPart, part)
-        // The keyboard itself, for the two first screens that don't make
-        // room: what they animate the end of a fold's arrangement on
-        // (`AskFirstScreen.onKeyboard`).
         // The headline takes VoiceOver's focus after New Chat.
         .environment(\.askVoiceOverTarget, $voiceOverTarget)
         // The nothing-to-ask button is filled with the host's accent, and its
@@ -1678,7 +1675,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
         // The edge effect under the bar and the keyboard on a drag, each
         // platform's own (`askScreenScrollChrome()`).
-        .askScreenScrollChrome()
+        .askScreenScrollChrome(composerHasFocus: isComposerFocused) { putKeyboardAway() }
         // `.alignment` puts a thread too short to fill the screen at the top
         // rather than floating it in the middle.
         //
@@ -2409,12 +2406,15 @@ extension View {
     /// (`askDismissesKeyboardOnTap(_:)`). The push gate's visionOS build
     /// fails on either left outside a platform gate.
     @ViewBuilder
-    fileprivate func askScreenScrollChrome() -> some View {
+    fileprivate func askScreenScrollChrome(composerHasFocus: Bool, putKeyboardAway: @escaping () -> Void) -> some View {
         #if os(macOS)
         scrollEdgeEffectHidden(true, for: .top)
             .scrollDismissesKeyboard(.immediately)
         #elseif os(iOS)
-        scrollDismissesKeyboard(.immediately)
+        scrollDismissesKeyboard(composerHasFocus ? .never : .immediately)
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { putKeyboardAway() }
+            }
         #else
         self
         #endif
