@@ -3,8 +3,11 @@
 public import SwiftUI
 
 extension EnvironmentValues {
-    /// Whether the host has pushed an item over the Ask screen, from the
-    /// update that pushes it until the one that pops it.
+    /// Whether the host has pushed a page of its own over the Ask screen, from
+    /// the update that pushes it until the one that pops it.
+    ///
+    /// **Not for an item's page that `askItemDestination` pushes**, which
+    /// tells the screen itself.
     ///
     /// Set it on the screen from the state the push itself reads, such as
     /// `detail != nil` for a `navigationDestination(item:)` or `!path.isEmpty`
@@ -24,17 +27,23 @@ extension EnvironmentValues {
 /// bar hides its items, so the keyboard would come up under a bar with nothing
 /// in it.
 ///
-/// **Open while an item is pushed over the screen.** A page pushed while the
-/// bar is minimized hangs the app. The push lays the page out once before it
-/// moves, and that pass never ends: the page's scroll view takes the
-/// minimized bar's insets, the new insets move its content offset, the
-/// navigation controller lays the bar out again for that offset, and the bar
-/// changes the insets again. The scene then misses its 10-second
-/// watchdog (0x8BADF00D). A host app hit it twice on an iPhone 17 Pro, from
-/// a tile under an answer. On an iPhone 18 Pro simulator it hung with the zoom
-/// and with a plain push, and marking the pushed page `.never` didn't help.
-/// Holding this screen's bar open in the push's own update opened the page
-/// normally. Only the host knows when it pushes, so it says so
+/// **Open while an item is pushed over the screen.** A page with a large title
+/// and enough in it to scroll hangs the app when it's pushed while the bar is
+/// minimized. The push lays the page out once before it moves, and that pass
+/// never ends: the page's scroll view takes the minimized bar's insets, the
+/// new insets move its content offset, the navigation controller lays the bar
+/// out again for that offset, and the bar changes the insets again. The scene
+/// then misses its 10-second watchdog (0x8BADF00D). On iOS 27.0 and 27.0.1 a
+/// host app hit it twice on an iPhone 17 Pro, from a tile under an answer. On
+/// an iPhone 18 Pro simulator with iOS 27.3 it hung 8 pushes of 8, with the
+/// zoom and without it. There a page too short to scroll opened, 7 of 7, and
+/// so did a long one with an inline title, 10 of 10. Marking the pushed page
+/// `.never` didn't help. Holding this screen's bar open in the push's own
+/// update opened every page.
+///
+/// The screen can't see which page a push brings, so it holds the bar open
+/// for them all, and hears of each: AskKit's own modifier tells it
+/// (`askItemDestination`), and a host that pushes a page itself says so
 /// (`askItemIsPushed`).
 ///
 /// **Open while the thread moves on the screen's own scroll**, and for a beat

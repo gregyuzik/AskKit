@@ -48,9 +48,20 @@ nonisolated struct DemoRow: AskRow {
     let note: String
 
     var displayTitle: String { title }
+
+    /// The year as a year, with no grouping separator.
+    var yearText: String {
+        year.formatted(.number.grouping(.never))
+    }
 }
 
 extension DemoRow {
+    /// The row with `id`, or nil for one the library no longer has, which a
+    /// chat saved by an earlier build can name.
+    static func withID(_ id: String) -> DemoRow? {
+        all.first { $0.id == id }
+    }
+
     /// Thirty rows, written rather than generated, because the traps are in the
     /// specifics: a two-letter title and a leading-punctuation title are the two
     /// cases a plain substring match gets wrong, a duplicated word across two
@@ -370,7 +381,7 @@ nonisolated struct DemoDomain: AskDomain {
         // An answer that offers to do something, for the smoke test of the
         // card: nothing is done until the reader confirms it.
         if question.localizedCaseInsensitiveContains("lend"),
-           let book = DemoRow.all.first(where: { $0.id == "b6" }) {
+           let book = DemoRow.withID("b6") {
             return AskAnswer(
                 text: "\(book.displayTitle) is on your shelf — you reread it every autumn.",
                 matches: [book],
@@ -391,7 +402,7 @@ nonisolated struct DemoDomain: AskDomain {
         // question and lands on the same book: what is scripted is the
         // mechanics, not the variety.
         if question.localizedCaseInsensitiveContains("read tonight"),
-           let book = DemoRow.all.first(where: { $0.id == "b6" }) {
+           let book = DemoRow.withID("b6") {
             let books = DemoRow.all.filter { $0.kind == .book }
             return try Self.spanning(AskAnswer(
                 text: "Try \(book.displayTitle) tonight — you reread it every autumn.",
@@ -450,7 +461,7 @@ nonisolated struct DemoDomain: AskDomain {
     /// says what a host would have done.
     func perform(_ proposal: AskProposal) async throws -> String? {
         guard let id = proposal.payload(as: String.self),
-              let row = DemoRow.all.first(where: { $0.id == id }) else {
+              let row = DemoRow.withID(id) else {
             throw AskProposalFailure(line: "That isn't on the shelf any more.")
         }
         return "Marked \(row.displayTitle) as lent."

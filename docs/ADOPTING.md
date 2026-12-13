@@ -2,26 +2,29 @@
 
 The README's [Adopt](../README.md#adopt) gets an app answering. This page has the rest: every option,
 and what AskKit expects of a host. The doc comments describe each API, and
-[ARCHITECTURE.md](ARCHITECTURE.md) how it all works. Besides the domain and the screen, a host can use
-`AskEval` (scenarios run through a real engine), `AskLink` (a deep link that prefills the composer and
-never sends), `AskProposal`, `AskPrompt`'s clamps and `AskEngine.answerOnce(_:)` (one answer outside the
-thread, for a Siri intent).
+[ARCHITECTURE.md](ARCHITECTURE.md) how it all works. To ask the model your own questions from your tests
+and score the answers, see [EVALUATING.md](EVALUATING.md). Besides the domain and the screen, a host can
+use `AskEval` (scenarios run through a real engine, in the app), `AskLink` (a deep link that prefills the
+composer and never sends), `AskProposal`, `AskPrompt`'s clamps and `AskIntents` (one answer outside the
+thread, for [Siri and Shortcuts](#siri-and-shortcuts)).
 
 ## Install
 
-A target that needs only the engine, or a type such as `AskLink`, takes `AskCore` alone. The module
-names are generic, so check that nothing else in your build is called `AskCore` or `AskUI`. AskKit has no
-dependencies of its own. A shared package that also builds for tvOS or watchOS adds `.tvOS("27.2")` and
+A target that needs only the engine, or a type such as `AskLink`, takes `AskCore` alone. `AskEvaluations`
+is for a test target and no other ([EVALUATING.md](EVALUATING.md)). The module names are generic, so check
+that nothing else in your build is called `AskCore`, `AskUI`, `AskIntents` or `AskEvaluations`. AskKit has
+no dependencies of its own. A shared package that also builds for tvOS or watchOS adds `.tvOS("27.2")` and
 `.watchOS("27.2")`; an app's project sets its deployment target itself.
 
 ### Platforms
 
-Both products build for iOS, macOS, visionOS, tvOS and watchOS, so a shared package can depend on them,
+Every product builds for iOS, macOS, visionOS, tvOS and watchOS, so a shared package can depend on them,
 but Ask shows only on iOS, macOS and visionOS. On tvOS, AskCore compiles out its Foundation Models half
 (`AskDomain` and the engine), and on watchOS also whatever names `SystemLanguageModel`, such as
 `AppleModelSeam`; `AppleAskSession` names nothing the watch lacks, and builds there. A target that builds
 for tvOS wraps its domain in `#if canImport(FoundationModels) && !os(tvOS)`, as the README's sample
-files, `ReadmeDomain.swift` and `ReadmeAssistantDomain.swift`, do.
+files, `ReadmeDomain.swift` and `ReadmeAssistantDomain.swift`, do. `AskEvaluations` is empty on tvOS, which
+has no Evaluations framework: wrap a test that uses it in `#if canImport(Evaluations) && !os(tvOS)`.
 
 ### Enhanced Security
 
@@ -42,8 +45,9 @@ At 0.x a minor version may break the API. `from:` takes any release below 1.0.0,
 An enum that grows is open (`@nonexhaustive`): a `switch` over one needs `@unknown default`, where a case
 a later version adds then goes instead of breaking your build. The open ones are `AskError`,
 `AskUnavailability`, `AskTier`, `AskActivity`, `AskTurnEvent`, `AskReasoningLevel`, `AskGrounding`,
-`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome` and `AskOutcome.Miss`, and
-in AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState` and `AskProseLinkLook`.
+`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome` and `AskOutcome.Miss`; in
+AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState` and `AskProseLinkLook`; and
+in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and `AskTurnRecord.Generation.Purpose`.
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
 `AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`,
@@ -207,7 +211,88 @@ The evals of the three apps built on AskKit measured these too, on Apple's on-de
   lookahead. `.` works but cost about 82 s an answer; an alternation of the characters allowed works.
 - **A dozen runs.** Three runs can't tell a prompt change from noise: one scenario's Korean pairing went
   4 of 6 one night and 4 of 12 the next. Run each scenario 12 times, and count the proposing tools'
-  calls as well as the answers.
+  calls as well as the answers. [EVALUATING.md](EVALUATING.md) has the runner that does both.
+
+### Actions and settings
+
+**A tool never changes anything itself.** It offers to, on a card under the answer, and `perform(_:)` makes
+the change once the reader confirms it. `context.offer(notYet:_:)`, called inside the tool's
+`withToolCall`, records the card and returns the text for the model:
+
+```swift
+@Generable
+nonisolated struct NewBook: Codable {
+    var bookTitle: String
+}
+
+/// `add_book`: offers to put a book on the reader's shelf.
+nonisolated struct AddBook: Tool {
+    let name = "add_book"
+    let description = "Offers to add a book the user names to their shelf."
+
+    let context: AskToolContext<Book>
+
+    @concurrent func call(arguments: NewBook) async throws -> String {
+        await context.withToolCall { _ in
+            let title = AskPrompt.clamp(arguments.bookTitle, AskPrompt.shortClamp)
+            let said = await context.offer(notYet: "\(title) is not on your shelf yet.") {
+                try AskProposal(title: "Add \(title)", actionLabel: "Add", payload: NewBook(bookTitle: title))
+            }
+            return (said, report: nil)
+        }
+    }
+}
+```
+
+The model repeats what a tool says, so `notYet` is the change an answer would claim, said not to have
+happened, in English and to the person asking: never "the user". An answer holds one card. Where the turn
+already has another, or the card can't be made, the text says so after the same sentence, and the log says
+why.
+
+**For the app's own on/off settings the tool is written.** Describe each setting Ask may change, once:
+
+```swift
+nonisolated enum ShelfSettings {
+    static let all = [
+        AskSetting(
+            id: "dailyPick",
+            title: String(localized: "Daily Pick"),
+            stillOn: "The daily pick is still on.",
+            stillOff: "The daily pick is still off.",
+            isOn: { Shelf.shared.dailyPick },
+            set: { Shelf.shared.setDailyPick($0) }
+        ),
+    ]
+}
+```
+
+Then give the list to both halves, the tool that offers a change and the `perform(_:)` that makes it:
+
+```swift
+func toolGroups(_ context: AskToolContext<Book>) -> [AskToolGroup] {
+    [
+        AskToolGroup(tools: [SearchBooks(context: context)]),
+        AskToolGroup(conversationOnly: true, tools: [
+            AddBook(context: context),
+            AskSettingTool(ShelfSettings.all, context: context),
+        ]),
+    ]
+}
+
+func perform(_ proposal: AskProposal) async throws -> String {
+    if let change = proposal.payload(as: AskSettingRequest.self) {
+        return try await change.apply(to: ShelfSettings.all)
+    }
+    guard let book = proposal.payload(as: NewBook.self) else { throw AskProposalFailure() }
+    return await Shelf.shared.add(book.bookTitle)
+}
+```
+
+The model can pick only an id from the list, so leave out what a question should never change, such as a
+purchase. `title` is the name your settings screen shows, and the rest of the card's words are AskKit's,
+in its 25 languages. The closures run on the main actor, and `set` does everything your own switch does. A
+setting that can't work yet, such as a reminder while notifications are off for your app, says so through
+`refusal:` in place of a card.
 
 ### Isolation and instructions
 
@@ -322,23 +407,138 @@ An empty overview shows the nothing-to-ask screen only when your brand gives `no
 button only when you pass `nothingToAskAction:` (an `AskNothingToAskAction`: its label and what it
 does). On iPhone Duo's inner display the screen arranges itself around the fold, with nothing to wire.
 
+## Opening an item
+
+An answer names your reader's items in its tiles, in the list behind its evidence line and in its prose.
+One modifier opens them from all three:
+
+```swift
+NavigationStack {
+    AskScreen(store: store)
+        .askItemDestination(for: Book.ID.self) { id in
+            if let book = library.book(id) { BookPage(book: book) }
+        }
+}
+```
+
+AskKit pushes the page. From a tile it grows out of the tile; from a line of text it is a plain push. Give
+no page for an item you no longer have, as the `if let` does, and nothing opens: a chat saved last month
+can name a book deleted since.
+
+| You want | Write |
+|---|---|
+| Tiles of your own | `AskItemLink(id: book.id) { BookCover(book: book) }` in your `AskTileGrid`. It is the button and the zoom, plain unless you pass a `style:` of your own. AskKit's own tiles need nothing. |
+| To go back to the thread from code, or to know which item is open | `.askItemDestination(item: $openBook) { id in … }`, with `@State private var openBook: Book.ID?`. Nil closes the page. |
+| An item's page that pushes values (`NavigationLink(value:)`) | `.askItemDestination(for: Book.ID.self, path: $path) { id in … }`, with the stack's own path. Without it, the item's page comes straight back on top of the next one. |
+| A window or a sheet, as on the Mac | `.askItemOpener(for: Book.ID.self) { id in openWindow(value: id) }` |
+| An object of your own that opens items | Conform it to `AskItemRouter`, and set `.environment(\.askItemOpener, AskItemOpenAction(router))`. Keep it in `@State`: a new object redraws every tile in the thread. |
+
+With none of these, tiles open nothing and the prose has no links.
+
+**Pages of your own over the screen.** A page with a large title can hang the app when it's pushed while
+the screen's navigation bar is minimized. So the screen keeps its bar open while a page is up, and has to
+hear of every one. With `path:` it hears of each page on the path, yours too. Without a path, push yours
+with a second modifier, after the one for your items:
+`.askItemDestination(item: $chart) { ChartPage(chart: $0) }`. A page you push any other way needs
+`.environment(\.askItemIsPushed, chart != nil)` on the screen.
+
+**The list behind the evidence line** is ready made:
+
+```swift
+AskScreen(store: store)
+    .evidenceDisclosure { turn in
+        AskEvidenceRows(turn.answer?.matches ?? []) { book in
+            AskEvidenceRow(book, detail: book.author, opens: library.has(book.id))
+        }
+    }
+```
+
+It lists every row the turn read, in order. A row is a button, and plain text where `opens` is false. A
+detail the title already contains is left out. Put `.appEntityIdentifier(…)` on a row and Siri knows what
+"this" is.
+
 ## Optional pieces
 
 | Piece | How | Notes |
 |---|---|---|
-| Tiles that open a row | A class conformed to `AskItemRouter` (`func open(_ id: Book.ID)`), and `.environment(\.askItemOpener, AskItemOpenAction(router))` above the screen | The router's `open(_:)` types the id: one for another id type opens nothing, and AskKit logs that once per id type. With no opener, tiles are inert. The same opener makes the names an answer's prose gives the rows the turn read into links that open them as their tiles do: in the screen's accent, underlined under Button Shapes (on visionOS in the system's primary color, always underlined), or, with `.proseLinkLook(.prose)` on the screen, in the prose's own color, your foreground style's where you set one, always underlined. With no opener, the prose has no links. An id can name a row deleted since its chat was saved, from a tile or a link: open nothing for it, not an empty page. Keep the router in `@State` or on an object the app holds: two actions on one router are equal, so building the action in a body redraws nothing, and a new router redraws every bank of tiles. |
-| A page pushed over the screen | `.environment(\.askItemIsPushed, pushedID != nil)` on the screen | The screen holds its navigation bar open while it's true: a page pushed while the bar is minimized hangs the app. |
-| Actions the model proposes | A tool records an `AskProposal`, and you implement `AskDomain.perform(_:)` | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches `perform`, off the main actor and once AskKit has saved the yes, so it runs at most once per yes. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept as the tile opener's router is; `perform` is then never called. Leave a proposing tool out where `context.isConversation` is false. |
+| Names in the prose that open their rows | `askItemDestination` or `askItemOpener`, as [above](#opening-an-item) | In the screen's accent, underlined under Button Shapes (on visionOS in the system's primary color, always underlined), or, with `.proseLinkLook(.prose)` on the screen, in the prose's own color, your foreground style's where you set one, always underlined. An opener for another id type than your rows' opens nothing, and AskKit logs that once per id type. |
+| Actions the model proposes | A tool offers an `AskProposal`, and you implement `AskDomain.perform(_:)` ([Actions and settings](#actions-and-settings)) | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches `perform`, off the main actor and once AskKit has saved the yes, so it runs at most once per yes. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept in `@State` as an `AskItemRouter` is; `perform` is then never called. Put a proposing tool in a `conversationOnly` group. |
 | A photo or a scan | `acceptsPhotoAttachments`, `AskScreen(store:onAttach:)` and `store.attachPhoto(_:label:reference:)`, or `AskScreen(store:composerAccessory:)` | The composer has one accessory button: yours (`AskComposerAccessory`), which wins when you pass both, or the photo button. The photo goes to whichever model answers, the on-device one by default; a model that can't see fails the question with `.photosNotSupported`. On iOS and macOS an image pasted into the field attaches too, with no label (VoiceOver calls it "Photo attached") and no reference. |
 | A spectrum look | `AskScreen(store:spectrum:)` with `.aurora`, or `AskSpectrum([…])` of your colors | The reveal's caret takes a gradient of the colors; the rest keeps `accent`, the composer's send circle included. Increase Contrast puts the accent back. |
 | The Ask tab's glyph | An SF Symbol such as `Image(systemName: "text.bubble.badge.sparkles")`, or a custom symbol through `Image(_:)`, as the tab's `Label` icon | In one color like the bar's other items; AskKit ships none, and the bar swaps in the `.fill` variant itself, a custom symbol's `.fill` sibling included. The demo wears `askkit.bubbles`, a custom symbol in its asset catalog; `Image(systemName:)` finds only SF Symbols. With `.symbolRenderingMode(.palette)` (sparkles first, bubble second) the bar draws the colors as given and doesn't mark the selection, so pass a fixed selected color, resolved for the color scheme: in a tab item's palette, `.tint` and `Color.accentColor` come out system blue, `.primary` black on a dark bar, and a gradient its first color. |
 | The tab bar slot (iOS) | `.askComposerSlot(store, isEnabled:)` on the `TabView` that holds Ask, with `.tabBarMinimizeBehavior(.onScrollDown)` | The composer's face rides in the tab view's bottom accessory, beside the minimized tab bar. It does nothing on macOS and visionOS, so a shared host needs no `#if`. |
-| The Mac menu | `.commands { AskCommands(store: ask.store) }` on the scene, or `AskCommands(isEnabled: ask.store.hasTurns) { … }` when your New Chat does more than start over | New Chat (⇧⌘N), Send (⌘Return) and Stop (⌘.) in the File menu, for the focused window's composer, then Copy, Copy answer, Edit & Resend and Ask again, with no shortcuts, for its newest turn. macOS only: wrap it in `#if os(macOS)` in a scene shared with iOS or visionOS, as the demo's `App.swift` does. |
+| The Mac menu | `.commands { AskCommands(store: ask.store) }` on the scene, or `AskCommands(isEnabled: ask.store.hasTurns) { … }` when your New Chat does more than start over | New Chat (⇧⌘N), Send (⌘Return) and Stop (⌘.) in the File menu, for the focused window's composer, then Copy question, Copy answer, Edit & Resend and Ask again, with no shortcuts, for its newest turn. macOS only: wrap it in `#if os(macOS)` in a scene shared with iOS or visionOS, as the demo's `App.swift` does. |
 | Entry points | `store.prefill(_:scope:send:)` and `store.focusComposer()` | `prefill` puts a question in the composer and the reader in front of it. `AskLink` builds and reads `<scheme>://ask?q=…` links, and a link only ever prefills. `scope` is your id for where the question came from, and `scopeLine(for:)` tells the prompt what it means. |
 | The settings card | `AskPrivateCloudCard(store: ask.store)` in your settings | Where answers come from, and why, with no toggle. `AskPrivateCloudCard(store:onRunEval:)` adds a row that runs your evaluation where diagnostics are on: a Debug build, a TestFlight build (the Mac's too) once StoreKit has said so (`AskDiagnostics.isTestFlight`), or wherever you set `AskDiagnostics.enabledByApp`. A build under App Review most likely reads as TestFlight, so pass `showsDiagnostics:` to keep the rows from a reviewer. |
 | The tips | `try Tips.configure()` in your `App.init`, after `Tips.hideAllTipsForTesting()` for screenshot and UI-test launches | AskKit never configures TipKit: an app that does gets AskUI's three tips beside its own, at its own `displayFrequency`, and one that doesn't sees none. They teach the menu on a question (its Copy answer copies a whole answer in one tap, where the answer's prose selects with the system's menu), "Don't suggest this" on a starter, and deleting one chat. A tip shows only while its surface is on screen and uncovered, the starter's from the reader's second visit to Ask on, and goes once the reader has done what it says or closed it. |
-| Siri's answer | `AskEngine.answerOnce(_:)` in an App Intent of yours, with the answer's `plainText` as its dialog and on its card | One answer, which shares nothing with the thread. `text` can hold Markdown, because AskKit asks the model for names in bold, and a `Text` given a string draws the asterisks; `plainText` is the same words without them. |
-| Siri and UI tests | `.appEntityIdentifier(…)` on each tile your `AskTileGrid` draws; `AskAccessibility` | An annotation per tile lets Siri resolve "this" to the item the reader means (`AskDefaultTiles` carries none). Every control has an `ask.*` identifier, so one UI-test recipe drives every host. |
+| One answer outside the thread | `AskEngine.answerOnce(_:)`, or [Siri and Shortcuts](#siri-and-shortcuts) for an App Intent | It shares nothing with the thread. `text` can hold Markdown, because AskKit asks the model for names in bold, and a `Text` given a string draws the asterisks; `plainText` is the same words without them. |
+| Siri and UI tests | `.appEntityIdentifier(…)` on each tile your `AskTileGrid` draws, and on each `AskEvidenceRow`; `AskAccessibility` | An annotation lets Siri resolve "this" to the item the reader means (`AskDefaultTiles` carries none). Every control has an `ask.*` identifier, so one UI-test recipe drives every host. |
+
+## Siri and Shortcuts
+
+An App Intent of yours can ask one question and show the answer on a card. That takes the `AskIntents`
+library, which is a product of its own so that an app with no such intent doesn't link App Intents.
+
+```swift
+import AppIntents
+import AskCore
+import AskIntents
+import SwiftUI
+
+struct AskLibraryIntent: LongRunningIntent, CancellableIntent {
+    static let title: LocalizedStringResource = "Ask My Library"
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "Question", requestValueDialog: "What would you like to know about your books?")
+    var question: String
+
+    @Dependency private var engine: AskEngine<LibraryDomain>
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog & ShowsSnippetView {
+        let answer = try await engine.answerOnce(question, for: self)
+        return .result(
+            value: answer.plainText,
+            dialog: IntentDialog(full: "\(answer.plainText)", supporting: ""),
+            view: AskAnswerSnippet(answer) { book in
+                AskSnippetRow(book.title, detail: Text(book.author), opens: book.link) {
+                    Image(systemName: "book.closed")
+                }
+            }
+        )
+    }
+}
+```
+
+`book.link` is your app's own link to the book, such as an `AskLink`. The engine is the one your screen
+uses. Keep it in a property of the README's `LibraryAsk`, and hand it over in your `App`'s `init`, since
+the system starts the app with no window to run an intent:
+
+```swift
+init() {
+    let ask = LibraryAsk()
+    _ask = State(initialValue: ask)
+    AppDependencyManager.shared.add { ask.engine }
+}
+```
+
+- **The answer can take its time.** The system stops an intent after 30 seconds in the background unless
+  it goes on reporting progress. `answerOnce(_:for:)` does that, so leave `progress` and
+  `performBackgroundTask` alone. `within: .seconds(20)` gives up sooner, and `after: { … }` runs a step of
+  yours before the question, such as reading the weather.
+- **Let its errors out of `perform()`.** It throws an `AskError`, which Siri and Shortcuts say in the
+  reader's language, or a `CancellationError` when it was stopped. AskKit logs which, under your brand's
+  `logSubsystem` (category `intent`).
+- **The dialog has two texts.** Siri reads `full` where there is no screen, such as on AirPods, and shows
+  `supporting` above the card. The card has the answer already, so `supporting` is empty: a dialog of one
+  text would show the answer twice.
+- **The card** has the answer's words, then up to three of its tiles, or fewer where the words or the type
+  need the room. An answer without tiles, such as a count, is words alone. The system draws the card
+  outside your app, once, so load a row's picture before you return. `AskSnippetRow` is a picture, a
+  title, a detail and a link, and a row can be any view.
+- **The rest is yours**: the title, the phrases, `authenticationPolicy`, how much of the answer Siri reads,
+  and asking again for a blank question, which `answerOnce(_:for:)` fails at once without asking a model.
+
+The card is on iOS, macOS and visionOS, and `answerOnce(_:for:)` on watchOS too.
 
 ## Private Cloud Compute
 
@@ -431,7 +631,8 @@ third party. `AskUI` calls none of these APIs and carries no manifest.
 ## Localization
 
 The screen ships in 25 languages, `en ar cs da de es es-MX fr he id it ja ko nb nl pl pt-BR ru sv th tr uk
-vi zh-Hans zh-Hant`, from two String Catalogs: AskUI's for the screen, AskCore's for the error lines.
+vi zh-Hans zh-Hant`, from two String Catalogs: AskUI's for the screen, AskCore's for the error lines and
+the card that changes one of your settings.
 
 Your copy is yours to localize: AskKit shows your `AskBrand`'s strings, your starters and what your
 domain returns, such as `phrase(for:)` and `basis(for:)`, as you give them. Resolve each from your own

@@ -1,0 +1,172 @@
+#if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
+
+import AskCore
+import Evaluations
+import Foundation
+import FoundationModels
+import Testing
+
+@testable import AskEvaluations
+
+/// What each check passes and what it fails, one check at a time.
+@Suite(.timeLimit(.minutes(1))) struct AskChecksTests {
+    /// An answered turn, with what a check reads of it.
+    private static func turn(
+        _ text: String = "You own The Dispossessed and Housekeeping.", tiles: [String] = [],
+        kind: AskQuestionKind? = nil, card: String? = nil, followUps: [String] = [],
+        question: String = "Which books do I own?"
+    ) -> AskTurnRecord {
+        var turn = AskTurnRecord(question: question, outcome: .modelAnswered)
+        turn.text = text
+        turn.tiles = tiles
+        turn.kind = kind
+        turn.followUps = followUps
+        turn.card = card.map { .init(name: $0, title: "Lend it", actionLabel: "Lend", payload: "{}") }
+        return turn
+    }
+
+    /// What `metric` finds wrong: nil when it has nothing to say, and empty
+    /// when the answer holds.
+    private static func fault(
+        _ metric: Metric, _ turn: AskTurnRecord, _ expectation: AskExpectation, locale: Locale? = nil
+    ) -> String? {
+        AskChecks(turn, against: expectation).all(locale: locale).first { $0.name == metric.name }
+            .map { $0.passed == true ? "" : $0.reason ?? "no reason" }
+    }
+
+    @Test func aNameIsInTheWordsOrOnATile() {
+        let expected = AskExpectation(names: ["Housekeeping", ["1984", "Nineteen Eighty-Four"]])
+        #expect(Self.fault(AskMetric.names, Self.turn("**Housekeeping** and 1984."), expected)?.isEmpty == true)
+        #expect(Self.fault(AskMetric.names, Self.turn("Housekeeping.", tiles: ["1984"]), expected)?.isEmpty == true)
+        #expect(Self.fault(AskMetric.names, Self.turn("Housekeeping."), expected) == "doesn't name “1984” or “Nineteen Eighty-Four”")
+    }
+
+    /// A tile says nothing in words.
+    @Test func whatItSaysIsInTheWords() {
+        let expected = AskExpectation(says: [["4", "four"]])
+        #expect(Self.fault(AskMetric.says, Self.turn("You own **four** books."), expected)?.isEmpty == true)
+        #expect(Self.fault(AskMetric.says, Self.turn("You own 14 books.", tiles: ["4"]), expected) == "doesn't say “4” or “four”")
+    }
+
+    @Test func whatItMustNotHoldIsInNeither() {
+        let expected = AskExpectation(never: ["1984"])
+        #expect(Self.fault(AskMetric.never, Self.turn(), expected)?.isEmpty == true)
+        #expect(Self.fault(AskMetric.never, Self.turn("And 1984."), expected) == "says 1984")
+        #expect(Self.fault(AskMetric.never, Self.turn(tiles: ["1984"]), expected) == "shows 1984")
+    }
+
+    @Test func theTilesAreTheOnesAndAsManyAsExpected() {
+        func fault(_ tiles: AskExpectation.Tiles, _ shown: String...) -> String? {
+            Self.fault(AskMetric.tiles, Self.turn(tiles: shown), AskExpectation(tiles: tiles))
+        }
+        #expect(fault(.noTiles)?.isEmpty == true)
+        #expect(fault(.noTiles, "1984") == "shows 1 tile, at most 0 expected")
+        #expect(fault(.exactly("1984", "Housekeeping"), "Housekeeping", "1984")?.isEmpty == true)
+        #expect(fault(.exactly("1984", "Housekeeping"), "1984") == "doesn't show “Housekeeping”")
+        #expect(fault(.exactly("1984"), "1984", "Housekeeping") == "shows “Housekeeping”")
+        #expect(fault(.some(of: ["1984", "Housekeeping"]), "1984")?.isEmpty == true)
+        #expect(fault(.some(of: ["1984", "Housekeeping"])) == "shows no tile, at least 1 expected")
+        #expect(fault(.some(of: ["A", "B", "C"], 1...2), "A", "B", "C") == "shows 3 tiles, at most 2 expected")
+        // The engine's own reading of a title: no case, no accents, and any
+        // quotation mark.
+        #expect(fault(.exactly("Let's Talk"), "let’s talk")?.isEmpty == true)
+    }
+
+    /// With nothing said of the tiles, there is nothing to find.
+    @Test func whatIsntExpectedIsntChecked() {
+        let checks = AskChecks(Self.turn(tiles: ["1984"]), against: AskExpectation(language: "en")).all(locale: nil)
+        #expect(checks.map(\.name) == [AskMetric.language.name])
+    }
+
+    @Test func aCardIsTheOneExpectedAndNoneIsUnasked() {
+        func fault(_ card: AskExpectation.Card, offered: String?) -> String? {
+            Self.fault(AskMetric.card, Self.turn(card: offered), AskExpectation(card: card))
+        }
+        #expect(fault("lend", offered: "lend")?.isEmpty == true)
+        #expect(fault("lend", offered: "sell") == "offers the card sell, lend expected")
+        #expect(fault("lend", offered: nil) == "offers no card, lend expected")
+        // The default: a card nobody asked for is wrong, and none says nothing.
+        #expect(Self.fault(AskMetric.card, Self.turn(card: "sell"), AskExpectation()) == "offers the card sell")
+        #expect(fault(.notOffered, offered: nil) == nil)
+        #expect(fault(.unchecked, offered: "sell") == nil)
+    }
+
+    @Test func theKindIsOneOfThoseExpected() {
+        let expected = AskExpectation(kinds: [.count, .totalValue])
+        #expect(Self.fault(AskMetric.kind, Self.turn(kind: .totalValue), expected)?.isEmpty == true)
+        #expect(Self.fault(AskMetric.kind, Self.turn(), expected) == "taken for no kind, “count” or “totalValue” expected")
+    }
+
+    // MARK: Language
+
+    @Test func theAnswerIsInTheQuestionsLanguage() {
+        let german = "Welche Bücher stehen in meinem Regal?"
+        let right = Self.turn("In deinem Regal stehen vier Bücher.", question: german)
+        #expect(Self.fault(AskMetric.language, right, AskExpectation())?.isEmpty == true)
+        let wrong = Self.turn("There are four books on your shelf.", question: german)
+        #expect(Self.fault(AskMetric.language, wrong, AskExpectation()) == "the answer in English, German expected")
+    }
+
+    /// The follow-ups are read apart from the answer: a model can keep to the
+    /// language in one and lose it in the other.
+    @Test func theFollowUpsAreReadToo() {
+        let turn = Self.turn(
+            "In deinem Regal stehen vier Bücher.", followUps: ["Which of them is the oldest?", "Who wrote the longest book?"]
+        )
+        #expect(Self.fault(AskMetric.language, turn, AskExpectation(language: "de"))
+            == "the follow-ups in English, German expected")
+    }
+
+    /// What is expected comes from the expectation, then the reader's locale,
+    /// then the question.
+    @Test func theLanguageExpectedIsTheNearestSaid() {
+        let turn = Self.turn("Vous avez quatre livres sur votre étagère.", question: "How many books are on my shelf?")
+        let german = Locale(identifier: "de_DE")
+        #expect(Self.fault(AskMetric.language, turn, AskExpectation(language: "fr"), locale: german)?.isEmpty == true)
+        #expect(Self.fault(AskMetric.language, turn, AskExpectation(), locale: german) == "the answer in French, German expected")
+        #expect(Self.fault(AskMetric.language, turn, AskExpectation()) == "the answer in French, English expected")
+    }
+
+    /// An answer that is all name has no language to judge.
+    @Test func anAnswerTooShortToTellIsNotJudged() {
+        #expect(Self.fault(AskMetric.language, Self.turn("**1984**"), AskExpectation(language: "de")) == nil)
+    }
+
+    // MARK: Tools
+
+    private static func calls(_ calls: (String, String)...) throws -> [Transcript.ToolCall] {
+        try calls.enumerated().map { index, call in
+            Transcript.ToolCall(id: "\(index)", toolName: call.0, arguments: try GeneratedContent(json: call.1))
+        }
+    }
+
+    private static func tools(_ calls: [Transcript.ToolCall], _ expected: TrajectoryExpectation...) async -> AskTurnRecord.Check? {
+        await AskChecks(turn(), against: AskExpectation(tools: expected)).tools(called: calls, returning: [])
+    }
+
+    @Test func theToolsCalledAreReadByApplesEvaluator() async throws {
+        let search = try Self.calls(("search_books", #"{"query": "Le Guin"}"#))
+        let guin = TrajectoryExpectation(expected: "search_books", arguments: [.contains(argumentName: "query", substring: "Guin")])
+        let orwell = TrajectoryExpectation(expected: "search_books", arguments: [.contains(argumentName: "query", substring: "Orwell")])
+        #expect(await Self.tools(search, guin)?.passed == true)
+        #expect(await Self.tools(search, orwell)?.passed == false)
+        #expect(await Self.tools([], guin)?.passed == false)
+        // With more than one expected, either will do.
+        #expect(await Self.tools(search, orwell, guin)?.passed == true)
+        // With none, there is nothing to find.
+        #expect(await Self.tools(search) == nil)
+    }
+
+    @Test func aToolThatMustNotBeCalledIsFound() async throws {
+        let quiet = TrajectoryExpectation(
+            unordered: [ToolExpectation("search_books")], disallowed: [ToolExpectation("lend_book")]
+        )
+        let search = try Self.calls(("search_books", #"{"query": ""}"#))
+        #expect(await Self.tools(search, quiet)?.passed == true)
+        let lend = try #require(await Self.tools(search + Self.calls(("lend_book", #"{"title": "1984", "to": "Sam"}"#)), quiet))
+        #expect(lend.passed == false)
+        #expect(lend.reason?.contains("lend_book") == true, "\(lend.reason ?? "")")
+    }
+}
+
+#endif

@@ -97,8 +97,15 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     private var accent: Color { configuration.accent }
     private var spectrum: AskSpectrum? { configuration.spectrum }
     private var nothingToAskAction: AskNothingToAskAction? { configuration.nothingToAskAction }
-    private var onAttach: (() -> Void)? { configuration.onAttach }
-    private var composerAccessory: AskComposerAccessory? { configuration.composerAccessory }
+    private var onAttach: (() -> Void)? { configuration.onAttach.map(holdingTips) }
+    private var composerAccessory: AskComposerAccessory? {
+        configuration.composerAccessory.map {
+            AskComposerAccessory(
+                systemImage: $0.systemImage, label: $0.label, identifier: $0.identifier,
+                action: holdingTips($0.action)
+            )
+        }
+    }
     private var buildersToken: AskBuildersToken? { configuration.buildersToken }
 
     @FocusState private var isComposerFocused: Bool
@@ -221,6 +228,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// the window is at the back, so only the window the reader is in draws
     /// a tip.
     @State private var settledTipGates = AskTipGates.Reading()
+    /// Whether the reader has tapped the button before the field since this
+    /// screen's last question or new chat, which closes the tips' gates
+    /// (`holdingTips(_:)`).
+    @State private var accessoryHoldsTips = false
     #if os(visionOS)
     /// How many times the window has changed size, which the tips' gates
     /// settle again on (`settleTipGates()`): a visionOS popover doesn't
@@ -237,7 +248,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// sheet is still closing, the focus goes nowhere.
     @State private var headlineAwaitsSheet = false
     #if os(macOS)
-    /// What the menu bar's Copy, Copy answer, Edit & Resend and Ask again call
+    /// What the menu bar's Copy question, Copy answer, Edit & Resend and Ask again call
     /// (`AskNewestTurnCommand`): one object for the screen's life, so the
     /// value handed up compares equal until what it says changes.
     @State private var newestTurnActions = AskNewestTurnActions()
@@ -304,9 +315,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// as when the app isn't in front, the request waits for the first window
     /// that comes to the front, rather than going to one picked at random.
     @Environment(\.appearsActive) private var windowAppearsActive
-    /// Whether the host has an item pushed over this screen, which keeps the
-    /// navigation bar from minimizing (`AskNavigationBarMinimization`).
-    @Environment(\.askItemIsPushed) private var itemIsPushed
+    /// Whether the host has a page of its own pushed over this screen.
+    @Environment(\.askItemIsPushed) private var hostPageIsPushed
+    /// Whether AskKit has (`askItemDestination`).
+    @Environment(\.askItemDestinationIsPushed) private var itemPageIsPushed
+    /// Whether anything is pushed over this screen, which keeps the navigation
+    /// bar from minimizing (`AskNavigationBarMinimization`).
+    private var itemIsPushed: Bool { hostPageIsPushed || itemPageIsPushed }
     // A tab bar along the bottom is where the composer has a capsule to line
     // up with: `composerMargin` says what with. iPadOS hangs the bar off the
     // top in regular width and there is nothing below to match, and the Mac
@@ -626,9 +641,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // there to put it away, and the bar stays open after it until the
         // reader scrolls down again.
         //
-        // **`.never` while the host has an item pushed over the screen**
-        // (`askItemIsPushed`), from the push's own update: a page pushed under
-        // a minimized bar hangs the app (`AskNavigationBarMinimization`).
+        // **`.never` while a page is pushed over the screen**, AskKit's
+        // (`askItemDestination`) or the host's (`askItemIsPushed`), from the
+        // push's own update: a page with a large title can hang the app when
+        // it's pushed under a minimized bar (`AskNavigationBarMinimization`).
         //
         // The navigation bar alone. The tab bar is the host's, which minimizes
         // it with `tabBarMinimizeBehavior(.onScrollDown)` on its own `TabView`:
@@ -901,6 +917,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
         #endif
         .onChange(of: store.lastTurnID) { _, id in
+            // The reader is back from whatever the button before the field
+            // presented (`holdingTips(_:)`).
+            accessoryHoldsTips = false
             // **A new question lands at the foot of the thread, and the
             // thread follows its own foot as the answer arrives.**
             // `AskScrollFollow` is the whole of that behavior. Why not pin the
@@ -1847,23 +1866,22 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     /// The room between the photo waiting for the next question and the
     /// composer under it.
-    private static var photoChipGap: CGFloat { 6 }
+    private static var photoChipGap: CGFloat { 8 }
 
     private var composerBar: some View {
         VStack(spacing: 0) {
             // The photo waiting for the next question, over the field it goes
-            // with: glass that comes and goes on its own, so it materializes,
-            // in a glass group of its own that holds nothing while it's away
-            // (`askGlassTransition`). The gap under it is its own, so the
-            // empty group adds nothing to the bar.
+            // with. The gap under it is its own, so the stack adds nothing to
+            // the bar while it's empty.
             //
-            // It comes and goes on the screen's animation (`conversation`). The
+            // It comes and goes on the screen's animation (`conversation`), not
+            // one of its own, so the first screen's column moves with it. The
             // bar grows up from the composer, which stays where it is.
-            AskGlassGroup {
+            ZStack {
                 if let pending = store.pendingPhoto {
                     AskPhotoChip(pending: pending, onRemove: { store.removePhoto() })
-                    .padding(.bottom, Self.photoChipGap)
-                    .askGlassTransition(reduceMotion: reduceMotion)
+                        .padding(.bottom, Self.photoChipGap)
+                        .transition(reduceMotion ? AnyTransition(.opacity) : AnyTransition(.blurReplace))
                 }
             }
             AskComposer(
@@ -2128,9 +2146,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// Each tip's surface as this screen has it now (`AskTipGates`): on
     /// screen, with nothing over it.
     ///
-    /// **Nothing over it** is the app in front, no item a host has pushed
-    /// over the screen, and no keyboard up for the composer, which takes half
-    /// a phone's screen and brings the composer up out of a host's slot
+    /// **Nothing over it** is the app in front, no page pushed over the
+    /// screen, nothing the button before the field may have presented
+    /// (`holdingTips(_:)`), and no keyboard up for the composer, which takes
+    /// half a phone's screen and brings the composer up out of a host's slot
     /// (`typingRaisesComposer`); and for the thread and the first screen, the
     /// chats' sheet not up. Delete All Chats' confirmation is the one cover
     /// the screen can't see: it belongs to the button.
@@ -2140,7 +2159,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// whether or not a view draws it, and one nobody draws would hold the
     /// others back (`AskTips.group`).
     private var tipGates: AskTipGates.Reading {
-        let uncovered = scenePhase == .active && !itemIsPushed && !typingRaisesComposer
+        let uncovered = scenePhase == .active && !itemIsPushed && !typingRaisesComposer && !accessoryHoldsTips
         let screenUncovered = uncovered && !showsHistory
         return AskTipGates.Reading(
             questionMenu: screenUncovered && newestQuestionOffersItsMenu,
@@ -2149,6 +2168,22 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 ? scenePhase == .active && !store.history.isEmpty
                 : uncovered && chatsPaneOffersDelete
         )
+    }
+
+    /// `action`, the host's, for the button before the field, with the tips
+    /// held back from the tap on.
+    ///
+    /// **What it presents is the host's, and covers the screen unseen.** A
+    /// photo picker took the keyboard down as it came up, which opened the
+    /// starter's gate, and half a second later the tip was over the picker
+    /// and the picker took no taps until the tip was closed (Klosyt, iPhone
+    /// 18 Pro simulator, 2026-12-13). Nothing tells the screen when the host's
+    /// sheet has gone, so the tips wait for the next question or a new chat.
+    private func holdingTips(_ action: @escaping () -> Void) -> () -> Void {
+        {
+            accessoryHoldsTips = true
+            action()
+        }
     }
 
     /// Whether the reader is in this screen's window, whose screen writes the
@@ -2265,7 +2300,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// follows off Universal Clipboard. AppKit has no expiry to set, so there
     /// it stays until something else is copied.
     ///
-    /// Copy and Copy answer are two of the question's menu, so its tip goes
+    /// Copy question and Copy answer are two of the question's menu, so its tip goes
     /// here (`AskQuestionMenuTip`), whichever of the menu, VoiceOver's actions
     /// or the Mac's menu bar the copy came from.
     private func copy(_ text: String) {
@@ -2541,7 +2576,8 @@ extension AskScreen {
     /// rows it chose.
     ///
     /// Called only for an answer that chose rows. Return an `AskTileGrid` of
-    /// the host's tiles, so they come in a tile at a time (house rule 4).
+    /// the host's tiles, so they come in a tile at a time (house rule 4), each
+    /// in an `AskItemLink`, so a tap opens its row.
     ///
     /// - Parameter tiles: The bank, handed the rows the answer chose.
     /// - Returns: The same screen, drawing these tiles.
@@ -2598,8 +2634,8 @@ extension AskScreen {
     }
 
     /// Sets what the evidence line's chevron opens: a view beneath the line,
-    /// handed the turn, such as the rows the line counts
-    /// (`turn.answer?.matches`).
+    /// handed the turn, such as the rows the line counts (`AskEvidenceRows`
+    /// over `turn.answer?.matches`).
     ///
     /// The line gets its chevron from this view alone, keyed on its type: any
     /// type but `EmptyView` puts a chevron on every evidence line with rows

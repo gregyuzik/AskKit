@@ -26,10 +26,12 @@ nonisolated public enum AskProposalKind: String, Codable, Sendable {
 /// Something an answer offers to do, which happens only if the reader says so.
 ///
 /// **The model proposes, the reader confirms, the app performs.** A proposing
-/// tool records one of these with `AskCollector.record(proposal:)` and returns
-/// its receipt, `modelReceipt(notYet:)`; it never acts itself. The answer
-/// carries the proposal out of the turn, AskUI draws it as a card under the
-/// answer, and only the reader's tap reaches `AskDomain.perform(_:)`.
+/// tool offers one of these with `AskToolContext.offer(notYet:_:)`, which
+/// records it and gives back its receipt, `modelReceipt(notYet:)`; it never
+/// acts itself. The answer carries the proposal out of the turn, AskUI draws
+/// it as a card under the answer, and only the reader's tap reaches
+/// `AskDomain.perform(_:)`. For the app's own on/off settings the tool is
+/// written already (`AskSettingTool`).
 ///
 /// **In the app's words.** The card is what the reader agrees to, so it says
 /// what the app will do in the app's words, never in the model's words about
@@ -105,6 +107,7 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
     /// proposal: `notYet`, the host's sentence saying the change hasn't
     /// happened, then where it waits, by the button's own label. The kind
     /// picks the ending, so a hand-off's says confirming opens a form.
+    /// `AskToolContext.offer(notYet:_:)` records a proposal and returns this.
     ///
     ///     return proposal.modelReceipt(notYet: "Jaws is not marked as opened yet.")
     ///     // Jaws is not marked as opened yet. Nothing changes until the
@@ -127,6 +130,13 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
     /// four tried on Kabynyt (one general, three from the title and button)
     /// 8 of 8 each.
     ///
+    /// **It doesn't hold for every tool.** `AskSettingTool` returns this
+    /// receipt. Asked in English to turn a setting on or off, the on-device
+    /// model read it and called the tool again until its three calls were
+    /// spent, and 33 of 36 answers said the change was made, above a card
+    /// still offering it (macOS 27.3, 2026-12-13). Asked in German or Japanese
+    /// it called the tool once, and none of 10 and 2 of 10 answers said so.
+    ///
     /// **The answer repeats it, so write it to the person asking.** Name the
     /// thing as the app does and say what isn't so yet, never "the user" or
     /// "the reader", which an answer would repeat to them: one answer on
@@ -142,17 +152,13 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
     /// around it would be tool output the model copies into its answer, where
     /// a straight one ends the answer's string (`AskPrompt.clamp`).
     ///
-    /// **Its words are English, as the rest of what a tool returns is, and the
-    /// answer repeats them.** Whether an answer in another language translates
-    /// them is unmeasured: with "Write the answer in French." in its
-    /// instructions, the demo's model called its reminder tool 0 times in 16,
-    /// so no receipt was read.
+    /// **Its words are English, as the rest of what a tool returns is, and an
+    /// answer in another language says them in its own**, as the German and
+    /// Japanese ones did.
     public func modelReceipt(notYet: String) -> String {
-        var sentence = AskPrompt.clamp(notYet, AskPrompt.longClamp)
-        guard let last = sentence.last else {
+        guard let sentence = Self.sentence(notYet) else {
             return kind == .handOff ? Self.handOffReceipt : Self.modelReceipt
         }
-        if !".!?…。！？".contains(last) { sentence += "." }
         let label = AskPrompt.clamp(actionLabel, AskPrompt.shortClamp)
         let button = label.isEmpty ? "the card below" : "the \(label) button on the card below"
         switch kind {
@@ -161,6 +167,24 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
         case .handOff:
             return "\(sentence) Nothing opens until \(button) is confirmed, and confirming it opens a form to finish it."
         }
+    }
+
+    /// Whether the reader would see the same card: every word of it, its symbol
+    /// and what its button does. The payload isn't compared: equal values can
+    /// encode their keys in another order, and one can hold an id made for
+    /// each call.
+    func isSameCard(as other: AskProposal) -> Bool {
+        kind == other.kind && title == other.title && detail == other.detail
+            && actionLabel == other.actionLabel && systemImage == other.systemImage
+    }
+
+    /// A `notYet` as every text that opens with one writes it: clamped as tool
+    /// output is, on one line, and ended with a full stop where it closes with
+    /// no punctuation. Nil when it clamps to nothing.
+    static func sentence(_ notYet: String) -> String? {
+        let sentence = AskPrompt.clamp(notYet, AskPrompt.longClamp)
+        guard let last = sentence.last else { return nil }
+        return ".!?…。！？".contains(last) ? sentence : sentence + "."
     }
 
     /// A proposal with each field as given and no payload, for one that

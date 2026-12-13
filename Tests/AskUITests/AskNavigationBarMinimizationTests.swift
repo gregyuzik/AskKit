@@ -19,7 +19,7 @@ import Testing
         #expect(!AskNavigationBarMinimization.minimizes(showsDoneItem: true, itemIsPushed: false, threadScrollsItself: false))
     }
 
-    /// A page pushed while the bar is minimized hangs the app, so the bar is
+    /// A page pushed while the bar is minimized can hang the app, so the bar is
     /// open from the update that pushes until the page is popped, with Done
     /// showing or not.
     @Test func aPushedItemKeepsTheBarOpen() {

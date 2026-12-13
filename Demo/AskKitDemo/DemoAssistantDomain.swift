@@ -119,10 +119,9 @@ nonisolated struct DemoReminderArguments: Sendable {
     var when: String?
 }
 
-/// `propose_reminder`: a proposing tool. It records an `AskProposal` and
-/// returns its receipt (`AskProposal.modelReceipt(notYet:)`); nothing is
-/// added until the reader confirms the card, which reaches
-/// `DemoAssistantDomain.perform(_:)`.
+/// `propose_reminder`: a proposing tool. It offers an `AskProposal` on a card
+/// (`AskToolContext.offer(notYet:_:)`); nothing is added until the reader
+/// confirms it, which reaches `DemoAssistantDomain.perform(_:)`.
 ///
 /// Offered only in a conversation, in a `conversationOnly` group
 /// (`DemoAssistantDomain.toolGroups(_:)`): a standalone turn has no card to
@@ -150,16 +149,15 @@ nonisolated struct DemoReminderTool: Tool {
     let context: AskToolContext<AskNoRow>
 
     @concurrent func call(arguments: DemoReminderArguments) async throws -> String {
-        try await context.withToolCall { collector in
+        await context.withToolCall { _ in
             guard let reminder = DemoReminder(arguments) else {
                 return ("Nothing to remind about: ask what the reminder should say.", report: nil)
             }
-            let proposal = try DemoAssistantDomain.proposal(for: reminder)
-            guard await collector.record(proposal: proposal) else {
-                return ("The reminder couldn't be offered.", report: nil)
-            }
             let when = reminder.when.map { " \($0)" } ?? ""
-            return (proposal.modelReceipt(notYet: "No reminder to \(reminder.text)\(when) is set yet."), report: nil)
+            let said = await context.offer(notYet: "No reminder to \(reminder.text)\(when) is set yet.") {
+                try DemoAssistantDomain.proposal(for: reminder)
+            }
+            return (said, report: nil)
         }
     }
 }
