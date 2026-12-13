@@ -162,7 +162,9 @@ nonisolated public struct AskToolGroup: Sendable {
     public let tiers: Set<AskTier>
     /// Whether only a session in a conversation offers these tools
     /// (`AskToolContext.isConversation`). For proposing tools: a one-shot
-    /// answer has no card to confirm a proposal on (`AskProposal`).
+    /// answer has no card to confirm a proposal on (`AskProposal`). They stay
+    /// on after a request's first step, where `answersAfterFirstCalls` turns
+    /// the rest off.
     public let conversationOnly: Bool
     /// The tools, built around the session's `AskToolContext` as
     /// `AskDomain.makeTools(_:)` says a tool is.
@@ -214,6 +216,10 @@ nonisolated struct AskToolSelection {
 
     /// The session's tools: every kept group's.
     var tools: [any Tool] { kept.flatMap(\.tools) }
+
+    /// The names of the tools that propose a change: the conversation-only
+    /// groups', since a proposal needs a card to confirm on.
+    var proposing: Set<String> { Set(kept.filter(\.conversationOnly).flatMap { $0.tools.map(\.name) }) }
 
     /// The kept groups' sentences as one paragraph, or nil where none has one.
     var paragraph: String? {
@@ -376,12 +382,17 @@ nonisolated public protocol AskDomain: Sendable {
     /// generation (house rule 7), and the tools a turn is grounded by are
     /// fixed for a session's life (house rule 6).
     var grounding: AskGroundingPolicy { get }
-    /// Whether an on-device answer is written from one step of tool calls:
-    /// once the model has called a tool, its tools are off, and it answers
-    /// from what that step found. The calls it makes at once all run, so a
-    /// question about two artists still searches for both. False by default,
-    /// where it may go on calling, three calls a request at most. Private
-    /// Cloud Compute's requests are the same either way.
+    /// Whether an on-device answer reads in one step: once the model has
+    /// called a tool, the ones that read are off, and it answers from what
+    /// that step found. The calls it makes at once all run, so a question
+    /// about two artists still searches for both. False by default, where it
+    /// may go on calling, three calls a request at most. Private Cloud
+    /// Compute's requests are the same either way.
+    ///
+    /// **The tools of a `conversationOnly` group stay**, up to the same three
+    /// calls: they propose a change, and asked for one, the on-device model
+    /// looks the item up before it proposes ("Lend Jaws to Sam" searched first
+    /// under 15 wordings of 15, 2026-12-13).
     ///
     /// **For a domain whose every tool returns all an answer needs.** The
     /// on-device model calls again after a read that answered the question,

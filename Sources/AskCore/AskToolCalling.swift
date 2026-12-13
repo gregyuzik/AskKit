@@ -13,7 +13,7 @@ import Synchronization
 ///
 /// `AppleAskSession` writes a new one before each request, from
 /// `AskGenerationRequest.requiresToolCall`, `maximumToolCalls` and
-/// `answersAfterFirstCalls`, so nothing a request asked carries over into the
+/// `toolsAfterFirstCalls`, so nothing a request asked carries over into the
 /// next, and the profile counts the request's calls into it as they are made.
 ///
 /// **The mode changes only between steps.** A step's calls are all made
@@ -28,9 +28,10 @@ nonisolated struct AskToolCalling: Sendable, Equatable {
     /// are `.disallowed`, so the model answers from what they found. Nil: no
     /// limit.
     var maximumToolCalls: Int?
-    /// The request's tools are `.disallowed` after the step that first calls
-    /// one, so the model answers from what that step found.
-    var answersAfterFirstCalls = false
+    /// The tools still offered after the step that first calls one, by name.
+    /// Nil: all of them. None: they are `.disallowed`, so the model answers
+    /// from what that step found.
+    var toolsAfterFirstCalls: Set<String>?
     /// The tool calls the request has made so far: the profile sets it from
     /// its `AskToolCallBudget` before it reads `mode`, and never stores it
     /// back.
@@ -41,9 +42,14 @@ nonisolated struct AskToolCalling: Sendable, Equatable {
     /// session with no profile does.
     var mode: GenerationOptions.ToolCallingMode? {
         if let maximumToolCalls, calls >= maximumToolCalls { return .disallowed }
-        if answersAfterFirstCalls, calls > 0 { return .disallowed }
+        if calls > 0, toolsAfterFirstCalls?.isEmpty == true { return .disallowed }
         if requiresToolCall { return calls == 0 ? .required : .allowed }
         return nil
+    }
+
+    /// Whether the model's next step is offered the tool named `name`.
+    func offers(_ name: String) -> Bool {
+        calls == 0 || toolsAfterFirstCalls?.contains(name) ?? true
     }
 }
 
@@ -209,7 +215,7 @@ nonisolated struct AskToolCallingProfile: LanguageModelSession.DynamicProfile {
         calling.calls = budget.callsMade
         return LanguageModelSession.Profile {
             Instructions(instructions)
-            tools
+            tools.filter { calling.offers($0.name) }
         }
         .model(model)
         .toolCallingMode(calling.mode)

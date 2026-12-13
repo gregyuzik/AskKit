@@ -113,14 +113,18 @@ and records the rows the tool would have.
 
 **On device, a first answer calls a tool before it is written.** Under `.retrieval` and `.toolCall`, a
 request on an on-device session that has read nothing has to call one of the session's tools before it
-answers, and every request there makes at most three calls, or one step of them under
-`answersAfterFirstCalls`. Any of the tools meets it, a proposing tool too, and that call grounds the
-answer as any call does: count, in your eval, which tool a session's first call goes to. Under
-`answersAfterFirstCalls` that count matters most: a request to change something that searches first gets
-no second step to propose in. A call that reads nothing grounds an answer of none, so a search that
-matches nothing reads the whole shelf and says so, as the README's sample does. The demo's returned
-nothing for words its rows lack, and a Japanese question about records before 1975, searched as "1975",
-was answered "none" 9 of 9 times; reading the whole shelf, it named records 6 of 6.
+answers, and every request there makes at most three calls. Any of the tools meets it, a proposing
+tool too, and that call grounds the answer as any call does: count, in your eval, which tool a session's
+first call goes to. A call that reads nothing grounds an answer of none, so a search that matches nothing
+reads the whole shelf and says so, as the README's sample does. The demo's returned nothing for words its
+rows lack, and a Japanese question about records before 1975, searched as "1975", was answered "none" 9
+of 9 times; reading the whole shelf, it named records 6 of 6.
+
+**Where one read answers the question, stop the model at it.** The on-device model often calls again
+after a read that answered the question, and the rows it adds reach the answer and its tiles. Return true
+from `answersAfterFirstCalls` and the tools that read go off after a request's first step, whose calls at
+once all run. The tools of a `conversationOnly` group stay: asked to lend or retire something, the model
+looks it up before it proposes, whatever the instructions say.
 
 **A search takes lists, so several things are one call.** Asked about several things, the model writes a
 call for each, all in one step, and a call past a request's three still costs the model its writing.
@@ -229,7 +233,7 @@ for first:
 | `grounding` | `.retrieval` | Which answers are kept: those grounded in your data, with the grounded retry (`.retrieval`); those a tool call grounded (`.toolCall`); or every answer, recording what grounded it (`.notRequired`). |
 | `questionKinds` | lookup, count, pick, every match, yes or no, other | The kinds your questions come in. List `superlative` if a reader can ask for the oldest or the best: its tiles then leave out a runner-up its answer goes on to name. Without it, a superlative arrives as a pick. |
 | `evidence(for:)` | `.counted` | The line under an answer: AskKit's count of the rows it read, your own words (`.line`), or none. |
-| `answersAfterFirstCalls` | false | Whether an on-device answer is written from one step of tool calls, where the model would otherwise call again after a read that answered it. Set it when each tool returns all an answer needs. |
+| `answersAfterFirstCalls` | false | Whether an on-device answer reads in one step, where the model would otherwise call again after a read that answered it. Set it when each tool returns all an answer needs. |
 | `replyShape` | `.full` | The answer, its question kind, its tiles and the follow-ups (`.full`), or the answer and follow-ups alone (`.prose`). On the device the prose schema costs 124 tokens of the window, the full one 337. |
 | `promptLines(question:overview:)` | none | Lines such as today's date, sent when a question starts a fresh session. |
 | `promptPrefix` | empty | Fixed words that open every prompt. Keep them byte-stable: a warm session caches them. |

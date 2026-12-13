@@ -401,7 +401,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     func stream(_ request: AskGenerationRequest, on build: FakeBuiltSession?) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         let calling = AskToolCalling(
             requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls,
-            answersAfterFirstCalls: request.answersAfterFirstCalls
+            toolsAfterFirstCalls: request.toolsAfterFirstCalls
         )
         toolCallingAsked.withLock { $0.append(calling) }
         if followsToolCalling.withLock({ $0 }) { pendingToolCalling.withLock { $0 = calling } }
@@ -1326,6 +1326,15 @@ nonisolated struct FakeDomain: AskDomain {
     /// lists some: tools the fake session never runs, there to be counted
     /// and named.
     var toolNames: [String] = []
+    /// The names of the tools that propose a change, in a conversation-only
+    /// group of their own after the rest.
+    var proposingNames: [String] = []
+
+    func toolGroups(_ context: AskToolContext<FakeRow>) -> [AskToolGroup] {
+        let reads = AskToolGroup(makeTools: makeTools(context))
+        guard !proposingNames.isEmpty else { return [reads] }
+        return [reads, AskToolGroup(conversationOnly: true, tools: proposingNames.map { FakeNamedTool(name: $0) })]
+    }
 
     func makeTools(_ context: AskToolContext<FakeRow>) -> [any Tool] {
         bridge.publish(context.collector, relay: context.relay)

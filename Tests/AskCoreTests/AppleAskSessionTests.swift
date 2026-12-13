@@ -441,10 +441,10 @@ struct AppleAskSessionTests {
     /// A session built as the seam builds one on device, over the scripted
     /// model, with the scripted search as its tool.
     private func makeProfiledSession(
-        _ model: ScriptedModel, tool: ScriptedSearch = ScriptedSearch()
+        _ model: ScriptedModel, tool: ScriptedSearch = ScriptedSearch(), more: [any Tool] = []
     ) -> (AppleAskSession, LanguageModelSession) {
         let (inner, toolCalls) = AppleAskSession.makeLanguageModelSession(
-            model: model, tools: [tool], instructions: "Answer."
+            model: model, tools: [tool] + more, instructions: "Answer."
         )
         #expect(toolCalls != nil)
         let session = AppleAskSession(
@@ -470,12 +470,12 @@ struct AppleAskSessionTests {
 
     private func request(
         _ prompt: String, requiresToolCall: Bool = false, maximumToolCalls: Int? = nil,
-        answersAfterFirstCalls: Bool = false
+        toolsAfterFirstCalls: Set<String>? = nil
     ) -> AskGenerationRequest {
         var request = AskGenerationRequest(prompt: prompt, temperature: 0, includeSchemaInPrompt: true)
         request.requiresToolCall = requiresToolCall
         request.maximumToolCalls = maximumToolCalls
-        request.answersAfterFirstCalls = answersAfterFirstCalls
+        request.toolsAfterFirstCalls = toolsAfterFirstCalls
         return request
     }
 
@@ -502,21 +502,39 @@ struct AppleAskSessionTests {
         #expect(await session.newestToolEntries()?.count == 2, "its call and its output")
     }
 
-    /// **A request that answers after its first calls has its tools off from
+    /// **A request that keeps no tool after its first calls has them off from
     /// the second step**, under its limit still, and the next request starts
     /// over.
-    @Test func aRequestThatAnswersAfterItsFirstCallsTakesOneStep() async throws {
+    @Test func aRequestThatKeepsNoToolAfterItsFirstCallsTakesOneStep() async throws {
         let calling = ToolCallingRecorder(wanted: 22)
-        let (session, _) = makeProfiledSession(ScriptedModel(responses: [], calling: calling))
+        let (session, _) = makeProfiledSession(ScriptedModel(responses: [], calling: calling), more: [ScriptedOffer()])
         try await drain(session, request(
-            "What should I play?", requiresToolCall: true, maximumToolCalls: 3, answersAfterFirstCalls: true
+            "What should I play?", requiresToolCall: true, maximumToolCalls: 3, toolsAfterFirstCalls: []
         ))
         #expect(calling.modes == [.required, .disallowed])
-        #expect(calling.tools == [1, 0])
+        #expect(calling.tools == [2, 0])
         #expect(await newestCalls(session) == 1)
         calling.reset()
         try await drain(session, request("Which of those is oldest?", maximumToolCalls: 3))
         #expect(calling.modes == [nil, nil, nil, .disallowed])
+        #expect(calling.tools == [2, 2, 2, 0])
+    }
+
+    /// **A request that keeps some is offered those alone after its first
+    /// calls**: a model that looked an item up goes on to offer the change,
+    /// up to the request's limit, and the next request is offered them all.
+    @Test func aRequestThatKeepsSomeToolsIsOfferedThoseAloneAfterItsFirstCalls() async throws {
+        let calling = ToolCallingRecorder(wanted: 22)
+        let (session, inner) = makeProfiledSession(ScriptedModel(responses: [], calling: calling), more: [ScriptedOffer()])
+        try await drain(session, request(
+            "Add Rumours.", requiresToolCall: true, maximumToolCalls: 3, toolsAfterFirstCalls: [ScriptedOffer.toolName]
+        ))
+        #expect(calling.modes == [.required, .allowed, .allowed, .disallowed])
+        #expect(calling.definitions.map { $0.map(\.name) } == [["search", "offer"], ["offer"], ["offer"], []])
+        #expect(toolOutputs(inner.transcript) == ["Rumours", "Offered.", "Offered."])
+        calling.reset()
+        try await drain(session, request("And my books?", maximumToolCalls: 1, toolsAfterFirstCalls: [ScriptedOffer.toolName]))
+        #expect(calling.definitions.map { $0.map(\.name) } == [["search", "offer"], []])
     }
 
     /// **A response's tool entries and calls are read from its snapshots**
@@ -1007,7 +1025,8 @@ nonisolated final class ToolRuns: Sendable {
     func note() { state.withLock { $0 += 1 } }
 }
 
-/// The session's one tool, which the scripted model calls by name.
+/// The session's tool, which the scripted model calls by name: the first a
+/// step is offered.
 nonisolated struct ScriptedSearch: Tool {
     static let toolName = "search"
     let name = Self.toolName
@@ -1026,6 +1045,15 @@ nonisolated struct ScriptedSearch: Tool {
         runs?.note()
         return "Rumours"
     }
+}
+
+/// A second tool, one that proposes a change.
+nonisolated struct ScriptedOffer: Tool {
+    static let toolName = "offer"
+    let name = Self.toolName
+    let description = "Offers to add a record."
+
+    func call(arguments: ScriptedSearch.Arguments) async throws -> String { "Offered." }
 }
 
 /// A latch the calls that run wait at until `opensAt` of them have arrived,
@@ -1167,7 +1195,8 @@ nonisolated final class ScriptedExecutor: LanguageModelExecutor {
             if mode == .required || (mode != .disallowed && made < calling.wanted) {
                 for call in 0..<calling.parallel {
                     await channel.send(.toolCalls(action: .toolCall(
-                        id: calling.parallel == 1 ? "call-\(made)" : "call-\(made)-\(call)", name: ScriptedSearch.toolName,
+                        id: calling.parallel == 1 ? "call-\(made)" : "call-\(made)-\(call)",
+                        name: request.enabledToolDefinitions.first?.name ?? ScriptedSearch.toolName,
                         action: .appendArguments(#"{"query":"records"}"#, tokenCount: 4)
                     )))
                 }

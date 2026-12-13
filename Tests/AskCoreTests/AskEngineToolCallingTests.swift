@@ -157,7 +157,9 @@ extension AskEngineTests {
 
     /// **A domain that answers after the first calls gets one step of them**,
     /// on device alone: a model that would search on is stopped after its
-    /// first step, on a follow-up too, and Private Cloud Compute's is not.
+    /// first step, on a follow-up too, and Private Cloud Compute's is not. The
+    /// tools that propose a change stay on past it, in a conversation, the one
+    /// place a session has them.
     @Test func aDomainThatAnswersAfterTheFirstCallsGetsOneStep() async throws {
         var domain = FakeDomain()
         domain.answersAfterFirstCalls = true
@@ -179,6 +181,15 @@ extension AskEngineTests {
         cloud.scripts([wanting(2, "Play **Rumours**.")])
         _ = await record(cloudEngine.ask("what should I play?"))
         #expect(cloud.toolCallingModes.withLock { $0 } == [[.required, .allowed, .allowed]])
+        #expect(cloud.toolCallingAsked.withLock { $0 }.first?.toolsAfterFirstCalls == nil)
+
+        domain.proposingNames = ["add_record"]
+        for isStandalone in [false, true] {
+            let (engine, _, session, _) = makeFollowingEngine(domain: domain)
+            session.scripts([wanting(1, "Play **Rumours**.")])
+            _ = await record(engine.ask("what should I play?", mode: isStandalone ? .standalone : .conversation))
+            #expect(session.toolCallingAsked.withLock { $0 }.first?.toolsAfterFirstCalls == (isStandalone ? [] : ["add_record"]))
+        }
     }
 
     // MARK: - Follow-ups on a session that holds the thread's rows

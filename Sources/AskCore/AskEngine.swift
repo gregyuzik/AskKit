@@ -99,6 +99,11 @@ public actor AskEngine<Domain: AskDomain> {
     /// Whether a session's instructions or prompt prefix were found naming a
     /// tool the session lacks, and logged (`makeSession`), once an engine.
     private var saidLackingTool = false
+    /// The tools of the newest session built that propose a change, by name:
+    /// the ones a request keeps after its first step under
+    /// `AskDomain.answersAfterFirstCalls`. A domain gives the same groups for
+    /// every session, so they are any session's of this engine.
+    private var proposingTools: Set<String> = []
     private let log: any AskLogSink
     /// What a warm session's age (`warmMaxAge`) and a turn's deadline are
     /// read against, and what the deadline waits on: the continuous clock, or
@@ -2291,7 +2296,7 @@ public actor AskEngine<Domain: AskDomain> {
         if grounding != .notRequired {
             asked.requiresToolCall = requiresToolCall && !appRetrieved
             asked.maximumToolCalls = isPCC ? nil : AskContinuation.onDeviceToolCallsPerRequest
-            asked.answersAfterFirstCalls = !isPCC && domain.answersAfterFirstCalls
+            asked.toolsAfterFirstCalls = !isPCC && domain.answersAfterFirstCalls ? proposingTools : nil
         }
         let request = asked
 
@@ -3003,6 +3008,7 @@ public actor AskEngine<Domain: AskDomain> {
         // disagree about what is registered (`AskToolGroup`).
         let selection = AskToolGroup.selection(domain.toolGroups(context), tier: tier, isConversation: isConversation)
         noteToolLimit(selection, tier: tier)
+        proposingTools = selection.proposing
         let tools = selection.tools
         let seam = self.seam
         let domain = self.domain
