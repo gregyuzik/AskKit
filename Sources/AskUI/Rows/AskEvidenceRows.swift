@@ -102,21 +102,32 @@ public struct AskEvidenceRow<Row: AskRow>: View {
         }
     }
 
+    /// The title and the detail on one line, sharing its width, and at the
+    /// accessibility sizes one under the other, where a phone's width holds
+    /// too little of either.
     private var words: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
+        let isStacked = dynamicTypeSize.isAccessibilitySize
+        let layout = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 5))
+        return layout {
             Text(verbatim: row.displayTitle)
             if let detail {
-                // Punctuation, not words: read out, the row would be "Navy
-                // Blazer, middle dot, Outerwear".
-                Text(verbatim: "·")
-                    .accessibilityHidden(true)
+                if !isStacked {
+                    // Punctuation, not words: read out, the row would be "Navy
+                    // Blazer, middle dot, Outerwear".
+                    Text(verbatim: "·")
+                        .accessibilityHidden(true)
+                }
                 Text(verbatim: detail)
-                    .layoutPriority(1)
             }
         }
         .font(.footnote)
         .askDeemphasizedText()
-        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+        .lineLimit(isStacked ? nil : 1)
+        // What sets a row apart from the next where its words are taller than
+        // a touch target.
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, minHeight: AskEvidenceRowDetail.minimumHeight, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
