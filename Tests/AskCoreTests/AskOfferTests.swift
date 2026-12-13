@@ -68,8 +68,7 @@ import Testing
 
     /// The on-device model can call a tool again with the arguments it has
     /// just sent. That makes the same card, which is there already, so it is
-    /// told what the first call was: "something else" would be untrue, and an
-    /// answer that read it said the change was made.
+    /// told what the first call was: "something else" would be untrue.
     @Test func theSameOfferAgainIsToldWhatTheFirstWas() async throws {
         let context = context()
         let first = await context.offer(notYet: Self.notYet) { try Self.lend() }
@@ -82,7 +81,8 @@ import Testing
     }
 
     /// The same card is one whose every word is the same. Its payload may
-    /// differ, as one that holds an id made for each call does.
+    /// differ, as one that holds an id made for each call does, and equal
+    /// values can encode their keys in another order.
     @Test func aCardIsTheSameByWhatTheReaderSees() async throws {
         func card(_ title: String = "Lend Jaws", _ label: String = "Lend", detail: String? = "To Sam.", symbol: String? = "book",
                   kind: AskProposalKind = .perform) throws -> AskProposal {

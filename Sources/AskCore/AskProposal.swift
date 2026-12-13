@@ -130,6 +130,13 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
     /// four tried on Kabynyt (one general, three from the title and button)
     /// 8 of 8 each.
     ///
+    /// **It doesn't hold for every tool.** `AskSettingTool` returns this
+    /// receipt. Asked in English to turn a setting on or off, the on-device
+    /// model read it and called the tool again until its three calls were
+    /// spent, and 33 of 36 answers said the change was made, above a card
+    /// still offering it (macOS 27.3, 2026-12-13). Asked in German or Japanese
+    /// it called the tool once, and none of 10 and 2 of 10 answers said so.
+    ///
     /// **The answer repeats it, so write it to the person asking.** Name the
     /// thing as the app does and say what isn't so yet, never "the user" or
     /// "the reader", which an answer would repeat to them: one answer on
@@ -145,11 +152,9 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
     /// around it would be tool output the model copies into its answer, where
     /// a straight one ends the answer's string (`AskPrompt.clamp`).
     ///
-    /// **Its words are English, as the rest of what a tool returns is, and the
-    /// answer repeats them.** Whether an answer in another language translates
-    /// them is unmeasured: with "Write the answer in French." in its
-    /// instructions, the demo's model called its reminder tool 0 times in 16,
-    /// so no receipt was read.
+    /// **Its words are English, as the rest of what a tool returns is, and an
+    /// answer in another language says them in its own**, as the German and
+    /// Japanese ones did.
     public func modelReceipt(notYet: String) -> String {
         guard let sentence = Self.sentence(notYet) else {
             return kind == .handOff ? Self.handOffReceipt : Self.modelReceipt
@@ -165,8 +170,9 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
     }
 
     /// Whether the reader would see the same card: every word of it, its symbol
-    /// and what its button does. The payload isn't compared, since one can hold
-    /// an id made for each call.
+    /// and what its button does. The payload isn't compared: equal values can
+    /// encode their keys in another order, and one can hold an id made for
+    /// each call.
     func isSameCard(as other: AskProposal) -> Bool {
         kind == other.kind && title == other.title && detail == other.detail
             && actionLabel == other.actionLabel && systemImage == other.systemImage

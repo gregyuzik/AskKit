@@ -1076,12 +1076,13 @@ which is public and `Codable`.
 A tool may offer to act, not just read (`AskProposal`): the model proposes, the reader confirms, the app
 performs. The tool calls `AskToolContext.offer(notYet:_:)`, which records the proposal with the collector
 and returns its receipt, `modelReceipt(notYet:)`. The receipt opens with the host's sentence telling the
-model nothing has happened yet ("Jaws is not marked as opened yet."), since the on-device model repeats
-that and otherwise echoes the request as done, and then names the card's button. A turn holds one
+model nothing has happened yet ("Jaws is not marked as opened yet."), since the on-device model otherwise
+echoes the request as done, and then names the card's button. An answer can still say it is done
+(`modelReceipt(notYet:)` has the numbers), so the card is what the reader goes by. A turn holds one
 proposal. A second one is dropped, and its tool says, after its own sentence, to ask again for it. A call
-that makes the same card again, as the on-device model's repeated calls do, is told what the first was. A
-card that can't be made says nothing is offered. A tool with no sentence records its own
-(`AskCollector.record(proposal:)`) and returns `AskProposal.modelReceipt`.
+that makes the same card again, as the on-device model can, gets the same receipt. A card that can't be
+made says nothing is offered. A tool with no sentence records its own (`AskCollector.record(proposal:)`)
+and returns `AskProposal.modelReceipt`.
 
 The answer carries the proposal to a card under it, in the host's words, never the model's: written from
 the row it acts on or, with none (a reminder), showing what it will keep as it will keep it, the model's

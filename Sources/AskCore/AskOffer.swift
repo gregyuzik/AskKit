@@ -55,8 +55,10 @@ nonisolated extension AskToolContext {
     /// second is worth asking for again.
     ///
     /// **The same card again is no second one.** The on-device model can call
-    /// a tool three times in a turn with the same arguments. Told that the
-    /// answer already offers something else, it said the change was made.
+    /// a tool again with the arguments it has just sent. The card is there
+    /// already, so it is told what the first call was: "something else" would
+    /// be untrue. That is all this is for. It doesn't stop an answer saying
+    /// the change was made (`AskProposal.modelReceipt(notYet:)`).
     nonisolated(nonsending) func outcome(ofOffering proposal: () throws -> AskProposal) async -> AskOfferOutcome {
         let card: AskProposal
         do {
