@@ -652,8 +652,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // `jumpGlideWindow`, twice the 0.25 s an animated scroll here takes.
         // On the screen and not the thread, so a thread that goes mid-scroll,
         // as New Chat takes it, can't leave the bar held open.
-        .task(id: ownThreadScrolls) {
-            guard threadScrollsItself else { return }
+        .task(id: [ownThreadScrolls, follow.isGliding ? 1 : 0]) {
+            guard threadScrollsItself, !follow.isGliding else { return }
             try? await Task.sleep(for: .seconds(AskScrollFollow.jumpGlideWindow))
             guard !Task.isCancelled else { return }
             threadScrollsItself = false
@@ -1472,6 +1472,15 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         scroll()
     }
 
+    /// Takes the thread to its end on a glide, or with `jump` under Reduce
+    /// Motion, which takes the position without the travel (house rule 8), and
+    /// where it is to be there `atOnce`.
+    private func glideThread(atOnce: Bool = false, jump: () -> Void) {
+        scrollThreadItself {
+            if reduceMotion || atOnce { jump() } else { follow.glideToEnd() }
+        }
+    }
+
     private var thread: some View {
         ScrollViewReader { proxy in
             threadScroll
@@ -1515,10 +1524,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     // Why not the top of the screen: ARCHITECTURE.md, Rejected
                     // designs.
                     guard follow.isScrollable else { return }
-                    scrollThreadItself {
-                        withAnimation(threadMotion) {
-                            proxy.scrollTo(askThreadFoot, anchor: .bottom)
-                        }
+                    // A question just asked is glided to. A chat read back or
+                    // opened is at its end from the start, with nothing to
+                    // travel past on the way.
+                    glideThread(atOnce: store.turns.last?.isComplete == true) {
+                        proxy.scrollTo(askThreadFoot, anchor: .bottom)
                     }
                 }
                 // Whether the follow was following a stream as the thread
@@ -1578,17 +1588,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     // back from somewhere they chose to be is the one thing
                     // this screen never does.
                     guard !Task.isCancelled, follow.followsGrowth else { return }
-                    scrollThreadItself {
-                        withAnimation(threadMotion) {
-                            proxy.scrollTo(askThreadFoot, anchor: .bottom)
-                        }
-                    }
-                    #if os(iOS)
-                    let holds = follow.readerHolds
-                    try? await Task.sleep(for: AskScrollFollow.followQuiet)
-                    guard !Task.isCancelled, follow.fellShort(since: holds) else { return }
-                    scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
-                    #endif
+                    glideThread { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
                 }
                 // **A resize keeps a reader at the foot there**: a phone turned
                 // on its side, a window dragged, iPhone Duo opened or closed.
@@ -1604,6 +1604,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // over a reader who may be anywhere in the thread.
                 .task(id: follow.footRequests) {
                     guard follow.keepsFootThroughResize, follow.isScrollable else { return }
+                    follow.endGlide()
                     scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
                 }
                 #if os(iOS)
@@ -1617,13 +1618,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 }
                 #endif
                 .onChange(of: jumpRequest) { _, _ in
-                    scrollThreadItself {
-                        withAnimation(threadMotion) {
-                            // The stack's bottom, not the foot inside it:
-                            // `askThreadEnd` has the trace.
-                            proxy.scrollTo(askThreadEnd, anchor: .bottom)
-                        }
-                    }
+                    // The stack's bottom, not the foot inside it:
+                    // `askThreadEnd` has the trace.
+                    glideThread { proxy.scrollTo(askThreadEnd, anchor: .bottom) }
                 }
         }
     }
@@ -1725,11 +1722,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // What lets the check after the follow tell a hand on the thread from
         // the thread's own motion (`AskScrollFollow.fellShort(since:)`). On iOS
         // alone, like the check; the follow's task says why.
-        #if os(iOS)
         .onScrollPhaseChange { _, phase in
             follow.scrollPhaseChanged(phase)
         }
-        #endif
+        .modifier(AskThreadGliding(follow: follow))
         .transition(reduceMotion ? AnyTransition(.opacity) : AnyTransition(.blurReplace))
     }
 

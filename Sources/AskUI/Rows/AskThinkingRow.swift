@@ -33,7 +33,7 @@ struct AskThinkingRow<Mark: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
-    @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 26
+    @ScaledMetric(relativeTo: .body) private var markSize = AskWaitRowSpace.mark
     /// VoiceOver's focus on the row. Held by `AskThreadRow`, which outlives
     /// the row, so it can tell whether the row had the focus as it went
     /// (`AskWaitRowHandoff`).
@@ -76,7 +76,7 @@ struct AskThinkingRow<Mark: View>: View {
         // so the mark keeps its place beside the live line. With both lines
         // beside one centered mark, the glyph would drop half a line the moment
         // a second phrase arrived.
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: AskWaitRowSpace.lineGap) {
             earlierLine
             HStack(spacing: 10) {
                 mark
@@ -180,6 +180,31 @@ struct AskThinkingRow<Mark: View>: View {
             bundle: #bundle,
             comment: "Appended to the Ask wait row: how many of the reader's own items the turn has read so far."
         )
+    }
+}
+
+/// The room the wait row takes, with nothing in it: what the answer's first
+/// line is given until the answer is whole (`AskThreadRow`).
+///
+/// **The wait row is two lines and the first words are one.** Without this the
+/// turn got 26 pt shorter as they landed and 23 pt taller a line later, and the
+/// thread, following its end, dipped and came back.
+struct AskWaitRowSpace: View {
+    static let mark: CGFloat = 26
+    static let lineGap: CGFloat = 2
+
+    @ScaledMetric(relativeTo: .body) private var markSize = Self.mark
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Self.lineGap) {
+            Text(verbatim: "")
+            HStack(spacing: 0) {
+                Color.clear.frame(width: 1, height: markSize)
+                Text(verbatim: "")
+            }
+        }
+        .font(.subheadline)
+        .accessibilityHidden(true)
     }
 }
 

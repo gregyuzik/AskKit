@@ -235,10 +235,13 @@ final class AskScrollFollow {
     /// thread's own motion (`fellShort(since:)`).
     @ObservationIgnored private var scrollPhase: ScrollPhase = .idle
 
-    /// How many times the reader has taken hold of the thread: a finger, a
-    /// trackpad, or either one catching the momentum of the last. Compared
-    /// only with itself, by `fellShort(since:)`.
-    @ObservationIgnored private(set) var readerHolds = 0
+    /// Whether the thread is gliding to its end (`AskThreadGlide`), which
+    /// `AskThreadGliding` draws its frames for.
+    private(set) var isGliding = false
+
+    /// The glide itself. Ignored by observation for `lastGeometry`'s reason: it
+    /// changes with every frame.
+    @ObservationIgnored private var glide: AskThreadGlide?
 
     private var isStreaming = false
 
@@ -249,7 +252,6 @@ final class AskScrollFollow {
 
     /// When `jumped(at:)` last ran, which `jumpGlideWindow` is counted from.
     /// Ignored by observation for `lastGeometry`'s reason.
-    @ObservationIgnored private var jumpedAt: TimeInterval?
 
     /// The last turn the thread was last seen to arrive with
     /// (`threadAppeared(lastTurn:streaming:at:)`), so its coming back into
@@ -395,14 +397,6 @@ final class AskScrollFollow {
     /// the reader's (`followsGrowth(at:)`).
     func ownsGrowth(at now: TimeInterval) -> Bool {
         isStreaming || ownGrowthSince.map { now - $0 < Self.ownGrowthWindow } ?? false
-    }
-
-    /// Whether the thread's own jump, the scroll that brings a new question
-    /// into view or the pill's, is still gliding at `now`: the scroll view
-    /// animating, inside `jumpGlideWindow` of the jump
-    /// (`geometryChanged(_:at:)`).
-    private func isJumpGliding(at now: TimeInterval) -> Bool {
-        scrollPhase == .animating && jumpedAt.map { now - $0 < Self.jumpGlideWindow } ?? false
     }
 
     /// Whether the thread is inside `resizeWindow` of its width changing
@@ -581,9 +575,10 @@ final class AskScrollFollow {
             ? min(footDistanceAsLeft, geometry.distanceFromContentFoot)
             : geometry.distanceFromContentFoot
         barMoved(geometry)
-        let scrolledUp = !isJumpGliding(at: now)
+        let scrolledUp = (glide.map { $0.velocity > 0 } ?? true)
             && !isResizing(at: now)
             && (lastGeometry.map(geometry.readerScrolledUp(from:)) ?? false)
+        if scrolledUp { endGlide() }
         lastGeometry = geometry
         // **Within the boundary sets it; only a reader's scroll up clears
         // it.** The middle case, past the boundary with the reader still where
@@ -673,67 +668,50 @@ final class AskScrollFollow {
         barLooksMinimized = geometry.visibleTop > lastGeometry.visibleTop
     }
 
-    /// How long the check after the follow waits before it looks: twice the
-    /// follow's own quarter-second travel, so a follow that is only late has
-    /// landed before anything judges it. The frame a turn completes is the
-    /// heaviest one a thread draws.
-    static let followQuiet: Duration = .milliseconds(500)
-
-    /// Called from `onScrollPhaseChange`, which `AskScreen` attaches on iOS
-    /// alone.
-    func scrollPhaseChanged(_ phase: ScrollPhase) {
-        if Self.isHold(phase), !Self.isHold(scrollPhase) {
-            readerHolds += 1
-            // A hand on the thread mid-resize takes it from there.
-            resizeKeepsFoot = false
-        }
+    /// Called from `onScrollPhaseChange`.
+    func scrollPhaseChanged(_ phase: ScrollPhase, at now: TimeInterval = Date.timeIntervalSinceReferenceDate) {
+        let wasTheReaders = isReaderScrolling
         scrollPhase = phase
+        if Self.isHold(phase) {
+            // A hand on the thread takes it from there, mid-glide or
+            // mid-resize.
+            endGlide()
+            resizeKeepsFoot = false
+        } else if wasTheReaders, !isReaderScrolling, followsGrowth(at: now), let lastGeometry,
+                  lastGeometry.distanceFromContentFoot - Self.restingTrailingSpace > Self.followWithin {
+            // The thread grew out from under a hand that never scrolled up.
+            glideToEnd()
+        }
     }
 
-    /// Whether the follow asked for the foot and the thread isn't there, with
-    /// nothing of the reader's in between.
+    /// Sets off for the thread's end, or goes on there: a glide under way reads
+    /// the end again at every step, so a growth on the way needs nothing.
     ///
-    /// **The check after the follow, because a turn's last follow doesn't
-    /// reliably arrive.** That growth (the tiles, the evidence line and the
-    /// chips, in the frame `isThinking` goes false) lands inside the stage's
-    /// `.snappy` transaction and on top of the scroll the growth before it
-    /// started. With the follow a task, as `AskScreen` runs it, a send still
-    /// ended 138 pt short. Traced on an iPhone 17 Pro simulator, the follow
-    /// fell short three ways, each with the chips under the composer and no
-    /// pill:
-    ///
-    /// - **It never moved.** Two follows were asked for 21 ms apart as the
-    ///   content grew 3441 → 3898 pt, and the offset stayed at 2704, the foot
-    ///   of the thread before either.
-    /// - **It arrived and came back.** Offset 3294 → 3673.6 (the foot) →
-    ///   3453.3 inside 29 ms with the content unchanged: the shape
-    ///   `AskThreadGeometry.readerScrolledUp(from:)` reads as a drag, so
-    ///   `isAtFoot` went false with no finger on the glass.
-    /// - **It stuck.** The phase went `idle → animating` as the scroll began,
-    ///   the chips grew the content 116 pt 10 ms later, a second follow was
-    ///   asked for, and the scroll view reported no geometry and no phase
-    ///   again, still `.animating`.
-    ///
-    /// Two of those leave `isAtFoot` set and one clears it, so it isn't what
-    /// this reads. `holds` is `readerHolds` as the follow read it when it
-    /// scrolled: a hold since, or one still under way, is the reader's to
-    /// keep, however far from the foot it left the thread.
-    ///
-    /// **It can't tell the reader from a scroll that reports no hold.** One of
-    /// those inside `followQuiet` of a growth the follow chased is undone
-    /// once. Every growth restarts the wait, so the window is the half-second
-    /// after a growth that no other growth follows inside it: a turn's last,
-    /// and a stream's longer pauses. Which scrolls report none wasn't
-    /// measured. On an iPhone the status bar's scroll to the top is the
-    /// likeliest, and on a Mac it could be the wheel, a reader's everyday
-    /// scroll, so `AskScreen` runs the check on iOS alone, where the traces
-    /// came from.
-    func fellShort(since holds: Int) -> Bool {
-        guard isScrollable, holds == readerHolds, !isReaderScrolling, let lastGeometry else { return false }
-        // The last turn's end below the bottom edge, which is this type's
-        // meaning of "not at the foot": the spacer under it may sit there
-        // hiding nothing.
-        return lastGeometry.distanceFromContentFoot - Self.restingTrailingSpace > 0
+    /// Not while the reader is scrolling, who would be pulled along.
+    func glideToEnd() {
+        guard glide == nil, isScrollable, !isReaderScrolling, let lastGeometry else { return }
+        glide = AskThreadGlide(from: lastGeometry.offset)
+        isGliding = true
+    }
+
+    /// Where the glide puts the top of the thread's visible content `seconds`
+    /// after its last step, or nil once there is no glide to step.
+    func glideStep(after seconds: TimeInterval) -> CGFloat? {
+        guard var glide, isScrollable, let lastGeometry else {
+            endGlide()
+            return nil
+        }
+        let end = lastGeometry.offset + lastGeometry.distanceFromContentFoot
+        let hasArrived = glide.step(to: end, after: seconds)
+        self.glide = glide
+        if hasArrived { endGlide() }
+        return glide.offset + lastGeometry.insetTop
+    }
+
+    /// Leaves the thread where it is.
+    func endGlide() {
+        glide = nil
+        if isGliding { isGliding = false }
     }
 
     /// A finger or a trackpad on the thread. `.decelerating` is the momentum
@@ -872,7 +850,6 @@ final class AskScrollFollow {
         isFar = false
         hasUnseenGrowth = false
         ownGrowthSince = now
-        jumpedAt = now
     }
 }
 
