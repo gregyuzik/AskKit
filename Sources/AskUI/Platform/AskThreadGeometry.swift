@@ -124,6 +124,16 @@ nonisolated struct AskThreadGeometry: Equatable {
             && insetTop == previous.insetTop
             && containerWidth == previous.containerWidth
     }
+
+    /// Whether the content got shorter and the space between the bars stayed
+    /// as it was: a turn giving up height, as a card does when it takes its
+    /// line's place (`AskScrollFollow.endRequests`).
+    func onlyTheContentGotShorter(from previous: AskThreadGeometry) -> Bool {
+        contentHeight < previous.contentHeight
+            && containerHeight == previous.containerHeight
+            && insetTop == previous.insetTop
+            && containerWidth == previous.containerWidth
+    }
 }
 
 #endif

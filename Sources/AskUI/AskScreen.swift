@@ -1581,6 +1581,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     guard follow.keepsFootThroughResize, follow.isScrollable else { return }
                     scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
                 }
+                #if os(iOS)
+                // **A thread left past its end comes back to it**, as an
+                // answered card takes its line's place
+                // (`AskScrollFollow.endRequests`). Instant, and from `onChange`
+                // rather than a task, so it lands in the update that made the
+                // content shorter and no frame shows the card moved up.
+                .onChange(of: follow.endRequests) { _, _ in
+                    proxy.scrollTo(askThreadFoot, anchor: .bottom)
+                }
+                #endif
                 .onChange(of: jumpRequest) { _, _ in
                     scrollThreadItself {
                         withAnimation(threadMotion) {
