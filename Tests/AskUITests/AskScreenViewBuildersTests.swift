@@ -416,28 +416,6 @@ struct AskTilesBuilderOpenTests {
 @Suite("A row and what its builders draw from", .hangBackstop)
 struct AskThreadRowBuildersTokenTests {
 
-    /// A namespace, which only a view can make.
-    private struct NamespaceProbe: View {
-        let heard: (Namespace.ID) -> Void
-        @Namespace private var space
-
-        var body: some View {
-            heard(space)
-            return Color.clear.frame(width: 1, height: 1)
-        }
-    }
-
-    private final class Captured {
-        var namespace: Namespace.ID?
-    }
-
-    private func namespace() throws -> Namespace.ID {
-        let captured = Captured()
-        let renderer = ImageRenderer(content: NamespaceProbe { captured.namespace = $0 })
-        _ = try #require(renderer.cgImage)
-        return try #require(captured.namespace)
-    }
-
     /// One finished turn, the same for every row a test compares.
     private let turn: AskTurn<UIRow> = {
         var turn = AskTurn<UIRow>(question: "What should I play?", origin: .typed)
@@ -452,30 +430,20 @@ struct AskThreadRowBuildersTokenTests {
         spectrum: AskSpectrum? = nil,
         showsMenuTip: Bool = false
     ) -> AskThreadRow<UIDomain, EmptyView, EmptyView, EmptyView, EmptyView> {
-        AskThreadRow(
-            turn: turn, previous: nil, isLast: false, showsChips: false, followUps: [],
-            offersAnotherPick: false, arrivalEnding: nil, offersFeedback: false, proposalPhase: nil,
-            awaitsProposalOutcome: false, isEvidenceExpanded: false, focusesWaitRow: focusesWaitRow, accent: .blue, spectrum: spectrum,
-            morph: morph, domain: UIDomain(),
-            mark: { _ in EmptyView() }, tiles: { _, _ in EmptyView() },
-            evidenceDisclosure: { _ in EmptyView() }, answerFooter: { _ in EmptyView() },
-            buildersToken: token,
-            onFollowUp: { _ in }, onCoaching: { _ in }, onDecline: { _ in }, onRerollPick: {},
-            onRetry: {}, onStop: {}, onWaitRowFocused: {}, onFailureTakesFocus: {}, onRate: { _ in },
-            onCopy: { _ in }, onCopyAnswer: {}, onEdit: {},
-            onAskAgain: {}, showsMenuTip: showsMenuTip, evidenceExpansion: .constant(false), onConfirmProposal: {},
-            onHandOffProposal: {}, onDeclineProposal: {}, onProposalOutcomeFocused: {}
+        threadRow(
+            turn, morph: morph, token: token,
+            focusesWaitRow: focusesWaitRow, spectrum: spectrum, showsMenuTip: showsMenuTip
         )
     }
 
     @Test func aChangedValueRedrawsAFinishedRow() throws {
-        let morph = try namespace()
+        let morph = try drawnNamespace()
         #expect(row(AskBuildersToken(false), morph: morph) != row(AskBuildersToken(true), morph: morph))
         #expect(row(nil, morph: morph) != row(AskBuildersToken(true), morph: morph))
     }
 
     @Test func theSameValueLeavesItAlone() throws {
-        let morph = try namespace()
+        let morph = try drawnNamespace()
         #expect(row(AskBuildersToken(true), morph: morph) == row(AskBuildersToken(true), morph: morph))
         #expect(row(nil, morph: morph) == row(nil, morph: morph))
     }
@@ -483,7 +451,7 @@ struct AskThreadRowBuildersTokenTests {
     /// The spectrum is one of the row's values, which its caret is drawn in,
     /// so a host that sets or changes it redraws the rows on screen.
     @Test func aChangedSpectrumRedrawsARow() throws {
-        let morph = try namespace()
+        let morph = try drawnNamespace()
         #expect(row(nil, morph: morph) != row(nil, morph: morph, spectrum: .aurora))
         #expect(row(nil, morph: morph, spectrum: .aurora) != row(nil, morph: morph, spectrum: AskSpectrum([.red, .orange])))
         #expect(row(nil, morph: morph, spectrum: .aurora) == row(nil, morph: morph, spectrum: .aurora))
@@ -493,7 +461,7 @@ struct AskThreadRowBuildersTokenTests {
     /// of the row's values, so a row SwiftUI would otherwise skip draws again
     /// when it changes (`AskThreadList.waitRowFocus`).
     @Test func takingTheWaitRowsFocusRedrawsTheRow() throws {
-        let morph = try namespace()
+        let morph = try drawnNamespace()
         #expect(row(nil, morph: morph, focusesWaitRow: true) != row(nil, morph: morph))
         #expect(row(nil, morph: morph, focusesWaitRow: true) == row(nil, morph: morph, focusesWaitRow: true))
     }
@@ -502,13 +470,13 @@ struct AskThreadRowBuildersTokenTests {
     /// draws the row again, or a skipped row would keep the popover it had
     /// (`AskQuestionMenuTip`).
     @Test func theMenuTipRedrawsTheRow() throws {
-        let morph = try namespace()
+        let morph = try drawnNamespace()
         #expect(row(nil, morph: morph, showsMenuTip: true) != row(nil, morph: morph))
         #expect(row(nil, morph: morph, showsMenuTip: true) == row(nil, morph: morph, showsMenuTip: true))
     }
 
     @Test func valuesOfTwoTypesAreNeverEqual() throws {
-        let morph = try namespace()
+        let morph = try drawnNamespace()
         #expect(row(AskBuildersToken(1), morph: morph) != row(AskBuildersToken("1"), morph: morph))
     }
 }

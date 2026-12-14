@@ -219,7 +219,8 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                 // would come up out of their blur in the same breath as the
                 // tiles. They are the last wave in reading order, so they
                 // start where the answer's pieces stop: `answerBody` spends
-                // `evidenceStep + 3` at most, on the confirmation card.
+                // `evidenceStep + 3` at most, on the confirmation card or the
+                // evidence line under it.
                 .environment(\.askArrivalFirstStep, evidenceStep + 4)
             }
         }
@@ -289,7 +290,8 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     /// order. The host's tiles count from 0, and the lines under them start a
     /// step behind the first tile rather than the last: a grid's second row can
     /// still be coming in as the evidence line lands, and a long grid never
-    /// holds the line back. With no tiles, the line leads.
+    /// holds the line back. With no tiles, the line leads, and with a card that is
+    /// the whole answer it comes last (`cardIsTheAnswer`).
     ///
     /// Spelled once, because the chips count from it too.
     private var evidenceStep: Int {
@@ -385,7 +387,10 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
             // already on screen when its turn ends counts as drawn at rest and
             // never arrives, so a line standing empty from the question
             // onwards would be the one part of the answer that popped.
-            if turn.answer != nil {
+            //
+            // Under what it is about: a card that is the whole answer has it
+            // below (`cardIsTheAnswer`).
+            if turn.answer != nil, !cardIsTheAnswer {
                 evidenceRow
                     .askArrival(evidenceStep, as: .line)
             }
@@ -415,20 +420,15 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                 )
                 .askArrival(evidenceStep + 1, as: .line)
             }
-            // The disclosure is what the chevron opens, so it draws only while
-            // this turn is expanded. A host that supplies none gets no chevron,
-            // and its `EmptyView` is drawn as it is, so nothing is ever left
-            // shut behind a chevron that isn't there.
-            if Disclosure.self == EmptyView.self || isEvidenceExpanded {
-                evidenceDisclosure(turn)
-            }
+            if !cardIsTheAnswer { disclosure }
             // The footer is always drawn. Its pieces count their steps on from
             // the lines above it.
             answerFooter(turn)
-                .environment(\.askArrivalFirstStep, evidenceStep + 1)
-            // What the answer offers to do comes last: the reader has read
-            // what it found before being asked to act on it. Two steps behind
-            // the footer's first piece, which leaves room for a footer of two.
+                .environment(\.askArrivalFirstStep, footerStep)
+            // What the answer offers to do comes after what it found, which
+            // the reader has read before being asked to act on it. Two steps
+            // behind the footer's first piece, which leaves room for a footer
+            // of two.
             //
             // **The card takes its line's place in one frame**, with no
             // animation, as the reader answers it. Moved there on a spring,
@@ -452,7 +452,14 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                         onOutcomeHeard: onProposalOutcomeHeard
                     )
                 }
-                .askArrival(evidenceStep + 3)
+                .askArrival(footerStep + 2)
+            }
+            // Under the card that is the whole answer, as under the words of
+            // any other: what it read, and the thumbs that rate it.
+            if cardIsTheAnswer {
+                evidenceRow
+                    .askArrival(footerStep + 3, as: .line)
+                disclosure
             }
         }
         // **A wait row that goes while it has VoiceOver's focus hands it to
@@ -475,6 +482,31 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                 : AskWaitRowHandoff.successor(
                     hadFocus: waitRowHasVoiceOver, leaving: turn, showsProposalLine: showsProposalLine
                 )
+        }
+    }
+
+    /// Whether the answer is its card alone (`AskAnswer.isCard`), which then
+    /// stands over the evidence line and the thumbs, where an answer's words
+    /// do. Over the card they would follow the question, with no answer above
+    /// them to be about.
+    private var cardIsTheAnswer: Bool {
+        turn.answer?.isCard == true
+    }
+
+    /// The step the host's footer counts from: one behind the evidence line,
+    /// or the line's own where it waits under the card.
+    private var footerStep: Int {
+        cardIsTheAnswer ? evidenceStep : evidenceStep + 1
+    }
+
+    /// What the evidence line's chevron opens, so it draws only while this
+    /// turn is expanded. A host that supplies none gets no chevron, and its
+    /// `EmptyView` is drawn as it is, so nothing is ever left shut behind a
+    /// chevron that isn't there.
+    @ViewBuilder
+    private var disclosure: some View {
+        if Disclosure.self == EmptyView.self || isEvidenceExpanded {
+            evidenceDisclosure(turn)
         }
     }
 
