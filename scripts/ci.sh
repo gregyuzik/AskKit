@@ -7,8 +7,8 @@
 # usage: scripts/ci.sh [step]
 #   checks           shellcheck, the test steps' counts against stand-ins,
 #                    actionlint and zizmor, swiftlint, the strings' lookups
-#                    and count keys, the code README.md and
-#                    docs/EVALUATING.md show against its files in
+#                    and count keys, the code README.md, docs/ADOPTING.md
+#                    and docs/EVALUATING.md show against its files in
 #                    Tests/AskCrossPostureTests, and the project file's
 #   test             `swift test`, cold, with a minimum pass count and a
 #                    warning check
@@ -222,12 +222,12 @@ step_checks() {
   say "String lookups and count keys"
   python3 -I scripts/check-strings.py || fail "scripts/check-strings.py found problems in the strings (above)"
   # README.md's Adopt section shows ReadmeDomain.swift and
-  # ReadmeAssistantDomain.swift, and docs/EVALUATING.md LibraryAnswers.swift,
-  # which the package's tests compile. An adopter copies the code a page shows,
+  # ReadmeAssistantDomain.swift, docs/ADOPTING.md SpotlightLibrary.swift and
+  # docs/EVALUATING.md LibraryAnswers.swift, which the package's tests compile. An adopter copies the code a page shows,
   # so it has to be the code that builds, and nothing else compares the two.
-  say "The samples in README.md and docs/EVALUATING.md"
+  say "The samples in README.md, docs/ADOPTING.md and docs/EVALUATING.md"
   python3 -I scripts/check-readme-sample.py ||
-    fail "the code README.md or docs/EVALUATING.md shows isn't its file's in Tests/AskCrossPostureTests word for word (above)"
+    fail "the code README.md, docs/ADOPTING.md or docs/EVALUATING.md shows isn't its file's in Tests/AskCrossPostureTests word for word (above)"
   project_files
 }
 

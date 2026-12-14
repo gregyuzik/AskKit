@@ -28,7 +28,7 @@ doc comments describe the API. Where this document and the code disagree, the co
 | `AskEvaluations` | What a host's tests ask its questions with, on Apple's Evaluations framework ([EVALUATING.md](EVALUATING.md)). Depends on `AskCore`. Only a test target links it. |
 | `AskCoreTests`, `AskUITests`, `AskEvaluationsTests` | Swift Testing suites. |
 | `AskCrossPostureTests` | Calls the public API, and in a file of its own the SPI, from a target with no settings. |
-| `AskReadmeApproachableTests` | README.md's two samples and EVALUATING.md's, `AskCrossPostureTests`' `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift` and `LibraryAnswers.swift` through symlinks, built again, and the README's run, under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
+| `AskReadmeApproachableTests` | README.md's two samples, ADOPTING.md's and EVALUATING.md's, `AskCrossPostureTests`' `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift`, `SpotlightLibrary.swift` and `LibraryAnswers.swift` through symlinks, built again, and the README's run, under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
 
 The libraries compile for iOS, macOS, visionOS, tvOS and watchOS 27.2, since a host's shared package
 may link them on every platform it ships. Ask shows only where AskUI's views compile: iOS, macOS and
@@ -976,6 +976,36 @@ answer's language, and dropped, stays here:
     with 20 of 212 follow-ups in Chinese against 44 of 216, and 2 refusals against none. With the line
     on, Klosyt's Japanese rose to 76 of 96 from 66, and its Korean (52 of 96 each) and English (119
     against 120 of 120) held.
+
+### A search over Spotlight
+
+`AskSpotlightDomain` is an `AskDomain` whose search is AskKit's: one tool, `search_items`
+(`AskSpotlightTool`), over the items an app has filed in Spotlight. The host describes them once
+(`AskSpotlightItems`), and [ADOPTING.md](ADOPTING.md#searching-what-is-already-in-spotlight) has a whole
+domain. It lives in AskCore, where it costs a host that doesn't use it nothing at launch: CoreSpotlight is
+loaded by what AskCore links anyway.
+
+**AskKit's own tool, over Apple's index.** Apple's `SpotlightSearchTool` ("Making your indexed content
+available to Foundation Models") searches the same items, and is the place to start again when it changes.
+On device it needs a `.focused(_:)` guide to fit the window, and that guide can't ask for what was added
+this month, what came out before a year, or the oldest. Over the same 200 items, with 34 questions asked
+3 times each on 2026-12-13, it answered 46 of 102 right and this search 73. On look-ups in English they
+were even.
+
+- **The search is `CSUserQuery`**, Apple's for text a person typed ("Building a search interface for your
+  app"), so no word of the model's is read as query syntax. The kinds, the years and the dates are filters
+  AskKit writes.
+- **Words first, meaning second.** Meaning is asked only where no word matches, since beside matches by
+  word it adds items nobody asked for, and a count counts them. It finds nothing, and throws nothing, until
+  the system has its model ready. So the tool calls `CSUserQuery.prepare()` as the first session is built,
+  and asks up to three times.
+- **An argument exists only for what the host files.** The schema is built from the description, and each
+  choice is required, with a value that means none: left optional, the model skipped them.
+- **Late and failed are not empty.** Spotlight gets 5 seconds a look, because under load it can go minutes
+  without answering. Then the model is told that the search didn't work, the log says why, and the
+  overview says there is something to ask about.
+- **A date the host didn't name is left out** of what the model reads: a file's creation date is no release
+  date.
 
 ### Persistence and history
 

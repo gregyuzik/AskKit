@@ -115,16 +115,16 @@ let package = Package(
             dependencies: ["AskCore", "AskUI", "AskIntents", "AskEvaluations"],
             path: "Tests/AskCrossPostureTests"
         ),
-        // README.md's two samples, built and run again under the approachable
-        // posture, which a host on Xcode's app template has too (main-actor
-        // default isolation, `NonisolatedNonsendingByDefault`), and
-        // docs/EVALUATING.md's, built there: it asks a real model, so it runs
-        // only when it is asked to. So the code an adopter copies is proven in
+        // README.md's two samples and docs/ADOPTING.md's, built and run again
+        // under the approachable posture, which a host on Xcode's app template
+        // has too (main-actor default isolation,
+        // `NonisolatedNonsendingByDefault`), and docs/EVALUATING.md's, built
+        // there: it asks a real model, so it runs only when it is asked to. So the code an adopter copies is proven in
         // that posture as well as in none.
         //
-        // The folder holds three symlinks to `AskCrossPostureTests`'
-        // `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift` and
-        // `LibraryAnswers.swift`, so the docs' word-for-word check still
+        // The folder holds four symlinks to `AskCrossPostureTests`'
+        // `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift`,
+        // `SpotlightLibrary.swift` and `LibraryAnswers.swift`, so the docs' word-for-word check still
         // compares one file each. SwiftPM reads `sources:` only inside a
         // target's own path, and a target at `Tests/` overlaps every other. A
         // link that stops reaching its file is a warning that names the

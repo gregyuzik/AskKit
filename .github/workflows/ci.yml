@@ -9,9 +9,9 @@
 name: CI
 
 # The root's Markdown files and those in docs/ are skipped by name, all but
-# README.md and docs/EVALUATING.md: the checks job compares the code they show
-# with its files in Tests/AskCrossPostureTests, so a change to either alone has
-# to run it. A Markdown file added later in either place runs CI until it is
+# README.md, docs/ADOPTING.md and docs/EVALUATING.md: the checks job compares the
+# code they show with its files in Tests/AskCrossPostureTests, so a change to any
+# one of them alone has to run it. A Markdown file added later in either place runs CI until it is
 # listed. A `.md` under Sources/ or Tests/ is a file SwiftPM reports as
 # unhandled in its target, a warning the build checks fail on, so a change that
 # adds only one has to run them too.
@@ -36,7 +36,6 @@ on:
       - "CONTRIBUTING.md"
       - "SECURITY.md"
       - "TRANSLATION.md"
-      - "docs/ADOPTING.md"
       - "docs/ARCHITECTURE.md"
       - "docs/DEMO-PROJECT.md"
       - "docs/DESIGN-RESEARCH.md"
@@ -98,7 +97,7 @@ jobs:
                 # The one line an empty diff reads as: no file, so no code.
                 "") ;;
                 AGENTS.md|CHANGELOG.md|CODE_OF_CONDUCT.md|CONTRIBUTING.md|SECURITY.md|TRANSLATION.md|LICENSE) ;;
-                docs/ADOPTING.md|docs/ARCHITECTURE.md|docs/DEMO-PROJECT.md|docs/DESIGN-RESEARCH.md|docs/images/*) ;;
+                docs/ARCHITECTURE.md|docs/DEMO-PROJECT.md|docs/DESIGN-RESEARCH.md|docs/images/*) ;;
                 .claude/*|.github/ISSUE_TEMPLATE/*) ;;
                 .github/PULL_REQUEST_TEMPLATE.md|.github/CODEOWNERS) ;;
                 *) code=true; break ;;

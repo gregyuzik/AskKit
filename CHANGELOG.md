@@ -62,6 +62,13 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **`AskEvidenceRows` and `AskEvidenceRow`: the list behind the evidence line**, ready made for
   `evidenceDisclosure(_:)`. Every row the turn read, in order, each a button where the item can still be
   opened and plain text where it can't. The list's identifier is `AskAccessibility.evidenceRows`.
+- **Ask over what your app already has in Spotlight, with no search tool to write.** An `AskSpotlightDomain`
+  needs a brand and one description of your items, an `AskSpotlightItems`: what they are, the domain each
+  kind is filed under, and which dates and ratings they carry. The tool, `search_items`
+  (`AskSpotlightTool`), looks by words first and by meaning where no word matches, and is offered dates and
+  an order only where your items have them. Answers show `AskSpotlightRow`s, or rows of your own from one
+  closure. Say `inEnglish: true` where the items are in English for every reader. iOS, macOS and visionOS.
+  [docs/ADOPTING.md](docs/ADOPTING.md#searching-what-is-already-in-spotlight) has a whole domain.
 - **`AskIntents`: one answer for Siri and Shortcuts.** A library of its own, for an app with an App Intent that
   asks. `AskEngine.answerOnce(_:for:)`, called from the intent's `perform()`, asks one question outside the
   chat and reports progress until the answer comes, because the system stops an intent after 30 seconds in
