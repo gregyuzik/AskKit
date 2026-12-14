@@ -16,13 +16,18 @@ nonisolated package enum AskMarkdown {
     ///
     /// Bold left open is closed first (`closingBold(in:isWriting:)`), and
     /// `isWriting` says more of the text may be on its way.
-    package static func parse(_ text: String, isWriting: Bool = false) -> (parsed: AttributedString, takenOver: Bool) {
+    package static func parse(_ text: String, isWriting: Bool) -> (parsed: AttributedString, takenOver: Bool) {
         let (source, takenOver) = unspacedBold(in: closingBold(in: text, isWriting: isWriting))
         let parsed = (try? AttributedString(
             markdown: source,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         )) ?? AttributedString(source)
         return (parsed, takenOver)
+    }
+
+    /// A text that is whole, with nothing more on its way.
+    package static func parse(_ text: String) -> (parsed: AttributedString, takenOver: Bool) {
+        parse(text, isWriting: false)
     }
 
     /// `text` as the plain characters its parse draws: emphasis, code spans
