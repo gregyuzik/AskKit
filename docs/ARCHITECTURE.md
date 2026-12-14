@@ -1597,6 +1597,8 @@ in the screen's own bar.
   the composer takes the face's place, the slot emptied for it, and nothing moves.
 - The face is in the slot from the Ask tab's first frame, and switching tabs never animates it. An item
   pushed over the thread takes it out, a push the screen reports itself, so a host never tracks its own.
+  The space the slot takes from the thread stays until the face is back (`AskSlotSpaceKeeper`): without it,
+  the first layout on the way back found no slot, and a reader at the thread's end came back 56 pt from it.
   A keyboard put away stays away, back on the tab or back from a pushed item.
 - **A window has a slot of its own.** One store stands behind a screen in each of an app's windows, so
   each window's slot holds what its face draws and when it shows, written by the screen under it, never
