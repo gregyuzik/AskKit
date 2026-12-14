@@ -45,9 +45,10 @@ At 0.x a minor version may break the API. `from:` takes any release below 1.0.0,
 An enum that grows is open (`@nonexhaustive`): a `switch` over one needs `@unknown default`, where a case
 a later version adds then goes instead of breaking your build. The open ones are `AskError`,
 `AskUnavailability`, `AskTier`, `AskActivity`, `AskTurnEvent`, `AskReasoningLevel`, `AskGrounding`,
-`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome` and `AskOutcome.Miss`; in
-AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState` and `AskProseLinkLook`; and
-in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and `AskTurnRecord.Generation.Purpose`.
+`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome`, `AskOutcome.Miss` and
+`AskSpotlightField`; in AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState`
+and `AskProseLinkLook`; and in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and
+`AskTurnRecord.Generation.Purpose`.
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
 `AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`,
@@ -390,7 +391,8 @@ nonisolated struct SpotlightLibrary: AskSpotlightDomain {
 Give it to the engine as in the README (`AskEngine(domain: SpotlightLibrary(), seam: seam)`). The tool,
 `search_items`, finds books by the words of their title, author, genre, keywords and description, and by
 meaning where no word matches. An answer's tiles show the titles. To [open one](#opening-an-item), its id
-is the `uniqueIdentifier` you filed. It works on iOS, macOS and visionOS, where Spotlight can be searched.
+is the `uniqueIdentifier` you filed. An app can search Spotlight on iOS, macOS and visionOS alone, so a
+target that also builds for tvOS or watchOS wraps the domain in `#if os(iOS) || os(macOS) || os(visionOS)`.
 
 **Say what your items are.** `kinds` gives each kind a singular name in English and the domain its items
 are filed under. For items filed with `indexAppEntities(_:)` that is the entity type's name, such as
