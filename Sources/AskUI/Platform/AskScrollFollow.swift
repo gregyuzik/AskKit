@@ -175,20 +175,6 @@ final class AskScrollFollow {
     /// `keepsFootThroughResize` still holds (`geometryChanged(_:at:)`).
     private(set) var footRequests = 0
 
-    /// How many times the thread has been left at rest past its own end by
-    /// content that got shorter. `AskScreen` scrolls back to the end each time
-    /// this changes, on iOS, in the update that changed it.
-    ///
-    /// **A scroll view may keep its end, and may not.** A card the reader
-    /// answers takes its line's place, 26 pt up, and Apple says of a thread at
-    /// its end that the scroll view "may keep the bottom edge scrolled to the
-    /// bottom" (`ScrollContentOffsetAdjustmentBehavior.automatic`). Traced on
-    /// an iPhone 18 Pro simulator with iOS 27.3, it did after an answer that
-    /// took two seconds, and after one that came half a second behind the
-    /// keyboard it left the thread 26 pt past its end until the next scroll,
-    /// yes and not now alike.
-    private(set) var endRequests = 0
-
     /// The last turn's measured height: the follow's trigger, and nothing
     /// else.
     ///
@@ -569,7 +555,6 @@ final class AskScrollFollow {
         let scrolledUp = !isJumpGliding(at: now)
             && !isResizing(at: now)
             && (lastGeometry.map(geometry.readerScrolledUp(from:)) ?? false)
-        let contentGotShorter = lastGeometry.map(geometry.onlyTheContentGotShorter(from:)) ?? false
         lastGeometry = geometry
         // **Within the boundary sets it; only a reader's scroll up clears
         // it.** The middle case, past the boundary with the reader still where
@@ -584,12 +569,6 @@ final class AskScrollFollow {
         // scrolls, and this is the whole test.
         let scrollable = geometry.contentHeight > geometry.containerHeight
         if scrollable != isScrollable { isScrollable = scrollable }
-        // Only at rest: a hand, its momentum or the thread's own scroll has the
-        // thread otherwise, and the scroll view brings back one let go past its
-        // end.
-        if contentGotShorter, scrollable, scrollPhase == .idle, geometry.distanceFromContentFoot < -1 {
-            endRequests += 1
-        }
         // **Only on a change.** Swift 6.4's `@Observable` already compares an
         // `Equatable` value before it publishes: probed with
         // `withObservationTracking`, an equal `Bool` or `Double` written back
