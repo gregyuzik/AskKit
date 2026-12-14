@@ -1686,7 +1686,19 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // (`AskScrollFollow.questionPlaced(_:of:)`). On the whole of the
             // content, paddings included, so its origin is the content's.
             .coordinateSpace(AskScrollFollow.threadContent)
+            // The stage's animation, for what the rows draw (a follow-up flying
+            // to the question it becomes), given back inside the scroll view
+            // that goes without it (below).
+            .animation(reduceMotion ? .none : AskStage.animation, value: stage)
         }
+        // **Not for the scroll view itself.** In an animated update the scroll
+        // view animates its own offset as its content changes size, over
+        // whatever the follow asks of it. Traced on an iPhone 18 Pro
+        // simulator: a follow-up tapped took 190 pt of bank away as its
+        // question arrived, and the thread dropped 190 pt in a frame and came
+        // back up on the stage's spring, with every step of the glide asking
+        // for where it had been.
+        .animation(nil, value: stage)
         // The edge effect under the bar and the keyboard on a drag, each
         // platform's own (`askScreenScrollChrome()`).
         .askScreenScrollChrome(composerHasFocus: isComposerFocused) { putKeyboardAway() }

@@ -63,13 +63,6 @@ struct AskThreadGliding: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
-            // **The follow alone moves the thread.** By default a scroll view
-            // "may keep the bottom edge scrolled to the bottom" as its content
-            // changes size (`ScrollContentOffsetAdjustmentBehavior.automatic`),
-            // and a follow-up tapped, whose bank goes in the update that brings
-            // its question, dropped the whole thread by the bank's 188 pt for
-            // a frame or more before anything here could answer.
-            .transaction { $0.scrollContentOffsetAdjustmentBehavior = .disabled }
             .background {
                 if follow.isGliding {
                     TimelineView(.animation) { context in
