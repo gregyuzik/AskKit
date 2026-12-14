@@ -88,9 +88,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   At rest the column sits a little lower on an iPhone, an iPad and the Mac, in the middle of the space over
   the composer.
 - **Your mark stays on the first screen while the reader types.** It stands over the suggestions, in the middle
-  of the room the words leave, and gets there on the keyboard's own animation. Where that is too little room
-  for it, on a short phone or with a photo waiting, it fades with the words. A mark you draw on iOS is now in
-  a hosting controller of its own, with the environment of the screen around it.
+  of the room the words leave, and gets there on the keyboard's own animation. The words are all but gone by
+  the time it reaches them. Where that is too little room for it, on a short phone or with a photo waiting, it
+  fades too. On iOS the mark you draw is now in a hosting controller, with the environment of the screen
+  around it.
 
 ### Fixed
 

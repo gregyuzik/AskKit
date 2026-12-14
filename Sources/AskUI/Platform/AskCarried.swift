@@ -51,9 +51,8 @@ struct AskCarried<Content: View>: View {
 /// reaches them, about a fifth of the way along.
 ///
 /// **On the move's own progress, not for a time of its own**, so the words are as
-/// faint at a given place whichever way the keyboard goes, however late a frame
-/// is, and when it turns back half-way: coming down, they return as the mark
-/// leaves them.
+/// faint at a given place whichever way the keyboard goes and however late a
+/// frame is: coming down, they return as the mark leaves them.
 ///
 /// **Views one inside the other, because an alpha is animated in a straight
 /// line.** Each fades as the move goes, and alphas multiply down a hierarchy, so

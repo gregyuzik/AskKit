@@ -1288,17 +1288,22 @@ where it is to where it ends on the keyboard's spring: one start, one curve, and
 reader changes their mind half-way. It carries three things:
 - **Making room.** A first screen with two halves slides up whole until its end, the starters and the
   disclosure, stands over the composer. Nothing in the column but the mark moves against the rest of it. What
-  no longer fits at the top, the words that only inform, fades on the same spring; where the whole column
-  fits, as on an iPad upright, it stays. Not in compact height or at the accessibility sizes, where the
-  scroll view keeps the reader's place.
+  no longer fits at the top, the words that only inform, fades; where the whole column fits, as on an iPad
+  upright, it stays. Not in compact height or at the accessibility sizes, where the scroll view keeps the
+  reader's place.
 - **The mark, over the starters.** It goes up less than the column, to the middle of the room the words leave
-  (`AskFirstScreenRoom`), and fades with them where that is too little for it, as with a photo waiting. Its
-  own move is UIKit's too: it is a view in a hosting controller (`AskCarried`), moved in the pass that
-  lays the screen out for the keyboard, by a distance worked out from sizes alone, since the scroll view
-  settles on its offset a pass later. A SwiftUI offset there ran two to three frames behind the column.
+  (`AskFirstScreenRoom`), and fades with them where that is too little for it, as with a photo waiting. The
+  distance is worked out from sizes alone, since the scroll view settles on its offset a pass later.
 - **The composer rising out of the slot**, from the face's place to the keyboard's top edge, and back.
 
-Neither changes on a stream.
+Both of the column's own changes, the mark's move and the words' fade, are UIKit's too (`AskCarried`): each
+is drawn in a hosting controller, whose view is changed in the pass that lays the screen out for the
+keyboard. A SwiftUI offset and fade there ran two to three frames behind the column. The words fade on the
+move's own progress, steeply enough to be under a third of their strength where the mark reaches them, about
+a fifth of the way, and come back as it leaves them (`AskCarriedFade`). While VoiceOver is running they stay,
+and so does the mark's place over them.
+
+None of it changes on a stream.
 
 ### The first screens
 
