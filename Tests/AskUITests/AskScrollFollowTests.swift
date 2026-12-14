@@ -1222,6 +1222,100 @@ import Testing
         #expect(follow.endRequests == 0)
     }
 
+    // MARK: - The tab bar opening under the thread
+
+    /// A thread at rest at its end over a minimized tab bar, and the same
+    /// thread once a tap has opened the bar with the slot above it, as traced
+    /// on an iPhone 18 Pro simulator.
+    private static let overAMinimizedBar = AskThreadGeometry(
+        contentHeight: 1013, containerHeight: 675, insetTop: 116, offset: 222, containerWidth: 402
+    )
+
+    private static func overAnOpenBar(_ before: AskThreadGeometry) -> AskThreadGeometry {
+        var after = before
+        after.containerHeight -= 56
+        return after
+    }
+
+    /// The scroll view's sample with the new inset comes before the bars are
+    /// heard to rise, or after.
+    @Test(arguments: [true, false])
+    func aBarOpeningUnderAThreadAtItsEndAsksForTheNewEndOnce(_ sampleComesFirst: Bool) {
+        let follow = AskScrollFollow()
+        follow.geometryChanged(Self.overAMinimizedBar, at: 100)
+        let opened = Self.overAnOpenBar(Self.overAMinimizedBar)
+        if sampleComesFirst { follow.geometryChanged(opened, at: 110) }
+        follow.barsRose(at: 110)
+        if !sampleComesFirst { follow.geometryChanged(opened, at: 110) }
+        #expect(follow.riseRequests == 1)
+        #expect(follow.isScrollable)
+
+        // On the way to the new end, and there.
+        for offset in [250, 277.3] as [CGFloat] {
+            var moved = opened
+            moved.offset = offset
+            follow.geometryChanged(moved, at: 110.2)
+        }
+        #expect(follow.riseRequests == 1)
+        #expect(follow.isAtFoot)
+        #expect(!follow.showsJumpPill)
+
+        // Minimized again, with the thread at that end, and opened again.
+        follow.geometryChanged(Self.overAMinimizedBar, at: 120)
+        follow.barsRose(at: 130)
+        #expect(follow.riseRequests == 2)
+    }
+
+    /// A reader who has scrolled up, a nudge or a long way, stays there.
+    @Test(arguments: [219, 132.7, -116] as [CGFloat])
+    func aBarOpeningMovesNoReaderWhoIsElsewhere(_ offset: CGFloat) {
+        let follow = AskScrollFollow()
+        var elsewhere = Self.overAMinimizedBar
+        elsewhere.offset = offset
+        follow.geometryChanged(elsewhere, at: 100)
+        follow.geometryChanged(Self.overAnOpenBar(elsewhere), at: 110)
+        follow.barsRose(at: 110)
+        #expect(follow.riseRequests == 0)
+    }
+
+    @Test(arguments: [ScrollPhase.tracking, .interacting, .decelerating, .animating])
+    func aBarOpeningInMotionLeavesTheMotionAlone(_ phase: ScrollPhase) {
+        let follow = AskScrollFollow()
+        follow.geometryChanged(Self.overAMinimizedBar, at: 100)
+        follow.scrollPhaseChanged(phase)
+        follow.barsRose(at: 110)
+        #expect(follow.riseRequests == 0)
+    }
+
+    @Test func aBarOpeningMayLeaveAThreadThatFittedWithSomewhereToGo() {
+        let follow = AskScrollFollow()
+        // No thread on screen yet: the bars rise under the first screen too.
+        follow.barsRose(at: 90)
+        #expect(follow.riseRequests == 0)
+
+        var fits = Self.overAMinimizedBar
+        fits.contentHeight = 650
+        fits.offset = -116
+        follow.geometryChanged(fits, at: 100)
+        #expect(!follow.isScrollable, "All of it is over a minimized bar,")
+        follow.geometryChanged(Self.overAnOpenBar(fits), at: 110)
+        follow.barsRose(at: 110)
+        #expect(follow.isScrollable, "and not over an open one.")
+        #expect(follow.riseRequests == 1)
+    }
+
+    /// The bars' new inset is a resize's last step, and the resize keeps the
+    /// foot itself, at once.
+    @Test func barsThatRiseInAResizeAreTheResizes() {
+        let follow = AskScrollFollow()
+        let now: TimeInterval = 100
+        follow.geometryChanged(Self.upright, at: now)
+        follow.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 871), at: now + 0.023)
+        follow.barsRose(at: now + 0.24)
+        #expect(follow.riseRequests == 0)
+        #expect(follow.keepsFootThroughResize(at: now + 0.24))
+    }
+
     // MARK: - A resize on a loaded device
 
     /// The traced turn's samples come in the same order on a loaded device,

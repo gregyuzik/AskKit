@@ -204,6 +204,39 @@ final class AskScrollFollow {
         endRequests += 1
     }
 
+    /// How many times the bars under the thread have risen over its end with
+    /// the reader at rest there. `AskScreen` scrolls to the new end, beside the
+    /// bars, each time this changes (`barsRose()`).
+    private(set) var riseRequests = 0
+
+    /// The bars under the thread have taken more of its foot: the reader tapped
+    /// a minimized tab bar, and it opened with the slot above it, 56 pt up the
+    /// thread. A reader at rest at the end goes with it, and one anywhere else
+    /// stays where they are.
+    ///
+    /// **The scroll view keeps its offset.** A plain `ScrollView` in a tab view
+    /// with a bottom accessory is left 56 pt short of its end by the same tap,
+    /// on an iPhone 18 Pro simulator with iOS 27.3. A
+    /// `defaultScrollAnchor(.bottom, for: .sizeChanges)` keeps it there, and
+    /// isn't taken, because that role is for "the scroll view's content or
+    /// container size" in one: a card the reader opens in place at the end
+    /// would move the thread, which `followsGrowth(at:)` says it must not, and
+    /// so would a keyboard.
+    ///
+    /// **Not a keyboard.** The caller reads the bars alone
+    /// (`AskKeyboardReader`), and a keyboard covers the thread's end as before.
+    ///
+    /// **From where the reader left the thread** (`footDistanceAsLeft`), so it
+    /// doesn't matter whether the scroll view's sample with the new inset came
+    /// before this or comes after. Nothing while a hand, or a scroll of the
+    /// thread's own, is moving it: a hand takes the thread from there, and the
+    /// follow's next growth and the check after it land over the bars as they
+    /// are then. Nothing in a resize either, which keeps the foot itself.
+    func barsRose(at now: TimeInterval = Date.timeIntervalSinceReferenceDate) {
+        guard lastGeometry != nil, scrollPhase == .idle, footDistanceAsLeft <= 1, !isResizeUnderWay(at: now) else { return }
+        riseRequests += 1
+    }
+
     /// The last turn's measured height: the follow's trigger, and nothing
     /// else.
     ///

@@ -493,7 +493,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 heldFoldSplit = foldSplit
             }
         }
-        .background { AskKeyboardReader(window: screenWindow) { keyboardMoved(isUp: $0) } }
+        .background {
+            AskKeyboardReader(window: screenWindow) { keyboardMoved(isUp: $0) } barsRose: { follow.barsRose() }
+        }
         #endif
         // Below the bar, so the composer is inside the Stage transaction. Above
         // it, the bar's contents are outside every animation scope on the
@@ -1614,6 +1616,17 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // the card moved. On iOS alone, where it was traced.
                 .onChange(of: follow.endRequests) { _, _ in
                     scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
+                }
+                // **A tab bar opening takes the end of the thread up with it**
+                // (`AskScrollFollow.barsRose()`), from `onChange` for the same
+                // reason: the two set off in one frame.
+                .onChange(of: follow.riseRequests) { _, _ in
+                    guard follow.isScrollable else { return }
+                    scrollThreadItself {
+                        withAnimation(threadMotion) {
+                            proxy.scrollTo(askThreadFoot, anchor: .bottom)
+                        }
+                    }
                 }
                 #endif
                 .onChange(of: jumpRequest) { _, _ in
