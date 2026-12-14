@@ -12,6 +12,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-14
+
+Ask reaches more of an app: what it already has in Spotlight, with no search tool to write
+(`AskSpotlightDomain`), its settings, changed on a card (`AskSettingTool`), and Siri and Shortcuts
+(`AskIntents`). `AskEvaluations` puts your own questions to the model from your tests and scores the answers.
+A card is now the whole answer, AskKit can open an item's page itself (`askItemDestination`), and the first
+screen, the composer and the chat move as one piece, with the keyboard and as an answer comes in. The API
+check counts one break: `AskAnswer.tiles(named:…)` takes the question's kind, and a call without it still
+compiles.
+
 ### Added
 
 - **`AskEvaluations`: ask the model your own questions from your tests, and score the answers.** A new
@@ -1840,7 +1850,8 @@ device, and Private Cloud Compute, which is optional, needs Apple's managed enti
   reminders. A launch argument sets up each state of the screen, and `-askScriptedAnswer` answers
   without a model.
 
-[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/gregyuzik/AskKit/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/gregyuzik/AskKit/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/gregyuzik/AskKit/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/gregyuzik/AskKit/compare/v0.8.1...v0.9.0
