@@ -439,11 +439,11 @@ private struct AskChipDeclineMenu: ViewModifier {
                         }
                     }
                     .accessibilityIdentifier(AskAccessibility.declineSuggestion)
+                    // Menu icons are hidden by default on iPadOS 27 and in
+                    // macOS 27 context menus. Opted back in, and on the item
+                    // itself, as in `AskQuestionBubble`'s menu.
+                    .labelStyle(.titleAndIcon)
                 }
-                // Menu icons are hidden by default on iPadOS 27 and in macOS
-                // 27 context menus; `AskQuestionBubble` opts back in for the
-                // same reason.
-                .labelStyle(.titleAndIcon)
                 .accessibilityAction(named: Self.title) { onDecline(starter) }
         } else {
             content

@@ -7,7 +7,7 @@ import Testing
 
 @testable import AskUI
 
-/// What the menu bar's Copy, Copy answer, Edit & Resend and Ask again act on:
+/// What the menu bar's Copy question, Copy answer, Edit & Resend and Ask again act on:
 /// the newest turn of the focused window's thread, looked up as an item runs
 /// (`AskNewestTurn`), and enabled by flags read from the thread's shape
 /// (`AskNewestTurnCommand`). The pasteboard and the composer's focus are the

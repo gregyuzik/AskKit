@@ -13,60 +13,41 @@ nonisolated public struct AskPendingPhoto: Sendable {
     public let image: CGImage
 }
 
-/// The photo waiting in the composer: its thumbnail, what it is, and the way to
-/// take it back out.
+/// The photo waiting in the composer: the photo itself, with a cross on its
+/// corner that takes it back out.
+///
+/// **No words, and no plate behind it.** The reader has just picked the photo,
+/// so the picture says what waits, and a line reading "Photo attached" beside
+/// it said it twice (Greg, 2026-12-13). VoiceOver still hears those words,
+/// with the host's own for which photo it is.
 ///
 /// **Over the composer's capsule, not in it.** The field is the composer, and
 /// a thumbnail inside the capsule leaves a question room for a word: the
 /// budget that keeps `AskComposerAccessory` to one button.
 ///
-/// **Glass of its own**, beside the capsule's and never on it: it floats over
-/// the thread in the composer's band the way the "Jump to latest" pill does,
-/// and the thumbnail and the button sit on it as content.
-///
 /// **Nothing about which model reads it.** Every tier is sent the photo, so
-/// the chip has nothing to warn of before the reader sends.
+/// there is nothing to warn of before the reader sends.
 struct AskPhotoChip: View {
     let pending: AskPendingPhoto
     let onRemove: () -> Void
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// A line of the title as the text scales it, which the thumbnail grows
-    /// by (`AskPhotoChipMetrics`).
-    @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = AskPhotoChipMetrics.titleSize
-    /// The remove button's glyph as the text scales it, which its target
-    /// grows by.
+    /// The remove button's glyph as the text scales it, which its target and
+    /// the photo grow by (`AskPhotoChipMetrics`).
     @ScaledMetric(relativeTo: .title3) private var removeGlyph: CGFloat = AskPhotoChipMetrics.removeGlyph
 
-    private var thumbnail: CGFloat { AskPhotoChipMetrics.thumbnail(titleSize: titleSize) }
+    private var thumbnail: CGFloat { AskPhotoChipMetrics.thumbnail(removeGlyph: removeGlyph) }
     private var target: CGFloat { AskPhotoChipMetrics.target(removeGlyph: removeGlyph) }
+    private var overhang: CGFloat { AskPhotoChipMetrics.overhang(removeGlyph: removeGlyph) }
+
+    private static let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
 
     var body: some View {
-        // **At the accessibility sizes the words take a line of their own**,
-        // under the thumbnail and the button. Beside them, a column of what
-        // was left of a phone's width broke "attached" mid-word in English.
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .top, spacing: 10) {
-                        thumbnailImage
-                        Spacer(minLength: 0)
-                        removeButton
-                    }
-                    words
-                }
-            } else {
-                HStack(spacing: 10) {
-                    thumbnailImage
-                    words
-                    removeButton
-                }
-            }
-        }
-        .padding(.leading, 8)
-        .padding(.trailing, 4)
-        .padding(.vertical, 4)
-        .askGlass(.regular, in: .rect(cornerRadius: 18))
+        thumbnailImage
+            // The button's target is bigger than its disc, and reaches past
+            // the photo's corner: room for it here, so all of it takes a tap.
+            .padding([.top, .trailing], overhang)
+            .overlay(alignment: .topTrailing) { removeButton }
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var thumbnailImage: some View {
@@ -74,74 +55,72 @@ struct AskPhotoChip: View {
             .resizable()
             .scaledToFill()
             .frame(width: thumbnail, height: thumbnail)
-            .clipShape(.rect(cornerRadius: 8))
+            .clipShape(Self.shape)
+            // A photo as pale as the page, or as dark, still has an edge.
+            .overlay { Self.shape.strokeBorder(.primary.opacity(0.15), lineWidth: 1) }
             // A photo keeps its colors under Smart Invert, as Photos keeps
             // its own: inverted, it shows the reader a negative of what they
             // picked.
             .accessibilityIgnoresInvertColors()
-    }
-
-    private var words: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Photo attached", bundle: #bundle, comment: "Title on the chip above the Ask composer while a photo waits to go with the reader's next question. Also what VoiceOver calls a photo above a question when the app gave it no description.")
-                .font(.subheadline.weight(.semibold))
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        // **Which photo, in the host's words**, since the thumbnail is
-        // decorative: "Photo attached" alone left a VoiceOver reader no way to
-        // tell the right one would go. The question above it reads the same
-        // words (`AskQuestionBubble`).
-        .accessibilityValue(Text(verbatim: pending.photo.label))
-        .accessibilityIdentifier(AskAccessibility.pendingPhoto)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isImage)
+            .accessibilityLabel(Self.attachedLabel)
+            // **Which photo, in the host's words**: "Photo attached" alone
+            // left a VoiceOver reader no way to tell the right one would go.
+            // The question above it reads the same words
+            // (`AskQuestionBubble`).
+            .accessibilityValue(Text(verbatim: pending.photo.label))
+            .accessibilityIdentifier(AskAccessibility.pendingPhoto)
     }
 
     private var removeButton: some View {
         Button(action: onRemove) {
             Image(systemName: "xmark.circle.fill")
                 .font(.title3)
-                // **One color, the cross cut out of the disc**, so the cross
-                // shows the chip's glass through it, and what draws it is the
-                // disc against that glass: the pair `AskGlassForeground`
-                // holds to a glyph's 3:1. Hierarchical, the cross and the
-                // disc are two strengths of one color against each other, a
-                // pair the estimate doesn't see, and in `.secondary` under
-                // 3:1 apart.
-                .symbolRenderingMode(.monochrome)
+                // **White on a dark disc, whatever the photo.** The disc sits
+                // on the reader's picture, which can be any color, so neither
+                // half of it is taken from the page: a white cross keeps its
+                // contrast against the disc, and the white ring keeps the
+                // disc's edge on a dark photo.
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, .black.opacity(0.65))
+                .background { Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1) }
                 .frame(width: target, height: target)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
         // The disc is the button's shape, so Button Shapes adds none.
         .askHoverEffect(in: .circle)
-        // On the chip's own glass, which wears no tint.
-        .foregroundStyle(AskGlassForeground(minimum: AskGlassForeground.glyph))
         .accessibilityLabel(Self.removeLabel)
         .askHelp(Self.removeLabel)
         .accessibilityIdentifier(AskAccessibility.removePhoto)
     }
 
+    /// What VoiceOver calls the waiting photo, and a photo above a question
+    /// that the host gave no words (`AskQuestionBubble`).
+    static var attachedLabel: Text {
+        Text("Photo attached", bundle: #bundle, comment: "What VoiceOver calls the photo waiting above the Ask composer to go with the reader's next question, and a photo above a question when the app gave it no description.")
+    }
+
     /// What VoiceOver calls the remove button, and the Mac's help tag on it.
     static var removeLabel: Text {
-        Text("Remove photo", bundle: #bundle, comment: "VoiceOver label for the button on the chip above the Ask composer that takes the waiting photo back out.")
+        Text("Remove photo", bundle: #bundle, comment: "VoiceOver label for the cross on the photo waiting above the Ask composer, which takes the photo back out.")
     }
 }
 
-/// How big the photo chip's thumbnail and remove button are, apart from the
-/// view so the arithmetic can be pinned (`AskLargeTextTests`).
+/// How big the waiting photo and its remove button are, apart from the view so
+/// the arithmetic can be pinned (`AskLargeTextTests`).
 ///
-/// **Grown by what the text grows, not in proportion to it** (`AskGrowth`),
-/// as the composer's circles are. In proportion, the 40 pt thumbnail and the
-/// 44 pt target were 125 and 137 at the largest text size, and left the words
-/// beside them about 66 pt of a phone's width.
+/// **Grown by what the cross grows, not in proportion to it** (`AskGrowth`),
+/// as the composer's circles are, so the cross never covers the photo and the
+/// photo never takes the screen.
 nonisolated enum AskPhotoChipMetrics {
-    /// A line of `.subheadline`, the title's style, at the default size.
-    static let titleSize: CGFloat = 15
-    /// The thumbnail at the default size, and the least it is at any.
-    static let thumbnail: CGFloat = 40
+    /// The photo at the default text size, and the least it is at any.
+    static let thumbnail: CGFloat = 72
     /// The remove button's `.title3` glyph at the default size.
     static let removeGlyph: CGFloat = 20
+    /// The gap between the disc and the photo's corner.
+    static let inset: CGFloat = 5
     /// The remove button's target at the default size, and the least it is
     /// at any: a touch target, 60 pt on visionOS, and on the Mac 28 pt, the
     /// size of the composer's circle there, whose hit region is 32.
@@ -151,12 +130,18 @@ nonisolated enum AskPhotoChipMetrics {
     static let target: CGFloat = AskGrowth.touchTarget
     #endif
 
-    static func thumbnail(titleSize scaled: CGFloat) -> CGFloat {
-        AskGrowth.grown(thumbnail, glyph: titleSize, scaled: scaled)
+    static func thumbnail(removeGlyph scaled: CGFloat) -> CGFloat {
+        AskGrowth.grown(thumbnail, glyph: removeGlyph, scaled: scaled)
     }
 
     static func target(removeGlyph scaled: CGFloat) -> CGFloat {
         AskGrowth.grown(target, glyph: removeGlyph, scaled: scaled)
+    }
+
+    /// How far the target reaches past the photo's corner, with the disc
+    /// `inset` inside it.
+    static func overhang(removeGlyph scaled: CGFloat) -> CGFloat {
+        max(0, (target(removeGlyph: scaled) - scaled) / 2 - inset)
     }
 }
 

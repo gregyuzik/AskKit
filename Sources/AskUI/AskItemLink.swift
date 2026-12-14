@@ -33,6 +33,8 @@ public struct AskItemLink<ID: Hashable, Label: View>: View {
     private let id: ID
     private let hoverShape: AnyShape?
     private let logSubsystem: String
+    /// The host's button style, or nil for a plain button.
+    private let style: (any ButtonStyle)?
     private let label: Label
 
     @Environment(\.askItemOpener) private var opener
@@ -53,12 +55,30 @@ public struct AskItemLink<ID: Hashable, Label: View>: View {
         self.init(id: id, hoverShape: nil, logSubsystem: AskBrand.subsystem(nil), label: label)
     }
 
+    /// Creates the link with a button style of your own, for a tile that
+    /// answers a press in its own way.
+    ///
+    /// Set here, since a `buttonStyle` round the link doesn't reach the button
+    /// inside it.
+    ///
+    /// - Parameters:
+    ///   - id: The item's id, of the type the domain's rows are identified by.
+    ///   - style: How the button draws the label and its press.
+    ///   - label: What the tile draws.
+    public init(id: ID, style: some ButtonStyle, @ViewBuilder label: () -> Label) {
+        self.init(id: id, hoverShape: nil, logSubsystem: AskBrand.subsystem(nil), style: style, label: label)
+    }
+
     /// AskKit's own tiles: lit in their own shape, and logging under the
     /// store's subsystem.
-    init(id: ID, hoverShape: AnyShape?, logSubsystem: String, @ViewBuilder label: () -> Label) {
+    init(
+        id: ID, hoverShape: AnyShape?, logSubsystem: String, style: (any ButtonStyle)? = nil,
+        @ViewBuilder label: () -> Label
+    ) {
         self.id = id
         self.hoverShape = hoverShape
         self.logSubsystem = logSubsystem
+        self.style = style
         self.label = label()
     }
 
@@ -71,15 +91,21 @@ public struct AskItemLink<ID: Hashable, Label: View>: View {
                     .modifier(AskZoomSource(tile: opener.zooms ? tile : nil))
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain)
-            if let hoverShape {
-                button.askHoverEffect(in: hoverShape)
+            if let style {
+                Self.styled(button, style)
+            } else if let hoverShape {
+                button.buttonStyle(.plain).askHoverEffect(in: hoverShape)
             } else {
-                button
+                button.buttonStyle(.plain)
             }
         } else {
             label
         }
+    }
+
+    /// `button` in the host's style, whose type only a generic call can name.
+    private static func styled(_ button: some View, _ style: some ButtonStyle) -> AnyView {
+        AnyView(button.buttonStyle(style))
     }
 }
 

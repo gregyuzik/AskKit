@@ -98,8 +98,15 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     private var accent: Color { configuration.accent }
     private var spectrum: AskSpectrum? { configuration.spectrum }
     private var nothingToAskAction: AskNothingToAskAction? { configuration.nothingToAskAction }
-    private var onAttach: (() -> Void)? { configuration.onAttach }
-    private var composerAccessory: AskComposerAccessory? { configuration.composerAccessory }
+    private var onAttach: (() -> Void)? { configuration.onAttach.map(holdingTips) }
+    private var composerAccessory: AskComposerAccessory? {
+        configuration.composerAccessory.map {
+            AskComposerAccessory(
+                systemImage: $0.systemImage, label: $0.label, identifier: $0.identifier,
+                action: holdingTips($0.action)
+            )
+        }
+    }
     private var buildersToken: AskBuildersToken? { configuration.buildersToken }
 
     @FocusState private var isComposerFocused: Bool
@@ -225,6 +232,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// the window is at the back, so only the window the reader is in draws
     /// a tip.
     @State private var settledTipGates = AskTipGates.Reading()
+    /// Whether the reader has tapped the button before the field since this
+    /// screen's last question or new chat, which closes the tips' gates
+    /// (`holdingTips(_:)`).
+    @State private var accessoryHoldsTips = false
     #if os(visionOS)
     /// How many times the window has changed size, which the tips' gates
     /// settle again on (`settleTipGates()`): a visionOS popover doesn't
@@ -241,7 +252,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// sheet is still closing, the focus goes nowhere.
     @State private var headlineAwaitsSheet = false
     #if os(macOS)
-    /// What the menu bar's Copy, Copy answer, Edit & Resend and Ask again call
+    /// What the menu bar's Copy question, Copy answer, Edit & Resend and Ask again call
     /// (`AskNewestTurnCommand`): one object for the screen's life, so the
     /// value handed up compares equal until what it says changes.
     @State private var newestTurnActions = AskNewestTurnActions()
@@ -929,6 +940,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
         #endif
         .onChange(of: store.lastTurnID) { _, id in
+            // The reader is back from whatever the button before the field
+            // presented (`holdingTips(_:)`).
+            accessoryHoldsTips = false
             // **A new question lands at the foot of the thread, and the
             // thread follows its own foot as the answer arrives.**
             // `AskScrollFollow` is the whole of that behavior. Why not pin the
@@ -1980,28 +1994,24 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     /// The room between the photo waiting for the next question and the
     /// composer under it.
-    private static var photoChipGap: CGFloat { 6 }
+    private static var photoChipGap: CGFloat { 8 }
 
     private var composerBar: some View {
         VStack(spacing: 0) {
             // The photo waiting for the next question, over the field it goes
-            // with: glass that comes and goes on its own, so it materializes,
-            // in a glass group of its own that holds nothing while it's away
-            // (`askGlassTransition`). The gap under it is its own, so the
-            // empty group adds nothing to the bar.
+            // with. The gap under it is its own, so the stack adds nothing to
+            // the bar while it's empty.
             //
-            // **Animated on whether it shows, on the group alone**, as the
+            // **Animated on whether it shows, on the stack alone**, as the
             // banners are (`quotaBanner`): it arrives when the host hands it
-            // over, in an update with no animation of its own, so the glass
-            // would have no transaction to materialize in. The bar grows up
-            // from the composer, which stays where it is, and the thread's
-            // inset changes in place as it did (house rule 4). Not watched on
-            // a simulator.
-            AskGlassGroup {
+            // over, in an update with no animation of its own. The bar grows
+            // up from the composer, which stays where it is, and the thread's
+            // inset changes in place as it did (house rule 4).
+            ZStack {
                 if let pending = store.pendingPhoto {
                     AskPhotoChip(pending: pending, onRemove: { store.removePhoto() })
-                    .padding(.bottom, Self.photoChipGap)
-                    .askGlassTransition(reduceMotion: reduceMotion)
+                        .padding(.bottom, Self.photoChipGap)
+                        .transition(reduceMotion ? AnyTransition(.opacity) : AnyTransition(.blurReplace))
                 }
             }
             .animation(reduceMotion ? .none : AskStage.animation, value: store.pendingPhoto != nil)
@@ -2275,8 +2285,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// screen, with nothing over it.
     ///
     /// **Nothing over it** is the app in front, no page pushed over the
-    /// screen, and no keyboard up for the composer, which takes half
-    /// a phone's screen and brings the composer up out of a host's slot
+    /// screen, nothing the button before the field may have presented
+    /// (`holdingTips(_:)`), and no keyboard up for the composer, which takes
+    /// half a phone's screen and brings the composer up out of a host's slot
     /// (`typingRaisesComposer`); and for the thread and the first screen, the
     /// chats' sheet not up. Delete All Chats' confirmation is the one cover
     /// the screen can't see: it belongs to the button.
@@ -2286,7 +2297,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// whether or not a view draws it, and one nobody draws would hold the
     /// others back (`AskTips.group`).
     private var tipGates: AskTipGates.Reading {
-        let uncovered = scenePhase == .active && !itemIsPushed && !typingRaisesComposer
+        let uncovered = scenePhase == .active && !itemIsPushed && !typingRaisesComposer && !accessoryHoldsTips
         let screenUncovered = uncovered && !showsHistory
         return AskTipGates.Reading(
             questionMenu: screenUncovered && newestQuestionOffersItsMenu,
@@ -2295,6 +2306,22 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 ? scenePhase == .active && !store.history.isEmpty
                 : uncovered && chatsPaneOffersDelete
         )
+    }
+
+    /// `action`, the host's, for the button before the field, with the tips
+    /// held back from the tap on.
+    ///
+    /// **What it presents is the host's, and covers the screen unseen.** A
+    /// photo picker took the keyboard down as it came up, which opened the
+    /// starter's gate, and half a second later the tip was over the picker
+    /// and the picker took no taps until the tip was closed (Klosyt, iPhone
+    /// 18 Pro simulator, 2026-12-13). Nothing tells the screen when the host's
+    /// sheet has gone, so the tips wait for the next question or a new chat.
+    private func holdingTips(_ action: @escaping () -> Void) -> () -> Void {
+        {
+            accessoryHoldsTips = true
+            action()
+        }
     }
 
     /// Whether the reader is in this screen's window, whose screen writes the
@@ -2411,7 +2438,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// follows off Universal Clipboard. AppKit has no expiry to set, so there
     /// it stays until something else is copied.
     ///
-    /// Copy and Copy answer are two of the question's menu, so its tip goes
+    /// Copy question and Copy answer are two of the question's menu, so its tip goes
     /// here (`AskQuestionMenuTip`), whichever of the menu, VoiceOver's actions
     /// or the Mac's menu bar the copy came from.
     private func copy(_ text: String) {

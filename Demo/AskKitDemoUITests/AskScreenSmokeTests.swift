@@ -1698,7 +1698,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(title.waitForNonExistence(timeout: uiTimeout), "Back leaves the page.", file: file, line: line)
     }
 
-    /// Copy, Copy answer, Edit & Resend and Ask again reach a reader's touch
+    /// Copy question, Copy answer, Edit & Resend and Ask again reach a reader's touch
     /// through the question bubble's menu and nowhere else in AskUI (VoiceOver
     /// has them as the bubble's actions too), and the question's tip tells the
     /// reader to open it. The bubble's words were selectable once, and a long
@@ -1724,7 +1724,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(
             copy.waitForExistence(timeout: uiTimeout) || askAgain.waitForExistence(timeout: uiTimeout),
             "A long press on the question bubble must reach the context menu — it is the only "
-            + "touch entry point to Copy, Copy answer, Edit & Resend and Ask again anywhere in AskUI."
+            + "touch entry point to Copy question, Copy answer, Edit & Resend and Ask again anywhere in AskUI."
         )
     }
 

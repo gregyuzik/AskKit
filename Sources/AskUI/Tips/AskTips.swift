@@ -234,7 +234,7 @@ nonisolated enum AskTipGates {
     }
 }
 
-/// The question's menu: Copy, Copy answer, Edit & Resend and Ask again. A
+/// The question's menu: Copy question, Copy answer, Edit & Resend and Ask again. A
 /// popover on the newest question (`AskQuestionBubble`), retired as any of the
 /// four is done (`AskScreen.copy(_:)`, `editAndResend(_:)`, and the two places
 /// Ask again lands).

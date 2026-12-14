@@ -104,7 +104,16 @@ private struct CrossPostureItems: View {
     private var tiles: some View {
         AskTileGrid(rows) { row, _ in
             AskItemLink(id: row.id) { Text(verbatim: row.displayTitle) }
+            // In a style of the host's own.
+            AskItemLink(id: row.id, style: CrossPosturePress()) { Text(verbatim: row.displayTitle) }
         }
+    }
+}
+
+/// A host's own answer to a press.
+private struct CrossPosturePress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 1.05 : 1)
     }
 }
 

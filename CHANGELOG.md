@@ -58,7 +58,7 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   a window or a sheet, `askItemOpener(for:perform:)` hands the id to a closure. A router of your own and
   `askItemIsPushed` work as before.
 - **`AskItemLink`: a tile that opens its item.** It is the button and the zoom in one, for tiles of your
-  own. AskKit's own tiles use it.
+  own, in a plain button style or the `style:` you give it. AskKit's own tiles use it.
 - **`AskEvidenceRows` and `AskEvidenceRow`: the list behind the evidence line**, ready made for
   `evidenceDisclosure(_:)`. Every row the turn read, in order, each a button where the item can still be
   opened and plain text where it can't. The list's identifier is `AskAccessibility.evidenceRows`.
@@ -78,11 +78,21 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   `for:` is nil by default, so a call without it still compiles. If your `refine` calls it, pass the first
   answer's `questionKind`: a count or a total then shows no tiles, and a superlative leaves out its
   runner-up.
+- **A photo waiting to be sent is just the photo, with an ✕ on its corner.** The "Photo attached" line and the
+  glass behind it are gone, and the photo is bigger. VoiceOver still says "Photo attached" and your label.
 - **A yes-or-no can show tiles.** Nothing else about it changes: it has no basis line and no "Another
   pick". `AskQuestionKind.showNoTiles` still lists it, and no longer says which answers show tiles.
 
 ### Fixed
 
+- **The question's menu opens where you click on the Mac.** Its first item is now "Copy question", in every
+  language: macOS adds an empty row above a menu item called just "Copy", which put the menu 33 pt too high.
+  The item in the File menu has the new name too.
+- **The question's menu and a suggestion's show their icons on the Mac.**
+- **A tip no longer comes up over your photo picker.** Opened from the composer's button with the keyboard up,
+  the picker took the keyboard down, which read as the first screen coming clear: the "Hide a Suggestion" tip
+  came up over the picker, which took no taps until the tip was closed. The tips now wait for the next
+  question once that button, or a `composerAccessory` of yours, has been tapped.
 - **The tiles under an answer are the things it names.** The on-device model could name the right thing
   and then list everything it had read, so the pictures contradicted the words. Now a thing it listed
   gets no tile when the words name only others, and "which is my oldest?" shows the oldest without the

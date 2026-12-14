@@ -11,7 +11,7 @@ public import SwiftUI
 /// as two columns of blocks.
 ///
 /// **The turn's long-press menu lives here and nowhere else.** Its actions
-/// (Copy, Copy answer, Edit & Resend, Ask again) hang off the thing that is
+/// (Copy question, Copy answer, Edit & Resend, Ask again) hang off the thing that is
 /// unambiguously the reader's: their question. The answer's prose has no menu
 /// of AskKit's: a long press on it selects a word with the system's own Copy,
 /// Look Up and Translate (`AskAnswerProse`), and "Copy answer" here copies the
@@ -110,7 +110,7 @@ struct AskQuestionBubble: View {
     private var words: some View {
         Text(question)
             .font(.body)
-            // **Menu-bearing, not selectable.** Copy, Copy answer, Edit &
+            // **Menu-bearing, not selectable.** Copy question, Copy answer, Edit &
             // Resend and Ask again reach a reader's touch through this
             // menu and nowhere else in AskUI (VoiceOver has them as
             // actions too, below), and the question's tip tells the reader
@@ -156,66 +156,69 @@ struct AskQuestionBubble: View {
             Spacer(minLength: 48)
             content
                 .contextMenu {
-                    if !question.isEmpty {
-                        Button {
-                            onCopy()
-                        } label: {
-                            Label {
-                                Self.copyTitle
-                            } icon: {
-                                Image(systemName: "document.on.document")
+                    Group {
+                        if !question.isEmpty {
+                            Button {
+                                onCopy()
+                            } label: {
+                                Label {
+                                    Self.copyTitle
+                                } icon: {
+                                    Image(systemName: "document.on.document")
+                                }
                             }
+                            .accessibilityIdentifier(AskAccessibility.questionCopy)
                         }
-                        .accessibilityIdentifier(AskAccessibility.questionCopy)
+                        // **Optional, and nil is a real state.** A turn with no
+                        // prose yet (waiting for its first word, stopped before
+                        // it, failed outright) has nothing to put on the
+                        // clipboard, and an item that copies an empty string is
+                        // worse than no item. The answer's own prose selects a
+                        // word or a range with the system's menu
+                        // (`AskAnswerProse`); this item copies the whole answer in
+                        // one tap.
+                        if let onCopyAnswer {
+                            Button {
+                                onCopyAnswer()
+                            } label: {
+                                Label {
+                                    Self.copyAnswerTitle
+                                } icon: {
+                                    Image(systemName: "document.on.clipboard")
+                                }
+                            }
+                            .accessibilityIdentifier(AskAccessibility.questionCopyAnswer)
+                        }
+                        if canAskAgain {
+                            Button {
+                                onEdit()
+                            } label: {
+                                Label {
+                                    Self.editTitle
+                                } icon: {
+                                    Image(systemName: "pencil")
+                                }
+                            }
+                            .accessibilityIdentifier(AskAccessibility.questionEdit)
+                            Button {
+                                onAskAgain()
+                            } label: {
+                                Label {
+                                    Self.askAgainTitle
+                                } icon: {
+                                    Image(systemName: "arrow.clockwise")
+                                }
+                            }
+                            .accessibilityIdentifier(AskAccessibility.questionAskAgain)
+                        }
                     }
-                    // **Optional, and nil is a real state.** A turn with no
-                    // prose yet (waiting for its first word, stopped before
-                    // it, failed outright) has nothing to put on the
-                    // clipboard, and an item that copies an empty string is
-                    // worse than no item. The answer's own prose selects a
-                    // word or a range with the system's menu
-                    // (`AskAnswerProse`); this item copies the whole answer in
-                    // one tap.
-                    if let onCopyAnswer {
-                        Button {
-                            onCopyAnswer()
-                        } label: {
-                            Label {
-                                Self.copyAnswerTitle
-                            } icon: {
-                                Image(systemName: "document.on.clipboard")
-                            }
-                        }
-                        .accessibilityIdentifier(AskAccessibility.questionCopyAnswer)
-                    }
-                    if canAskAgain {
-                        Button {
-                            onEdit()
-                        } label: {
-                            Label {
-                                Self.editTitle
-                            } icon: {
-                                Image(systemName: "pencil")
-                            }
-                        }
-                        .accessibilityIdentifier(AskAccessibility.questionEdit)
-                        Button {
-                            onAskAgain()
-                        } label: {
-                            Label {
-                                Self.askAgainTitle
-                            } icon: {
-                                Image(systemName: "arrow.clockwise")
-                            }
-                        }
-                        .accessibilityIdentifier(AskAccessibility.questionAskAgain)
-                    }
+                    // Menu-item icons are hidden by default on iPadOS 27 and
+                    // in macOS 27 context menus, so the items' symbols would
+                    // vanish on iPad and the Mac while the phone kept them.
+                    // Inside the menu: on the Mac a style set round
+                    // `.contextMenu` doesn't reach its items.
+                    .labelStyle(.titleAndIcon)
                 }
-                // Menu-item icons are hidden by default on iPadOS 27 and in
-                // macOS 27 context menus, so the items' symbols would vanish
-                // on iPad and the Mac while the phone kept them. Opting back
-                // in makes the code and what renders agree.
-                .labelStyle(.titleAndIcon)
                 // **The tip on the bubble, not the `HStack`**, whose spacer
                 // would put the arrow in the middle of the row. Its anchor
                 // comes and goes behind the bubble (`askPopoverTip`), so the
@@ -330,8 +333,13 @@ struct AskQuestionBubble: View {
     // One spelling of each item, for the menu, its VoiceOver action and the
     // Mac menu bar's item for the newest turn (`AskCommands`).
 
+    /// **"Copy question", not "Copy".** On the Mac, macOS adds an empty row to
+    /// the top of a context menu with an item called exactly "Copy", so the
+    /// menu opened 33 pt above the click: measured in a SwiftUI app of nothing
+    /// else, where "Copy question", "Cut" and "Share" opened at it (macOS
+    /// 27.3).
     static var copyTitle: Text {
-        Text("Copy", bundle: #bundle, comment: "Menu item that copies the reader's own Ask question to the clipboard; and the Mac menu item, in the File menu, that copies the newest question.")
+        Text("Copy question", bundle: #bundle, comment: "Menu item that copies the reader's own Ask question to the clipboard; and the Mac menu item, in the File menu, that copies the newest question.")
     }
 
     /// Also the prose's VoiceOver action (`AskAnswerProse`).
@@ -419,7 +427,7 @@ private struct AskQuestionPhotoView: View {
 
     static func label(for photo: AskQuestionPhoto) -> Text {
         photo.label.isEmpty
-            ? Text("Photo attached", bundle: #bundle, comment: "Title on the chip above the Ask composer while a photo waits to go with the reader's next question. Also what VoiceOver calls a photo above a question when the app gave it no description.")
+            ? AskPhotoChip.attachedLabel
             : Text(verbatim: photo.label)
     }
 }
