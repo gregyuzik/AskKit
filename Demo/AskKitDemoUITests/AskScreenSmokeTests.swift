@@ -2049,6 +2049,45 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         )
     }
 
+    /// A card answered at the thread's end leaves the thread there: the card
+    /// takes its line's place and gives up the line's height, and what stands
+    /// under it stays where it was.
+    ///
+    /// The failure it guards: `AskScrollFollow.cardAnswered()`'s, where the
+    /// thread was left 26 pt past its end.
+    @MainActor
+    func testACardAnsweredAtTheEndOfTheThreadLeavesItThere() {
+        let app = launchScripted()
+        let field = app.textFields[Ids.field]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        let send = app.buttons[Ids.send]
+        for question in ["Which books are from 1967", "What records do I own", "Can I lend The Peregrine to Sam?"] {
+            field.tap()
+            enter(question, into: field)
+            // **The pause is what sets it off**, as a reader rereading the
+            // question makes it: the answer is ready sooner after Send, and
+            // only under one that came that fast did the scroll view leave the
+            // thread past its end. Sent at once, this passes without the fix.
+            RunLoop.current.run(until: Date().addingTimeInterval(3))
+            send.tap()
+            wait(send, label: "Write a question")
+        }
+        let decline = app.buttons[Ids.proposalDecline]
+        XCTAssertTrue(decline.waitForExistence(timeout: turnTimeout))
+        // The newest turn's: the thread is lazy, and lists the turns above too.
+        let evidence = { [self] in lowestFrame(of: [Ids.evidence], in: app) }
+        let before = restingReadings(
+            "The line under the card, over the composer",
+            reading: { [evidence(), send.frame] }, where: { $0[0].maxY <= $0[1].minY }
+        )[0]
+
+        decline.tap()
+        XCTAssertTrue(element(Ids.proposalOutcome, in: app).waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(element(Ids.proposalLine, in: app).waitForNonExistence(timeout: uiTimeout))
+        let after = restingReadings("The line under the answered card", reading: { [evidence()] })[0]
+        XCTAssertEqual(after.maxY, before.maxY, accuracy: 2, "The thread is still at its end.")
+    }
+
     /// Under a card that is the whole answer stand the evidence line and the
     /// thumbs, where an answer's words have them, and VoiceOver comes to them
     /// last: the question, the line, the card's buttons and then these, as the

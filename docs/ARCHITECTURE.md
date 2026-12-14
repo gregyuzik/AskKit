@@ -1513,6 +1513,9 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
   resize. The half-second covers a step back up from rest at the foot, which no sample can tell from
   the reader's scroll. A hand on the thread, or the thread's own jump, ends the resize sooner, and a
   request the thread has already answered by the time the screen gets to it is left alone.
+- **An answered card.** A card answered with the thread at rest at its end takes its line's place, 26 pt
+  up, and the thread scrolls to its new end in the same frame, so the card stays where it was. The scroll
+  view does that itself only some of the time (`AskScrollFollow.cardAnswered()`).
 - **Coming back.** The thread coming back into view, from a pushed item or another tab, is no new
   question: a reader is where they left it, and only one the follow was taking down a streaming answer
   is taken to its end.

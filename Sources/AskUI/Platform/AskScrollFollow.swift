@@ -165,15 +165,44 @@ final class AskScrollFollow {
     ///
     /// A thread that fits is showing everything there is to show, so no
     /// scroll on this screen runs unless this holds. The follow, the scroll
-    /// that brings a new question into view and a resize's each check it, and
-    /// the pill's scroll comes only from a pill that shows only while it
-    /// holds.
+    /// that brings a new question into view, a resize's and an answered card's
+    /// each check it, and the pill's scroll comes only from a pill that shows
+    /// only while it holds.
     private(set) var isScrollable = false
 
     /// How many times a resize has asked for the thread's foot. `AskScreen`
     /// scrolls there, instantly, each time this changes while
     /// `keepsFootThroughResize` still holds (`geometryChanged(_:at:)`).
     private(set) var footRequests = 0
+
+    /// How many times a card has been answered with the thread at rest at its
+    /// end. `AskScreen` scrolls back to the end, instantly, each time this
+    /// changes (`cardAnswered()`).
+    private(set) var endRequests = 0
+
+    /// The reader has answered a card, and the thread is about to get shorter:
+    /// the card takes its line's place, 26 pt up (`AskProposalLine`). Called
+    /// before the store hears the answer, so the thread is read as it was, and
+    /// scrolls in the update that moves the card.
+    ///
+    /// **The scroll view may keep the thread at its end, and may not.** Apple
+    /// says no more than "may keep the bottom edge scrolled to the bottom"
+    /// (`ScrollContentOffsetAdjustmentBehavior.automatic`). On an iPhone 18 Pro
+    /// simulator with iOS 27.3 it did under an answer that had taken two
+    /// seconds. Under one that came half a second behind the keyboard it left
+    /// the thread 26 pt past its end until the next scroll, and where the tap
+    /// also put the keyboard away, 271 pt past it.
+    ///
+    /// **Asked for by the tap, not read off content that got shorter.** The
+    /// card changes height in one frame, so an instant scroll lands in that
+    /// frame and leaves the card where it was. The evidence rows close on an
+    /// animation, and scrolled to the end as they began to, the thread jumped
+    /// 56 pt ahead of them.
+    func cardAnswered() {
+        guard isScrollable, scrollPhase == .idle, let lastGeometry,
+              abs(lastGeometry.distanceFromContentFoot) <= 1 else { return }
+        endRequests += 1
+    }
 
     /// The last turn's measured height: the follow's trigger, and nothing
     /// else.

@@ -1581,6 +1581,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     guard follow.keepsFootThroughResize, follow.isScrollable else { return }
                     scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
                 }
+                #if os(iOS)
+                // **An answered card leaves the thread at its end**
+                // (`AskScrollFollow.cardAnswered()`). Instant, and from
+                // `onChange` where the scrolls above are tasks: the row is
+                // built already, and a task's scroll could come a frame after
+                // the card moved. On iOS alone, where it was traced.
+                .onChange(of: follow.endRequests) { _, _ in
+                    scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
+                }
+                #endif
                 .onChange(of: jumpRequest) { _, _ in
                     scrollThreadItself {
                         withAnimation(threadMotion) {

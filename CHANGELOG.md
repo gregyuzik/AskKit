@@ -133,6 +133,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **Opening an item and coming back leaves the chat where it was.** With the navigation bar minimized, each
   trip to an item's page could bring the reader back 54 pt from where they were. The bar now minimizes and
   opens without moving the chat under it.
+- **A card you answer at the end of the chat stays where it is.** The chat could be left past its end, with
+  empty space under the card until the next scroll, most of all when the tap also put the keyboard away.
 - **A photo moves the first screen with it** as it arrives over the composer or is taken out. The first
   screen used to jump.
 - **Typing on a hardware keyboard moves nothing.** In a tab bar's slot, the composer takes the place of the
