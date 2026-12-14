@@ -8,9 +8,10 @@ import Testing
 /// The screen moves on one animation, and that animation is the keyboard's.
 ///
 /// UIKit moves the first screen's column and the composer with the keyboard, on
-/// the keyboard's own spring. SwiftUI draws the rest of the same move (the top
-/// of the column fading, Done arriving, the thread taking the first screen's
-/// place as a suggestion's tap puts the keyboard away) on `AskStage.animation`.
+/// the keyboard's own spring. SwiftUI draws the rest of the same move (the mark
+/// fading where it has too little room, Done arriving, the thread taking the
+/// first screen's place as a suggestion's tap puts the keyboard away) on
+/// `AskStage.animation`.
 /// They stay in step only while the two are one spring.
 @MainActor
 @Suite(.hangBackstop) struct AskKeyboardSpringTests {

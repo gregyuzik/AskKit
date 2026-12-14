@@ -98,10 +98,15 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **A yes-or-no can show tiles.** Nothing else about it changes: it has no basis line and no "Another
   pick". `AskQuestionKind.showNoTiles` still lists it, and no longer says which answers show tiles.
 - **The first screen slides up whole with the keyboard.** The gaps between its lines no longer close, and
-  the mark, the headline, the sentence and the caveat fade together where the keyboard leaves no room for
-  them. On a tall phone the mark and the headline used to stay; an iPad held upright still shows all of it.
+  the headline, the sentence and the caveat fade together where the keyboard leaves no room for them. On a
+  tall phone the headline used to stay; an iPad held upright still shows all of it.
   At rest the column sits a little lower on an iPhone, an iPad and the Mac, in the middle of the space over
   the composer.
+- **Your mark stays on the first screen while the reader types.** It stands over the suggestions, in the middle
+  of the room the words leave, and gets there on the keyboard's own animation. The words are all but gone by
+  the time it reaches them. Where that is too little room for it, on a short phone or with a photo waiting, it
+  fades too. On iOS the mark you draw is now in a hosting controller, with the environment of the screen
+  around it.
 
 ### Fixed
 

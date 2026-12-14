@@ -1307,15 +1307,27 @@ inside the keyboard's animation, and `AskKeyboardReader` hears it come and go in
 safe area it changes (`SafeAreaRegions.keyboard`) and not from its notifications, which reach an observer
 after the pass. So whatever the screen changes in answer is laid out there too, and UIKit carries it from
 where it is to where it ends on the keyboard's spring: one start, one curve, and one turn back if the
-reader changes their mind half-way. It carries two things:
+reader changes their mind half-way. It carries three things:
 - **Making room.** A first screen with two halves slides up whole until its end, the starters and the
-  disclosure, stands over the composer. Nothing in the column moves against the rest of it. What no longer
-  fits at the top, the half that only informs, fades on the same spring; where the whole column fits, as on
-  an iPad upright, it stays. Not in compact height or at the accessibility sizes, where the scroll view
-  keeps the reader's place.
+  disclosure, stands over the composer. Nothing in the column but the mark moves against the rest of it. What
+  no longer fits at the top, the words that only inform, fades; where the whole column fits, as on an iPad
+  upright, it stays. Not in compact height or at the accessibility sizes, where the scroll view keeps the
+  reader's place.
+- **The mark, over the starters.** It goes up less than the column, to the middle of the room the words leave
+  (`AskFirstScreenRoom`), and fades with them where that is too little for it, as with a photo waiting. The
+  distance is worked out from sizes alone, since the scroll view settles on its offset a pass later.
 - **The composer rising out of the slot**, from the face's place to the keyboard's top edge, and back.
 
-Neither changes on a stream.
+Both of the column's own changes, the mark's move and the words' fade, are UIKit's too (`AskCarried`): each
+is drawn in a hosting controller, whose view is changed in the pass that lays the screen out for the
+keyboard. A SwiftUI offset and fade there ran two to three frames behind the column. The words fade on the
+move's own progress, steeply enough to be under a third of their strength where the mark reaches them, about
+a fifth of the way, and come back as it leaves them (`AskCarriedFade`). When the keyboard turns back, the
+fade goes on from what is on screen, so a turn in the move's first tenth of a second can leave them stronger
+than that under the mark for a moment. While VoiceOver is running they stay, and so does the mark's place
+over them.
+
+None of it changes on a stream.
 
 ### The first screens
 
@@ -2094,7 +2106,7 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   hand-down](#the-hand-down)).
 - **ink**: what the reveal paints: glyphs already laid out, brought up from a blur (`AskRevealRenderer`).
 - **making room**: a first screen sliding up whole with the keyboard, so what to ask stands over the
-  composer, and what only informs fading where it no longer fits.
+  composer, and the words that only inform fading where they no longer fit, with the mark in their place.
 - **mark**: the host's glyph (`mark(_:)`, or `AskDefaultMark`), lit in the wait row and on the ready
   first screen, unlit on the other two.
 - **mirror**: `AskModelStatus`, the main-actor copy of the seam's state that the screen reads: the next
