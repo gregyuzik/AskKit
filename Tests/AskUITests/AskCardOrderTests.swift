@@ -7,9 +7,14 @@ import Testing
 
 @testable import AskUI
 
-/// Where the evidence line and the thumbs stand in a turn that puts up a card,
-/// read off a render of its row: the host's footer is drawn red, over the
-/// card, and what the evidence line opens onto green, right under the line.
+/// Where the evidence line stands in a turn that puts up a card, read off a
+/// render of its row by what the line opens onto, drawn green right under it.
+/// The host's footer is drawn red: over the card, and under an answer's words.
+///
+/// **Not by what changes between two renders**, with the thumbs and without
+/// them: one render in 60 drew the card itself another way. The demo's UI tests
+/// check that the line and the thumbs stand together
+/// (`AskScreenSmokeTests`).
 @MainActor
 @Suite("The evidence line beside a card", .hangBackstop) struct AskCardOrderTests {
     private nonisolated static let card = AskProposal(title: "Daily Pick", actionLabel: "Turn On")
@@ -20,44 +25,32 @@ import Testing
         return turn
     }
 
-    /// Where each stands down the row: the footer, the thumbs, which are all
-    /// that a picture without them lacks, and what the line opens onto.
+    /// Where the footer and what the line opens onto stand down the row.
     private func places(
         in turn: AskTurn<UIRow>, phase: AskProposalPhase? = .awaiting
-    ) throws -> (footer: ClosedRange<Int>, thumbs: ClosedRange<Int>, opened: ClosedRange<Int>) {
-        let rated = try draw(turn, rated: true, phase: phase)
-        let unrated = try draw(turn, rated: false, phase: phase)
-        try #require(rated.pixelsHigh == unrated.pixelsHigh, "The thumbs stand in the line's own height.")
-        let thumbs = (0..<rated.pixelsHigh).filter { y in
-            (0..<rated.pixelsWide).contains { rated.colorAt(x: $0, y: y) != unrated.colorAt(x: $0, y: y) }
-        }
-        return (
-            try band(rated, green: false),
-            try #require(thumbs.first)...(try #require(thumbs.last)),
-            try band(rated, green: true)
-        )
+    ) throws -> (footer: ClosedRange<Int>, opened: ClosedRange<Int>) {
+        let picture = try draw(turn, phase: phase)
+        return (try band(picture, green: false), try band(picture, green: true))
     }
 
-    /// The footer, then the line and the card, then the thumbs and what the
-    /// answer read: the same once the reader has answered the card.
+    /// The footer, then the line and the card, then the evidence line and what
+    /// it opens onto: the same once the reader has answered the card.
     @Test(arguments: [AskProposalPhase.awaiting, .done(nil), .declined])
-    func aCardThatIsTheWholeAnswerHasThemUnderIt(phase: AskProposalPhase) throws {
+    func aCardThatIsTheWholeAnswerHasItUnderIt(phase: AskProposalPhase) throws {
         let places = try places(in: turn("", proposal: Self.card), phase: phase)
-        #expect(places.thumbs.lowerBound - places.footer.upperBound > 60, "The card is between them.")
-        #expect(places.thumbs.upperBound < places.opened.lowerBound)
+        #expect(places.opened.lowerBound - places.footer.upperBound > 60, "The card is between them.")
     }
 
-    /// An answer with words of its own keeps them under its words, with a card
+    /// An answer with words of its own keeps it under its words, with a card
     /// after them or without one.
-    @Test(arguments: [nil, card]) func anAnswerWithWordsHasThemUnderItsWords(proposal: AskProposal?) throws {
+    @Test(arguments: [nil, card]) func anAnswerWithWordsHasItUnderItsWords(proposal: AskProposal?) throws {
         let places = try places(in: turn("It isn't on yet.", proposal: proposal))
-        #expect(places.thumbs.upperBound < places.opened.lowerBound)
         #expect(places.opened.upperBound < places.footer.lowerBound)
     }
 
-    private func draw(_ turn: AskTurn<UIRow>, rated: Bool, phase: AskProposalPhase?) throws -> NSBitmapImageRep {
+    private func draw(_ turn: AskTurn<UIRow>, phase: AskProposalPhase?) throws -> NSBitmapImageRep {
         let row = threadRow(
-            turn, morph: try drawnNamespace(), offersFeedback: rated, proposalPhase: turn.answer?.proposal == nil ? nil : phase
+            turn, morph: try drawnNamespace(), offersFeedback: true, proposalPhase: turn.answer?.proposal == nil ? nil : phase
         ) {
             Color(red: 0, green: 1, blue: 0).frame(height: 10)
         } footer: {
