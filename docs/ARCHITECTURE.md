@@ -982,8 +982,9 @@ answer's language, and dropped, stays here:
 `AskSpotlightDomain` is an `AskDomain` whose search is AskKit's: one tool, `search_items`
 (`AskSpotlightTool`), over the items an app has filed in Spotlight. The host describes them once
 (`AskSpotlightItems`), and [ADOPTING.md](ADOPTING.md#searching-what-is-already-in-spotlight) has a whole
-domain. It lives in AskCore, where it costs a host that doesn't use it nothing at launch: CoreSpotlight is
-loaded by what AskCore links anyway.
+domain. It lives in AskCore, since a host that doesn't use it pays nothing for it at launch: a Mac client
+loaded the same libraries with it as without (700 with AskCore alone, 711 with AskUI), CoreSpotlight
+among them both times.
 
 **AskKit's own tool, over Apple's index.** Apple's `SpotlightSearchTool` ("Making your indexed content
 available to Foundation Models") searches the same items, and is the place to start again when it changes.
