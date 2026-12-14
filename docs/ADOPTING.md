@@ -419,6 +419,10 @@ target that also builds for tvOS or watchOS wraps the domain in `#if os(iOS) || 
 are filed under. For items filed with `indexAppEntities(_:)` that is the entity type's name, such as
 `"BookEntity"`, and their ids begin with it: `BookEntity/42`. Only these domains are searched.
 
+**File a name with each item.** Apple's `CSSearchableItem` page asks for `title`, `displayName` and
+`contentType` at a minimum. An answer shows the title, or the display name where there is none, and an item
+with neither is left out.
+
 **Say which dates and ratings they carry.** Ask can search only by what is filed. With
 `with: [.releaseDate, .dateAdded, .rating]` the model can also ask for the oldest, for what was added last
 month or for the highest rated. Those read `contentCreationDate`, `addedDate` and `rating` on the items'
@@ -436,6 +440,11 @@ Return nil for one that is gone, and no answer shows it. To add tools, write `to
 
 When Spotlight is slow or fails, the model is told that the search didn't work, not that nothing was
 found, and the log says why (category `ask`).
+
+**Try it on a Mac or a device first.** An item can be found only once Spotlight has taken it in, and until
+then a search finds nothing, with no error. On a Mac that took about two seconds. On a busy iPhone simulator
+(iOS 27.3) it took more than a minute, and once an app's items weren't found in seven. Where a simulator
+finds nothing, wait and ask again before looking for a mistake in the app.
 
 ## The seam, the store and the screen
 

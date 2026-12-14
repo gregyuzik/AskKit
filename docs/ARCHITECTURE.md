@@ -1007,6 +1007,12 @@ showed the right items, or said the right thing, for 24 of the 34.
 - **Late and failed are not empty.** Spotlight gets 5 seconds a look, because under load it can go minutes
   without answering. Then the model is told that the search didn't work, the log says why, and the
   overview says there is something to ask about.
+- **An item filed a moment ago can be missing, and nothing says so.** Spotlight answers
+  this query from what it has taken in so far. It made plainer ones wait for the new items, probably because
+  they asked for no ranking: on a busy iPhone simulator with iOS 27.3, 35 of 35 had no answer in 10 seconds,
+  and `searchd` logged "Stalling … because the task has data in the set queue". AskKit's answered at once,
+  the first time with nothing and the next four with the item. Ranked stays: a reader mostly asks about
+  things filed long before, and a search that waits would time out.
 - **A date the host didn't name is left out** of what the model reads: a file's creation date is no release
   date.
 
