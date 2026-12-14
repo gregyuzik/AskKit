@@ -173,9 +173,10 @@ final class AskScrollFollow {
     /// `keepsFootThroughResize` still holds (`geometryChanged(_:at:)`).
     private(set) var footRequests = 0
 
-    /// How many times a card has been answered with the thread at rest at its
-    /// end. `AskScreen` scrolls back to the end, instantly, each time this
-    /// changes (`cardAnswered()`).
+    /// How many times the thread has had to be at its end at once: a card
+    /// answered with the thread at rest there (`cardAnswered()`), and each
+    /// sample that shows an opening chat anywhere else (`isOpening(at:)`).
+    /// `AskScreen` scrolls there, instantly, each time this changes.
     private(set) var endRequests = 0
 
     /// The reader has answered a card, and the thread is about to get shorter:
@@ -252,6 +253,11 @@ final class AskScrollFollow {
     /// view isn't taken for an arrival. Ignored by observation for
     /// `lastGeometry`'s reason.
     @ObservationIgnored private var arrivedTurn: UUID?
+
+    /// When a chat read back or opened last appeared, until something else
+    /// moves the thread (`isOpening(at:)`). Ignored by observation for
+    /// `lastGeometry`'s reason.
+    @ObservationIgnored private var openedAt: TimeInterval?
 
     /// Whether the thread was following a streaming answer, the reader at
     /// its foot, as it last went out of view (`threadDisappeared()`). Ignored
@@ -391,6 +397,18 @@ final class AskScrollFollow {
     /// the reader's (`followsGrowth(at:)`).
     func ownsGrowth(at now: TimeInterval) -> Bool {
         isStreaming || ownGrowthSince.map { now - $0 < Self.ownGrowthWindow } ?? false
+    }
+
+    /// Whether a chat read back or opened is still being laid out at `now`,
+    /// and so is kept at its end by instant scrolls and never glides.
+    ///
+    /// **Its rows start at the lazy stack's estimates.** Traced on an iPhone 18
+    /// Pro simulator, a chat of two turns came back 1704 pt tall, then 1164,
+    /// then 1216 as its rows were measured, inside 0.1 s. Glided to its end it
+    /// was 540 pt past it and slid back for half a second, and scrolled there
+    /// once it was left 394 pt short.
+    func isOpening(at now: TimeInterval = Date.timeIntervalSinceReferenceDate) -> Bool {
+        openedAt.map { now - $0 < Self.ownGrowthWindow } ?? false
     }
 
     /// Whether the thread is inside `resizeWindow` of its width changing
@@ -608,6 +626,9 @@ final class AskScrollFollow {
         }
         // Set last: the request above, and the step set aside before it, read
         // whether the sample before this one answered the resize.
+        if isOpening(at: now), scrollable, !isReaderScrolling, abs(geometry.distanceFromContentFoot) > 1 {
+            endRequests += 1
+        }
         resizeAnswered = !scrollable || (distance <= 0 && geometry.distanceFromContentFoot >= -1)
         newestQuestionMoved()
     }
@@ -654,6 +675,7 @@ final class AskScrollFollow {
             // mid-resize.
             endGlide()
             resizeKeepsFoot = false
+            openedAt = nil
         } else if wasTheReaders, !isReaderScrolling, followsGrowth(at: now), let lastGeometry,
                   lastGeometry.distanceFromContentFoot - Self.restingTrailingSpace > Self.followWithin {
             // The thread grew out from under a hand that never scrolled up.
@@ -791,8 +813,12 @@ final class AskScrollFollow {
     /// `showsJumpPill` took the settled rule, so the reader got no pill either,
     /// until the turn ended. Both ways, so a stream this follow last heard of
     /// never outlives its turn.
+    ///
+    /// `opens` says the last turn came with its answer, a chat read back or
+    /// opened rather than a question just asked (`isOpening(at:)`).
     func threadAppeared(
-        lastTurn: UUID, streaming: Bool, at now: TimeInterval = Date.timeIntervalSinceReferenceDate
+        lastTurn: UUID, streaming: Bool, opens: Bool = false,
+        at now: TimeInterval = Date.timeIntervalSinceReferenceDate
     ) -> Bool {
         if lastTurn == arrivedTurn, !leftFollowingAStream {
             if streaming != isStreaming { streamingChanged(streaming, at: now) }
@@ -802,6 +828,7 @@ final class AskScrollFollow {
         leftFollowingAStream = false
         isStreaming = streaming
         jumped(at: now)
+        if opens { openedAt = now }
         return true
     }
 
@@ -822,6 +849,7 @@ final class AskScrollFollow {
     /// short.
     func jumped(at now: TimeInterval = Date.timeIntervalSinceReferenceDate) {
         resizeKeepsFoot = false
+        openedAt = nil
         isAtFoot = true
         isFar = false
         hasUnseenGrowth = false

@@ -1453,10 +1453,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     /// Takes the thread to its end on a glide, or with `jump` under Reduce
     /// Motion, which takes the position without the travel (house rule 8), and
-    /// where it is to be there `atOnce`.
-    private func glideThread(atOnce: Bool = false, jump: () -> Void) {
+    /// for a chat that is opening (`AskScrollFollow.isOpening(at:)`).
+    private func glideThread(jump: () -> Void) {
         scrollThreadItself {
-            if reduceMotion || atOnce { jump() } else { follow.glideToEnd() }
+            if reduceMotion || follow.isOpening() { jump() } else { follow.glideToEnd() }
         }
     }
 
@@ -1495,20 +1495,22 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // composer.
                 .task(id: store.lastTurnID) {
                     guard let lastTurn = store.lastTurnID,
-                          follow.threadAppeared(lastTurn: lastTurn, streaming: store.isThinking) else { return }
+                          follow.threadAppeared(
+                              lastTurn: lastTurn, streaming: store.isThinking,
+                              opens: store.turns.last?.isComplete == true
+                          ) else { return }
                     // **The end of the thread, whatever brought us here.** One
                     // target and one anchor: a question the reader just sent
                     // is at the end, and so is the answer they came back to on
                     // a restored conversation, or followed before they went.
                     // Why not the top of the screen: ARCHITECTURE.md, Rejected
                     // designs.
-                    guard follow.isScrollable else { return }
+                    //
                     // A question just asked is glided to. A chat read back or
-                    // opened is at its end from the start, with nothing to
-                    // travel past on the way.
-                    glideThread(atOnce: store.turns.last?.isComplete == true) {
-                        proxy.scrollTo(askThreadFoot, anchor: .bottom)
-                    }
+                    // opened is there at once, and kept there as its rows are
+                    // measured (`AskScrollFollow.isOpening(at:)`).
+                    guard follow.isScrollable else { return }
+                    glideThread { proxy.scrollTo(askThreadEnd, anchor: .bottom) }
                 }
                 // Whether the follow was following a stream as the thread
                 // went, which the task above reads as it comes back.
@@ -1561,16 +1563,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     follow.endGlide()
                     scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
                 }
-                #if os(iOS)
                 // **An answered card leaves the thread at its end**
-                // (`AskScrollFollow.cardAnswered()`). Instant, and from
-                // `onChange` where the scrolls above are tasks: the row is
-                // built already, and a task's scroll could come a frame after
-                // the card moved. On iOS alone, where it was traced.
+                // (`AskScrollFollow.cardAnswered()`), and an opening chat is
+                // kept at its own. Instant, and from `onChange` where the
+                // scrolls above are tasks: the row is built already, and a
+                // task's scroll could come a frame after the card moved. To the
+                // stack's bottom, for an opening chat's foot may not be built
+                // (`askThreadEnd`).
                 .onChange(of: follow.endRequests) { _, _ in
-                    scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
+                    scrollThreadItself { proxy.scrollTo(askThreadEnd, anchor: .bottom) }
                 }
-                #endif
                 .onChange(of: jumpRequest) { _, _ in
                     // The stack's bottom, not the foot inside it:
                     // `askThreadEnd` has the trace.
@@ -1665,6 +1667,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // and what to reproduce before reinstating it: ARCHITECTURE.md,
         // Rejected designs.
         .defaultScrollAnchor(.top, for: .alignment)
+        // A chat read back or opened is at its end from its first frame.
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
         // **All five numbers, raw**, because two consecutive samples are what
         // say whether the reader moved or the thread grew away from them:
         // `AskThreadGeometry` does the arithmetic and carries the trace for
