@@ -142,8 +142,8 @@ nonisolated public struct AskSnippetRow<Picture: View>: View {
                 .clipShape(.rect(cornerRadius: 8))
                 .accessibilityHidden(true)
             // `Color`s, since a hierarchical style is a level of the style
-            // around it (SwiftUI's `foregroundStyle(_:)`), and a link's is its
-            // tint: `.primary` drew the title in the link's blue.
+            // around it (SwiftUI's `foregroundStyle(_:)`), and a link can set
+            // that to its tint.
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))

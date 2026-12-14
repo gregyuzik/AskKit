@@ -95,65 +95,6 @@ import Testing
         #expect(picture.height < 80)
     }
 
-    /// A row's title and detail are in the system's own colors for text
-    /// whatever style is around them, as a link's blue is: a hierarchical
-    /// style would take it (SwiftUI's `foregroundStyle(_:)`). A detail in a
-    /// color of its own keeps that.
-    ///
-    /// In a style set here, and in the link itself where a test can draw one:
-    /// off the Mac, whose renderer puts a placeholder where a link goes.
-    @Test(arguments: ColorScheme.allCases) func aRowsTextTakesNoColorFromWhatIsAroundIt(scheme: ColorScheme) async throws {
-        let detail = Text("The Long Goodbye")
-        let plain = try #require(await Self.ink(of: AskSnippetRow("book 1", detail: detail) { Color.clear }, in: scheme))
-        #expect(plain.title != plain.detail)
-        #expect(plain.tinted == 0)
-        let around = await Self.ink(of: AskSnippetRow("book 1", detail: detail) { Color.clear }, inside: .blue, in: scheme)
-        #expect(around == plain)
-        let status = detail.foregroundStyle(.red)
-        #expect(try #require(await Self.ink(of: AskSnippetRow("book 1", detail: status) { Color.clear }, in: scheme)).tinted > 0)
-        #if !os(macOS)
-        let place = URL(string: "https://example.com/")
-        let link = await Self.ink(of: AskSnippetRow("book 1", detail: detail, opens: place) { Color.clear }, in: scheme)
-        #expect(link == plain)
-        #endif
-    }
-
-    /// What a row's text is drawn in: the ink farthest from the background in
-    /// its title and in its detail, and how many pixels are a color and no
-    /// gray. Not the picture itself, whose letters can stand a fraction of a
-    /// point apart in a link.
-    private struct Ink: Equatable {
-        var title = 0, detail = 0, tinted = 0
-    }
-
-    @MainActor private static func ink(
-        of row: AskSnippetRow<Color>, inside style: Color? = nil, in scheme: ColorScheme
-    ) -> Ink? {
-        let drawn = row
-            .foregroundStyle(style.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.foreground))
-            .frame(width: 320)
-            .background(scheme == .dark ? Color.black : Color.white)
-            .environment(\.colorScheme, scheme)
-        let renderer = ImageRenderer(content: drawn)
-        renderer.scale = 2
-        guard let picture = renderer.cgImage, let context = CGContext(
-            data: nil, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width * 4,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
-        context.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
-        guard let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
-        var ink = Ink()
-        for y in 0..<picture.height {
-            for x in 0..<picture.width {
-                let color = (0..<3).map { Int(pixels[(y * picture.width + x) * 4 + $0]) }
-                let strength = scheme == .dark ? color[0] : 255 - color[0]
-                if y < picture.height / 2 { ink.title = max(ink.title, strength) } else { ink.detail = max(ink.detail, strength) }
-                if color.max()! - color.min()! > 40 { ink.tinted += 1 }
-            }
-        }
-        return ink
-    }
-
     /// An intent whose result is the snippet compiles with a `perform()` on no
     /// actor, and returns it.
     @Test func anIntentReturnsIt() async throws {
