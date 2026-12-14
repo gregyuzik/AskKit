@@ -429,6 +429,11 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
             // What the answer offers to do comes last: the reader has read
             // what it found before being asked to act on it. Two steps behind
             // the footer's first piece, which leaves room for a footer of two.
+            //
+            // **The card takes its line's place in one frame**, with no
+            // animation, as the reader answers it. Moved there on a spring,
+            // the line showed through the card's fill for 0.2 s, and "Not
+            // done" was drawn over the buttons as they faded.
             if let proposal = turn.answer?.proposal, let proposalPhase {
                 VStack(alignment: .leading, spacing: 8) {
                     if showsProposalLine {
@@ -446,10 +451,6 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                         onOutcomeFocused: onProposalOutcomeFocused,
                         onOutcomeHeard: onProposalOutcomeHeard
                     )
-                    // The outcome can come while the card is still moving into
-                    // the line's place, and is laid out inside the card, not
-                    // where the card will end.
-                    .geometryGroup()
                 }
                 .askArrival(evidenceStep + 3)
             }
