@@ -1848,7 +1848,8 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    keep half an answer from a thrown-away attempt. The exception takes prose back only with time left for
    those first words (`AskEngine.restartFloor`); with less, the failure renders beneath the prose
    instead. The grounded retry reports `.restarted` too but takes nothing back: it runs only under
-   `.retrieval`, which never draws ungrounded prose.
+   `.retrieval`, which never draws ungrounded prose. A card's buttons, and AskKit's line over them, go once
+   the reader has answered: they say what can still be done, not what was said.
 
    *Why:* text that changes or vanishes while someone reads it teaches them to trust nothing on screen.
 6. **A session's tool set is fixed for its life, and a warm session only ever starts a new session.
