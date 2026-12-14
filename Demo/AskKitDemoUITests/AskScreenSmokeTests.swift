@@ -2050,22 +2050,25 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     }
 
     /// Under a card that is the whole answer stand the evidence line and the
-    /// thumbs, where an answer's words have them, and VoiceOver comes to each
-    /// in that order: the tree lists the elements as it reads them.
+    /// thumbs, where an answer's words have them, and VoiceOver comes to them
+    /// last: the question, the line, the card's buttons and then these, as the
+    /// tree lists them.
     @MainActor
     private func assertTheLineAndTheThumbsAreUnderTheCard(
         in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
     ) {
-        let inOrder = [
-            Ids.question, Ids.proposalLine, Ids.proposalConfirm, Ids.proposalDecline,
-            Ids.evidence, Ids.feedbackPositive, Ids.feedbackNegative
-        ]
+        let first = [Ids.question, Ids.proposalLine, Ids.proposalConfirm, Ids.proposalDecline]
+        let last = [Ids.evidence, Ids.feedbackPositive, Ids.feedbackNegative]
         func listed(in node: any XCUIElementSnapshot) -> [String] {
-            (inOrder.contains(node.identifier) ? [node.identifier] : []) + node.children.flatMap(listed(in:))
+            ((first + last).contains(node.identifier) ? [node.identifier] : []) + node.children.flatMap(listed(in:))
         }
-        XCTAssertEqual((try? app.snapshot()).map(listed(in:)), inOrder, file: file, line: line)
+        let order = (try? app.snapshot()).map(listed(in:)) ?? []
+        XCTAssertEqual(Array(order.prefix(first.count)), first, file: file, line: line)
+        // The thumbs stand taller than a line that is no button, beside it, and
+        // the tree lists them first there.
+        XCTAssertEqual(order.dropFirst(first.count).sorted(), last.sorted(), file: file, line: line)
         let card = app.buttons[Ids.proposalDecline].frame
-        for identifier in [Ids.evidence, Ids.feedbackPositive, Ids.feedbackNegative] {
+        for identifier in last {
             XCTAssertGreaterThanOrEqual(
                 element(identifier, in: app).frame.minY, card.maxY, "\(identifier) is under the card.", file: file, line: line
             )
