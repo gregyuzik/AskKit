@@ -1300,8 +1300,10 @@ Both of the column's own changes, the mark's move and the words' fade, are UIKit
 is drawn in a hosting controller, whose view is changed in the pass that lays the screen out for the
 keyboard. A SwiftUI offset and fade there ran two to three frames behind the column. The words fade on the
 move's own progress, steeply enough to be under a third of their strength where the mark reaches them, about
-a fifth of the way, and come back as it leaves them (`AskCarriedFade`). While VoiceOver is running they stay,
-and so does the mark's place over them.
+a fifth of the way, and come back as it leaves them (`AskCarriedFade`). When the keyboard turns back, the
+fade goes on from what is on screen, so a turn in the move's first tenth of a second can leave them stronger
+than that under the mark for a moment. While VoiceOver is running they stay, and so does the mark's place
+over them.
 
 None of it changes on a stream.
 
