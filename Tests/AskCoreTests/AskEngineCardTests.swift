@@ -190,17 +190,18 @@ extension AskEngineTests {
         script.toolEntries = AskCardExchangeTests.entries
         var another = offers(AskProposal(title: "Lend Go to Sam", actionLabel: "Lend"))
         another.toolEntries = AskCardExchangeTests.entries
-        session.scripts([script, another, grounded("Two.")])
+        session.scripts([script, another])
         _ = await record(engine.ask("Lend Rumours to Sam."))
         await engine.noteOutcome(.performing, of: Self.lend)
         await engine.noteOutcome(.confirmed("Lent to Sam"), of: Self.lend)
-        _ = await record(engine.ask("Lend him Go too."))
+        await engine.settledWarm()
         let told = "A card offered this: Lend Rumours to Sam (Lend). It was confirmed and is done. Lent to Sam."
         let second = AskOfferOutcome.second(.perform).text
         let newest = try #require(session.seededRecords.withLock { $0 }.last?.record.last)
         #expect(newest.card == told && AskCardExchangeTests.said(newest.toolEntries) == ["Rumours (1977)", told, second])
 
-        _ = await record(engine.ask("How many records do I own?"))
+        _ = await record(engine.ask("Lend him Go too."))
+        await engine.settledWarm()
         let seeded = try #require(session.seededRecords.withLock { $0 }.last?.record)
         #expect(seeded.map(\.card) == [told, Self.waiting.replacing("Rumours", with: "Go")])
         #expect(seeded.map { AskCardExchangeTests.said($0.toolEntries).count } == [1, 3])
