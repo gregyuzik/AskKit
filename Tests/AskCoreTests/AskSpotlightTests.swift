@@ -403,8 +403,8 @@ nonisolated private let notWorking = "The search isn't working right now, so wha
         var items = AskSpotlightItems("books", inEnglish: inEnglish)
         items.index = shelf.spotlight.index
         shelf.spotlight = items
-        let schema = try JSONEncoder().encode(AskSpotlightTool(items, context: context).parameters)
-        #expect(String(decoding: schema, as: UTF8.self).contains("English") == inEnglish)
+        let schema = try String(bytes: JSONEncoder().encode(AskSpotlightTool(items, context: context).parameters), encoding: .utf8)
+        #expect(schema?.contains("English") == inEnglish)
         #expect(shelf.searchPlanInstructions.contains("English") == inEnglish)
     }
 }
