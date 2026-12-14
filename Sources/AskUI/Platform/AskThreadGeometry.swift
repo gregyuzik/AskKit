@@ -52,6 +52,11 @@ nonisolated struct AskThreadGeometry: Equatable {
         contentHeight - containerHeight - insetTop - offset
     }
 
+    /// Where the content's foot rests on the bottom edge, as
+    /// `ScrollPosition.scrollTo(y:)` counts it: from zero at the top, where
+    /// `offset` is `-insetTop`.
+    var endOffset: CGFloat { contentHeight - containerHeight }
+
     /// Whether the content from `top` to `bottom` is whole between the bars:
     /// below the navigation bar and above the composer. A point's slack each
     /// way, for frames that land in fractions.

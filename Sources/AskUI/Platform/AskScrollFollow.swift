@@ -205,8 +205,8 @@ final class AskScrollFollow {
     }
 
     /// How many times the bars under the thread have risen over its end with
-    /// the reader at rest there. `AskScreen` scrolls to the new end, beside the
-    /// bars, each time this changes (`barsRose()`).
+    /// the reader at rest there. `AskThreadRise` scrolls to the new end, beside
+    /// the bars, each time this changes (`barsRose(at:)`).
     private(set) var riseRequests = 0
 
     /// The bars under the thread have taken more of its foot: the reader tapped
@@ -221,7 +221,8 @@ final class AskScrollFollow {
     /// isn't taken: ARCHITECTURE.md, Rejected designs.
     ///
     /// **Not a keyboard.** The caller reads the bars alone
-    /// (`AskKeyboardReader`), and a keyboard covers the thread's end as before.
+    /// (`AskKeyboardReader`): what a keyboard does to the thread's end is the
+    /// scroll view's own doing.
     ///
     /// **From where the reader left the thread** (`footDistanceAsLeft`), so it
     /// doesn't matter whether the scroll view's sample with the new inset came
@@ -238,6 +239,10 @@ final class AskScrollFollow {
               footDistanceAsLeft - Self.restingTrailingSpace <= 0 else { return }
         riseRequests += 1
     }
+
+    /// The offset of the thread's end (`AskThreadGeometry.endOffset`), or nil
+    /// for a thread that fits (`isScrollable`).
+    var endOffset: CGFloat? { isScrollable ? lastGeometry?.endOffset : nil }
 
     /// The last turn's measured height: the follow's trigger, and nothing
     /// else.

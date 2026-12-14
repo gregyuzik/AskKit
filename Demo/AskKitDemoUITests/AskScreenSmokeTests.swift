@@ -1854,7 +1854,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     ///
     /// The failure it guards: `AskScrollFollow.barsRose(at:)`'s, where nothing
     /// scrolled as the bar opened, and the thread's last 56 pt ended under the
-    /// face.
+    /// face. And `AskThreadRise`'s: sent up to the foot by its name, the thread
+    /// was held to it, and went to the end of the rows the reader opened next.
     @MainActor
     func testATapThatOpensTheTabBarTakesTheEndOfTheThreadUpWithIt() throws {
         try requireTheFaceInTheSlot()
@@ -1872,26 +1873,30 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let open = restingReadings("The last answer, over the face", reading: read) { $0[0].maxY <= $0[1].minY }
 
         root(app).swipeDown()
-        root(app).swipeUp()
-        XCTAssertTrue(library.waitForNonExistence(timeout: uiTimeout), "The reader's scroll down minimizes the bar.")
-        let minimized = restingReadings("The thread at its end, over the minimized bar", reading: read)
-        XCTAssertGreaterThan(minimized[0].maxY, open[0].maxY + 20, "The end of the thread came down with it.")
-        openTheBar()
-        _ = restingReadings("The end of the thread, over the face again", reading: read) {
-            abs($0[0].maxY - open[0].maxY) <= 2 && abs($0[1].minY - open[1].minY) <= 1
-        }
-
-        root(app).swipeDown()
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
             forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)),
             withVelocity: .slow, thenHoldForDuration: 0.3
         )
-        XCTAssertTrue(library.waitForNonExistence(timeout: uiTimeout), "Part of the way down minimizes it too.")
+        XCTAssertTrue(library.waitForNonExistence(timeout: uiTimeout), "Part of the way down minimizes the bar.")
         let before = restingReadings("A reader up the thread", reading: read)
-        XCTAssertGreaterThan(before[0].maxY, minimized[0].maxY + 20, "The thread's end is out of their sight.")
         openTheBar()
         let after = restingReadings("The face, over the open bar", reading: read) { abs($0[1].minY - open[1].minY) <= 1 }
         XCTAssertEqual(after[0].maxY, before[0].maxY, accuracy: 1, "The reader is where they were.")
+
+        root(app).swipeUp()
+        XCTAssertTrue(library.waitForNonExistence(timeout: uiTimeout), "All the way down minimizes it too.")
+        let minimized = restingReadings("The thread at its end, over the minimized bar", reading: read)
+        XCTAssertGreaterThan(minimized[0].maxY, open[0].maxY + 20, "The end of the thread came down with it.")
+        XCTAssertGreaterThan(before[0].maxY, minimized[0].maxY + 20, "Up the thread, its end was out of sight.")
+        openTheBar()
+        let back = restingReadings("The end of the thread, over the face again", reading: read) {
+            abs($0[0].maxY - open[0].maxY) <= 2 && abs($0[1].minY - open[1].minY) <= 1
+        }
+
+        app.buttons.matching(identifier: Ids.evidence).allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        XCTAssertTrue(element(Ids.evidenceRows, in: app).waitForExistence(timeout: uiTimeout), "The rows open.")
+        let opened = restingReadings("The last answer's rows, open", reading: read)
+        XCTAssertEqual(opened[0].minY, back[0].minY, accuracy: 20, "They open in place, under the line.")
     }
 
     /// Opens the lowest tile in reach and comes back, so many times over, and

@@ -139,6 +139,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   from the end of a chat, an item's page used to leave it 56 pt lower, its last lines under the composer.
 - **The end of the chat stays over the composer in the tab bar's slot.** Once the tab bar had minimized and
   opened again, the chat's last 56 pt ended under the composer.
+- **Tapping the minimized tab bar takes the end of the chat up with it.** With the composer in the tab bar's
+  slot, the bar opened over the last 56 pt of a chat left at its end. The chat now moves up as the bar opens,
+  and one you have scrolled up stays where it is.
 - **An item's page shrinks back into its tile** with `askItemDestination(for:)` and
   `askItemDestination(item:)`, as it did with a path. Back used to take it off the screen in one frame. And
   the way back no longer asks your closure for the page again.

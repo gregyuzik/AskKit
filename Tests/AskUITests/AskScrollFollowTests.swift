@@ -1251,7 +1251,7 @@ import Testing
         follow.barsRose(at: 110)
         if !sampleComesFirst { follow.geometryChanged(opened, at: 110) }
         #expect(follow.riseRequests == 1)
-        #expect(follow.isScrollable)
+        #expect(follow.endOffset == 394, "278 as a sample counts it, from under the bar at the top.")
 
         // On the way to the new end, and there.
         for offset in [250, 277.3] as [CGFloat] {
@@ -1301,10 +1301,10 @@ import Testing
         fits.contentHeight = 650
         fits.offset = -116
         follow.geometryChanged(fits, at: 100)
-        #expect(!follow.isScrollable, "All of it is over a minimized bar,")
+        #expect(follow.endOffset == nil, "All of it is over a minimized bar,")
         follow.geometryChanged(Self.overAnOpenBar(fits), at: 110)
         follow.barsRose(at: 110)
-        #expect(follow.isScrollable, "and not over an open one.")
+        #expect(follow.endOffset == 31, "and not over an open one.")
         #expect(follow.riseRequests == 1)
     }
 

@@ -1516,11 +1516,18 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
 - **An answered card.** A card answered with the thread at rest at its end takes its line's place, 26 pt
   up, and the thread scrolls to its new end in the same frame, so the card stays where it was. The scroll
   view does that itself only some of the time (`AskScrollFollow.cardAnswered()`).
+- **The tab bar opening.** A tap on a minimized tab bar opens it, and in a host with the slot the bars then
+  take 56 pt more of the thread's foot. The scroll view stays where it was, so the last lines ended under
+  the face. A reader at rest at the thread's end goes up with the bar; up the thread, or with a hand or a
+  scroll already moving it, the tap moves nothing (`AskScrollFollow.barsRose(at:)`). The thread is sent to
+  an offset, which the scroll view doesn't hold it to afterwards (`AskThreadRise`). The keyboard coming up
+  isn't the bars rising, and has no part in this.
 - **Coming back.** The thread coming back into view, from a pushed item or another tab, is no new
   question: a reader is where they left it, and only one the follow was taking down a streaming answer
   is taken to its end.
-- **The motion.** A new question's scroll, the follow and the pill's jump share one curve, ease-out over
-  0.25 s, with no travel under Reduce Motion; a resize's scroll is instant, the resize being the motion.
+- **The motion.** A new question's scroll, the follow, the pill's jump and the rise with a tab bar share one
+  curve, ease-out over 0.25 s, with no travel under Reduce Motion; a resize's scroll is instant, the resize
+  being the motion.
 - **The keyboard.** A drag puts it away as it begins, except on visionOS, and sending a question drops it.
   On iOS the composer's goes as a tap puts it away (`AskKeyboard`), with the composer riding it down:
   `scrollDismissesKeyboard(.immediately)`, which still serves a host's own field, resigned the composer only
@@ -1990,10 +1997,13 @@ Each is the obvious thing to try, ruled out for the reason given.
   question was clamped back down; held on the turn's own row, it changed the layout above the question
   mid-animation on a device, moving the thread twice for one question. It is anchored at its foot
   instead.
-- **`.defaultScrollAnchor(.bottom, for: .sizeChanges)` as the follow.** Instrumented, it never moved the
-  thread: an answer grew the content from 713 to 1,039 pt, and the offset didn't change. Whether the
-  anchor's dynamic `nil`/`.bottom` value never re-registers or the `.alignment` anchor outranks it wasn't
-  established. The follow is an explicit `scrollTo` on the foot; reproduce that before reinstating it.
+- **`.defaultScrollAnchor(.bottom, for: .sizeChanges)` as the follow, or for a tab bar opening.** It was first
+  turned down because, instrumented, it never moved the thread: an answer grew the content from 713 to
+  1,039 pt, and the offset didn't change. On an iPhone 18 Pro simulator with iOS 27.3 it does move it, for
+  too much. The role covers "the scroll view's content or container size", so it takes a reader at the end
+  up with the tab bar, which is wanted, and also up with the keyboard, and down to the end of any rows they
+  open in the last answer (the offset went from 277 to 1,610), which are to open in place. SwiftUI has no
+  role for the container alone. The follow and the tab bar's rise are each a scroll of their own.
 - **Measuring the first screen's column to choose its scroll anchors.** The scroll geometry
   (`containerSize` minus `contentInsets`) swung from 618 to 414 to 466 pt, settling on the content's own
   height, since the scroll view sizes to its content. A `GeometryReader` around the scroll view gave a

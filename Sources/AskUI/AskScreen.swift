@@ -1617,17 +1617,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 .onChange(of: follow.endRequests) { _, _ in
                     scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
                 }
-                // **A tab bar opening takes the end of the thread up with it**
-                // (`AskScrollFollow.barsRose()`), from `onChange` for the same
-                // reason: the two set off in one frame.
-                .onChange(of: follow.riseRequests) { _, _ in
-                    guard follow.isScrollable else { return }
-                    scrollThreadItself {
-                        withAnimation(threadMotion) {
-                            proxy.scrollTo(askThreadFoot, anchor: .bottom)
-                        }
-                    }
-                }
                 #endif
                 .onChange(of: jumpRequest) { _, _ in
                     scrollThreadItself {
@@ -1710,10 +1699,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // rather than floating it in the middle.
         //
         // **No `.sizeChanges` anchor, and that is a measurement, not an
-        // omission:** the anchor never moved this thread, so the follow is an
-        // explicit `scrollTo` on the foot (see `thread`). Why not the anchor,
-        // and what to reproduce before reinstating it: ARCHITECTURE.md,
-        // Rejected designs.
+        // omission:** it holds a reader at the thread's end through every
+        // change of size, rows they open in place and the keyboard included, so
+        // the follow is an explicit `scrollTo` on the foot (see `thread`) and a
+        // tab bar's rise a scroll of its own (`AskThreadRise`). What was
+        // measured: ARCHITECTURE.md, Rejected designs.
         .defaultScrollAnchor(.top, for: .alignment)
         // **All five numbers, raw**, because two consecutive samples are what
         // say whether the reader moved or the thread grew away from them:
@@ -1742,6 +1732,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .onScrollPhaseChange { _, phase in
             follow.scrollPhaseChanged(phase)
         }
+        // A tab bar opening under the thread's end takes it up. On iOS alone,
+        // where a tab bar minimizes.
+        .modifier(AskThreadRise(follow: follow, motion: threadMotion, scrollItself: scrollThreadItself))
         #endif
         .transition(reduceMotion ? AnyTransition(.opacity) : AnyTransition(.blurReplace))
     }
@@ -2499,6 +2492,45 @@ nonisolated private struct AskFirstScreenScrollTarget: ScrollTargetBehavior {
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
         let end = max(0, context.contentSize.height - context.containerSize.height)
         target.rect.origin.y = showsEnd ? end : min(max(target.rect.origin.y, 0), end)
+    }
+}
+
+/// Takes a reader at the thread's end up with a tab bar opening under it
+/// (`AskScrollFollow.barsRose(at:)`).
+///
+/// **To an offset, where the screen's other scrolls go to the foot by name.**
+/// The scroll view keeps the foot it was sent to through the next change of
+/// size, unless the reader scrolls first, and "for a point, SwiftUI won't
+/// attempt to keep that exact offset" (`ScrollPosition`). Sent to the foot
+/// here, a thread that stands still under a keyboard went up 243 pt with the
+/// next one, and rows the reader opened in the last answer took it 1,332 pt
+/// down to their end: traced on an iPhone 18 Pro simulator with iOS 27.3.
+///
+/// **On the main actor's next turn.** Written in `onChange`, inside the update
+/// that laid the bars out, the position moved nothing. From a task it sets off
+/// as the bar does, and lands with it.
+///
+/// A modifier of its own for the position, which SwiftUI writes as the reader
+/// scrolls: this body runs for that, and the screen's doesn't.
+private struct AskThreadRise: ViewModifier {
+    let follow: AskScrollFollow
+    let motion: Animation?
+    /// `AskScreen.scrollThreadItself(_:)`.
+    let scrollItself: (() -> Void) -> Void
+
+    @State private var position = ScrollPosition()
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onChange(of: follow.riseRequests) { _, _ in
+                Task {
+                    guard let end = follow.endOffset else { return }
+                    scrollItself {
+                        withAnimation(motion) { position.scrollTo(y: end) }
+                    }
+                }
+            }
     }
 }
 
