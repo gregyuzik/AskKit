@@ -135,7 +135,7 @@ extension AskCarried {
             didSet { if offset != oldValue { place() } }
         }
         var alpha: CGFloat = 1 {
-            didSet { if alpha != oldValue { faders.forEach { $0.alpha = alpha } } }
+            didSet { if alpha != oldValue { fade() } }
         }
 
         init(rootView: Hosted) {
@@ -164,6 +164,17 @@ extension AskCarried {
         override func viewDidLayoutSubviews() {
             super.viewDidLayoutSubviews()
             place()
+        }
+
+        /// **From where the fade is, not from where it was last sent**, so the words
+        /// don't jump as the keyboard turns back half-way: UIKit adds one move to
+        /// another, but an alpha starts again from its last value. With no
+        /// animation around it, this has no duration and is a plain change; with
+        /// one, it inherits that animation's duration and curve.
+        private func fade() {
+            UIView.animate(withDuration: UIView.inheritedAnimationDuration, delay: 0, options: .beginFromCurrentState) {
+                self.faders.forEach { $0.alpha = self.alpha }
+            }
         }
 
         private func place() {
