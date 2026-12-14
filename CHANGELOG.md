@@ -12,6 +12,12 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Fixed
+
+- **Tapping the minimized tab bar takes the end of the chat up with it.** With the composer in the tab bar's
+  slot, the bar opened over the last 56 pt of a chat left at its end. The chat now moves up as the bar opens,
+  and one you have scrolled up stays where it is.
+
 ## [0.10.0] - 2026-12-14
 
 Ask reaches more of an app: what it already has in Spotlight, with no search tool to write

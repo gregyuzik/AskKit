@@ -1049,8 +1049,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let expanded = restingFrames(
             of: [face, ask], "Expanded, the face sits above the bar"
         ) { $0[0].maxY <= $0[1].minY }
-        let side = expanded[1].height
-        let minimizedAsk = CGRect(x: expanded[1].minX, y: expanded[1].minY, width: side, height: side)
+        let minimizedAsk = minimizedTabButton(for: expanded[1])
         let isBesideAsk = { (face: CGRect) in
             face.minX > minimizedAsk.maxX && abs(face.midY - minimizedAsk.midY) <= 4
         }
@@ -1073,6 +1072,13 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         _ = restingFrame(of: face, "The face is beside the Ask button again", where: isBesideAsk)
         tapThePoint(CGPoint(x: minimizedAsk.midX, y: minimizedAsk.midY), in: app)
         XCTAssertTrue(library.waitForExistence(timeout: uiTimeout), "A tap on the minimized Ask button expands the bar.")
+    }
+
+    /// Where the Ask button stands once the bar minimizes, from its frame in
+    /// the open bar (`testTheSlotRidesBesideTheMinimizedTabBar` says why it is
+    /// placed and not read).
+    private func minimizedTabButton(for open: CGRect) -> CGRect {
+        CGRect(x: open.minX, y: open.minY, width: open.height, height: open.height)
     }
 
     /// The slot is the Ask tab's: another tab has no composer in it but the
@@ -1887,6 +1893,68 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         }
         XCTAssertEqual(after[1].minY, before[1].minY, accuracy: 1, "The tab bar is open again.")
         XCTAssertEqual(after[0].maxY, before[0].maxY, accuracy: 2, "The end of the thread is over the face.")
+    }
+
+    /// A tap on a minimized tab bar opens it, and the end of the thread goes up
+    /// with the face: the last lines rest over it again. Up the thread the same
+    /// tap moves nothing.
+    ///
+    /// The failure it guards: `AskScrollFollow.restsAtItsEnd(at:)`'s, where
+    /// nothing scrolled as the bar opened, and the thread's last 56 pt ended
+    /// under the face. And a rise that holds the thread to its end from then
+    /// on, which takes it up with the next keyboard and down to the end of the
+    /// rows the reader opens next.
+    @MainActor
+    func testATapThatOpensTheTabBarTakesTheEndOfTheThreadUpWithIt() throws {
+        try requireTheFaceInTheSlot()
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
+        try requireBarsAlongTheTopAndFoot(app, "the tab bar stays whole in the strip, so no tap opens it.")
+        askUntilTheThreadOverflows(app)
+        let face = element(Ids.slotField, in: app)
+        let library = tab("Library", in: app)
+        let ask = minimizedTabButton(for: tab("Ask", in: app).frame)
+        let openTheBar = { [self] in
+            tapThePoint(CGPoint(x: ask.midX, y: ask.midY), in: app)
+            XCTAssertTrue(library.waitForExistence(timeout: uiTimeout), "A tap on the minimized bar opens it.")
+        }
+        let read = { [self] in [lowestFrame(of: [Ids.evidence], in: app), face.frame] }
+        let open = restingReadings("The last answer, over the face", reading: read) { $0[0].maxY <= $0[1].minY }
+
+        root(app).swipeDown()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)),
+            withVelocity: .slow, thenHoldForDuration: 0.3
+        )
+        XCTAssertTrue(library.waitForNonExistence(timeout: uiTimeout), "Part of the way down minimizes the bar.")
+        let before = restingReadings("A reader up the thread", reading: read)
+        openTheBar()
+        let after = restingReadings("The face, over the open bar", reading: read) { abs($0[1].minY - open[1].minY) <= 1 }
+        XCTAssertEqual(after[0].maxY, before[0].maxY, accuracy: 1, "The reader is where they were.")
+
+        root(app).swipeUp()
+        XCTAssertTrue(library.waitForNonExistence(timeout: uiTimeout), "All the way down minimizes it too.")
+        let minimized = restingReadings("The thread at its end, over the minimized bar", reading: read)
+        XCTAssertGreaterThan(minimized[0].maxY, open[0].maxY + 20, "The end of the thread came down with it.")
+        XCTAssertGreaterThan(before[0].maxY, minimized[0].maxY + 20, "Up the thread, its end was out of sight.")
+        openTheBar()
+        let back = restingReadings("The end of the thread, over the face again", reading: read) {
+            abs($0[0].maxY - open[0].maxY) <= 2 && abs($0[1].minY - open[1].minY) <= 1
+        }
+
+        let done = app.buttons[Ids.done]
+        face.tap()
+        XCTAssertTrue(done.waitForExistence(timeout: uiTimeout), "The face raises the composer over the keyboard.")
+        let typing = restingReadings("The thread, under the keyboard", reading: read)
+        XCTAssertEqual(typing[0].maxY, back[0].maxY, accuracy: 2, "The keyboard comes up over a thread that stays.")
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: uiTimeout))
+        let put = restingReadings("The thread, with the keyboard away", reading: read) { abs($0[1].minY - open[1].minY) <= 1 }
+        XCTAssertEqual(put[0].maxY, back[0].maxY, accuracy: 2, "And so does its going.")
+
+        lowestInReach(app.buttons.matching(identifier: Ids.evidence))?.tap()
+        XCTAssertTrue(element(Ids.evidenceRows, in: app).waitForExistence(timeout: uiTimeout), "The rows open.")
+        let opened = restingReadings("The last answer's rows, open", reading: read)
+        XCTAssertEqual(opened[0].minY, back[0].minY, accuracy: 20, "They open in place, under the line.")
     }
 
     /// Opens the lowest tile in reach and comes back, so many times over, and

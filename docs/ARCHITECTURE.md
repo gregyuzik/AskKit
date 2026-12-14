@@ -1518,10 +1518,15 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
 - **An answered card.** A card answered with the thread at rest at its end takes its line's place, 26 pt
   up, and the thread scrolls to its new end in the same frame, so the card stays where it was. The scroll
   view does that itself only some of the time (`AskScrollFollow.cardAnswered()`).
+- **The tab bar opening.** A tap on a minimized tab bar opens it, and in a host with the slot the bars take
+  56 pt more of the thread's foot, in one frame. The scroll view stays where it was, so the last lines ended
+  under the face. A reader at rest with the last turn's end in view goes up with the bar; up the thread, or
+  with a hand or a scroll already moving it, the tap moves nothing (`AskScrollFollow.restsAtItsEnd(at:)`).
+  The bars are read apart from the keyboard (`AskKeyboardReader`), whose coming up has no part in this.
 - **Coming back.** The thread coming back into view, from a pushed item or another tab, is no new
   question: a reader is where they left it, and only one the follow was taking down a streaming answer
   is taken to its end.
-- **The motion.** A new question's scroll, the follow and the pill's jump are one glide
+- **The motion.** A new question's scroll, the follow, the pill's jump and the rise with a tab bar are one glide
   (`AskThreadGlide`): Apple's `Spring`, critically damped, stepped with
   `update(value:velocity:target:deltaTime:)` and `ScrollPosition.scrollTo(y:)` a frame at a time, toward
   wherever the thread's end is by then. So tiles and follow-ups landing 50 ms apart are one motion, and a
@@ -2003,10 +2008,14 @@ Each is the obvious thing to try, ruled out for the reason given.
   question was clamped back down; held on the turn's own row, it changed the layout above the question
   mid-animation on a device, moving the thread twice for one question. It is anchored at its foot
   instead.
-- **`.defaultScrollAnchor(.bottom, for: .sizeChanges)` as the follow.** Instrumented, it never moved the
-  thread: an answer grew the content from 713 to 1,039 pt, and the offset didn't change. Whether the
-  anchor's dynamic `nil`/`.bottom` value never re-registers or the `.alignment` anchor outranks it wasn't
-  established. The follow is an explicit `scrollTo` on the foot; reproduce that before reinstating it.
+- **`.defaultScrollAnchor(.bottom, for: .sizeChanges)` as the follow, or for a tab bar opening.** It was first
+  turned down because, instrumented, it never moved the thread: an answer grew the content from 713 to
+  1,039 pt, and the offset didn't change. On an iPhone 18 Pro simulator with iOS 27.3 it does move it, and too
+  much. The role covers "when the scroll view's content or container size changes", so it takes a reader at
+  the end up with the tab bar, which is wanted, and also 189 pt up with the keyboard, and 395 pt down the
+  rows they open in the last answer, which are to open in place. It cuts into the glide too: the third
+  question asked came to rest 140 pt short of its end. SwiftUI has no role for the container alone. The follow
+  and the tab bar's rise are each a glide of the screen's own.
 - **An animated `scrollTo` as the follow**, to 0.9.2, under `withAnimation` with an ease-out of 0.25 s. It
   doesn't survive its content changing size on the way, which is what an answer does: its tiles grew the
   thread 273 pt, its follow-ups 116 pt more 50 ms later, and the thread stood still, still `.animating`,

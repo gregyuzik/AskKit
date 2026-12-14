@@ -3,7 +3,7 @@
 import SwiftUI
 
 /// Tells the screen it is drawn behind when the software keyboard comes over
-/// its foot, and when it goes.
+/// its foot, and when it goes, and when the bars there take more of it.
 ///
 /// **Two clear views, one of which ignores the keyboard**: while the keyboard
 /// is up the other is the shorter (`SafeAreaRegions.keyboard` is "the safe area
@@ -20,11 +20,18 @@ import SwiftUI
 /// and hide notifications reach an observer after that pass. A change made from
 /// one is a second layout with no animation of UIKit's around it, and what it
 /// moves jumps, or follows on a clock of its own.
+///
+/// **The bars are read from the view that ignores the keyboard**, whose safe
+/// area is theirs alone, so a keyboard never reads as a bar. A scroll view's
+/// own insets hold the two in one number.
 struct AskKeyboardReader: View {
     /// The window to lay out, the screen's own (`AskScreenWindow`).
     let window: AskScreenWindow
     /// Told true as the keyboard comes and false as it goes.
     let action: (Bool) -> Void
+    /// Told as the bars at the foot take more of it, with no keyboard up and
+    /// the width unchanged: a host's tab bar opening again under its slot.
+    let barsRose: () -> Void
 
     @State private var heights = Heights()
 
@@ -34,9 +41,13 @@ struct AskKeyboardReader: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights.overKeyboard = $0 }
             Color.clear
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights.whole = $0 }
+                .onGeometryChange(for: Bars.self) { Bars(height: $0.safeAreaInsets.bottom, width: $0.size.width) } action: { heights.bars = $0 }
                 .ignoresSafeArea(.keyboard)
         }
         .onChange(of: heights.keyboardIsUp) { _, isUp in action(isUp) }
+        .onChange(of: heights) { before, now in
+            if now.barsRose(from: before) { barsRose() }
+        }
         // A scroll view settles on its offset one layout pass after the one that
         // changed its size, so that pass is run here: this message comes after
         // the first and still inside the keyboard's animation.
@@ -46,11 +57,24 @@ struct AskKeyboardReader: View {
         .accessibilityHidden(true)
     }
 
-    nonisolated private struct Heights: Equatable {
+    nonisolated struct Heights: Equatable {
         var overKeyboard: CGFloat = 0
         var whole: CGFloat = 0
+        var bars = Bars()
 
         var keyboardIsUp: Bool { overKeyboard < whole - 1 }
+
+        /// Another width is another layout: a phone turned, a window resized
+        /// or iPhone Duo folded has other bars.
+        func barsRose(from before: Self) -> Bool {
+            !keyboardIsUp && bars.width == before.bars.width && bars.height > before.bars.height
+        }
+    }
+
+    /// What the bars at the foot take of it, and the width they took it at.
+    nonisolated struct Bars: Equatable {
+        var height: CGFloat = 0
+        var width: CGFloat = 0
     }
 }
 

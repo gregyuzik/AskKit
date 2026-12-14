@@ -36,14 +36,30 @@ nonisolated struct AskThreadGlide {
     /// In points a second, positive down the thread.
     private(set) var velocity: CGFloat = 0
 
-    init(from offset: CGFloat) { self.offset = offset }
+    /// Whether the first step goes the whole way: Reduce Motion takes the
+    /// position without the travel (house rule 8).
+    private let goesAtOnce: Bool
+
+    init(from offset: CGFloat, atOnce: Bool = false) {
+        self.offset = offset
+        goesAtOnce = atOnce
+    }
 
     /// Moves on by one frame toward `end`, and says whether it has arrived.
+    ///
+    /// **With no time gone it moves nothing**, as at its first step, which can
+    /// come inside the update that set it off. A position written in the
+    /// update that lays the scroll view out moves nothing: a tab bar that
+    /// opened sent the thread to its new end at once there, under Reduce
+    /// Motion, and it stayed 56 pt short with the glide over.
     mutating func step(to end: CGFloat, after seconds: TimeInterval) -> Bool {
-        Self.spring.update(
-            value: &offset, velocity: &velocity, target: end, deltaTime: min(max(seconds, 0), Self.longestStep)
-        )
-        guard abs(end - offset) < 0.5, abs(velocity) < 30 else { return false }
+        guard seconds > 0 else { return false }
+        if !goesAtOnce {
+            Self.spring.update(
+                value: &offset, velocity: &velocity, target: end, deltaTime: min(seconds, Self.longestStep)
+            )
+            guard abs(end - offset) < 0.5, abs(velocity) < 30 else { return false }
+        }
         offset = end
         velocity = 0
         return true
