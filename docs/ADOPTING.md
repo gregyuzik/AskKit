@@ -618,8 +618,8 @@ init() {
 - **The card** has the answer's words, then up to three of its rows, or fewer where the words or the type
   need the room. The rows are `answer.snippetRows`: its tiles, or the rows its words name where it has
   none. A count or a total is words alone. The system draws the card outside your app, once, so load a
-  row's picture before you return. `AskSnippetRow` is a picture, a title, a detail and a link, and a row
-  can be any view.
+  row's picture before you return. `AskSnippetRow` is a picture, a title, a detail and a link, in the
+  colors of text (a detail can have its own), and a row can be any view.
 - **To hand the items to a shortcut**, return your entities for `answer.snippetRows` as the value, and a
   shortcut gets the items the card shows, and any more the card had no room for.
 - **The rest is yours**: the title, the phrases, `authenticationPolicy`, how much of the answer Siri reads,

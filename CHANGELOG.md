@@ -82,9 +82,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   chat and reports progress until the answer comes, because the system stops an intent after 30 seconds in
   the background unless it does. `within:` gives up sooner, and `after:` runs a step of the app's before the
   question. `AskAnswerSnippet` is the card: the answer's words, then up to three of its rows, each drawn as
-  an `AskSnippetRow` or a view of the app's own. `AskAnswer.snippetRows` is those rows, for an intent that
-  returns them to a shortcut: the answer's tiles, or the rows its words name where it has none, and none
-  for a count or a total. docs/ADOPTING.md's "Siri and Shortcuts" has a whole intent.
+  an `AskSnippetRow` or a view of the app's own. An `AskSnippetRow` that opens a place keeps the colors of
+  text, not a link's blue, and a detail with a color of its own keeps that. `AskAnswer.snippetRows` is those
+  rows, for an intent that returns them to a shortcut: the answer's tiles, or the rows its words name where
+  it has none, and none for a count or a total. docs/ADOPTING.md's "Siri and Shortcuts" has a whole intent.
 - **An App Intent can throw an `AskError` as it is.** It conforms to
   `CustomLocalizedStringResourceConvertible`, as Apple's `AppIntentError` page asks, so Siri and Shortcuts
   say its line in the language the person asked in, not the app's.
@@ -94,10 +95,11 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **A card is the whole answer.** When a tool offers something in a chat, the model no longer writes a
   sentence beside the card, which could say the change was already made. AskKit's own line stands over the
   card while it waits: "Nothing changes until you choose “Turn On”." It goes once the reader has answered.
-  Asked for two changes at once, the line also says to ask again for the other. The card comes up as soon as
-  the tool has run. Such an answer's `text` is empty and it has no follow-ups, so look at `proposal` where
-  you read an answer's words, in an evaluation too. Chats saved before keep their sentence, and an answer
-  outside a chat (`answerOnce(_:)`) is as it was.
+  Asked for two changes at once, the line also says to ask again for the other. The line that says what the
+  answer read, and the thumbs, stand under the card, as they stand under an answer's words. The card comes up
+  as soon as the tool has run. Such an answer's `text` is empty and it has no follow-ups, so look at
+  `proposal` where you read an answer's words, in an evaluation too. Chats saved before keep their sentence,
+  and an answer outside a chat (`answerOnce(_:)`) is as it was.
 - **`AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)` takes the question's kind.**
   `for:` is nil by default, so a call without it still compiles. If your `refine` calls it, pass the first
   answer's `questionKind`: a count or a total then shows no tiles, and a superlative leaves out its
