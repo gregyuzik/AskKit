@@ -225,8 +225,9 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// The generation `request` describes, as the shaped stream says, with
     /// its tool calling asked of the model where this session was built from
     /// `AskToolCallingProfile`: required until the request's first call
-    /// where it requires one, and off from its `maximumToolCalls`-th call on.
-    /// Every request starts its tool calling afresh, so nothing one asked
+    /// where it requires one, off from its `maximumToolCalls`-th call on, and
+    /// the stream ended at the step that puts a card up where it asks
+    /// (`AskGenerationRequest.endsAtCard`). Every request starts its tool calling afresh, so nothing one asked
     /// carries into the next. A session built any other way streams it
     /// without them.
     public func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
@@ -267,7 +268,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                     self.toolEntries.withLock { $0 = [] }
                     self.beginToolCalling(AskToolCalling(
                         requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls,
-                        toolsAfterFirstCalls: request.toolsAfterFirstCalls
+                        toolsAfterFirstCalls: request.toolsAfterFirstCalls, endsAtCard: request.endsAtCard
                     ))
                     let options = GenerationOptions(temperature: request.temperature, maximumResponseTokens: answerCap)
                     let context = ContextOptions(
@@ -332,6 +333,13 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                         continuation.yield(reply)
                     }
                     continuation.finish()
+                } catch let end as AskCardIsUp {
+                    // Finished, not failed: the card is the answer. The
+                    // session rolls the exchange back, so its entries are kept
+                    // here, and no reading of its size is.
+                    self.toolEntries.withLock { $0 = end.toolEntries }
+                    self.newestUsage.withLock { $0 = nil }
+                    continuation.finish()
                 } catch {
                     // Before the throw, so the tier is held before the next
                     // read of the tiers can find it servable.
@@ -355,7 +363,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     private func beginToolCalling(_ calling: AskToolCalling) {
         guard let toolCalls else { return }
         session.properties.askToolCalling = calling
-        toolCalls.begin(limit: calling.maximumToolCalls, holder: .current)
+        toolCalls.begin(limit: calling.maximumToolCalls, holder: .current, endsAtCard: calling.endsAtCard)
     }
 
     private static func level(_ level: AskReasoningLevel?) -> ContextOptions.ReasoningLevel? {

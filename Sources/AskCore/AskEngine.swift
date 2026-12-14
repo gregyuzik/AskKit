@@ -652,6 +652,21 @@ public actor AskEngine<Domain: AskDomain> {
         if warmsBetweenTurns { startWarm(.resume) }
     }
 
+    /// What became of a card the thread put up, so what the model reads of that
+    /// turn from the next new session on is true: that this was offered, and
+    /// whether it was done. Ignored for a card the engine's record doesn't
+    /// hold.
+    public func noteOutcome(_ outcome: AskProposalOutcome, of proposal: AskProposal) {
+        guard threadRecord.contains(where: { $0.tail.card?.id == proposal.id }) else { return }
+        if let record = conversation?.record {
+            conversation?.record = record.map { $0.settled(proposal, with: outcome) }
+        }
+        restoredRecord = restoredRecord.map { $0.settled(proposal, with: outcome) }
+        // The warm was seeded with the record as it was.
+        warm = nil
+        if warmsBetweenTurns, inFlight == nil { startWarm(.turnEnd) }
+    }
+
     /// Cancel the turn in flight, if any. Its session is dropped and what the
     /// thread said is kept, the words the reader saw of this turn included,
     /// so the next question starts a new session seeded with it, or with a
@@ -1376,7 +1391,7 @@ public actor AskEngine<Domain: AskDomain> {
                 let (answer, needsFreshSession, showsEveryMatch) = try await stream(
                     question: question, prompt: prompt, recordedPrompt: unpictured, images: sentPhotos,
                     box: kept.box, answerLanguage: kept.answerLanguage, collector: kept.collector, relay: kept.relay,
-                    isFollowUp: true, appRetrieved: kept.appRetrieved,
+                    isConversation: true, isFollowUp: true, appRetrieved: kept.appRetrieved,
                     temperature: Self.temperature(for: mode),
                     started: started, deadline: deadline, drawn: drawn, continuation: continuation
                 )
@@ -1607,7 +1622,7 @@ public actor AskEngine<Domain: AskDomain> {
                 // A seeded session's first request is a follow-up's: the
                 // thread's rows, carried into its collector, ground what
                 // names them, and the seed's first prompt has the schema.
-                isFollowUp: seeded != nil, appRetrieved: seededAppRetrieved,
+                isConversation: mode.joinsThread, isFollowUp: seeded != nil, appRetrieved: seededAppRetrieved,
                 requiresToolCall: requiresToolCall,
                 temperature: Self.temperature(for: mode),
                 started: started, deadline: deadline, drawn: drawn, continuation: continuation
@@ -1722,7 +1737,7 @@ public actor AskEngine<Domain: AskDomain> {
                 question: question, prompt: retry.prompt + retryLanguageLine, recordedPrompt: answeredPrompt,
                 images: resends ? sentPhotos : [],
                 box: box, answerLanguage: answerLanguage, collector: collector, relay: relay,
-                isFollowUp: false, appRetrieved: true,
+                isConversation: mode.joinsThread, isFollowUp: false, appRetrieved: true,
                 temperature: Self.temperature(for: mode), rowsAlreadyRecorded: true,
                 // A seeded session has the schema in its first prompt, and so
                 // does one whose first request this re-asks.
@@ -1771,14 +1786,13 @@ public actor AskEngine<Domain: AskDomain> {
         deadline: ContinuousClock.Instant
     ) async -> AskRecordedExchange {
         let entries = await read(until: deadline) { await session.newestToolEntries() ?? [] }
+        let tail = AskThreadTail(question: question, answer: answer)
         return AskRecordedExchange(
-            tail: AskThreadTail(
-                question: question, answer: answer.text, rowTitles: answer.tiles.map(\.displayTitle),
-                followUps: answer.followUps, questionKind: answer.questionKind?.rawValue
-            ),
+            tail: tail,
             exchange: AskExchange(
                 prompt: prompt, toolEntries: entries ?? [],
-                reply: AskExchange.shown(answer, showsEveryMatch: showsEveryMatch), shape: replyShape
+                reply: AskExchange.shown(answer.replacing(text: tail.answer), showsEveryMatch: showsEveryMatch),
+                shape: replyShape
             ),
             session: entries == nil ? session : nil,
             appRetrieved: appRetrieved
@@ -2091,6 +2105,7 @@ public actor AskEngine<Domain: AskDomain> {
         answerLanguage: String?,
         collector: AskCollector<Row>,
         relay: AskActivityRelay,
+        isConversation: Bool,
         isFollowUp: Bool,
         appRetrieved: Bool,
         requiresToolCall: Bool = false,
@@ -2298,6 +2313,8 @@ public actor AskEngine<Domain: AskDomain> {
             asked.maximumToolCalls = isPCC ? nil : AskContinuation.onDeviceToolCallsPerRequest
             asked.toolsAfterFirstCalls = !isPCC && domain.answersAfterFirstCalls ? proposingTools : nil
         }
+        // A standalone turn has nowhere to show a card, so its model answers.
+        asked.endsAtCard = isConversation
         let request = asked
 
         /// This generation's calls, by the larger of its two counts: the
@@ -2334,6 +2351,37 @@ public actor AskEngine<Domain: AskDomain> {
                 stats.reasoningTokens = usage.reasoningTokens
             }
             return stats
+        }
+
+        /// **A card that went up before the first word is the answer**, or nil
+        /// where there is none: no words, so nothing it says can be untrue, no
+        /// kind and no follow-ups, and the tiles its own title names, by the
+        /// rule an answer's words choose them by. Whatever ended the
+        /// generation after it, the deadline or a failure too, the card is
+        /// whole, and nothing is done until the reader confirms it.
+        ///
+        /// The next question starts a new session seeded with the record: the
+        /// session rolled this exchange back.
+        func card() async -> (answer: AskAnswer<Row>, needsFreshSession: Bool, showsEveryMatch: Bool)? {
+            guard isConversation, drawn.prose.isEmpty, let proposal = await collector.turnProposal else { return nil }
+            // A loop the deadline let go of may still be running.
+            outlet.shut()
+            let rows = await collector.groundingRows
+            var stats = AskTurnStats(tier: tier)
+            stats.retried = retried
+            stats = await measured(stats, calls: await callsMade(readingAgain: true), rows: rows.count)
+            stats.grounding = appRetrieved ? .appRetrieved : .toolCall
+            logTurn(stats)
+            let answer = AskAnswer<Row>(
+                text: "", matches: rows,
+                tiles: shape == .full ? AskAnswer<Row>.tiles(
+                    named: [], text: proposal.title, matches: await collector.rows,
+                    turnMatches: await collector.turnRows
+                ) : [],
+                encodedPayload: await collector.turnPayload, proposal: proposal, grounding: stats.grounding
+            )
+            outlet.answer(answer)
+            return (answer, true, false)
         }
 
         let outcome: AskReplySnapshot?
@@ -2382,6 +2430,9 @@ public actor AskEngine<Domain: AskDomain> {
                     askedAt.withLock { $0 = clock.now() }
                     let stream = session.stream(request)
                     for try await snapshot in stream {
+                        // A session that can't end at a card, a host's own, is
+                        // let go of before it draws a word.
+                        if isConversation, drawn.prose.isEmpty, await collector.turnProposal != nil { break }
                         latest = snapshot
                         streamed.withLock { $0 = snapshot }
                         // The prose as far as it can be drawn, read once
@@ -2462,6 +2513,8 @@ public actor AskEngine<Domain: AskDomain> {
                 } ?? AskReplySnapshot()
             }
         } catch {
+            // The card outlives a failure, but not the reader's Stop.
+            if !Task.isCancelled, let card = await card() { return card }
             // A raw SDK error becomes an `AskError` here, where the generation
             // threw it, and not in `turn`: `attempt` rolls a follow-up over
             // only on `AskError.contextTooLarge`, so a raw
@@ -2494,6 +2547,8 @@ public actor AskEngine<Domain: AskDomain> {
             logTurn(stats)
             throw ask
         }
+
+        if let card = await card() { return card }
 
         // How the generation was stopped, if it was (`AskRunaway`).
         let stop = ranAway.withLock { $0 }
@@ -2679,7 +2734,8 @@ public actor AskEngine<Domain: AskDomain> {
                 return try await stream(
                     question: question, prompt: prompt, recordedPrompt: recordedPrompt, images: [],
                     box: box, answerLanguage: answerLanguage, collector: collector, relay: relay,
-                    isFollowUp: isFollowUp, appRetrieved: appRetrieved, requiresToolCall: true,
+                    isConversation: isConversation, isFollowUp: isFollowUp, appRetrieved: appRetrieved,
+                    requiresToolCall: true,
                     temperature: temperature, schemaSent: schemaSent,
                     started: started, deadline: deadline, drawn: drawn, continuation: continuation, retried: true
                 )

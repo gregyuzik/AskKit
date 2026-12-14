@@ -199,17 +199,27 @@ public actor AskCollector<Row: AskRow> {
 
     /// Record what this turn offers to do. **Nothing is done here**: the
     /// answer carries the proposal to a card, and only the reader's tap reaches
-    /// `AskDomain.perform(_:)`. **A tool calls `AskToolContext.offer(notYet:_:)`**,
+    /// `AskDomain.perform(_:)`. **A tool calls `AskToolContext.offer(_:)`**,
     /// which records here and words what the model is told, a refusal included.
+    ///
+    /// **In a conversation the card is the answer**: the request ends once the
+    /// step that recorded it has run its other calls, and the model writes no
+    /// words (`AskGenerationRequest.endsAtCard`).
     ///
     /// One card to an answer, so the first proposal in a turn is kept and a
     /// second is refused, as is one whose payload is over
     /// `AskProposal.maxPayloadBytes`. The refusal is returned, for the tool to
-    /// tell the model.
+    /// tell the model. The line above the card says to ask again where a
+    /// second card, unlike the first, was refused.
     @discardableResult
     public func record(proposal: AskProposal) -> Bool {
-        guard turnProposal == nil, proposal.payload.count <= AskProposal.maxPayloadBytes else { return false }
+        guard proposal.payload.count <= AskProposal.maxPayloadBytes else { return false }
+        if let held = turnProposal {
+            if !held.isSameCard(as: proposal) { turnProposal?.isFirstOfSeveral = true }
+            return false
+        }
         turnProposal = proposal
+        AskToolCallBudget.current?.noteCard()
         return true
     }
 

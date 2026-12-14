@@ -4,7 +4,7 @@ import Foundation
 import FoundationModels
 import Synchronization
 import Testing
-@testable import AskCore
+@_spi(AskKitInternal) @testable import AskCore
 
 /// `offer`, as a host's proposing tool is: it offers a card, or fails.
 nonisolated struct CardOffer: Tool {

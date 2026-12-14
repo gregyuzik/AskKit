@@ -2680,14 +2680,16 @@ import Testing
         #expect(second.answer?.payload == nil)
     }
 
+    /// Beside words in a standalone turn alone: in a conversation the card is
+    /// the whole answer (`AskEngineCardTests.swift`).
     @Test func aProposalATurnRecordsRidesItsAnswer() async {
         let (engine, seam, _) = makeEngine()
         let proposal = AskProposal(title: "Mark Rumours as lent", actionLabel: "Mark as lent")
         var script = grounded("Rumours is on your shelf.", tiles: ["Rumours"])
         script.proposal = proposal
         seam.session(for: .privateCloud).script(script)
-        let recording = await record(engine.ask("q"))
-        #expect(recording.answer?.proposal == proposal)
+        let recording = await record(engine.ask("q", mode: .standalone))
+        #expect(recording.answer?.proposal == proposal && recording.answer?.text == "Rumours is on your shelf.")
     }
 
     @Test func aProposalDoesNotOutliveItsTurn() async {
@@ -2699,7 +2701,7 @@ import Testing
         _ = await record(engine.ask("first"))
         session.script(grounded("Second."))
         let second = await record(engine.ask("second"))
-        #expect(second.answer?.proposal == nil)
+        #expect(second.answer?.proposal == nil && second.answer?.text == "Second.")
     }
 
     @Test func aProposalSurvivesTheDeadline() async throws {
@@ -2716,7 +2718,8 @@ import Testing
         )
         script.proposal = proposal
         seam.session(for: .privateCloud).script(script)
-        let answer = try #require(await record(engine.ask("q"), advancing: clock, by: .milliseconds(120)).answer)
+        let turn = engine.ask("q", mode: .standalone)
+        let answer = try #require(await record(turn, advancing: clock, by: .milliseconds(120)).answer)
         #expect(answer.isTruncated)
         #expect(answer.proposal == proposal)
     }
@@ -2729,7 +2732,7 @@ import Testing
         var script = grounded("First draft.")
         script.proposal = proposal
         seam.session(for: .privateCloud).script(script)
-        let recording = await record(engine.ask("q"))
+        let recording = await record(engine.ask("q", mode: .standalone))
         #expect(recording.answer?.text == "Refined.")
         #expect(recording.answer?.proposal == proposal)
     }
@@ -5237,7 +5240,7 @@ import Testing
         let proposal = AskProposal(title: "Lend it", actionLabel: "Lend", encodedPayload: Data(count: 10))
         script.proposal = proposal
         seam.session(for: .privateCloud).script(script)
-        let answer = try #require(await record(engine.ask("q")).answer)
+        let answer = try #require(await record(engine.ask("q", mode: .standalone)).answer)
         #expect(answer.text == "Refined.")
         #expect(answer.matches.count == AskCollector<FakeRow>.maxThreadRows)
         #expect(answer.payload == Data(count: 10))

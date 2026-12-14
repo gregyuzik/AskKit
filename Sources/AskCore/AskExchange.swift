@@ -159,6 +159,19 @@ nonisolated struct AskRecordedExchange: Sendable {
         )
     }
 
+    /// This exchange saying what became of `proposal`, where that was its card.
+    func settled(_ proposal: AskProposal, with outcome: AskProposalOutcome) -> AskRecordedExchange {
+        guard tail.card?.id == proposal.id else { return self }
+        var copy = self
+        copy.tail = tail.settled(with: outcome)
+        var reply = exchange.reply
+        reply.answer = copy.tail.answer
+        copy.exchange = AskExchange(
+            prompt: exchange.prompt, toolEntries: exchange.toolEntries, reply: reply, shape: exchange.shape
+        )
+        return copy
+    }
+
     /// This exchange as a seed on a session whose prompts end with
     /// `languageLine` writes it: a restored one's prompt ended with it, and
     /// marked as no longer restored, so a second seed of the copy, the

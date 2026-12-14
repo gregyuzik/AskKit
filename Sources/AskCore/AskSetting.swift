@@ -10,8 +10,6 @@ import Foundation
 ///         AskSetting(
 ///             id: "dailyPick",
 ///             title: String(localized: "Daily Pick"),
-///             stillOn: "The daily pick is still on.",
-///             stillOff: "The daily pick is still off.",
 ///             isOn: { Preferences.shared.dailyPick },
 ///             set: { Preferences.shared.setDailyPick($0) }
 ///         )
@@ -39,28 +37,16 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
     public let guide: String?
     /// The card's SF Symbol.
     public let systemImage: String
-    /// The sentence that says the setting is on, in English and the app's own
-    /// words: "Notifications are still on." An answer to "turn them off" opens
-    /// with it, since nothing has changed yet.
-    public let stillOn: String
-    /// The sentence that says the setting is off: "Notifications are still
-    /// off." An answer to "turn them on" opens with it.
-    public let stillOff: String
 
     /// Whether the setting is on now.
     let isOn: @MainActor @Sendable () async -> Bool
     /// Turns the setting on or off, as the app's own switch does.
     let set: @MainActor @Sendable (Bool) async throws -> Void
-    /// What to say instead of offering to turn the setting on or off.
-    let refusal: (@MainActor @Sendable (Bool) async -> String?)?
+    /// What to say instead of offering to turn the setting on or off. Public
+    /// so an app's tests can ask its own check.
+    public let refusal: (@MainActor @Sendable (Bool) async -> String?)?
 
     /// A setting Ask may offer to change.
-    ///
-    /// Write `stillOn` and `stillOff` to the person asking, whole sentences
-    /// that name the setting and never "the user": the model repeats them
-    /// (`AskProposal.modelReceipt(notYet:)` has why). They are sentences of the
-    /// app's own because a name and "is still on" don't always make one:
-    /// "Quiet hours are still respected."
     ///
     /// - Parameters:
     ///   - id: what the model picks and a saved card carries.
@@ -68,8 +54,6 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
     ///   - guide: a short English phrase for an id that doesn't say which
     ///     setting it is.
     ///   - systemImage: the card's SF Symbol.
-    ///   - stillOn: the sentence that says the setting is on.
-    ///   - stillOff: the sentence that says the setting is off.
     ///   - isOn: whether the setting is on now.
     ///   - set: turns it on or off, doing everything the app's own switch
     ///     does. A card that failed can be confirmed again, so it may be asked
@@ -84,8 +68,6 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
         title: String,
         guide: String? = nil,
         systemImage: String = "gearshape",
-        stillOn: String,
-        stillOff: String,
         isOn: @escaping @MainActor @Sendable () async -> Bool,
         set: @escaping @MainActor @Sendable (Bool) async throws -> Void,
         refusal: (@MainActor @Sendable (Bool) async -> String?)? = nil
@@ -94,15 +76,14 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
         self.title = title
         self.guide = guide
         self.systemImage = systemImage
-        self.stillOn = stillOn
-        self.stillOff = stillOff
         self.isOn = isOn
         self.set = set
         self.refusal = refusal
     }
 
-    /// The card that offers to turn the setting on or off.
-    func proposal(on: Bool) throws -> AskProposal {
+    /// The card that offers to turn the setting on or off. Public so an app's
+    /// tests can read it.
+    public func proposal(on: Bool) throws -> AskProposal {
         try AskProposal(
             title: title,
             detail: String(localized: "Changes this in Settings, where you can change it back any time.", bundle: #bundle,

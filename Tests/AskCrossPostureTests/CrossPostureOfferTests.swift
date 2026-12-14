@@ -44,7 +44,7 @@ nonisolated struct AddBook: Tool {
     @concurrent func call(arguments: NewBook) async throws -> String {
         await context.withToolCall { _ in
             let title = AskPrompt.clamp(arguments.bookTitle, AskPrompt.shortClamp)
-            let said = await context.offer(notYet: "\(title) is not on your shelf yet.") {
+            let said = await context.offer {
                 try AskProposal(title: "Add \(title)", actionLabel: "Add", payload: NewBook(bookTitle: title))
             }
             return (said, report: nil)
@@ -57,8 +57,6 @@ nonisolated enum ShelfSettings {
         AskSetting(
             id: "dailyPick",
             title: String(localized: "Daily Pick"),
-            stillOn: "The daily pick is still on.",
-            stillOff: "The daily pick is still off.",
             isOn: { Shelf.shared.dailyPick },
             set: { Shelf.shared.setDailyPick($0) }
         )
@@ -112,11 +110,12 @@ private struct ShelfDomain: AskDomain {
         let add = try #require(tools.compactMap { $0 as? AddBook }.first)
 
         let said = try await change.call(arguments: .init(setting: "dailyPick", on: true))
-        #expect(said.hasPrefix("The daily pick is still off. Nothing changes until"))
+        #expect(said == AskProposal.modelReceipt)
         let setting = try #require(await context.collector.turnProposal)
         // One card to an answer: the second tool's is dropped, and it says so.
-        #expect(try await add.call(arguments: NewBook(bookTitle: "Gilead")).hasPrefix("Gilead is not on your shelf yet. This answer already"))
-        #expect(await context.collector.turnProposal == setting)
+        #expect(try await add.call(arguments: NewBook(bookTitle: "Gilead")).hasPrefix("This answer already"))
+        // A tool that has to know whose card is up reads it here.
+        #expect(await context.collector.turnProposal?.id == setting.id)
 
         #expect(await !Shelf.shared.dailyPick)
         #expect(try await !domain.perform(setting).isEmpty)
@@ -124,7 +123,7 @@ private struct ShelfDomain: AskDomain {
 
         let next = self.context()
         let addNext = AddBook(context: next)
-        #expect(try await addNext.call(arguments: NewBook(bookTitle: "Gilead")).hasPrefix("Gilead is not on your shelf yet. Nothing changes"))
+        #expect(try await addNext.call(arguments: NewBook(bookTitle: "Gilead")) == AskProposal.modelReceipt)
         #expect(try await domain.perform(#require(await next.collector.turnProposal)) == "Added")
         #expect(await Shelf.shared.added == ["Gilead"])
     }
@@ -133,11 +132,13 @@ private struct ShelfDomain: AskDomain {
     /// off any actor, which a conformance isolated to the main actor refuses.
     @Test func aSettingAndItsRequestAreUsedOffAnyActor() throws {
         let plain = AskSetting(
-            id: "sounds", title: "Sounds", stillOn: "Sounds are still on.", stillOff: "Sounds are still off.",
+            id: "sounds", title: "Sounds",
             isOn: { true }, set: { _ in }
         )
         #expect(plain.id == "sounds" && plain.title == "Sounds" && plain.guide == nil && plain.systemImage == "gearshape")
-        #expect(plain.stillOn == "Sounds are still on." && plain.stillOff == "Sounds are still off.")
+        #expect(plain.refusal == nil)
+        let card = try plain.proposal(on: false)
+        #expect(card.title == "Sounds" && card.payload(as: AskSettingRequest.self) == AskSettingRequest(setting: "sounds", on: false))
 
         let request = AskSettingRequest(setting: plain.id, on: false)
         let read = try JSONDecoder().decode(AskSettingRequest.self, from: JSONEncoder().encode(request))
@@ -149,7 +150,6 @@ private struct ShelfDomain: AskDomain {
     @Test func aSettingsClosuresMaySuspendAndThrow() async throws {
         let blocked = AskSetting(
             id: "sync", title: "Sync", guide: "copies between devices", systemImage: "arrow.triangle.2.circlepath",
-            stillOn: "Sync is still on.", stillOff: "Sync is still off.",
             isOn: { await Task.yield(); return false },
             set: { on in
                 await Task.yield()
@@ -163,7 +163,9 @@ private struct ShelfDomain: AskDomain {
         let tool = AskSettingTool([blocked], context: context(), description: "Offers to turn sync on or off.")
         #expect(tool.name == "change_setting" && tool.description == "Offers to turn sync on or off.")
         #expect(try await tool.call(arguments: .init(setting: "sync", on: false)) == "Sync can't be turned off here.")
-        #expect(try await tool.call(arguments: .init(setting: "sync", on: true)).hasPrefix("Sync is still off."))
+        #expect(try await tool.call(arguments: .init(setting: "sync", on: true)) == AskProposal.modelReceipt)
+        // Its own check, asked without the tool.
+        #expect(await blocked.refusal?(false) == "Sync can't be turned off here.")
         await #expect(throws: AskProposalFailure(line: "Couldn't turn on.")) {
             try await AskSettingRequest(setting: "sync", on: true).apply(to: [blocked])
         }

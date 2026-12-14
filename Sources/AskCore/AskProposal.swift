@@ -26,12 +26,15 @@ nonisolated public enum AskProposalKind: String, Codable, Sendable {
 /// Something an answer offers to do, which happens only if the reader says so.
 ///
 /// **The model proposes, the reader confirms, the app performs.** A proposing
-/// tool offers one of these with `AskToolContext.offer(notYet:_:)`, which
-/// records it and gives back its receipt, `modelReceipt(notYet:)`; it never
-/// acts itself. The answer carries the proposal out of the turn, AskUI draws
-/// it as a card under the answer, and only the reader's tap reaches
-/// `AskDomain.perform(_:)`. For the app's own on/off settings the tool is
-/// written already (`AskSettingTool`).
+/// tool offers one of these with `AskToolContext.offer(_:)`; it never acts
+/// itself. AskUI draws the proposal as a card, and only the reader's tap
+/// reaches `AskDomain.perform(_:)`. For the app's own on/off settings the tool
+/// is written already (`AskSettingTool`).
+///
+/// **In a conversation the card is the whole answer.** The turn ends once it
+/// is up, and the model writes nothing: asked for a change, it would say the
+/// change was made. AskKit's own line stands above the card while it waits
+/// for a yes: "Nothing changes until you choose Lend."
 ///
 /// **In the app's words.** The card is what the reader agrees to, so it says
 /// what the app will do in the app's words, never in the model's words about
@@ -73,76 +76,50 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
     /// its answer, so it is an identifier and an intent, never a copy of a
     /// row.
     public let payload: Data
+    /// Whether the turn asked for another change too, which its card doesn't
+    /// hold: the line above the card then says to ask again. Set by the
+    /// collector as it refuses the second, and nil until then, so a card on
+    /// its own is saved as it always was.
+    package internal(set) var isFirstOfSeveral: Bool?
 
     /// The most a proposal's payload may weigh: `AskCollector.record(proposal:)`
     /// refuses a heavier one. An id and a verb fit many times over.
     public static var maxPayloadBytes: Int { 4_096 }
 
-    /// What a proposing tool returns to the model when it has no sentence of
-    /// its own to give: nothing has happened yet, and the answer must not say
-    /// otherwise. One sentence for every host.
+    /// What a proposing tool returns to the model: nothing has happened yet,
+    /// and the answer must not say otherwise. `AskToolContext.offer(_:)`
+    /// returns it.
     ///
-    /// **Prefer `modelReceipt(notYet:)`.** On the on-device model this
-    /// sentence doesn't stop an answer saying the change is made: it echoes
-    /// the request instead ("Jaws is now marked as opened"), as it did under
-    /// every generic wording measured (`modelReceipt(notYet:)` has the
-    /// numbers). It says nothing the answer could repeat to the person asking
-    /// and have it read wrong, so it names no one.
+    /// No answer follows it in a conversation, where the card is the answer.
+    /// The model reads it there only in a later question. It names no one, so
+    /// an answer that repeats it reads right to the person asking.
     public static var modelReceipt: String {
         "Proposed, not done: it waits for a yes on a card under your answer. Say what it would do; never say it is done."
     }
 
-    /// What a **hand-off** tool returns instead, with no sentence of its own.
-    /// Sharper than `modelReceipt` because it has one more thing to deny: no
-    /// one has tapped, so nothing is open either. An answer saying "I've
-    /// opened the form" is as wrong as one saying "added".
-    ///
-    /// **Prefer `modelReceipt(notYet:)`**, which ends a hand-off's receipt in
-    /// these terms, for the reason `modelReceipt` gives.
+    /// What a **hand-off** tool returns instead. Sharper than `modelReceipt`
+    /// because it has one more thing to deny: no one has tapped, so nothing is
+    /// open either. An answer saying "I've opened the form" is as wrong as one
+    /// saying "added".
     public static var handOffReceipt: String {
         "Proposed, not done: it waits for a yes on a card under your answer, and a yes opens a form to fill in. Say what it would start; never say it is done, and never say anything is open."
     }
 
-    /// What a proposing tool returns to the model once it has recorded this
-    /// proposal: `notYet`, the host's sentence saying the change hasn't
-    /// happened, then where it waits, by the button's own label. The kind
-    /// picks the ending, so a hand-off's says confirming opens a form.
-    /// `AskToolContext.offer(notYet:_:)` records a proposal and returns this.
+    /// A receipt that opens with the host's own sentence, for a tool that
+    /// records its proposal itself (`AskCollector.record(proposal:)`):
+    /// `notYet`, saying the change hasn't happened, then where it waits, by
+    /// the button's own label. The kind picks the ending, so a hand-off's says
+    /// confirming opens a form.
     ///
     ///     return proposal.modelReceipt(notYet: "Jaws is not marked as opened yet.")
     ///     // Jaws is not marked as opened yet. Nothing changes until the
     ///     // Mark Opened button on the card below is confirmed.
     ///
-    /// **`notYet` is the claim an answer would make, negated, in the words it
-    /// would make it in.** Asked for a change, the on-device model answers by
-    /// echoing the request as done ("Mark Jaws as opened." becomes "Jaws is now
-    /// marked as opened."), whatever a receipt says in general terms, and it
-    /// repeats a receipt that opens with that sentence negated. Measured on
-    /// macOS 27.2 (2026-11-01): Kabynyt's `edit_item`, "Mark Jaws as opened."
-    /// and "Lend Jaws to Sam.", said the change was made in none of 20
-    /// answers with a card, 17 of them pointing at it, where `modelReceipt`
-    /// let 12 of 17 say it; the demo's reminder, given "No reminder to water
-    /// the plants at 6 PM is set yet.", in none of 20, every one pointing at
-    /// the card, where `modelReceipt` let 15 of 16 say it. Without the host's
-    /// sentence, eleven receipts on the demo (seven general wordings, three
-    /// built from the proposal's title and button, and one of those saying
-    /// too that no one was reminded yet) let 9 of 16 or more say it, and the
-    /// four tried on Kabynyt (one general, three from the title and button)
-    /// 8 of 8 each.
-    ///
-    /// **It doesn't hold for every tool.** `AskSettingTool` returns this
-    /// receipt. Asked in English to turn a setting on or off, the on-device
-    /// model read it and called the tool again until its three calls were
-    /// spent, and 33 of 36 answers said the change was made, above a card
-    /// still offering it (macOS 27.3, 2026-12-13). Asked in German or Japanese
-    /// it called the tool once, and none of 10 and 2 of 10 answers said so.
-    ///
-    /// **The answer repeats it, so write it to the person asking.** Name the
-    /// thing as the app does and say what isn't so yet, never "the user" or
-    /// "the reader", which an answer would repeat to them: one answer on
-    /// Klosyt told its reader "The reader is prompted to finish the item on
-    /// their own." One sentence per change the tool offers, each written for
-    /// it ("Jaws is not lent to Sam yet.", "Nothing is added yet.").
+    /// **A new tool needs none of it**: in a conversation no answer follows a
+    /// card, and `AskToolContext.offer(_:)` returns AskKit's own receipt. Where
+    /// an answer does follow, as in a standalone turn, it repeats this
+    /// sentence, so write it to the person asking, never "the user" or "the
+    /// reader".
     ///
     /// Clamped as tool output is (`AskPrompt.clamp`): `notYet` to
     /// `AskPrompt.longClamp`, the label to `AskPrompt.shortClamp`, each on one
@@ -151,10 +128,6 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
     /// instead. The label goes in bare ("the Mark Opened button"): quotes
     /// around it would be tool output the model copies into its answer, where
     /// a straight one ends the answer's string (`AskPrompt.clamp`).
-    ///
-    /// **Its words are English, as the rest of what a tool returns is, and an
-    /// answer in another language says them in its own**, as the German and
-    /// Japanese ones did.
     public func modelReceipt(notYet: String) -> String {
         guard let sentence = Self.sentence(notYet) else {
             return kind == .handOff ? Self.handOffReceipt : Self.modelReceipt
@@ -169,6 +142,22 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
         }
     }
 
+    /// What the thread's record says where this card was the whole answer: what
+    /// was offered, and what became of it, nil for a card nobody has answered.
+    /// In English, as everything AskKit tells the model is.
+    func told(_ outcome: AskProposalOutcome?) -> String {
+        let title = AskPrompt.clamp(title, AskPrompt.longClamp)
+        let button = AskPrompt.clamp(actionLabel, AskPrompt.shortClamp)
+        let became = switch outcome {
+        case nil, .declined: "It has not been confirmed, so nothing has changed."
+        case .confirmed(let line): ["It was confirmed and is done.", line.flatMap(Self.sentence)].compactMap(\.self).joined(separator: " ")
+        case .handedOff: "It was confirmed, and a form opened to finish it."
+        case .failed: "It was confirmed, but it did not work."
+        case .performing: "It was confirmed. Whether it worked is not known yet."
+        }
+        return "A card offered this: \(title) (\(button)). \(became)"
+    }
+
     /// Whether the reader would see the same card: every word of it, its symbol
     /// and what its button does. The payload isn't compared: equal values can
     /// encode their keys in another order, and one can hold an id made for
@@ -178,11 +167,11 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
             && actionLabel == other.actionLabel && systemImage == other.systemImage
     }
 
-    /// A `notYet` as every text that opens with one writes it: clamped as tool
-    /// output is, on one line, and ended with a full stop where it closes with
-    /// no punctuation. Nil when it clamps to nothing.
-    static func sentence(_ notYet: String) -> String? {
-        let sentence = AskPrompt.clamp(notYet, AskPrompt.longClamp)
+    /// `text` as a sentence for the model: clamped as tool output is, on one
+    /// line, and ended with a full stop where it closes with no punctuation.
+    /// Nil when it clamps to nothing.
+    private static func sentence(_ text: String) -> String? {
+        let sentence = AskPrompt.clamp(text, AskPrompt.longClamp)
         guard let last = sentence.last else { return nil }
         return ".!?…。！？".contains(last) ? sentence : sentence + "."
     }
@@ -262,6 +251,7 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
         actionLabel = try container.decode(String.self, forKey: .actionLabel)
         systemImage = try container.decodeIfPresent(String.self, forKey: .systemImage)
         payload = try container.decodeIfPresent(Data.self, forKey: .payload) ?? Data()
+        isFirstOfSeveral = try container.decodeIfPresent(Bool.self, forKey: .isFirstOfSeveral)
     }
 
     /// The payload as the domain's own type, decoded from the JSON AskKit

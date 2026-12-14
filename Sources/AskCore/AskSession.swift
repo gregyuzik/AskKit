@@ -405,9 +405,16 @@ nonisolated public struct AskGenerationRequest: Sendable {
     /// these. The calls one step makes at once all run, up to
     /// `maximumToolCalls`.
     public var toolsAfterFirstCalls: Set<String>?
+    /// The request ends at the step that puts a card up
+    /// (`AskToolContext.offer(_:)`): that step's calls all finish, and the
+    /// stream ends with no more snapshots and no error, since the card is the
+    /// answer. False by default. A session that can't end there goes on, and
+    /// the engine lets it go at its next snapshot.
+    public var endsAtCard = false
 
     /// A request with no tool calling asked: `requiresToolCall`,
-    /// `maximumToolCalls` and `toolsAfterFirstCalls` are set after.
+    /// `maximumToolCalls`, `toolsAfterFirstCalls` and `endsAtCard` are set
+    /// after.
     public init(
         prompt: String,
         images: [AskImageAttachment] = [],

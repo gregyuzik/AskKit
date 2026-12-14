@@ -1146,7 +1146,8 @@ nonisolated final class ToolCallingRecorder: Sendable {
     /// The tools each step calls, by name and in order, in place of `wanted`
     /// and `parallel`: one entry a step, whatever its mode, and none past the
     /// last, which answers.
-    let steps: [[String]]?
+    var steps: [[String]]? { scripted.withLock { $0 } }
+    private let scripted: Mutex<[[String]]?>
     private let state = Mutex<[(mode: GenerationOptions.ToolCallingMode?, tools: [Transcript.ToolDefinition])]>([])
     var modes: [GenerationOptions.ToolCallingMode?] { state.withLock { $0.map(\.mode) } }
     /// How many tool definitions each step was sent.
@@ -1157,14 +1158,17 @@ nonisolated final class ToolCallingRecorder: Sendable {
     init(wanted: Int, parallel: Int = 1) {
         self.wanted = wanted
         self.parallel = parallel
-        self.steps = nil
+        self.scripted = Mutex(nil)
     }
 
     init(steps: [[String]]) {
         self.wanted = 0
         self.parallel = 1
-        self.steps = steps
+        self.scripted = Mutex(steps)
     }
+
+    /// What each step of the requests from here on calls.
+    func script(_ steps: [[String]]) { scripted.withLock { $0 = steps } }
 
     func record(_ mode: GenerationOptions.ToolCallingMode?, tools: [Transcript.ToolDefinition]) {
         state.withLock { $0.append((mode, tools)) }
