@@ -68,16 +68,13 @@ struct AskWindowHeightReader: UIViewRepresentable {
 }
 
 /// The window an `AskScreen` is in, as `AskWindowHeightReader`'s probe finds
-/// it: where the keyboard's change lays out
-/// (`AskKeyboard.change(_:to:duration:curve:in:)`), where the screen
-/// puts its keyboard away (`AskKeyboard.putAway(_:in:)`), and where its
+/// it: what the keyboard's reader lays out (`AskKeyboardReader`), where the
+/// screen puts its keyboard away (`AskKeyboard.putAway(_:in:)`), and where its
 /// composer looks for the first responder's marked text as a hardware Return
 /// comes in (`AskMarkedText`).
 ///
-/// **A reference the keyboard's observers hold**, since they are made once,
-/// as the screen first appears, and read the window when the keyboard moves,
-/// which is after it has joined one. A put-away reads it as it resigns, and
-/// the composer as the Return comes in. **Weak**, because the window holds
+/// **A reference**, so each reads the window as it is when the keyboard moves
+/// or a key comes in, and nothing redraws on it. **Weak**, because the window holds
 /// the screen's hosting view, and so the state that holds this: held
 /// strongly, a closed window would never go.
 final class AskScreenWindow {

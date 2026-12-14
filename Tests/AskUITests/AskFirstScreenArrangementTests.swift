@@ -6,15 +6,11 @@ import Testing
 
 @testable import AskUI
 
-/// When the first screen puts what Ask is beside what to ask, when it lets
-/// its mark and headline go to make room for the keyboard, and how much space
-/// sits under it.
+/// When the first screen puts what Ask is beside what to ask.
 ///
-/// The screens these pin were driven, not imagined: an iPhone on its side, a
-/// windowed iPad at 704 × 486, the shortest window iPadOS allows, where the
-/// stacked column put its third starter under the composer's glass, and iPhone
-/// Duo's outer display with the keyboard up, where the column closed up did the
-/// same.
+/// The screens these pin were driven, not imagined: an iPhone on its side, and
+/// a windowed iPad at 704 × 486, the shortest window iPadOS allows, where the
+/// stacked column put its third starter under the composer's glass.
 ///
 /// Not the last of them: which first screens have two halves to part around
 /// iPhone Duo's fold, and what the two without do across one, pin what was
@@ -74,105 +70,6 @@ import Testing
     /// Before the window's height has been measured: stacked.
     @Test func anUnmeasuredScreenStaysStacked() {
         #expect(!sideBySide(height: 0))
-    }
-
-    private func keepsMarkAndHeadline(makingRoom: Bool = true, sideBySide: Bool = false, height: CGFloat) -> Bool {
-        AskFirstScreenArrangement.keepsMarkAndHeadline(
-            isMakingRoom: makingRoom,
-            isSideBySide: sideBySide,
-            windowHeight: height
-        )
-    }
-
-    /// iPhone Duo's outer display upright, 466 × 678, where the column closed
-    /// up wanted 314 pt and the keyboard left it 238.
-    @Test func theDuosOuterDisplayLetsTheMarkAndHeadlineGo() {
-        #expect(!keepsMarkAndHeadline(height: 678))
-    }
-
-    /// An iPhone 17 Pro, 874 pt tall, where the column was recorded fitting
-    /// closed up, and a Pro Max.
-    @Test func aPhoneTheColumnFitsKeepsThem() {
-        #expect(keepsMarkAndHeadline(height: 874))
-        #expect(keepsMarkAndHeadline(height: 956))
-    }
-
-    /// With the keyboard down nothing makes room, however short the window.
-    @Test func aScreenNotMakingRoomKeepsThem() {
-        #expect(keepsMarkAndHeadline(makingRoom: false, height: 678))
-    }
-
-    /// Side by side they are the whole of one half, and taking them would leave
-    /// that half empty beside the starters.
-    @Test func sideBySideKeepsThem() {
-        #expect(keepsMarkAndHeadline(sideBySide: true, height: 486))
-    }
-
-    /// Before the window's height has been measured, the column is the one
-    /// that was recorded fitting.
-    @Test func anUnmeasuredWindowKeepsThem() {
-        #expect(keepsMarkAndHeadline(height: 0))
-    }
-
-    private func keepsWholeSpace(
-        keyboardRises: Bool = true,
-        makingRoom: Bool = false,
-        compactHeight: Bool = false,
-        wouldMakeRoom: Bool = true,
-        height: CGFloat
-    ) -> Bool {
-        AskFirstScreenArrangement.keepsWholeSpace(
-            keyboardRisesInWindow: keyboardRises,
-            isMakingRoom: makingRoom,
-            isCompactHeight: compactHeight,
-            wouldMakeRoom: wouldMakeRoom,
-            windowHeight: height
-        )
-    }
-
-    /// iPhone Duo's outer display upright, 466 × 678, where the column and the
-    /// whole space overflowed at rest, and its inner display on its side,
-    /// 669 pt.
-    @Test func theDuosShortWindowsKeepLittleSpaceAtRest() {
-        #expect(!keepsWholeSpace(height: 678))
-        #expect(!keepsWholeSpace(height: 669))
-    }
-
-    /// A phone the column fits with the whole space under it keeps the whole
-    /// space at rest.
-    @Test func aTallPhoneKeepsTheWholeSpaceAtRest() {
-        #expect(keepsWholeSpace(height: 874))
-        #expect(keepsWholeSpace(height: 956))
-    }
-
-    /// While making room, and in compact height, the space is 12 pt whatever
-    /// the window.
-    @Test func makingRoomAndCompactHeightKeepLittleSpace() {
-        #expect(!keepsWholeSpace(makingRoom: true, height: 874))
-        #expect(!keepsWholeSpace(compactHeight: true, height: 402))
-    }
-
-    /// A column that wouldn't make room, at a text size above extra-large or
-    /// on the other two first screens, keeps the whole space for when the
-    /// keyboard comes, however short the window.
-    @Test func aColumnThatWontMakeRoomKeepsTheWholeSpace() {
-        #expect(keepsWholeSpace(wouldMakeRoom: false, height: 678))
-    }
-
-    /// Before the window's height has been measured, the whole space.
-    @Test func anUnmeasuredWindowKeepsTheWholeSpace() {
-        #expect(keepsWholeSpace(height: 0))
-    }
-
-    /// Where no keyboard rises inside the window, as on Apple Vision Pro, the
-    /// whole space has nothing to do, and 12 pt is all it keeps: whatever the
-    /// window, the text size or the screen, measured or not.
-    @Test func aWindowNoKeyboardRisesInKeepsLittleSpace() {
-        for height: CGFloat in [0, 486, 700, 1_000] {
-            for wouldMakeRoom in [false, true] {
-                #expect(!keepsWholeSpace(keyboardRises: false, wouldMakeRoom: wouldMakeRoom, height: height))
-            }
-        }
     }
 
     // MARK: Trimmed over a host's slot

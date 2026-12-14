@@ -6,11 +6,8 @@ import SwiftUI
 
 // In AskUI's own names, for the doc below: the prose fades through
 // `AskRevealRenderer` and the wait row's phrase through `.contentTransition`.
-// The first screen's key is `AskFirstScreen`'s `isMakingRoom`, and the other
-// two first screens animate on the keyboard flag it is made from
-// (`AskFirstScreen.onKeyboard`); `AskKeyboard.change(_:to:duration:curve:in:)`
-// has the recordings of the chips crossing their 102 pt in a single frame. The
-// composer's key is `AskScreen`'s `typingRaisesComposer`.
+// The keyboard's change is `AskScreen`'s `firstScreenMakesRoom`, which
+// `AskKeyboardReader` gives it.
 
 /// **The one animation key a turn can reach.**
 ///
@@ -28,30 +25,13 @@ import SwiftUI
 /// brings besides its words comes up through `askArrival`, a piece at a time
 /// and without moving a frame.
 ///
-/// **Two other keys, both the keyboard's.** The first screen's column
-/// animates as it closes up for the keyboard and opens out again. Its key
-/// changes when the keyboard comes or goes, and otherwise only when the ready
-/// screen itself arrives or leaves, the text size crosses extra-large, or the
-/// window turns to compact height or back. The column it animates leaves the
-/// screen the moment a turn starts, so no stream ever reaches it. Nor can the
-/// keyboard's own animation do the job: it carries the scroll view around the
-/// column, but a UIKit animation can't move SwiftUI's layout inside it, and
-/// left to the keyboard alone the chips crossed the whole of their move in a
-/// single frame.
-///
-/// The same key carries the other two first screens' columns, which never
-/// make room: around a fold across the screen their arrangement ends for the
-/// keyboard as the ready screen's does, and they animate its coming back on
-/// the keyboard's own flag, the one the first key is made from. One key with
-/// one more column on it, not a third: that flag changes when the keyboard
-/// comes or goes and at no other time, and those columns leave the screen as a
-/// turn starts too.
-///
-/// The second is the composer rising out of a host's slot
-/// (`askComposerSlot`): `AskScreen` fades it in and gives it its height as the
-/// screen's own keyboard comes and goes, or as focus holds where no keyboard
-/// comes. It never changes on a stream, and never on a tab switch, which shows
-/// the tab as it was left.
+/// **The keyboard moves the screen too, and on its own animation.** It carries
+/// the first screen's column and the composer, which are UIKit's views to move:
+/// the screen's layout for the keyboard runs inside the keyboard's animation
+/// (`AskKeyboardReader`). What SwiftUI draws with that move is on the same
+/// spring (`animation`): the top of the column fading where there is no room
+/// for it, and Done arriving in the bar. All of it changes as the keyboard or
+/// the focus does, so no stream reaches it.
 nonisolated public struct AskStage: Equatable, Sendable {
     /// Every turn on the thread, so an insertion or a New Chat is a change.
     public let turns: [UUID]
@@ -118,12 +98,20 @@ nonisolated public struct AskStage: Equatable, Sendable {
         self.firstScreenIsKnown = firstScreenIsKnown
     }
 
-    /// What layout animates on as the Stage changes: `AskScreen`'s
-    /// conversation and the pane beside iPhone Duo's fold, and the face in a
-    /// host's slot, which sits outside the screen's transaction
-    /// (`AskComposerFace`). One value, so what one change of Stage moves, it
-    /// moves on one curve. Reduce Motion takes none instead (house rule 8).
-    static let animation = Animation.snappy(duration: 0.28)
+    /// The one animation the screen moves on: a change of Stage, in
+    /// `AskScreen`'s conversation, the pane beside iPhone Duo's fold and the
+    /// face in a host's slot, which sits outside the screen's transaction
+    /// (`AskComposerFace`), and whatever comes and goes with the keyboard. One
+    /// value, so a suggestion tapped with the keyboard up, which changes the
+    /// Stage and puts the keyboard away, is one move. Reduce Motion takes none
+    /// instead (house rule 8).
+    static let animation = Animation.spring(keyboardSpring)
+
+    /// The spring the system's keyboard comes and goes on. Nothing public names
+    /// it (the curve in the keyboard's notifications is no SwiftUI animation's,
+    /// and gives UIKit another spring), so it is written out here, as read off
+    /// the layers the keyboard moves (`AskKeyboardSpringTests`).
+    static let keyboardSpring = Spring(duration: 4.0 / 15.0)
 
     /// The stage a thread is at.
     static func of<Row: AskRow>(

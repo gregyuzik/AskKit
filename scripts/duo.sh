@@ -43,7 +43,7 @@
 # small copies in shots/s/, recordings in video/.
 #
 # The simulator is a booted device of the iPhone Duo device type, whatever it is
-# named, on the Duo's own runtime (iOS-27-2-iPhone19-4 for iOS 27.2). Boot one
+# named, on an iOS 27.3 runtime (the Duo needs none of its own). Boot one
 # first: this takes the one booted Duo and stops when more than one is booted;
 # ASKKIT_DUO_UDID picks one then, or any device regardless. Nothing here boots
 # it or shuts it down.
@@ -84,7 +84,7 @@ for ds in json.load(sys.stdin)["devices"].values():
             print(d["udid"])')
   booted=$(printf '%s\n' "$duo" | grep -c . || true)
   if [ "$booted" -eq 0 ]; then
-    echo "duo: no Duo is booted: boot a simulator of the iPhone Duo device type on the Duo's runtime, iOS-27-2-iPhone19-4, or set ASKKIT_DUO_UDID" >&2
+    echo "duo: no Duo is booted: boot a simulator of the iPhone Duo device type on the iOS-27-3 runtime, or set ASKKIT_DUO_UDID" >&2
     exit 1
   fi
   if [ "$booted" -gt 1 ]; then

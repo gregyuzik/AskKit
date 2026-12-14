@@ -82,9 +82,30 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   glass behind it are gone, and the photo is bigger. VoiceOver still says "Photo attached" and your label.
 - **A yes-or-no can show tiles.** Nothing else about it changes: it has no basis line and no "Another
   pick". `AskQuestionKind.showNoTiles` still lists it, and no longer says which answers show tiles.
+- **The first screen slides up whole with the keyboard.** The gaps between its lines no longer close, and
+  the mark, the headline, the sentence and the caveat fade together where the keyboard leaves no room for
+  them. On a tall phone the mark and the headline used to stay; an iPad held upright still shows all of it.
+  At rest the column sits a little lower on an iPhone, an iPad and the Mac, in the middle of the space over
+  the composer.
 
 ### Fixed
 
+- **The first screen and the composer move with the keyboard as one piece.** The mark, the suggestions, the
+  composer and the copy going away each ran on an animation of its own, and the suggestions trailed the
+  keyboard by about an eighth of a second. Everything now starts with the keyboard, moves on its spring and
+  turns back with it: the keyboard coming and going, a suggestion tapped, New Chat, and the composer rising
+  out of a tab bar's slot.
+- **A tap counts while the screen is still moving.** A suggestion or Send tapped while the first screen slid
+  up did nothing.
+- **Dragging the screen takes the keyboard and the composer down together.** The composer used to drop behind
+  the keyboard at once and leave it to finish alone.
+- **A suggestion you dismiss goes smoothly**, and the others close up after it. They used to jump.
+- **A photo moves the first screen with it** as it arrives over the composer or is taken out. The first
+  screen used to jump.
+- **Typing on a hardware keyboard moves nothing.** In a tab bar's slot, the composer takes the place of the
+  face it looks like. The suggestions used to jump up and slide back.
+- **A tap on the empty space around the first screen puts the keyboard away.** Only the column and a little
+  under it did.
 - **The question's menu opens where you click on the Mac.** Its first item is now "Copy question", in every
   language: macOS adds an empty row above a menu item called just "Copy", which put the menu 33 pt too high.
   The item in the File menu has the new name too.

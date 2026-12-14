@@ -3,12 +3,9 @@
 import CoreGraphics
 
 /// When the first screen puts what Ask is beside what to ask
-/// (`AskFirstScreen.isSideBySide`), when making room takes its mark and
-/// headline too (`AskFirstScreen.keepsMarkAndHeadline`), how much space
-/// `AskScreen` keeps under it (`keepsWholeSpace`), and which first screens
-/// have two halves to part around iPhone Duo's fold (`hasTwoHalves`), decided
-/// apart from the views so the cases can be pinned
-/// (`AskFirstScreenArrangementTests`).
+/// (`AskFirstScreen.isSideBySide`), and which first screens have two halves to
+/// part around iPhone Duo's fold (`hasTwoHalves`), decided apart from the views
+/// so the cases can be pinned (`AskFirstScreenArrangementTests`).
 nonisolated enum AskFirstScreenArrangement {
     /// The window height below which a regular-width window is too short for
     /// the column stacked, at the default text size. `AskFirstScreen` scales
@@ -158,78 +155,6 @@ nonisolated enum AskFirstScreenArrangement {
     /// scrolling for.
     static func trimsOverSlot(isSideBySide: Bool, isCompactHeight: Bool, isOverSlot: Bool) -> Bool {
         isSideBySide && isCompactHeight && isOverSlot
-    }
-
-    /// The window height below which the stacked column, making room for the
-    /// keyboard, lets its mark and headline go as well as its sentence and
-    /// caveat.
-    ///
-    /// **Measured on iPhone Duo's outer display, 466 × 678, where closed up
-    /// isn't enough.** On the demo upright with the keyboard up, the bar's
-    /// edge was at 82 pt, the composer's top at 320 and the keyboard's at 374,
-    /// which left 238 pt for a column that wants 314 closed up: the mark's
-    /// 56 pt and the headline's line, 104 pt with their gaps, over 210 pt for
-    /// "Try asking", the starters and the disclosure. The scroll view kept the
-    /// column's center, so the mark went under the bar and the third starter
-    /// under the composer, with the disclosure behind it. Without the mark and
-    /// the headline, the 210 pt and the 36 pt of space above and below it come
-    /// to 246, and the 8 over is that space's, not the column's.
-    ///
-    /// **Just under the shortest window recorded fitting them.** An iPhone 17
-    /// Pro, 874 pt tall, fit them closed up through extra-large text
-    /// (`AskScreen.firstScreenIsMakingRoom`). Between 678 and 874 nothing was
-    /// measured, so a shorter phone lets them go: the cost there is a mark and
-    /// a headline the reader has read already, against a starter under the
-    /// composer where they don't fit. Not scaled with the text: making room
-    /// stops above extra-large, and extra-large fit them at 874.
-    static let shortMakingRoomHeight: CGFloat = 860
-
-    /// Whether the mark and the headline stay: always unless the screen is
-    /// making room in a stacked column and a measured window shorter than
-    /// `shortMakingRoomHeight`. Side by side they are the whole of one half,
-    /// and taking them would leave it empty beside the starters.
-    static func keepsMarkAndHeadline(isMakingRoom: Bool, isSideBySide: Bool, windowHeight: CGFloat) -> Bool {
-        guard isMakingRoom, !isSideBySide, windowHeight > 0 else { return true }
-        return windowHeight >= shortMakingRoomHeight
-    }
-
-    /// Whether the space under the column is the whole of it, the composer
-    /// bar's height and 24 pt more, rather than 12 pt (`AskScreen.firstScreen`
-    /// says what it's for).
-    ///
-    /// **Not while the column makes room**, nor in compact height, where no
-    /// part of the column clears the composer with the keyboard up, however
-    /// much space sits under it. At rest the space only tips a column that
-    /// fits into scrolling: on an iPhone 18 Pro on its side it scrolled the
-    /// side-by-side column's top under the bar as the phone turned, "Try
-    /// asking" clipped by the bar's edge.
-    ///
-    /// **Not at rest in a window shorter than `shortMakingRoomHeight`, where
-    /// the column would make room.** There the column makes room whenever the
-    /// keyboard is up, so the whole space never does its job, and at rest it
-    /// tipped a column that fits into scrolling. On iPhone Duo's outer display
-    /// upright, 466 × 678, the demo's column and the whole space came to
-    /// 541 pt, where the bar and the composer left 508: the column opened at
-    /// its top, and after the keyboard's show and hide the scroll view kept
-    /// its center, 17 pt higher than it opened. With 12 pt it comes to 475,
-    /// and fits. The inner display is as short on its side, 669 pt.
-    ///
-    /// **Never where no keyboard rises inside the window**
-    /// (`keyboardRisesInWindow`). The whole space is there for the keyboard,
-    /// and Apple Vision Pro's keyboard floats outside the window, so it never
-    /// shortens the scroll view. At rest the space only pushed the column
-    /// past the window's foot: in a host's 900 × 700 window the stacked
-    /// column overflowed by most of its last starter.
-    static func keepsWholeSpace(
-        keyboardRisesInWindow: Bool,
-        isMakingRoom: Bool,
-        isCompactHeight: Bool,
-        wouldMakeRoom: Bool,
-        windowHeight: CGFloat
-    ) -> Bool {
-        guard keyboardRisesInWindow, !isMakingRoom, !isCompactHeight else { return false }
-        guard wouldMakeRoom, windowHeight > 0 else { return true }
-        return windowHeight >= shortMakingRoomHeight
     }
 }
 
