@@ -6,8 +6,8 @@ import UIKit
 #endif
 
 /// How the screen puts the composer's keyboard away (the composer's chevron,
-/// the bar's Done, a tap on the screen and a turn starting), and how the first
-/// screen makes room for it, in `change(_:to:duration:curve:in:)`.
+/// the bar's Done, a tap or a drag on the screen and a turn starting).
+/// `AskKeyboardReader` is how the screen hears it come and go.
 ///
 /// **On iOS, through UIKit on the next turn of the main queue, not by writing
 /// the focus binding.** Written in place, the binding can put the keyboard
@@ -100,75 +100,6 @@ enum AskKeyboard {
     #else
     static func putAway(_ isFocused: FocusState<Bool>.Binding) {
         isFocused.wrappedValue = false
-    }
-    #endif
-
-    #if os(iOS)
-    /// Changes `flag` inside the animation the keyboard is running, over the
-    /// `duration` and on the `curve` its show or hide message carries: the
-    /// first screen making room (`AskScreen`'s `firstScreenMakesRoom`).
-    ///
-    /// **Two clocks, because the keyboard's can't reach inside the column.**
-    /// Laid out inside this block, what the change does to the scroll view
-    /// (its content size, and the inset that centers a column that fits) is
-    /// animated by UIKit, which hands it to the render server on the keyboard's
-    /// own curve and duration: that is the headline riding the keyboard. What
-    /// the change does inside the column (the sentence and caveat gone, the
-    /// gaps closed, the chips 102 pt nearer the headline) is SwiftUI's layout,
-    /// which a UIKit animation can't move: with nothing else animating it, the
-    /// chips made the whole trip in one frame while the headline glided. So
-    /// `AskFirstScreen` animates that half itself, keyed on the flag.
-    ///
-    /// **The window is laid out inside the block** because a state change only
-    /// marks the hosting view for layout, and the pass UIKit would run for it
-    /// comes after the block has returned, outside the animation.
-    ///
-    /// **The column's half runs on the main thread, and can still step there.**
-    /// SwiftUI's animation keeps time by the clock, so a frame the main thread
-    /// misses is made up on the next one by however far the curve moved
-    /// meanwhile; the headline's half, on the render server, misses nothing.
-    /// Recorded on a simulator at 120 fps and read frame by frame over eight
-    /// shows and eight dismisses, the headline moved at most 4.7 pt in a frame.
-    /// The chips moved at most 8 pt in a frame while the main thread kept up,
-    /// which on a simulator loaded by other work (load average 4 to 12) was
-    /// three moves of the sixteen. On the rest, their first frame on a show
-    /// came 88 to 155 ms after the headline began, while the keyboard did its
-    /// own work, and gaps of 45 to 95 ms between their frames were made up in
-    /// steps of as much as 35 pt. Nothing structural removes that: the closing
-    /// up is layout, and layout doesn't run on the render server. It hasn't
-    /// been recorded on a device.
-    ///
-    /// The curve arrives as 7, which `UIView.AnimationCurve` has no case for,
-    /// and the typed message keeps it as the raw value: logged on the iOS 27.0
-    /// simulator beside the keyboard notification, both say 7 and 0.3833 s on
-    /// every show and hide. `UIView.AnimationOptions` keeps its curve from bit
-    /// 16 up, where the four public curves are 0 to 3, so the raw value shifted
-    /// there is the keyboard's own curve rather than the nearest public one.
-    ///
-    /// **The screen's own window**, which `AskScreen` hands in as its
-    /// `AskWindowHeightReader` probe found it (`AskScreenWindow`). With two
-    /// scenes up, such as two windows on an iPad or iPhone Duo's inner
-    /// display, the key window can be another scene's: the layout pass would
-    /// run there, and this screen's column would land outside the keyboard's
-    /// animation. With no window yet, before the probe has joined one, nothing
-    /// is laid out inside the block, and the change lands on the pass after
-    /// it; no keyboard of this screen's can have come up by then, since its
-    /// field isn't in a window to be focused.
-    static func change(
-        _ flag: Binding<Bool>,
-        to value: Bool,
-        duration: TimeInterval,
-        curve: UIView.AnimationCurve,
-        in window: UIWindow?
-    ) {
-        UIView.animate(
-            withDuration: duration,
-            delay: 0,
-            options: UIView.AnimationOptions(rawValue: UInt(clamping: curve.rawValue) << 16)
-        ) {
-            flag.wrappedValue = value
-            window?.layoutIfNeeded()
-        }
     }
     #endif
 }

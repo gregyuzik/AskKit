@@ -15,10 +15,8 @@ import SwiftUI
 /// Not watched under VoiceOver: no simulator runs it.
 nonisolated enum AskVoiceOverTarget: Equatable {
     /// The first screen's headline, after New Chat, or the composer's field
-    /// where the first screen draws none: the two that can't serve and the
-    /// one with nothing to ask about have no headline, and a window too short
-    /// for the ready screen's while it makes room lets it go
-    /// (`AskFirstScreen.keepsMarkAndHeadline`).
+    /// where the first screen draws none: the one that can't serve and the
+    /// one with nothing to ask about have no headline.
     case headline
     /// The composer's field, after Edit & Resend or a tap on the face in a
     /// host's slot.
