@@ -6,14 +6,17 @@ public import FoundationModels
 /// write but a brand and a description of the items:
 ///
 ///     nonisolated struct LibraryDomain: AskSpotlightDomain {
-///         let brand = AskBrand(…)
 ///         let spotlight = AskSpotlightItems("books the reader owns", kinds: ["book": "com.example.library.books"])
+///         let brand = AskBrand(…)
 ///     }
 ///
 /// It is an `AskDomain` with the tool, the instructions, the overview and the
 /// grounded retry's search filled in. Write any of them yourself and yours is
-/// used: `toolGroups(_:)` to add tools of your own beside the search, say.
+/// used: `toolGroups(_:)`, say, to add tools of your own beside the search.
 nonisolated public protocol AskSpotlightDomain: AskDomain where SearchArguments == AskSpotlightQuery {
+    /// AskKit's own row, as Spotlight has the item, unless the app names its
+    /// own (`typealias Row = Book`).
+    associatedtype Row = AskSpotlightRow
     /// What the app has filed, and what the items carry.
     var spotlight: AskSpotlightItems<Row> { get }
 }
@@ -32,11 +35,15 @@ nonisolated extension AskSpotlightDomain {
         """
     }
 
-    /// Names the kinds, which the planner's schema can't.
+    /// Names the kinds, and English where the items are in it: the planner's
+    /// schema is the same for every app, so it can say neither.
     public var searchPlanInstructions: String {
-        let kinds = spotlight.kinds.map(\.name)
-        let choose = "Choose the search that would find what the question is about, among the \(spotlight.things)."
-        return kinds.count > 1 ? choose + " A kind is one of: \(([AskSpotlightSearch.anyKind] + kinds).joined(separator: ", "))." : choose
+        var lines = ["Choose the search that would find what the question is about, among the \(spotlight.things)."]
+        if spotlight.kinds.count > 1 {
+            lines.append("A kind is one of: \(([AskSpotlightSearch.anyKind] + spotlight.kinds.map(\.name)).joined(separator: ", ")).")
+        }
+        if spotlight.inEnglish { lines.append("Write the words in English.") }
+        return lines.joined(separator: " ")
     }
 
     /// The same search, through the same tool.
@@ -44,20 +51,15 @@ nonisolated extension AskSpotlightDomain {
         try await AskSpotlightTool(spotlight, context: context).call(arguments: arguments)
     }
 
-    /// How many items there are, and how many of each kind.
+    /// How many items there are. Write your own to count them by kind, for
+    /// `starters(overview:window:)`.
     ///
-    /// Where Spotlight doesn't answer in time, or fails, it is one item in no
-    /// scope: an empty overview would tell the reader there is nothing to ask
-    /// about.
+    /// Where Spotlight is late or fails, it is one: an empty overview would
+    /// tell the reader there is nothing to ask about.
     public func overview() async -> AskOverview {
-        let everything = AskSpotlightSearch(AskSpotlightQuery(words: []), kinds: spotlight.kinds, fields: [])
-        guard case .items(let hits, _)? = try? await everything.run(in: spotlight.index, within: spotlight.limit) else {
-            return AskOverview(scopes: [], total: 1)
-        }
-        let scopes = spotlight.kinds.map { kind in
-            AskOverview.Scope(id: kind.name, name: kind.name, count: hits.count { $0.row.kind == kind.name })
-        }
-        return AskOverview(scopes: scopes, total: hits.count)
+        let everything = AskSpotlightSearch(AskSpotlightQuery(words: []), of: spotlight)
+        let found = try? await everything.run(in: spotlight.index)
+        return AskOverview(scopes: [], total: found?.rows.count ?? 1)
     }
 }
 

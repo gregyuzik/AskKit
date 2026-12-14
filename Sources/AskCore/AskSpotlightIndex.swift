@@ -7,11 +7,10 @@ import Foundation
 nonisolated struct AskSpotlightRequest: Sendable, Equatable {
     /// What to look for, as a reader would type it. Empty finds everything
     /// the filters let through.
-    var text = ""
+    var text: String
     /// Conditions every item has to meet, in Core Spotlight's query syntax.
     var filters: [String] = []
-    /// Whether Spotlight may go by what the text means, where the words alone
-    /// don't match.
+    /// Whether Spotlight may go by what the text means, beside its words.
     var byMeaning = false
 }
 
@@ -24,25 +23,28 @@ nonisolated struct AskSpotlightHit: Sendable, Equatable {
 /// Where a search looks: the app's own index, or a test's stand-in for it.
 nonisolated struct AskSpotlightIndex: Sendable {
     /// Gets search by meaning ready. Until it is, such a search finds nothing
-    /// and says nothing.
+    /// and doesn't say why.
     let prepare: @Sendable () -> Void
     /// Everything that fits, the best match first.
     let find: @Sendable (AskSpotlightRequest) async throws -> [AskSpotlightHit]
+    /// How long Spotlight gets to answer before it is given up on. On a busy
+    /// Mac one request went without an answer for 21 minutes.
+    var limit: Duration = .seconds(5)
+    /// The wait before each try by meaning, since one that isn't ready yet
+    /// finds nothing: the text gets about a tenth of a second to be read.
+    var pauses: [Duration] = [.zero, .milliseconds(250), .milliseconds(500)]
 
     /// The app's own index.
-    static let system = AskSpotlightIndex(
-        prepare: { prepared },
-        find: { try await find($0) }
-    )
+    static let system = AskSpotlightIndex(prepare: { prepared }, find: { try await find($0) })
 
-    /// "You don't need to call the method more than once when your app is
-    /// running", and "call it as late as possible", for the memory it takes
-    /// ("Building a search interface for your app"). So it runs once, when the
-    /// first session that can search is built, which is as Ask opens.
+    /// Once a process, when the first session that can search is built, which
+    /// is as Ask opens: "You don't need to call the method more than once when
+    /// your app is running", and "call it as late as possible", for the memory
+    /// it takes ("Building a search interface for your app").
     private static let prepared: Void = CSUserQuery.prepare()
 
-    /// A query of Apple's for text a person typed. It takes the words as they
-    /// are, so nothing the model writes can be read as query syntax.
+    /// Apple's query for text a person typed. It takes the words as they are,
+    /// so nothing the model writes can be read as query syntax.
     private static func find(_ request: AskSpotlightRequest) async throws -> [AskSpotlightHit] {
         let context = CSUserQueryContext()
         context.fetchAttributes = [

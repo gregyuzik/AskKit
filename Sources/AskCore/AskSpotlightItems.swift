@@ -14,21 +14,19 @@ public import Foundation
 /// Give it to an `AskSpotlightDomain`, which needs nothing else but a brand,
 /// or to an `AskSpotlightTool` among tools of your own.
 ///
-/// **Ask can search only by what is filed.** Title, author, genre, keywords
-/// and description are searched by their words. Say in `with` which items
-/// carry a date or a rating: without it the model isn't offered a search by
-/// date or an order, so it can't promise one that would find nothing.
+/// **Ask can search only by what is filed.** The words of a title, an author,
+/// a genre, a description and the keywords are searched. Say in `with` which
+/// items carry a date or a rating: without it the model isn't offered a search
+/// by date or an order, so it can't promise one that would find nothing.
 nonisolated public struct AskSpotlightItems<Row: AskRow>: Sendable {
     /// What the items are, in a few English words, as the model reads it.
     let things: String
     /// The model's name for each kind, with the domain it is filed under.
     let kinds: [(name: String, domain: String)]
     let fields: Set<AskSpotlightField>
+    let inEnglish: Bool
     let makeRow: @Sendable (AskSpotlightRow) async -> Row?
     var index = AskSpotlightIndex.system
-    /// How long Spotlight gets to answer, once by words and once by meaning.
-    /// On a busy Mac one query gave no answer for 21 minutes.
-    var limit: Duration = .seconds(5)
 
     /// The app's things, with a row type of the app's own.
     ///
@@ -38,21 +36,26 @@ nonisolated public struct AskSpotlightItems<Row: AskRow>: Sendable {
     ///   - kinds: A singular English name for each kind, with the domain its
     ///     items are filed under: their `domainIdentifier`, or the entity
     ///     type's name for items filed with `indexAppEntities(_:)`. Only these
-    ///     domains are searched, so name the domain even for one kind: the
-    ///     system files things of its own under an app, such as its windows.
-    ///     With none, everything filed under the app is searched.
+    ///     domains are searched. With none, everything filed under the app is,
+    ///     the system's own things among it, such as the app's windows.
     ///   - fields: Which dates and ratings the items carry.
+    ///   - inEnglish: Whether the items are in English whatever language the
+    ///     reader asks in, such as a catalog an app ships. Spotlight matches
+    ///     words within one language, so the model then translates them. Leave
+    ///     it out for items in the reader's own language.
     ///   - row: The app's own row for an item found, by its `id`. Return nil
     ///     for an item the app no longer has, and the answer leaves it out.
     public init(
         _ things: String,
         kinds: KeyValuePairs<String, String> = [:],
         with fields: Set<AskSpotlightField> = [],
+        inEnglish: Bool = false,
         row: @escaping @Sendable (AskSpotlightRow) async -> Row?
     ) {
         self.things = things
         self.kinds = kinds.map { (name: $0.key, domain: $0.value) }
         self.fields = fields
+        self.inEnglish = inEnglish
         self.makeRow = row
     }
 }
@@ -60,8 +63,11 @@ nonisolated public struct AskSpotlightItems<Row: AskRow>: Sendable {
 nonisolated extension AskSpotlightItems where Row == AskSpotlightRow {
     /// The app's things, shown as Spotlight has them. The other initializer
     /// says what each parameter is.
-    public init(_ things: String, kinds: KeyValuePairs<String, String> = [:], with fields: Set<AskSpotlightField> = []) {
-        self.init(things, kinds: kinds, with: fields) { $0 }
+    public init(
+        _ things: String, kinds: KeyValuePairs<String, String> = [:],
+        with fields: Set<AskSpotlightField> = [], inEnglish: Bool = false
+    ) {
+        self.init(things, kinds: kinds, with: fields, inEnglish: inEnglish) { $0 }
     }
 }
 
@@ -90,18 +96,18 @@ nonisolated public struct AskSpotlightRow: AskRow {
     /// Its title, or its display name where it was filed without one.
     public let title: String
     /// Which of the app's kinds it is, by the name the app gave that kind.
-    public internal(set) var kind: String?
+    public let kind: String?
     /// The first of its `authorNames`.
     public let creator: String?
     /// Its genre.
     public let genre: String?
     /// Its `contentDescription`.
     public let summary: String?
-    /// Its `contentCreationDate`.
+    /// Its `contentCreationDate`, where the app says it files `.releaseDate`.
     public let released: Date?
-    /// Its `addedDate`.
+    /// Its `addedDate`, where the app says it files `.dateAdded`.
     public let added: Date?
-    /// Its `rating`.
+    /// Its `rating`, where the app says it files `.rating`.
     public let rating: Double?
 
     /// The title, which the model reads and names it by.
