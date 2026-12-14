@@ -1736,10 +1736,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// The failure it guards: where the safe area follows the bar, the bar that
     /// opens under the page moves the thread down by its 54 pt, and the reader
     /// comes back to another place than they left
-    /// (`AskNavigationBarMinimization`).
+    /// (`AskNavigationBarMinimization`). In tabs, as a host usually has Ask,
+    /// so the tab bar minimizes and opens with it.
     @MainActor
     func testATripToAnItemUnderAMinimizedBarMovesNothing() throws {
-        let app = launchScripted()
+        let app = launchScripted(DemoLaunchArgument.tabs)
         try requireBarsAlongTheTopAndFoot(app, "nothing minimizes there, so no bar opens under the page.")
         askUntilTheThreadOverflows(app)
 

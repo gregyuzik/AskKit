@@ -39,7 +39,9 @@ extension EnvironmentValues {
 /// zoom and without it. There a page too short to scroll opened, 7 of 7, and
 /// so did a long one with an inline title, 10 of 10. Marking the pushed page
 /// `.never` didn't help. Holding this screen's bar open in the push's own
-/// update opened every page.
+/// update opened every page. Since the safe area no longer follows the bar
+/// (below), the long page has opened with the hold off too, 2 pushes of 2,
+/// which is too few to take the hold away on.
 ///
 /// The screen can't see which page a push brings, so it holds the bar open
 /// for them all, and hears of each: AskKit's own modifier tells it
