@@ -989,8 +989,9 @@ loaded by what AskCore links anyway.
 available to Foundation Models") searches the same items, and is the place to start again when it changes.
 On device it needs a `.focused(_:)` guide to fit the window, and that guide can't ask for what was added
 this month, what came out before a year, or the oldest. Over the same 200 items, with 34 questions asked
-3 times each on 2026-12-13, it answered 46 of 102 right and this search 73. On look-ups in English they
-were even.
+3 times each on 2026-12-13, it answered 46 of 102 right, and the probe this search was made from 73. On
+look-ups in English they were even. Asked once each through the engine that day, the search as it ships
+showed the right items, or said the right thing, for 24 of the 34.
 
 - **The search is `CSUserQuery`**, Apple's for text a person typed ("Building a search interface for your
   app"), so no word of the model's is read as query syntax. The kinds, the years and the dates are filters

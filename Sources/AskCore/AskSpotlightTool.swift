@@ -28,9 +28,9 @@ import os
 /// ("Making your indexed content available to Foundation Models"). On device
 /// it has to be given a `.focused(_:)` guide to fit the window, and such a
 /// guide has no search by the date an item was added or before a date, and no
-/// order. Over the same 200 items it answered 46 of 102 questions right and
-/// this search 73 (34 questions, 3 times each, 2026-12-13). On look-ups in
-/// English the two were even.
+/// order. Over the same 200 items it answered 46 of 102 questions right, and
+/// the probe this search was made from 73 (34 questions, 3 times each,
+/// 2026-12-13). On look-ups in English the two were even.
 nonisolated public struct AskSpotlightTool<Row: AskRow>: Tool {
     /// `search_items`.
     public let name = AskSpotlightWords.name
