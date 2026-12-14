@@ -446,6 +446,10 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                         onOutcomeFocused: onProposalOutcomeFocused,
                         onOutcomeHeard: onProposalOutcomeHeard
                     )
+                    // The outcome can come while the card is still moving into
+                    // the line's place, and is laid out inside the card, not
+                    // where the card will end.
+                    .geometryGroup()
                 }
                 .askArrival(evidenceStep + 3)
             }

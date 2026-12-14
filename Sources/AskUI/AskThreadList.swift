@@ -64,6 +64,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
     /// The tips' gates as the screen has settled them (`AskScreen`): the
     /// question's tip shows only while its own is open.
     @Environment(\.askTipGates) private var tipGates
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // Paired by the store, from one read, and never indexed back into
@@ -170,9 +171,9 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 evidenceExpansion: $expandedEvidence[contains: pair.turn.id],
                 // The card's own yes and not now wait on the outcome for
                 // VoiceOver's focus; a host's control confirming leaves it.
-                onConfirmProposal: { store.confirmProposal(pair.turn, awaitingTheOutcome: true) },
-                onHandOffProposal: { store.handOffProposal(pair.turn) },
-                onDeclineProposal: { store.declineProposal(pair.turn, awaitingTheOutcome: true) },
+                onConfirmProposal: { answeringCard { store.confirmProposal(pair.turn, awaitingTheOutcome: true) } },
+                onHandOffProposal: { answeringCard { store.handOffProposal(pair.turn) } },
+                onDeclineProposal: { answeringCard { store.declineProposal(pair.turn, awaitingTheOutcome: true) } },
                 onProposalOutcomeFocused: { store.proposalOutcomeFocused(pair.turn.id) },
                 // Claimed as VoiceOver's focus lands on the outcome line, as
                 // the failure line's ending is, where the line says what the
@@ -204,6 +205,13 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                     follow.lastTurnHeightChanged(height)
                 }
         }
+    }
+
+    /// The reader's tap on a card, which takes AskKit's line from over it: the
+    /// card moves up into the line's place rather than jumping there (house
+    /// rule 4 lets a tap animate its own change).
+    private func answeringCard(_ answer: () -> Void) {
+        withAnimation(reduceMotion ? .none : AskStage.animation, answer)
     }
 
     private func focusesWaitRow(after previous: UUID?) -> Bool {
