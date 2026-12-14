@@ -1,0 +1,76 @@
+#if os(iOS) || os(macOS) || os(visionOS)
+
+import AskCore
+import SwiftUI
+
+/// AskKit's words over a card that is the whole answer, while it waits for the
+/// reader's yes: nothing has happened yet, and which button makes it happen.
+///
+/// **AskKit's and not the model's**, so it is true of every card in every
+/// language, and the turn ends as the card goes up. It names the button and
+/// never how to press it, since a reader may tap, click or look at it. Gone
+/// with the reader's answer, when it is no longer so, and never saved: it
+/// follows from the card.
+struct AskProposalLine: View {
+    let proposal: AskProposal
+    /// Whether the line takes VoiceOver's focus now that it is there: the wait
+    /// row had it as the turn ended (`AskWaitRowHandoff.card`).
+    let takesFocus: Bool
+    let onFocusTaken: () -> Void
+
+    /// VoiceOver's focus on the line.
+    @AccessibilityFocusState private var isFocused: Bool
+
+    var body: some View {
+        Text(verbatim: Self.words(for: proposal))
+            .font(.subheadline)
+            // Whole at every text size: it is what says nothing has changed.
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityFocused($isFocused)
+            .accessibilityIdentifier(AskAccessibility.proposalLine)
+            // In a task, once the line is in the accessibility tree
+            // (`AskThinkingRow` says why). Not watched under VoiceOver: no
+            // simulator runs it.
+            .task(id: takesFocus) {
+                guard takesFocus else { return }
+                isFocused = true
+                onFocusTaken()
+            }
+    }
+
+    /// Whether the line shows over `answer`'s card, which is at `phase`: while
+    /// it waits for the reader, under an answer with no words of its own. A
+    /// chat saved before the card was the whole answer keeps its sentence, and
+    /// so does an answer the app gave itself.
+    nonisolated static func shows<Row: AskRow>(over answer: AskAnswer<Row>?, at phase: AskProposalPhase?) -> Bool {
+        answer?.isCard == true && phase == .awaiting
+    }
+
+    /// What it says over `proposal`.
+    nonisolated static func words(for proposal: AskProposal) -> String {
+        let button = proposal.actionLabel
+        let waits = switch proposal.kind {
+        case .handOff:
+            String(
+                localized: "Choose “\(button)” to open a form. Nothing changes until you finish it.",
+                bundle: #bundle,
+                comment: "Line over the card under an Ask answer that offers to do something in the app's own form, while the card waits for the reader. The argument is the label of the card's button, in the app's words, such as Add or Edit. Choose, and not tap or click: the reader may be on iPhone, Mac or Apple Vision Pro."
+            )
+        default:
+            String(
+                localized: "Nothing changes until you choose “\(button)”.",
+                bundle: #bundle,
+                comment: "Line over the card under an Ask answer that offers to change something, while the card waits for the reader. The argument is the label of the card's button, in the app's words, such as Turn On or Mark as Lent. Choose, and not tap or click: the reader may be on iPhone, Mac or Apple Vision Pro."
+            )
+        }
+        guard proposal.isFirstOfSeveral == true else { return waits }
+        let another = String(
+            localized: "This card is for one change. To make another, ask again.",
+            bundle: #bundle,
+            comment: "Second line over the card under an Ask answer, when the reader asked for more than one change at once: the card offers only the first, and the reader can ask for the next one separately."
+        )
+        return waits + "\n" + another
+    }
+}
+
+#endif

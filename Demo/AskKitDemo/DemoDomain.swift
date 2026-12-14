@@ -379,14 +379,14 @@ nonisolated struct DemoDomain: AskDomain {
             return nil
         }
         // An answer that offers to do something, for the smoke test of the
-        // card: nothing is done until the reader confirms it.
+        // card: nothing is done until the reader confirms it. No words, and
+        // the book the card names on a tile, as a model's turn has it.
         if question.localizedCaseInsensitiveContains("lend"),
            let book = DemoRow.withID("b6") {
             return AskAnswer(
-                text: "\(book.displayTitle) is on your shelf — you reread it every autumn.",
+                text: "",
                 matches: [book],
                 tiles: [book],
-                questionKind: AskQuestionKind.lookup,
                 proposal: try AskProposal(
                     title: "Mark \(book.displayTitle) as lent",
                     detail: "It stays with your books, marked as out on loan.",

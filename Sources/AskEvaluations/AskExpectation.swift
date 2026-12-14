@@ -22,7 +22,8 @@ nonisolated public struct AskExpectation: Codable, Sendable {
     public var never: [String]
     /// The tiles under the answer.
     public var tiles: Tiles
-    /// The confirmation card under the answer.
+    /// The confirmation card it offers. In a conversation the card is the
+    /// whole answer, with no words for `names` or `says` to find.
     public var card: Card
     /// The question kinds that are right, when the kind matters
     /// (`AskDomain.questionKinds`).

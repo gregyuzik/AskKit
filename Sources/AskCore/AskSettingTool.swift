@@ -87,9 +87,7 @@ nonisolated public struct AskSettingTool<Row: AskRow>: Tool {
         guard await setting.isOn() != arguments.on else {
             return noCard(.alreadySet(setting, on: arguments.on))
         }
-        return await context.offer(notYet: arguments.on ? setting.stillOff : setting.stillOn) {
-            try setting.proposal(on: arguments.on)
-        }
+        return await context.offer { try setting.proposal(on: arguments.on) }
     }
 
     /// Logs why there is no card, and returns what the model is told.
@@ -102,7 +100,7 @@ nonisolated public struct AskSettingTool<Row: AskRow>: Tool {
 /// Every word of AskKit's the model reads from `change_setting`, in one place:
 /// the tool's name and description, its arguments' schema, and what it says
 /// where it offers nothing. The rest is the app's own (`AskSetting`), or what
-/// `AskToolContext.offer(notYet:_:)` says of any card.
+/// `AskToolContext.offer(_:)` says of any card.
 nonisolated enum AskSettingToolWords {
     static let name = "change_setting"
 
@@ -148,8 +146,9 @@ nonisolated enum AskSettingToolWords {
                 // often what to do about it.
                 AskPrompt.clamp(line, line.count)
             case .alreadySet(let setting, let on):
-                // "The … setting", since its name can be a plural or a
-                // command, in any language.
+                // By the name on the app's settings screen, which the answer
+                // repeats in the reader's language. "The … setting", since the
+                // name can be a plural or a command.
                 "The \(AskPrompt.clamp(setting.title, AskPrompt.shortClamp)) setting is already \(on ? "on" : "off"), so there is nothing to change."
             }
         }

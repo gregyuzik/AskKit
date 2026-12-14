@@ -28,7 +28,8 @@ nonisolated public struct AskExchange: Sendable, Equatable {
     /// The tool calls the exchange made and their outputs, as its session's
     /// transcript held them (`AskSession.newestToolEntries()`): the rows it
     /// read. Only the newest exchange of a seed carries them, and only where
-    /// they fit the window; empty otherwise.
+    /// they fit the window; empty otherwise, but for the call that offered a
+    /// card, which says what became of it.
     public let toolEntries: [Transcript.Entry]
     /// The reply as the thread keeps it, every field of `shape` set: the
     /// answer's prose as the reader was shown it, the question kind it used
@@ -41,6 +42,10 @@ nonisolated public struct AskExchange: Sendable, Equatable {
     /// The reply the exchange was asked for: `AskReply` for `.full`,
     /// `AskProseReply` for `.prose`.
     public let shape: AskReplyShape
+    /// What became of the card that was this exchange's whole answer, where
+    /// its tool entries say it (`telling(_:)`). A seed then writes no reply,
+    /// as the model wrote none. Nil otherwise, and `reply` says it.
+    private(set) var card: String?
 
     /// An exchange: its prompt as sent, the newest one's tool entries, and
     /// its reply, which is written with every field of `shape`.
@@ -54,6 +59,63 @@ nonisolated public struct AskExchange: Sendable, Equatable {
     /// This exchange with `entries` as its tool entries.
     func carrying(_ entries: [Transcript.Entry]) -> AskExchange {
         AskExchange(prompt: prompt, toolEntries: entries, reply: reply, shape: shape)
+    }
+
+    /// This exchange, which ended at a card, with `card`, what became of it
+    /// (`AskProposal.told(_:)`), in place of the receipt its tool returned as
+    /// the card went up. Unchanged where no output holds AskKit's receipt: a
+    /// thread read back from disk, which keeps no calls, or a tool that words
+    /// its own. `reply` says it there.
+    ///
+    /// **In the tool's output, since a reply reads to the model as its own
+    /// words**, and it took them up: asked how many books there are after two
+    /// cards, it answered "A card returned this: One book found." A tool's
+    /// output is "provided back to the model" (`Transcript.ToolOutput`), and a
+    /// request a tool ended has no response after it ("FoundationModels
+    /// Extended API Documentation", *Tool Calling Mode and Transcript Error
+    /// Handling*, `.preserveTranscript`).
+    func telling(_ card: String) -> AskExchange {
+        var isTold = false
+        let entries = toolEntries.map { entry in
+            guard case .toolOutput(var output) = entry else { return entry }
+            output.segments = output.segments.map { segment in
+                guard case .text(var text) = segment,
+                      let receipt = [AskProposal.modelReceipt, AskProposal.handOffReceipt].first(where: text.content.contains)
+                else { return segment }
+                text.content = text.content.replacing(receipt, with: card)
+                isTold = true
+                return .text(text)
+            }
+            return .toolOutput(output)
+        }
+        guard isTold else { return self }
+        var told = carrying(entries)
+        told.card = card
+        return told
+    }
+
+    /// This exchange without the rows it read, as a seed writes every one but
+    /// its newest: with no tool entries, or, where one says what became of its
+    /// card, that call and its output alone.
+    var withoutRows: AskExchange {
+        guard let card else { return carrying([]) }
+        let told = Set(toolEntries.compactMap { entry -> String? in
+            guard case .toolOutput(let output) = entry, output.segments.contains(where: {
+                if case .text(let text) = $0 { text.content.contains(card) } else { false }
+            }) else { return nil }
+            return output.id
+        })
+        var bare = carrying(toolEntries.compactMap { entry in
+            switch entry {
+            case .toolCalls(let calls):
+                let offered = calls.filter { told.contains($0.id) }
+                return offered.isEmpty ? nil : .toolCalls(Transcript.ToolCalls(id: calls.id, offered))
+            case .toolOutput(let output): return told.contains(output.id) ? entry : nil
+            default: return nil
+            }
+        })
+        bare.card = card
+        return bare
     }
 
     /// `reply` with every field of `shape`: one it never reached is written
@@ -157,6 +219,28 @@ nonisolated struct AskRecordedExchange: Sendable {
             ),
             restored: true
         )
+    }
+
+    /// This exchange saying what became of `proposal`, where that was its card.
+    func settled(_ proposal: AskProposal, with outcome: AskProposalOutcome) -> AskRecordedExchange {
+        guard tail.card?.id == proposal.id else { return self }
+        var copy = self
+        copy.tail = tail.settled(with: outcome)
+        var reply = exchange.reply
+        reply.answer = copy.tail.answer
+        copy.exchange = AskExchange(
+            prompt: exchange.prompt, toolEntries: exchange.toolEntries, reply: reply, shape: exchange.shape
+        )
+        return copy
+    }
+
+    /// This exchange saying what became of its card where the tool that
+    /// offered it did (`AskExchange.telling(_:)`), as a seed writes it.
+    func tellingItsCard() -> AskRecordedExchange {
+        guard tail.card != nil else { return self }
+        var copy = self
+        copy.exchange = exchange.telling(tail.answer)
+        return copy
     }
 
     /// This exchange as a seed on a session whose prompts end with

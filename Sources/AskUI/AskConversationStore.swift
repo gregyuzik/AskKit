@@ -74,8 +74,8 @@ import UIKit
 /// Seven members are required: `ask(_:mode:)`, `stop()`, `reset()`,
 /// `prewarm()`, `refreshStatus()`, `status` and `hasKeptConversation`. The
 /// rest have defaults for an engine with none of what they're for: photos,
-/// scopes, a limit-increase route, a warm session to drop, a thread to resume
-/// and a feedback attachment.
+/// scopes, a limit-increase route, a warm session to drop, a thread to resume,
+/// what became of a card and a feedback attachment.
 nonisolated public protocol AskAnswering<Row>: Sendable {
     /// The domain's row type, which the turn's events carry.
     associatedtype Row: AskRow
@@ -160,6 +160,11 @@ nonisolated public protocol AskAnswering<Row>: Sendable {
     /// Defaulted: an engine with no memory of its own has nothing to seed.
     /// An engine that seeds one reads `hasKeptConversation` true after it.
     func resume(from tail: [AskThreadTail]) async
+    /// What became of the card an answer put up, once the reader has answered
+    /// it: `.performing` as they say yes, and what came of it once it is
+    /// known. An engine that tells its model what the chat said tells it this
+    /// too. Defaulted to nothing.
+    func noteOutcome(_ outcome: AskProposalOutcome, of proposal: AskProposal) async
 
     /// A reader's thumbs on an answer. `isLatestTurn` is true only for the
     /// newest turn, only when a model answered it, and only while the store
@@ -205,6 +210,9 @@ nonisolated extension AskAnswering {
 
     /// Does nothing: an engine with no memory of its own has nothing to seed.
     public func resume(from tail: [AskThreadTail]) async {}
+
+    /// Does nothing: an engine with no memory of its own has nothing to tell.
+    public func noteOutcome(_ outcome: AskProposalOutcome, of proposal: AskProposal) async {}
 
     /// Takes no attachment, and returns nil.
     public func recordFeedback(_ feedback: AskFeedback, isLatestTurn: Bool) async -> Data? { nil }
@@ -1429,7 +1437,10 @@ public final class AskConversationStore<Domain: AskDomain> {
         // A thread kept for the process only has no quit to outlive.
         let saving = keepsThread ? saveTheYes() : nil
         let run = UUID()
-        proposalTasks[run] = Task { [domain, brand] in
+        proposalTasks[run] = Task { [domain, brand, engine] in
+            // Here rather than in a task of its own, so it lands before what
+            // came of it does.
+            await engine.noteOutcome(.performing, of: proposal)
             let outcome: AskProposalOutcome
             if let saving, await !saving.value {
                 Logger(subsystem: brand.logSubsystem, category: "ask")
@@ -1585,6 +1596,9 @@ public final class AskConversationStore<Domain: AskDomain> {
             turn.proposalOutcome = outcome
         }
         persist()
+        if let proposal = turn(id)?.answer?.proposal {
+            Task { [engine] in await engine.noteOutcome(outcome, of: proposal) }
+        }
         if let line = AskAnnouncement.proposal(outcome) {
             proposalAnnouncement = AskProposalAnnouncement(line: line)
         }

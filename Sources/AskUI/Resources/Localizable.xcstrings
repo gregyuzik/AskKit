@@ -3023,6 +3023,155 @@
         }
       }
     },
+    "Choose “%@” to open a form. Nothing changes until you finish it." : {
+      "comment" : "Line over the card under an Ask answer that offers to do something in the app's own form, while the card waits for the reader. The argument is the label of the card's button, in the app's words, such as Add or Edit. Choose, and not tap or click: the reader may be on iPhone, Mac or Apple Vision Pro.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكنك اختيار \"%@\" لفتح نموذج. لن يتغير شيء قبل إنهاء النموذج."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vyberte „%@“, abyste otevřeli formulář. Nic se nezmění, dokud formulář nedokončíte."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vælg “%@” for at åbne en formular. Der ændrer sig ikke noget, før du har udfyldt den."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle „%@“, um ein Formular zu öffnen. Nichts ändert sich, bis das Formular ausgefüllt ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecciona “%@” para abrir un formulario. Nada cambia hasta que lo termines."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecciona “%@” para abrir un formulario. Nada cambia hasta que lo termines."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez « %@ » pour ouvrir un formulaire. Rien ne change tant que vous ne l’avez pas terminé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ניתן לבחור ב‑״%@״ כדי לפתוח טופס. שום דבר לא ישתנה לפני סיום הטופס."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pilih “%@” untuk membuka formulir. Belum ada yang berubah sampai Anda menyelesaikannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli “%@” per aprire un modulo. Non cambia nulla finché non l’hai completato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォームを開くには、“%@”を選択します。フォームへの入力を完了するまで、何も変更されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서식을 열려면 “%@”을(를) 선택하세요. 서식 작성을 마칠 때까지 아무것도 변경되지 않습니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Velg «%@» for å åpne et skjema. Ingenting endres før du fullfører det."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies '%@' om een formulier te openen. Er verandert pas iets nadat je het formulier hebt ingevuld."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wybierz „%@”, aby otworzyć formularz. Nic się nie zmieni, dopóki go nie wypełnisz."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha “%@” para abrir um formulário. Nada muda até que você o conclua."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите «%@», чтобы открыть форму. Ничего не изменится, пока Вы её не заполните."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Välj ”%@” för att öppna ett formulär. Ingenting ändras förrän du har slutfört det."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เลือก “%@” เพื่อเปิดแบบฟอร์ม ยังไม่มีอะไรเปลี่ยนจนกว่าคุณจะกรอกแบบฟอร์มเสร็จ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Form açmak için “%@” seçeneğini seçin. Formu bitirene kadar hiçbir şey değişmez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оберіть «%@», щоб відкрити форму. Нічого не зміниться, доки її не заповните."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hãy chọn “%@” để mở biểu mẫu. Chưa có gì thay đổi cho đến khi bạn hoàn tất biểu mẫu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选取“%@”即可打开表单。在你完成表单之前，不会有任何更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選擇「%@」即可開啟表單。在你完成表單之前，不會有任何更改。"
+          }
+        }
+      }
+    },
     "Collapsed" : {
       "comment" : "VoiceOver value for the Ask evidence line when what the answer read is hidden.",
       "localizations" : {
@@ -8463,6 +8612,155 @@
         }
       }
     },
+    "Nothing changes until you choose “%@”." : {
+      "comment" : "Line over the card under an Ask answer that offers to change something, while the card waits for the reader. The argument is the label of the card's button, in the app's words, such as Turn On or Mark as Lent. Choose, and not tap or click: the reader may be on iPhone, Mac or Apple Vision Pro.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لن يتغير شيء قبل اختيار \"%@\".‏"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic se nezmění, dokud nevyberete „%@“."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der ændrer sig ikke noget, før du vælger “%@”."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts ändert sich, bis „%@“ gewählt wird."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada cambia hasta que selecciones “%@”."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada cambia hasta que selecciones “%@”."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien ne change tant que vous ne choisissez pas « %@ »."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שום דבר לא ישתנה לפני בחירה ב‑״%@״."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belum ada yang berubah sampai Anda memilih “%@”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non cambia nulla finché non scegli “%@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”を選択するまで、何も変更されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”을(를) 선택하기 전까지는 아무것도 변경되지 않습니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingenting endres før du velger «%@»."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Er verandert pas iets nadat je '%@' kiest."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nic się nie zmieni, dopóki nie wybierzesz „%@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nada muda até que você escolha “%@”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ничего не изменится, пока Вы не выберете «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingenting ändras förrän du väljer ”%@”."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ยังไม่มีอะไรเปลี่ยน จะเปลี่ยนก็ต่อเมื่อคุณเลือก “%@”"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” seçilene kadar hiçbir şey değişmez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нічого не зміниться, доки не оберете «%@»."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa có gì thay đổi cho đến khi bạn chọn “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未更改。只有选取“%@”才会更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未更改。只有選擇「%@」才會更改。"
+          }
+        }
+      }
+    },
     "On device" : {
       "comment" : "Names the tier answering an Ask question: the model running on this device rather than in Private Cloud Compute.",
       "localizations" : {
@@ -13438,6 +13736,155 @@
         }
       }
     },
+    "This card is for one change. To make another, ask again." : {
+      "comment" : "Second line over the card under an Ask answer, when the reader asked for more than one change at once: the card offers only the first, and the reader can ask for the next one separately.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذه البطاقة لتغيير واحد فقط. لإجراء تغيير آخر، يمكنك طرح السؤال مرة أخرى."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tato karta je určena pro jednu změnu. Chcete-li provést další, zeptejte se znovu."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dette kort er til én ændring. Vil du lave en anden, så spørg igen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Karte gilt für eine Änderung. Für eine weitere Änderung frag erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta tarjeta es para un solo cambio. Para hacer otro, vuelve a preguntar."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta tarjeta es para un solo cambio. Para hacer otro, vuelve a preguntar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette carte ne sert qu’à un seul changement. Pour en faire un autre, reposez votre question."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "הכרטיס הזה מיועד לשינוי אחד בלבד. לביצוע שינוי נוסף, ניתן לשאול שוב."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kartu ini hanya untuk satu perubahan. Untuk membuat perubahan lain, ajukan pertanyaan lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa scheda serve per una sola modifica. Per farne un’altra, riprova a chiedere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このカードでできる変更は1つだけです。別の変更をするには、もう一度質問してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 카드는 한 가지 변경에만 사용할 수 있습니다. 다른 변경을 하려면 다시 질문하세요."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kortet er for én endring. For å gjøre en til, spør igjen."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze kaart is voor één wijziging. Voor een andere wijziging vraag je het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta karta dotyczy jednej zmiany. Aby wprowadzić kolejną, zapytaj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este cartão é para uma única alteração. Para fazer outra, pergunte de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта карточка нужна для одного изменения. Чтобы внести другое, спросите снова."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kortet är till för en ändring. Om du vill göra en till, fråga igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การ์ดนี้ใช้สำหรับการเปลี่ยนแปลงเพียงหนึ่งอย่าง ถ้าต้องการเปลี่ยนแปลงอีกอย่าง ลองถามอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu kart yalnızca bir değişiklik içindir. Başka bir değişiklik yapmak için tekrar sorun."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ця картка призначена для однієї зміни. Щоб зробити іншу, запитайте знову."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thẻ này chỉ dành cho một thay đổi. Để thực hiện thay đổi khác, hãy hỏi lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此卡片只用于一项更改。如需另一项更改，请再问一次。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此卡片只用於一項更改。如需另一項更改，請再問一次。"
+          }
+        }
+      }
+    },
     "Thumbs down" : {
       "comment" : "Voice Control name for the thumbs-down under an Ask answer, beside its VoiceOver label 'Not helpful'.",
       "localizations" : {
@@ -15233,5 +15680,5 @@
       }
     }
   },
-  "version" : "1.1"
+  "version" : "1.3"
 }

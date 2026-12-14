@@ -89,7 +89,7 @@ so is an answer in another language than the question's.
 | `says` | What its words say. `["shelf B", ["4", "four"]]` is "shelf B", and either "4" or "four". |
 | `never` | What neither its words nor a tile may hold. |
 | `tiles` | Which tiles show, and how many: `.exactly("1984")`, `.some(of: […])`, `.noTiles`. |
-| `card` | Which confirmation card it offers, by name. |
+| `card` | Which confirmation card it offers, by name. In a chat the card is the whole answer, with no words for `names` or `says` to check. |
 | `kinds` | Which question kinds are right. |
 | `tools` | Which tools it calls, with which arguments, and which it must not, as Apple's `TrajectoryExpectation`. |
 | `language` | Which language the answer and its follow-ups are in. |

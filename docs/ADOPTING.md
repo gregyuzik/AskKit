@@ -216,9 +216,9 @@ The evals of the three apps built on AskKit measured these too, on Apple's on-de
 
 ### Actions and settings
 
-**A tool never changes anything itself.** It offers to, on a card under the answer, and `perform(_:)` makes
-the change once the reader confirms it. `context.offer(notYet:_:)`, called inside the tool's
-`withToolCall`, records the card and returns the text for the model:
+**A tool never changes anything itself.** It offers to, on a card, and `perform(_:)` makes the change once
+the reader confirms it. `context.offer(_:)`, called inside the tool's `withToolCall`, puts the card up and
+returns what the tool tells the model:
 
 ```swift
 @Generable
@@ -236,7 +236,7 @@ nonisolated struct AddBook: Tool {
     @concurrent func call(arguments: NewBook) async throws -> String {
         await context.withToolCall { _ in
             let title = AskPrompt.clamp(arguments.bookTitle, AskPrompt.shortClamp)
-            let said = await context.offer(notYet: "\(title) is not on your shelf yet.") {
+            let said = await context.offer {
                 try AskProposal(title: "Add \(title)", actionLabel: "Add", payload: NewBook(bookTitle: title))
             }
             return (said, report: nil)
@@ -245,10 +245,13 @@ nonisolated struct AddBook: Tool {
 }
 ```
 
-The model repeats what a tool says, so `notYet` is the change an answer would claim, said not to have
-happened, in English and to the person asking: never "the user". An answer holds one card. Where the turn
-already has another, or the card can't be made, the text says so after the same sentence, and the log says
-why.
+In a chat the card is the whole answer. The model writes nothing once one is up, the answer's `text` is
+empty, and AskKit says over the card, in the reader's language, that nothing changes until they choose its
+button. So the card's `title` and `detail` have to say on their own what will happen.
+
+An answer holds one card. Asked for two changes at once, it offers the first, and the line over it says to
+ask again for another. Where a card can't be made there is none, the model answers, and the log says why. A
+tool that has to know whether its card is up reads `context.collector.turnProposal`.
 
 **For the app's own on/off settings the tool is written.** Describe each setting Ask may change, once:
 
@@ -258,8 +261,6 @@ nonisolated enum ShelfSettings {
         AskSetting(
             id: "dailyPick",
             title: String(localized: "Daily Pick"),
-            stillOn: "The daily pick is still on.",
-            stillOff: "The daily pick is still off.",
             isOn: { Shelf.shared.dailyPick },
             set: { Shelf.shared.setDailyPick($0) }
         ),
