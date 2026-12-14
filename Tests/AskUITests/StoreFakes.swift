@@ -61,6 +61,7 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
     let lifecycle = Mutex<[String]>([])
     let refreshes = Mutex(0)
     let resumedTails = Mutex<[[AskThreadTail]]>([])
+    let outcomes = Mutex<[(outcome: AskProposalOutcome, proposal: AskProposal)]>([])
     let feedbacks = Mutex<[(feedback: AskFeedback, isLatestTurn: Bool)]>([])
 
     init(_ script: Script = Script()) {
@@ -200,6 +201,10 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
         stops.withLock { $0 += 1 }
         lifecycle.withLock { $0.append("stop") }
         cancelTheTurnInFlight()
+    }
+
+    func noteOutcome(_ outcome: AskProposalOutcome, of proposal: AskProposal) async {
+        outcomes.withLock { $0.append((outcome, proposal)) }
     }
 
     func reset() async {

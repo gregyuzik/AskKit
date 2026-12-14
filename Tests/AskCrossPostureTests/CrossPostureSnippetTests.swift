@@ -18,15 +18,35 @@ import Testing
         #expect(await drawn(answer).rows == ["book 4", "book 2"])
     }
 
+    /// An answer that chose no tiles, such as one cut short or a yes or no of
+    /// the app's own, shows the rows its words name.
+    @Test(arguments: [nil, .yesNo, .lookup] as [AskQuestionKind?])
+    func withNoTilesItDrawsTheRowsTheWordsName(kind: AskQuestionKind?) async {
+        let answer = AskAnswer(
+            text: "Yes: book 4, and book 2 with it.", matches: books(6), tiles: [], questionKind: kind
+        )
+        #expect(answer.snippetRows == [book(4), book(2)])
+        #expect(await drawn(answer).rows == ["book 4", "book 2"])
+    }
+
     /// A count's answer has no tiles, and the rows its words name aren't its
     /// answer: three covers under "you own 40" read as the three you own.
-    @Test func aCountDrawsNoRowsWhateverItsWordsName() async {
+    @Test(arguments: [AskQuestionKind.count, .totalValue])
+    func aNumberDrawsNoRowsWhateverItsWordsName(kind: AskQuestionKind) async {
         let answer = AskAnswer(
-            text: "You own 40 books, book 1 and book 2 among them.", matches: books(6), tiles: [],
-            questionKind: AskQuestionKind.count
+            text: "You own 40 books, book 1 and book 2 among them.", matches: books(6), tiles: [], questionKind: kind
         )
         #expect(!answer.mentioned.isEmpty)
+        #expect(answer.snippetRows.isEmpty)
         #expect(await drawn(answer).rows.isEmpty)
+    }
+
+    /// Unless the app answered the count itself, and chose some.
+    @Test func aCountDrawsTheRowsTheAppChose() async {
+        let answer = AskAnswer(
+            text: "Two are lent out.", matches: books(6), tiles: [book(3), book(5)], questionKind: AskQuestionKind.count
+        )
+        #expect(await drawn(answer).rows == ["book 3", "book 5"])
     }
 
     /// A snippet past what the system shows at once has an end nobody sees

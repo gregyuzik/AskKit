@@ -39,15 +39,23 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   `AskGenerationGate.run` while its on-device turn is answering, as Apple's Foundation Models skill shows.
   It used to wait for the turn that was waiting for it, until the turn ran out of time. The app's other
   generations still wait for the turn.
-- **`AskToolContext.offer(notYet:_:)`: a tool offers a card in one call.** A proposing tool gives it the
-  sentence that says what hasn't happened and a closure that makes the `AskProposal`. It records the card
-  and returns the text for the model: the proposal's receipt, or why there is no card (the answer already
-  holds another, or this one couldn't be made). Each way out is logged, with none of the card's words.
-  `AskCollector.record(proposal:)` and `modelReceipt(notYet:)` still work on their own.
+- **`AskToolContext.offer(_:)`: a tool offers a card in one call.** A proposing tool gives it a closure that
+  makes the `AskProposal`. It records the card and returns the text for the model: the proposal's receipt,
+  or why there is no card (the answer already holds another, or this one couldn't be made). Each way out is
+  logged, with none of the card's words. `AskCollector.record(proposal:)` and the receipts still work on
+  their own.
+- **`AskAnswering.noteOutcome(_:of:)`: an engine hears what became of a card.** The store calls it as the
+  reader says yes and once the outcome is known, so `AskEngine` tells the model the truth about it later. It
+  does nothing by default, for an engine of your own. A session of your own that takes a seed
+  (`AskSession.seed(_:)`) reads it in the output of the tool that offered the card
+  (`AskExchange.toolEntries`), on an older exchange too, and in the exchange's reply.
+- **`AskGenerationRequest.endsAtCard`**, for a session of your own: end the request at the step that puts a
+  card up. One that goes on is let go of at its first words.
 - **`AskSettingTool`: Ask can turn your app's settings on or off.** Describe each setting Ask may change as
   an `AskSetting`, once. The tool, `change_setting`, offers a change on a card, and only to a setting in
   your list. In `perform(_:)`, `AskSettingRequest.apply(to:)` makes the change the reader confirmed. The
-  card's words come in AskKit's 25 languages. A payload an app saved as
+  card's words come in AskKit's 25 languages. A setting's `isOn`, `refusal` and `proposal(on:)` are public,
+  so your tests can check each one in your list. A payload an app saved as
   `{"kind":"setting","setting":"…","on":true}` reads as an `AskSettingRequest`.
 - **AskKit opens an item's page itself: `askItemDestination`.** One modifier on the screen pushes your page
   for a tile, a row behind the evidence line or a name in the prose. From a tile the page grows out of the
@@ -62,18 +70,34 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **`AskEvidenceRows` and `AskEvidenceRow`: the list behind the evidence line**, ready made for
   `evidenceDisclosure(_:)`. Every row the turn read, in order, each a button where the item can still be
   opened and plain text where it can't. The list's identifier is `AskAccessibility.evidenceRows`.
+- **Ask over what your app already has in Spotlight, with no search tool to write.** An `AskSpotlightDomain`
+  needs a brand and one description of your items, an `AskSpotlightItems`: what they are, the domain each
+  kind is filed under, and which dates and ratings they carry. The tool, `search_items`
+  (`AskSpotlightTool`), looks by words first and by meaning where no word matches, and is offered dates and
+  an order only where your items have them. Answers show `AskSpotlightRow`s, or rows of your own from one
+  closure. Say `inEnglish: true` where the items are in English for every reader. iOS, macOS and visionOS.
+  [docs/ADOPTING.md](docs/ADOPTING.md#searching-what-is-already-in-spotlight) has a whole domain.
 - **`AskIntents`: one answer for Siri and Shortcuts.** A library of its own, for an app with an App Intent that
   asks. `AskEngine.answerOnce(_:for:)`, called from the intent's `perform()`, asks one question outside the
   chat and reports progress until the answer comes, because the system stops an intent after 30 seconds in
   the background unless it does. `within:` gives up sooner, and `after:` runs a step of the app's before the
-  question. `AskAnswerSnippet` is the card: the answer's words, then up to three of its tiles, each drawn as
-  an `AskSnippetRow` or a view of the app's own. docs/ADOPTING.md's "Siri and Shortcuts" has a whole intent.
+  question. `AskAnswerSnippet` is the card: the answer's words, then up to three of its rows, each drawn as
+  an `AskSnippetRow` or a view of the app's own. `AskAnswer.snippetRows` is those rows, for an intent that
+  returns them to a shortcut: the answer's tiles, or the rows its words name where it has none, and none
+  for a count or a total. docs/ADOPTING.md's "Siri and Shortcuts" has a whole intent.
 - **An App Intent can throw an `AskError` as it is.** It conforms to
   `CustomLocalizedStringResourceConvertible`, as Apple's `AppIntentError` page asks, so Siri and Shortcuts
   say its line in the language the person asked in, not the app's.
 
 ### Changed
 
+- **A card is the whole answer.** When a tool offers something in a chat, the model no longer writes a
+  sentence beside the card, which could say the change was already made. AskKit's own line stands over the
+  card while it waits: "Nothing changes until you choose “Turn On”." It goes once the reader has answered.
+  Asked for two changes at once, the line also says to ask again for the other. The card comes up as soon as
+  the tool has run. Such an answer's `text` is empty and it has no follow-ups, so look at `proposal` where
+  you read an answer's words, in an evaluation too. Chats saved before keep their sentence, and an answer
+  outside a chat (`answerOnce(_:)`) is as it was.
 - **`AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)` takes the question's kind.**
   `for:` is nil by default, so a call without it still compiles. If your `refine` calls it, pass the first
   answer's `questionKind`: a count or a total then shows no tiles, and a superlative leaves out its
@@ -105,6 +129,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **Dragging the screen takes the keyboard and the composer down together.** The composer used to drop behind
   the keyboard at once and leave it to finish alone.
 - **A suggestion you dismiss goes smoothly**, and the others close up after it. They used to jump.
+- **Opening an item and coming back leaves the chat where it was.** With the navigation bar minimized, each
+  trip to an item's page could bring the reader back 54 pt from where they were. The bar now minimizes and
+  opens without moving the chat under it.
 - **A photo moves the first screen with it** as it arrives over the composer or is taken out. The first
   screen used to jump.
 - **Typing on a hardware keyboard moves nothing.** In a tab bar's slot, the composer takes the place of the

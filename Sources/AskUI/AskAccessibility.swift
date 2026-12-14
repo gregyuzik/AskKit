@@ -113,6 +113,9 @@ nonisolated public enum AskAccessibility {
     public static let historyPane = "ask.history.pane"
     /// The card under an answer that offers to do something.
     public static let proposal = "ask.proposal"
+    /// The line over the card while it waits for the reader: nothing changes
+    /// until they choose its button.
+    public static let proposalLine = "ask.proposal.line"
     /// The card's action.
     public static let proposalConfirm = "ask.proposal.confirm"
     /// The card's Not now.

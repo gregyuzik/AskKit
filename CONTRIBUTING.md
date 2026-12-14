@@ -29,13 +29,13 @@ steps:
 
 | Command | What it runs |
 |---|---|
-| `scripts/ci.sh checks` | ShellCheck, the test steps' pass counts against stand-ins (`scripts/test-ci-counts.sh`), actionlint, zizmor over `.github/` (offline), `swiftlint lint --strict`, the strings' lookups and count keys (`scripts/check-strings.py`, below), the code README.md and docs/EVALUATING.md show against its files (below), and the demo's project file: no `project.pbxproj` beside it, as `xcrun xcprojformatter` writes it, and loadable by `xcrun xcodeproj`. |
-| `scripts/ci.sh test` | `swift test`, cold. It fails when fewer than 2,334 tests run, skipped ones included, since `swift test` exits 0 when an over-tight `#if` compiles a suite out. A pull request that grows the suite well past that raises it. The maintainers' push gate counts each argument of a parameterized test apart instead, against a floor of its own that moves with every change to the tests (`scripts/ci.sh`'s comments). |
+| `scripts/ci.sh checks` | ShellCheck, the test steps' pass counts against stand-ins (`scripts/test-ci-counts.sh`), actionlint, zizmor over `.github/` (offline), `swiftlint lint --strict`, the strings' lookups and count keys (`scripts/check-strings.py`, below), the code README.md, docs/ADOPTING.md and docs/EVALUATING.md show against its files (below), and the demo's project file: no `project.pbxproj` beside it, as `xcrun xcprojformatter` writes it, and loadable by `xcrun xcodeproj`. |
+| `scripts/ci.sh test` | `swift test`, cold. It fails when fewer than 2,398 tests run, skipped ones included, since `swift test` exits 0 when an over-tight `#if` compiles a suite out. A pull request that grows the suite well past that raises it. The maintainers' push gate counts each argument of a parameterized test apart instead, against a floor of its own that moves with every change to the tests (`scripts/ci.sh`'s comments). |
 | `scripts/ci.sh api` | `swift package diagnose-api-breaking-changes` against the newest `v*` tag in the branch's history, over the macOS build's public and `package` API, in about 30 seconds. It fails on anything removed, renamed or changed, a new enum case included, unless `.github/api-breakage-allowlist.txt` lists it (below). It can't see a public declaration made `package`, or a change of isolation alone. |
 | `scripts/ci.sh builds` | The `AskKit-Package` scheme for eight generic destinations: iOS, macOS, visionOS, tvOS and watchOS on the simulator or the Mac, then the iOS, visionOS and watchOS devices. `scripts/ci.sh build DESTINATION` builds one, and `scripts/ci.sh destinations` lists them for CI's matrix. |
 | `scripts/ci.sh demo` | The demo's three apps and its UI-test bundle. |
 | `scripts/ci.sh all` | `checks`, `test`, `api`, `builds` and `demo`: the default, what CI runs, and what the push gate runs without `PREPUSH_LIB`. With it, the gate adds the iOS steps below. |
-| `scripts/ci.sh test-ios` | The package's tests on an iPhone 18 Pro simulator, failing under 2,277 passes: lower than `test`'s floor, since some of AskUI's tests compile for the Mac alone and a skipped test doesn't count here. The push gate counts each argument apart here too, as `test` says. It builds them first, as `scripts/ci.sh build-ios-tests` does alone. Not in CI; the maintainers' push gate runs it. |
+| `scripts/ci.sh test-ios` | The package's tests on an iPhone 18 Pro simulator, failing under 2,340 passes: lower than `test`'s floor, since some of AskUI's tests compile for the Mac alone and a skipped test doesn't count here. The push gate counts each argument apart here too, as `test` says. It builds them first, as `scripts/ci.sh build-ios-tests` does alone. Not in CI; the maintainers' push gate runs it. |
 | `scripts/ci.sh ui-smoke [TEST]` | The demo's UI tests on that simulator, or only `TEST`, such as `AskScreenSmokeTests/<test>`; `scripts/ui-smoke.sh` runs the same. It builds them first, as `scripts/ci.sh build-ui-smoke` does alone. Not in CI; the maintainers' push gate runs it when a push changes `Sources/AskUI/`, `Demo/` or the scripts that run it. |
 
 While you work, `swift test` and `swiftlint lint` are the quick ones. No test asks a real model
@@ -59,7 +59,7 @@ pull request and push to `main`, weekly on `main` and on demand (`gh workflow ru
 image's newest Xcode release or release candidate at 27.2 or later. On a runner whose macOS is under the
 package's floor, `test` builds the tests without running them, and says so. A change only to
 `.claude/`, `LICENSE`, the GitHub templates and `CODEOWNERS`, or to `docs/` and root Markdown other than
-`README.md` and `docs/EVALUATING.md`, skips the jobs, and `CI passed`, the check `main` requires, still
+`README.md`, `docs/ADOPTING.md` and `docs/EVALUATING.md`, skips the jobs, and `CI passed`, the check `main` requires, still
 reports. `main` also needs CodeQL, over the workflows and the Python scripts, to report no new
 high-severity alert.
 
@@ -98,10 +98,11 @@ maintainer fills in the rest before merging, and their push gate fails until the
   glossary's terms in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - **Never interpolate a Foundation Models error into text the reader sees**: log `AskTriage.tag(for:)`.
 - **The code the docs show is code the tests build,** word for word: README.md's Adopt section shows
-  `ReadmeDomain.swift` and `ReadmeAssistantDomain.swift` in `Tests/AskCrossPostureTests`, and
-  docs/EVALUATING.md shows `LibraryAnswers.swift` there. `python3 -I scripts/check-readme-sample.py`, in
+  `ReadmeDomain.swift` and `ReadmeAssistantDomain.swift` in `Tests/AskCrossPostureTests`,
+  docs/ADOPTING.md's section on Spotlight shows `SpotlightLibrary.swift` there and docs/EVALUATING.md
+  `LibraryAnswers.swift`. `python3 -I scripts/check-readme-sample.py`, in
   `scripts/ci.sh checks`, fails with a diff when a Swift block there isn't a run of one file's lines, and
-  when a file has no block, so change them together. `Tests/AskReadmeApproachableTests` links to all three
+  when a file has no block, so change them together. `Tests/AskReadmeApproachableTests` links to all four
   and builds them again, and runs the README's, under the package's own settings but strict memory safety,
   whose main-actor default isolation a host on Xcode's app template has too.
 

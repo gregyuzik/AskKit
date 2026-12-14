@@ -45,9 +45,10 @@ At 0.x a minor version may break the API. `from:` takes any release below 1.0.0,
 An enum that grows is open (`@nonexhaustive`): a `switch` over one needs `@unknown default`, where a case
 a later version adds then goes instead of breaking your build. The open ones are `AskError`,
 `AskUnavailability`, `AskTier`, `AskActivity`, `AskTurnEvent`, `AskReasoningLevel`, `AskGrounding`,
-`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome` and `AskOutcome.Miss`; in
-AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState` and `AskProseLinkLook`; and
-in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and `AskTurnRecord.Generation.Purpose`.
+`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome`, `AskOutcome.Miss` and
+`AskSpotlightField`; in AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState`
+and `AskProseLinkLook`; and in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and
+`AskTurnRecord.Generation.Purpose`.
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
 `AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`,
@@ -215,9 +216,9 @@ The evals of the three apps built on AskKit measured these too, on Apple's on-de
 
 ### Actions and settings
 
-**A tool never changes anything itself.** It offers to, on a card under the answer, and `perform(_:)` makes
-the change once the reader confirms it. `context.offer(notYet:_:)`, called inside the tool's
-`withToolCall`, records the card and returns the text for the model:
+**A tool never changes anything itself.** It offers to, on a card, and `perform(_:)` makes the change once
+the reader confirms it. `context.offer(_:)`, called inside the tool's `withToolCall`, puts the card up and
+returns what the tool tells the model:
 
 ```swift
 @Generable
@@ -235,7 +236,7 @@ nonisolated struct AddBook: Tool {
     @concurrent func call(arguments: NewBook) async throws -> String {
         await context.withToolCall { _ in
             let title = AskPrompt.clamp(arguments.bookTitle, AskPrompt.shortClamp)
-            let said = await context.offer(notYet: "\(title) is not on your shelf yet.") {
+            let said = await context.offer {
                 try AskProposal(title: "Add \(title)", actionLabel: "Add", payload: NewBook(bookTitle: title))
             }
             return (said, report: nil)
@@ -244,10 +245,13 @@ nonisolated struct AddBook: Tool {
 }
 ```
 
-The model repeats what a tool says, so `notYet` is the change an answer would claim, said not to have
-happened, in English and to the person asking: never "the user". An answer holds one card. Where the turn
-already has another, or the card can't be made, the text says so after the same sentence, and the log says
-why.
+In a chat the card is the whole answer. The model writes nothing once one is up, the answer's `text` is
+empty, and AskKit says over the card, in the reader's language, that nothing changes until they choose its
+button. So the card's `title` and `detail` have to say on their own what will happen.
+
+An answer holds one card. Asked for two changes at once, it offers the first, and the line over it says to
+ask again for another. Where a card can't be made there is none, the model answers, and the log says why. A
+tool that has to know whether its card is up reads `context.collector.turnProposal`.
 
 **For the app's own on/off settings the tool is written.** Describe each setting Ask may change, once:
 
@@ -257,8 +261,6 @@ nonisolated enum ShelfSettings {
         AskSetting(
             id: "dailyPick",
             title: String(localized: "Daily Pick"),
-            stillOn: "The daily pick is still on.",
-            stillOff: "The daily pick is still off.",
             isOn: { Shelf.shared.dailyPick },
             set: { Shelf.shared.setDailyPick($0) }
         ),
@@ -293,6 +295,26 @@ purchase. `title` is the name your settings screen shows, and the rest of the ca
 in its 25 languages. The closures run on the main actor, and `set` does everything your own switch does. A
 setting that can't work yet, such as a reminder while notifications are off for your app, says so through
 `refusal:` in place of a card.
+
+**A setting kept in `UserDefaults`** reads it from a property on the main actor, where the closures run:
+
+```swift
+nonisolated enum ShelfSettings {
+    @MainActor private static let defaults = UserDefaults(suiteName: "group.com.example.shelf")!
+
+    static let all = [
+        AskSetting(
+            // …
+            isOn: { defaults.bool(forKey: "dailyPick") },
+            set: { defaults.set($0, forKey: "dailyPick") }
+        ),
+    ]
+}
+```
+
+`UserDefaults` isn't `Sendable`, so without `@MainActor` the property doesn't compile, nor does a closure
+that takes the defaults in from a nonisolated function. A settings object of your own that is on the main
+actor works the same way.
 
 ### Isolation and instructions
 
@@ -361,6 +383,68 @@ it is kept, and the line under it says it isn't from the app's data. With no row
 `.prose` replies. A proposing tool works as it does over rows, and `evidence(for:)` words the line under
 an answer a tool grounded, which AskKit's count of rows leaves out when the tool read none. The demo's
 assistant does both.
+
+## Searching what is already in Spotlight
+
+An app whose things are in Spotlight already needs no search tool. This is a whole domain, over the books
+such an app files:
+
+```swift
+/// Ask over the books this app files in Spotlight.
+nonisolated struct SpotlightLibrary: AskSpotlightDomain {
+    // What they are, and the `domainIdentifier` the app files them under.
+    let spotlight = AskSpotlightItems("books the reader owns", kinds: ["book": "com.example.mylibrary.books"])
+
+    let brand = AskBrand(
+        title: "Ask My Library",
+        appDirectory: "MyLibrary",
+        logSubsystem: "com.example.mylibrary",
+        help: "Gets answers about your books",
+        firstScreenHeadline: "Ask about your books",
+        firstScreenSentence: "Find, count and compare what is on your shelves.",
+        nothingToAskCopy: "Add a book to start asking.",
+        disclosureSentence: "Questions are answered on this device.",
+        scopeCaveat: "Ask reads only your library. It can't search the web, and it can be wrong."
+    )
+}
+```
+
+Give it to the engine as in the README (`AskEngine(domain: SpotlightLibrary(), seam: seam)`). The tool,
+`search_items`, finds books by the words of their title, author, genre, keywords and description, and by
+meaning where no word matches. An answer's tiles show the titles. To [open one](#opening-an-item), its id
+is the `uniqueIdentifier` you filed. An app can search Spotlight on iOS, macOS and visionOS alone, so a
+target that also builds for tvOS or watchOS wraps the domain in `#if os(iOS) || os(macOS) || os(visionOS)`.
+
+**Say what your items are.** `kinds` gives each kind a singular name in English and the domain its items
+are filed under. For items filed with `indexAppEntities(_:)` that is the entity type's name, such as
+`"BookEntity"`, and their ids begin with it: `BookEntity/42`. Only these domains are searched.
+
+**File a name with each item.** Apple's `CSSearchableItem` page asks for `title`, `displayName` and
+`contentType` at a minimum. An answer shows the title, or the display name where there is none, and an item
+with neither is left out.
+
+**Say which dates and ratings they carry.** Ask can search only by what is filed. With
+`with: [.releaseDate, .dateAdded, .rating]` the model can also ask for the oldest, for what was added last
+month or for the highest rated. Those read `contentCreationDate`, `addedDate` and `rating` on the items'
+`CSSearchableItemAttributeSet`. Leave out what you don't file, and the model isn't offered it.
+
+**Say if they are in English for everyone.** Spotlight matches words within one language. The search takes
+the reader's own words, which suits things the reader named. For a catalog that is in English whatever
+language the reader asks in, add `inEnglish: true`, and the model translates what it looks for.
+
+**Rows and tools of your own** fit in. Name your row type with `typealias Row = Book`, and end
+`AskSpotlightItems(…)` with a closure that finds the app's own book: `{ found in await shelf.book(found.id) }`.
+Return nil for one that is gone, and no answer shows it. To add tools, write `toolGroups(_:)` and list
+`AskSpotlightTool(spotlight, context: context)` first. Anything else the domain fills in, such as
+`instructions(…)`, you can write too.
+
+When Spotlight is slow or fails, the model is told that the search didn't work, not that nothing was
+found, and the log says why (category `ask`).
+
+**Try it on a Mac or a device first.** An item can be found only once Spotlight has taken it in, and until
+then a search finds nothing, with no error. On a Mac that took about two seconds. On a busy iPhone simulator
+(iOS 27.3) it took more than a minute, and once an app's items weren't found in seven. Where a simulator
+finds nothing, wait and ask again before looking for a mistake in the app.
 
 ## The seam, the store and the screen
 
@@ -531,10 +615,13 @@ init() {
 - **The dialog has two texts.** Siri reads `full` where there is no screen, such as on AirPods, and shows
   `supporting` above the card. The card has the answer already, so `supporting` is empty: a dialog of one
   text would show the answer twice.
-- **The card** has the answer's words, then up to three of its tiles, or fewer where the words or the type
-  need the room. An answer without tiles, such as a count, is words alone. The system draws the card
-  outside your app, once, so load a row's picture before you return. `AskSnippetRow` is a picture, a
-  title, a detail and a link, and a row can be any view.
+- **The card** has the answer's words, then up to three of its rows, or fewer where the words or the type
+  need the room. The rows are `answer.snippetRows`: its tiles, or the rows its words name where it has
+  none. A count or a total is words alone. The system draws the card outside your app, once, so load a
+  row's picture before you return. `AskSnippetRow` is a picture, a title, a detail and a link, and a row
+  can be any view.
+- **To hand the items to a shortcut**, return your entities for `answer.snippetRows` as the value, and a
+  shortcut gets the items the card shows, and any more the card had no room for.
 - **The rest is yours**: the title, the phrases, `authenticationPolicy`, how much of the answer Siri reads,
   and asking again for a blank question, which `answerOnce(_:for:)` fails at once without asking a model.
 

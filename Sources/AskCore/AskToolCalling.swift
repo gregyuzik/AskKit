@@ -36,6 +36,9 @@ nonisolated struct AskToolCalling: Sendable, Equatable {
     /// a change (`readsForChange`) and none of them has been called. Otherwise
     /// they are `.disallowed` too, and the model answers from what it has.
     var toolsAfterFirstCalls: Set<String>?
+    /// The request ends at the step that puts a card up
+    /// (`AskGenerationRequest.endsAtCard`).
+    var endsAtCard = false
     /// The tool calls the request has made so far: the profile sets it, and
     /// the two below, from its `AskToolCallBudget` before it reads `mode`, and
     /// never stores them back.
@@ -101,15 +104,19 @@ nonisolated final class AskToolCallBudget: Sendable {
         var called: Set<String> = []
         var readsForChange = false
         var holder: AskGenerationHolder?
+        var endsAtCard = false
+        var cardIsUp = false
+        var outputs: [Transcript.ToolOutput] = []
     }
     private let state = Mutex(State())
 
     /// A new request's counts, at zero, under `limit`: nil runs every call.
     /// `holder` is the generation gate's holder the request runs under, which
     /// lends its place to the tools' own generations, and nil on Private Cloud
-    /// Compute, which holds no gate.
-    func begin(limit: Int?, holder: AskGenerationHolder? = nil) {
-        state.withLock { $0 = State(limit: limit, holder: holder) }
+    /// Compute, which holds no gate. `endsAtCard` ends the request at the step
+    /// that puts a card up (`noteOutput(_:history:)`).
+    func begin(limit: Int?, holder: AskGenerationHolder? = nil, endsAtCard: Bool = false) {
+        state.withLock { $0 = State(limit: limit, holder: holder, endsAtCard: endsAtCard) }
     }
 
     /// The generation gate's holder the request runs under.
@@ -133,6 +140,35 @@ nonisolated final class AskToolCallBudget: Sendable {
     /// The call running now reads for a change (`AskToolContext.readsForChange()`).
     func noteReadForChange() {
         state.withLock { $0.readsForChange = true }
+    }
+
+    /// The call running now put the turn's card up
+    /// (`AskCollector.record(proposal:)`).
+    func noteCard() {
+        state.withLock { $0.cardIsUp = true }
+    }
+
+    /// One call of the newest step has its output: what the profile's
+    /// `onToolOutput` hears, with the session's history. Throws
+    /// `AskCardIsUp` once the step that put a card up has its last.
+    ///
+    /// **Every call of the step, not the one that offered.** The others may
+    /// have read what the card is about, or offered a second one. The history
+    /// holds the step's calls before any of them runs, and its outputs only
+    /// after this has heard them all (measured with a scripted model on SDK
+    /// 27.3), so they are kept here as they come.
+    func noteOutput(_ output: Transcript.ToolOutput, history: some Sequence<Transcript.Entry>) throws {
+        try state.withLock { state in
+            state.outputs.append(output)
+            let entries = Array(history)
+            guard state.endsAtCard, state.cardIsUp, case .toolCalls(let step)? = entries.last else { return }
+            let outputs = state.outputs.filter { output in step.contains { $0.id == output.id } }
+            guard outputs.count == step.count else { return }
+            let prompt = entries.lastIndex { if case .prompt = $0 { true } else { false } } ?? entries.startIndex
+            throw AskCardIsUp(
+                toolEntries: AppleAskSession.toolEntries(of: entries[prompt...]) + outputs.map(Transcript.Entry.toolOutput)
+            )
+        }
     }
 
     /// `calling` with what the request has done so far.
@@ -160,6 +196,21 @@ nonisolated final class AskToolCallBudget: Sendable {
     func limiting(_ tool: some Tool) -> any Tool {
         AskLimitedTool(base: tool, budget: self)
     }
+}
+
+/// What ends a request at the step that put a card up: `AppleAskSession`
+/// catches it and ends the stream with no error.
+///
+/// Apple's way to end a request at a tool is an error. "Composing dynamic
+/// sessions with instructions and profiles", *Respond to life cycle events*:
+/// "Throwing an error inside a life cycle callback propagates to the caller's"
+/// call. Its other exit, a tool that throws ("FoundationModels Extended API
+/// Documentation", *Tool Calling Mode and Transcript Error Handling*), would
+/// cut off the calls made beside it.
+nonisolated struct AskCardIsUp: Error {
+    /// The request's tool calls and outputs, which no snapshot carries: the
+    /// session sends its first once the model writes.
+    let toolEntries: [Transcript.Entry]
 }
 
 /// A host's tool as the model meets it, held to its request's limit: its
@@ -254,6 +305,7 @@ nonisolated struct AskToolCallingProfile: LanguageModelSession.DynamicProfile {
     let instructions: String
     let budget: AskToolCallBudget
     private let state = LanguageModelSession.SessionProperty(\.askToolCalling)
+    private let history = LanguageModelSession.SessionProperty(\.history)
 
     init(model: any LanguageModel, tools: [any Tool], instructions: String, budget: AskToolCallBudget) {
         self.model = model
@@ -273,6 +325,9 @@ nonisolated struct AskToolCallingProfile: LanguageModelSession.DynamicProfile {
         .model(model)
         .toolCallingMode(calling.mode)
         .onToolCall { [budget] call in budget.noteCall(call.id, to: call.toolName) }
+        .onToolOutput { [budget, history] _, output in
+            try budget.noteOutput(output, history: history.wrappedValue)
+        }
     }
 
     /// Whether a session for `model` and `tools` is built from this profile:

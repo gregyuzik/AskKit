@@ -120,7 +120,7 @@ nonisolated struct DemoReminderArguments: Sendable {
 }
 
 /// `propose_reminder`: a proposing tool. It offers an `AskProposal` on a card
-/// (`AskToolContext.offer(notYet:_:)`); nothing is added until the reader
+/// (`AskToolContext.offer(_:)`), which is the whole answer; nothing is added until the reader
 /// confirms it, which reaches `DemoAssistantDomain.perform(_:)`.
 ///
 /// Offered only in a conversation, in a `conversationOnly` group
@@ -133,16 +133,9 @@ nonisolated struct DemoReminderArguments: Sendable {
 /// prefix: worded "Offer the reader a reminder, …", the model called it 0
 /// times in 6 and answered in prose alone; worded "Set a reminder for the
 /// user, …", 8 times in 8, and 10 in 10 through the engine.
-///
-/// **Its receipt says no reminder is set, in so many words.** With the
-/// generic `AskProposal.modelReceipt`, the answer said the reminder was made
-/// ("You'll be reminded to water the plants at 6 PM.") 15 times in 16;
-/// opening with "No reminder to water the plants at 6 PM is set yet.", none
-/// of 20 times through the engine, every answer pointing at the card (macOS
-/// 27.2, 2026-11-01).
 nonisolated struct DemoReminderTool: Tool {
     let name = "propose_reminder"
-    let description = "Set a reminder for the user, which they confirm on a card under your answer. Call it whenever they ask to be reminded of something."
+    let description = "Set a reminder for the user, which they confirm on a card. Call it whenever they ask to be reminded of something."
 
     typealias Arguments = DemoReminderArguments
 
@@ -153,11 +146,7 @@ nonisolated struct DemoReminderTool: Tool {
             guard let reminder = DemoReminder(arguments) else {
                 return ("Nothing to remind about: ask what the reminder should say.", report: nil)
             }
-            let when = reminder.when.map { " \($0)" } ?? ""
-            let said = await context.offer(notYet: "No reminder to \(reminder.text)\(when) is set yet.") {
-                try DemoAssistantDomain.proposal(for: reminder)
-            }
-            return (said, report: nil)
+            return (await context.offer { try DemoAssistantDomain.proposal(for: reminder) }, report: nil)
         }
     }
 }
@@ -359,9 +348,9 @@ nonisolated struct DemoAssistantDomain: AskDomain {
         guard answersWithoutModel else { return nil }
         if question.localizedCaseInsensitiveContains("remind") {
             let reminder = DemoReminder(id: UUID(), text: "water the plants", when: "at 6 PM")
+            // No words: the card is the whole answer, as a model's turn has it.
             return AskAnswer(
-                text: "I can remind you to water the plants at 6 PM. Add it with the card below.",
-                questionKind: AskQuestionKind.lookup,
+                text: "",
                 proposal: try Self.proposal(for: reminder),
                 grounding: .toolCall
             )

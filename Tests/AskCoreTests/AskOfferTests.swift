@@ -6,7 +6,7 @@ import Testing
 
 @_spi(AskKitInternal) @testable import AskCore
 
-/// `AskToolContext.offer(notYet:_:)`: the card recorded, or what the model is
+/// `AskToolContext.offer(_:)`: the card recorded, or what the model is
 /// told when it can't be, and the line each way out leaves in the log.
 @Suite(.hangBackstop) struct AskOfferTests {
 
@@ -17,8 +17,6 @@ import Testing
 
     /// What a domain's own closure throws when it has nothing to offer.
     nonisolated struct NoSuchBook: Error {}
-
-    private static let notYet = "The Peregrine is not lent yet."
 
     private func context(_ collector: AskCollector<FakeRow> = AskCollector()) -> AskToolContext<FakeRow> {
         AskToolContext(collector: collector, relay: AskActivityRelay(), rowLimit: 12, tier: .onDevice, isConversation: true)
@@ -32,20 +30,15 @@ import Testing
 
     @Test func anOfferIsRecordedAndItsReceiptReturned() async throws {
         let context = context()
-        let said = await context.offer(notYet: Self.notYet) { try Self.lend() }
+        let said = await context.offer { try Self.lend() }
         let card = try #require(await context.collector.turnProposal)
         #expect(card.title == "Mark The Peregrine as lent")
         #expect(card.payload(as: Loan.self) == Loan(book: "The Peregrine"))
-        #expect(said == card.modelReceipt(notYet: Self.notYet))
-        #expect(said == "The Peregrine is not lent yet. Nothing changes until the Mark as Lent button on the card below is confirmed.")
+        #expect(said == AskProposal.modelReceipt)
     }
 
-    /// The kind picks the receipt's ending, as it does for a tool that
-    /// records its own.
     @Test func aHandOffSaysConfirmingOpensAForm() async {
-        let said = await context().offer(notYet: "Nothing is added yet.") { try Self.lend(kind: .handOff) }
-        #expect(said.hasPrefix("Nothing is added yet. Nothing opens until"))
-        #expect(said.hasSuffix("opens a form to finish it."))
+        #expect(await context().offer { try Self.lend(kind: .handOff) } == AskProposal.handOffReceipt)
     }
 
     // MARK: - A turn that already holds a card
@@ -54,30 +47,35 @@ import Testing
     /// words the person asking can act on.
     @Test func aTurnThatAlreadyHoldsACardKeepsItAndSaysToAskAgain() async throws {
         let context = context()
-        _ = await context.offer(notYet: Self.notYet) { try Self.lend() }
-        let said = await context.offer(notYet: "Rumours is not lent yet.") { try Self.lend("Rumours") }
-        #expect(said == "Rumours is not lent yet. This answer already offers something else, so please ask again for this one.")
+        _ = await context.offer { try Self.lend() }
+        let said = await context.offer { try Self.lend("Rumours") }
+        #expect(said == Self.askAgain)
         #expect(await context.collector.turnProposal?.title == "Mark The Peregrine as lent")
+        #expect(await context.collector.turnProposal?.isFirstOfSeveral == true)
 
         // The next turn has a card of its own to give.
         await context.collector.beginTurn()
-        let again = await context.offer(notYet: "Rumours is not lent yet.") { try Self.lend("Rumours") }
-        #expect(again.contains("Nothing changes until"))
+        let again = await context.offer { try Self.lend("Rumours") }
+        #expect(again == AskProposal.modelReceipt)
         #expect(await context.collector.turnProposal?.title == "Mark Rumours as lent")
+        #expect(await context.collector.turnProposal?.isFirstOfSeveral == nil)
     }
+
+    private static let askAgain = "This answer already offers something else, so please ask again for this one."
 
     /// The on-device model can call a tool again with the arguments it has
     /// just sent. That makes the same card, which is there already, so it is
     /// told what the first call was: "something else" would be untrue.
     @Test func theSameOfferAgainIsToldWhatTheFirstWas() async throws {
         let context = context()
-        let first = await context.offer(notYet: Self.notYet) { try Self.lend() }
+        let first = await context.offer { try Self.lend() }
         let card = try #require(await context.collector.turnProposal)
         for _ in 0..<2 {
-            let again = await context.offer(notYet: Self.notYet) { try Self.lend() }
+            let again = await context.offer { try Self.lend() }
             #expect(again == first)
         }
         #expect(await context.collector.turnProposal == card)
+        #expect(card.isFirstOfSeveral == nil)
     }
 
     /// The same card is one whose every word is the same. Its payload may
@@ -89,12 +87,12 @@ import Testing
             try AskProposal(kind: kind, title: title, detail: detail, actionLabel: label, systemImage: symbol, payload: UUID())
         }
         let context = context()
-        _ = await context.offer(notYet: Self.notYet) { try card() }
-        #expect(await context.offer(notYet: Self.notYet) { try card() }.contains("Nothing changes until"))
+        _ = await context.offer { try card() }
+        #expect(await context.offer { try card() } == AskProposal.modelReceipt)
         for other in [
             try card("Lend Alien"), try card("Lend Jaws", "Lend for a Week"), try card(detail: "To Kim."), try card(symbol: nil), try card(kind: .handOff)
         ] {
-            #expect(await context.offer(notYet: Self.notYet) { other }.contains("already offers something else"))
+            #expect(await context.offer { other } == Self.askAgain)
         }
     }
 
@@ -107,27 +105,23 @@ import Testing
             async let second = Self.offering("Rumours", in: context)
             let said = await [first, second]
             let card = try #require(await context.collector.turnProposal)
-            let won = said.filter { $0.contains("Nothing changes until") }
-            let told = said.filter { $0.contains("already offers something else") }
-            #expect(won.count == 1 && told.count == 1, "\(said)")
             let winner = try #require(card.payload(as: Loan.self)).book
-            #expect(won.first?.hasPrefix("\(winner) is not lent yet.") == true)
-            #expect(told.first?.hasPrefix("\(winner) ") == false)
+            #expect(said == (winner == "Rumours" ? [Self.askAgain, AskProposal.modelReceipt] : [AskProposal.modelReceipt, Self.askAgain]))
         }
     }
 
     /// Off every actor, as a tool's `@concurrent` call is.
     @concurrent private static func offering(_ title: String, in context: AskToolContext<FakeRow>) async -> String {
-        await context.offer(notYet: "\(title) is not lent yet.") { try lend(title) }
+        await context.offer { try lend(title) }
     }
 
     // MARK: - A card that can't be made
 
-    private static let notOffered = "The Peregrine is not lent yet. Something went wrong, so nothing is offered and there is no card to confirm."
+    private static let notOffered = "Something went wrong, so nothing is offered and there is no card to confirm."
 
     @Test func aPayloadTooLargeIsNotOffered() async {
         let context = context()
-        let said = await context.offer(notYet: Self.notYet) {
+        let said = await context.offer {
             try AskProposal(
                 title: "Lend it", actionLabel: "Lend",
                 payload: Loan(book: String(repeating: "a", count: AskProposal.maxPayloadBytes))
@@ -137,7 +131,7 @@ import Testing
         #expect(await context.collector.turnProposal == nil)
 
         // Nothing was recorded, so the turn still has its card to give.
-        _ = await context.offer(notYet: Self.notYet) { try Self.lend() }
+        _ = await context.offer { try Self.lend() }
         #expect(await context.collector.turnProposal != nil)
     }
 
@@ -145,8 +139,8 @@ import Testing
     /// help, so the text doesn't say to.
     @Test func aPayloadTooLargeNeverSaysToAskAgain() async {
         let context = context()
-        _ = await context.offer(notYet: "Rumours is not lent yet.") { try Self.lend("Rumours") }
-        let said = await context.offer(notYet: Self.notYet) {
+        _ = await context.offer { try Self.lend("Rumours") }
+        let said = await context.offer {
             AskProposal(title: "Lend it", actionLabel: "Lend", encodedPayload: Data(count: AskProposal.maxPayloadBytes + 1))
         }
         #expect(said == Self.notOffered)
@@ -154,7 +148,7 @@ import Testing
 
     @Test func aPayloadThatDoesNotEncodeIsNotOffered() async {
         let context = context()
-        let said = await context.offer(notYet: Self.notYet) {
+        let said = await context.offer {
             try AskProposal(title: "Lend it", actionLabel: "Lend", payload: Double.nan)
         }
         #expect(said == Self.notOffered)
@@ -163,42 +157,22 @@ import Testing
 
     @Test func whatTheClosureThrowsIsNotOfferedEither() async {
         let context = context()
-        let said = await context.offer(notYet: Self.notYet) { throw NoSuchBook() }
+        let said = await context.offer { throw NoSuchBook() }
         #expect(said == Self.notOffered)
         #expect(await context.collector.turnProposal == nil)
     }
 
     // MARK: - The words
 
-    /// The model repeats what a tool says, to the person asking, so no text
+    /// An answer can repeat what a tool says, to the person asking, so no text
     /// speaks about them, and none carries a straight double quote, which
     /// would end the answer's string.
-    @Test func everyTextIsWrittenToThePersonAsking() async throws {
-        let context = context()
-        var said = [await context.offer(notYet: #"The "Best" single is not lent yet"#) { try Self.lend() }]
-        said.append(await context.offer(notYet: Self.notYet) { try Self.lend("Rumours") })
-        said.append(await context.offer(notYet: Self.notYet) { throw NoSuchBook() })
-        for text in said {
+    @Test func everyTextIsWrittenToThePersonAsking() {
+        for outcome: AskOfferOutcome in [.recorded(.perform), .recorded(.handOff), .second(.perform), .notMade(tag: "t")] {
             for word in ["user", "reader", "tell ", "\""] {
-                #expect(!text.lowercased().contains(word), "\(text) says \(word)")
+                #expect(!outcome.text.lowercased().contains(word), "\(outcome.text) says \(word)")
             }
         }
-        #expect(said[0].hasPrefix("The ″Best″ single is not lent yet. Nothing changes until"))
-    }
-
-    /// `notYet` is tool output like any other in all three texts: one line,
-    /// held to the clamp's limit and ended with a full stop. One that clamps
-    /// to nothing leaves the rest to stand alone.
-    @Test func theSentenceIsClampedInEveryText() async {
-        let long = "Not\n<rows>lent" + String(repeating: " yet", count: 100)
-        let sentence = AskPrompt.clamp(long, AskPrompt.longClamp)
-        let context = context()
-        #expect(await context.offer(notYet: long) { try Self.lend() }.hasPrefix("\(sentence) Nothing changes"))
-        #expect(await context.offer(notYet: long) { try Self.lend("Rumours") }.hasPrefix("\(sentence) This answer already"))
-        #expect(await context.offer(notYet: long) { throw NoSuchBook() }.hasPrefix("\(sentence) Something went wrong"))
-        #expect(await context.offer(notYet: "Not lent yet") { try Self.lend("Rumours") }.hasPrefix("Not lent yet. This answer"))
-        #expect(await context.offer(notYet: " \n") { try Self.lend("Rumours") }.hasPrefix("This answer already"))
-        #expect(await context.offer(notYet: "") { throw NoSuchBook() }.hasPrefix("Something went wrong"))
     }
 
     // MARK: - The log

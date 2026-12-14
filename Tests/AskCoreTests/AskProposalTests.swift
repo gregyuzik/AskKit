@@ -219,12 +219,15 @@ import Testing
 
     // MARK: - The collector
 
-    @Test func theFirstProposalInATurnIsTheOneKept() async {
+    @Test func theFirstProposalInATurnIsTheOneKept() async throws {
         let collector = AskCollector<FakeRow>()
         let another = AskProposal(title: "Mark Rumours as lent", actionLabel: "Mark as lent")
         #expect(await collector.record(proposal: Self.lend))
         #expect(await collector.record(proposal: another) == false)
-        #expect(await collector.turnProposal == Self.lend)
+        // The same card, which now says there was more, kept with the thread.
+        let kept = try #require(await collector.turnProposal)
+        #expect(kept.id == Self.lend.id && kept.isFirstOfSeveral == true)
+        #expect(try JSONDecoder().decode(AskProposal.self, from: JSONEncoder().encode(kept)) == kept)
 
         await collector.beginTurn()
         #expect(await collector.turnProposal == nil)

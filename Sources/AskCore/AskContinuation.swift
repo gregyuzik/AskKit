@@ -40,6 +40,9 @@ nonisolated public struct AskThreadTail: Sendable, Equatable {
     /// key-value caching in language model sessions", *Consider model
     /// accuracy from transcript modification*).
     public let questionKind: String?
+    /// The card that was the whole answer, where it had no words: `answer`
+    /// then says what it offered and what became of it (`AskProposal.told(_:)`).
+    private(set) var card: AskProposal?
 
     /// An exchange: a question, its answer and the titles of the rows it
     /// showed, with no chips and no kind.
@@ -57,13 +60,35 @@ nonisolated public struct AskThreadTail: Sendable, Equatable {
         self.questionKind = questionKind
     }
 
+    /// The exchange `answer` ended. `outcome` is what became of its card, so
+    /// far as the thread knows.
+    init<Row: AskRow>(question: String, answer: AskAnswer<Row>, outcome: AskProposalOutcome? = nil) {
+        let card = answer.isCard ? answer.proposal : nil
+        self.init(
+            question: question, answer: card?.told(outcome) ?? answer.text,
+            rowTitles: answer.tiles.map(\.displayTitle), followUps: answer.followUps,
+            questionKind: answer.questionKind?.rawValue
+        )
+        self.card = card
+    }
+
     /// This exchange with its titles widened with `referent`
     /// (`AskContinuation.widened(_:with:)`), every other field kept.
     func widened(with referent: [String]) -> AskThreadTail {
-        AskThreadTail(
-            question: question, answer: answer, rowTitles: AskContinuation.widened(rowTitles, with: referent),
-            followUps: followUps, questionKind: questionKind
+        replacing(answer: answer, rowTitles: AskContinuation.widened(rowTitles, with: referent))
+    }
+
+    /// This exchange saying what became of its card.
+    func settled(with outcome: AskProposalOutcome) -> AskThreadTail {
+        replacing(answer: card?.told(outcome) ?? answer, rowTitles: rowTitles)
+    }
+
+    private func replacing(answer: String, rowTitles: [String]) -> AskThreadTail {
+        var copy = AskThreadTail(
+            question: question, answer: answer, rowTitles: rowTitles, followUps: followUps, questionKind: questionKind
         )
+        copy.card = card
+        return copy
     }
 }
 
@@ -232,27 +257,26 @@ nonisolated package enum AskContinuation {
     /// read back (`AskReplyReader.readBack(_:)`), so the recap doesn't teach
     /// the model what the reply's structure left in it. The one answer that
     /// read keeps with no prose before that structure, an earlier build's
-    /// that carries a proposal, is left out, as one with no prose is.
+    /// that carries a proposal, is left out, as one with no prose is. An answer
+    /// that was a card alone enters as what the card offered and what became
+    /// of it.
     package static func tail<Row: AskRow>(
         from entries: [AskThreadEntry<Row>],
         referent: (AskAnswer<Row>) -> [String]
     ) -> [AskThreadTail] {
         let answered = Array(
             entries
-                .compactMap { entry -> (question: String, answer: AskAnswer<Row>)? in
-                    guard let answer = entry.answer, entersTail(tier: entry.tier, prose: answer.text),
-                          entersTail(tier: entry.tier, prose: AskReplyReader.partial(answer.text)) else { return nil }
-                    return (entry.question, answer)
+                .compactMap { entry -> (answer: AskAnswer<Row>, tail: AskThreadTail)? in
+                    guard let answer = entry.answer else { return nil }
+                    let tail = AskThreadTail(question: entry.question, answer: answer, outcome: entry.proposalOutcome)
+                    guard entersTail(tier: entry.tier, prose: tail.answer),
+                          entersTail(tier: entry.tier, prose: AskReplyReader.partial(tail.answer)) else { return nil }
+                    return (answer, tail)
                 }
                 .suffix(recapDepth)
         )
         return answered.enumerated().map { index, exchange in
-            let tail = AskThreadTail(
-                question: exchange.question, answer: exchange.answer.text,
-                rowTitles: exchange.answer.tiles.map(\.displayTitle),
-                followUps: exchange.answer.followUps, questionKind: exchange.answer.questionKind?.rawValue
-            )
-            return index == answered.count - 1 ? tail.widened(with: referent(exchange.answer)) : tail
+            index == answered.count - 1 ? exchange.tail.widened(with: referent(exchange.answer)) : exchange.tail
         }
     }
 
@@ -696,7 +720,8 @@ nonisolated package enum AskContinuation {
     /// reply's fields and their names, and, `withToolEntries`, its tool
     /// calls' arguments and outputs.
     static func estimatedTokens(_ exchange: AskExchange, withToolEntries: Bool) -> Int {
-        let reply = exchange.reply
+        // A card that was the answer leaves no reply to write.
+        let reply = exchange.card == nil ? exchange.reply : AskReplySnapshot()
         var text = exchange.prompt + (reply.answer ?? "") + (reply.questionKind ?? "")
         text += (reply.tiles ?? []).joined(separator: "\",\"") + (reply.followUps ?? []).joined(separator: "\",\"")
         // Each field's name, its quotes and its punctuation.
@@ -731,7 +756,8 @@ nonisolated package enum AskContinuation {
     /// The newest goes first, since a follow-up's "those" is about it: with
     /// its tool entries, or without them where only that fits. Then each
     /// older one while it fits, without its tool entries, as every earlier
-    /// exchange of a seed is. An exchange that doesn't fit ends the seed, so
+    /// exchange of a seed is (`AskExchange.withoutRows`, which keeps the call
+    /// that offered a card). An exchange that doesn't fit ends the seed, so
     /// what is seeded is the record's end and what is recapped its start. A
     /// newest exchange that doesn't fit alone leaves nothing to seed, and the
     /// whole record is recapped.
@@ -743,14 +769,14 @@ nonisolated package enum AskContinuation {
         let limit = budget ?? .max
         var spent = cost(newest.exchange)
         if spent > limit, !newest.exchange.toolEntries.isEmpty {
-            newest.exchange = newest.exchange.carrying([])
+            newest.exchange = newest.exchange.withoutRows
             spent = cost(newest.exchange)
         }
         guard spent <= limit else { return ([], record.map(\.tail)) }
         var seeded = [newest]
         var older = record.dropLast()
         while var next = older.last {
-            next.exchange = next.exchange.carrying([])
+            next.exchange = next.exchange.withoutRows
             let cost = cost(next.exchange)
             guard spent + cost <= limit else { break }
             spent += cost
@@ -767,8 +793,8 @@ nonisolated package enum AskContinuation {
     static func candidates(seeding record: [AskRecordedExchange]) -> [AskExchange] {
         guard let newest = record.last?.exchange else { return [] }
         var candidates = [newest]
-        if !newest.toolEntries.isEmpty { candidates.append(newest.carrying([])) }
-        candidates += record.dropLast().reversed().map { $0.exchange.carrying([]) }
+        if newest.withoutRows != newest { candidates.append(newest.withoutRows) }
+        candidates += record.dropLast().reversed().map(\.exchange.withoutRows)
         return candidates
     }
 }

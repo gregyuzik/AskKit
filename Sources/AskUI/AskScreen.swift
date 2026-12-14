@@ -322,6 +322,14 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// Whether anything is pushed over this screen, which keeps the navigation
     /// bar from minimizing (`AskNavigationBarMinimization`).
     private var itemIsPushed: Bool { hostPageIsPushed || itemPageIsPushed }
+    #if os(iOS)
+    /// Whether the navigation bar minimizes as the reader scrolls down now.
+    private var navigationBarMayMinimize: Bool {
+        AskNavigationBarMinimization.minimizes(
+            showsDoneItem: showsDoneItem, itemIsPushed: itemIsPushed, threadScrollsItself: threadScrollsItself
+        )
+    }
+    #endif
     // A tab bar along the bottom is where the composer has a capsule to line
     // up with: `composerMargin` says what with. iPadOS hangs the bar off the
     // top in regular width and there is nothing below to match, and the Mac
@@ -646,18 +654,22 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // push's own update: a page with a large title can hang the app when
         // it's pushed under a minimized bar (`AskNavigationBarMinimization`).
         //
+        // **The safe area stays the open bar's**, so the bar minimizes and
+        // opens over a thread that stays where it is. By default the safe
+        // area follows the bar, and a bar that opens with no scroll behind it,
+        // as one does under a pushed page, pushes the thread down by its 54 pt:
+        // a reader who opened an item came back 54 pt from where they were
+        // (`AskNavigationBarMinimization`).
+        //
         // The navigation bar alone. The tab bar is the host's, which minimizes
         // it with `tabBarMinimizeBehavior(.onScrollDown)` on its own `TabView`:
         // this modifier's `.tabBar` placement minimizes nothing, since SDK 27
         // documents `.navigationBar` as the one placement it supports.
         // iOS only: `.onScrollDown` and `.never` exist nowhere else.
         #if os(iOS)
-        .toolbarMinimizationBehavior(
-            AskNavigationBarMinimization.minimizes(
-                showsDoneItem: showsDoneItem, itemIsPushed: itemIsPushed, threadScrollsItself: threadScrollsItself
-            ) ? .onScrollDown : .never,
-            for: .navigationBar
-        )
+        .toolbarMinimizationBehavior(navigationBarMayMinimize ? .onScrollDown : .never, for: .navigationBar)
+        .toolbarMinimizationSafeAreaAdjustment(.disabled, for: .navigationBar)
+        .onChange(of: navigationBarMayMinimize, initial: true) { _, may in follow.barMayMinimize(may) }
         // **While the reader types, the bar strip keeps the screen's items and
         // minimizes the tab bar.** iPhone Duo moves every bar into one strip
         // at the side, and the keyboard shortens it: on the outer display
@@ -1427,8 +1439,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// `.never` would open it: measured on an iPhone 18 Pro simulator, a bar
     /// the reader's scroll had minimized opened as the pill's jump began.
     /// Whether the reader's scroll minimized it is the follow's reading
-    /// (`AskScrollFollow.barLooksMinimized`); one wrong the other way leaves
-    /// the hold off, and the scroll minimizes the bar.
+    /// (`AskScrollFollow.barLooksMinimized`); one wrong that way leaves the
+    /// hold off, and the scroll minimizes the bar.
     private func scrollThreadItself(_ scroll: () -> Void) {
         if !follow.barLooksMinimized { threadScrollsItself = true }
         ownThreadScrolls += 1

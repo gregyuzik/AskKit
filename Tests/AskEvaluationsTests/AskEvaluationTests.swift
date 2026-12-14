@@ -24,8 +24,7 @@ import Testing
         let scripted = try await Scripted([sample]) { _ in
             ScriptedReply(
                 calls: [("search_books", #"{"query": "1984"}"#), ("lend_book", #"{"title": "1984", "to": "Sam"}"#)],
-                answer: "Confirm to lend **1984** to Sam.", kind: "other", tiles: ["1984"],
-                followUps: ["What else is out on loan?"]
+                answer: "Never read: the card is the answer."
             )
         }
         let record = try await scripted.record(of: sample)
@@ -34,10 +33,8 @@ import Testing
         #expect(turn.question == "Lend 1984 to Sam.")
         #expect(turn.outcome == .modelAnswered && turn.error == nil)
         #expect(turn.tier == .onDevice)
-        #expect(turn.text == "Confirm to lend **1984** to Sam.")
-        #expect(turn.kind == .other)
+        #expect(turn.text.isEmpty && turn.kind == nil && turn.followUps.isEmpty)
         #expect(turn.tiles == ["1984"] && turn.rowsRead == ["1984"])
-        #expect(turn.followUps == ["What else is out on loan?"])
         #expect(turn.grounding == .toolCall)
         #expect(turn.payload == #"{"found":1}"#)
         #expect(turn.card == .init(
@@ -45,7 +42,7 @@ import Testing
         ))
         #expect(turn.toolCalls.map(\.name) == ["search_books", "lend_book"])
         #expect(turn.toolCalls.first == .init(name: "search_books", arguments: #"{"query": "1984"}"#, output: "1984"))
-        #expect(turn.seconds > 0 && turn.secondsToFirstWord != nil)
+        #expect(turn.seconds > 0 && turn.secondsToFirstWord == nil)
 
         let generation = try #require(turn.generations.first)
         let request = try #require(scripted.seam.requests.first)

@@ -101,6 +101,8 @@ import AskUI
         request.requiresToolCall = true
         request.maximumToolCalls = 3
         request.toolsAfterFirstCalls = []
+        #expect(!request.endsAtCard)
+        request.endsAtCard = true
         var answers: [String?] = []
         for try await snapshot in EchoSession().stream(request) { answers.append(snapshot.answer) }
         #expect(answers == ["How many?"])

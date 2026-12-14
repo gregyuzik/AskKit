@@ -35,17 +35,14 @@ private final class Switches {
         [
             AskSetting(
                 id: "quietHours", title: "Respect Quiet Hours", guide: "hold alerts overnight",
-                stillOn: "Quiet hours are still respected.", stillOff: "Quiet hours are not respected yet.",
                 isOn: { self.values["quietHours"] == true }, set: { try self.set("quietHours", $0) }
             ),
             AskSetting(
                 id: "notifications", title: "Notifications",
-                stillOn: "Notifications are still on.", stillOff: "Notifications are still off.",
                 isOn: { self.values["notifications"] == true }, set: { try self.set("notifications", $0) }
             ),
             AskSetting(
                 id: "backup", title: "Backup Reminders", guide: "the weekly reminder to back up", systemImage: "bell.badge",
-                stillOn: "Backup reminders are still on.", stillOff: "Backup reminders are still off.",
                 isOn: { self.values["backup"] == true }, set: { try self.set("backup", $0) },
                 refusal: { on in
                     self.asked.append(on)
@@ -79,20 +76,19 @@ private final class Switches {
         #expect(card.actionLabel == Self.line("Turn On"))
         #expect(card.systemImage == "gearshape")
         #expect(card.payload(as: AskSettingRequest.self) == AskSettingRequest(setting: "quietHours", on: true))
-        #expect(said == card.modelReceipt(notYet: "Quiet hours are not respected yet."))
+        #expect(said == AskProposal.modelReceipt)
         #expect(switches.writes.isEmpty)
         // Counted, so a turn whose one call is this is grounded by it.
         #expect(await context.collector.toolCallCount == 1)
     }
 
-    @Test func turningOneOffSaysItIsStillOn() async throws {
+    @Test func turningOneOffIsOfferedToo() async throws {
         switches.values["backup"] = true
-        let said = try await call("backup", false)
+        _ = try await call("backup", false)
         let card = try #require(await context.collector.turnProposal)
         #expect(card.actionLabel == Self.line("Turn Off"))
         #expect(card.systemImage == "bell.badge")
         #expect(card.payload(as: AskSettingRequest.self) == AskSettingRequest(setting: "backup", on: false))
-        #expect(said.hasPrefix("Backup reminders are still on. Nothing changes until"))
     }
 
     // MARK: - No card
@@ -150,7 +146,7 @@ private final class Switches {
     @Test func twoChangesInOneTurnOfferTheFirst() async throws {
         _ = try await call("quietHours", true)
         let said = try await call("notifications", false)
-        #expect(said.hasPrefix("Notifications are still on. This answer already offers something else"))
+        #expect(said.hasPrefix("This answer already offers something else"))
         #expect(await context.collector.turnProposal?.title == "Respect Quiet Hours")
     }
 

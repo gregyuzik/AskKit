@@ -203,8 +203,11 @@ nonisolated public protocol AskSession: Sendable {
     /// Writes `record` into this session's transcript, after its
     /// instructions, and says whether it did: each exchange's prompt as the
     /// engine sent it, the newest one's tool entries, and its reply, every
-    /// field of its shape, as the model's response. Asked only of a session
-    /// the engine has just built, before its first request.
+    /// field of its shape, as the model's response. An exchange that ended at a
+    /// card carries the call that offered it wherever it stands, and its reply
+    /// says again what became of the card, for a session that writes one.
+    /// Asked only of a session the engine has just built, before its first
+    /// request.
     ///
     /// **Why the engine asks.** A session that can't be continued (after a
     /// runaway, a stop, the token cap, a failure, the deadline, a rollover, a
@@ -405,9 +408,16 @@ nonisolated public struct AskGenerationRequest: Sendable {
     /// these. The calls one step makes at once all run, up to
     /// `maximumToolCalls`.
     public var toolsAfterFirstCalls: Set<String>?
+    /// The request ends at the step that puts a card up
+    /// (`AskToolContext.offer(_:)`): that step's calls all finish, and the
+    /// stream ends with no more snapshots and no error, since the card is the
+    /// answer. False by default. A session that can't end there goes on, and
+    /// the engine lets it go at its next snapshot.
+    public var endsAtCard = false
 
     /// A request with no tool calling asked: `requiresToolCall`,
-    /// `maximumToolCalls` and `toolsAfterFirstCalls` are set after.
+    /// `maximumToolCalls`, `toolsAfterFirstCalls` and `endsAtCard` are set
+    /// after.
     public init(
         prompt: String,
         images: [AskImageAttachment] = [],

@@ -429,22 +429,36 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
             // What the answer offers to do comes last: the reader has read
             // what it found before being asked to act on it. Two steps behind
             // the footer's first piece, which leaves room for a footer of two.
+            //
+            // **The card takes its line's place in one frame**, with no
+            // animation, as the reader answers it. Moved there on a spring,
+            // the line showed through the card's fill for 0.2 s, and "Not
+            // done" was drawn over the buttons as they faded.
             if let proposal = turn.answer?.proposal, let proposalPhase {
-                AskConfirmationCard(
-                    proposal: proposal, phase: proposalPhase, accent: accent,
-                    awaitsOutcome: awaitsProposalOutcome,
-                    onConfirm: onConfirmProposal,
-                    onHandOff: onHandOffProposal,
-                    onDecline: onDeclineProposal,
-                    onOutcomeFocused: onProposalOutcomeFocused,
-                    onOutcomeHeard: onProposalOutcomeHeard
-                )
+                VStack(alignment: .leading, spacing: 8) {
+                    if showsProposalLine {
+                        AskProposalLine(
+                            proposal: proposal, takesFocus: waitRowHandoff == .card,
+                            onFocusTaken: { waitRowHandoff = nil }
+                        )
+                    }
+                    AskConfirmationCard(
+                        proposal: proposal, phase: proposalPhase, accent: accent,
+                        awaitsOutcome: awaitsProposalOutcome,
+                        onConfirm: onConfirmProposal,
+                        onHandOff: onHandOffProposal,
+                        onDecline: onDeclineProposal,
+                        onOutcomeFocused: onProposalOutcomeFocused,
+                        onOutcomeHeard: onProposalOutcomeHeard
+                    )
+                }
                 .askArrival(evidenceStep + 3)
             }
         }
         // **A wait row that goes while it has VoiceOver's focus hands it to
-        // what replaces it**: the prose, or the failure where the turn ended
-        // before a word. Otherwise the focus goes to wherever the system puts
+        // what replaces it**: the prose, the line over a card that is the
+        // whole answer, or the failure where the turn ended before a word.
+        // Otherwise the focus goes to wherever the system puts
         // it, and a reader waiting on the wait row loses their place on the
         // thread at the first word. **And the prose hands it back** where the
         // turn restarts, a hand-down or a rollover, which takes the prose
@@ -458,8 +472,15 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
         .onChange(of: turn.showsWaitRow) { _, shows in
             waitRowHandoff = shows
                 ? AskWaitRowHandoff.returning(proseHadFocus: proseHasVoiceOver, to: turn)
-                : AskWaitRowHandoff.successor(hadFocus: waitRowHasVoiceOver, leaving: turn)
+                : AskWaitRowHandoff.successor(
+                    hadFocus: waitRowHasVoiceOver, leaving: turn, showsProposalLine: showsProposalLine
+                )
         }
+    }
+
+    /// Whether AskKit's line is over the card (`AskProposalLine`).
+    private var showsProposalLine: Bool {
+        AskProposalLine.shows(over: turn.answer, at: proposalPhase)
     }
 
     /// The evidence line, with the thumbs at its trailing end once the turn
@@ -556,13 +577,17 @@ extension AskTurn {
 /// from the view so it can be tested.
 ///
 /// **The element that replaces the one that went, in reading order.** For the
-/// wait row, the first word's prose, or, for a turn that ended before one (a
-/// failure, or the reader's stop), the failure line. Where a snapshot brings
+/// wait row, the first word's prose, or, for a turn that ended without one,
+/// the line over its card, or the failure line (the reader's stop's
+/// included). Where a snapshot brings
 /// both, the prose: it is first, and the failure is announced anyway (house
 /// rule 8). For the prose, the wait row that comes back in its place.
 nonisolated enum AskWaitRowHandoff: Equatable {
     case prose
     case failure
+    /// The line over the card, where the card is the whole answer
+    /// (`AskProposalLine`): the reader hears it, then the card.
+    case card
     /// The wait row, back on a turn that restarted, which took away the prose
     /// that had the focus.
     case waitRow
@@ -574,9 +599,12 @@ nonisolated enum AskWaitRowHandoff: Equatable {
     /// anywhere else on the thread, is where they chose to be, and the turn
     /// moving on takes nothing from them. Nil too when nothing replaces the
     /// row and so nothing could take the focus.
-    static func successor<Row: AskRow>(hadFocus: Bool, leaving turn: AskTurn<Row>) -> Self? {
+    static func successor<Row: AskRow>(
+        hadFocus: Bool, leaving turn: AskTurn<Row>, showsProposalLine: Bool = false
+    ) -> Self? {
         guard hadFocus else { return nil }
         if !turn.text.isEmpty { return .prose }
+        if showsProposalLine { return .card }
         return turn.failure == nil ? nil : .failure
     }
 

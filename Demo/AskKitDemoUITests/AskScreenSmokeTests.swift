@@ -159,6 +159,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// test taps Send: a tap that beats the last keys sends a cut-off question,
     /// or none, and the answer the test waits for never comes. Gate #27 lost
     /// two turns this way under load. `wait(_:value:_:)` says why.
+    ///
+    /// **And for the keyboard to be back, with the composer at rest over it.**
+    /// `typeText` types as a hardware keyboard does, so the software one leaves
+    /// and slides back in two seconds later, taking the composer up with it.
+    /// XCTest reads where Send is, then puts its finger down there, and a tap
+    /// the slide comes between finds Send gone: no touch reaches the app. Gate
+    /// #88 lost the six sends the keyboard came back 0.12 to 0.18 seconds
+    /// after, and none it came back sooner or later than that.
     @MainActor
     private func enter(
         _ text: String, into field: XCUIElement,
@@ -166,6 +174,15 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     ) {
         field.typeText(text)
         wait(field, value: text, "The question landed before Send.", file: file, line: line)
+        let app = XCUIApplication()
+        let keyboard = app.keyboards.firstMatch
+        let foot = app.windows.firstMatch.frame.maxY
+        _ = restingReadings(
+            "The composer over the software keyboard, which `scripts/ci.sh ui-smoke` keeps on screen",
+            reading: { [keyboard.exists ? keyboard.frame : .null, field.frame] },
+            where: { $0[0].maxY <= foot + 1 && $0[1].maxY <= $0[0].minY + 1 },
+            file: file, line: line
+        )
     }
 
     // MARK: What a test assumes of the device
@@ -769,8 +786,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         wait(face, hittable: false, "The face waits under the keyboard.")
 
         let question = "What is the oldest thing I have"
-        field.typeText(question)
-        wait(field, value: question, "The question landed before Done.")
+        enter(question, into: field)
         app.buttons[Ids.done].tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: uiTimeout))
         wait(field, hittable: false, "The composer goes back down with the keyboard.")
@@ -1728,6 +1744,68 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         assertItOpensItsRow(name, in: app, "A name in the prose")
     }
 
+    /// A trip to an item's page leaves the thread where it was, though the
+    /// navigation bar was minimized as it began and is open as it ends: at the
+    /// thread's foot and up the thread, by the back button and by the swipe
+    /// from the edge, three trips each, and once with the keyboard up.
+    ///
+    /// The failure it guards: where the safe area follows the bar, the bar that
+    /// opens under the page moves the thread down by its 54 pt, and the reader
+    /// comes back to another place than they left
+    /// (`AskNavigationBarMinimization`). In tabs, as a host usually has Ask,
+    /// so the tab bar minimizes and opens with it.
+    @MainActor
+    func testATripToAnItemUnderAMinimizedBarMovesNothing() throws {
+        let app = launchScripted(DemoLaunchArgument.tabs)
+        try requireBarsAlongTheTopAndFoot(app, "nothing minimizes there, so no bar opens under the page.")
+        askUntilTheThreadOverflows(app)
+
+        minimizeTheNavigationBar(in: app)
+        try assertTripsMoveNothing(3, in: app, "At the foot") { app.buttons["BackButton"].tap() }
+
+        // To the top, and some of the way down, so there is thread both ways.
+        for _ in 1...3 { root(app).swipeDown(velocity: .fast) }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)),
+            withVelocity: .slow, thenHoldForDuration: 0.3
+        )
+        XCTAssertTrue(
+            app.navigationBars.buttons[Ids.clear].waitForNonExistence(timeout: uiTimeout),
+            "The reader's scroll down minimizes the bar."
+        )
+        try assertTripsMoveNothing(3, in: app, "Up the thread") {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+            )
+        }
+
+        app.textFields[Ids.field].tap()
+        XCTAssertTrue(app.buttons[Ids.done].waitForExistence(timeout: uiTimeout))
+        try assertTripsMoveNothing(1, in: app, "With the keyboard up") { app.buttons["BackButton"].tap() }
+    }
+
+    /// Opens the lowest tile in reach and comes back, so many times over, and
+    /// finds the tile where it was after each.
+    @MainActor
+    private func assertTripsMoveNothing(
+        _ trips: Int, in app: XCUIApplication, _ place: String, back: () -> Void,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let tile = try XCTUnwrap(lowestInReach(tiles(in: app)), "\(place), a tile is in reach.", file: file, line: line)
+        let before = restingFrame(of: tile, "\(place), the tile", file: file, line: line)
+        let title = app.staticTexts[DemoAccessibility.rowDetailTitle]
+        for trip in 1...trips {
+            tile.tap()
+            XCTAssertTrue(title.waitForExistence(timeout: uiTimeout), "\(place), the tile opens its page.", file: file, line: line)
+            back()
+            XCTAssertTrue(title.waitForNonExistence(timeout: uiTimeout), "\(place), the page goes.", file: file, line: line)
+            XCTAssertEqual(
+                restingFrame(of: tile, "\(place), the tile after trip \(trip)", file: file, line: line).minY, before.minY,
+                accuracy: 1, "\(place), trip \(trip) leaves the thread where it was.", file: file, line: line
+            )
+        }
+    }
+
     /// The tiles of every bank on the thread.
     @MainActor
     private func tiles(in app: XCUIApplication) -> XCUIElementQuery {
@@ -1929,9 +2007,10 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(questions.count, 2, "Another pick asks the question again.")
     }
 
-    /// An answer that offers to do something waits for the reader: the card
-    /// says what it would do, nothing happens before the tap, and afterwards
-    /// the card says what came of it where its buttons were.
+    /// An answer that offers to do something waits for the reader: AskKit's
+    /// line says so over the card, which is the whole answer, nothing happens
+    /// before the tap, and afterwards the line is gone and the card says what
+    /// came of it where its buttons were.
     @MainActor
     func testAnOfferWaitsForTheReadersYes() {
         let app = launchScripted()
@@ -1940,10 +2019,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         field.tap()
         enter("Can I lend The Peregrine to Sam?", into: field)
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
+        let line = element(Ids.proposalLine, in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: turnTimeout), "A line says the card waits.")
+        XCTAssertEqual(line.label, "Nothing changes until you choose “Mark as lent”.", "And names its button.")
+        XCTAssertFalse(element(Ids.answer, in: app).exists, "The card is the whole answer.")
         let confirm = app.buttons[Ids.proposalConfirm]
         XCTAssertTrue(confirm.waitForExistence(timeout: uiTimeout), "The answer offers to do it.")
+        XCTAssertLessThanOrEqual(line.frame.maxY, confirm.frame.minY, "The line is over the card.")
         XCTAssertTrue(app.buttons[Ids.proposalDecline].exists, "And offers not to.")
         XCTAssertFalse(element(Ids.proposalOutcome, in: app).exists, "Nothing is done before the tap.")
 
@@ -1957,6 +2040,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             app.buttons[Ids.proposalConfirm].waitForNonExistence(timeout: uiTimeout),
             "And there is nothing left to tap."
         )
+        XCTAssertFalse(line.exists, "Nor a line saying it waits.")
     }
 
     // MARK: The assistant: a domain without rows
@@ -1973,7 +2057,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         field.tap()
         enter("Remind me to water the plants at 6 PM", into: field)
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
+        XCTAssertTrue(element(Ids.proposalLine, in: app).waitForExistence(timeout: turnTimeout))
 
         // The card before the line: what an answer brings besides its words
         // arrives in waves, so a line asserted first could be one still on
@@ -2719,7 +2803,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         try auditTheConfirmationCard(in: .dark)
     }
 
-    /// The card's two buttons: the confirm button's words on the host's accent
+    /// The line over the card, and its two buttons: the confirm button's words on the host's accent
     /// and "Not now" on its gray, and every other check on the thread around
     /// them, in a call of their own (`auditTheThread`).
     ///
@@ -2737,13 +2821,13 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         field.tap()
         enter("Can I lend The Peregrine to Sam?", into: field)
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
+        XCTAssertTrue(element(Ids.proposalLine, in: app).waitForExistence(timeout: turnTimeout))
         XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: uiTimeout), "The answer offers to do it.")
         XCTAssertTrue(app.buttons[Ids.proposalDecline].exists, "And offers not to.")
         // At full already, though it is the last of the answer's waves: drawn
         // at rest, as `auditTheThread`'s are.
 
-        let foot = element(Ids.answer, in: app).frame.maxY
+        let foot = element(Ids.question, in: app).frame.maxY
         try app.performAccessibilityAudit(for: Self.everyCheckButContrast) { issue in
             Self.grewOffScreen(issue, below: foot)
         }

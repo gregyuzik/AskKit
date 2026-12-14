@@ -122,6 +122,9 @@ Two steps get an app answering. The code is
 [`ReadmeDomain.swift`](Tests/AskCrossPostureTests/ReadmeDomain.swift), which the package's tests
 compile and run.
 
+If your app's things are in Spotlight already, AskKit has the search, and step 1 is
+[about 15 lines](docs/ADOPTING.md#searching-what-is-already-in-spotlight).
+
 ### 1. Implement `AskDomain`
 
 The domain names its row, gives the model its tools and instructions, and runs the same search when

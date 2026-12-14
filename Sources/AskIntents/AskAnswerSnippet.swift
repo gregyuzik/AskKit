@@ -24,9 +24,10 @@ public import SwiftUI
 /// session 343), so an empty one leaves the words to this. A dialog of one text
 /// is drawn above the view, with the answer there twice.
 ///
-/// **The rows are the answer's tiles and nothing else.** An answer with none,
-/// such as a count, shows only its words, though they may name rows
-/// (`AskAnswer.mentioned`).
+/// **The rows are `AskAnswer.snippetRows`**: the answer's tiles or, where it
+/// has none, the rows its words name. A count or a total shows only its words,
+/// whatever they name. An intent that returns the items to a shortcut takes
+/// them from there too, so both are the same ones.
 ///
 /// **It all shows at once, at every text size.** The words come first, whole:
 /// as they or the type grow, rows make way, then an accessibility size steps
@@ -49,7 +50,7 @@ nonisolated public struct AskAnswerSnippet<Row: AskRow, RowContent: View>: View 
 
     public init(_ answer: AskAnswer<Row>, @ViewBuilder row: @escaping (Row) -> RowContent) {
         words = answer.plainText
-        rows = Array(answer.tiles.prefix(Self.rowLimit))
+        rows = Array(answer.snippetRows.prefix(Self.rowLimit))
         content = row
     }
 

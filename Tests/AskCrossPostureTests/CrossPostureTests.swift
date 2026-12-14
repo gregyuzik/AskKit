@@ -225,6 +225,7 @@ import FoundationModels
         #expect(AskAccessibility.historyCurrent == "ask.history.current")
         #expect(AskAccessibility.historyDeleteAll == "ask.history.deleteAll")
         #expect(AskAccessibility.historyPane == "ask.history.pane")
+        #expect(AskAccessibility.proposalLine == "ask.proposal.line")
         #expect(AskAccessibility.proposalConfirm == "ask.proposal.confirm")
         #expect(AskAccessibility.proposalDecline == "ask.proposal.decline")
         #expect(AskAccessibility.proposalOutcome == "ask.proposal.outcome")
@@ -954,6 +955,7 @@ extension CrossPostureTests {
 
         let engine = AskEngine(domain: domain, seam: seam, log: sink)
         await engine.prewarm()
+        await engine.noteOutcome(.declined, of: AskProposal(title: "Lend Dune", actionLabel: "Lend"))
         await engine.reset()
     }
 
@@ -1332,6 +1334,7 @@ extension CrossPostureTests {
         await asker.forgetWarmIfEmpty()
         await asker.showLimitIncrease()
         await asker.resume(from: [])
+        await asker.noteOutcome(.declined, of: AskProposal(title: "Lend Dune", actionLabel: "Lend"))
         let verdict = AskFeedback(
             sentiment: .positive, tier: .onDevice, questionKind: nil,
             tilesShown: 0, rowsRead: 0, wasTruncated: false

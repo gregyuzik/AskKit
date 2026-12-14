@@ -248,7 +248,7 @@ with the next one.
 
 ## Imaging the iPhone screen
 
-The README's six iPhone images are an iPhone 18 Pro simulator (iOS 27.2), each shot in light
+The README's six iPhone images are an iPhone 18 Pro simulator (iOS 27.2; `card` iOS 27.3), each shot in light
 (`iphone-<shot>.png`) and dark (`iphone-<shot>-dark.png`): the screen alone, with no device around
 it, its corners clear to the display's shape, scaled to 534x1163:
 - `first`: the library's first screen, nothing asked;
@@ -284,7 +284,8 @@ which shuts the seat down, and hold it again with `--boot`.
 
 3. Ask by activating the starter, and wait for the answer, its tiles and the follow-ups (20 to 45
    seconds). A tap through Xcode's device interaction works. The repeatable way,
-   and the only one on visionOS, is lldb (`xcrun lldb -p <pid> --batch -o '…' -o detach`). First turn
+   and the only one on visionOS, is lldb (`xcrun lldb -p <pid> --batch -o '…' -o detach`), some ten
+   seconds after the launch: sooner, the app is still loading and `dlsym` can't be looked up. First turn
    on the app's accessibility, without which SwiftUI builds no accessibility elements:
    `expr -l objc -- ((void (*)(int))dlsym((void*)-2, "_AXSApplicationAccessibilitySetEnabled"))(1)`.
    Then walk the window's elements from `[[UIApplication sharedApplication] windows]`

@@ -89,7 +89,7 @@ so is an answer in another language than the question's.
 | `says` | What its words say. `["shelf B", ["4", "four"]]` is "shelf B", and either "4" or "four". |
 | `never` | What neither its words nor a tile may hold. |
 | `tiles` | Which tiles show, and how many: `.exactly("1984")`, `.some(of: […])`, `.noTiles`. |
-| `card` | Which confirmation card it offers, by name. |
+| `card` | Which confirmation card it offers, by name. In a chat the card is the whole answer, with no words for `names` or `says` to check. |
 | `kinds` | Which question kinds are right. |
 | `tools` | Which tools it calls, with which arguments, and which it must not, as Apple's `TrajectoryExpectation`. |
 | `language` | Which language the answer and its follow-ups are in. |
@@ -223,8 +223,10 @@ Apple's own result is in Xcode's Report navigator, under Evaluations, where two 
 ## What your app hands in
 
 - **The domain.** The closure makes one for each asking. Give it fresh data, and fix the date if an answer
-  depends on it. A turn has the domain's own `turnDeadline`, so set a longer one there if you want to see
-  how long a slow answer takes.
+  depends on it. One sample's domain is made and asked before the next one's is made, so the closure can
+  open a library that all of them share. (With `lock` nil, samples run side by side, and so does the
+  closure.) A turn has the domain's own `turnDeadline`, so set a longer one there if you want to see how
+  long a slow answer takes.
 - **A card's name and payload**, with `cardName` and `cardPayload`. A card is named for its
   `AskProposalKind` and its payload is written as JSON unless you say otherwise.
 - **A photo**, with `photo`. A sample names one by its `reference`, which is read as a file's path unless
@@ -233,6 +235,7 @@ Apple's own result is in Xcode's Report navigator, under Evaluations, where two 
   domain reads the model's `AskModelStatus`: make the seam once, and give your domain the status you made it
   with. AskKit reads the status before it makes the domain.
 - **What has to be in place around a sample**, with `around`, such as a task-local value your tools read.
+  The samples start together and wait their turn inside it, so it runs for several at once.
 
 A run stops, and the test fails, when your instructions name a tool the session doesn't have: the model
 would call it, and every number after that would measure the mistake.

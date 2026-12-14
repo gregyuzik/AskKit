@@ -1,6 +1,8 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+import AskCore
 import Darwin
+import Evaluations
 import Foundation
 import Synchronization
 import Testing
@@ -94,6 +96,59 @@ import Testing
             return asking
         }
         #expect(try await asking.value.turns.first?.isRight == true)
+        #expect(scripted.seam.requests.count == 1)
+    }
+
+    /// The domain is made once the lock is the sample's, and not while it
+    /// waits: the samples of a run start together, and an app's domains can
+    /// share a library that isn't safe to open twice at once.
+    @Test func theDomainIsMadeUnderTheLock() async throws {
+        let lock = lock
+        let sample = AskSample("How many books do I own?", expecting: AskExpectation(says: ["4"]))
+        let seam = ScriptedSeam(status: AskModelStatus()) { _ in .reading("You own 4 books.") }
+        let made = Mutex(0)
+        var evaluation = AskEvaluation("Shelf", samples: [sample], run: AskEvaluationRun(label: "test", folder: folder.url)) { _ in
+            made.withLock { $0 += 1 }
+            return ShelfDomain()
+        }
+        let (lines, said) = AsyncStream<String>.makeStream()
+        evaluation.seam = { seam }
+        evaluation.lock = lock
+        evaluation.output = { said.yield($0) }
+        let asking = try await lock.withLock { [evaluation] in
+            let asking = Task { try await evaluation.subject(from: sample).value }
+            for await line in lines where line.contains("waiting") { break }
+            #expect(made.withLock { $0 } == 0)
+            return asking
+        }
+        #expect(try await asking.value.turns.first?.isRight == true)
+        #expect(made.withLock { $0 } == 1)
+    }
+
+    /// A sample that waited while another stopped the run asks nothing.
+    @Test func aSampleThatWaitedIsntAskedOnceTheRunHasStopped() async throws {
+        let lock = lock
+        let sample = AskSample("How many books do I own?", mode: .standalone, expecting: AskExpectation())
+        // Its instructions name a tool it doesn't have, which stops the run.
+        var scripted = try await Scripted([sample], domain: ShelfDomain(namesAMissingTool: true)) { _ in .reading("You own 4 books.") }
+        scripted.evaluation.lock = lock
+        let (starts, started) = AsyncStream<Void>.makeStream()
+        scripted.evaluation.around = { _, ask in
+            started.yield()
+            try await ask()
+        }
+        let evaluation = scripted.evaluation
+        try await withKnownIssue {
+            let both = try await lock.withLock {
+                let both = (1...2).map { _ in Task { _ = try await evaluation.subject(from: sample) } }
+                // Each has started, and finds the file locked.
+                for await _ in starts.prefix(2) {}
+                return both
+            }
+            for asking in both {
+                await #expect(throws: AskEvaluationStopped.self) { try await asking.value }
+            }
+        } matching: { $0.comments.contains { $0.rawValue.contains("lend_book") } }
         #expect(scripted.seam.requests.count == 1)
     }
 

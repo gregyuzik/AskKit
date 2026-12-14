@@ -7,8 +7,8 @@
 # usage: scripts/ci.sh [step]
 #   checks           shellcheck, the test steps' counts against stand-ins,
 #                    actionlint and zizmor, swiftlint, the strings' lookups
-#                    and count keys, the code README.md and
-#                    docs/EVALUATING.md show against its files in
+#                    and count keys, the code README.md, docs/ADOPTING.md
+#                    and docs/EVALUATING.md show against its files in
 #                    Tests/AskCrossPostureTests, and the project file's
 #   test             `swift test`, cold, with a minimum pass count and a
 #                    warning check
@@ -222,12 +222,12 @@ step_checks() {
   say "String lookups and count keys"
   python3 -I scripts/check-strings.py || fail "scripts/check-strings.py found problems in the strings (above)"
   # README.md's Adopt section shows ReadmeDomain.swift and
-  # ReadmeAssistantDomain.swift, and docs/EVALUATING.md LibraryAnswers.swift,
-  # which the package's tests compile. An adopter copies the code a page shows,
+  # ReadmeAssistantDomain.swift, docs/ADOPTING.md SpotlightLibrary.swift and
+  # docs/EVALUATING.md LibraryAnswers.swift, which the package's tests compile. An adopter copies the code a page shows,
   # so it has to be the code that builds, and nothing else compares the two.
-  say "The samples in README.md and docs/EVALUATING.md"
+  say "The samples in README.md, docs/ADOPTING.md and docs/EVALUATING.md"
   python3 -I scripts/check-readme-sample.py ||
-    fail "the code README.md or docs/EVALUATING.md shows isn't its file's in Tests/AskCrossPostureTests word for word (above)"
+    fail "the code README.md, docs/ADOPTING.md or docs/EVALUATING.md shows isn't its file's in Tests/AskCrossPostureTests word for word (above)"
   project_files
 }
 
@@ -302,15 +302,15 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 2,334 (AskCoreTests 1,213, AskUITests 907, AskCrossPostureTests 132,
-#   AskEvaluationsTests 76, AskReadmeApproachableTests 6).
+#   in: 2,398 (AskCoreTests 1,266, AskUITests 911, AskCrossPostureTests 137,
+#   AskEvaluationsTests 78, AskReadmeApproachableTests 6).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 2,873. The gate's record holds it, and the
+#   runs' count less the skipped: 2,967. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=2334
-SWIFT_TEST_FLOOR=2873
+SWIFT_TEST_FUNCTIONS_FLOOR=2398
+SWIFT_TEST_FLOOR=2967
 step_test() {
   local scratch="$work/coldtest" log="$logs/swift-test.log" events="$logs/swift-test.events.jsonl"
   local ran left passed per floor host stream=()
@@ -505,18 +505,19 @@ ios_sim() {
 # Its floors count tests passed, read from the result bundle (`passes_in`),
 # since `-quiet` keeps the per-test lines out of the log, and are lower than
 # `step_test`'s: the simulator compiles fewer of AskUITests' tests than the Mac
-# does, since some compile for the Mac alone. One floor a way of counting, as
-# `step_test`'s:
+# does, since some compile for the Mac alone, and the bundle counts a test with
+# a known issue as an expected failure, not a pass. One floor a way of counting,
+# as `step_test`'s:
 # - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
-#   test function once: 2,277.
+#   test function once: 2,340.
 # - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart:
-#   2,818.
+#   2,911.
 # Like `step_test`'s, both leave no room and move with the tests.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
-IOS_TEST_FUNCTIONS_FLOOR=2277
-IOS_TEST_FLOOR=2818
+IOS_TEST_FUNCTIONS_FLOOR=2340
+IOS_TEST_FLOOR=2911
 step_build_ios_tests() { # simulator
   local log="$logs/build-ios-tests.log"
   say "AskKit-Package tests, built for iPhone 18 Pro ($1)"
