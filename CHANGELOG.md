@@ -46,7 +46,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   their own.
 - **`AskAnswering.noteOutcome(_:of:)`: an engine hears what became of a card.** The store calls it as the
   reader says yes and once the outcome is known, so `AskEngine` tells the model the truth about it later. It
-  does nothing by default, for an engine of your own.
+  does nothing by default, for an engine of your own. A session of your own that takes a seed
+  (`AskSession.seed(_:)`) reads it in the output of the tool that offered the card
+  (`AskExchange.toolEntries`), on an older exchange too, and in the exchange's reply.
 - **`AskGenerationRequest.endsAtCard`**, for a session of your own: end the request at the step that puts a
   card up. One that goes on is let go of at its first words.
 - **`AskSettingTool`: Ask can turn your app's settings on or off.** Describe each setting Ask may change as
