@@ -1728,6 +1728,67 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         assertItOpensItsRow(name, in: app, "A name in the prose")
     }
 
+    /// A trip to an item's page leaves the thread where it was, though the
+    /// navigation bar was minimized as it began and is open as it ends: at the
+    /// thread's foot and up the thread, by the back button and by the swipe
+    /// from the edge, three trips each, and once with the keyboard up.
+    ///
+    /// The failure it guards: where the safe area follows the bar, the bar that
+    /// opens under the page moves the thread down by its 54 pt, and the reader
+    /// comes back to another place than they left
+    /// (`AskNavigationBarMinimization`).
+    @MainActor
+    func testATripToAnItemUnderAMinimizedBarMovesNothing() throws {
+        let app = launchScripted()
+        try requireBarsAlongTheTopAndFoot(app, "nothing minimizes there, so no bar opens under the page.")
+        askUntilTheThreadOverflows(app)
+
+        minimizeTheNavigationBar(in: app)
+        try assertTripsMoveNothing(3, in: app, "At the foot") { app.buttons["BackButton"].tap() }
+
+        // To the top, and some of the way down, so there is thread both ways.
+        for _ in 1...3 { root(app).swipeDown(velocity: .fast) }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)),
+            withVelocity: .slow, thenHoldForDuration: 0.3
+        )
+        XCTAssertTrue(
+            app.navigationBars.buttons[Ids.clear].waitForNonExistence(timeout: uiTimeout),
+            "The reader's scroll down minimizes the bar."
+        )
+        try assertTripsMoveNothing(3, in: app, "Up the thread") {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+            )
+        }
+
+        app.textFields[Ids.field].tap()
+        XCTAssertTrue(app.buttons[Ids.done].waitForExistence(timeout: uiTimeout))
+        try assertTripsMoveNothing(1, in: app, "With the keyboard up") { app.buttons["BackButton"].tap() }
+    }
+
+    /// Opens the lowest tile in reach and comes back, so many times over, and
+    /// finds the tile where it was after each.
+    @MainActor
+    private func assertTripsMoveNothing(
+        _ trips: Int, in app: XCUIApplication, _ place: String, back: () -> Void,
+        file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let tile = try XCTUnwrap(lowestInReach(tiles(in: app)), "\(place), a tile is in reach.", file: file, line: line)
+        let before = restingFrame(of: tile, "\(place), the tile", file: file, line: line)
+        let title = app.staticTexts[DemoAccessibility.rowDetailTitle]
+        for trip in 1...trips {
+            tile.tap()
+            XCTAssertTrue(title.waitForExistence(timeout: uiTimeout), "\(place), the tile opens its page.", file: file, line: line)
+            back()
+            XCTAssertTrue(title.waitForNonExistence(timeout: uiTimeout), "\(place), the page goes.", file: file, line: line)
+            XCTAssertEqual(
+                restingFrame(of: tile, "\(place), the tile after trip \(trip)", file: file, line: line).minY, before.minY,
+                accuracy: 1, "\(place), trip \(trip) leaves the thread where it was.", file: file, line: line
+            )
+        }
+    }
+
     /// The tiles of every bank on the thread.
     @MainActor
     private func tiles(in app: XCUIApplication) -> XCUIElementQuery {

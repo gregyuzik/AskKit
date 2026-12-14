@@ -52,14 +52,24 @@ extension EnvironmentValues {
 /// `.onScrollDown` reads the scroll view's offset, not whose scroll moved it,
 /// so the screen's own scroll down minimized the bar too. Measured on the demo
 /// on an iPhone 18 Pro simulator, iOS 27.2: an earlier chat opened from the
-/// pane beside a fold minimized the bar every time, taking the gear item away
-/// and moving the pane of chats up 54 pt, and following three answers to the
-/// foot minimized it in one run of three. Only the reader's scroll minimizes
-/// it. A bar the reader's scroll down minimized is left so
-/// (`AskScrollFollow.barLooksMinimized`): `.never` would open it. Taking a
-/// late inset on a turned phone for a minimized bar left the hold off, and
-/// the same chat opened beside a fold minimized the bar again on a loaded
-/// simulator, two runs in three.
+/// pane beside a fold minimized the bar every time, taking the gear item
+/// away, and following three answers to the foot minimized it in one run of
+/// three. Only the reader's scroll minimizes it. A bar the reader's scroll
+/// down minimized is left so (`AskScrollFollow.barLooksMinimized`): `.never`
+/// would open it.
+///
+/// **The safe area is the open bar's, minimized or not.** By default it
+/// follows the bar (SwiftUI's `toolbarMinimizationBehavior(_:for:)`), and a
+/// scroll view takes the two changes differently. A bar the reader's scroll
+/// minimizes gives its 54 pt back and leaves the content where it is. One that
+/// opens with no scroll behind it takes them, and the scroll view moves the
+/// content down to clear it. So a trip to an item's page from a thread under a
+/// minimized bar ended 54 pt up the thread: traced on an iPhone 18 Pro
+/// simulator with iOS 27.3, inset 62 → 116 and offset 871 → 817 as the page
+/// was popped, and the same with no hold, the page opening the bar for itself.
+/// Apple has `toolbarMinimizationSafeAreaAdjustment(_:for:)` for "when content
+/// should remain in place", and the screen sets it `.disabled`: the bar comes
+/// and goes over a thread that doesn't move.
 ///
 /// "Minimizes", the SDK's word, because AskKit keeps "fold" for iPhone Duo's
 /// hinge (ARCHITECTURE.md, Words kept to one meaning).

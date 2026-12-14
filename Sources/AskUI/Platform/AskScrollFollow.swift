@@ -281,22 +281,10 @@ final class AskScrollFollow {
     /// answers nothing.
     @ObservationIgnored private var resizeAnswered = true
 
-    /// The thread's top inset in the last sample, and the open bar's
-    /// (`barLooksMinimized`). Ignored by observation for `lastGeometry`'s
-    /// reason: read when the screen scrolls, never drawn from.
-    @ObservationIgnored private var insetTop: CGFloat = 0
-    @ObservationIgnored private var openBarInsetTop: CGFloat = 0
-
-    /// Whether a fall in the inset from the open bar's is the bar minimizing
-    /// (`barLooksMinimized`): set by the reader's step down the thread with
-    /// the bar open, or by a fall the space between the bars takes up, and
-    /// cleared by any other sample of the open bar.
-    @ObservationIgnored private var fallIsTheBars = false
-
-    /// How much the space between the bars grew in the last sample, if it left
-    /// the inset as it was: a step of the collapse can bring the inset's fall
-    /// in the next one (`barLooksMinimized`).
-    @ObservationIgnored private var spaceGrowthBeforeFall: CGFloat = 0
+    /// Whether the bar may minimize now, as the screen last said
+    /// (`barMayMinimize(_:)`). Ignored by observation for `lastGeometry`'s
+    /// reason.
+    @ObservationIgnored private var barMayMinimize = true
 
     /// The space the thread's content lays out in, which its question bubbles
     /// report where they are in (`questionPlaced(_:of:)`). The content's own,
@@ -389,8 +377,7 @@ final class AskScrollFollow {
     }
 
     /// Whether the thread is inside `resizeWindow` of its width changing
-    /// (`resized(to:at:)`). The bar's inset reads this alone
-    /// (`insetTopChanged(_:at:)`).
+    /// (`resized(to:at:)`).
     private func isWithinResizeWindow(at now: TimeInterval) -> Bool {
         resizedAt.map { now - $0 < Self.resizeWindow } ?? false
     }
@@ -424,64 +411,40 @@ final class AskScrollFollow {
         !isReaderScrolling && isResizeUnderWay(at: now)
     }
 
-    /// Whether the navigation bar looks minimized: the thread's top inset is
-    /// shorter than the open bar's.
+    /// Whether the navigation bar is minimized, read from the reader's scroll:
+    /// their last one went down the thread, and nothing has opened the bar
+    /// since.
     ///
-    /// **A minimizing bar takes its height out of the inset**, as SDK 27's
-    /// automatic safe-area adjustment does: beside a fold on an iPhone 18 Pro
-    /// simulator on its side, the bar minimizing moved the pane of chats up
-    /// 54 pt. Nothing in SDK 27 says whether the bar is minimized, and the
-    /// screen asks before it scrolls the thread itself: an open bar is held
-    /// open through that scroll, and a minimized one is left alone, since a
-    /// scroll down under `.onScrollDown` can't open it and `.never` would
-    /// (`AskNavigationBarMinimization`).
+    /// Nothing in SDK 27 says whether the bar is minimized, and the screen
+    /// asks before it scrolls the thread itself: an open bar is held open
+    /// through that scroll, and a minimized one is left alone, since a scroll
+    /// down under `.onScrollDown` can't open it and `.never` would
+    /// (`AskNavigationBarMinimization`). The thread's inset doesn't say
+    /// either: it stays the open bar's, so that the thread stays where it is.
     ///
-    /// **The inset falls for the bar only after the reader's scroll down the
-    /// thread, or into the space between the bars.** The reader's is the one
-    /// scroll the screen doesn't hold the bar open through, and a collapsing
-    /// bar gives its height to that space, so a sample that carries a whole
-    /// step of the collapse shows the space growing by what the inset lost:
-    /// measured beside a fold, 54 pt each. Any other fall is the open bar at a
-    /// new size, and the inset it falls to is the open bar's from then on. A
-    /// resize starts the bar over at the inset it reports, and a rise is the
-    /// bar opening.
+    /// **By the rule the system goes by.** `.onScrollDown` minimizes the bar
+    /// as the reader scrolls down, and "by default, the bar restores when the
+    /// user reverses scroll direction" (SwiftUI's
+    /// `toolbarMinimizationRestoration(_:for:)`). The reader's is the one
+    /// scroll that counts, a hand on the thread or its momentum, since the
+    /// screen holds the bar open through its own. At the top the bar is open,
+    /// whatever took the thread there: a tap on the status bar is no hand.
     ///
-    /// **No clock says which inset belongs to a resize.** A phone turned on
-    /// its side reports the bars' shorter inset a few milliseconds after its
-    /// new width, or, on a loaded device, with whatever sample comes next.
-    /// Traced on an iPhone 18 Pro simulator at a load average of about 720 on
-    /// 12 cores, the 78 pt on its side came 9.8 s after the turn, as an
-    /// earlier chat opened from the pane beside a fold. Read against the
-    /// upright 116 pt, the tallest since the turn, the bar looked minimized,
-    /// the screen didn't hold it open for the scroll that took the chat to its
-    /// foot, and that scroll minimized it, moving the pane of chats up 54 pt.
-    /// A new thread's first sample, with no inset at all, is another fall
-    /// that isn't the bar's.
-    ///
-    /// **A scroll down is the top of the space between the bars moving down
-    /// the content** (`AskThreadGeometry.visibleTop`) while the reader scrolls,
-    /// a hand on the thread or its momentum, and not the offset alone: the
-    /// safe area moves the offset with the inset, so the content shows from
-    /// where it did, and the bar collapsing leaves the offset where it was.
-    ///
-    /// **A step of the collapse can come in two samples**, about 3 ms apart:
-    /// the space first, then the inset with nothing else changed. Traced on
-    /// the turned phone, every step of the bar minimizing under the screen's
-    /// own scroll came that way. So a fall with nothing else changed counts
-    /// the space's growth in the sample before, if that one left the inset as
-    /// it was; a late inset moves the offset with it, and never counts so. The
-    /// last step of the reader's swipe upright left the space as it was, and
-    /// the reader's scroll down reads that one.
-    ///
-    /// **What it can't tell.** A late inset that arrives with the reader's
-    /// scroll down, or with the space between the bars growing as much for
-    /// another reason, reads as the bar minimizing, though nothing minimized
-    /// it. And a collapse whose first step leaves the space as it was, under a
-    /// scroll that isn't the reader's, reads as the open bar at a new size,
-    /// which the screen's next scroll of its own opens. Off iOS the reading
-    /// moves nothing: there is no bar to hold open
+    /// **What it can't tell.** A nudge down too short to minimize the bar
+    /// reads as a minimized one, and the screen's next scroll of its own then
+    /// minimizes it. Off iOS no hand is read, and there is no bar to hold open
     /// (`AskScreen.scrollThreadItself(_:)`).
-    var barLooksMinimized: Bool { insetTop < openBarInsetTop - 1 }
+    ///
+    /// Ignored by observation for `lastGeometry`'s reason: read when the
+    /// screen scrolls, never drawn from.
+    @ObservationIgnored private(set) var barLooksMinimized = false
+
+    /// Told by the screen whether the bar may minimize now. Where it may not,
+    /// it is open, whatever the reader's last scroll did to it.
+    func barMayMinimize(_ may: Bool) {
+        barMayMinimize = may
+        if !may { barLooksMinimized = false }
+    }
 
     /// Whether a resize under way is keeping the reader at the foot now
     /// (`keepsFootThroughResize(at:)`).
@@ -588,7 +551,7 @@ final class AskScrollFollow {
         footDistanceAsLeft = lastGeometry.map(geometry.onlyTheContainerHeightChanged(from:)) == true
             ? min(footDistanceAsLeft, geometry.distanceFromContentFoot)
             : geometry.distanceFromContentFoot
-        insetTopChanged(geometry, at: now)
+        barMoved(geometry)
         let scrolledUp = !isJumpGliding(at: now)
             && !isResizing(at: now)
             && (lastGeometry.map(geometry.readerScrolledUp(from:)) ?? false)
@@ -666,33 +629,19 @@ final class AskScrollFollow {
         if inView != questionInView { questionInView = inView }
     }
 
-    /// Keeps the top inset, and the open bar's, from every geometry sample
-    /// (`barLooksMinimized`). Called after `resized(to:at:)`, which stamps the
-    /// resize this reads, and before the sample becomes `lastGeometry`.
-    private func insetTopChanged(_ geometry: AskThreadGeometry, at now: TimeInterval) {
-        let inset = geometry.insetTop
-        insetTop = inset
-        guard let lastGeometry, !isWithinResizeWindow(at: now) else {
-            openBarInsetTop = inset
-            fallIsTheBars = false
-            spaceGrowthBeforeFall = 0
-            return
-        }
-        let scrolledDown = isReaderScrolling && geometry.visibleTop > lastGeometry.visibleTop
-        let fall = lastGeometry.insetTop - inset
-        let growth = geometry.containerHeight - lastGeometry.containerHeight
-        let insetAlone = abs(growth) <= 1 && geometry.offset == lastGeometry.offset
-        let spaceTookFall = fall > 1 && growth + (insetAlone ? spaceGrowthBeforeFall : 0) >= fall - 1
-        spaceGrowthBeforeFall = abs(fall) <= 1 ? growth : 0
-        if inset >= openBarInsetTop - 1 {
-            // Open: a fall next is the bar's after a step down, or into the space.
-            openBarInsetTop = max(openBarInsetTop, inset)
-            fallIsTheBars = scrolledDown
-        } else if scrolledDown || spaceTookFall || fallIsTheBars {
-            fallIsTheBars = true
-        } else {
-            openBarInsetTop = inset
-        }
+    /// Reads the bar from a sample (`barLooksMinimized`), before the sample
+    /// becomes `lastGeometry`.
+    ///
+    /// **Not from a bounce.** Thrown past its foot, the thread comes back up
+    /// by itself under `.decelerating`, the phase of the reader's momentum, and
+    /// the bar stays minimized: traced on an iPhone 18 Pro simulator, a swipe
+    /// down at the foot came back up 80 pt.
+    private func barMoved(_ geometry: AskThreadGeometry) {
+        guard geometry.visibleTop > 0 else { return barLooksMinimized = false }
+        guard barMayMinimize, isReaderScrolling, let lastGeometry,
+              geometry.visibleTop != lastGeometry.visibleTop,
+              lastGeometry.distanceFromContentFoot >= 0 else { return }
+        barLooksMinimized = geometry.visibleTop > lastGeometry.visibleTop
     }
 
     /// How long the check after the follow waits before it looks: twice the

@@ -65,11 +65,11 @@ nonisolated struct AskThreadGeometry: Equatable {
     }
 
     /// Where in the content the space between the bars starts, just under the
-    /// navigation bar. A scroll down the thread moves it down the content. A
-    /// safe area that changes moves the offset with the inset and leaves it
-    /// where it was, and a bar collapsing over the thread leaves the offset
-    /// and moves it up by what the bar gave up
-    /// (`AskScrollFollow.barLooksMinimized`).
+    /// navigation bar where it is open. A scroll down the thread moves it down
+    /// the content (`AskScrollFollow.barLooksMinimized`). A safe area that
+    /// changes moves the offset with the inset and leaves it where it was, and
+    /// a bar minimizing over the thread changes neither
+    /// (`AskNavigationBarMinimization`).
     var visibleTop: CGFloat { offset + insetTop }
 
     /// Whether the reader moved the thread away from where it was, as opposed
