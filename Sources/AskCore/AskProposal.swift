@@ -34,7 +34,7 @@ nonisolated public enum AskProposalKind: String, Codable, Sendable {
 /// **In a conversation the card is the whole answer.** The turn ends once it
 /// is up, and the model writes nothing: asked for a change, it would say the
 /// change was made. AskKit's own line stands above the card while it waits
-/// for a yes: "Nothing changes until you choose Lend."
+/// for a yes: "Nothing changes until you choose “Lend”."
 ///
 /// **In the app's words.** The card is what the reader agrees to, so it says
 /// what the app will do in the app's words, never in the model's words about
