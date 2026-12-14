@@ -551,10 +551,13 @@ init() {
 - **The dialog has two texts.** Siri reads `full` where there is no screen, such as on AirPods, and shows
   `supporting` above the card. The card has the answer already, so `supporting` is empty: a dialog of one
   text would show the answer twice.
-- **The card** has the answer's words, then up to three of its tiles, or fewer where the words or the type
-  need the room. An answer without tiles, such as a count, is words alone. The system draws the card
-  outside your app, once, so load a row's picture before you return. `AskSnippetRow` is a picture, a
-  title, a detail and a link, and a row can be any view.
+- **The card** has the answer's words, then up to three of its rows, or fewer where the words or the type
+  need the room. The rows are `answer.snippetRows`: its tiles, or the rows its words name where it has
+  none. A count or a total is words alone. The system draws the card outside your app, once, so load a
+  row's picture before you return. `AskSnippetRow` is a picture, a title, a detail and a link, and a row
+  can be any view.
+- **To hand the items to a shortcut**, return your entities for `answer.snippetRows` as the value, and a
+  shortcut gets the items the card shows, and any more the card had no room for.
 - **The rest is yours**: the title, the phrases, `authenticationPolicy`, how much of the answer Siri reads,
   and asking again for a blank question, which `answerOnce(_:for:)` fails at once without asking a model.
 

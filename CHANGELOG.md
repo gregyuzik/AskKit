@@ -66,8 +66,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   asks. `AskEngine.answerOnce(_:for:)`, called from the intent's `perform()`, asks one question outside the
   chat and reports progress until the answer comes, because the system stops an intent after 30 seconds in
   the background unless it does. `within:` gives up sooner, and `after:` runs a step of the app's before the
-  question. `AskAnswerSnippet` is the card: the answer's words, then up to three of its tiles, each drawn as
-  an `AskSnippetRow` or a view of the app's own. docs/ADOPTING.md's "Siri and Shortcuts" has a whole intent.
+  question. `AskAnswerSnippet` is the card: the answer's words, then up to three of its rows, each drawn as
+  an `AskSnippetRow` or a view of the app's own. `AskAnswer.snippetRows` is those rows, for an intent that
+  returns them to a shortcut: the answer's tiles, or the rows its words name where it has none, and none
+  for a count or a total. docs/ADOPTING.md's "Siri and Shortcuts" has a whole intent.
 - **An App Intent can throw an `AskError` as it is.** It conforms to
   `CustomLocalizedStringResourceConvertible`, as Apple's `AppIntentError` page asks, so Siri and Shortcuts
   say its line in the language the person asked in, not the app's.

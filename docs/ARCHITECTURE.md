@@ -1168,8 +1168,10 @@ A stop by the person or the system stays a `CancellationError`, with its reason 
 `AskError`, and Siri and Shortcuts look its line up in their own language, which needn't be the app's
 (`CustomLocalizedStringResourceConvertible`).
 
-**The snippet shows the words and the tiles, never `mentioned`**, so a count draws no rows though its words
-may name some. Apple's guidelines give a snippet's view 400 points, and Shortcuts on an iPhone 18 Pro
+**The snippet shows the words and `AskAnswer.snippetRows`**: the tiles or, for an answer with none, the
+rows its words name. The question's kind keeps a count and a total to their words ([house rule
+7](#5-the-house-rules)), since rows under a number read as all there are. Apple's guidelines give a
+snippet's view 400 points, and Shortcuts on an iPhone 18 Pro
 shows 340 of them before it scrolls. The snippet keeps to what shows at once, with the words first and
 whole, since they are nowhere else: as they or the type grow, rows make way, then an accessibility size
 steps down, and only then is the last of the words cut.
