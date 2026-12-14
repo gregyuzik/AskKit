@@ -8,32 +8,54 @@ import Testing
 /// Where the mark stands while the keyboard is up, and when the words over the
 /// starters are gone.
 @Suite(.hangBackstop) struct AskFirstScreenRoomTests {
-    private func room(top: CGFloat, bottom: CGFloat) -> AskFirstScreenRoom? {
-        AskFirstScreenRoom(about: CGRect(x: 0, y: top, width: 300, height: bottom - top))
+    /// An iPhone 18 Pro's column, the half that only informs 206 pt tall and the
+    /// column's end 446 pt under that half's top, with `shown` points of it
+    /// showing.
+    private func room(shown: CGFloat) -> AskFirstScreenRoom {
+        AskFirstScreenRoom(about: 206, toEnd: 446, shown: shown)
     }
 
-    /// A column that fits over the keyboard, as an upright iPad's does, is left
-    /// alone.
-    @Test func aColumnThatFitsHasNoRoomToMake() {
-        #expect(room(top: 0, bottom: 200) == nil)
-        #expect(room(top: 40, bottom: 240) == nil)
+    /// The half is cut only where its own top is: not at rest, not over the
+    /// keyboard of an upright iPad, and not where only the margin over it goes.
+    @Test func aHalfThatShowsIsNotCut() {
+        #expect(!room(shown: 700).cutsAbout)
+        #expect(!room(shown: 446).cutsAbout)
+        #expect(room(shown: 445).cutsAbout)
+    }
+
+    /// With the column's end at the foot of what shows, the half's top is as far
+    /// over the top as the rest is too tall.
+    @Test func theHalfIsWhereTheColumnsEndPutsIt() {
+        #expect(room(shown: 356).top == -90)
+        #expect(room(shown: 356).bottom == 116)
     }
 
     /// The mark's middle is the middle of the room between the bar and "Try
-    /// asking", wherever the column has gone.
-    @Test(arguments: [(-90.0, 130.0), (-5, 215), (-140, 90)]) func theMarkStandsInTheMiddle(top: Double, bottom: Double) throws {
-        let shift = try #require(room(top: top, bottom: bottom)?.markShift(markSize: 56, gap: 16))
-        let middle = top + shift + 28
-        #expect(middle == (bottom + 16) / 2)
-        #expect(top + shift >= 16, "a gap under the bar")
+    /// asking", however much of the column shows, and whether or not the room is
+    /// enough for it.
+    @Test(arguments: [500.0, 441, 356, 312, 230]) func theMarkStandsInTheMiddle(shown: Double) {
+        let room = room(shown: shown)
+        let middle = room.top + room.markOffset(markSize: 56, gap: 16) + 28
+        #expect(middle == (room.bottom + 16) / 2)
+    }
+
+    /// A column that goes up takes the mark half as far, and with no step on the
+    /// way: what keeps the mark smooth while a photo takes its room.
+    @Test func theMarkGoesUpHalfAsFarAsTheColumn() {
+        let places = stride(from: 440.0, through: 240, by: -10).map { shown in
+            room(shown: shown).top + room(shown: shown).markOffset(markSize: 56, gap: 16)
+        }
+        #expect(zip(places, places.dropFirst()).allSatisfy { $0 - $1 == 5 })
     }
 
     /// With less room than the mark and a gap on either side, as on a short
-    /// phone or at a large text size, it goes with the words.
+    /// phone, at a large text size or with a photo waiting, it goes with the
+    /// words.
     @Test func withTooLittleRoomTheMarkGoesToo() {
-        #expect(room(top: -200, bottom: 71)?.markShift(markSize: 56, gap: 16) == nil)
-        #expect(room(top: -200, bottom: 72)?.markShift(markSize: 56, gap: 16) == 216)
-        #expect(room(top: -300, bottom: -10)?.markShift(markSize: 56, gap: 16) == nil)
+        // The half ends at 72, 71 and -10.
+        #expect(room(shown: 312).holdsMark(markSize: 56, gap: 16))
+        #expect(!room(shown: 311).holdsMark(markSize: 56, gap: 16))
+        #expect(!room(shown: 230).holdsMark(markSize: 56, gap: 16))
     }
 
     /// The words are gone by half-way, and whole at rest, past either end of a

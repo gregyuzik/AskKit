@@ -28,10 +28,11 @@ import SwiftUI
 /// **The keyboard moves the screen too, and on its own animation.** It carries
 /// the first screen's column and the composer, which are UIKit's views to move:
 /// the screen's layout for the keyboard runs inside the keyboard's animation
-/// (`AskKeyboardReader`). What SwiftUI draws with that move is on the same
-/// spring (`animation`): the top of the column fading where there is no room
-/// for it, and Done arriving in the bar. All of it changes as the keyboard or
-/// the focus does, so no stream reaches it.
+/// (`AskKeyboardReader`), and the mark's own way over the starters with it
+/// (`AskCarriedOffset`). What SwiftUI draws with that move is on the same
+/// spring (`animation`): the words over the starters fading where there is no
+/// room for them, and Done arriving in the bar. All of it changes as the
+/// keyboard or the focus does, so no stream reaches it.
 nonisolated public struct AskStage: Equatable, Sendable {
     /// Every turn on the thread, so an insertion or a New Chat is a change.
     public let turns: [UUID]
