@@ -58,15 +58,16 @@ import Testing
         #expect(!room(shown: 230).holdsMark(markSize: 56, gap: 16))
     }
 
-    /// The words are gone by half-way, and whole at rest, past either end of a
-    /// spring too.
-    @Test func theWordsAreGoneByHalfWay() {
-        #expect(AskMakesWay.opacity(0) == 1)
-        #expect(AskMakesWay.opacity(0.25) == 0.5)
-        #expect(AskMakesWay.opacity(0.5) == 0)
-        #expect(AskMakesWay.opacity(1) == 0)
-        #expect(AskMakesWay.opacity(-0.1) == 1)
-        #expect(AskMakesWay.opacity(1.1) == 0)
+    /// The words are at a third or less where the mark reaches them, 28 of its
+    /// 127 pt along on an iPhone 18 Pro, gone by half-way, and whole at rest,
+    /// past either end of a spring too.
+    @Test func theWordsAreFaintWhereTheMarkReachesThem() {
+        #expect(AskCarriedFade.opacity(0) == 1)
+        #expect(AskCarriedFade.opacity(28.0 / 127) <= 1.0 / 3)
+        #expect(AskCarriedFade.opacity(0.5) < 0.02)
+        #expect(AskCarriedFade.opacity(1) == 0)
+        #expect(AskCarriedFade.opacity(-0.1) == 1)
+        #expect(AskCarriedFade.opacity(1.1) == 0)
     }
 }
 

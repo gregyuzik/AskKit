@@ -60,7 +60,7 @@ public struct AskFirstScreen<Mark: View>: View {
     /// keyboard's own animation. A gap that closed as the keyboard came would be
     /// SwiftUI's layout inside the scroll view, on a clock of its own. The mark
     /// alone moves inside the column, and UIKit moves that too
-    /// (`AskCarriedOffset`).
+    /// (`AskCarried`).
     private static var spacing: CGFloat { 16 }
 
     @ScaledMetric(relativeTo: .largeTitle) private var markSize: CGFloat = 56
@@ -446,13 +446,12 @@ public struct AskFirstScreen<Mark: View>: View {
                 // Stacked, never wider than a paragraph should be, in a
                 // column the starters may have widened (`columnWidth`).
                 VStack(spacing: Self.spacing) {
-                    // Over the words, which are gone before it reaches them.
-                    carriedMark(isLit: isLit)
+                    // Over the words, which are all but gone as it reaches them.
+                    AskCarried(progress: aboutLeaves ? 1 : 0, offset: markOffset) { hostMark(isLit: isLit) }
                         .opacity(markLeaves ? 0 : isLit ? 1 : 0.4)
                         .animation(AskStage.animation, value: markLeaves)
                         .zIndex(1)
-                    Group { about() }
-                        .modifier(AskMakesWay(progress: aboutLeaves ? 1 : 0))
+                    aboutWords(about)
                 }
                 .frame(maxWidth: isSideBySide ? .infinity : Self.stackedWidth)
                 .onGeometryChange(for: AskFirstScreenRoom?.self) { AskFirstScreenRoom(about: $0) } action: { room = $0 }
@@ -482,16 +481,24 @@ public struct AskFirstScreen<Mark: View>: View {
             .accessibilityHidden(true)
     }
 
-    /// The mark at the top of the half that only informs, which UIKit moves as
-    /// the keyboard comes and goes (`AskCarriedOffset`), on iOS alone, where
-    /// one does.
-    private func carriedMark(isLit: Bool) -> some View {
-        #if os(iOS)
-        AskCarriedOffset(progress: aboutLeaves ? 1 : 0, offset: markOffset) { hostMark(isLit: isLit) }
-            .frame(width: markSize, height: markSize)
-        #else
-        hostMark(isLit: isLit)
-        #endif
+    /// The words of the half that only informs, which fade as the keyboard comes
+    /// where there is no room for them (`aboutLeaves`), before the mark reaches
+    /// them (`AskCarriedFade`).
+    ///
+    /// **While VoiceOver is running, in this view itself.** They never fade then,
+    /// and its focus goes to the headline through this view's own state
+    /// (`headlineIsFocused`), which a hosting controller's content is outside of.
+    @ViewBuilder
+    private func aboutWords(@ViewBuilder _ about: () -> some View) -> some View {
+        let words = VStack(spacing: Self.spacing) { about() }
+        if voiceOverIsRunning {
+            words
+        } else {
+            // Nothing in them takes a tap, so it goes to the column, which puts
+            // the keyboard away.
+            AskCarried(progress: aboutLeaves ? 1 : 0, fades: true) { words }
+                .allowsHitTesting(false)
+        }
     }
 
     private var ready: some View {

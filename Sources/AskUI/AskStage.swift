@@ -29,7 +29,7 @@ import SwiftUI
 /// the first screen's column and the composer, which are UIKit's views to move:
 /// the screen's layout for the keyboard runs inside the keyboard's animation
 /// (`AskKeyboardReader`), and the mark's own way over the starters with it
-/// (`AskCarriedOffset`). What SwiftUI draws with that move is on the same
+/// (`AskCarried`). What SwiftUI draws with that move is on the same
 /// spring (`animation`): the words over the starters fading where there is no
 /// room for them, and Done arriving in the bar. All of it changes as the
 /// keyboard or the focus does, so no stream reaches it.

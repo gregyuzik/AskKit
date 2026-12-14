@@ -54,29 +54,4 @@ nonisolated struct AskFirstScreenRoom: Equatable {
     }
 }
 
-/// The words over the starters, fading as the column makes way for the
-/// keyboard, and gone by half-way, since the mark then stands where they were.
-///
-/// **One progress, on the screen's one animation** (`AskStage.animation`), and
-/// the fade drawn from it, rather than a shorter animation of its own: so the
-/// words come back as the mark leaves them, and a keyboard turned round part of
-/// the way takes the words back from where they are.
-struct AskMakesWay: ViewModifier, Animatable {
-    /// How far the column has made way: zero at rest, one with the keyboard up.
-    var progress: CGFloat
-
-    nonisolated var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        content.opacity(Self.opacity(progress))
-    }
-
-    nonisolated static func opacity(_ progress: CGFloat) -> CGFloat {
-        min(1, max(0, 1 - 2 * progress))
-    }
-}
-
 #endif

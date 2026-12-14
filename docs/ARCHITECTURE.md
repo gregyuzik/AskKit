@@ -1293,7 +1293,7 @@ reader changes their mind half-way. It carries three things:
   scroll view keeps the reader's place.
 - **The mark, over the starters.** It goes up less than the column, to the middle of the room the words leave
   (`AskFirstScreenRoom`), and fades with them where that is too little for it, as with a photo waiting. Its
-  own move is UIKit's too: it is a view in a hosting controller (`AskCarriedOffset`), moved in the pass that
+  own move is UIKit's too: it is a view in a hosting controller (`AskCarried`), moved in the pass that
   lays the screen out for the keyboard, by a distance worked out from sizes alone, since the scroll view
   settles on its offset a pass later. A SwiftUI offset there ran two to three frames behind the column.
 - **The composer rising out of the slot**, from the face's place to the keyboard's top edge, and back.
