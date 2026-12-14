@@ -340,7 +340,9 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                 // Gone before the first words have any ink to speak of: they
                 // are drawn where it stood, and on the stage's own animation
                 // it showed through them.
-                .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.1))))
+                .transition(AsymmetricTransition(
+                    insertion: OpacityTransition(), removal: OpacityTransition().animation(.easeOut(duration: 0.1))
+                ))
             }
             if !turn.text.isEmpty {
                 ZStack(alignment: .topLeading) {

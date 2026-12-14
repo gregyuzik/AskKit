@@ -699,158 +699,126 @@ import Testing
         #expect(!follow.showsJumpPill)
     }
 
-    // MARK: - The thread's own jump
+    // MARK: - The glide to the end
 
-    @Test func aJumpReAimedMidGlideIsNotTheReaderLeaving() {
-        // Traced on every send under a tall turn: the new row appended at an
-        // estimate, the jump's animation aimed at that estimate's foot, then
-        // the row measured 373pt shorter and the offset dropped by the whole
-        // correction in one sample with the content unchanged: a drag, to two
-        // samples. The thread is still on its way to its foot.
-        let now: TimeInterval = 100
-        let follow = onAPhone(at: now)
-        let atFoot = Self.sample(distanceFromContentFoot: 0, contentHeight: 1288)
-        follow.geometryChanged(atFoot, at: now)
-        follow.streamingChanged(true, at: now)
-        follow.turnStarted(at: now)
-        follow.scrollPhaseChanged(.animating)
-
-        var estimated = atFoot
-        estimated.contentHeight = 1613
-        follow.geometryChanged(estimated, at: now + 0.008)
-        var measured = estimated
-        measured.contentHeight = 1240
-        follow.geometryChanged(measured, at: now + 0.009)
-        var reAimed = measured
-        reAimed.offset -= 372
-        follow.geometryChanged(reAimed, at: now + 0.011)
-
-        #expect(follow.isAtFoot)
-        #expect(!follow.showsJumpPill)
-        follow.lastTurnHeightChanged(139, at: now + 0.07)
-        #expect(follow.followsGrowth(at: now + 0.07))
+    /// Steps the glide at 60 frames a second, the scroll view reporting each
+    /// step as it does on a device, until it arrives or `frames` have gone.
+    /// Answers with every offset it passed through.
+    private func glide(
+        _ follow: AskScrollFollow, through geometry: inout AskThreadGeometry, frames: Int = 120, at now: TimeInterval
+    ) -> [CGFloat] {
+        var offsets: [CGFloat] = []
+        for frame in 0..<frames {
+            guard let top = follow.glideStep(after: 1.0 / 60) else { break }
+            geometry.offset = top - geometry.insetTop
+            follow.geometryChanged(geometry, at: now + Double(frame) / 60)
+            offsets.append(geometry.offset)
+        }
+        return offsets
     }
 
-    @Test func theSameStepAfterTheGlideIsTheReaders() {
-        // Only the jump's own glide is set aside. `.animating`, the phase that
-        // tells the check after the follow "not a hand", is no proof the scroll
-        // was the thread's, so outside `jumpGlideWindow` a step back up clears
-        // `isAtFoot` as any drag does.
+    @Test func aGlideArrivesWithoutPassingTheEnd() {
         let now: TimeInterval = 100
         let follow = onAPhone(at: now)
-        let atFoot = Self.sample(distanceFromContentFoot: 0, contentHeight: 1240)
-        follow.geometryChanged(atFoot, at: now)
+        var thread = Self.sample(distanceFromContentFoot: 389)
+        follow.geometryChanged(thread, at: now)
+        follow.glideToEnd()
+        #expect(follow.isGliding)
+
+        let offsets = glide(follow, through: &thread, at: now)
+        #expect(!follow.isGliding)
+        #expect(thread.distanceFromContentFoot == 0)
+        #expect(offsets.count < 60, "it is there inside a second")
+        #expect(zip(offsets, offsets.dropFirst()).allSatisfy { $0 <= $1 }, "it never comes back up")
+    }
+
+    /// **The follow-ups landing on an answer that is still being brought up**,
+    /// 116 pt of them 50 ms into the glide for its tiles. SwiftUI's animated
+    /// scroll stopped there for half a second and then jumped 389 pt.
+    @Test func whatLandsMidGlideOnlyMovesTheEnd() {
+        let now: TimeInterval = 100
+        let follow = onAPhone(at: now)
+        var thread = Self.sample(distanceFromContentFoot: 273)
+        follow.geometryChanged(thread, at: now)
+        follow.glideToEnd()
+        let before = glide(follow, through: &thread, frames: 3, at: now)
+
+        thread.contentHeight += 116
+        follow.geometryChanged(thread, at: now + 0.05)
+        // Asked again for the new growth, it goes on as it was.
+        follow.glideToEnd()
+        let after = glide(follow, through: &thread, at: now + 0.05)
+
+        #expect(thread.distanceFromContentFoot == 0)
+        let steps = zip(before + after, (before + after).dropFirst()).map { $1 - $0 }
+        #expect(steps.allSatisfy { $0 >= 0 && $0 < 50 }, "no step back, and none a reader would see as a jump: \(steps)")
+    }
+
+    @Test func aFrameThatComesLateGoesOnFromWhereTheThreadWas() {
+        var late = AskThreadGlide(from: 0)
+        var onTime = late
+        _ = late.step(to: 400, after: 0.5)
+        _ = onTime.step(to: 400, after: AskThreadGlide.longestStep)
+        #expect(late.offset == onTime.offset)
+    }
+
+    @Test func aHandOnTheThreadTakesItFromTheGlide() {
+        let now: TimeInterval = 100
+        let follow = onAPhone(at: now)
+        var thread = Self.sample(distanceFromContentFoot: 389)
+        follow.geometryChanged(thread, at: now)
+        follow.glideToEnd()
+        _ = glide(follow, through: &thread, frames: 5, at: now)
+
+        follow.scrollPhaseChanged(.tracking, at: now + 0.1)
+        #expect(!follow.isGliding)
+        #expect(follow.glideStep(after: 1.0 / 60) == nil)
+        // Nor does a growth pull the thread along under the hand.
+        follow.glideToEnd()
+        #expect(!follow.isGliding)
+    }
+
+    /// A scroll up that reports no hold, such as a wheel's: the glide only
+    /// goes down, so a step up with the content unchanged is the reader's.
+    @Test func aStepBackUpMidGlideIsTheReaders() {
+        let now: TimeInterval = 100
+        let follow = onAPhone(at: now)
         follow.streamingChanged(true, at: now)
-        follow.jumped(at: now)
-        follow.scrollPhaseChanged(.animating)
+        var thread = Self.sample(distanceFromContentFoot: 389)
+        follow.geometryChanged(thread, at: now)
+        follow.glideToEnd()
+        _ = glide(follow, through: &thread, frames: 5, at: now)
 
-        var up = atFoot
-        up.offset -= 372
-        follow.geometryChanged(up, at: now + AskScrollFollow.jumpGlideWindow + 0.1)
-
+        thread.offset -= 60
+        follow.geometryChanged(thread, at: now + 0.1)
+        #expect(!follow.isGliding)
         #expect(!follow.isAtFoot)
         #expect(follow.showsJumpPill)
     }
 
-    // MARK: - The check after the follow
-
-    @Test func aFollowThatNeverMovedIsFinished() {
-        // The first of the three ways a turn's last follow was traced falling
-        // short: the chips grew the content and the offset stayed at the foot
-        // of the thread as it had been. Nothing scrolled up, so `isAtFoot` is
-        // still set and only the distance says anything is wrong.
+    /// An answer that grew under a finger resting on the thread is caught up
+    /// with as it lifts, and a nudge the reader left inside the boundary is
+    /// theirs.
+    @Test(arguments: [(300, true), (50, false)] as [(CGFloat, Bool)])
+    func aHandLettingGoHandsTheThreadBack(distance: CGFloat, glides: Bool) {
         let now: TimeInterval = 100
         let follow = onAPhone(at: now)
-        follow.lastTurnHeightChanged(Self.readable + 300, at: now)
-        let before = Self.sample(distanceFromContentFoot: 0, contentHeight: 3441)
-        follow.geometryChanged(before, at: now)
-        let holds = follow.readerHolds
-
-        var grown = before
-        grown.contentHeight = 3898
-        follow.geometryChanged(grown, at: now)
-
-        #expect(follow.isAtFoot)
-        #expect(follow.fellShort(since: holds))
+        follow.streamingChanged(true, at: now)
+        follow.scrollPhaseChanged(.tracking, at: now)
+        var grown = Self.sample(distanceFromContentFoot: 0)
+        grown.contentHeight += distance
+        follow.geometryChanged(grown, at: now + 0.1)
+        follow.scrollPhaseChanged(.idle, at: now + 0.2)
+        #expect(follow.isGliding == glides)
     }
 
-    @Test func aFollowThatCameBackUpIsFinishedThoughItReadsAsADrag() {
-        // The second: the scroll reached the foot and came back 220pt with the
-        // content unchanged, which two samples cannot tell from a drag. So
-        // `isAtFoot` is gone, and the pill with it — 208pt is short of
-        // `farFromFoot` on a settled thread — with no finger on the glass. No
-        // hold since the follow scrolled is what says it was not the reader.
-        let now: TimeInterval = 100
-        let follow = onAPhone(at: now)
-        follow.lastTurnHeightChanged(Self.readable + 300, at: now)
-        follow.geometryChanged(Self.sample(distanceFromContentFoot: 0, contentHeight: 4411), at: now)
-        let holds = follow.readerHolds
-
-        follow.scrollPhaseChanged(.animating)
-        follow.geometryChanged(Self.sample(distanceFromContentFoot: 220, contentHeight: 4411), at: now)
-        follow.scrollPhaseChanged(.idle)
-
-        #expect(!follow.isAtFoot)
-        #expect(!follow.showsJumpPill)
-        #expect(follow.fellShort(since: holds))
-    }
-
-    @Test func aFollowStuckMidAnimationIsFinished() {
-        // The third: `.animating`, then no geometry and no phase ever again,
-        // 138pt short. A phase that never ends is still not a hand.
-        let now: TimeInterval = 100
-        let follow = onAPhone(at: now)
-        follow.lastTurnHeightChanged(Self.readable + 300, at: now)
-        let before = Self.sample(distanceFromContentFoot: 56, contentHeight: 4211)
-        follow.geometryChanged(before, at: now)
-        let holds = follow.readerHolds
-
-        follow.scrollPhaseChanged(.animating)
-        var grown = before
-        grown.contentHeight = 4327
-        follow.geometryChanged(grown, at: now)
-
-        #expect(follow.isAtFoot)
-        #expect(follow.fellShort(since: holds))
-    }
-
-    @Test func theCheckAfterTheFollowLeavesTheReadersScrollAlone() {
-        // A hold since the follow scrolled is the reader's, however little it
-        // moved the thread: let go inside the follow boundary, with `isAtFoot`
-        // still set and the last line a nudge below the bottom edge, it is
-        // theirs.
-        let now: TimeInterval = 100
-        let follow = onAPhone(at: now)
-        follow.lastTurnHeightChanged(Self.readable + 300, at: now)
-        follow.geometryChanged(Self.sample(distanceFromContentFoot: 0), at: now)
-        let holds = follow.readerHolds
-
-        follow.scrollPhaseChanged(.tracking)
-        follow.scrollPhaseChanged(.interacting)
-        follow.geometryChanged(Self.sample(distanceFromContentFoot: 50), at: now)
-        // And while the hand is still there, whatever mark the follow took.
-        #expect(!follow.fellShort(since: follow.readerHolds))
-        follow.scrollPhaseChanged(.decelerating)
-        #expect(!follow.fellShort(since: follow.readerHolds))
-        follow.scrollPhaseChanged(.idle)
-
-        #expect(follow.isAtFoot)
-        #expect(!follow.fellShort(since: holds))
-        // One hold, however many phases it passed through.
-        #expect(follow.readerHolds == holds + 1)
-    }
-
-    @Test func aThreadWithItsLastLineInViewHasNothingToFinish() {
-        // Measured from the last turn's end, like every distance here: the
-        // spacer under it may sit below the bottom edge without hiding
-        // anything.
-        let now: TimeInterval = 100
-        let follow = onAPhone(at: now)
-        follow.lastTurnHeightChanged(Self.readable + 300, at: now)
-        follow.geometryChanged(Self.sample(distanceFromContentFoot: 0), at: now)
-        #expect(!follow.fellShort(since: follow.readerHolds))
-        follow.geometryChanged(Self.sample(distanceFromContentFoot: AskScrollFollow.restingTrailingSpace), at: now)
-        #expect(!follow.fellShort(since: follow.readerHolds))
+    @Test func aThreadThatFitsHasNowhereToGlide() {
+        let follow = AskScrollFollow()
+        follow.glideToEnd()
+        #expect(!follow.isGliding, "nor one that has reported nothing")
+        follow.geometryChanged(Self.sample(distanceFromContentFoot: 0, contentHeight: 300), at: 100)
+        follow.glideToEnd()
+        #expect(!follow.isGliding)
     }
 
     // MARK: - A resize
@@ -1584,9 +1552,9 @@ import Testing
         // a keyboard changes the container and a resize its width as well, a
         // bar resolving its height changes the inset, and each of those moves
         // the reader's distance from the foot without the reader having moved
-        // at all. It isn't proof of a hand, though: the thread's own scroll
-        // has been traced taking the reader's shape, which is what
-        // `AskScrollFollow.fellShort(since:)` answers.
+        // at all. It isn't proof of a hand, though: the thread's own glide
+        // back up takes the reader's shape, which is what
+        // `AskScrollFollow.geometryChanged(_:at:)` answers.
         let resting = AskThreadGeometry(
             contentHeight: 1000, containerHeight: Self.container,
             insetTop: Self.insetTop, offset: 200

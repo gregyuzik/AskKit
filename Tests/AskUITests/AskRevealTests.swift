@@ -28,12 +28,12 @@ import Testing
     }
 
     @Test func aSnapshotThatRewritesEarlierTextReStampsTheChangedTail() {
-        // "**Olive" is unclosed markdown and parses literally; the closing
-        // asterisks in the next snapshot strip both pairs, so the parsed text
+        // "*Olive" is unclosed markdown and parses literally; the closing
+        // asterisk in the next snapshot strips both, so the parsed text
         // diverges at its first character.
-        let open = parsed("**Olive")
+        let open = parsed("*Olive")
         let chunks = AskArrivals.chunks([], from: AttributedString(), to: open, at: 1)
-        let closed = parsed("**Olive** tee")
+        let closed = parsed("*Olive* tee")
         #expect(String(closed.characters) == "Olive tee")
 
         let next = AskArrivals.chunks(chunks, from: open, to: closed, at: 2)
@@ -160,8 +160,8 @@ import Testing
         ])
 
         // One that diverges at the first character leaves nothing to keep.
-        let open = parsed("**Olive")
-        let closed = parsed("**Olive** tee")
+        let open = parsed("*Olive")
+        let closed = parsed("*Olive* tee")
         let reopened = AskArrivals.chunks([.settled(length: open.characters.count)], from: open, to: closed, at: 3)
         #expect(reopened == [AskRevealChunk(length: closed.characters.count, arrival: 3)])
     }
@@ -189,6 +189,33 @@ import Testing
         #expect(String(parsed("- one\n- two").characters) == "- one\n- two")
         // A string the parser rejects survives as it came.
         #expect(String(parsed("50% of [things").characters) == "50% of [things")
+    }
+
+    /// **Every snapshot of an answer draws the start of the answer**, so a
+    /// name in bold never moves the words round it: no asterisk shows and
+    /// goes, and nothing drawn fades in again as its closing mark arrives.
+    @Test(arguments: [
+        "Reach for the **Dovetail Saw** first, then **Go**.",
+        "Two: **Kind of Blue** and **Blue**",
+        "最旧的是**《三体》**，然后是**活着**。",
+        "おすすめは**「雪国」**です。"
+    ])
+    func boldIsBoldFromItsFirstLetter(answer: String) {
+        let whole = String(AskArrivals.parse(answer).characters)
+        for length in 1...answer.count {
+            let drawn = AskArrivals.parse(String(answer.prefix(length)), isWriting: true)
+            #expect(whole.hasPrefix(String(drawn.characters)), "\(answer.prefix(length)) drew \(String(drawn.characters))")
+        }
+        let opened = AskArrivals.parse("the **Dove", isWriting: true)
+        #expect(opened.runs.last?.inlinePresentationIntent == .stronglyEmphasized)
+    }
+
+    @Test func aTurnsNameKeepsItsArrivalAsItsBoldCloses() {
+        var turn = AskTurn<UIRow>(question: "Which saw?", origin: .typed)
+        turn.write("The **Dovetail Saw", at: 100)
+        let arrived = turn.chunks
+        turn.write("The **Dovetail Saw**", at: 100.1)
+        #expect(turn.chunks == arrived, "nothing new was drawn")
     }
 
     @Test func revealingStopsOnceEveryChunkHasSettled() {
@@ -314,8 +341,9 @@ import Testing
         // Only a pair CommonMark refused for the next word's script is bolded
         // here. In spaced prose its verdict stands.
         #expect(String(parsed("**\"Rumours\"**is").characters) == "**\"Rumours\"**is")
-        // And a lone pair still waiting for its partner is left alone.
-        #expect(String(parsed("**《三体》是").characters) == "**《三体》是")
+        // A lone pair is one its partner never came to, and is bold to the end
+        // (`AskMarkdown.closingBold(in:isWriting:)`).
+        #expect(String(parsed("**《三体》是").characters) == "《三体》是")
     }
 
     @Test func aBoldMarkTheParseSwallowsLeavesNoTraceOfTheOther() {

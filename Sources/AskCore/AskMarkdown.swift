@@ -13,8 +13,11 @@ nonisolated package enum AskMarkdown {
     /// parser's hands first (`unspacedBold(in:)`): `takenOver` says there was
     /// some, and each such stretch is left between `boldOpens` and
     /// `boldCloses` for the caller to bold, or to drop the marks.
-    package static func parse(_ text: String) -> (parsed: AttributedString, takenOver: Bool) {
-        let (source, takenOver) = unspacedBold(in: text)
+    ///
+    /// Bold left open is closed first (`closingBold(in:isWriting:)`), and
+    /// `isWriting` says more of the text may be on its way.
+    package static func parse(_ text: String, isWriting: Bool = false) -> (parsed: AttributedString, takenOver: Bool) {
+        let (source, takenOver) = unspacedBold(in: closingBold(in: text, isWriting: isWriting))
         let parsed = (try? AttributedString(
             markdown: source,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
@@ -39,6 +42,54 @@ nonisolated package enum AskMarkdown {
     package static let boldOpens: Character = "\u{E000}"
     package static let boldCloses: Character = "\u{E001}"
 
+    /// `text` with its last `**` closed where the text ends before its
+    /// partner.
+    ///
+    /// **An answer being written is cut off inside a name again and again**,
+    /// since the answer guide asks for names in bold. CommonMark draws an
+    /// opener without a partner as it is, so the name came up as `**Dove`, and
+    /// as its partner arrived the asterisks went, the line wrapped again and
+    /// the whole name faded in a second time. Closed here, it is bold from its
+    /// first letter, and nothing moves. An answer stopped inside a name keeps
+    /// it bold too.
+    ///
+    /// `isWriting` also leaves out asterisks the text ends on that the next
+    /// words decide: an opener with nothing in it yet, or half of either mark.
+    /// In a text that is whole, an asterisk at the end is the writer's own.
+    ///
+    /// The runs are taken two by two, as in `unspacedBold(in:)`. Left alone:
+    /// an opener with a space after it or a number or a spaced word before it
+    /// (`5 ** 3`, `2**10`), and one a line break follows, since a name doesn't
+    /// cross one.
+    static func closingBold(in text: String, isWriting: Bool) -> String {
+        guard text.contains("*") else { return text }
+        var characters = Array(text)
+        if isWriting, characters.reversed().prefix(while: { $0 == "*" }).count == 1 { characters.removeLast() }
+        let runs = boldMarks(in: characters)
+        guard !runs.count.isMultiple(of: 2), let opens = runs.last else { return String(characters) }
+        let inner = characters[(opens + 2)...]
+        guard let first = inner.first else {
+            return isWriting ? String(characters[..<opens]) : String(characters)
+        }
+        let before = opens > 0 ? characters[opens - 1] : nil
+        let followsAWord = before.map { ($0.isLetter || $0.isNumber) && !writesOn($0) } ?? false
+        guard !first.isWhitespace, !followsAWord, !inner.contains(where: \.isNewline),
+              let last = inner.lastIndex(where: { !$0.isWhitespace }) else { return String(characters) }
+        // Before any space it ends on, where CommonMark would refuse a closer.
+        characters.insert(contentsOf: "**", at: last + 1)
+        return String(characters)
+    }
+
+    /// Where every run of exactly two asterisks starts: one or three are
+    /// something else.
+    private static func boldMarks(in characters: [Character]) -> [Int] {
+        characters.indices.filter { index in
+            characters[index] == "*" && index + 1 < characters.count && characters[index + 1] == "*"
+                && (index == 0 || characters[index - 1] != "*")
+                && (index + 2 == characters.count || characters[index + 2] != "*")
+        }
+    }
+
     /// `text` with each `**` pair CommonMark would refuse for the script of
     /// the word beside it swapped for `boldOpens` and `boldCloses`, and
     /// whether there was one.
@@ -60,14 +111,8 @@ nonisolated package enum AskMarkdown {
     static func unspacedBold(in text: String) -> (String, Bool) {
         guard text.contains("**"), !text.contains(boldOpens), !text.contains(boldCloses) else { return (text, false) }
         var characters = Array(text)
-        // Every run of exactly two asterisks: one or three are something else.
-        let runs = characters.indices.filter { index in
-            characters[index] == "*" && index + 1 < characters.count && characters[index + 1] == "*"
-                && (index == 0 || characters[index - 1] != "*")
-                && (index + 2 == characters.count || characters[index + 2] != "*")
-        }
         var takenOver: [(opens: Int, closes: Int)] = []
-        var pending = runs.makeIterator()
+        var pending = boldMarks(in: characters).makeIterator()
         while let opens = pending.next(), let closes = pending.next() {
             let inner = characters[(opens + 2)..<closes]
             guard let first = inner.first, let last = inner.last,

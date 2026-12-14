@@ -648,13 +648,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             )
         ))
         #endif
-        // The screen's own scroll lets the bar go a beat after its last step:
-        // `jumpGlideWindow`, twice the 0.25 s an animated scroll here takes.
+        // The screen's own scroll lets the bar go a beat after its last step
+        // (`AskScrollFollow.barHoldAfterAScroll`), a glide's once it arrives.
         // On the screen and not the thread, so a thread that goes mid-scroll,
         // as New Chat takes it, can't leave the bar held open.
         .task(id: [ownThreadScrolls, follow.isGliding ? 1 : 0]) {
             guard threadScrollsItself, !follow.isGliding else { return }
-            try? await Task.sleep(for: .seconds(AskScrollFollow.jumpGlideWindow))
+            try? await Task.sleep(for: .seconds(AskScrollFollow.barHoldAfterAScroll))
             guard !Task.isCancelled else { return }
             threadScrollsItself = false
         }
@@ -1393,27 +1393,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     // MARK: - The thread
 
-    /// How every scroll on this screen moves: bringing a new question into
-    /// view, following an answer as it is written, and the pill's way back
-    /// down.
-    ///
-    /// **One curve for all three, and not a spring.** A spring overshoots, and
-    /// a scroll view that overshoots its own foot pulls the newest line back
-    /// off the bottom of the screen before it comes to rest: the reader
-    /// watches the text they're reading bounce. `easeOut` also blends when it is
-    /// interrupted, which is the case that matters: the reveal delivers a line
-    /// about every 180 ms, so each follow retargets while the one before it is
-    /// still decelerating, and the steps read as one continuous roll rather
-    /// than as a stack of jumps. Long enough to be motion at a line's distance,
-    /// and short enough that a tile grid arriving whole, the biggest single
-    /// growth a turn has, is carried rather than dwelt on.
-    ///
-    /// Reduce Motion takes the position without the travel, which is house
-    /// rule 8's answer here.
-    private var threadMotion: Animation? {
-        reduceMotion ? nil : .easeOut(duration: 0.25)
-    }
-
     /// The follow holds while the last of a finished answer's prose is still
     /// being drawn, and then takes the reader to the foot.
     ///
@@ -1540,38 +1519,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // reach it, and neither can a keyboard or a composer growing a
                 // line.
                 //
-                // **Animated.** House rule 4 is about what the reveal does to
-                // the text, and carrying the reader to text already drawn
-                // doesn't pace it. An instant follow jumps the thread by a line
-                // every 180 ms, and by a whole tile grid when the tiles land.
-                // `threadMotion` says why the curve is what it is.
-                //
-                // **A task, with a check after it.** The scroll a turn's last
-                // growth asks for doesn't reliably arrive, and when it falls
-                // short the chips sit under the composer with no pill:
-                // `AskScrollFollow.fellShort(since:)` has the three ways it was
-                // traced doing so. Every growth restarts the task and cancels
-                // the wait, so only a growth that nothing follows for
-                // `followQuiet` (500 ms) is checked: a turn's last one always,
-                // a pause mid-stream sometimes.
-                //
-                // **The check's own scroll is instant**, because an animated
-                // one is what fell short, and an instant one frees a scroll
-                // view stuck in `.animating`. Measured on an iPhone 17 Pro
-                // simulator over eight sends, typed and chip, every one ended
-                // with the chips above the composer. Two of the eight turns
-                // stuck as traced (the chips' 116 pt landing about 20 ms into
-                // the follow's animation, then no geometry and no phase), and
-                // both times the check's scroll took the thread to its foot and
-                // the phase back to `.idle` 14 ms after it fired. The other
-                // checks found nothing to finish.
-                //
-                // **On iOS alone**, where the traces came from. The check tells
-                // the reader from the thread by scroll phase, so a reader's
-                // scroll that reports no hold is one it would undo, and no
-                // other platform's phases were measured; a Mac's wheel is the
-                // one to fear. The iPad shares the platform and takes the check
-                // unmeasured. Everywhere else the follow is the task alone.
+                // **A glide** (`AskThreadGlide`). House rule 4 is about what the
+                // reveal does to the text, and carrying the reader to text
+                // already drawn doesn't pace it. An instant follow jumps the
+                // thread by a line every 180 ms, and by a whole tile grid when
+                // the tiles land. What grows while one is under way only moves
+                // its end, so a turn's last growths, 20 to 50 ms apart, are one
+                // motion.
                 //
                 // **And it lets a finished answer's ink finish first**:
                 // `waitForChunksToSettle` has the whole of that, and why it
@@ -1731,9 +1685,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         } action: { _, metrics in
             follow.geometryChanged(metrics)
         }
-        // What lets the check after the follow tell a hand on the thread from
-        // the thread's own motion (`AskScrollFollow.fellShort(since:)`). On iOS
-        // alone, like the check; the follow's task says why.
+        // What lets a hand on the thread take it from a glide, and the follow
+        // leave a scroll of the reader's alone.
         .onScrollPhaseChange { _, phase in
             follow.scrollPhaseChanged(phase)
         }

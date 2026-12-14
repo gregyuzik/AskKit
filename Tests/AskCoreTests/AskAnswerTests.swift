@@ -244,6 +244,17 @@ import Testing
         #expect(Answer(text: "おすすめは**「雪国」**です。").plainText == "おすすめは「雪国」です。")
     }
 
+    @Test func plainTextOfAnAnswerStoppedInsideANameLosesItsAsterisks() {
+        #expect(Answer(text: "Reach for the **Dovetail").plainText == "Reach for the Dovetail")
+        #expect(Answer(text: "最旧的是**《三体").plainText == "最旧的是《三体")
+    }
+
+    /// Asterisks that open nothing are the writer's own.
+    @Test(arguments: ["2**10 is 1024", "5 ** 3", "Rated 5*", "**", "A ** that a line\nbreak follows", "one **two\nthree"])
+    func plainTextKeepsAsterisksThatAreNotBold(text: String) {
+        #expect(Answer(text: text).plainText == text)
+    }
+
     @Test func plainTextOfAnUnmarkedAnswerIsItsText() {
         let text = "Two notes mention snake_case, and 5 * 3 is 15."
         #expect(Answer(text: text).plainText == text)

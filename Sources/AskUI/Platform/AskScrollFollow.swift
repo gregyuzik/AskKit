@@ -75,11 +75,10 @@ final class AskScrollFollow {
     ///
     /// **A second, for growth that lands in milliseconds.** A turn's last
     /// growth is laid out in the frame `isThinking` goes false, and the chips
-    /// in it were traced landing 10 to 20 ms into the follow that frame started
-    /// (`fellShort(since:)` has the traces). A thread read back from disk is
-    /// measured in its first layouts. Neither was timed on a slow phone, so
-    /// the window is twice the 500 ms the check after the follow waits
-    /// (`followQuiet`) rather than anything tighter.
+    /// in it were traced landing 10 to 50 ms into the follow that frame
+    /// started. A thread read back from disk is measured in its first layouts.
+    /// Neither was timed on a slow phone, so the window is a whole second
+    /// rather than anything tighter.
     ///
     /// **No longer, because inside it the reader's growth is followed too.**
     /// An answer's last piece starts arriving no later than 600 ms after the
@@ -90,14 +89,14 @@ final class AskScrollFollow {
     /// `AskPictureArrival` does.
     static let ownGrowthWindow: TimeInterval = 1
 
-    /// How long after `jumped(at:)` an animated step back up the thread is
-    /// still the jump's own (`geometryChanged(_:at:)`). Twice the 0.25 s an
-    /// animated scroll on the screen takes.
-    static let jumpGlideWindow: TimeInterval = 0.5
+    /// How long the navigation bar stays held open after the thread's own
+    /// scroll (`AskScreen.threadScrollsItself`), which a bar that minimizes as
+    /// the reader scrolls can't tell from theirs.
+    static let barHoldAfterAScroll: TimeInterval = 0.5
 
     /// The least time after the thread's width last changed that its steps are
     /// still the resize's own, and a reader who was at the foot is kept there
-    /// (`isResizeUnderWay(at:)`). `jumpGlideWindow`'s half-second: a phone
+    /// (`isResizeUnderWay(at:)`). Half a second: a phone
     /// turned on its side was traced reaching its final layout inside a
     /// quarter of one.
     ///
@@ -119,9 +118,8 @@ final class AskScrollFollow {
     ///
     /// **Latched, not sampled.** Being within `followWithin` of the last
     /// turn's end sets it, and only a scroll up clears it. That is meant to be
-    /// the reader's scroll; the thread's own follow has been traced clearing
-    /// it too, which is one reason `fellShort(since:)` doesn't read it. A
-    /// thread that grows away from a reader who hasn't moved is still a thread
+    /// the reader's scroll, and the thread's own glide is told from it
+    /// (`geometryChanged(_:at:)`). A thread that grows away from a reader who hasn't moved is still a thread
     /// the reader is following. Read off the distance alone, the flag would
     /// leave a long answer streaming off the bottom of the screen:
     /// `AskThreadGeometry.readerScrolledUp(from:)` has the trace.
@@ -199,7 +197,7 @@ final class AskScrollFollow {
     /// animation, and scrolled to the end as they began to, the thread jumped
     /// 56 pt ahead of them.
     func cardAnswered() {
-        guard isScrollable, scrollPhase == .idle, let lastGeometry,
+        guard isScrollable, scrollPhase == .idle, glide == nil, let lastGeometry,
               abs(lastGeometry.distanceFromContentFoot) <= 1 else { return }
         endRequests += 1
     }
@@ -231,8 +229,7 @@ final class AskScrollFollow {
     @ObservationIgnored private var lastGeometry: AskThreadGeometry?
 
     /// The scroll view's phase as `onScrollPhaseChange` last reported it, which
-    /// is how the check after the follow tells a hand on the thread from the
-    /// thread's own motion (`fellShort(since:)`).
+    /// is how a hand on the thread is told from the thread's own motion.
     @ObservationIgnored private var scrollPhase: ScrollPhase = .idle
 
     /// Whether the thread is gliding to its end (`AskThreadGlide`), which
@@ -249,9 +246,6 @@ final class AskScrollFollow {
     /// from. Ignored by observation for `lastGeometry`'s reason: nothing draws
     /// from it.
     @ObservationIgnored private var ownGrowthSince: TimeInterval?
-
-    /// When `jumped(at:)` last ran, which `jumpGlideWindow` is counted from.
-    /// Ignored by observation for `lastGeometry`'s reason.
 
     /// The last turn the thread was last seen to arrive with
     /// (`threadAppeared(lastTurn:streaming:at:)`), so its coming back into
@@ -534,27 +528,10 @@ final class AskScrollFollow {
         // From the end of the last turn, which is what every reading of these
         // two flags means. See the type's own note.
         let distance = geometry.distanceFromContentFoot - Self.restingTrailingSpace
-        // **Not a step the thread's own jump took.** A question sent under a
-        // tall turn is appended at the `LazyVStack`'s estimate of its row, the
-        // animation that brings it into view sets off for the foot of that
-        // estimate, and the row's measured height lands a frame later,
-        // hundreds of points shorter. SwiftUI re-aims the animation at the new
-        // foot but keeps the distance it still had to go, so the offset drops
-        // by the whole correction in one sample with the content unchanged,
-        // which `readerScrolledUp(from:)` reads as a drag. Traced on an iPhone
-        // 17 Pro simulator, 15 sends of 15: 550 → 178, `isAtFoot` cleared, no
-        // follow for the rest of the turn, and the answer written below the
-        // bottom edge behind the pill. With the step set aside, five sends of
-        // five followed their answers to the foot. The drop is still drawn for
-        // a frame; this only stops it being taken for the reader.
-        //
-        // **Scoped to the jump, not to `.animating`.** That phase is how the
-        // check after the follow tells it isn't a hand, but nothing has
-        // measured which phase a VoiceOver or a status-bar scroll reports, and
-        // a reader who scrolls up that way mid-answer must still stop the
-        // follow. The follow's own step back keeps reading as a drag for the
-        // same reason, and the check after the follow finishes it
-        // (`aFollowThatCameBackUpIsFinishedThoughItReadsAsADrag`).
+        // **Not a step of a glide back up**, which a thread that got shorter
+        // under its end takes. On the way down a glide never steps up, so a
+        // step up then is the reader's, by a wheel, VoiceOver or a status bar
+        // that reported no hold, and the glide is let go.
         //
         // **Nor a step the scroll view takes as the thread is resized.** An
         // iPhone 18 Pro simulator turned on its side reported the new width at
@@ -840,8 +817,7 @@ final class AskScrollFollow {
     ///
     /// Either way the thread is on its way to its foot, measuring the rows it
     /// builds on the way there, so their growth is its own for
-    /// `ownGrowthWindow`, and the steps its glide takes are its own for
-    /// `jumpGlideWindow`. A resize keeping the foot lets go: the glide is
+    /// `ownGrowthWindow`. A resize keeping the foot lets go: the glide is
     /// taking the thread there, and the resize's instant scrolls would cut it
     /// short.
     func jumped(at now: TimeInterval = Date.timeIntervalSinceReferenceDate) {
