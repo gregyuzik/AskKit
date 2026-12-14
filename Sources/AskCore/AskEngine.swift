@@ -1826,6 +1826,7 @@ public actor AskEngine<Domain: AskDomain> {
             let entries = await read(until: deadline) { await source.newestToolEntries() ?? [] } ?? []
             record[record.count - 1].exchange = record[record.count - 1].exchange.carrying(entries)
         }
+        record = record.map { $0.tellingItsCard() }
         let window = await read(until: deadline) { await session.contextSize() } ?? nil
         // **Counted where the session's model can count, estimated where it
         // can't, never a mix** (`AskSession.tokenCount(of:)`): on device,

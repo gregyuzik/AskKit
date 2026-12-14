@@ -203,8 +203,11 @@ nonisolated public protocol AskSession: Sendable {
     /// Writes `record` into this session's transcript, after its
     /// instructions, and says whether it did: each exchange's prompt as the
     /// engine sent it, the newest one's tool entries, and its reply, every
-    /// field of its shape, as the model's response. Asked only of a session
-    /// the engine has just built, before its first request.
+    /// field of its shape, as the model's response. An exchange that ended at a
+    /// card carries the call that offered it wherever it stands, and its reply
+    /// says again what became of the card, for a session that writes one.
+    /// Asked only of a session the engine has just built, before its first
+    /// request.
     ///
     /// **Why the engine asks.** A session that can't be continued (after a
     /// runaway, a stop, the token cap, a failure, the deadline, a rollover, a

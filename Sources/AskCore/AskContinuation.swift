@@ -720,7 +720,8 @@ nonisolated package enum AskContinuation {
     /// reply's fields and their names, and, `withToolEntries`, its tool
     /// calls' arguments and outputs.
     static func estimatedTokens(_ exchange: AskExchange, withToolEntries: Bool) -> Int {
-        let reply = exchange.reply
+        // A card that was the answer leaves no reply to write.
+        let reply = exchange.card == nil ? exchange.reply : AskReplySnapshot()
         var text = exchange.prompt + (reply.answer ?? "") + (reply.questionKind ?? "")
         text += (reply.tiles ?? []).joined(separator: "\",\"") + (reply.followUps ?? []).joined(separator: "\",\"")
         // Each field's name, its quotes and its punctuation.
@@ -755,7 +756,8 @@ nonisolated package enum AskContinuation {
     /// The newest goes first, since a follow-up's "those" is about it: with
     /// its tool entries, or without them where only that fits. Then each
     /// older one while it fits, without its tool entries, as every earlier
-    /// exchange of a seed is. An exchange that doesn't fit ends the seed, so
+    /// exchange of a seed is (`AskExchange.withoutRows`, which keeps the call
+    /// that offered a card). An exchange that doesn't fit ends the seed, so
     /// what is seeded is the record's end and what is recapped its start. A
     /// newest exchange that doesn't fit alone leaves nothing to seed, and the
     /// whole record is recapped.
@@ -767,14 +769,14 @@ nonisolated package enum AskContinuation {
         let limit = budget ?? .max
         var spent = cost(newest.exchange)
         if spent > limit, !newest.exchange.toolEntries.isEmpty {
-            newest.exchange = newest.exchange.carrying([])
+            newest.exchange = newest.exchange.withoutRows
             spent = cost(newest.exchange)
         }
         guard spent <= limit else { return ([], record.map(\.tail)) }
         var seeded = [newest]
         var older = record.dropLast()
         while var next = older.last {
-            next.exchange = next.exchange.carrying([])
+            next.exchange = next.exchange.withoutRows
             let cost = cost(next.exchange)
             guard spent + cost <= limit else { break }
             spent += cost
@@ -791,8 +793,8 @@ nonisolated package enum AskContinuation {
     static func candidates(seeding record: [AskRecordedExchange]) -> [AskExchange] {
         guard let newest = record.last?.exchange else { return [] }
         var candidates = [newest]
-        if !newest.toolEntries.isEmpty { candidates.append(newest.carrying([])) }
-        candidates += record.dropLast().reversed().map { $0.exchange.carrying([]) }
+        if newest.withoutRows != newest { candidates.append(newest.withoutRows) }
+        candidates += record.dropLast().reversed().map(\.exchange.withoutRows)
         return candidates
     }
 }

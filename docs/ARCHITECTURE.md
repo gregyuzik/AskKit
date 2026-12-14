@@ -647,7 +647,8 @@ a yes-or-no) and its chips, a follow-ups request's included; a reply shown with 
 deadline, or read back from a chat saved before chips were kept) is seeded with none, and the final rule
 run, seeded so, had 1 Japanese ask in 156 with fewer than two chips, against main's 22. A runaway's text
 never enters, and no reply is answer-only: in #145's trial an answer-only response taught the next reply
-to write only an answer and close it with `」}<ctrl46>}`. The newest exchange also carries the rows its
+to write only an answer and close it with `」}<ctrl46>}`. One that ended at a card has no reply, and keeps
+the call that offered it ([Proposals](#proposals)). The newest exchange also carries the rows its
 tools read, as its response's snapshots carried them (`AskSession.newestToolEntries()`), kept when the
 SDK rolls a stopped exchange back. A kept conversation ends when it rolls over, when a turn on it fails,
 is stopped, is abandoned by the deadline or is handed down or over, when a reply on it reaches its token cap or a
@@ -1117,6 +1118,13 @@ Stop takes it with the turn. A host's own session that can't end there is let go
 Apple's session takes the exchange back as it ends, so the next question starts a new one, seeded with the
 record, which says what was offered and what became of it (`AskProposal.told(_:)`). The store tells the
 engine as the reader answers the card (`AskAnswering.noteOutcome(_:of:)`).
+
+**The seed says it in the tool's output, in place of the receipt, and writes no reply**
+(`AskExchange.telling(_:)`): "Proposed, not done" is untrue once the card is confirmed, and the model wrote
+nothing. Said as a reply, the model took the sentence for its own and gave it to the reader ("A card offered
+this: Daily Pick (Turn On). It was confirmed and is done."): 5 of 12 later answers on device took it up, and
+none of 12 with it in the output (macOS 27.3, 2026-12-13). An exchange with no such output still says it as
+its reply: one read back from disk, which keeps no calls, or one whose tool words its own receipt.
 
 **AskKit's line stands over the card while it waits** (`AskProposalLine`): nothing changes until the reader
 chooses its button, which the line names, or, for a hand-off, finishes the form it opens. Where the turn

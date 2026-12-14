@@ -501,7 +501,9 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// Each exchange is a prompt, its text as the engine sent it in the
     /// response format of its shape, then, for the newest, its tool entries,
     /// then its reply as the model's response, every field of the shape in
-    /// the schema's order (`AskExchange.reply`). The first prompt carries the
+    /// the schema's order (`AskExchange.reply`). One that ended at a card has
+    /// the call that offered it and no response, as the model wrote none
+    /// (`AskExchange.telling(_:)`). The first prompt carries the
     /// schema, as a session's first request does, and no other: the
     /// engine's request after the seed is a follow-up's, which doesn't send
     /// it again (`AskGenerationRequest.includeSchemaInPrompt`).
@@ -528,7 +530,9 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         var entries: [Transcript.Entry] = []
         for (index, exchange) in record.enumerated() {
             entries.append(prompt(exchange.prompt, shape: exchange.shape, includeSchemaInPrompt: schemaOnFirstPrompt && index == 0))
-            if index == record.count - 1 { entries += toolEntries(of: exchange.toolEntries) }
+            if index == record.count - 1 || exchange.card != nil { entries += toolEntries(of: exchange.toolEntries) }
+            // The card was the answer, and its tool's output says the rest.
+            if exchange.card != nil { continue }
             // The schema's name as a streamed response records it.
             let schemaName = switch exchange.shape {
             case .full: String(describing: AskReply.self)

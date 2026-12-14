@@ -144,7 +144,9 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
 
     /// What the thread's record says where this card was the whole answer: what
     /// was offered, and what became of it, nil for a card nobody has answered.
-    /// In English, as everything AskKit tells the model is.
+    /// In English, as everything AskKit tells the model is. A seed says it in
+    /// the output of the tool that offered the card, where it has one
+    /// (`AskExchange.telling(_:)`).
     func told(_ outcome: AskProposalOutcome?) -> String {
         let title = AskPrompt.clamp(title, AskPrompt.longClamp)
         let button = AskPrompt.clamp(actionLabel, AskPrompt.shortClamp)

@@ -180,6 +180,32 @@ extension AskEngineTests {
             == "A card offered this: Lend Rumours to Sam (Lend). \(says)")
     }
 
+    /// Where the card's exchange has its tool calls, the output that offered
+    /// it says what became of it, and goes on saying it once the exchange is
+    /// an older one, whose rows are dropped.
+    @Test func theToolsOutputSaysWhatBecameOfTheCard() async throws {
+        let (engine, session, _) = makeDeviceEngine()
+        session.keepsNewestEntries.withLock { $0 = true }
+        var script = offers()
+        script.toolEntries = AskCardExchangeTests.entries
+        var another = offers(AskProposal(title: "Lend Go to Sam", actionLabel: "Lend"))
+        another.toolEntries = AskCardExchangeTests.entries
+        session.scripts([script, another, grounded("Two.")])
+        _ = await record(engine.ask("Lend Rumours to Sam."))
+        await engine.noteOutcome(.performing, of: Self.lend)
+        await engine.noteOutcome(.confirmed("Lent to Sam"), of: Self.lend)
+        _ = await record(engine.ask("Lend him Go too."))
+        let told = "A card offered this: Lend Rumours to Sam (Lend). It was confirmed and is done. Lent to Sam."
+        let second = AskOfferOutcome.second(.perform).text
+        let newest = try #require(session.seededRecords.withLock { $0 }.last?.record.last)
+        #expect(newest.card == told && AskCardExchangeTests.said(newest.toolEntries) == ["Rumours (1977)", told, second])
+
+        _ = await record(engine.ask("How many records do I own?"))
+        let seeded = try #require(session.seededRecords.withLock { $0 }.last?.record)
+        #expect(seeded.map(\.card) == [told, Self.waiting.replacing("Rumours", with: "Go")])
+        #expect(seeded.map { AskCardExchangeTests.said($0.toolEntries).count } == [1, 3])
+    }
+
     /// A card the engine's record doesn't hold changes nothing.
     @Test func anOutcomeOfAnotherCardIsIgnored() async throws {
         let (engine, session, _) = makeDeviceEngine()
@@ -236,11 +262,14 @@ extension AskEngineTests {
         #expect(first.answer?.proposal?.title == "Add 0" && first.answer?.text == "")
         #expect(calling.modes.count == 2, "a step that searched, one that offered, and none to write")
 
+        await engine.noteOutcome(.confirmed("Added"), of: try #require(first.answer?.proposal))
         calling.script([[ScriptedSearch.toolName]])
         let second = await record(engine.ask("How many records do I own?"))
         #expect(second.answer?.text == "Scripted." && second.answer?.proposal == nil)
         try #require(requests.transcripts.count == 4)
-        let kinds = requests.transcripts[2].map { entry in
+        let sent = Array(requests.transcripts[2])
+        #expect(AskCardExchangeTests.said(sent).last == "A card offered this: Add 0 (Add). It was confirmed and is done. Added.")
+        let kinds = sent.map { entry in
             switch entry {
             case .instructions: "instructions"
             case .prompt: "prompt"
@@ -250,7 +279,93 @@ extension AskEngineTests {
             default: "?"
             }
         }
-        #expect(kinds == ["instructions", "prompt", "calls", "output", "calls", "output", "response", "prompt"])
+        #expect(kinds == ["instructions", "prompt", "calls", "output", "calls", "output", "prompt"], "and no reply the model never wrote")
+    }
+}
+
+/// A card's exchange as a seed writes it (`AskExchange.telling(_:)`).
+@Suite struct AskCardExchangeTests {
+    /// A search, then a step that offered two cards.
+    nonisolated static let entries: [Transcript.Entry] = [
+        calls("s"), output("s", "Rumours (1977)"),
+        calls("a", "b"), output("a", AskProposal.modelReceipt), output("b", AskOfferOutcome.second(.perform).text)
+    ]
+
+    nonisolated private static func calls(_ ids: String...) -> Transcript.Entry {
+        .toolCalls(Transcript.ToolCalls(ids.map {
+            Transcript.ToolCall(id: $0, toolName: "tool", arguments: GeneratedContent(properties: ["query": $0]))
+        }))
+    }
+
+    nonisolated private static func output(_ id: String, _ text: String) -> Transcript.Entry {
+        .toolOutput(Transcript.ToolOutput(id: id, toolName: "tool", segments: [.text(Transcript.TextSegment(content: text))]))
+    }
+
+    /// The text of each tool output among `entries`, in order.
+    nonisolated static func said(_ entries: some Sequence<Transcript.Entry>) -> [String] {
+        entries.compactMap { entry in
+            guard case .toolOutput(let output) = entry else { return nil }
+            return output.segments.map { if case .text(let text) = $0 { text.content } else { "?" } }.joined()
+        }
+    }
+
+    private func exchange(_ entries: [Transcript.Entry]) -> AskExchange {
+        AskExchange(prompt: "p", toolEntries: entries, reply: AskReplySnapshot(answer: "Told."), shape: .full)
+    }
+
+    /// The receipt alone is replaced: what the tool read before it and what
+    /// it added to it stay, and a hand-off's receipt is one too.
+    @Test(arguments: [AskProposal.modelReceipt, AskProposal.handOffReceipt])
+    func theReceiptGivesWayToWhatBecameOfTheCard(receipt: String) {
+        let told = exchange([Self.calls("a"), Self.output("a", "\(receipt)\nSam has two others.")]).telling("Told.")
+        #expect(told.card == "Told." && Self.said(told.toolEntries) == ["Told.\nSam has two others."])
+        #expect(told.reply.answer == "Told.", "for a session that writes the reply")
+        #expect(told.telling("Told.") == told)
+    }
+
+    /// With no receipt to replace, the reply goes on saying it: a thread read
+    /// back from disk, and a tool that words its own.
+    @Test func withNoReceiptTheReplySaysIt() {
+        for bare in [exchange([]), exchange([Self.calls("a"), Self.output("a", "Jaws is not lent yet.")])] {
+            #expect(bare.telling("Told.") == bare)
+            #expect(AppleAskSession.entries(seeding: [bare]).last.map { if case .response = $0 { true } else { false } } == true)
+        }
+    }
+
+    /// Without its rows, the exchange keeps the one call that offered the
+    /// card, and a seed writes it wherever it stands, with no reply.
+    @Test func withoutItsRowsItKeepsTheCardsCall() {
+        let told = exchange(Self.entries).telling("Told.")
+        let bare = told.withoutRows
+        #expect(bare.toolEntries.count == 2 && Self.said(bare.toolEntries) == ["Told."])
+        #expect(bare.toolEntries.first.map { if case .toolCalls(let calls) = $0 { calls.map(\.id) } else { [] } } == ["a"])
+        #expect(bare.withoutRows == bare)
+        #expect(exchange(Self.entries).withoutRows.toolEntries.isEmpty)
+
+        let seeded = AppleAskSession.entries(seeding: [bare, exchange([])])
+        #expect(Self.said(seeded) == ["Told."])
+        #expect(seeded.count == 5, "prompt, call, output, prompt, reply")
+        #expect(AskContinuation.estimatedTokens(bare, withToolEntries: true)
+            < AskContinuation.estimatedTokens(told, withToolEntries: true))
+    }
+
+    /// A plan costs the card's exchange as it will be written, and keeps its
+    /// call where the rows don't fit, and in an older exchange.
+    @Test func aPlanKeepsTheCardsCall() {
+        func recorded(_ question: String) -> AskRecordedExchange {
+            AskRecordedExchange(
+                tail: AskThreadTail(question: question, answer: "Told.", rowTitles: []),
+                exchange: exchange(Self.entries).telling("Told.")
+            )
+        }
+        let record = [recorded("q1"), recorded("q2")]
+        let candidates = AskContinuation.candidates(seeding: record)
+        #expect(candidates.map { Self.said($0.toolEntries).count } == [3, 1, 1])
+        let whole = AskContinuation.seeding(record, budget: nil)
+        #expect(whole.seeded.map { Self.said($0.exchange.toolEntries).count } == [1, 3])
+        let bare = AskContinuation.seeding(record, budget: AskContinuation.estimatedTokens(candidates[1], withToolEntries: true))
+        #expect(bare.seeded.map { Self.said($0.exchange.toolEntries) } == [["Told."]])
+        #expect(bare.recapped.map(\.question) == ["q1"])
     }
 }
 
