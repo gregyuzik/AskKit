@@ -1131,7 +1131,7 @@ reading of the request clamped inside the host's words. The button's label is th
 the reader's tap reaches `AskDomain.perform(_:)`. A `.handOff` proposal never reaches `perform`:
 confirming it opens the host's own editor, through the `askDraftOpener` environment value (an
 `AskDraftOpenAction` over the host's `AskDraftRouter`). Its receipt says confirming opens a form
-(`AskProposal.handOffReceipt` with no sentence), and with no opener the card's action is disabled. (A
+(`AskProposal.handOffReceipt`), and with no opener the card's action is disabled. (A
 hand-off is unrelated to the [hand-down and the hand-over](#the-hand-down) between tiers.) A standalone
 turn has no card to confirm on, so a domain leaves proposing tools out of it.
 
