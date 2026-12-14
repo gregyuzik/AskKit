@@ -1861,9 +1861,10 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(questions.count, 2, "Another pick asks the question again.")
     }
 
-    /// An answer that offers to do something waits for the reader: the card
-    /// says what it would do, nothing happens before the tap, and afterwards
-    /// the card says what came of it where its buttons were.
+    /// An answer that offers to do something waits for the reader: AskKit's
+    /// line says so over the card, which is the whole answer, nothing happens
+    /// before the tap, and afterwards the line is gone and the card says what
+    /// came of it where its buttons were.
     @MainActor
     func testAnOfferWaitsForTheReadersYes() {
         let app = launchScripted()
@@ -1872,10 +1873,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         field.tap()
         enter("Can I lend The Peregrine to Sam?", into: field)
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
 
+        let line = element(Ids.proposalLine, in: app)
+        XCTAssertTrue(line.waitForExistence(timeout: turnTimeout), "A line says the card waits.")
+        XCTAssertEqual(line.label, "Nothing changes until you choose “Mark as lent”.", "And names its button.")
+        XCTAssertFalse(element(Ids.answer, in: app).exists, "The card is the whole answer.")
         let confirm = app.buttons[Ids.proposalConfirm]
         XCTAssertTrue(confirm.waitForExistence(timeout: uiTimeout), "The answer offers to do it.")
+        XCTAssertLessThanOrEqual(line.frame.maxY, confirm.frame.minY, "The line is over the card.")
         XCTAssertTrue(app.buttons[Ids.proposalDecline].exists, "And offers not to.")
         XCTAssertFalse(element(Ids.proposalOutcome, in: app).exists, "Nothing is done before the tap.")
 
@@ -1889,6 +1894,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             app.buttons[Ids.proposalConfirm].waitForNonExistence(timeout: uiTimeout),
             "And there is nothing left to tap."
         )
+        XCTAssertFalse(line.exists, "Nor a line saying it waits.")
     }
 
     // MARK: The assistant: a domain without rows
@@ -1905,7 +1911,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         field.tap()
         enter("Remind me to water the plants at 6 PM", into: field)
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
+        XCTAssertTrue(element(Ids.proposalLine, in: app).waitForExistence(timeout: turnTimeout))
 
         // The card before the line: what an answer brings besides its words
         // arrives in waves, so a line asserted first could be one still on
@@ -2651,7 +2657,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         try auditTheConfirmationCard(in: .dark)
     }
 
-    /// The card's two buttons: the confirm button's words on the host's accent
+    /// The line over the card, and its two buttons: the confirm button's words on the host's accent
     /// and "Not now" on its gray, and every other check on the thread around
     /// them, in a call of their own (`auditTheThread`).
     ///
@@ -2669,13 +2675,13 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         field.tap()
         enter("Can I lend The Peregrine to Sam?", into: field)
         app.buttons[Ids.send].tap()
-        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
+        XCTAssertTrue(element(Ids.proposalLine, in: app).waitForExistence(timeout: turnTimeout))
         XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: uiTimeout), "The answer offers to do it.")
         XCTAssertTrue(app.buttons[Ids.proposalDecline].exists, "And offers not to.")
         // At full already, though it is the last of the answer's waves: drawn
         // at rest, as `auditTheThread`'s are.
 
-        let foot = element(Ids.answer, in: app).frame.maxY
+        let foot = element(Ids.question, in: app).frame.maxY
         try app.performAccessibilityAudit(for: Self.everyCheckButContrast) { issue in
             Self.grewOffScreen(issue, below: foot)
         }

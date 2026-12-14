@@ -456,7 +456,7 @@ made 2.0 calls a turn and was right on 21, against 1.2 and 22 from one step, the
 shorter. A request to change an item is looked up first: no wording of 15 had the model propose the change
 in its first step. So a tool that read for a change says so (`AskToolContext.readsForChange()`, carried to
 the request by the budget its call runs under), and the next step is `.required` with the proposing tools
-alone, a `conversationOnly` group's. A call that proposes ends the calls. Leaving those tools on after
+alone, a `conversationOnly` group's. A card that goes up ends the request ([Proposals](#proposals)). Leaving those tools on after
 every read got the cards asked for and others nobody had: 6 of 14 ordinary questions called `add_item`.
 **The limit
 binds where the calls run**: every tool of such a session is wrapped (`AskLimitedTool`), and a call past
@@ -1101,17 +1101,31 @@ which is public and `Codable`.
 ### Proposals
 
 A tool may offer to act, not just read (`AskProposal`): the model proposes, the reader confirms, the app
-performs. The tool calls `AskToolContext.offer(notYet:_:)`, which records the proposal with the collector
-and returns its receipt, `modelReceipt(notYet:)`. The receipt opens with the host's sentence telling the
-model nothing has happened yet ("Jaws is not marked as opened yet."), since the on-device model otherwise
-echoes the request as done, and then names the card's button. An answer can still say it is done
-(`modelReceipt(notYet:)` has the numbers), so the card is what the reader goes by. A turn holds one
-proposal. A second one is dropped, and its tool says, after its own sentence, to ask again for it. A call
-that makes the same card again, as the on-device model can, gets the same receipt. A card that can't be
-made says nothing is offered. A tool with no sentence records its own (`AskCollector.record(proposal:)`)
-and returns `AskProposal.modelReceipt`.
+performs. The tool calls `AskToolContext.offer(_:)`, which records the proposal with the collector
+(`AskCollector.record(proposal:)`) and returns its receipt. A turn holds one proposal. A second one is
+dropped, and its tool says to ask again for it. A call that makes the same card again, as the on-device
+model can, gets the same receipt. A card that can't be made says nothing is offered, and the model answers.
 
-The answer carries the proposal to a card under it, in the host's words, never the model's: written from
+**In a conversation the card is the whole answer**, on every tier, since a model asked for a sentence
+beside it can say the change is made. The request ends at the step that puts the card up
+(`AskGenerationRequest.endsAtCard`), once every call of that step has run: `AppleAskSession`'s profile
+throws from `onToolOutput`, as Apple's "Composing dynamic sessions with instructions and profiles" has a
+request stopped, and catches it. The engine makes the answer (`AskAnswer.isCard`): no words, kind, chips or
+basis line, the rows the turn read, and as tiles the ones the card's title names, by the rule that finds
+those an answer's words name. The deadline or a failure after the card is up leaves it up; the reader's
+Stop takes it with the turn. A host's own session that can't end there is let go of at its first snapshot.
+Apple's session takes the exchange back as it ends, so the next question starts a new one, seeded with the
+record, which says what was offered and what became of it (`AskProposal.told(_:)`). The store tells the
+engine as the reader answers the card (`AskAnswering.noteOutcome(_:of:)`).
+
+**AskKit's line stands over the card while it waits** (`AskProposalLine`): nothing changes until the reader
+chooses its button, which the line names, or, for a hand-off, finishes the form it opens. Where the turn
+asked for a second card it adds that another change takes another question. It goes once the reader has
+answered or asked something else, and it is never saved, so a chat opened again shows it over a card still
+waiting. An answer with words of its own has none: one saved before the card was the whole answer, or one
+the app gave itself.
+
+The answer carries the proposal to its card in the host's words, never the model's: written from
 the row it acts on or, with none (a reminder), showing what it will keep as it will keep it, the model's
 reading of the request clamped inside the host's words. The button's label is the host's alone, and only
 the reader's tap reaches `AskDomain.perform(_:)`. A `.handOff` proposal never reaches `perform`:
@@ -1332,7 +1346,7 @@ The thread is a lazy stack of turns. Each turn shows, in order:
 5. the tiles, with the basis line under them;
 6. the evidence line, with the feedback thumbs where diagnostics are on;
 7. a note when the answer was cut short, or the failure with Try Again and coaching;
-8. the host's disclosure and footer, and a proposal's card;
+8. the host's disclosure and footer, and a proposal's card, under AskKit's line while it waits;
 9. on the last turn, the follow-ups, led by "Another pick" when the domain says the answer can be
    rerolled (`isRerollable`; no kind can be by default).
 
@@ -1626,7 +1640,7 @@ what it left as it is.
     sends it to the new turn's wait row (for Try Again under the prose a failed turn kept, the wait row
     of the question asked below it); a typed question leaves it with the reader.
   - A wait row that has it as it goes hands it to what replaces it (`AskWaitRowHandoff`): the prose at
-    its first word or, for a turn that ended before one, the failure line. A hand-down, a hand-over or a rollover that
+    its first word or, for a turn that ended without one, the line over its card or the failure line. A hand-down, a hand-over or a rollover that
     takes away the prose VoiceOver was on gives it to the returning wait row, which hands it on at the
     new attempt's first word.
   - Opening an earlier chat moves no focus: beside the fold the reader stays on the row they tapped, now
@@ -2089,7 +2103,7 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   is the chats pane once the reader has a chat, or the conversation pane, trailing.
 - **pill**: the "Jump to latest" button (`AskJumpToLatestPill`).
 - **proposal**: an action a tool offers (`AskProposal`), which the app carries out, or hands to its own
-  editor, only once the reader confirms the card under the answer.
+  editor, only once the reader confirms its card, which in a conversation is the whole answer.
 - **question kind**: what kind of question the model says it answered (`AskQuestionKind`), one of
   eleven words such as `count` and `pick`, which decides whether the answer shows tiles (house rule 7).
   A domain names its kinds by their static members (`questionKinds`); a chat file keeps each as its

@@ -39,11 +39,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   `AskGenerationGate.run` while its on-device turn is answering, as Apple's Foundation Models skill shows.
   It used to wait for the turn that was waiting for it, until the turn ran out of time. The app's other
   generations still wait for the turn.
-- **`AskToolContext.offer(notYet:_:)`: a tool offers a card in one call.** A proposing tool gives it the
-  sentence that says what hasn't happened and a closure that makes the `AskProposal`. It records the card
-  and returns the text for the model: the proposal's receipt, or why there is no card (the answer already
-  holds another, or this one couldn't be made). Each way out is logged, with none of the card's words.
-  `AskCollector.record(proposal:)` and `modelReceipt(notYet:)` still work on their own.
+- **`AskToolContext.offer(_:)`: a tool offers a card in one call.** A proposing tool gives it a closure that
+  makes the `AskProposal`. It records the card and returns the text for the model: the proposal's receipt,
+  or why there is no card (the answer already holds another, or this one couldn't be made). Each way out is
+  logged, with none of the card's words. `AskCollector.record(proposal:)` and the receipts still work on
+  their own.
+- **`AskAnswering.noteOutcome(_:of:)`: an engine hears what became of a card.** The store calls it as the
+  reader says yes and once the outcome is known, so `AskEngine` tells the model the truth about it later. It
+  does nothing by default, for an engine of your own.
+- **`AskGenerationRequest.endsAtCard`**, for a session of your own: end the request at the step that puts a
+  card up. One that goes on is let go of at its first words.
 - **`AskSettingTool`: Ask can turn your app's settings on or off.** Describe each setting Ask may change as
   an `AskSetting`, once. The tool, `change_setting`, offers a change on a card, and only to a setting in
   your list. In `perform(_:)`, `AskSettingRequest.apply(to:)` makes the change the reader confirmed. The
@@ -74,6 +79,13 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Changed
 
+- **A card is the whole answer.** When a tool offers something in a chat, the model no longer writes a
+  sentence beside the card, which could say the change was already made. AskKit's own line stands over the
+  card while it waits: "Nothing changes until you choose “Turn On”." It goes once the reader has answered.
+  Asked for two changes at once, the line also says to ask again for the other. The card comes up as soon as
+  the tool has run. Such an answer's `text` is empty and it has no follow-ups, so look at `proposal` where
+  you read an answer's words, in an evaluation too. Chats saved before keep their sentence, and an answer
+  outside a chat (`answerOnce(_:)`) is as it was.
 - **`AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)` takes the question's kind.**
   `for:` is nil by default, so a call without it still compiles. If your `refine` calls it, pass the first
   answer's `questionKind`: a count or a total then shows no tiles, and a superlative leaves out its
