@@ -507,7 +507,8 @@ NavigationStack {
 
 AskKit pushes the page. From a tile it grows out of the tile; from a line of text it is a plain push. Give
 no page for an item you no longer have, as the `if let` does, and nothing opens: a chat saved last month
-can name a book deleted since.
+can name a book deleted since. The closure runs several times a trip, at the tap and each time SwiftUI draws
+the page, so look the item up by its id, or remember it, and don't read your whole library there.
 
 | You want | Write |
 |---|---|

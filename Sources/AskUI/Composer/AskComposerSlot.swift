@@ -265,6 +265,48 @@ private struct AskComposerSlot<Domain: AskDomain, Accessory: View>: ViewModifier
     }
 }
 
+/// Keeps the space the slot takes from the Ask screen while an item pushed over
+/// the screen has the face out of it (`AskSlotSpace`), for `AskScreen` to put
+/// on its thread and composer bar.
+///
+/// **In the layout pass that finds the space gone.** A thread under a page
+/// isn't laid out, and the way back lays it out before the screen's
+/// `onAppear` has the face back in the slot. For that one pass the slot was
+/// empty, and the scroll view moved a thread at its end up to the nearer one.
+/// The face came back in the same frame and the thread stayed where it was,
+/// 56 pt short, its last lines under the face: traced on an iPhone 18 Pro
+/// simulator with iOS 27.3. So the space is made up from a `GeometryReader`,
+/// whose content is built with the safe area of that pass. Kept as a fixed
+/// padding the screen's state turned off, it went a moment after the slot's
+/// own came, on the face's animation, and the thread slid 56 pt with it.
+struct AskSlotSpaceKeeper: ViewModifier {
+    /// Whether the composer rests in the slot (`AskScreen.composerRests`).
+    let composerRests: Bool
+
+    /// In hand only while the Ask tab is up, which is what tells a push from a
+    /// tab switch (`AskComposerSlotCover`).
+    @Environment(\.askComposerSlotCover) private var slotCover
+    @State private var space = AskSlotSpace()
+
+    func body(content: Content) -> some View {
+        GeometryReader { proxy in
+            let reading = AskSlotSpace.Reading(bottom: proxy.safeAreaInsets.bottom, width: proxy.size.width)
+            content
+                .safeAreaPadding(.bottom, space.missing(from: reading, composerRests: composerRests))
+                .onChange(of: reading, initial: true) { _, reading in
+                    space.read(reading, composerRests: composerRests)
+                }
+                .onChange(of: composerRests) { _, composerRests in
+                    space.read(reading, composerRests: composerRests)
+                }
+                .onAppear { space.screenAppeared(with: reading, composerRests: composerRests) }
+                .onDisappear {
+                    if slotCover != nil { space.screenCovered() }
+                }
+        }
+    }
+}
+
 /// The composer as it rests in the slot, its face: the accessory button, the
 /// draft on one line, and the send, in the screen's accent
 /// (`AskComposerFaceStyle`).
@@ -574,6 +616,70 @@ nonisolated struct AskComposerSlotCover: Equatable {
     /// over it.
     mutating func screenDisappeared() {
         isCovered = true
+    }
+}
+
+/// The space a slot with the face in it takes from the foot of the Ask screen,
+/// kept for the thread while an item pushed over the screen has the face out
+/// of the slot (`AskSlotSpaceKeeper`).
+///
+/// Kept as the inset the screen had, not as a height for the slot: how far the
+/// system sets the slot above the tab bar is the system's, and beside a
+/// minimized bar the slot takes nothing of its own.
+nonisolated struct AskSlotSpace: Equatable {
+    /// The screen's bottom safe area, and the width it was read at.
+    struct Reading: Equatable {
+        var bottom: CGFloat
+        var width: CGFloat
+    }
+
+    private enum Phase {
+        /// In the reader's sight, with the slot's space as the system has it.
+        case inSight
+        /// Under a pushed item.
+        case covered
+        /// Back, with the slot's space not back yet.
+        case comingBack
+    }
+
+    private var phase = Phase.inSight
+    /// The last reading in the reader's sight with the composer resting in the
+    /// slot.
+    private var resting: Reading?
+
+    /// What `reading` lacks of the space the screen had as it was covered.
+    ///
+    /// None at another width: a phone turned or an iPhone Duo folded under the
+    /// page has other bars, and a thread laid out anew. None where the
+    /// composer isn't in the slot, which has no face to come back.
+    func missing(from reading: Reading, composerRests: Bool) -> CGFloat {
+        guard phase != .inSight, composerRests, let resting, resting.width == reading.width else { return 0 }
+        return max(0, resting.bottom - reading.bottom)
+    }
+
+    /// The screen was laid out, or its composer came to rest. Nothing more is
+    /// kept once the slot's space is back, or at another width.
+    ///
+    /// Not heard under a pushed item, where nothing is laid out: a tab switch
+    /// there takes the slot away and brings it back with the reading as old as
+    /// the push.
+    mutating func read(_ reading: Reading, composerRests: Bool) {
+        // With the keyboard up the safe area is the keyboard's.
+        guard phase != .covered, composerRests,
+              missing(from: reading, composerRests: composerRests) == 0 else { return }
+        phase = .inSight
+        resting = reading
+    }
+
+    /// An item was pushed over the screen.
+    mutating func screenCovered() {
+        if resting != nil { phase = .covered }
+    }
+
+    /// The screen is in sight, laid out with `reading`.
+    mutating func screenAppeared(with reading: Reading, composerRests: Bool) {
+        if phase == .covered { phase = .comingBack }
+        read(reading, composerRests: composerRests)
     }
 }
 

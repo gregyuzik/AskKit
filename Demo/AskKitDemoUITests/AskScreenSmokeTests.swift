@@ -408,15 +408,20 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     private func askUntilTheThreadOverflows(_ app: XCUIApplication) {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        // Under a host's slot the face is what the reader taps, and its button
+        // is the one in sight once the keyboard has gone.
+        let rests = app.launchArguments.contains(DemoLaunchArgument.slot)
+        let resting = rests ? element(Ids.slotField, in: app) : field
         let send = app.buttons[Ids.send]
+        let restingSend = rests ? element(Ids.slotSend, in: app) : send
         let answers = app.descendants(matching: .any).matching(identifier: Ids.answer)
         let questions = app.descendants(matching: .any).matching(identifier: Ids.question)
         for index in 1...8 {
-            field.tap()
+            resting.tap()
             enter("Question \(index) about my things", into: field)
             send.tap()
             XCTAssertTrue(answers.element(boundBy: index - 1).waitForExistence(timeout: turnTimeout))
-            wait(send, label: "Write a question")
+            wait(restingSend, label: "Write a question")
             if index >= 3, questions.firstMatch.frame.maxY <= app.windows.firstMatch.frame.minY { return }
         }
         XCTFail("Eight turns and the thread still fits the window.")
@@ -1784,6 +1789,59 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         try assertTripsMoveNothing(1, in: app, "With the keyboard up") { app.buttons["BackButton"].tap() }
     }
 
+    /// A trip to an item's page from the end of the thread leaves the reader
+    /// there, with the face in a host's slot and both bars open: ask until the
+    /// thread runs past the screen, open a tile, go back.
+    ///
+    /// The failure it guards: the face leaves the slot under the page, and with
+    /// it went the space the slot takes from the thread, so the thread came
+    /// back 56 pt short of its end, under the face.
+    @MainActor
+    func testATripToAnItemFromTheEndOfTheThreadMovesNothing() throws {
+        try requireTheFaceInTheSlot()
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
+        askUntilTheThreadOverflows(app)
+        try assertTripsMoveNothing(2, in: app, "At the end") { app.buttons["BackButton"].tap() }
+        // The slot goes down with the tab and comes back with it, under the
+        // page.
+        try assertTripsMoveNothing(1, in: app, "At the end, by way of another tab") {
+            tab("Library", in: app).tap()
+            XCTAssertTrue(element(DemoAccessibility.glance, in: app).waitForExistence(timeout: uiTimeout))
+            tab("Ask", in: app).tap()
+            XCTAssertTrue(app.buttons["BackButton"].waitForExistence(timeout: uiTimeout))
+            app.buttons["BackButton"].tap()
+        }
+    }
+
+    /// Up the thread and back to its end, with the face in a host's slot: the
+    /// tab bar minimizes on the way and opens again at the end, and the last
+    /// lines rest over the face, where the first answer left them.
+    ///
+    /// The failure it guards: `AskScreen.withComposer(_:)`'s, where the thread
+    /// kept a minimized bar's space under an open one, and its last 56 pt ended
+    /// under the face.
+    @MainActor
+    func testTheEndOfTheThreadStaysOverTheFaceAsTheTabBarOpens() throws {
+        try requireTheFaceInTheSlot()
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
+        askUntilTheThreadOverflows(app)
+        let face = element(Ids.slotField, in: app)
+        let read = { [self] in [lowestFrame(of: [Ids.evidence], in: app), face.frame] }
+        let before = restingReadings("The last answer, over the face", reading: read)
+
+        root(app).swipeDown()
+        root(app).swipeUp()
+        // Where the swipe stops at the thread's end the bar is minimized, and
+        // the next one, with nowhere to go, opens it.
+        var after = restingReadings("The thread at its end", reading: read)
+        for _ in 1...4 where after[1].minY != before[1].minY {
+            root(app).swipeUp()
+            after = restingReadings("The thread at its end, with the tab bar open", reading: read)
+        }
+        XCTAssertEqual(after[1].minY, before[1].minY, accuracy: 1, "The tab bar is open again.")
+        XCTAssertEqual(after[0].maxY, before[0].maxY, accuracy: 2, "The end of the thread is over the face.")
+    }
+
     /// Opens the lowest tile in reach and comes back, so many times over, and
     /// finds the tile where it was after each.
     @MainActor
@@ -2047,6 +2105,45 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertLessThanOrEqual(
             outcome.frame.maxY, app.buttons[Ids.feedbackPositive].frame.minY, "The thumbs stay under the card."
         )
+    }
+
+    /// A card answered at the thread's end leaves the thread there: the card
+    /// takes its line's place and gives up the line's height, and what stands
+    /// under it stays where it was.
+    ///
+    /// The failure it guards: `AskScrollFollow.cardAnswered()`'s, where the
+    /// thread was left 26 pt past its end.
+    @MainActor
+    func testACardAnsweredAtTheEndOfTheThreadLeavesItThere() {
+        let app = launchScripted()
+        let field = app.textFields[Ids.field]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        let send = app.buttons[Ids.send]
+        for question in ["Which books are from 1967", "What records do I own", "Can I lend The Peregrine to Sam?"] {
+            field.tap()
+            enter(question, into: field)
+            // **The pause is what sets it off**, as a reader rereading the
+            // question makes it: the answer is ready sooner after Send, and
+            // only under one that came that fast did the scroll view leave the
+            // thread past its end. Sent at once, this passes without the fix.
+            RunLoop.current.run(until: Date().addingTimeInterval(3))
+            send.tap()
+            wait(send, label: "Write a question")
+        }
+        let decline = app.buttons[Ids.proposalDecline]
+        XCTAssertTrue(decline.waitForExistence(timeout: turnTimeout))
+        // The newest turn's: the thread is lazy, and lists the turns above too.
+        let evidence = { [self] in lowestFrame(of: [Ids.evidence], in: app) }
+        let before = restingReadings(
+            "The line under the card, over the composer",
+            reading: { [evidence(), send.frame] }, where: { $0[0].maxY <= $0[1].minY }
+        )[0]
+
+        decline.tap()
+        XCTAssertTrue(element(Ids.proposalOutcome, in: app).waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(element(Ids.proposalLine, in: app).waitForNonExistence(timeout: uiTimeout))
+        let after = restingReadings("The line under the answered card", reading: { [evidence()] })[0]
+        XCTAssertEqual(after.maxY, before.maxY, accuracy: 2, "The thread is still at its end.")
     }
 
     /// Under a card that is the whole answer stand the evidence line and the

@@ -170,9 +170,20 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 evidenceExpansion: $expandedEvidence[contains: pair.turn.id],
                 // The card's own yes and not now wait on the outcome for
                 // VoiceOver's focus; a host's control confirming leaves it.
-                onConfirmProposal: { store.confirmProposal(pair.turn, awaitingTheOutcome: true) },
-                onHandOffProposal: { store.handOffProposal(pair.turn) },
-                onDeclineProposal: { store.declineProposal(pair.turn, awaitingTheOutcome: true) },
+                // The follow hears first, while the thread is as it was
+                // (`AskScrollFollow.cardAnswered()`).
+                onConfirmProposal: {
+                    follow.cardAnswered()
+                    store.confirmProposal(pair.turn, awaitingTheOutcome: true)
+                },
+                onHandOffProposal: {
+                    follow.cardAnswered()
+                    store.handOffProposal(pair.turn)
+                },
+                onDeclineProposal: {
+                    follow.cardAnswered()
+                    store.declineProposal(pair.turn, awaitingTheOutcome: true)
+                },
                 onProposalOutcomeFocused: { store.proposalOutcomeFocused(pair.turn.id) },
                 // Claimed as VoiceOver's focus lands on the outcome line, as
                 // the failure line's ending is, where the line says what the

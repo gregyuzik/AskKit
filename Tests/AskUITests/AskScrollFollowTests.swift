@@ -1161,6 +1161,67 @@ import Testing
         #expect(!follow.keepsFootThroughResize(at: now + 1.63 + Self.lateBy))
     }
 
+    // MARK: - A card answered at the thread's end
+
+    /// A card under its line with the thread at rest at its end, as traced on
+    /// an iPhone 18 Pro simulator.
+    private static let aCardWaiting = AskThreadGeometry(
+        contentHeight: 1370, containerHeight: 621, insetTop: 116, offset: 632.7, containerWidth: 402
+    )
+
+    @Test func aCardAnsweredAtTheEndAsksForTheEndOnce() {
+        let follow = AskScrollFollow()
+        follow.geometryChanged(Self.aCardWaiting, at: 100)
+        #expect(follow.endRequests == 0)
+        follow.cardAnswered()
+        #expect(follow.endRequests == 1)
+
+        // The card in its line's place and the thread at its new end ask for
+        // nothing more, and neither does a scroll view that left it past it.
+        for offset in [607, 632.7] as [CGFloat] {
+            var answered = Self.aCardWaiting
+            answered.contentHeight = 1344
+            answered.offset = offset
+            follow.geometryChanged(answered, at: 110)
+            #expect(follow.endRequests == 1)
+            #expect(follow.isAtFoot)
+            #expect(!follow.showsJumpPill)
+        }
+    }
+
+    /// The reader has scrolled up, or the thread is past its end already.
+    @Test(arguments: [600, 500, 690] as [CGFloat])
+    func aCardAnsweredAwayFromTheEndMovesNothing(_ offset: CGFloat) {
+        let follow = AskScrollFollow()
+        var elsewhere = Self.aCardWaiting
+        elsewhere.offset = offset
+        follow.geometryChanged(elsewhere, at: 100)
+        follow.cardAnswered()
+        #expect(follow.endRequests == 0)
+    }
+
+    @Test(arguments: [ScrollPhase.tracking, .interacting, .decelerating, .animating])
+    func aCardAnsweredInMotionLeavesTheMotionAlone(_ phase: ScrollPhase) {
+        let follow = AskScrollFollow()
+        follow.geometryChanged(Self.aCardWaiting, at: 100)
+        follow.scrollPhaseChanged(phase)
+        follow.cardAnswered()
+        #expect(follow.endRequests == 0)
+    }
+
+    @Test func aCardAnsweredInAThreadThatFitsMovesNothing() {
+        let follow = AskScrollFollow()
+        // Before the thread has reported any geometry, too.
+        follow.cardAnswered()
+        var fits = Self.aCardWaiting
+        fits.contentHeight = 621
+        fits.offset = -116
+        follow.geometryChanged(fits, at: 100)
+        #expect(abs(fits.distanceFromContentFoot) <= 1, "At its end, and all of it on screen.")
+        follow.cardAnswered()
+        #expect(follow.endRequests == 0)
+    }
+
     // MARK: - A resize on a loaded device
 
     /// The traced turn's samples come in the same order on a loaded device,

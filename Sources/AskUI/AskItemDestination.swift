@@ -30,7 +30,8 @@ extension View {
     /// **Give no page for an item the app no longer has**, as the `if let`
     /// does, and nothing is pushed. A chat saved last month can name an item
     /// deleted since. `destination` is asked at the tap, and again whenever
-    /// SwiftUI draws the page, so a page follows an edit to its item. An item
+    /// SwiftUI draws the page, so a page follows an edit to its item, and the
+    /// closure has to be quick. An item
     /// deleted while its page is open keeps the page it had until the reader
     /// goes back.
     ///
@@ -236,35 +237,50 @@ private struct AskItemOwnDestination<ID: Hashable & Sendable, Destination: View>
 /// `navigationDestination(item:destination:)`, SwiftUI's own way to push a
 /// page from state a view keeps. `opened` is what is on the stack, with the
 /// tile it came from, and the host's `item` is kept to it.
+///
+/// **SwiftUI is handed `$opened` itself.** Through a binding made of two
+/// closures, which wrote `opened` and the host's `item` together, Back took the
+/// page off in one frame. Through this one it shrinks into its tile, as a page
+/// on a path does: recorded on an iPhone 18 Pro and an open iPhone Duo, on
+/// simulators with iOS 27.3.
 private struct AskItemDestination<ID: Hashable & Sendable, Destination: View>: ViewModifier {
     @Binding var item: ID?
     let destination: (ID) -> Destination?
 
     @State private var opened: AskPushedItem<ID>?
+    @State private var hasAppeared = false
 
     func body(content: Content) -> some View {
         content
-            .navigationDestination(item: pushed) { AskItemPage(item: $0, destination: destination) }
-            .modifier(AskItemOpening(isPushed: opened != nil, destination: destination) { pushed.wrappedValue = $0 })
+            .navigationDestination(item: $opened) { AskItemPage(item: $0, destination: destination) }
+            .modifier(AskItemOpening(isPushed: opened != nil, destination: destination) { pushed in
+                opened = pushed
+                item = pushed.id
+            })
+            // The reader went back. Not where the host has moved on to another
+            // item, or to none, in the same update.
+            .onChange(of: opened) { was, now in
+                if item == was?.id { item = now?.id }
+            }
             // The host's own change: an item it opened, or the page it closed.
-            // A tap and a pop set both values at once, so they end here.
-            .onChange(of: item, initial: true) { _, id in
-                guard id != opened?.id else { return }
-                if let id, destination(id) == nil {
-                    item = opened?.id
-                } else {
-                    opened = id.map { AskPushedItem(id: $0) }
-                }
+            .onChange(of: item) { followTheHost() }
+            // And an item it had open before the screen came up. Once, and not
+            // as the change's `initial`, which runs each time the thread comes
+            // back into view with the id it last had: under a pop, the one just
+            // closed, whose page it opened again for 40 ms.
+            .onAppear {
+                guard !hasAppeared else { return }
+                hasAppeared = true
+                followTheHost()
             }
     }
 
-    /// What is on the stack, written with the host's id in one update.
-    private var pushed: Binding<AskPushedItem<ID>?> {
-        Binding {
-            opened
-        } set: {
-            opened = $0
-            item = $0?.id
+    private func followTheHost() {
+        guard item != opened?.id else { return }
+        if let item, destination(item) == nil {
+            self.item = opened?.id
+        } else {
+            opened = item.map { AskPushedItem(id: $0) }
         }
     }
 }

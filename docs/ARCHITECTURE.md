@@ -1513,6 +1513,9 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
   resize. The half-second covers a step back up from rest at the foot, which no sample can tell from
   the reader's scroll. A hand on the thread, or the thread's own jump, ends the resize sooner, and a
   request the thread has already answered by the time the screen gets to it is left alone.
+- **An answered card.** A card answered with the thread at rest at its end takes its line's place, 26 pt
+  up, and the thread scrolls to its new end in the same frame, so the card stays where it was. The scroll
+  view does that itself only some of the time (`AskScrollFollow.cardAnswered()`).
 - **Coming back.** The thread coming back into view, from a pushed item or another tab, is no new
   question: a reader is where they left it, and only one the follow was taking down a streaming answer
   is taken to its end.
@@ -1525,7 +1528,8 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
 
 ### The composer and the keyboard
 
-`AskComposer` sits in the screen's bottom bar (`safeAreaBar(edge: .bottom)`), or on visionOS, which has
+`AskComposer` sits in the screen's bottom bar (`safeAreaBar(edge: .bottom)`, or `safeAreaInset` in a host
+with a slot, where the bar left the thread's end under the face), or on visionOS, which has
 no edge effect to hide what passes under a bar, below the thread (`AskScreen.withComposer(_:)`): a glass
 capsule tinted with the host's accent, one to four lines tall with the draft. An empty field shows
 nothing and is one line tall, so the first letter typed moves nothing: only what the reader types is
@@ -1594,6 +1598,8 @@ in the screen's own bar.
   the composer takes the face's place, the slot emptied for it, and nothing moves.
 - The face is in the slot from the Ask tab's first frame, and switching tabs never animates it. An item
   pushed over the thread takes it out, a push the screen reports itself, so a host never tracks its own.
+  The space the slot takes from the thread stays until the face is back (`AskSlotSpaceKeeper`): without it,
+  the first layout on the way back found no slot, and a reader at the thread's end came back 56 pt from it.
   A keyboard put away stays away, back on the tab or back from a pushed item.
 - **A window has a slot of its own.** One store stands behind a screen in each of an app's windows, so
   each window's slot holds what its face draws and when it shows, written by the screen under it, never

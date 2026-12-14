@@ -133,6 +133,15 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **Opening an item and coming back leaves the chat where it was.** With the navigation bar minimized, each
   trip to an item's page could bring the reader back 54 pt from where they were. The bar now minimizes and
   opens without moving the chat under it.
+- **A card you answer at the end of the chat stays where it is.** The chat could be left past its end, with
+  empty space under the card until the next scroll, most of all when the tap also put the keyboard away.
+- **Back from an item, the end of the chat is where it was with the composer in the tab bar's slot.** Opened
+  from the end of a chat, an item's page used to leave it 56 pt lower, its last lines under the composer.
+- **The end of the chat stays over the composer in the tab bar's slot.** Once the tab bar had minimized and
+  opened again, the chat's last 56 pt ended under the composer.
+- **An item's page shrinks back into its tile** with `askItemDestination(for:)` and
+  `askItemDestination(item:)`, as it did with a path. Back used to take it off the screen in one frame. And
+  the way back no longer asks your closure for the page again.
 - **A photo moves the first screen with it** as it arrives over the composer or is taken out. The first
   screen used to jump.
 - **Typing on a hardware keyboard moves nothing.** In a tab bar's slot, the composer takes the place of the

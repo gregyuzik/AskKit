@@ -340,6 +340,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// Where a host's slot hears whether the tab bar runs along the bottom,
     /// which this screen reports from inside its tab
     /// (`AskComposerSlotPolicy.tabBarRunsAlongBottom`).
+    /// Set for as long as the host has a slot, whichever tab is up, so the
+    /// branch on it never changes under a screen (`withComposer(_:)`).
     @Environment(\.askComposerSlotTabBar) private var slotTabBar
     /// Where a host's slot hears that this screen holds its composer up with
     /// no keyboard on screen (`composerHeldUp`), set in the environment only
@@ -546,6 +548,18 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// Why not a fade over the bar, as the edge effect is: a mask would draw
     /// the scroll view offscreen, glass and all, and would have to be told
     /// where the bar is in a frame that may or may not reach under it.
+    ///
+    /// **An inset, not a bar, in a host with a slot.** A `safeAreaBar` keeps a
+    /// scroll view at the safe area of a minimized tab bar once the bar has
+    /// opened again, where the tab view has a bottom accessory, whatever the
+    /// bar holds: the thread's last 56 pt ended under the face, in a plain tab
+    /// view with no AskKit in it too, on an iPhone 18 Pro simulator with
+    /// iOS 27.3. `safeAreaInset` doesn't. The bar's one difference, Apple says,
+    /// is that it extends the scroll view's edge effect, which isn't missed
+    /// there: the pictures with the composer over the keyboard were the same
+    /// with either, and in an iPad's window, whose composer stands at the
+    /// foot, neither drew one. With no slot the composer rests over the tab
+    /// bar, and there the inset left what passes between the two sharp.
     @ViewBuilder
     private func withComposer(_ conversation: some View) -> some View {
         #if os(visionOS)
@@ -554,7 +568,18 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             composerBar
         }
         #else
+        #if os(iOS)
+        if slotTabBar == nil {
+            conversation.safeAreaBar(edge: .bottom) { composerBar }
+        } else {
+            conversation.safeAreaInset(edge: .bottom) { composerBar }
+                // A trip to an item's page leaves the thread where it was,
+                // though the face leaves the slot under the page.
+                .modifier(AskSlotSpaceKeeper(composerRests: composerRests))
+        }
+        #else
         conversation.safeAreaBar(edge: .bottom) { composerBar }
+        #endif
         #endif
     }
 
@@ -1581,6 +1606,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     guard follow.keepsFootThroughResize, follow.isScrollable else { return }
                     scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
                 }
+                #if os(iOS)
+                // **An answered card leaves the thread at its end**
+                // (`AskScrollFollow.cardAnswered()`). Instant, and from
+                // `onChange` where the scrolls above are tasks: the row is
+                // built already, and a task's scroll could come a frame after
+                // the card moved. On iOS alone, where it was traced.
+                .onChange(of: follow.endRequests) { _, _ in
+                    scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
+                }
+                #endif
                 .onChange(of: jumpRequest) { _, _ in
                     scrollThreadItself {
                         withAnimation(threadMotion) {
