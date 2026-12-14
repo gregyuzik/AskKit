@@ -2008,9 +2008,10 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     }
 
     /// An answer that offers to do something waits for the reader: AskKit's
-    /// line says so over the card, which is the whole answer, nothing happens
-    /// before the tap, and afterwards the line is gone and the card says what
-    /// came of it where its buttons were.
+    /// line says so over the card, which is the whole answer, with what it read
+    /// and the thumbs under it. Nothing happens before the tap, and afterwards
+    /// the line is gone and the card says what came of it where its buttons
+    /// were.
     @MainActor
     func testAnOfferWaitsForTheReadersYes() {
         let app = launchScripted()
@@ -2029,6 +2030,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertLessThanOrEqual(line.frame.maxY, confirm.frame.minY, "The line is over the card.")
         XCTAssertTrue(app.buttons[Ids.proposalDecline].exists, "And offers not to.")
         XCTAssertFalse(element(Ids.proposalOutcome, in: app).exists, "Nothing is done before the tap.")
+        XCTAssertTrue(app.buttons[Ids.feedbackNegative].waitForExistence(timeout: uiTimeout), "It can be rated.")
+        assertTheLineAndTheThumbsAreUnderTheCard(in: app)
 
         confirm.tap()
         let outcome = element(Ids.proposalOutcome, in: app)
@@ -2041,6 +2044,35 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             "And there is nothing left to tap."
         )
         XCTAssertFalse(line.exists, "Nor a line saying it waits.")
+        XCTAssertLessThanOrEqual(
+            outcome.frame.maxY, app.buttons[Ids.feedbackPositive].frame.minY, "The thumbs stay under the card."
+        )
+    }
+
+    /// Under a card that is the whole answer stand the evidence line and the
+    /// thumbs, where an answer's words have them, and VoiceOver comes to them
+    /// last: the question, the line, the card's buttons and then these, as the
+    /// tree lists them.
+    @MainActor
+    private func assertTheLineAndTheThumbsAreUnderTheCard(
+        in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let first = [Ids.question, Ids.proposalLine, Ids.proposalConfirm, Ids.proposalDecline]
+        let last = [Ids.evidence, Ids.feedbackPositive, Ids.feedbackNegative]
+        func listed(in node: any XCUIElementSnapshot) -> [String] {
+            ((first + last).contains(node.identifier) ? [node.identifier] : []) + node.children.flatMap(listed(in:))
+        }
+        let order = (try? app.snapshot()).map(listed(in:)) ?? []
+        XCTAssertEqual(Array(order.prefix(first.count)), first, file: file, line: line)
+        // The thumbs stand taller than a line that is no button, beside it, and
+        // the tree lists them first there.
+        XCTAssertEqual(order.dropFirst(first.count).sorted(), last.sorted(), file: file, line: line)
+        let card = app.buttons[Ids.proposalDecline].frame
+        for identifier in last {
+            XCTAssertGreaterThanOrEqual(
+                element(identifier, in: app).frame.minY, card.maxY, "\(identifier) is under the card.", file: file, line: line
+            )
+        }
     }
 
     // MARK: The assistant: a domain without rows
@@ -2068,6 +2100,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(evidence.waitForExistence(timeout: uiTimeout), "The answer says what it stood on.")
         XCTAssertEqual(evidence.label, DemoAssistantWords.fromItsTools, "In the domain's words, never a count of items.")
         XCTAssertFalse(element(Ids.results, in: app).exists, "A domain without rows shows no tiles.")
+        assertTheLineAndTheThumbsAreUnderTheCard(in: app)
 
         confirm.tap()
         let outcome = element(Ids.proposalOutcome, in: app)

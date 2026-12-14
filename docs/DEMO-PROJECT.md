@@ -288,7 +288,8 @@ which shuts the seat down, and hold it again with `--boot`.
    seconds after the launch: sooner, the app is still loading and `dlsym` can't be looked up. First turn
    on the app's accessibility, without which SwiftUI builds no accessibility elements:
    `expr -l objc -- ((void (*)(int))dlsym((void*)-2, "_AXSApplicationAccessibilitySetEnabled"))(1)`.
-   Then walk the window's elements from `[[UIApplication sharedApplication] windows]`
+   Detach and let the app run for two seconds, since it builds them only once it runs again. Then
+   attach again and walk the window's elements from `[[UIApplication sharedApplication] windows]`
    (`accessibilityElementCount`, `accessibilityElementAtIndex:`, and `subviews` where a view has no
    elements), find the one labelled with the starter, and send it `accessibilityActivate`.
 4. Put the question just under the bar. An answer with eight tiles and two follow-ups runs a little

@@ -622,6 +622,11 @@ init() {
   can be any view.
 - **To hand the items to a shortcut**, return your entities for `answer.snippetRows` as the value, and a
   shortcut gets the items the card shows, and any more the card had no room for.
+- **If your intents live in a package that an extension links too**, give each one an App Shortcut runs
+  `static var allowedExecutionTargets: ExecutionTargets { .main }`. Otherwise the system decides which
+  process runs it ("Control where intents run", in Apple's "Adopting App Intents to support system
+  experiences"). It may ask the extension, which has no `AppShortcutsProvider`, and then tapping an item's
+  tile in Shortcuts adds nothing.
 - **The rest is yours**: the title, the phrases, `authenticationPolicy`, how much of the answer Siri reads,
   and asking again for a blank question, which `answerOnce(_:for:)` fails at once without asking a model.
 

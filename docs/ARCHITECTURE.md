@@ -1406,7 +1406,9 @@ The thread is a lazy stack of turns. Each turn shows, in order:
 5. the tiles, with the basis line under them;
 6. the evidence line, with the feedback thumbs where diagnostics are on;
 7. a note when the answer was cut short, or the failure with Try Again and coaching;
-8. the host's disclosure and footer, and a proposal's card, under AskKit's line while it waits;
+8. the host's disclosure and footer, and a proposal's card, under AskKit's line while it waits. Where the
+   card is the whole answer (`AskAnswer.isCard`), the evidence line, the thumbs and the disclosure stand
+   under it, as they do under the prose of any other;
 9. on the last turn, the follow-ups, led by "Another pick" when the domain says the answer can be
    rerolled (`isRerollable`; no kind can be by default).
 

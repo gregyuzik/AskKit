@@ -94,10 +94,11 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **A card is the whole answer.** When a tool offers something in a chat, the model no longer writes a
   sentence beside the card, which could say the change was already made. AskKit's own line stands over the
   card while it waits: "Nothing changes until you choose “Turn On”." It goes once the reader has answered.
-  Asked for two changes at once, the line also says to ask again for the other. The card comes up as soon as
-  the tool has run. Such an answer's `text` is empty and it has no follow-ups, so look at `proposal` where
-  you read an answer's words, in an evaluation too. Chats saved before keep their sentence, and an answer
-  outside a chat (`answerOnce(_:)`) is as it was.
+  Asked for two changes at once, the line also says to ask again for the other. The line that says what the
+  answer read, and the thumbs, stand under the card, as they stand under an answer's words. The card comes up
+  as soon as the tool has run. Such an answer's `text` is empty and it has no follow-ups, so look at
+  `proposal` where you read an answer's words, in an evaluation too. Chats saved before keep their sentence,
+  and an answer outside a chat (`answerOnce(_:)`) is as it was.
 - **`AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)` takes the question's kind.**
   `for:` is nil by default, so a call without it still compiles. If your `refine` calls it, pass the first
   answer's `questionKind`: a count or a total then shows no tiles, and a superlative leaves out its
