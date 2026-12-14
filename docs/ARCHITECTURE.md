@@ -1222,8 +1222,10 @@ A stop by the person or the system stays a `CancellationError`, with its reason 
 `AskError`, and Siri and Shortcuts look its line up in their own language, which needn't be the app's
 (`CustomLocalizedStringResourceConvertible`).
 
-**The snippet shows the words and the tiles, never `mentioned`**, so a count draws no rows though its words
-may name some. Apple's guidelines give a snippet's view 400 points, and Shortcuts on an iPhone 18 Pro
+**The snippet shows the words and `AskAnswer.snippetRows`**: the tiles or, for an answer with none, the
+rows its words name. The question's kind keeps a count and a total to their words ([house rule
+7](#5-the-house-rules)), since rows under a number read as all there are. Apple's guidelines give a
+snippet's view 400 points, and Shortcuts on an iPhone 18 Pro
 shows 340 of them before it scrolls. The snippet keeps to what shows at once, with the words first and
 whole, since they are nowhere else: as they or the type grow, rows make way, then an accessibility size
 steps down, and only then is the last of the words cut.
@@ -1633,9 +1635,12 @@ keyboard a tap gave it (`AskKeyboard`).
   page is pushed over the thread, AskKit's (`askItemDestination`) or the host's own
   (`askItemIsPushed`), nor for a scroll the screen makes itself, whose offset can't say
   whose scroll moved it (`AskNavigationBarMinimization`). A bar the reader's scroll down minimized stays
-  so through the screen's own scroll; the screen reads it from a fall in the top inset after that scroll,
-  or one the space between the bars takes up, and no other, since a turned phone's inset can arrive
-  seconds late (`AskScrollFollow.barLooksMinimized`).
+  so through the screen's own scroll; nothing in SDK 27 says whether the bar is minimized, so the screen
+  goes by which way the reader last scrolled, as the system does (`AskScrollFollow.barLooksMinimized`).
+  The safe area stays the open bar's, as Apple's `toolbarMinimizationSafeAreaAdjustment(_:for:)` has it
+  "when content should remain in place", so the bar comes and goes over a thread that doesn't move. Where
+  the safe area follows the bar, a bar that opens under a pushed page moves the thread down by its height,
+  and the reader comes back to another place.
 - **The quota banner** over the thread says when Private Cloud Compute has spent its daily quota and when
   it resets, in the settings card's words: a reset later today as its time, one on a later day as its day
   and time, one already past not at all. "Show options" opens Apple's route to a higher limit, where

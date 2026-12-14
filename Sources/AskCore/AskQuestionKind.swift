@@ -86,6 +86,10 @@ nonisolated public struct AskQuestionKind: RawRepresentable, Hashable, Sendable,
     /// decides.
     public static let showNoTiles: Set<AskQuestionKind> = [count, totalValue, yesNo]
 
+    /// Whether a number is the answer, a count's or a total's, so no row
+    /// stands under it. Not `showNoTiles`, which holds the yes-or-no too.
+    var isNumber: Bool { self == .count || self == .totalValue }
+
     /// Anything in a domain's `questionKinds` that this vocabulary doesn't
     /// contain, which can only be a misspelling built with `init(rawValue:)`.
     ///

@@ -689,6 +689,23 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         Self.mentioned(in: text, among: matches)
     }
 
+    /// The rows to show with the answer outside the thread: on an App Intent's
+    /// card, as `AskAnswerSnippet` does, and as the value the intent hands
+    /// to the next step of a shortcut.
+    ///
+    /// The answer's `tiles` or, where it has none, the rows its words name
+    /// (`mentioned`), as for an answer cut short before it chose any and one
+    /// the domain gave without choosing.
+    ///
+    /// **Never the rows a count or a total names.** Its number is the answer,
+    /// and three covers under "You own 40 books" read as the three you own.
+    /// The question's kind says so (`AskQuestionKind.count`, `totalValue`), in
+    /// every language. Tiles a domain chose for a count of its own are shown.
+    public var snippetRows: [Row] {
+        guard tiles.isEmpty else { return tiles }
+        return questionKind?.isNumber == true ? [] : mentioned
+    }
+
     static func mentioned(in text: String, among rows: [Row]) -> [Row] {
         // The prose's punctuation is made plain once, not once per row. The
         // engine asks this of every streamed snapshot of a follow-up until one
@@ -920,8 +937,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         matches: [Row],
         turnMatches: [Row] = []
     ) -> [Row] {
-        // Not `AskQuestionKind.showNoTiles`, which holds the yes-or-no too.
-        guard kind != .count, kind != .totalValue else { return [] }
+        guard kind?.isNumber != true else { return [] }
         let turn = turnMatches.isEmpty ? matches : turnMatches
         let showsTurn = showsEveryMatch && !turn.isEmpty
         if showsTurn, kind != .superlative { return Array(turn.prefix(maxTiles)) }

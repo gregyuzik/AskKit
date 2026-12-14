@@ -81,8 +81,10 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   asks. `AskEngine.answerOnce(_:for:)`, called from the intent's `perform()`, asks one question outside the
   chat and reports progress until the answer comes, because the system stops an intent after 30 seconds in
   the background unless it does. `within:` gives up sooner, and `after:` runs a step of the app's before the
-  question. `AskAnswerSnippet` is the card: the answer's words, then up to three of its tiles, each drawn as
-  an `AskSnippetRow` or a view of the app's own. docs/ADOPTING.md's "Siri and Shortcuts" has a whole intent.
+  question. `AskAnswerSnippet` is the card: the answer's words, then up to three of its rows, each drawn as
+  an `AskSnippetRow` or a view of the app's own. `AskAnswer.snippetRows` is those rows, for an intent that
+  returns them to a shortcut: the answer's tiles, or the rows its words name where it has none, and none
+  for a count or a total. docs/ADOPTING.md's "Siri and Shortcuts" has a whole intent.
 - **An App Intent can throw an `AskError` as it is.** It conforms to
   `CustomLocalizedStringResourceConvertible`, as Apple's `AppIntentError` page asks, so Siri and Shortcuts
   say its line in the language the person asked in, not the app's.
@@ -127,6 +129,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **Dragging the screen takes the keyboard and the composer down together.** The composer used to drop behind
   the keyboard at once and leave it to finish alone.
 - **A suggestion you dismiss goes smoothly**, and the others close up after it. They used to jump.
+- **Opening an item and coming back leaves the chat where it was.** With the navigation bar minimized, each
+  trip to an item's page could bring the reader back 54 pt from where they were. The bar now minimizes and
+  opens without moving the chat under it.
 - **A photo moves the first screen with it** as it arrives over the composer or is taken out. The first
   screen used to jump.
 - **Typing on a hardware keyboard moves nothing.** In a tab bar's slot, the composer takes the place of the

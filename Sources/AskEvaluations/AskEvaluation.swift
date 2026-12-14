@@ -69,7 +69,9 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     /// its turns. Call what you are handed once.
     ///
     /// For what a sample needs in place before it and put away after it, such
-    /// as a task-local value the app's tools read, or a folder to delete.
+    /// as a task-local value the app's tools read, or a folder to delete. The
+    /// samples start together and wait for the `lock` inside it, so it runs
+    /// for several at once.
     public var around: @Sendable (AskSample, @Sendable () async throws -> Void) async throws -> Void = { _, ask in
         try await ask()
     }
@@ -100,7 +102,9 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     ///   - domain: makes the domain a sample is asked of. Called once for each
     ///     asking, so give each one fresh data, with the date fixed where the
     ///     app's answers depend on it: an answer to "what did I add this
-    ///     month?" is only right on one day.
+    ///     month?" is only right on one day. Called under the `lock`, so one
+    ///     sample's domain is made and asked before the next one's is made;
+    ///     without a lock, several can be made at once.
     public init(
         _ name: String,
         samples: [AskSample],
@@ -172,7 +176,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     public func subject(from sample: AskSample) async throws -> ModelSubject<AskRecord> {
         try Task.checkCancellation()
         if ledger.isFirst(.begins) { announce() }
-        if let reason = ledger.stopped { throw AskEvaluationStopped(reason: reason) }
+        try throwIfStopped()
 
         let asked = Mutex<(turns: [AskTurnRecord], transcript: StructuredTranscript)?>(nil)
         do {
@@ -223,26 +227,27 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     // MARK: - Asking
 
     private func ask(_ sample: AskSample) async throws -> (turns: [AskTurnRecord], transcript: StructuredTranscript) {
-        let seam = await self.seam()
-        // As AskUI's screen does as it comes up. Until then the status says
-        // that nothing can serve, and an app's domain that reads it would
-        // answer by itself.
-        await seam.refreshStatus()
-        let domain = try await makeDomain(sample)
         var photos: [[AskImageAttachment]] = []
         for turn in sample.turns {
             var attached: [AskImageAttachment] = []
             for photo in turn.photos { attached.append(AskImageAttachment(label: photo.label, image: try await self.photo(photo))) }
             photos.append(attached)
         }
-        guard let lock else { return try await ask(sample, photos: photos, domain: domain, seam: seam) }
+        guard let lock else { return try await ask(sample, photos: photos) }
         return try await turns.withLock(lock) {
             guard ledger.isFirst(.waits) else { return }
             output("\(name): waiting, since another evaluation has the on-device model (\(lock.file.path(percentEncoded: false))). "
                 + "If `lockf` started this one on that file, it is waiting for itself: start it without `lockf`.")
         } _: {
-            try await ask(sample, photos: photos, domain: domain, seam: seam)
+            // The samples start together, so one that came before this in the
+            // queue can have stopped the run since.
+            try throwIfStopped()
+            return try await ask(sample, photos: photos)
         }
+    }
+
+    private func throwIfStopped() throws {
+        if let reason = ledger.stopped { throw AskEvaluationStopped(reason: reason) }
     }
 
     /// The engine a sample is asked on.
@@ -256,9 +261,18 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         AskEngine(domain: domain, seam: AskRecordingSeam(base: seam, recorder: recorder, locale: locale), log: recorder)
     }
 
+    /// Puts the sample through a domain and an engine of its own. Under the
+    /// lock where there is one, the domain's making included: an app's domain
+    /// can open a library that isn't safe to open twice at once.
     private func ask(
-        _ sample: AskSample, photos: [[AskImageAttachment]], domain: Domain, seam: any AskModelSeam
+        _ sample: AskSample, photos: [[AskImageAttachment]]
     ) async throws -> (turns: [AskTurnRecord], transcript: StructuredTranscript) {
+        let seam = await self.seam()
+        // As AskUI's screen does as it comes up. Until then the status says
+        // that nothing can serve, and an app's domain that reads it would
+        // answer by itself.
+        await seam.refreshStatus()
+        let domain = try await makeDomain(sample)
         let recorder = AskTurnRecorder()
         let engine = makeEngine(domain: domain, seam: seam, recorder: recorder, locale: sample.locale)
         // As AskUI's screen does before a reader can ask anything: an app's
