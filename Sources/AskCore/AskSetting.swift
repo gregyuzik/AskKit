@@ -38,8 +38,9 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
     /// The card's SF Symbol.
     public let systemImage: String
 
-    /// Whether the setting is on now.
-    let isOn: @MainActor @Sendable () async -> Bool
+    /// Whether the setting is on now. Public so an app's tests can check that
+    /// each one reads the switch it names.
+    public let isOn: @MainActor @Sendable () async -> Bool
     /// Turns the setting on or off, as the app's own switch does.
     let set: @MainActor @Sendable (Bool) async throws -> Void
     /// What to say instead of offering to turn the setting on or off. Public

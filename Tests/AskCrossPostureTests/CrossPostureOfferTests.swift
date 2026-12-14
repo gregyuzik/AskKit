@@ -164,7 +164,8 @@ private struct ShelfDomain: AskDomain {
         #expect(tool.name == "change_setting" && tool.description == "Offers to turn sync on or off.")
         #expect(try await tool.call(arguments: .init(setting: "sync", on: false)) == "Sync can't be turned off here.")
         #expect(try await tool.call(arguments: .init(setting: "sync", on: true)) == AskProposal.modelReceipt)
-        // Its own check, asked without the tool.
+        // Its own state and check, asked without the tool.
+        #expect(await !blocked.isOn())
         #expect(await blocked.refusal?(false) == "Sync can't be turned off here.")
         await #expect(throws: AskProposalFailure(line: "Couldn't turn on.")) {
             try await AskSettingRequest(setting: "sync", on: true).apply(to: [blocked])

@@ -52,7 +52,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 - **`AskSettingTool`: Ask can turn your app's settings on or off.** Describe each setting Ask may change as
   an `AskSetting`, once. The tool, `change_setting`, offers a change on a card, and only to a setting in
   your list. In `perform(_:)`, `AskSettingRequest.apply(to:)` makes the change the reader confirmed. The
-  card's words come in AskKit's 25 languages. A payload an app saved as
+  card's words come in AskKit's 25 languages. A setting's `isOn`, `refusal` and `proposal(on:)` are public,
+  so your tests can check each one in your list. A payload an app saved as
   `{"kind":"setting","setting":"…","on":true}` reads as an `AskSettingRequest`.
 - **AskKit opens an item's page itself: `askItemDestination`.** One modifier on the screen pushes your page
   for a tile, a row behind the evidence line or a name in the prose. From a tile the page grows out of the
