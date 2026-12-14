@@ -9,10 +9,10 @@ import Foundation
 /// else entirely. In the project, it's in the Compile Sources of the three app
 /// targets and the UI-test target.
 ///
-/// Each one but `holdTurn`, `assistant`, `hidesTips`, `appearance`,
-/// `drawsAtRest` and `hostField` is also in the Run arguments of the three app
-/// schemes (`AskKitDemo_iOS`, `_macOS` and `_visionOS`), off, so it can be
-/// ticked in Xcode's scheme editor; those six are passed at launch, or added to
+/// Each one but `scriptedStream`, `holdTurn`, `assistant`, `hidesTips`,
+/// `appearance`, `drawsAtRest` and `hostField` is also in the Run arguments of
+/// the three app schemes (`AskKitDemo_iOS`, `_macOS` and `_visionOS`), off, so it
+/// can be ticked in Xcode's scheme editor; those seven are passed at launch, or added to
 /// a scheme by hand. A new one goes into all three, added there in Xcode.
 nonisolated enum DemoLaunchArgument {
     /// Start with an empty thread: `AskPersistence.perLaunch` instead of
@@ -53,6 +53,17 @@ nonisolated enum DemoLaunchArgument {
     /// No model is needed at all: without Apple Intelligence the first screen
     /// keeps its starters and a live composer (`DemoDomain.answersWithoutModel`).
     static let scriptedAnswer = "-askScriptedAnswer"
+
+    /// Answer every question with a fixed answer written a few characters at a
+    /// time, after a search of the demo's own things (`DemoScriptedSeam`): the
+    /// same stream every time, at the on-device model's pace, with no model.
+    ///
+    /// For what only shows while an answer is written, such as how the thread
+    /// moves under it, which a real model writes differently each time and
+    /// `scriptedAnswer` never shows, since its answer lands in one piece.
+    ///
+    /// Not in the schemes' Run arguments: pass it at launch.
+    static let scriptedStream = "-askScriptedStream"
 
     /// Hold every turn in flight until Stop: the demo answers every question
     /// itself, as under `scriptedAnswer`, and its answer never comes, so the
