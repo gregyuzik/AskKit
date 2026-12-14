@@ -294,6 +294,26 @@ in its 25 languages. The closures run on the main actor, and `set` does everythi
 setting that can't work yet, such as a reminder while notifications are off for your app, says so through
 `refusal:` in place of a card.
 
+**A setting kept in `UserDefaults`** reads it from a property on the main actor, where the closures run:
+
+```swift
+nonisolated enum ShelfSettings {
+    @MainActor private static let defaults = UserDefaults(suiteName: "group.com.example.shelf")!
+
+    static let all = [
+        AskSetting(
+            // …
+            isOn: { defaults.bool(forKey: "dailyPick") },
+            set: { defaults.set($0, forKey: "dailyPick") }
+        ),
+    ]
+}
+```
+
+`UserDefaults` isn't `Sendable`, so without `@MainActor` the property doesn't compile, nor does a closure
+that takes the defaults in from a nonisolated function. A settings object of your own that is on the main
+actor works the same way.
+
 ### Isolation and instructions
 
 AskKit builds with main-actor default isolation and `NonisolatedNonsendingByDefault`. In a target that
