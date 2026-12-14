@@ -607,6 +607,53 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         return app
     }
 
+    /// **A streamed answer ends with its follow-ups over the composer, and the
+    /// chat opens there again.** The answer's tiles and its follow-ups land a
+    /// moment apart under a thread already on its way to its end, and a chat
+    /// read back is laid out at estimated heights first: left to one scroll,
+    /// each was seen to stop hundreds of points short. On the scripted stream
+    /// (`DemoLaunchArgument.scriptedStream`), so no model is needed.
+    @MainActor
+    func testAStreamedAnswerEndsAndOpensAgainWithItsFollowUpsOverTheComposer() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedStream]
+        app.launch()
+        let starter = element(Ids.starters, in: app).buttons.firstMatch
+        XCTAssertTrue(starter.waitForExistence(timeout: uiTimeout))
+        starter.tap()
+        waitForTheFollowUpsOverTheComposer(in: app)
+
+        // A second turn, so the thread is taller than the screen.
+        element(Ids.followUps, in: app).buttons.element(boundBy: 1).tap()
+        let second = app.descendants(matching: .any).matching(identifier: Ids.answer).element(boundBy: 1)
+        XCTAssertTrue(second.waitForExistence(timeout: turnTimeout))
+        waitForTheFollowUpsOverTheComposer(in: app)
+        // The turn's save, which is written after the turn ends.
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        app.terminate()
+
+        app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.scriptedStream]
+        app.launch()
+        waitForTheFollowUpsOverTheComposer(in: app)
+    }
+
+    /// Wait for the newest answer's follow-ups to come to rest between the
+    /// navigation bar and the composer, all of them in view.
+    @MainActor
+    private func waitForTheFollowUpsOverTheComposer(in app: XCUIApplication) {
+        let followUps = element(Ids.followUps, in: app)
+        XCTAssertTrue(followUps.waitForExistence(timeout: turnTimeout))
+        let composer = app.buttons[Ids.send]
+        let inView = NSPredicate { _, _ in
+            followUps.exists && followUps.frame.maxY <= composer.frame.minY && followUps.frame.minY > 100
+        }
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: inView, object: nil)], timeout: uiTimeout), .completed,
+            "The follow-ups are at \(followUps.frame), the composer's button at \(composer.frame)."
+        )
+    }
+
     /// Where a reader up the thread is: the first question, where it settled,
     /// with the newest question out of view.
     private struct ThreadPlace {

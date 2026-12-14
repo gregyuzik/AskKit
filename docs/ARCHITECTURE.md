@@ -1525,8 +1525,10 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
   (`AskThreadGlide`): Apple's `Spring`, critically damped, stepped with
   `update(value:velocity:target:deltaTime:)` and `ScrollPosition.scrollTo(y:)` a frame at a time, toward
   wherever the thread's end is by then. So tiles and follow-ups landing 50 ms apart are one motion, and a
-  hand on the thread ends it. Under Reduce Motion there is no travel, a chat read back or opened is at its
-  end at once, and a resize's scroll is instant, the resize being the motion.
+  hand on the thread ends it. Under Reduce Motion there is no travel. A chat read back or opened has none
+  either: it starts at its end (`defaultScrollAnchor(_:for:)`, `.initialOffset`) and is put back there as its
+  rows go from estimated heights to their own (`AskScrollFollow.isOpening(at:)`). A resize's scroll is
+  instant, the resize being the motion.
 - **The scroll view stays out of the Stage's animation**, which its rows keep. In an animated update a
   scroll view animates its own offset as its content changes size, over whatever it is asked: a follow-up
   tapped took its bank away as its question arrived, and the thread dropped 190 pt in one frame.

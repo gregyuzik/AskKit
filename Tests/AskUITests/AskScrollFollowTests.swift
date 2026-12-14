@@ -821,6 +821,48 @@ import Testing
         #expect(!follow.isGliding)
     }
 
+    // MARK: - A chat opening
+
+    /// The samples of a chat of two turns read back on an iPhone 18 Pro
+    /// simulator, its rows going from the lazy stack's estimates to their
+    /// heights. Each that leaves it off its end, short of it or past it, asks
+    /// for the end at once, and nothing glides.
+    @Test func aChatOpeningIsKeptAtItsEndAsItsRowsAreMeasured() {
+        let now: TimeInterval = 100
+        let follow = onAPhone(at: now)
+        #expect(follow.threadAppeared(lastTurn: UUID(), streaming: false, opens: true, at: now))
+        #expect(follow.isOpening(at: now))
+
+        follow.geometryChanged(Self.sample(distanceFromContentFoot: 0, contentHeight: 1704), at: now + 0.01)
+        #expect(follow.endRequests == 0, "there already")
+        follow.geometryChanged(Self.sample(distanceFromContentFoot: -540, contentHeight: 1164), at: now + 0.02)
+        #expect(follow.endRequests == 1)
+        follow.geometryChanged(Self.sample(distanceFromContentFoot: 52, contentHeight: 1216), at: now + 0.1)
+        #expect(follow.endRequests == 2)
+        #expect(!follow.isGliding)
+    }
+
+    @Test func aChatThatHasOpenedIsTheReaders() {
+        let now: TimeInterval = 100
+        let off = Self.sample(distanceFromContentFoot: 200)
+        // A hand takes it at once, and so does a question, which glides.
+        let held = onAPhone(at: now)
+        _ = held.threadAppeared(lastTurn: UUID(), streaming: false, opens: true, at: now)
+        held.scrollPhaseChanged(.tracking, at: now + 0.1)
+        held.geometryChanged(off, at: now + 0.1)
+        #expect(held.endRequests == 0)
+
+        let asked = onAPhone(at: now)
+        _ = asked.threadAppeared(lastTurn: UUID(), streaming: false, opens: true, at: now)
+        _ = asked.threadAppeared(lastTurn: UUID(), streaming: true, at: now + 0.1)
+        #expect(!asked.isOpening(at: now + 0.1))
+
+        let left = onAPhone(at: now)
+        _ = left.threadAppeared(lastTurn: UUID(), streaming: false, opens: true, at: now)
+        left.geometryChanged(off, at: now + AskScrollFollow.ownGrowthWindow + 0.1)
+        #expect(left.endRequests == 0)
+    }
+
     // MARK: - A resize
 
     /// The demo's thread on an iPhone 18 Pro simulator, as traced turning it

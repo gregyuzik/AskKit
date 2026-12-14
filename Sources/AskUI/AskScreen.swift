@@ -17,7 +17,8 @@ import UniformTypeIdentifiers
 /// stored property.
 private let askThreadFoot = "ask.thread.foot"
 
-/// The id of the thread's `LazyVStack` itself: the pill's scroll target.
+/// The id of the thread's `LazyVStack` itself: the pill's scroll target, and
+/// an opening chat's.
 ///
 /// **Not the foot, because the foot lives inside the lazy stack and the pill is
 /// the one scroll that starts far from it.** A reader far up the thread is out
@@ -33,9 +34,9 @@ private let askThreadFoot = "ask.thread.foot"
 /// 3259 on an eight-turn one, and the pill still lands with the end of the
 /// content at the bottom edge.
 ///
-/// The follow and the scroll that brings a new question into view keep the
-/// foot. They start at it or near it, where it is built, and the growth that
-/// follows each of them consumes what they ask for.
+/// Every instant scroll to the end takes it but two, a resize's and the
+/// follow's under Reduce Motion, which start at the foot or near it, where it
+/// is built. A glide asks for no id at all (`AskThreadGlide`).
 private let askThreadEnd = "ask.thread.end"
 
 /// The Ask screen: the thread, the first screens, the wait row, the chips, the
