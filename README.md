@@ -58,9 +58,11 @@ engine (`AskCore`), which picks the model, keeps the thread and holds each answe
 SwiftUI screen (`AskUI`). It uses the framework as Apple documents it, and adds only what the framework
 leaves to the app.
 
-- **Answers that stand on your data.** By default an answer is shown only once a tool read something.
-  On device, a session that has read nothing calls your tool before it writes. Where a model still
-  answers from nothing, the app runs your search and asks again.
+- **Answers that stand on your data.** By default an answer is shown only once a tool read something. A
+  session that has read nothing calls your tool before it writes. Where a model still answers from
+  nothing, the app runs your search and asks again.
+- **Search included, for what is in Spotlight.** If your app files its items there, describe them once
+  and AskKit brings the tool that finds them, by words and by meaning.
 - **Both models, chosen for you.** The on-device model answers by default, photos included, and
   Private Cloud Compute only when a turn needs it: when the device can't serve, or a turn outgrows the
   device's window, which hands it over once. Its daily quota goes only to those turns, and the reader
@@ -69,6 +71,8 @@ leaves to the app.
   links to the same rows. One modifier pushes your page for either.
 - **Actions the reader confirms.** A tool can propose an action, such as adding a reminder, that runs
   only once the reader taps yes. AskKit ships one for your app's own on/off settings.
+- **Siri and Shortcuts.** `AskIntents` answers one question from an App Intent of yours, on a card with
+  up to three of your rows.
 - **The whole screen.** Streaming answers, a wait row that shows what the tools are doing, follow-ups,
   chat history, photos, a Mac menu and a settings card. The next question's session is made ready while
   the reader reads.
@@ -122,7 +126,7 @@ Two steps get an app answering. The code is
 [`ReadmeDomain.swift`](Tests/AskCrossPostureTests/ReadmeDomain.swift), which the package's tests
 compile and run.
 
-If your app's things are in Spotlight already, AskKit has the search, and step 1 is
+If your app's items are in Spotlight already, AskKit has the search, and step 1 is
 [about 15 lines](docs/ADOPTING.md#searching-what-is-already-in-spotlight).
 
 ### 1. Implement `AskDomain`
@@ -411,14 +415,17 @@ data in their own words.
    instructions(tier:isConversation:answerLanguage:), search(_:context:) and
    starters(overview:window:). Each tool runs its work in context.withToolCall, records every row it
    shows with record(rows:), clamps every field with AskPrompt.clamp and returns its lines unfenced.
-   Choose grounding: .retrieval, .toolCall or .notRequired. If the tools read none of the app's
-   rows, follow the README's "A domain without rows" instead.
+   Choose grounding: .retrieval, .toolCall or .notRequired. If the app already files its items in
+   Spotlight, implement an AskSpotlightDomain instead, as docs/ADOPTING.md's "Searching what is
+   already in Spotlight" shows. If the tools read none of the app's rows, follow the README's "A
+   domain without rows" instead.
 4. Make one seam with AppleModelSeam.make(privateCloudCompute: .undeclared), passing .declared only
    if the app's entitlements file grants com.apple.developer.private-cloud-compute, and one
    AskEngine(domain:seam:).
 5. Own one AskConversationStore(engine:) at app scope, outside any view.
 6. Show AskScreen(store:) in a NavigationStack with .navigationTitle(store.brand.title), where the
-   app wants Ask, such as a tab of its own.
+   app wants Ask, such as a tab of its own. If the app has a page for a row, open it with
+   .askItemDestination(for:) on the screen, as docs/ADOPTING.md's "Opening an item" shows.
 7. Put the brand's copy, the starters and every other string the reader sees in the app's String
    Catalog, resolved with String(localized:).
 8. Set the deployment target to 27.2 or later on every platform. In a target with main-actor default
@@ -458,6 +465,8 @@ two domains:
 - **Your Things**, a library of thirty books, records, tools and clothes behind one search tool.
 - **Assistant**, with no rows of its own: it converts units and proposes reminders.
 
+It also has an App Intent, Ask the Demo in the Shortcuts app, which asks the library one question.
+
 A real answer needs Apple Intelligence, and `-askScriptedAnswer` answers without a model. The demo has
 no Private Cloud Compute entitlement, so it answers on the device. Its launch arguments, its project
 and how the images above are made: [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md).
@@ -470,7 +479,7 @@ flowchart TD
     tier --> session["Session: kept,<br/>seeded or fresh"]
     session --> model["Model streams,<br/>calls the domain's tools"]
     model --> verdict{"Grounded?"}
-    verdict -->|"yes"| answer["Answer: prose, tiles,<br/>a card, follow-ups"]
+    verdict -->|"yes"| answer["Answer: prose, tiles and<br/>follow-ups, or a card"]
     verdict -->|"no, on a new session<br/>under .retrieval"| retry["Grounded retry:<br/>the app searches"]
     retry --> answer
     verdict -->|"no, under .notRequired:<br/>kept, and says so"| answer
@@ -486,9 +495,10 @@ flowchart TD
 
 AskUI's store starts a turn and draws it, and AskCore's engine runs everything between: one turn at a
 time, under one deadline. The next session is built and warmed while the reader reads the last answer,
-and a session that has read nothing calls a tool before it writes, on either tier, so the grounded retry runs
-only where a model still answers from nothing. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes each step, the screen,
-the designs that were rejected and a glossary.
+and a session that has read nothing calls a tool before it writes, on either tier, so the grounded
+retry runs only where a model still answers from nothing. When a tool proposes an action, its card is the
+whole answer. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes each step, the screen, the designs
+that were rejected and a glossary.
 
 ### The house rules
 
@@ -513,7 +523,7 @@ gives the reason for each.
 
 | Document | What it covers |
 |---|---|
-| [docs/ADOPTING.md](docs/ADOPTING.md) | Every member of `AskDomain`, the rules for tools, the optional pieces, Private Cloud Compute, what is stored and localization |
+| [docs/ADOPTING.md](docs/ADOPTING.md) | Every member of `AskDomain`, the rules for tools, searching Spotlight, opening an item, the optional pieces, Siri and Shortcuts, Private Cloud Compute, what is stored and localization |
 | [docs/EVALUATING.md](docs/EVALUATING.md) | Asking the model your own questions from your tests, scoring the answers and comparing two wordings |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The life of a turn, the engine, the screen, the house rules, the rejected designs and a glossary |
 | [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md) | The demo's launch arguments and project, and how the README's images are made |
@@ -525,8 +535,8 @@ gives the reason for each.
 ## Contributing
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the toolchain, the checks and the pull-request rules. No test
-asks a real model: the engine and the store run against scripted sessions. Report a vulnerability
-privately, as [SECURITY.md](SECURITY.md) says. Everyone taking part follows the
+asks a real model unless you tell it to: the engine and the store run against scripted sessions. Report
+a vulnerability privately, as [SECURITY.md](SECURITY.md) says. Everyone taking part follows the
 [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Built with AskKit
