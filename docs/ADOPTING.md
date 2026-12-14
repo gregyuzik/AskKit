@@ -45,9 +45,10 @@ At 0.x a minor version may break the API. `from:` takes any release below 1.0.0,
 An enum that grows is open (`@nonexhaustive`): a `switch` over one needs `@unknown default`, where a case
 a later version adds then goes instead of breaking your build. The open ones are `AskError`,
 `AskUnavailability`, `AskTier`, `AskActivity`, `AskTurnEvent`, `AskReasoningLevel`, `AskGrounding`,
-`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome` and `AskOutcome.Miss`; in
-AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState` and `AskProseLinkLook`; and
-in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and `AskTurnRecord.Generation.Purpose`.
+`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome`, `AskOutcome.Miss` and
+`AskSpotlightField`; in AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState`
+and `AskProseLinkLook`; and in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and
+`AskTurnRecord.Generation.Purpose`.
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
 `AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`,
@@ -361,6 +362,59 @@ it is kept, and the line under it says it isn't from the app's data. With no row
 `.prose` replies. A proposing tool works as it does over rows, and `evidence(for:)` words the line under
 an answer a tool grounded, which AskKit's count of rows leaves out when the tool read none. The demo's
 assistant does both.
+
+## Searching what is already in Spotlight
+
+An app whose things are in Spotlight already needs no search tool. This is a whole domain, over the books
+such an app files:
+
+```swift
+/// Ask over the books this app files in Spotlight.
+nonisolated struct SpotlightLibrary: AskSpotlightDomain {
+    // What they are, and the `domainIdentifier` the app files them under.
+    let spotlight = AskSpotlightItems("books the reader owns", kinds: ["book": "com.example.mylibrary.books"])
+
+    let brand = AskBrand(
+        title: "Ask My Library",
+        appDirectory: "MyLibrary",
+        logSubsystem: "com.example.mylibrary",
+        help: "Gets answers about your books",
+        firstScreenHeadline: "Ask about your books",
+        firstScreenSentence: "Find, count and compare what is on your shelves.",
+        nothingToAskCopy: "Add a book to start asking.",
+        disclosureSentence: "Questions are answered on this device.",
+        scopeCaveat: "Ask reads only your library. It can't search the web, and it can be wrong."
+    )
+}
+```
+
+Give it to the engine as in the README (`AskEngine(domain: SpotlightLibrary(), seam: seam)`). The tool,
+`search_items`, finds books by the words of their title, author, genre, keywords and description, and by
+meaning where no word matches. An answer's tiles show the titles. To [open one](#opening-an-item), its id
+is the `uniqueIdentifier` you filed. An app can search Spotlight on iOS, macOS and visionOS alone, so a
+target that also builds for tvOS or watchOS wraps the domain in `#if os(iOS) || os(macOS) || os(visionOS)`.
+
+**Say what your items are.** `kinds` gives each kind a singular name in English and the domain its items
+are filed under. For items filed with `indexAppEntities(_:)` that is the entity type's name, such as
+`"BookEntity"`, and their ids begin with it: `BookEntity/42`. Only these domains are searched.
+
+**Say which dates and ratings they carry.** Ask can search only by what is filed. With
+`with: [.releaseDate, .dateAdded, .rating]` the model can also ask for the oldest, for what was added last
+month or for the highest rated. Those read `contentCreationDate`, `addedDate` and `rating` on the items'
+`CSSearchableItemAttributeSet`. Leave out what you don't file, and the model isn't offered it.
+
+**Say if they are in English for everyone.** Spotlight matches words within one language. The search takes
+the reader's own words, which suits things the reader named. For a catalog that is in English whatever
+language the reader asks in, add `inEnglish: true`, and the model translates what it looks for.
+
+**Rows and tools of your own** fit in. Name your row type with `typealias Row = Book`, and end
+`AskSpotlightItems(…)` with a closure that finds the app's own book: `{ found in await shelf.book(found.id) }`.
+Return nil for one that is gone, and no answer shows it. To add tools, write `toolGroups(_:)` and list
+`AskSpotlightTool(spotlight, context: context)` first. Anything else the domain fills in, such as
+`instructions(…)`, you can write too.
+
+When Spotlight is slow or fails, the model is told that the search didn't work, not that nothing was
+found, and the log says why (category `ask`).
 
 ## The seam, the store and the screen
 
