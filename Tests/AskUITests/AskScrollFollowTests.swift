@@ -1238,12 +1238,15 @@ import Testing
     }
 
     /// The scroll view's sample with the new inset comes before the bars are
-    /// heard to rise, or after.
-    @Test(arguments: [true, false])
-    func aBarOpeningUnderAThreadAtItsEndAsksForTheNewEndOnce(_ sampleComesFirst: Bool) {
+    /// heard to rise, or after, over a thread at its end or where a follow left
+    /// it, 10.7 pt short.
+    @Test(arguments: [true, false], [222, 211.3] as [CGFloat])
+    func aBarOpeningUnderAThreadAtItsEndAsksForTheNewEndOnce(_ sampleComesFirst: Bool, _ offset: CGFloat) {
         let follow = AskScrollFollow()
-        follow.geometryChanged(Self.overAMinimizedBar, at: 100)
-        let opened = Self.overAnOpenBar(Self.overAMinimizedBar)
+        var atRest = Self.overAMinimizedBar
+        atRest.offset = offset
+        follow.geometryChanged(atRest, at: 100)
+        let opened = Self.overAnOpenBar(atRest)
         if sampleComesFirst { follow.geometryChanged(opened, at: 110) }
         follow.barsRose(at: 110)
         if !sampleComesFirst { follow.geometryChanged(opened, at: 110) }
@@ -1266,8 +1269,9 @@ import Testing
         #expect(follow.riseRequests == 2)
     }
 
-    /// A reader who has scrolled up, a nudge or a long way, stays there.
-    @Test(arguments: [219, 132.7, -116] as [CGFloat])
+    /// A reader who has scrolled up, until the last turn's foot is out of view
+    /// or a long way, stays there.
+    @Test(arguments: [209, 132.7, -116] as [CGFloat])
     func aBarOpeningMovesNoReaderWhoIsElsewhere(_ offset: CGFloat) {
         let follow = AskScrollFollow()
         var elsewhere = Self.overAMinimizedBar

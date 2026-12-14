@@ -211,29 +211,31 @@ final class AskScrollFollow {
 
     /// The bars under the thread have taken more of its foot: the reader tapped
     /// a minimized tab bar, and it opened with the slot above it, 56 pt up the
-    /// thread. A reader at rest at the end goes with it, and one anywhere else
-    /// stays where they are.
+    /// thread. A reader at rest with the last turn's end in view goes with it,
+    /// and one anywhere else stays where they are.
     ///
     /// **The scroll view keeps its offset.** A plain `ScrollView` in a tab view
     /// with a bottom accessory is left 56 pt short of its end by the same tap,
-    /// on an iPhone 18 Pro simulator with iOS 27.3. A
+    /// on an iPhone 18 Pro simulator with iOS 27.3.
     /// `defaultScrollAnchor(.bottom, for: .sizeChanges)` keeps it there, and
-    /// isn't taken, because that role is for "the scroll view's content or
-    /// container size" in one: a card the reader opens in place at the end
-    /// would move the thread, which `followsGrowth(at:)` says it must not, and
-    /// so would a keyboard.
+    /// isn't taken: ARCHITECTURE.md, Rejected designs.
     ///
     /// **Not a keyboard.** The caller reads the bars alone
     /// (`AskKeyboardReader`), and a keyboard covers the thread's end as before.
     ///
     /// **From where the reader left the thread** (`footDistanceAsLeft`), so it
     /// doesn't matter whether the scroll view's sample with the new inset came
-    /// before this or comes after. Nothing while a hand, or a scroll of the
-    /// thread's own, is moving it: a hand takes the thread from there, and the
-    /// follow's next growth and the check after it land over the bars as they
-    /// are then. Nothing in a resize either, which keeps the foot itself.
+    /// before this or comes after. The spacer under the last turn may be out of
+    /// sight, as it is where a follow ends (`fellShort(since:)`): three live
+    /// answers there came to rest 5 to 11 pt short of the content's end.
+    ///
+    /// Nothing while a hand, or a scroll of the thread's own, is moving it: a
+    /// hand takes the thread from there, and the follow's next growth and the
+    /// check after it land over the bars as they are then. Nothing in a resize
+    /// either, which keeps the foot itself.
     func barsRose(at now: TimeInterval = Date.timeIntervalSinceReferenceDate) {
-        guard lastGeometry != nil, scrollPhase == .idle, footDistanceAsLeft <= 1, !isResizeUnderWay(at: now) else { return }
+        guard lastGeometry != nil, scrollPhase == .idle, !isResizeUnderWay(at: now),
+              footDistanceAsLeft - Self.restingTrailingSpace <= 0 else { return }
         riseRequests += 1
     }
 
