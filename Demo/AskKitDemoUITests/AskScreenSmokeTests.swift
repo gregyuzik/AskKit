@@ -869,24 +869,15 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// pixel or two at a simulator's scale; glass blurs what lies under it, and
     /// makes no such step.
     private static func sharpestStep(in image: UIImage, inset: CGSize) -> Double? {
-        guard let source = image.cgImage else { return nil }
-        let width = source.width, height = source.height
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-              )
-        else { return nil }
-        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
-        guard let drawn = context.makeImage(), let data = drawn.dataProvider?.data as Data? else { return nil }
-        let row = drawn.bytesPerRow
+        guard let pixels = Pixels(image) else { return nil }
+        let width = pixels.width, height = pixels.height
         func luminance(_ x: Int, _ y: Int) -> Double {
-            let offset = y * row + x * 4
             func linear(_ byte: UInt8) -> Double {
                 let value = Double(byte) / 255
                 return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
             }
-            return 0.2126 * linear(data[offset]) + 0.7152 * linear(data[offset + 1]) + 0.0722 * linear(data[offset + 2])
+            let (red, green, blue) = pixels[x, y]
+            return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
         }
         let dx = Int((inset.width * image.scale).rounded(.up)), dy = Int((inset.height * image.scale).rounded(.up))
         let xs = dx..<(width - dx - 2), ys = dy..<(height - dy - 2)
@@ -901,6 +892,31 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             }
         }
         return sharpest
+    }
+
+    /// A screenshot's pixels, in sRGB.
+    private struct Pixels {
+        let width: Int, height: Int
+        private let data: Data, row: Int
+
+        init?(_ image: UIImage) {
+            guard let source = image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(
+                    data: nil, width: source.width, height: source.height, bitsPerComponent: 8, bytesPerRow: 0,
+                    space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+                  )
+            else { return nil }
+            context.draw(source, in: CGRect(x: 0, y: 0, width: source.width, height: source.height))
+            guard let drawn = context.makeImage(), let data = drawn.dataProvider?.data as Data? else { return nil }
+            (width, height) = (source.width, source.height)
+            (self.data, row) = (data, drawn.bytesPerRow)
+        }
+
+        /// The red, green and blue of the pixel `x` across and `y` down.
+        subscript(_ x: Int, _ y: Int) -> (UInt8, UInt8, UInt8) {
+            let offset = y * row + x * 4
+            return (data[offset], data[offset + 1], data[offset + 2])
+        }
     }
 
     /// **The first letter typed moves nothing** (house rule 4): the field, the
@@ -1433,6 +1449,58 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         done.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout))
         _ = restingFrame(of: starters, "Done leaves the first screen where it was") { abs($0.minY - rest) <= 1 }
+    }
+
+    /// While the reader types, the host's mark stands over the starters, in the
+    /// middle of the room between the bar and "Try asking". A photo waiting
+    /// leaves too little room for it, and it goes; with the photo taken out it is
+    /// back.
+    ///
+    /// **Read off the picture**, since the mark is hidden from accessibility: the
+    /// demo's is the one thing between the two drawn in the accent.
+    @MainActor
+    func testTheMarkStaysOverTheStartersWhileTheReaderTypes() {
+        let app = launchScripted(DemoLaunchArgument.photos)
+        let bar = app.navigationBars.firstMatch, heading = element(Ids.tryAsking, in: app)
+        XCTAssertTrue(heading.waitForExistence(timeout: uiTimeout))
+        let markRows = { () -> ClosedRange<CGFloat>? in
+            Self.accentRows(in: app.screenshot().image, from: bar.frame.maxY, to: heading.frame.minY)
+        }
+        let atRest = restingFrame(of: heading, "The first screen at launch").minY
+        XCTAssertNotNil(markRows(), "The mark is there at launch.")
+
+        app.textFields[Ids.field].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
+        let raised = restingFrame(of: heading, "The column makes room") { $0.minY < atRest - 1 }.minY
+        let expectMarkInTheMiddle = { (message: String) in
+            guard let rows = markRows() else { return XCTFail("\(message): no mark.") }
+            let middle = (rows.lowerBound + rows.upperBound) / 2
+            XCTAssertEqual(middle, (bar.frame.maxY + raised) / 2, accuracy: 4, message)
+        }
+        expectMarkInTheMiddle("The mark stands over the starters")
+
+        app.buttons[Ids.attach].tap()
+        XCTAssertTrue(element(Ids.pendingPhoto, in: app).waitForExistence(timeout: uiTimeout), "The photo waits.")
+        _ = restingFrame(of: heading, "The photo takes its room") { $0.minY < raised - 1 }
+        XCTAssertNil(markRows(), "The mark goes.")
+        app.buttons[Ids.removePhoto].tap()
+        _ = restingFrame(of: heading, "The photo gives its room back") { abs($0.minY - raised) <= 1 }
+        expectMarkInTheMiddle("The mark is back")
+    }
+
+    /// The rows of `image` between `top` and `bottom`, in points, that hold the
+    /// demo's accent, a blue nothing in the first screen's words comes near. Nil
+    /// for none.
+    private static func accentRows(in image: UIImage, from top: CGFloat, to bottom: CGFloat) -> ClosedRange<CGFloat>? {
+        guard let pixels = Pixels(image) else { return nil }
+        let rows = (Int(top * image.scale)..<Int(bottom * image.scale)).filter { y in
+            (0..<pixels.width).contains { x in
+                let (red, _, blue) = pixels[x, y]
+                return Int(blue) - Int(red) > 128
+            }
+        }
+        guard let first = rows.first, let last = rows.last else { return nil }
+        return CGFloat(first) / image.scale...CGFloat(last + 1) / image.scale
     }
 
     /// Turned on its side, the first screen sets its copy beside its starters,

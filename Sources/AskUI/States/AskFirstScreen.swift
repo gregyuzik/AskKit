@@ -58,7 +58,9 @@ public struct AskFirstScreen<Mark: View>: View {
     /// **The same with the keyboard up.** The column is one piece, and the
     /// scroll view it sits in carries it: that move is UIKit's, on the
     /// keyboard's own animation. A gap that closed as the keyboard came would be
-    /// SwiftUI's layout inside the scroll view, on a clock of its own.
+    /// SwiftUI's layout inside the scroll view, on a clock of its own. The mark
+    /// alone moves inside the column, and UIKit moves that too
+    /// (`AskCarried`).
     private static var spacing: CGFloat { 16 }
 
     @ScaledMetric(relativeTo: .largeTitle) private var markSize: CGFloat = 56
@@ -66,10 +68,10 @@ public struct AskFirstScreen<Mark: View>: View {
     /// since the stacked column grows with it.
     @ScaledMetric(relativeTo: .body) private var shortWindowHeight = AskFirstScreenArrangement.shortWindowHeight
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverIsRunning
-    /// Whether the half that only informs starts above the top of what the
-    /// scroll view shows, as it does where the keyboard leaves no room for the
-    /// whole column. Never where a host draws this view in no scroll view.
-    @State private var aboutIsCut = false
+    /// The room over the starters, were the column at its end, as the screen
+    /// puts it for the keyboard. Nil where a host draws this view in no scroll
+    /// view.
+    @State private var room: AskFirstScreenRoom?
     /// Where the column goes around a fold across the screen, from
     /// `AskScreen` (`AskFoldSplit`), and `acrossFold` says what this screen
     /// makes of it. Stacked only: side by side, the halves are already either
@@ -81,6 +83,8 @@ public struct AskFirstScreen<Mark: View>: View {
     /// Whether the composer rests in a host's slot over a tab bar along the
     /// bottom, from `AskScreen` (`trimsOverSlot` says what it decides).
     @Environment(\.askFirstScreenIsOverSlot) private var isOverSlot
+    /// The space over and under the column, from `AskScreen`.
+    @Environment(\.askFirstScreenMargin) private var margin
     /// Which half this view draws where the screen takes both panes beside
     /// iPhone Duo's fold, from `AskScreen` (`AskFirstScreenPart`). Both
     /// everywhere else.
@@ -199,12 +203,17 @@ public struct AskFirstScreen<Mark: View>: View {
         return Self.stackedWidth
     }
 
-    /// Whether the half that only informs goes: the screen is making room for
-    /// the keyboard, and the half is cut off at the top.
+    /// Whether the half that only informs goes, all but its mark: the screen is
+    /// making room for the keyboard, and the half is cut off at the top.
     ///
     /// **It fades as the column slides, and keeps its place in the layout**, so
     /// nothing under it moves by its going. Where the whole column fits over the
     /// keyboard, as on an iPad, the half stays.
+    ///
+    /// **The mark stays, over the starters**, since it is the host's and the
+    /// reader is still on its screen as they type (Greg, 2026-12-13). It stands
+    /// in the middle of the room the words leave, and goes with them where that
+    /// is too little for it (`AskFirstScreenRoom`).
     ///
     /// Stacked only: side by side, or in a pane of its own beside iPhone Duo's
     /// fold, nothing to ask stands under it. Nor while VoiceOver is running,
@@ -214,7 +223,19 @@ public struct AskFirstScreen<Mark: View>: View {
     /// would do at a cost: `.accessibilityHidden(false)` brings back the mark
     /// the half hides (`AskAccessibilityHidden.swift`).
     private var aboutLeaves: Bool {
-        isMakingRoom && aboutIsCut && !voiceOverIsRunning && !isSideBySide && part == .whole
+        isMakingRoom && room?.cutsAbout == true && !voiceOverIsRunning && !isSideBySide && part == .whole
+    }
+
+    /// How far down the column the mark goes to stand over the starters as the
+    /// words leave (`aboutLeaves`).
+    private var markOffset: CGFloat {
+        room?.markOffset(markSize: markSize, gap: Self.spacing) ?? 0
+    }
+
+    /// Whether the mark goes with the words, for want of room.
+    private var markLeaves: Bool {
+        guard aboutLeaves, let room else { return false }
+        return !room.holdsMark(markSize: markSize, gap: Self.spacing)
     }
 
     /// Whether this view draws the headline: the ready screen, in the half that
@@ -311,9 +332,10 @@ public struct AskFirstScreen<Mark: View>: View {
     ///   - answersWithoutModel: Whether the screen that can't serve keeps the
     ///     starters under its reason, for a domain that answers them with no
     ///     model (`AskDomain.answersWithoutModel`). False by default.
-    ///   - isMakingRoom: Whether the screen makes room for the keyboard: what
-    ///     only informs, the mark and the copy over the starters, fades where
-    ///     the scroll view this sits in has no room for the whole of it.
+    ///   - isMakingRoom: Whether the screen makes room for the keyboard: where
+    ///     the scroll view this sits in has no room for the whole of what only
+    ///     informs, its words fade and the mark moves to the middle of the room
+    ///     they leave over the starters.
     ///   - windowHeight: The height of the window this sits in, or zero
     ///     before it is measured, which `isSideBySide` reads.
     ///   - onStarter: What a tap on a starter does, handed the starter.
@@ -365,6 +387,8 @@ public struct AskFirstScreen<Mark: View>: View {
         .frame(maxWidth: columnWidth)
         .multilineTextAlignment(.center)
         .padding(.horizontal, 24)
+        .padding(.vertical, margin)
+        .coordinateSpace(AskFirstScreenRoom.column)
         .accessibilityElement(children: .contain)
         // **After New Chat, VoiceOver's focus goes to the headline**, the
         // screen's title, rather than wherever the system puts it as the
@@ -403,7 +427,13 @@ public struct AskFirstScreen<Mark: View>: View {
     /// view of its own in its own pane, and this draws the one it is asked
     /// for: `AskScreen` puts what only informs in the leading pane and what
     /// to ask in the conversation's, over the composer.
+    ///
+    /// - Parameters:
+    ///   - isLit: Whether the mark over the first half is lit.
+    ///   - about: What only informs, under the mark.
+    ///   - ask: What to ask.
     private func halves<About: View, Ask: View>(
+        isLit: Bool,
         @ViewBuilder about: () -> About,
         @ViewBuilder ask: () -> Ask
     ) -> some View {
@@ -415,16 +445,20 @@ public struct AskFirstScreen<Mark: View>: View {
             if part != .ask {
                 // Stacked, never wider than a paragraph should be, in a
                 // column the starters may have widened (`columnWidth`).
-                VStack(spacing: Self.spacing) { about() }
-                    .frame(maxWidth: isSideBySide ? .infinity : Self.stackedWidth)
-                    .onGeometryChange(for: Bool.self) { proxy in
-                        let scrollView = NamedCoordinateSpace.scrollView(axis: .vertical)
-                        return proxy.bounds(of: scrollView) != nil && proxy.frame(in: scrollView).minY < 0
-                    } action: { aboutIsCut = $0 }
-                    .opacity(aboutLeaves ? 0 : 1)
-                    // A fade, so it is Reduce Motion's answer as well.
-                    .animation(AskStage.animation, value: aboutLeaves)
-                    .frame(minHeight: split?.above)
+                VStack(spacing: Self.spacing) {
+                    // Over the words, which are all but gone as it reaches them.
+                    AskCarried(progress: aboutLeaves ? 1 : 0, offset: markOffset) { hostMark(isLit: isLit) }
+                        .opacity(markLeaves ? 0 : isLit ? 1 : 0.4)
+                        .animation(AskStage.animation, value: markLeaves)
+                        .zIndex(1)
+                    aboutWords(about)
+                }
+                .frame(maxWidth: isSideBySide ? .infinity : Self.stackedWidth)
+                .onGeometryChange(for: AskFirstScreenRoom?.self) { AskFirstScreenRoom(about: $0) } action: { room = $0 }
+                // Reduce Motion's answer as well: the words fade, and the mark
+                // moves less than the column the keyboard carries.
+                .animation(AskStage.animation, value: aboutLeaves)
+                .frame(minHeight: split?.above)
             }
             if part != .about {
                 VStack(spacing: Self.spacing) { ask() }
@@ -447,9 +481,28 @@ public struct AskFirstScreen<Mark: View>: View {
             .accessibilityHidden(true)
     }
 
+    /// The words of the half that only informs, which fade as the keyboard comes
+    /// where there is no room for them (`aboutLeaves`), before the mark reaches
+    /// them (`AskCarriedFade`).
+    ///
+    /// **While VoiceOver is running, in this view itself.** They never fade then,
+    /// and its focus goes to the headline through this view's own state
+    /// (`headlineIsFocused`), which a hosting controller's content is outside of.
+    @ViewBuilder
+    private func aboutWords(@ViewBuilder _ about: () -> some View) -> some View {
+        let words = VStack(spacing: Self.spacing) { about() }
+        if voiceOverIsRunning {
+            words
+        } else {
+            // Nothing in them takes a tap, so it goes to the column, which puts
+            // the keyboard away.
+            AskCarried(progress: aboutLeaves ? 1 : 0, fades: true) { words }
+                .allowsHitTesting(false)
+        }
+    }
+
     private var ready: some View {
-        halves {
-            hostMark(isLit: true)
+        halves(isLit: true) {
             Text(brand.firstScreenHeadline)
                 .font(.title2.weight(.semibold))
                 // The screen's title, as VoiceOver's headings rotor hears it.
@@ -557,11 +610,9 @@ public struct AskFirstScreen<Mark: View>: View {
     /// frames on the column, nil with no bend, so the screen is otherwise the
     /// column it was.
     private func cannotServe(_ why: AskUnavailability) -> some View {
-        halves {
-            // Unlit: the mark says the feature is here and not available,
-            // which is different from the feature being gone.
-            hostMark(isLit: false)
-                .opacity(0.4)
+        // Unlit: the mark says the feature is here and not available, which is
+        // different from the feature being gone.
+        halves(isLit: false) {
             Text(AskError.unavailableMessage(why))
                 .font(.body)
                 .askDeemphasizedText()
@@ -649,6 +700,10 @@ extension EnvironmentValues {
     /// bar along the bottom, which `AskScreen` sets in the environment, since
     /// it knows the slot and where the bars are. False everywhere else.
     @Entry var askFirstScreenIsOverSlot = false
+
+    /// The space over and under the first screen's column, which `AskScreen`
+    /// sets in the environment. None where a host draws the view itself.
+    @Entry var askFirstScreenMargin: CGFloat = 0
 
     /// Which half of the first screen a view draws, which `AskScreen` sets in
     /// the environment where the screen takes both panes beside iPhone Duo's

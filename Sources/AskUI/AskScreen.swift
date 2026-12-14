@@ -1120,10 +1120,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     ///
     /// **Under the keyboard, the column slides up whole.** The scroll view goes
     /// to the column's end, which puts what to ask right over the composer, and
-    /// nothing in the column moves against the rest of it: the same gaps, the
-    /// same lines. So the whole move is the scroll view's, and the scroll view's
-    /// is the keyboard's (`AskKeyboardReader`). What no longer fits at the top,
-    /// the half that only informs, fades as it goes (`AskFirstScreen`).
+    /// nothing in the column but the mark moves against the rest of it: the same
+    /// gaps, the same lines. So the whole move is the scroll view's, and the
+    /// scroll view's is the keyboard's (`AskKeyboardReader`). What no longer fits
+    /// at the top, the words that only inform, fades as it goes, and the mark
+    /// goes to the middle of the room they leave (`AskFirstScreen`).
     ///
     /// Closing the column's gaps instead kept the mark and the headline in
     /// sight on a tall phone. But that is SwiftUI's layout inside the scroll
@@ -1149,7 +1150,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // tab bar and the face take the foot of the screen
                 // (`AskFirstScreenArrangement.trimsOverSlot`).
                 .environment(\.askFirstScreenIsOverSlot, firstScreenIsOverSlot)
-                .padding(.vertical, firstScreenMargin)
                 .askDismissesKeyboardOnTap { putKeyboardAway() }
         }
         #if os(iOS)
@@ -1235,6 +1235,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             mark: mark
         )
         .environment(\.askFirstScreenPart, part)
+        .environment(\.askFirstScreenMargin, firstScreenMargin)
         // The headline takes VoiceOver's focus after New Chat.
         .environment(\.askVoiceOverTarget, $voiceOverTarget)
         // The nothing-to-ask button is filled with the host's accent, and its
@@ -1299,7 +1300,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         ScrollView {
             firstScreenView(.about)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, firstScreenMargin)
                 .askDismissesKeyboardOnTap { putKeyboardAway() }
         }
         .defaultScrollAnchor(.top, for: .initialOffset)
