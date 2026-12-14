@@ -555,6 +555,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
         #else
         conversation.safeAreaBar(edge: .bottom) { composerBar }
+            #if os(iOS)
+            // A trip to an item's page leaves the thread where it was, though
+            // the face leaves the slot under the page.
+            .modifier(AskSlotSpaceKeeper(composerRests: composerRests))
+            #endif
         #endif
     }
 

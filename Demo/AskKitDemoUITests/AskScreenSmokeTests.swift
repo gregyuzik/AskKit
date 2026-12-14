@@ -408,15 +408,20 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     private func askUntilTheThreadOverflows(_ app: XCUIApplication) {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        // Under a host's slot the face is what the reader taps, and its button
+        // is the one in sight once the keyboard has gone.
+        let rests = app.launchArguments.contains(DemoLaunchArgument.slot)
+        let resting = rests ? element(Ids.slotField, in: app) : field
         let send = app.buttons[Ids.send]
+        let restingSend = rests ? element(Ids.slotSend, in: app) : send
         let answers = app.descendants(matching: .any).matching(identifier: Ids.answer)
         let questions = app.descendants(matching: .any).matching(identifier: Ids.question)
         for index in 1...8 {
-            field.tap()
+            resting.tap()
             enter("Question \(index) about my things", into: field)
             send.tap()
             XCTAssertTrue(answers.element(boundBy: index - 1).waitForExistence(timeout: turnTimeout))
-            wait(send, label: "Write a question")
+            wait(restingSend, label: "Write a question")
             if index >= 3, questions.firstMatch.frame.maxY <= app.windows.firstMatch.frame.minY { return }
         }
         XCTFail("Eight turns and the thread still fits the window.")
@@ -1782,6 +1787,30 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         app.textFields[Ids.field].tap()
         XCTAssertTrue(app.buttons[Ids.done].waitForExistence(timeout: uiTimeout))
         try assertTripsMoveNothing(1, in: app, "With the keyboard up") { app.buttons["BackButton"].tap() }
+    }
+
+    /// A trip to an item's page from the end of the thread leaves the reader
+    /// there, with the face in a host's slot and both bars open: ask until the
+    /// thread runs past the screen, open a tile, go back.
+    ///
+    /// The failure it guards: the face leaves the slot under the page, and with
+    /// it went the space the slot takes from the thread, so the thread came
+    /// back 56 pt short of its end, under the face.
+    @MainActor
+    func testATripToAnItemFromTheEndOfTheThreadMovesNothing() throws {
+        try requireTheFaceInTheSlot()
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
+        askUntilTheThreadOverflows(app)
+        try assertTripsMoveNothing(2, in: app, "At the end") { app.buttons["BackButton"].tap() }
+        // The slot goes down with the tab and comes back with it, under the
+        // page.
+        try assertTripsMoveNothing(1, in: app, "At the end, by way of another tab") {
+            tab("Library", in: app).tap()
+            XCTAssertTrue(element(DemoAccessibility.glance, in: app).waitForExistence(timeout: uiTimeout))
+            tab("Ask", in: app).tap()
+            XCTAssertTrue(app.buttons["BackButton"].waitForExistence(timeout: uiTimeout))
+            app.buttons["BackButton"].tap()
+        }
     }
 
     /// Opens the lowest tile in reach and comes back, so many times over, and

@@ -1,5 +1,6 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
+import CoreGraphics
 import Testing
 
 @testable import AskUI
@@ -90,6 +91,84 @@ import Testing
         #expect(AskComposerFaceAction.of(isThinking: false, draft: "What's the oldest?") == .send)
         #expect(AskComposerFaceAction.of(isThinking: false, draft: "") == .focus)
         #expect(AskComposerFaceAction.of(isThinking: false, draft: " \n ") == .focus)
+    }
+
+    // MARK: - The slot's space under a pushed item
+
+    /// The screen's bottom safe area as traced on an iPhone 18 Pro simulator:
+    /// with the face in the slot, with the slot empty, and over the keyboard.
+    private static let withTheFace = AskSlotSpace.Reading(bottom: 139, width: 402)
+    private static let withNoFace = AskSlotSpace.Reading(bottom: 83, width: 402)
+    private static let overTheKeyboard = AskSlotSpace.Reading(bottom: 382, width: 402)
+
+    /// The screen's space with the face in the slot, and then an item pushed.
+    private static var covered: AskSlotSpace {
+        var space = AskSlotSpace()
+        space.read(withTheFace, composerRests: true)
+        space.screenCovered()
+        return space
+    }
+
+    /// The way back lays the screen out before the face is in the slot again:
+    /// what is gone is made up until it is, and nothing after.
+    @Test func theSpaceIsKeptFromThePushUntilTheFaceIsBack() {
+        var space = Self.covered
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 56, "Laid out before it appears,")
+        space.screenAppeared(with: Self.withNoFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 56, "and still missing as it does.")
+
+        #expect(space.missing(from: Self.withTheFace, composerRests: true) == 0)
+        space.read(Self.withTheFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0, "Back, and no longer kept.")
+    }
+
+    /// A host's own accessory in the slot under the page, or a tab bar that was
+    /// minimized, leaves nothing missing on the way back, and nothing kept.
+    @Test func aScreenBackWithItsSpaceKeepsNothing() {
+        var space = Self.covered
+        space.screenAppeared(with: Self.withTheFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0)
+    }
+
+    /// Only a push keeps it: a slot that empties with the screen in sight, as
+    /// for a reader typing on a hardware keyboard, hands its space back.
+    @Test func noSpaceIsKeptWithoutAPush() {
+        var space = AskSlotSpace()
+        space.screenCovered()
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0, "Nothing was read to keep.")
+        space.screenAppeared(with: Self.withTheFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0)
+    }
+
+    /// The keyboard's height is never the slot's, so an item opened with the
+    /// keyboard up keeps no more than the slot had.
+    @Test func theKeyboardsSpaceIsNotKept() {
+        var space = AskSlotSpace()
+        space.read(Self.withTheFace, composerRests: true)
+        space.read(Self.overTheKeyboard, composerRests: false)
+        space.screenCovered()
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 56)
+    }
+
+    /// The tab left and come back to with the item still pushed: the slot goes
+    /// down with the tab and comes back with it, and the screen under the page
+    /// is told of both with the reading it had.
+    @Test func aTabSwitchUnderAPushedItemKeepsIt() {
+        var space = Self.covered
+        space.read(Self.withTheFace, composerRests: false)
+        #expect(space.missing(from: Self.withNoFace, composerRests: false) == 0)
+        space.read(Self.withTheFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 56)
+    }
+
+    /// A phone turned, or an iPhone Duo opened, under the page: the bars are
+    /// others, and the thread is laid out anew.
+    @Test func anotherWidthKeepsNothing() {
+        var space = Self.covered
+        let turned = AskSlotSpace.Reading(bottom: 21, width: 874)
+        #expect(space.missing(from: turned, composerRests: true) == 0)
+        space.screenAppeared(with: turned, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0)
     }
 }
 
