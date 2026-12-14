@@ -235,6 +235,13 @@ with the next one.
    sips --matchTo '/System/Library/ColorSync/Profiles/sRGB Profile.icc' --resampleWidth 1400 mac-light.png --out mac.png
    ```
 
+   Capture on a display whose profile is sRGB or Display P3 (`sips -g profile mac-light.png` names the
+   capture's). macOS blends a glass tint in the display's own color space, so on an HDR display (Rec.
+   2020) the light composer came out cyan, sRGB (0, 193, 255), where a P3 display gives (105, 188, 255).
+   With no other display, convert a second copy with Display P3 embedded first (`sips --embedProfile`),
+   and take the strip of the window that holds the composer from it: everything else there is white.
+   `mac.png` was made that way. The dark composer came out the same on both.
+
 6. Forget the chat with one more launch under `-askFreshHistory -askResetThread`, given
    `-askCaptureWindow /dev/fd/4 -askCaptureAfter 2` and `4>/dev/null` so it quits. `-askCaptureSize`
    also changes the window frame the demo saves, and the frame's key may not exist before the first
@@ -248,7 +255,7 @@ with the next one.
 
 ## Imaging the iPhone screen
 
-The README's six iPhone images are an iPhone 18 Pro simulator (iOS 27.2; `card` iOS 27.3), each shot in light
+The README's six iPhone images are an iPhone 18 Pro simulator (iOS 27.3), each shot in light
 (`iphone-<shot>.png`) and dark (`iphone-<shot>-dark.png`): the screen alone, with no device around
 it, its corners clear to the display's shape, scaled to 534x1163:
 - `first`: the library's first screen, nothing asked;
@@ -324,7 +331,7 @@ which shuts the seat down, and hold it again with `--boot`.
 ## Imaging the Apple Vision Pro window
 
 The README's `docs/images/vision.png` is the demo's window on an Apple Vision Pro simulator (visionOS
-27.2), cut out of the simulator's 3840x2160 capture with transparency around it, on a live answer to
+27.3), cut out of the simulator's 3840x2160 capture with transparency around it, on a live answer to
 the library's "What clothes do I own?". No input tool reaches a visionOS simulator, so the turn is
 asked through lldb.
 
