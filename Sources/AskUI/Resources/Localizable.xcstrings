@@ -3023,6 +3023,9 @@
         }
       }
     },
+    "Choose “%@” to open a form. Nothing changes until you finish it." : {
+      "comment" : "Line over the card under an Ask answer that offers to do something in the app's own form, while the card waits for the reader. The argument is the label of the card's button, in the app's words, such as Add or Edit. Choose, and not tap or click: the reader may be on iPhone, Mac or Apple Vision Pro."
+    },
     "Collapsed" : {
       "comment" : "VoiceOver value for the Ask evidence line when what the answer read is hidden.",
       "localizations" : {
@@ -8463,6 +8466,9 @@
         }
       }
     },
+    "Nothing changes until you choose “%@”." : {
+      "comment" : "Line over the card under an Ask answer that offers to change something, while the card waits for the reader. The argument is the label of the card's button, in the app's words, such as Turn On or Mark as Lent. Choose, and not tap or click: the reader may be on iPhone, Mac or Apple Vision Pro."
+    },
     "On device" : {
       "comment" : "Names the tier answering an Ask question: the model running on this device rather than in Private Cloud Compute.",
       "localizations" : {
@@ -13437,6 +13443,9 @@
           }
         }
       }
+    },
+    "This card is for one change. To make another, ask again." : {
+      "comment" : "Second line over the card under an Ask answer, when the reader asked for more than one change at once: the card offers only the first, and the reader can ask for the next one separately."
     },
     "Thumbs down" : {
       "comment" : "Voice Control name for the thumbs-down under an Ask answer, beside its VoiceOver label 'Not helpful'.",
