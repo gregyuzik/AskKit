@@ -159,6 +159,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// test taps Send: a tap that beats the last keys sends a cut-off question,
     /// or none, and the answer the test waits for never comes. Gate #27 lost
     /// two turns this way under load. `wait(_:value:_:)` says why.
+    ///
+    /// **And for the keyboard to be back, with the composer at rest over it.**
+    /// `typeText` types as a hardware keyboard does, so the software one leaves
+    /// and slides back in two seconds later, taking the composer up with it.
+    /// XCTest reads where Send is, then puts its finger down there, and a tap
+    /// the slide comes between finds Send gone: no touch reaches the app. Gate
+    /// #88 lost the six sends the keyboard came back 0.12 to 0.18 seconds
+    /// after, and none it came back sooner or later than that.
     @MainActor
     private func enter(
         _ text: String, into field: XCUIElement,
@@ -166,6 +174,15 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     ) {
         field.typeText(text)
         wait(field, value: text, "The question landed before Send.", file: file, line: line)
+        let app = XCUIApplication()
+        let keyboard = app.keyboards.firstMatch
+        let foot = app.windows.firstMatch.frame.maxY
+        _ = restingReadings(
+            "The composer over the software keyboard, which `scripts/ci.sh ui-smoke` keeps on screen",
+            reading: { [keyboard.exists ? keyboard.frame : .null, field.frame] },
+            where: { $0[0].maxY <= foot + 1 && $0[1].maxY <= $0[0].minY + 1 },
+            file: file, line: line
+        )
     }
 
     // MARK: What a test assumes of the device
@@ -769,8 +786,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         wait(face, hittable: false, "The face waits under the keyboard.")
 
         let question = "What is the oldest thing I have"
-        field.typeText(question)
-        wait(field, value: question, "The question landed before Done.")
+        enter(question, into: field)
         app.buttons[Ids.done].tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: uiTimeout))
         wait(field, hittable: false, "The composer goes back down with the keyboard.")
