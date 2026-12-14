@@ -137,6 +137,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   empty space under the card until the next scroll, most of all when the tap also put the keyboard away.
 - **Back from an item, the end of the chat is where it was with the composer in the tab bar's slot.** Opened
   from the end of a chat, an item's page used to leave it 56 pt lower, its last lines under the composer.
+- **The end of the chat stays over the composer in the tab bar's slot.** Once the tab bar had minimized and
+  opened again, the chat's last 56 pt ended under the composer.
 - **An item's page shrinks back into its tile** with `askItemDestination(for:)` and
   `askItemDestination(item:)`, as it did with a path. Back used to take it off the screen in one frame. And
   the way back no longer asks your closure for the page again.

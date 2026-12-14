@@ -1161,8 +1161,6 @@ import Testing
         #expect(!follow.keepsFootThroughResize(at: now + 1.63 + Self.lateBy))
     }
 
-    // MARK: - A resize on a loaded device
-
     // MARK: - A card answered at the thread's end
 
     /// A card under its line with the thread at rest at its end, as traced on
@@ -1223,6 +1221,8 @@ import Testing
         follow.cardAnswered()
         #expect(follow.endRequests == 0)
     }
+
+    // MARK: - A resize on a loaded device
 
     /// The traced turn's samples come in the same order on a loaded device,
     /// further apart: a push gate's run of the demo's

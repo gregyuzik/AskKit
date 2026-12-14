@@ -1528,7 +1528,8 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
 
 ### The composer and the keyboard
 
-`AskComposer` sits in the screen's bottom bar (`safeAreaBar(edge: .bottom)`), or on visionOS, which has
+`AskComposer` sits in the screen's bottom bar (`safeAreaBar(edge: .bottom)`, or `safeAreaInset` in a host
+with a slot, where the bar left the thread's end under the face), or on visionOS, which has
 no edge effect to hide what passes under a bar, below the thread (`AskScreen.withComposer(_:)`): a glass
 capsule tinted with the host's accent, one to four lines tall with the draft. An empty field shows
 nothing and is one line tall, so the first letter typed moves nothing: only what the reader types is

@@ -283,33 +283,26 @@ struct AskSlotSpaceKeeper: ViewModifier {
     /// Whether the composer rests in the slot (`AskScreen.composerRests`).
     let composerRests: Bool
 
-    /// Set by the slot for as long as the host has one, whichever tab is up,
-    /// so the branch below never changes under a screen.
-    @Environment(\.askComposerSlotTabBar) private var slotTabBar
     /// In hand only while the Ask tab is up, which is what tells a push from a
     /// tab switch (`AskComposerSlotCover`).
     @Environment(\.askComposerSlotCover) private var slotCover
     @State private var space = AskSlotSpace()
 
     func body(content: Content) -> some View {
-        if slotTabBar == nil {
+        GeometryReader { proxy in
+            let reading = AskSlotSpace.Reading(bottom: proxy.safeAreaInsets.bottom, width: proxy.size.width)
             content
-        } else {
-            GeometryReader { proxy in
-                let reading = AskSlotSpace.Reading(bottom: proxy.safeAreaInsets.bottom, width: proxy.size.width)
-                content
-                    .safeAreaPadding(.bottom, space.missing(from: reading, composerRests: composerRests))
-                    .onChange(of: reading, initial: true) { _, reading in
-                        space.read(reading, composerRests: composerRests)
-                    }
-                    .onChange(of: composerRests) { _, composerRests in
-                        space.read(reading, composerRests: composerRests)
-                    }
-                    .onAppear { space.screenAppeared(with: reading, composerRests: composerRests) }
-                    .onDisappear {
-                        if slotCover != nil { space.screenCovered() }
-                    }
-            }
+                .safeAreaPadding(.bottom, space.missing(from: reading, composerRests: composerRests))
+                .onChange(of: reading, initial: true) { _, reading in
+                    space.read(reading, composerRests: composerRests)
+                }
+                .onChange(of: composerRests) { _, composerRests in
+                    space.read(reading, composerRests: composerRests)
+                }
+                .onAppear { space.screenAppeared(with: reading, composerRests: composerRests) }
+                .onDisappear {
+                    if slotCover != nil { space.screenCovered() }
+                }
         }
     }
 }

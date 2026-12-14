@@ -1813,6 +1813,35 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         }
     }
 
+    /// Up the thread and back to its end, with the face in a host's slot: the
+    /// tab bar minimizes on the way and opens again at the end, and the last
+    /// lines rest over the face, where the first answer left them.
+    ///
+    /// The failure it guards: `AskScreen.withComposer(_:)`'s, where the thread
+    /// kept a minimized bar's space under an open one, and its last 56 pt ended
+    /// under the face.
+    @MainActor
+    func testTheEndOfTheThreadStaysOverTheFaceAsTheTabBarOpens() throws {
+        try requireTheFaceInTheSlot()
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
+        askUntilTheThreadOverflows(app)
+        let face = element(Ids.slotField, in: app)
+        let read = { [self] in [lowestFrame(of: [Ids.evidence], in: app), face.frame] }
+        let before = restingReadings("The last answer, over the face", reading: read)
+
+        root(app).swipeDown()
+        root(app).swipeUp()
+        // Where the swipe stops at the thread's end the bar is minimized, and
+        // the next one, with nowhere to go, opens it.
+        var after = restingReadings("The thread at its end", reading: read)
+        for _ in 1...4 where after[1].minY != before[1].minY {
+            root(app).swipeUp()
+            after = restingReadings("The thread at its end, with the tab bar open", reading: read)
+        }
+        XCTAssertEqual(after[1].minY, before[1].minY, accuracy: 1, "The tab bar is open again.")
+        XCTAssertEqual(after[0].maxY, before[0].maxY, accuracy: 2, "The end of the thread is over the face.")
+    }
+
     /// Opens the lowest tile in reach and comes back, so many times over, and
     /// finds the tile where it was after each.
     @MainActor
