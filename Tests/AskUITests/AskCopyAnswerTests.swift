@@ -50,7 +50,7 @@ import Testing
     /// A snapshot that replaces an earlier one is what a later copy reads.
     @Test func aLaterSnapshotIsWhatIsCopied() {
         var turn = answered("**Kind of")
-        #expect(turn.drawnText == "**Kind of")
+        #expect(turn.drawnText == "Kind of")
         turn.write("**Kind of Blue** is the oldest.", at: 1)
         #expect(turn.drawnText == "Kind of Blue is the oldest.")
     }

@@ -1439,7 +1439,9 @@ reaches the turns on screen only when the host names it too (`AskScreen.builders
 **The reveal** draws prose in as it streams. `AskArrivals` splits the text into chunks by what each
 snapshot added, and `AskRevealRenderer`, a `TextRenderer`, sweeps each up out of a blur with a caret,
 glyph by glyph in the order of their characters, which is reading order: right to left in Hebrew and
-Arabic. The sweep takes 5 ms a character, 80 ms to 0.5 s a chunk: the on-device model was measured
+Arabic. A name the answer is still writing in bold is bold from its first letter
+(`AskMarkdown.closingBold(in:isWriting:)`): drawn as `**Dove` until its closing mark came, it wrapped
+its line again and faded in twice. The sweep takes 5 ms a character, 80 ms to 0.5 s a chunk: the on-device model was measured
 streaming 162 characters over 819 ms, so ink never trails text a slower tier would show later anyway. A
 chunk settles after 0.33 s, up to 0.75 s for a long one, and chunks older than 0.8 s merge: unmerged, a
 1,584-character answer in 317 snapshots ended at 285 chunks. The reveal only paints, never holding text
@@ -1519,8 +1521,19 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
 - **Coming back.** The thread coming back into view, from a pushed item or another tab, is no new
   question: a reader is where they left it, and only one the follow was taking down a streaming answer
   is taken to its end.
-- **The motion.** A new question's scroll, the follow and the pill's jump share one curve, ease-out over
-  0.25 s, with no travel under Reduce Motion; a resize's scroll is instant, the resize being the motion.
+- **The motion.** A new question's scroll, the follow and the pill's jump are one glide
+  (`AskThreadGlide`): Apple's `Spring`, critically damped, stepped with
+  `update(value:velocity:target:deltaTime:)` and `ScrollPosition.scrollTo(y:)` a frame at a time, toward
+  wherever the thread's end is by then. So tiles and follow-ups landing 50 ms apart are one motion, and a
+  hand on the thread ends it. Under Reduce Motion there is no travel. A chat read back or opened has none
+  either: it starts at its end (`defaultScrollAnchor(_:for:)`, `.initialOffset`) and is put back there as its
+  rows go from estimated heights to their own (`AskScrollFollow.isOpening(at:)`). A resize's scroll is
+  instant, the resize being the motion.
+- **The scroll view stays out of the Stage's animation**, which its rows keep. In an animated update a
+  scroll view animates its own offset as its content changes size, over whatever it is asked: a follow-up
+  tapped took its bank away as its question arrived, and the thread dropped 190 pt in one frame.
+- **The first words move nothing.** They keep the wait row's two-line room until the answer is whole
+  (`AskWaitRowSpace`), so the turn gets no shorter as they land, and the wait row is gone in 0.1 s.
 - **The keyboard.** A drag puts it away as it begins, except on visionOS, and sending a question drops it.
   On iOS the composer's goes as a tap puts it away (`AskKeyboard`), with the composer riding it down:
   `scrollDismissesKeyboard(.immediately)`, which still serves a host's own field, resigned the composer only
@@ -1994,6 +2007,12 @@ Each is the obvious thing to try, ruled out for the reason given.
   thread: an answer grew the content from 713 to 1,039 pt, and the offset didn't change. Whether the
   anchor's dynamic `nil`/`.bottom` value never re-registers or the `.alignment` anchor outranks it wasn't
   established. The follow is an explicit `scrollTo` on the foot; reproduce that before reinstating it.
+- **An animated `scrollTo` as the follow**, to 0.9.2, under `withAnimation` with an ease-out of 0.25 s. It
+  doesn't survive its content changing size on the way, which is what an answer does: its tiles grew the
+  thread 273 pt, its follow-ups 116 pt more 50 ms later, and the thread stood still, still `.animating`,
+  until a check 500 ms after the growth put it at its foot in one frame, 389 pt. The check, and setting
+  aside the steps a re-aimed animation took back up the thread, were patches on that. Neither
+  `ScrollPosition`'s pages nor `ScrollViewProxy`'s say what an animated scroll does as its content grows.
 - **Measuring the first screen's column to choose its scroll anchors.** The scroll geometry
   (`containerSize` minus `contentInsets`) swung from 618 to 414 to 466 pt, settling on the content's own
   height, since the scroll view sizes to its content. A `GeometryReader` around the scroll view gave a

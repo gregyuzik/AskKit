@@ -17,7 +17,8 @@ import UniformTypeIdentifiers
 /// stored property.
 private let askThreadFoot = "ask.thread.foot"
 
-/// The id of the thread's `LazyVStack` itself: the pill's scroll target.
+/// The id of the thread's `LazyVStack` itself: the pill's scroll target, and
+/// an opening chat's.
 ///
 /// **Not the foot, because the foot lives inside the lazy stack and the pill is
 /// the one scroll that starts far from it.** A reader far up the thread is out
@@ -33,9 +34,9 @@ private let askThreadFoot = "ask.thread.foot"
 /// 3259 on an eight-turn one, and the pill still lands with the end of the
 /// content at the bottom edge.
 ///
-/// The follow and the scroll that brings a new question into view keep the
-/// foot. They start at it or near it, where it is built, and the growth that
-/// follows each of them consumes what they ask for.
+/// Every instant scroll to the end takes it but two, a resize's and the
+/// follow's under Reduce Motion, which start at the foot or near it, where it
+/// is built. A glide asks for no id at all (`AskThreadGlide`).
 private let askThreadEnd = "ask.thread.end"
 
 /// The Ask screen: the thread, the first screens, the wait row, the chips, the
@@ -648,13 +649,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             )
         ))
         #endif
-        // The screen's own scroll lets the bar go a beat after its last step:
-        // `jumpGlideWindow`, twice the 0.25 s an animated scroll here takes.
+        // The screen's own scroll lets the bar go a beat after its last step
+        // (`AskScrollFollow.barHoldAfterAScroll`), a glide's once it arrives.
         // On the screen and not the thread, so a thread that goes mid-scroll,
         // as New Chat takes it, can't leave the bar held open.
-        .task(id: ownThreadScrolls) {
-            guard threadScrollsItself else { return }
-            try? await Task.sleep(for: .seconds(AskScrollFollow.jumpGlideWindow))
+        .task(id: [ownThreadScrolls, follow.isGliding ? 1 : 0]) {
+            guard threadScrollsItself, !follow.isGliding else { return }
+            try? await Task.sleep(for: .seconds(AskScrollFollow.barHoldAfterAScroll))
             guard !Task.isCancelled else { return }
             threadScrollsItself = false
         }
@@ -1393,27 +1394,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     // MARK: - The thread
 
-    /// How every scroll on this screen moves: bringing a new question into
-    /// view, following an answer as it is written, and the pill's way back
-    /// down.
-    ///
-    /// **One curve for all three, and not a spring.** A spring overshoots, and
-    /// a scroll view that overshoots its own foot pulls the newest line back
-    /// off the bottom of the screen before it comes to rest: the reader
-    /// watches the text they're reading bounce. `easeOut` also blends when it is
-    /// interrupted, which is the case that matters: the reveal delivers a line
-    /// about every 180 ms, so each follow retargets while the one before it is
-    /// still decelerating, and the steps read as one continuous roll rather
-    /// than as a stack of jumps. Long enough to be motion at a line's distance,
-    /// and short enough that a tile grid arriving whole, the biggest single
-    /// growth a turn has, is carried rather than dwelt on.
-    ///
-    /// Reduce Motion takes the position without the travel, which is house
-    /// rule 8's answer here.
-    private var threadMotion: Animation? {
-        reduceMotion ? nil : .easeOut(duration: 0.25)
-    }
-
     /// The follow holds while the last of a finished answer's prose is still
     /// being drawn, and then takes the reader to the foot.
     ///
@@ -1472,6 +1452,15 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         scroll()
     }
 
+    /// Takes the thread to its end on a glide, or with `jump` under Reduce
+    /// Motion, which takes the position without the travel (house rule 8), and
+    /// for a chat that is opening (`AskScrollFollow.isOpening(at:)`).
+    private func glideThread(jump: () -> Void) {
+        scrollThreadItself {
+            if reduceMotion || follow.isOpening() { jump() } else { follow.glideToEnd() }
+        }
+    }
+
     private var thread: some View {
         ScrollViewReader { proxy in
             threadScroll
@@ -1507,19 +1496,22 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // composer.
                 .task(id: store.lastTurnID) {
                     guard let lastTurn = store.lastTurnID,
-                          follow.threadAppeared(lastTurn: lastTurn, streaming: store.isThinking) else { return }
+                          follow.threadAppeared(
+                              lastTurn: lastTurn, streaming: store.isThinking,
+                              opens: store.turns.last?.isComplete == true
+                          ) else { return }
                     // **The end of the thread, whatever brought us here.** One
                     // target and one anchor: a question the reader just sent
                     // is at the end, and so is the answer they came back to on
                     // a restored conversation, or followed before they went.
                     // Why not the top of the screen: ARCHITECTURE.md, Rejected
                     // designs.
+                    //
+                    // A question just asked is glided to. A chat read back or
+                    // opened is there at once, and kept there as its rows are
+                    // measured (`AskScrollFollow.isOpening(at:)`).
                     guard follow.isScrollable else { return }
-                    scrollThreadItself {
-                        withAnimation(threadMotion) {
-                            proxy.scrollTo(askThreadFoot, anchor: .bottom)
-                        }
-                    }
+                    glideThread { proxy.scrollTo(askThreadEnd, anchor: .bottom) }
                 }
                 // Whether the follow was following a stream as the thread
                 // went, which the task above reads as it comes back.
@@ -1530,38 +1522,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // reach it, and neither can a keyboard or a composer growing a
                 // line.
                 //
-                // **Animated.** House rule 4 is about what the reveal does to
-                // the text, and carrying the reader to text already drawn
-                // doesn't pace it. An instant follow jumps the thread by a line
-                // every 180 ms, and by a whole tile grid when the tiles land.
-                // `threadMotion` says why the curve is what it is.
-                //
-                // **A task, with a check after it.** The scroll a turn's last
-                // growth asks for doesn't reliably arrive, and when it falls
-                // short the chips sit under the composer with no pill:
-                // `AskScrollFollow.fellShort(since:)` has the three ways it was
-                // traced doing so. Every growth restarts the task and cancels
-                // the wait, so only a growth that nothing follows for
-                // `followQuiet` (500 ms) is checked: a turn's last one always,
-                // a pause mid-stream sometimes.
-                //
-                // **The check's own scroll is instant**, because an animated
-                // one is what fell short, and an instant one frees a scroll
-                // view stuck in `.animating`. Measured on an iPhone 17 Pro
-                // simulator over eight sends, typed and chip, every one ended
-                // with the chips above the composer. Two of the eight turns
-                // stuck as traced (the chips' 116 pt landing about 20 ms into
-                // the follow's animation, then no geometry and no phase), and
-                // both times the check's scroll took the thread to its foot and
-                // the phase back to `.idle` 14 ms after it fired. The other
-                // checks found nothing to finish.
-                //
-                // **On iOS alone**, where the traces came from. The check tells
-                // the reader from the thread by scroll phase, so a reader's
-                // scroll that reports no hold is one it would undo, and no
-                // other platform's phases were measured; a Mac's wheel is the
-                // one to fear. The iPad shares the platform and takes the check
-                // unmeasured. Everywhere else the follow is the task alone.
+                // **A glide** (`AskThreadGlide`). House rule 4 is about what the
+                // reveal does to the text, and carrying the reader to text
+                // already drawn doesn't pace it. An instant follow jumps the
+                // thread by a line every 180 ms, and by a whole tile grid when
+                // the tiles land. What grows while one is under way only moves
+                // its end, so a turn's last growths, 20 to 50 ms apart, are one
+                // motion.
                 //
                 // **And it lets a finished answer's ink finish first**:
                 // `waitForChunksToSettle` has the whole of that, and why it
@@ -1578,17 +1545,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     // back from somewhere they chose to be is the one thing
                     // this screen never does.
                     guard !Task.isCancelled, follow.followsGrowth else { return }
-                    scrollThreadItself {
-                        withAnimation(threadMotion) {
-                            proxy.scrollTo(askThreadFoot, anchor: .bottom)
-                        }
-                    }
-                    #if os(iOS)
-                    let holds = follow.readerHolds
-                    try? await Task.sleep(for: AskScrollFollow.followQuiet)
-                    guard !Task.isCancelled, follow.fellShort(since: holds) else { return }
-                    scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
-                    #endif
+                    glideThread { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
                 }
                 // **A resize keeps a reader at the foot there**: a phone turned
                 // on its side, a window dragged, iPhone Duo opened or closed.
@@ -1604,26 +1561,23 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // over a reader who may be anywhere in the thread.
                 .task(id: follow.footRequests) {
                     guard follow.keepsFootThroughResize, follow.isScrollable else { return }
+                    follow.endGlide()
                     scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
                 }
-                #if os(iOS)
                 // **An answered card leaves the thread at its end**
-                // (`AskScrollFollow.cardAnswered()`). Instant, and from
-                // `onChange` where the scrolls above are tasks: the row is
-                // built already, and a task's scroll could come a frame after
-                // the card moved. On iOS alone, where it was traced.
+                // (`AskScrollFollow.cardAnswered()`), and an opening chat is
+                // kept at its own. Instant, and from `onChange` where the
+                // scrolls above are tasks: the row is built already, and a
+                // task's scroll could come a frame after the card moved. To the
+                // stack's bottom, for an opening chat's foot may not be built
+                // (`askThreadEnd`).
                 .onChange(of: follow.endRequests) { _, _ in
-                    scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
+                    scrollThreadItself { proxy.scrollTo(askThreadEnd, anchor: .bottom) }
                 }
-                #endif
                 .onChange(of: jumpRequest) { _, _ in
-                    scrollThreadItself {
-                        withAnimation(threadMotion) {
-                            // The stack's bottom, not the foot inside it:
-                            // `askThreadEnd` has the trace.
-                            proxy.scrollTo(askThreadEnd, anchor: .bottom)
-                        }
-                    }
+                    // The stack's bottom, not the foot inside it:
+                    // `askThreadEnd` has the trace.
+                    glideThread { proxy.scrollTo(askThreadEnd, anchor: .bottom) }
                 }
         }
     }
@@ -1689,7 +1643,19 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // (`AskScrollFollow.questionPlaced(_:of:)`). On the whole of the
             // content, paddings included, so its origin is the content's.
             .coordinateSpace(AskScrollFollow.threadContent)
+            // The stage's animation, for what the rows draw (a follow-up flying
+            // to the question it becomes), given back inside the scroll view
+            // that goes without it (below).
+            .animation(reduceMotion ? .none : AskStage.animation, value: stage)
         }
+        // **Not for the scroll view itself.** In an animated update the scroll
+        // view animates its own offset as its content changes size, over
+        // whatever the follow asks of it. Traced on an iPhone 18 Pro
+        // simulator: a follow-up tapped took 190 pt of bank away as its
+        // question arrived, and the thread dropped 190 pt in a frame and came
+        // back up on the stage's spring, with every step of the glide asking
+        // for where it had been.
+        .animation(nil, value: stage)
         // The edge effect under the bar and the keyboard on a drag, each
         // platform's own (`askScreenScrollChrome()`).
         .askScreenScrollChrome(composerHasFocus: isComposerFocused) { putKeyboardAway() }
@@ -1702,6 +1668,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // and what to reproduce before reinstating it: ARCHITECTURE.md,
         // Rejected designs.
         .defaultScrollAnchor(.top, for: .alignment)
+        // A chat read back or opened is at its end from its first frame.
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
         // **All five numbers, raw**, because two consecutive samples are what
         // say whether the reader moved or the thread grew away from them:
         // `AskThreadGeometry` does the arithmetic and carries the trace for
@@ -1722,14 +1690,12 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         } action: { _, metrics in
             follow.geometryChanged(metrics)
         }
-        // What lets the check after the follow tell a hand on the thread from
-        // the thread's own motion (`AskScrollFollow.fellShort(since:)`). On iOS
-        // alone, like the check; the follow's task says why.
-        #if os(iOS)
+        // What lets a hand on the thread take it from a glide, and the follow
+        // leave a scroll of the reader's alone.
         .onScrollPhaseChange { _, phase in
             follow.scrollPhaseChanged(phase)
         }
-        #endif
+        .modifier(AskThreadGliding(follow: follow))
         .transition(reduceMotion ? AnyTransition(.opacity) : AnyTransition(.blurReplace))
     }
 

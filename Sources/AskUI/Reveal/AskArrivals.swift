@@ -223,8 +223,8 @@ nonisolated enum AskArrivals {
     /// parse takes such a pair out of the parser's hands
     /// (`AskMarkdown.unspacedBold(in:)`), and it is bolded once the rest has
     /// parsed.
-    static func parse(_ text: String) -> AttributedString {
-        let reading = AskMarkdown.parse(text)
+    static func parse(_ text: String, isWriting: Bool = false) -> AttributedString {
+        let reading = AskMarkdown.parse(text, isWriting: isWriting)
         var parsed = reading.parsed
         // Collect first, then mutate: `runs` is invalidated by a write through
         // the string it was taken from.

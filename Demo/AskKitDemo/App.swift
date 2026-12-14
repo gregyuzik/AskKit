@@ -169,7 +169,7 @@ final class DemoHost {
     private(set) var screen: DemoScreen
 
     /// The seam both engines are built on.
-    @ObservationIgnored let seam: AppleModelSeam
+    @ObservationIgnored let seam: any AskModelSeam
 
     @ObservationIgnored private var library: DemoAsk<DemoDomain>?
     @ObservationIgnored private var assistant: DemoAsk<DemoAssistantDomain>?
@@ -189,7 +189,9 @@ final class DemoHost {
     init(opening choice: DemoDomainChoice, remembersChoice: Bool, launchLink: URL? = nil) {
         // Undeclared: the demo's entitlements carry no Private Cloud Compute,
         // and a request from a process without it is a fatal trap.
-        let seam = AppleModelSeam.make(privateCloudCompute: .undeclared)
+        let seam: any AskModelSeam = CommandLine.arguments.contains(DemoLaunchArgument.scriptedStream)
+            ? DemoScriptedSeam()
+            : AppleModelSeam.make(privateCloudCompute: .undeclared)
         self.seam = seam
         self.remembersChoice = remembersChoice
         self.launchLink = launchLink
@@ -342,14 +344,14 @@ final class DemoHost {
 @Observable
 final class DemoAsk<Domain: AskDomain> {
     let domain: Domain
-    let seam: AppleModelSeam
+    let seam: any AskModelSeam
     let engine: AskEngine<Domain>
     let store: AskConversationStore<Domain>
 
     /// What the settings card's diagnostics row runs (`runEval()`).
     @ObservationIgnored private let scenarios: [AskScenario]
 
-    init(domain: Domain, scenarios: [AskScenario], seam: AppleModelSeam) {
+    init(domain: Domain, scenarios: [AskScenario], seam: any AskModelSeam) {
         let engine = AskEngine(domain: domain, seam: seam)
         self.domain = domain
         self.seam = seam
@@ -381,14 +383,14 @@ final class DemoAsk<Domain: AskDomain> {
 
 extension DemoAsk where Domain == DemoDomain {
     /// The library: thirty things behind one search.
-    convenience init(seam: AppleModelSeam) {
+    convenience init(seam: any AskModelSeam) {
         self.init(domain: DemoDomain(), scenarios: DemoDomain.scenarios, seam: seam)
     }
 }
 
 extension DemoAsk where Domain == DemoAssistantDomain {
     /// The assistant, with the list its reminders go to.
-    convenience init(seam: AppleModelSeam) {
+    convenience init(seam: any AskModelSeam) {
         self.init(
             domain: DemoAssistantDomain(reminders: DemoReminderList()), scenarios: DemoAssistantDomain.scenarios, seam: seam
         )

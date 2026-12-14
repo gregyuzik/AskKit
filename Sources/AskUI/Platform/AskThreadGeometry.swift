@@ -90,16 +90,10 @@ nonisolated struct AskThreadGeometry: Equatable {
     /// `contentHeight`. A keyboard changes `containerHeight`, and a rotation
     /// or a window resize changes `containerWidth` with it. A bar resolving
     /// its height changes `insetTop`. What decreases `offset` with all four
-    /// unchanged is a drag, a wheel, a trackpad, or the momentum of one, **and
-    /// the thread's own scroll.** Traced on an iPhone 17 Pro simulator, a
-    /// follow that reached the foot at 3673.6 was back at 3453.3 20 ms later
-    /// with the content unchanged and no finger on the glass. Two samples
-    /// can't tell that from a drag. On iOS, where it was traced,
-    /// `AskScrollFollow.fellShort(since:)` answers it, and
-    /// `AskScrollFollow.geometryChanged(_:at:)` sets aside the step that the
-    /// scroll bringing a new question into view, or the pill's, takes while it
-    /// glides; on the other platforms nothing does. The steps a resize takes
-    /// are set aside on every platform. Scrolling back down increases the
+    /// unchanged is a drag, a wheel, a trackpad, or the momentum of one, **or
+    /// the thread's own glide back up**, under content that got shorter, which
+    /// `AskScrollFollow.geometryChanged(_:at:)` sets aside, as it does the
+    /// steps a resize takes. Scrolling back down increases the
     /// offset, and needs no special case: arriving within `followWithin` of
     /// the last turn's end is what says the reader is back.
     func readerScrolledUp(from previous: AskThreadGeometry) -> Bool {

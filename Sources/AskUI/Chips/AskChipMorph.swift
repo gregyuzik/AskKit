@@ -130,7 +130,10 @@ private struct AskChipMorphEffect: ViewModifier {
 
     func body(content: Content) -> some View {
         let namespace = AskChipMorph.joinsTheMorph(under: redaction) ? shared : nil
-        content.matchedGeometryEffect(id: id, in: namespace ?? alone)
+        // **The place and not the size.** The question is set larger than the
+        // chip, so at the chip's width it was cut short with an ellipsis until
+        // it landed.
+        content.matchedGeometryEffect(id: id, in: namespace ?? alone, properties: .position)
     }
 }
 

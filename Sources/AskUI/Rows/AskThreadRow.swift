@@ -337,21 +337,32 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                     onStop: onStop,
                     mark: { mark(true) }
                 )
+                // Gone before the first words have any ink to speak of: they
+                // are drawn where it stood, and on the stage's own animation
+                // it showed through them.
+                .transition(AsymmetricTransition(
+                    insertion: OpacityTransition(), removal: OpacityTransition().animation(.easeOut(duration: 0.1))
+                ))
             }
             if !turn.text.isEmpty {
-                AskAnswerProse(
-                    attributed: turn.parsed,
-                    chunks: turn.chunks,
-                    isComplete: turn.isComplete,
-                    accent: accent,
-                    spectrum: spectrum,
-                    hasVoiceOver: $proseHasVoiceOver,
-                    takesFocus: waitRowHandoff == .prose,
-                    onFocusTaken: { waitRowHandoff = nil },
-                    onStop: onStop,
-                    onCopy: onCopyAnswer,
-                    links: proseLinks
-                )
+                ZStack(alignment: .topLeading) {
+                    // The wait row's room, until the answer is whole, so the
+                    // turn never gets shorter as its first words land.
+                    if !turn.isComplete { AskWaitRowSpace() }
+                    AskAnswerProse(
+                        attributed: turn.parsed,
+                        chunks: turn.chunks,
+                        isComplete: turn.isComplete,
+                        accent: accent,
+                        spectrum: spectrum,
+                        hasVoiceOver: $proseHasVoiceOver,
+                        takesFocus: waitRowHandoff == .prose,
+                        onFocusTaken: { waitRowHandoff = nil },
+                        onStop: onStop,
+                        onCopy: onCopyAnswer,
+                        links: proseLinks
+                    )
+                }
             }
             // Tiles below the prose: the sentence is the answer, the tiles are
             // what it stood on.

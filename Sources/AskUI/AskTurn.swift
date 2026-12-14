@@ -252,9 +252,14 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// Take a snapshot of the prose, so only the new words fade in: what
     /// didn't change keeps its arrival, and chunks older than 0.8 s, all
     /// settled by then, merge into one stretch (`AskArrivals.chunks`).
-    mutating func write(_ next: String, at now: TimeInterval) {
-        guard next != text else { return }
-        let parsedNext = AskArrivals.parse(next)
+    ///
+    /// `isWhole` is the answer's own text, with nothing after it. The same
+    /// words can read differently then (`AskMarkdown.closingBold(in:isWriting:)`),
+    /// so they are read again.
+    mutating func write(_ next: String, at now: TimeInterval, isWhole: Bool = false) {
+        guard next != text || isWhole else { return }
+        let parsedNext = AskArrivals.parse(next, isWriting: !isWhole)
+        guard next != text || parsedNext != parsed else { return }
         chunks = AskArrivals.chunks(chunks, from: parsed, to: parsedNext, at: now)
         let common = AskArrivals.commonPrefixLength(parsed.characters, parsedNext.characters)
         parsed = parsedNext
@@ -283,7 +288,7 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// Shown and saved as the engine gave it: `AskEngine` has read it
     /// (`AskReplyReader`), and the thread reads it back as saved.
     mutating func settle(_ answer: AskAnswer<Row>, at now: TimeInterval) {
-        write(answer.text, at: now)
+        write(answer.text, at: now, isWhole: true)
         self.answer = answer
     }
 

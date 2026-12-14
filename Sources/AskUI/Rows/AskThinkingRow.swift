@@ -33,7 +33,7 @@ struct AskThinkingRow<Mark: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
-    @ScaledMetric(relativeTo: .body) private var markSize: CGFloat = 26
+    @ScaledMetric(relativeTo: .body) private var markSize = AskWaitRowSpace.mark
     /// VoiceOver's focus on the row. Held by `AskThreadRow`, which outlives
     /// the row, so it can tell whether the row had the focus as it went
     /// (`AskWaitRowHandoff`).
@@ -76,7 +76,7 @@ struct AskThinkingRow<Mark: View>: View {
         // so the mark keeps its place beside the live line. With both lines
         // beside one centered mark, the glyph would drop half a line the moment
         // a second phrase arrived.
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: AskWaitRowSpace.lineGap) {
             earlierLine
             HStack(spacing: 10) {
                 mark
@@ -130,13 +130,14 @@ struct AskThinkingRow<Mark: View>: View {
 
     /// The phrase the live one replaced, or the space it will occupy.
     ///
-    /// **Drawn empty rather than not drawn at all.** An empty `Text` still
-    /// reserves its line, so the row stands at its full height from the first
-    /// frame and the thread under it never moves when a second phrase lands
-    /// (house rule 4). `AskTierCaption` makes the same reservation with
-    /// `Text(verbatim: "")` to stop the navigation bar changing height mid-turn.
-    /// Measured at `.subheadline` in an `NSHostingView`: 30 pt with the upper
-    /// line empty, 30 pt with it filled, against 14 pt for one line alone.
+    /// **A space rather than nothing**, so the row stands at its full height
+    /// from the first frame and the thread under it never moves when a second
+    /// phrase lands (house rule 4). Not an empty `Text`, which is 14 pt tall on
+    /// iOS whatever the text size, and stays so under
+    /// `lineLimit(_:reservesSpace:)`: measured on an iPhone 18 Pro simulator,
+    /// a line of `.subheadline` is 18 pt at the default size and 59 at the
+    /// largest, so the row grew 4 pt and 45 as the phrase came. A space is a
+    /// line's height at every size.
     ///
     /// **`verbatim` because the phrase is already localized:** either
     /// `AskActivityPhrase` resolved it or the domain wrote it.
@@ -154,7 +155,7 @@ struct AskThinkingRow<Mark: View>: View {
     /// truncation for a question the reader is being asked to choose; this is
     /// neither a question nor current, and a fixed line is what holds the height.
     private var earlierLine: some View {
-        Text(verbatim: window.previous ?? "")
+        Text(verbatim: window.previous ?? " ")
             .font(.subheadline)
             .askDeemphasizedText()
             .opacity(contrast == .increased ? 1 : 0.45)
@@ -180,6 +181,32 @@ struct AskThinkingRow<Mark: View>: View {
             bundle: #bundle,
             comment: "Appended to the Ask wait row: how many of the reader's own items the turn has read so far."
         )
+    }
+}
+
+/// The room the wait row takes, with nothing in it: what the answer's first
+/// line is given until the answer is whole (`AskThreadRow`).
+///
+/// **The wait row is two lines and the first words are one.** Without this the
+/// turn got 26 pt shorter as they landed and 23 pt taller a line later, and the
+/// thread, following its end, dipped and came back. Its lines are spaces, for
+/// the reason the wait row's empty one is.
+struct AskWaitRowSpace: View {
+    static let mark: CGFloat = 26
+    static let lineGap: CGFloat = 2
+
+    @ScaledMetric(relativeTo: .body) private var markSize = Self.mark
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Self.lineGap) {
+            Text(verbatim: " ")
+            HStack(spacing: 0) {
+                Color.clear.frame(width: 1, height: markSize)
+                Text(verbatim: " ")
+            }
+        }
+        .font(.subheadline)
+        .accessibilityHidden(true)
     }
 }
 

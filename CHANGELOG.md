@@ -120,6 +120,19 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ### Fixed
 
+- **The chat no longer jumps as an answer ends.** With its tiles and its follow-ups landing a moment apart,
+  the chat could stand still for half a second and then jump to its end, 389 pt in one frame. Every scroll
+  the screen makes of its own is now one glide, which what lands on the way only carries further. It stops
+  under a finger. A chat you open is at its end from the start.
+- **A follow-up you tap no longer drops the chat.** The chat fell by the height of the suggestions, 190 pt,
+  and came back up. It stays where it is now, and the suggestion carries all its words across to become the
+  question; it used to be cut short on the way.
+- **A name in bold is bold from its first letter.** While the answer was being written, the name came up with
+  its asterisks, moved as they went, and faded in a second time. An answer stopped inside a name keeps it
+  bold, in `AskAnswer.plainText` too.
+- **The first words take the wait row's place without moving the chat**, and no longer show through it.
+- **The wait row keeps its height as its second phrase comes in.** On iOS the line kept for it was 14 pt at
+  every text size, so the chat moved 4 pt at the default size and 45 pt at the largest.
 - **The first screen and the composer move with the keyboard as one piece.** The mark, the suggestions, the
   composer and the copy going away each ran on an animation of its own, and the suggestions trailed the
   keyboard by about an eighth of a second. Everything now starts with the keyboard, moves on its spring and
