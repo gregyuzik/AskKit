@@ -14,20 +14,35 @@ import Testing
         return CGFloat(try #require(renderer.cgImage).height)
     }
 
-    /// **As tall as the wait row at every text size**, or the turn changes
-    /// height as its first words land and the thread moves under them.
-    @Test(arguments: [DynamicTypeSize.xSmall, .large, .xxxLarge, .accessibility1, .accessibility5])
-    func itIsAsTallAsTheWaitRow(size: DynamicTypeSize) throws {
-        struct Row: View {
-            @AccessibilityFocusState private var isFocused: Bool
-            var body: some View {
-                AskThinkingRow(
-                    window: AskWaitWindow().advanced(to: "Thinking…").advanced(to: "Reading"), rowsRead: 0, accent: .blue,
-                    hasVoiceOver: $isFocused
-                ) { Color.blue }
-            }
+    private struct Row: View {
+        @AccessibilityFocusState private var isFocused: Bool
+        let phrases: [String]
+
+        var body: some View {
+            AskThinkingRow(
+                window: phrases.reduce(AskWaitWindow()) { $0.advanced(to: $1) }, rowsRead: 0, accent: .blue,
+                hasVoiceOver: $isFocused
+            ) { Color.blue }
         }
-        #expect(try height(AskWaitRowSpace(), at: size) == height(Row(), at: size))
+    }
+
+    nonisolated private static let sizes: [DynamicTypeSize] = [.xSmall, .large, .xxxLarge, .accessibility1, .accessibility5]
+
+    /// **As tall as the wait row at every text size**, or the turn changes
+    /// height as its first words land and the thread moves under them. The Mac
+    /// draws every size alike, so it is the iOS run that tells.
+    @Test(arguments: sizes)
+    func itIsAsTallAsTheWaitRow(size: DynamicTypeSize) throws {
+        let row = try height(Row(phrases: ["Thinking…", "Reading"]), at: size)
+        #expect(try height(AskWaitRowSpace(), at: size) == row)
+    }
+
+    /// The line over the live one is kept for the phrase it will hold.
+    @Test(arguments: sizes)
+    func theWaitRowKeepsItsHeightAsItsSecondPhraseComes(size: DynamicTypeSize) throws {
+        let one = try height(Row(phrases: ["Thinking…"]), at: size)
+        let two = try height(Row(phrases: ["Thinking…", "Reading"]), at: size)
+        #expect(one == two)
     }
 }
 

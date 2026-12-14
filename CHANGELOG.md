@@ -131,6 +131,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
   its asterisks, moved as they went, and faded in a second time. An answer stopped inside a name keeps it
   bold, in `AskAnswer.plainText` too.
 - **The first words take the wait row's place without moving the chat**, and no longer show through it.
+- **The wait row keeps its height as its second phrase comes in.** On iOS the line kept for it was 14 pt at
+  every text size, so the chat moved 4 pt at the default size and 45 pt at the largest.
 - **The first screen and the composer move with the keyboard as one piece.** The mark, the suggestions, the
   composer and the copy going away each ran on an animation of its own, and the suggestions trailed the
   keyboard by about an eighth of a second. Everything now starts with the keyboard, moves on its spring and
