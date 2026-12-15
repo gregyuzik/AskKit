@@ -494,7 +494,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 heldFoldSplit = foldSplit
             }
         }
-        .background { AskKeyboardReader(window: screenWindow) { keyboardMoved(isUp: $0) } }
+        .background {
+            AskKeyboardReader(window: screenWindow) { keyboardMoved(isUp: $0) } barsRose: { barsRose() }
+        }
         #endif
         // Below the bar, so the composer is inside the Stage transaction. Above
         // it, the bar's contents are outside every animation scope on the
@@ -576,7 +578,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             conversation.safeAreaInset(edge: .bottom) { composerBar }
                 // A trip to an item's page leaves the thread where it was,
                 // though the face leaves the slot under the page.
-                .modifier(AskSlotSpaceKeeper(composerRests: composerRests))
+                .modifier(AskSlotSpaceKeeper(composerRests: composerRests, composerIsHeldUp: composerHeldUp))
         }
         #else
         conversation.safeAreaBar(edge: .bottom) { composerBar }
@@ -1461,6 +1463,21 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
     }
 
+    #if os(iOS)
+    /// The bars under the thread took more of its foot: the reader tapped a
+    /// minimized tab bar, and it opened with the slot above it. One at rest at
+    /// the thread's end goes up with it, and one anywhere else stays where they
+    /// are (`AskScrollFollow.restsAtItsEnd(at:)`).
+    ///
+    /// Under Reduce Motion the glide goes at once, where the screen's other
+    /// scrolls ask the `ScrollViewReader` for the end by name: the end is on
+    /// screen here, so its place is known and needs no building.
+    private func barsRose() {
+        guard follow.restsAtItsEnd() else { return }
+        scrollThreadItself { follow.glideToEnd(atOnce: reduceMotion) }
+    }
+    #endif
+
     private var thread: some View {
         ScrollViewReader { proxy in
             threadScroll
@@ -1663,9 +1680,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // rather than floating it in the middle.
         //
         // **No `.sizeChanges` anchor, and that is a measurement, not an
-        // omission:** the anchor never moved this thread, so the follow is an
-        // explicit `scrollTo` on the foot (see `thread`). Why not the anchor,
-        // and what to reproduce before reinstating it: ARCHITECTURE.md,
+        // omission:** it holds a reader at the thread's end through every
+        // change of size, the keyboard and the rows they open in place
+        // included, and cuts into the glide. So the follow and a tab bar's rise
+        // are glides of the screen's own. What was measured: ARCHITECTURE.md,
         // Rejected designs.
         .defaultScrollAnchor(.top, for: .alignment)
         // A chat read back or opened is at its end from its first frame.

@@ -762,6 +762,20 @@ import Testing
         #expect(late.offset == onTime.offset)
     }
 
+    /// The first step can come inside the update that set the glide off, where
+    /// a position written moves nothing, so it isn't the one that arrives.
+    @Test func aGlideThatGoesAtOnceIsThereInTheNextFrame() {
+        let now: TimeInterval = 100
+        let follow = onAPhone(at: now)
+        follow.geometryChanged(Self.sample(distanceFromContentFoot: 56), at: now)
+        follow.glideToEnd(atOnce: true)
+        let end = Self.sample(distanceFromContentFoot: 0).visibleTop
+        #expect(follow.glideStep(after: 0) == end - 56)
+        #expect(follow.isGliding)
+        #expect(follow.glideStep(after: 1.0 / 60) == end)
+        #expect(!follow.isGliding)
+    }
+
     @Test func aHandOnTheThreadTakesItFromTheGlide() {
         let now: TimeInterval = 100
         let follow = onAPhone(at: now)
@@ -1230,6 +1244,120 @@ import Testing
         #expect(abs(fits.distanceFromContentFoot) <= 1, "At its end, and all of it on screen.")
         follow.cardAnswered()
         #expect(follow.endRequests == 0)
+    }
+
+    // MARK: - The tab bar opening under the thread
+
+    /// A thread at rest at its end over a minimized tab bar, and the same
+    /// thread once a tap has opened the bar with the slot above it, as traced
+    /// on an iPhone 18 Pro simulator.
+    private static let overAMinimizedBar = AskThreadGeometry(
+        contentHeight: 1013, containerHeight: 675, insetTop: 116, offset: 222, containerWidth: 402
+    )
+
+    private static func overAnOpenBar(_ before: AskThreadGeometry) -> AskThreadGeometry {
+        var after = before
+        after.containerHeight -= 56
+        return after
+    }
+
+    /// The scroll view's sample with the new inset comes before the bars are
+    /// heard to rise, over a thread at its end or where a follow left it,
+    /// 10.7 pt short.
+    @Test(arguments: [222, 211.3] as [CGFloat])
+    func aBarOpeningTakesAThreadAtItsEndToTheNewOne(_ offset: CGFloat) {
+        let follow = AskScrollFollow()
+        var thread = Self.overAMinimizedBar
+        thread.offset = offset
+        follow.geometryChanged(thread, at: 100)
+        thread = Self.overAnOpenBar(thread)
+        follow.geometryChanged(thread, at: 110)
+        #expect(follow.restsAtItsEnd(at: 110))
+        follow.glideToEnd()
+        _ = glide(follow, through: &thread, at: 110)
+        #expect(thread.offset == 278)
+        #expect(follow.isAtFoot)
+        #expect(!follow.showsJumpPill)
+
+        // Minimized again, with the thread at that end, and opened again.
+        follow.geometryChanged(Self.overAMinimizedBar, at: 120)
+        follow.geometryChanged(Self.overAnOpenBar(Self.overAMinimizedBar), at: 130)
+        #expect(follow.restsAtItsEnd(at: 130))
+    }
+
+    /// A reader who has scrolled up, until the last turn's foot is out of view
+    /// or a long way, stays there.
+    @Test(arguments: [209, 132.7, -116] as [CGFloat])
+    func aBarOpeningMovesNoReaderWhoIsElsewhere(_ offset: CGFloat) {
+        let follow = AskScrollFollow()
+        var elsewhere = Self.overAMinimizedBar
+        elsewhere.offset = offset
+        follow.geometryChanged(elsewhere, at: 100)
+        follow.geometryChanged(Self.overAnOpenBar(elsewhere), at: 110)
+        #expect(!follow.restsAtItsEnd(at: 110))
+    }
+
+    @Test(arguments: [ScrollPhase.tracking, .interacting, .decelerating, .animating])
+    func aBarOpeningInMotionLeavesTheMotionAlone(_ phase: ScrollPhase) {
+        let follow = AskScrollFollow()
+        follow.geometryChanged(Self.overAMinimizedBar, at: 100)
+        follow.scrollPhaseChanged(phase, at: 110)
+        #expect(!follow.restsAtItsEnd(at: 110))
+    }
+
+    /// A bar tapped open while the thread follows an answer: the glide under
+    /// way lands over the open bar, with nothing asked of it.
+    @Test func aBarOpeningMidGlideOnlyMovesTheEnd() {
+        let follow = AskScrollFollow()
+        var thread = Self.overAMinimizedBar
+        follow.streamingChanged(true, at: 100)
+        follow.geometryChanged(thread, at: 100)
+        thread.contentHeight += 116
+        follow.geometryChanged(thread, at: 100.1)
+        follow.glideToEnd()
+        _ = glide(follow, through: &thread, frames: 5, at: 100.1)
+        thread = Self.overAnOpenBar(thread)
+        follow.geometryChanged(thread, at: 100.2)
+        #expect(!follow.restsAtItsEnd(at: 100.2))
+        _ = glide(follow, through: &thread, at: 100.2)
+        #expect(thread.distanceFromContentFoot == 0)
+    }
+
+    @Test func aBarOpeningMayLeaveAThreadThatFittedWithSomewhereToGo() {
+        let follow = AskScrollFollow()
+        // No thread on screen yet: the bars rise under the first screen too.
+        #expect(!follow.restsAtItsEnd(at: 90))
+
+        var fits = Self.overAMinimizedBar
+        fits.contentHeight = 650
+        fits.offset = -116
+        follow.geometryChanged(fits, at: 100)
+        follow.glideToEnd()
+        #expect(!follow.isGliding, "All of it is over a minimized bar,")
+        fits = Self.overAnOpenBar(fits)
+        follow.geometryChanged(fits, at: 110)
+        #expect(follow.restsAtItsEnd(at: 110))
+        follow.glideToEnd()
+        _ = glide(follow, through: &fits, at: 110)
+        #expect(fits.visibleTop == 31, "and not over an open one.")
+    }
+
+    /// The bars' new inset is a resize's last step, and a chat being laid out
+    /// is sent to its end by its own samples: each is there at once.
+    @Test func barsThatRiseInAResizeOrAnOpeningAreTheirs() {
+        let turned = AskScrollFollow()
+        turned.geometryChanged(Self.upright, at: 100)
+        turned.geometryChanged(Self.traced(width: 750, container: 250, content: 1540, offset: 871), at: 100.023)
+        #expect(!turned.restsAtItsEnd(at: 100.24))
+        #expect(turned.keepsFootThroughResize(at: 100.24))
+
+        let opened = AskScrollFollow()
+        _ = opened.threadAppeared(lastTurn: UUID(), streaming: false, opens: true, at: 100)
+        opened.geometryChanged(Self.overAMinimizedBar, at: 100.1)
+        let asked = opened.endRequests
+        opened.geometryChanged(Self.overAnOpenBar(Self.overAMinimizedBar), at: 100.2)
+        #expect(!opened.restsAtItsEnd(at: 100.2))
+        #expect(opened.endRequests == asked + 1)
     }
 
     // MARK: - A resize on a loaded device

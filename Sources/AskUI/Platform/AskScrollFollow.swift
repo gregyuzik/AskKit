@@ -203,6 +203,30 @@ final class AskScrollFollow {
         endRequests += 1
     }
 
+    /// Whether the thread is at rest at `now` where the reader left it, with
+    /// the last turn's end in view: who goes up with the bars as they take
+    /// more of the thread's foot (`AskScreen.barsRose()`). A tap on a
+    /// minimized tab bar opens it with the slot above it, 56 pt up the thread.
+    ///
+    /// **The scroll view keeps its offset there.** A plain `ScrollView` in a
+    /// tab view with a bottom accessory is left 56 pt short of its end by the
+    /// same tap, on an iPhone 18 Pro simulator with iOS 27.3.
+    /// `defaultScrollAnchor(.bottom, for: .sizeChanges)` takes it along, and
+    /// isn't used: ARCHITECTURE.md, Rejected designs.
+    ///
+    /// **From where the reader left the thread** (`footDistanceAsLeft`): the
+    /// scroll view's sample with the new inset, whose own distance is 56 pt
+    /// more, comes before the bars are heard to rise.
+    ///
+    /// Not while a hand or a glide is moving it: the hand takes the thread from
+    /// there, and the glide reads the end again at every step. Nor in a resize
+    /// or a chat's opening, which each keep the foot themselves.
+    func restsAtItsEnd(at now: TimeInterval = Date.timeIntervalSinceReferenceDate) -> Bool {
+        lastGeometry != nil && scrollPhase == .idle && glide == nil
+            && !isResizeUnderWay(at: now) && !isOpening(at: now)
+            && footDistanceAsLeft <= Self.restingTrailingSpace
+    }
+
     /// The last turn's measured height: the follow's trigger, and nothing
     /// else.
     ///
@@ -686,10 +710,11 @@ final class AskScrollFollow {
     /// Sets off for the thread's end, or goes on there: a glide under way reads
     /// the end again at every step, so a growth on the way needs nothing.
     ///
-    /// Not while the reader is scrolling, who would be pulled along.
-    func glideToEnd() {
+    /// Not while the reader is scrolling, who would be pulled along. With
+    /// `atOnce` it is there in one step (`AskThreadGlide.goesAtOnce`).
+    func glideToEnd(atOnce: Bool = false) {
         guard glide == nil, isScrollable, !isReaderScrolling, let lastGeometry else { return }
-        glide = AskThreadGlide(from: lastGeometry.offset)
+        glide = AskThreadGlide(from: lastGeometry.offset, atOnce: atOnce)
         isGliding = true
     }
 
