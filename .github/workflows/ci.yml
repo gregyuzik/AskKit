@@ -3,7 +3,7 @@
 # reports every platform. Three don't run here: the soft-deprecation check
 # (scripts/soft-deprecation-check.sh), a local run, and the package's tests on
 # the iOS simulator (scripts/ci.sh test-ios) and the UI smoke suite
-# (scripts/ui-smoke.sh), which the maintainers' push gate runs. A
+# (scripts/ui-smoke.sh), which run by hand (CONTRIBUTING.md). A
 # hosted runner is a virtual Mac, and its simulator drew a view in up to a
 # minute, which starved the main actor that half the suite's deadlines run on.
 name: CI

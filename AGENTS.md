@@ -101,16 +101,15 @@ What a change has to pass: `CONTRIBUTING.md`. Deeper notes: `.claude/references/
     there start with `//`: the digester runs the file through the C preprocessor, and a `#` line
     empties the list, so the step refuses one. The push gate runs it after `test`, and counts the
     allowlist as part of the tree.
-  - `scripts/ci.sh test-ios` and `scripts/ci.sh ui-smoke [TEST]` run in the push gate when it has
-    `PREPUSH_LIB` (the maintainers'), never in CI, whose virtual Mac draws views too slowly for the
-    suites' deadlines. The gate builds their tests first (`build-ios-tests`, `build-ui-smoke`), then
-    holds an iPhone seat while they run, and runs `ui-smoke` (about 20 minutes on one seat) only when
-    the push changes a file under `Sources/AskUI/` or `Demo/`, a script that runs it, or the gate.
-    Before `ui-smoke` the gate tries for the other iPhone too (the lib's `gate_sim_extra`, which never
-    waits: one seat whenever a gate is queued or anyone else wants it); with it, `ui-smoke` splits the
-    suite in two halves by the last run's per-test times and runs them at once, one a seat
-    (`ASKKIT_SIM_2`). Never `-parallel-testing-worker-count`: it clones the simulator. Run alone,
-    each builds its tests first. Without `PREPUSH_LIB`, CONTRIBUTING.md says when to run them yourself.
+  - **No gate runs a simulator** (Greg, 2026-12-14: "can we get rid of them? it takes too much
+    time. I want regular unit tests"; "unless you're testing the fix"). The push gate runs the unit
+    tests on the Mac and only builds the iOS tests (`build-ios-tests`, `build-ui-smoke`), and CI's
+    virtual Mac draws views too slowly to run them. Whoever changes an `os(iOS)` leg or the screen
+    runs the tests that cover the change on a seat they hold, `scripts/ci.sh test-ios` or
+    `scripts/ui-smoke.sh <test>` (the whole UI suite is 12 to 26 minutes; run the tests the change
+    touches), and the PR body says what ran. With a second iPhone's UDID in `ASKKIT_SIM_2`, `ui-smoke`
+    splits the suite over both seats. Never `-parallel-testing-worker-count`: it clones the simulator.
+    Run alone, each builds its tests first.
   - No test races a deadline on the wall clock. A bound that has only to expire may expire there;
     a deadline that has to fall at a point in the turn passes on a `TestClock`: build the engine
     on one, wait for a hold or a sign that the engine has read what the deadline keeps (a turn's

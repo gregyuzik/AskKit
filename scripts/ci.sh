@@ -27,7 +27,8 @@
 #   demo             the demo's three apps and its UI-test bundle
 #   all              checks, test, api, builds and demo: the default, what CI
 #                    runs (one job each), and what the push gate runs with no
-#                    PREPUSH_LIB. With one it adds the iOS steps above.
+#                    PREPUSH_LIB. With one it adds build-ios-tests and
+#                    build-ui-smoke, and runs no simulator.
 #
 # Needs Xcode 27.2 or later and Python 3, plus
 # `brew install swiftlint shellcheck actionlint zizmor`.
@@ -37,13 +38,13 @@
 # that fails names the log to read.
 #
 # The iOS steps build and test for the simulator whose UDID is in $ASKKIT_SIM,
-# the seat the push gate holds for them, or else for one named iPhone 18 Pro.
-# With a second iPhone's UDID in $ASKKIT_SIM_2 (the gate's, when the lib's try
-# for the other iPhone got it), ui-smoke splits the whole suite over the two.
+# such as the seat a hold printed, or else for one named iPhone 18 Pro. With a
+# second iPhone's UDID in $ASKKIT_SIM_2, ui-smoke splits the whole suite over
+# the two.
 # test-ios and ui-smoke run their build step first, so a run by hand never
 # tests what an earlier build left, unless ASKKIT_TESTS_BUILT=1 says it just
-# ran: the push gate runs the build steps before it locks the seat, so nothing
-# compiles while it holds one.
+# ran, so a caller can build before it takes a seat and compile nothing while
+# it holds one.
 #
 # `test` and `test-ios`, once every check of theirs has passed, write how many
 # tests passed to the file $GATE_CHECK_PASSED names, when it names one: the
@@ -293,7 +294,7 @@ project_files() {
 # bundles build for the package's macOS floor and then can't load ("built for
 # macOS 27.2 which is newer than running OS"), so on GitHub Actions alone, on a
 # macOS under the floor, the tests are built and their warnings scanned but not
-# run, and the job says so in a warning. The push gate runs them. Anywhere else
+# run, and the job says so in a warning. Anywhere else
 # an old macOS fails as it always did.
 #
 # Two floors, one a way of counting. Each is its count, and leaves no room: a
@@ -492,15 +493,15 @@ ios_sim() {
 }
 
 # The package's tests on the iOS simulator, where every `os(iOS)` leg that
-# `swift test` on the Mac never compiles runs. The push gate runs them on the
-# seat it holds (a simulator holds one test run at a time); CI doesn't, since
-# its virtual Mac draws views too slowly for the suite's deadlines.
+# `swift test` on the Mac never compiles runs, on a seat you hold (a simulator
+# holds one test run at a time). Neither CI, whose virtual Mac draws views too
+# slowly for the suite's deadlines, nor the push gate runs them: the gate
+# builds them.
 #
 # build-ios-tests builds them (build-for-testing) for that simulator and scans
 # the build for warnings, and test-ios runs what it built
-# (test-without-building), so the push gate builds them before it takes the
-# seat and holds the seat only while they run. Run alone, test-ios builds them
-# first (ASKKIT_TESTS_BUILT, in the header).
+# (test-without-building). Run alone, test-ios builds them first
+# (ASKKIT_TESTS_BUILT, in the header).
 #
 # Its floors count tests passed, read from the result bundle (`passes_in`),
 # since `-quiet` keeps the per-test lines out of the log, and are lower than
@@ -554,10 +555,8 @@ step_test_ios() {
 }
 
 # The demo's UI smoke suite on the iOS simulator, which scripts/ui-smoke.sh
-# runs. CI builds the bundle and doesn't run it, and the push gate runs it only
-# for a push that changes the screen (Sources/AskUI/ or Demo/) or the scripts
-# that run it: a simulator UI test, about 20 minutes on one seat, would be the
-# flakiest part of a gate every change passes. `-project` is spelled out because from
+# runs by hand. CI and the push gate build the bundle and don't run it: the
+# whole suite is 12 to 26 minutes on one seat. `-project` is spelled out because from
 # the repo root xcodebuild otherwise resolves against `Package.swift`, which
 # has no such scheme. Its DerivedData and settings are `demo_build`'s, so it
 # starts from what `demo` built rather than from a cold DerivedData of Xcode's
@@ -635,9 +634,9 @@ step_ui_smoke() { # [test]
   say "UI tests passed: $passes"
 }
 
-# ui-smoke on two seats: the push gate's iPhone and, in $ASKKIT_SIM_2, the
-# other iPhone, when the lib's try got it (prepush-lib.sh's gate_sim_extra;
-# a simulator is never cloned, so `-parallel-testing-worker-count` is out).
+# ui-smoke on two seats: $ASKKIT_SIM's iPhone and, in $ASKKIT_SIM_2, the
+# other one (a simulator is never cloned, so `-parallel-testing-worker-count`
+# is out).
 # The suite splits into two halves of about the same time, by each test's
 # duration in the last run's result bundles (ui-smoke.xcresult, or the two
 # halves', the newest bundle's time counting), a test with no time taking the
@@ -649,8 +648,8 @@ step_ui_smoke() { # [test]
 # .xctestrun build-ui-smoke wrote, so neither reads the project or writes the
 # DerivedData the other uses; each has its own log and result bundle. The run
 # counts as ui-smoke does: no test failed in either half, and a test passed.
-# A TERM or INT stops both runs before it exits, so the gate never lets a seat
-# go under a live run.
+# A TERM or INT stops both runs before it exits, so a hold never lets a seat go
+# under a live run.
 #
 # ui_smoke_plan finds the .xctestrun (the one for this SDK; none, or more
 # than one, is one seat) and the split, in ui_xctestrun and ui_half_one;
@@ -782,7 +781,7 @@ ui_smoke_failed() { # seat exit
 }
 
 # Stops the runs ui_smoke_two started that are still going, and waits for
-# them, so no test run outlives this script on a seat the gate lets go.
+# them, so no test run outlives this script on a seat its hold lets go.
 ui_smoke_stop() {
   local p
   for p in "${ui_runs[@]+"${ui_runs[@]}"}"; do kill -TERM "$p" 2>/dev/null || true; done
