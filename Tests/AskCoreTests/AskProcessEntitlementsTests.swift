@@ -8,9 +8,8 @@ import Testing
 /// The simulator branch — the sole guard behind "an unentitled request is fatal
 /// in a simulator app" — runs only on a simulator: in `scripts/ci.sh test-ios`,
 /// which runs this suite on an iPhone, and in the demo's UI bundle
-/// (`scripts/ci.sh ui-smoke`). `swift test` runs on macOS, CI runs neither, and
-/// the maintainers' push gate runs `test-ios` whenever it builds and
-/// `ui-smoke` only for a push that changes the screen. What can be pinned from
+/// (`scripts/ci.sh ui-smoke`). `swift test` runs on macOS, and neither CI nor
+/// the push gate runs either: they run by hand. What can be pinned from
 /// a test is that asking is safe, which is the property a trap would break.
 @Suite(.hangBackstop) struct AskProcessEntitlementsTests {
 

@@ -1,8 +1,8 @@
 #!/bin/sh
 # shellcheck disable=SC2034,SC2154
-#   GATE_NAME, GATE_OWN_PROJECTS and the two floors are read by the step
-#   helpers PREPUSH_LIB sources, and gate_src, gate_arm_ui, gate_locked_udid
-#   and gate_extra_udid are set by them: a library the linter can't follow.
+#   GATE_NAME, GATE_OWN_PROJECTS and the floor are read by the step helpers
+#   PREPUSH_LIB sources, and gate_src is set by them: a library the linter
+#   can't follow.
 #
 # The push gate: what has to hold before a push leaves the machine. Its checks,
 # tests and builds are scripts/ci.sh's, the steps CI runs, so the two gates
@@ -25,7 +25,7 @@
 # with step helpers beside it; nothing in this repository provides one.
 # Without it the gate runs `ci.sh all`, the steps CI runs,
 # scripts/check-strings.py among them, and nothing grades the catalogs'
-# translations or runs the iOS steps, which need its seat lock. With it a push
+# translations or builds the iOS tests. With it a push
 # is light or full. A light one, a backup of work in progress, runs the checks
 # and the catalogs and stops. A full one first refuses a working tree that
 # isn't what the push sends: an uncommitted change to a path a step reads, an
@@ -34,8 +34,8 @@
 # SwiftPM or Xcode. Then it runs every step, unless this exact tree passed
 # before or the change reaches no compiler (gate_proven), and records the pass
 # (gate_finish). Each step is marked for the gate's timings (gate_step), and the
-# builds, the demo and the two test runs each leave a record of their own once
-# they have run (gate_check). The helpers are documented where the library
+# builds, the demo and the test run each leave a record of their own once they
+# have run (gate_check). The helpers are documented where the library
 # defines them.
 #
 # Order is cheapest-first, so a logic break surfaces in seconds rather than
@@ -53,13 +53,9 @@
 #   5. ci.sh builds          (the package for eight destinations)
 #   6. ci.sh demo            (the demo's three apps and its UI tests, built)
 #   7. ci.sh build-ios-tests (the package's tests, built for an iPhone seat)
-#      ci.sh build-ui-smoke  (the demo's UI tests, built for it, when 9 runs)
-#   8. ci.sh test-ios        (those tests on the seat, which the gate holds
-#                             from here)
-#   9. ci.sh ui-smoke        (the demo's UI tests on it, when the push changes
-#                             Sources/AskUI/ or Demo/: split over both iPhones
-#                             when the lib's try gets the other one too)
-# Steps 2 to 9 need PREPUSH_LIB. A cache may skip 3 to 9, never the checks. A
+#      ci.sh build-ui-smoke  (the demo's UI tests, built for it)
+# Nothing runs on a simulator (below). Steps 2 to 7 need PREPUSH_LIB. A cache
+# may skip 3 to 7, never the checks. A
 # change to THIS file reaches no compiler, but it decides what passing means,
 # so a cache has to count it as a change to the tree. The release tag `api`
 # compares with is no part of the tree, so a tree that passed stays passed
@@ -131,7 +127,7 @@ gate_reads() {
 # CI checks out a clean tree and has no cache to record a pass in, so without
 # the library nothing is refused: the steps run on the working tree as it is.
 if [ -z "${PREPUSH_LIB:-}" ]; then
-  echo "pre-push: running scripts/ci.sh all, the steps CI runs; with no PREPUSH_LIB there is no cache, so all of them run, with no shared String Catalog checker and no iOS tests, which need its seat lock" >&2
+  echo "pre-push: running scripts/ci.sh all, the steps CI runs; with no PREPUSH_LIB there is no cache, so all of them run, with no shared String Catalog checker and no iOS test builds" >&2
   exec ./scripts/ci.sh all
 fi
 
@@ -186,14 +182,14 @@ gate_fixed_builds Demo/AskKitDemo.xcodeproj
 gate_fixed_checkout "$GATE_NAME" "$derived" "ci.sh builds"
 ci=$gate_src/scripts/ci.sh
 
-# ci.sh's floors, for the records of its two test runs: gate_check fails a run
+# ci.sh's floor, for the record of its test run: gate_check fails a run
 # whose count (GATE_CHECK_PASSED, which ci.sh writes) is missing or under its
 # floor, or whose floor it can't read. With PREPUSH_LIB, which this gate's runs
 # of ci.sh inherit, ci.sh counts each argument of a parameterized test apart,
 # with the step helpers beside the library, and these are its floors for that
 # count; its floors for a run without the library have names of their own.
+# `test-ios`'s floors stay in ci.sh, for a run by hand.
 SWIFT_TEST_FLOOR=$(sed -n 's/^SWIFT_TEST_FLOOR=//p' "$ci")
-IOS_TEST_FLOOR=$(sed -n 's/^IOS_TEST_FLOOR=//p' "$ci")
 
 # From here a failure ends the gate through gate_finish, which lets go of the
 # DerivedData the builds claimed.
@@ -209,67 +205,22 @@ gate_logged --warnings "$derived" "ci.sh builds" gate_check build . -- "$ci" bui
 gate_logged --warnings "$derived" "ci.sh demo" gate_check build Demo/AskKitDemo.xcodeproj:iOS,macOS,visionOS \
   -- "$ci" demo || gate_finish --failed
 
-# The UI smoke suite (about 20 minutes on one seat, and the flakiest step
-# there is) only when the push changes the screen, a file under Sources/AskUI/
-# or Demo/ (its docs aside) that differs from where the branch left main, or
-# the script that runs the suite. With no merge base, or a change to this
-# gate, it runs.
+# **No simulator runs here** (Greg, 2026-12-14: "can we get rid of them? it
+# takes too much time. I want regular unit tests"). The gate runs the unit
+# tests on the Mac (`ci.sh test`, above) and only builds the iOS tests, the
+# package's and the demo's UI tests, so a test that no longer compiles still
+# fails here. Running them takes a seat and up to half an hour: the UI suite
+# alone took 12 to 26 minutes a gate, and the wait for a free iPhone up to 18
+# more. Whoever changes the screen runs the tests that cover the change on a
+# seat they hold, `scripts/ci.sh test-ios` or `scripts/ui-smoke.sh <test>`
+# (CONTRIBUTING.md), and says in the pull request what ran.
 #
-# A tree that passes with the suite skipped is still recorded, so a later push
-# of the same tree skips the suite too, even where main has moved and its
-# screen now differs (a revert of a screen change, say). Such a tree's screen
-# is one main shipped, and recording only the runs that ran the suite would
-# rebuild every logic-only tree at every landing.
-gate_map() {
-  case "$1" in
-    Sources/AskUI/*|Demo/*|scripts/ci.sh|scripts/ui-smoke.sh) echo ui ;;
-  esac
-}
-gate_arms gate_map ui || gate_finish --failed
-
-# The iOS steps CI can't run, since its virtual Mac draws views too slowly for
-# the suites' deadlines, so this gate is where they run. Their tests are built
-# for the iPhone seat it picks before it locks one, so the seat (a simulator
-# runs one test session at a time, and the lock is shared with every repo's
-# gate and with hand-held seats) is held only while they run.
-sim=$(gate_sim "iPhone 18 Pro") || gate_finish --failed
-ASKKIT_SIM=$sim
-export ASKKIT_SIM
+# Built for the simulator ci.sh finds by name, which takes no lock and boots
+# nothing: a build only names its destination. With no call of the library's
+# simulator helpers in it, Buildbot counts this gate as one that never takes a
+# simulator slot (master.cfg's repo_sim).
 gate_logged --warnings "$derived" "ci.sh build-ios-tests" "$ci" build-ios-tests || gate_finish --failed
-if [ "$gate_arm_ui" = 1 ]; then
-  gate_logged --warnings "$derived" "ci.sh build-ui-smoke" "$ci" build-ui-smoke || gate_finish --failed
-fi
-
-# The lock may move the gate to the other iPhone, when the one it picked is
-# held by hand; the tests run on the one it holds. The seat goes back as the
-# lock found it when the gate lets it go or exits: shut down again if it was
-# down and no test run is live on it.
-gate_step "simulator lock"
-gate_lock_sim "$sim" --either
-ASKKIT_SIM=${gate_locked_udid:-$sim}
-ASKKIT_TESTS_BUILT=1
-export ASKKIT_SIM ASKKIT_TESTS_BUILT
-
-gate_logged "ci.sh test-ios" gate_check test . --seat --floor IOS_TEST_FLOOR -- "$ci" test-ios || gate_finish --failed
-if [ "$gate_arm_ui" = 1 ]; then
-  # The other iPhone too, when the lib's try gets it (gate_sim_extra: its
-  # lock free, a simulator slot for it, no gate queued and no hold waiting
-  # for it, and never a wait, so it is one seat whenever anyone else wants
-  # the second): ci.sh then splits the UI tests over the two. An installed
-  # lib without the try is one seat. gate_release_sim lets both go.
-  ASKKIT_SIM_2=
-  if command -v gate_sim_extra >/dev/null 2>&1; then
-    gate_step "simulator extra"
-    gate_sim_extra
-    ASKKIT_SIM_2=${gate_extra_udid:-}
-  fi
-  export ASKKIT_SIM_2
-  gate_step "ci.sh ui-smoke"
-  "$ci" ui-smoke || gate_finish --failed
-else
-  echo "pre-push: ui-smoke skipped: nothing under Sources/AskUI/ or Demo/, and no script that runs it, changed since main" >&2
-fi
-gate_release_sim
+gate_logged --warnings "$derived" "ci.sh build-ui-smoke" "$ci" build-ui-smoke || gate_finish --failed
 
 gate_finish
 echo "pre-push: ok" >&2
