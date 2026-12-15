@@ -93,7 +93,7 @@ import Testing
         #expect(AskComposerFaceAction.of(isThinking: false, draft: " \n ") == .focus)
     }
 
-    // MARK: - The slot's space under a pushed item
+    // MARK: - The slot's space while the face is out of it
 
     /// The screen's bottom safe area as traced on an iPhone 18 Pro simulator:
     /// with the face in the slot, with the slot empty, and over the keyboard.
@@ -130,12 +130,55 @@ import Testing
         #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0)
     }
 
-    /// Only a push keeps it: a slot that empties with the screen in sight, as
-    /// for a reader typing on a hardware keyboard, hands its space back.
-    @Test func noSpaceIsKeptWithoutAPush() {
+    /// The composer up over an empty slot, for a reader typing with no
+    /// keyboard on screen, and the slot's space read before it.
+    private static var heldUp: AskSlotSpace {
         var space = AskSlotSpace()
+        space.read(withTheFace, composerRests: true)
+        space.composerHeldUp()
+        space.read(withNoFace, composerRests: false)
+        return space
+    }
+
+    /// The composer goes down before the face is in the slot again: what is
+    /// gone is made up until it is, and nothing after.
+    @Test func theSpaceIsKeptFromTheComposerGoingDownUntilTheFaceIsBack() {
+        var space = Self.heldUp
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 56, "Laid out with the slot still empty,")
+        space.read(Self.withNoFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 56, "which isn't the space it had.")
+
+        #expect(space.missing(from: Self.withTheFace, composerRests: true) == 0)
+        space.read(Self.withTheFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0, "Back, and no longer kept.")
+    }
+
+    /// Up, the composer stands in the face's place with its own height, and
+    /// nothing is made up under it.
+    @Test func aComposerHeldUpHasNothingMadeUpUnderIt() {
+        #expect(Self.heldUp.missing(from: Self.withNoFace, composerRests: false) == 0)
+    }
+
+    /// An item opened with the composer held up: its page takes the composer
+    /// down, and the way back finds the slot empty as ever.
+    @Test func anItemOpenedUnderAComposerHeldUpKeepsTheSpace() {
+        var space = Self.heldUp
         space.screenCovered()
+        space.screenAppeared(with: Self.withNoFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 56)
+        space.read(Self.withTheFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0)
+    }
+
+    /// A slot that empties for anything else with the screen in sight hands its
+    /// space back, and a screen that never had the slot's space has none to
+    /// keep.
+    @Test func noSpaceIsKeptWithoutAPushOrAComposerHeldUp() {
+        var space = AskSlotSpace()
+        space.composerHeldUp()
         #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0, "Nothing was read to keep.")
+        space.screenCovered()
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0, "Nor under an item.")
         space.screenAppeared(with: Self.withTheFace, composerRests: true)
         #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0)
     }

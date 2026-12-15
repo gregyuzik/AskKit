@@ -265,9 +265,10 @@ private struct AskComposerSlot<Domain: AskDomain, Accessory: View>: ViewModifier
     }
 }
 
-/// Keeps the space the slot takes from the Ask screen while an item pushed over
-/// the screen has the face out of it (`AskSlotSpace`), for `AskScreen` to put
-/// on its thread and composer bar.
+/// Keeps the space the slot takes from the Ask screen until the face is back in
+/// it, from under an item pushed over the screen or a composer held up with no
+/// keyboard (`AskSlotSpace`), for `AskScreen` to put on its thread and composer
+/// bar.
 ///
 /// **In the layout pass that finds the space gone.** A thread under a page
 /// isn't laid out, and the way back lays it out before the screen's
@@ -279,9 +280,17 @@ private struct AskComposerSlot<Domain: AskDomain, Accessory: View>: ViewModifier
 /// whose content is built with the safe area of that pass. Kept as a fixed
 /// padding the screen's state turned off, it went a moment after the slot's
 /// own came, on the face's animation, and the thread slid 56 pt with it.
+///
+/// A composer held up (`AskScreen.composerHeldUp`) goes down the same way. The
+/// slot is told to take the face back only once the screen has laid the
+/// composer down, so that pass found no composer and no face, and a thread at
+/// its end was left as far short, on the same simulator.
 struct AskSlotSpaceKeeper: ViewModifier {
     /// Whether the composer rests in the slot (`AskScreen.composerRests`).
     let composerRests: Bool
+    /// Whether the composer is up with no keyboard on screen, and the slot
+    /// empty for it (`AskScreen.composerHeldUp`).
+    let composerIsHeldUp: Bool
 
     /// In hand only while the Ask tab is up, which is what tells a push from a
     /// tab switch (`AskComposerSlotCover`).
@@ -298,6 +307,9 @@ struct AskSlotSpaceKeeper: ViewModifier {
                 }
                 .onChange(of: composerRests) { _, composerRests in
                     space.read(reading, composerRests: composerRests)
+                }
+                .onChange(of: composerIsHeldUp) { _, isHeldUp in
+                    if isHeldUp { space.composerHeldUp() }
                 }
                 .onAppear { space.screenAppeared(with: reading, composerRests: composerRests) }
                 .onDisappear {
@@ -620,8 +632,9 @@ nonisolated struct AskComposerSlotCover: Equatable {
 }
 
 /// The space a slot with the face in it takes from the foot of the Ask screen,
-/// kept for the thread while an item pushed over the screen has the face out
-/// of the slot (`AskSlotSpaceKeeper`).
+/// kept for the thread until the face is back, where an item pushed over the
+/// screen or a composer held up with no keyboard had it out of the slot
+/// (`AskSlotSpaceKeeper`).
 ///
 /// Kept as the inset the screen had, not as a height for the slot: how far the
 /// system sets the slot above the tab bar is the system's, and beside a
@@ -638,8 +651,10 @@ nonisolated struct AskSlotSpace: Equatable {
         case inSight
         /// Under a pushed item.
         case covered
-        /// Back, with the slot's space not back yet.
-        case comingBack
+        /// In sight, with the face out of the slot and its space not back
+        /// yet: under a composer held up with no keyboard, and on the way back
+        /// from a pushed item.
+        case awaitingFace
     }
 
     private var phase = Phase.inSight
@@ -647,7 +662,8 @@ nonisolated struct AskSlotSpace: Equatable {
     /// slot.
     private var resting: Reading?
 
-    /// What `reading` lacks of the space the screen had as it was covered.
+    /// What `reading` lacks of the space the screen had with the face last in
+    /// the slot.
     ///
     /// None at another width: a phone turned or an iPhone Duo folded under the
     /// page has other bars, and a thread laid out anew. None where the
@@ -671,6 +687,13 @@ nonisolated struct AskSlotSpace: Equatable {
         resting = reading
     }
 
+    /// The composer is up with no keyboard on screen, and the slot empties for
+    /// it. Nothing is made up until it rests again, which lays the thread out
+    /// before the face is back.
+    mutating func composerHeldUp() {
+        if phase == .inSight, resting != nil { phase = .awaitingFace }
+    }
+
     /// An item was pushed over the screen.
     mutating func screenCovered() {
         if resting != nil { phase = .covered }
@@ -678,7 +701,7 @@ nonisolated struct AskSlotSpace: Equatable {
 
     /// The screen is in sight, laid out with `reading`.
     mutating func screenAppeared(with reading: Reading, composerRests: Bool) {
-        if phase == .covered { phase = .comingBack }
+        if phase == .covered { phase = .awaitingFace }
         read(reading, composerRests: composerRests)
     }
 }

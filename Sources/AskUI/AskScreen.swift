@@ -578,7 +578,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             conversation.safeAreaInset(edge: .bottom) { composerBar }
                 // A trip to an item's page leaves the thread where it was,
                 // though the face leaves the slot under the page.
-                .modifier(AskSlotSpaceKeeper(composerRests: composerRests))
+                .modifier(AskSlotSpaceKeeper(composerRests: composerRests, composerIsHeldUp: composerHeldUp))
         }
         #else
         conversation.safeAreaBar(edge: .bottom) { composerBar }

@@ -1618,6 +1618,8 @@ in the screen's own bar.
   pushed over the thread takes it out, a push the screen reports itself, so a host never tracks its own.
   The space the slot takes from the thread stays until the face is back (`AskSlotSpaceKeeper`): without it,
   the first layout on the way back found no slot, and a reader at the thread's end came back 56 pt from it.
+  So did one who opened the composer with no keyboard on screen and closed it: it goes down a layout before
+  the face is back.
   A keyboard put away stays away, back on the tab or back from a pushed item.
 - **A window has a slot of its own.** One store stands behind a screen in each of an app's windows, so
   each window's slot holds what its face draws and when it shows, written by the screen under it, never
