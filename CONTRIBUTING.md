@@ -34,9 +34,9 @@ steps:
 | `scripts/ci.sh api` | `swift package diagnose-api-breaking-changes` against the newest `v*` tag in the branch's history, over the macOS build's public and `package` API, in about 30 seconds. It fails on anything removed, renamed or changed, a new enum case included, unless `.github/api-breakage-allowlist.txt` lists it (below). It can't see a public declaration made `package`, or a change of isolation alone. |
 | `scripts/ci.sh builds` | The `AskKit-Package` scheme for eight generic destinations: iOS, macOS, visionOS, tvOS and watchOS on the simulator or the Mac, then the iOS, visionOS and watchOS devices. `scripts/ci.sh build DESTINATION` builds one, and `scripts/ci.sh destinations` lists them for CI's matrix. |
 | `scripts/ci.sh demo` | The demo's three apps and its UI-test bundle. |
-| `scripts/ci.sh all` | `checks`, `test`, `api`, `builds` and `demo`: the default, what CI runs, and what the push gate runs without `PREPUSH_LIB`. With it, the gate adds the iOS steps below. |
-| `scripts/ci.sh test-ios` | The package's tests on an iPhone 18 Pro simulator, failing under 2,350 passes: lower than `test`'s floor, since some of AskUI's tests compile for the Mac alone and a skipped test doesn't count here. The push gate counts each argument apart here too, as `test` says. It builds them first, as `scripts/ci.sh build-ios-tests` does alone. Not in CI; the maintainers' push gate runs it. |
-| `scripts/ci.sh ui-smoke [TEST]` | The demo's UI tests on that simulator, or only `TEST`, such as `AskScreenSmokeTests/<test>`; `scripts/ui-smoke.sh` runs the same. It builds them first, as `scripts/ci.sh build-ui-smoke` does alone. Not in CI; the maintainers' push gate runs it when a push changes `Sources/AskUI/`, `Demo/` or the scripts that run it. |
+| `scripts/ci.sh all` | `checks`, `test`, `api`, `builds` and `demo`: the default, what CI runs, and what the push gate runs without `PREPUSH_LIB`. With it, the gate also builds the iOS tests below, and runs neither. |
+| `scripts/ci.sh test-ios` | The package's tests on an iPhone 18 Pro simulator, failing under 2,350 passes: lower than `test`'s floor, since some of AskUI's tests compile for the Mac alone and a skipped test doesn't count here. The push gate counts each argument apart here too, as `test` says. It builds them first, as `scripts/ci.sh build-ios-tests` does alone. Run by hand: neither CI nor the push gate runs it. |
+| `scripts/ci.sh ui-smoke [TEST]` | The demo's UI tests on that simulator, or only `TEST`, such as `AskScreenSmokeTests/<test>`; `scripts/ui-smoke.sh` runs the same. It builds them first, as `scripts/ci.sh build-ui-smoke` does alone. Run by hand: neither CI nor the push gate runs it. |
 
 While you work, `swift test` and `swiftlint lint` are the quick ones. No test asks a real model
 unless you ask it to ([docs/EVALUATING.md](docs/EVALUATING.md)): the engine and the store run against
@@ -45,10 +45,11 @@ scripted sessions. Any warning that names a file under `Sources/`,
 builds and demo. Logs and DerivedData go under `$ASKKIT_CI_WORK` (`${TMPDIR}askkit-ci` by default), and a
 failing step names its log.
 
-Three runs stay out of CI. Run `test-ios` after a change to an `os(iOS)` leg (a hosted runner draws views
-too slowly for the suite's deadlines) and `ui-smoke` after a change to the screen (CI builds it without
-running it; it takes about 12 minutes); a push gate with `PREPUSH_LIB` runs both for you, `ui-smoke`
-when the push changes `Sources/AskUI/` or `Demo/`. `scripts/soft-deprecation-check.sh` stays local: it lists the soft-deprecated
+Three runs stay out of CI and the push gate, which run the unit tests on the Mac and build the iOS tests
+without running them. Run `test-ios` after a change to an `os(iOS)` leg (a hosted runner draws views too
+slowly for the suite's deadlines), and the UI tests that cover a change to the screen,
+`scripts/ui-smoke.sh <test>` (the whole suite takes 12 to 26 minutes), and say in the pull request what
+ran. `scripts/soft-deprecation-check.sh` stays local: it lists the soft-deprecated
 SDK APIs AskKit calls, since the compiler never warns about them (its first run extracts about 4 GB of
 symbol graphs).
 
