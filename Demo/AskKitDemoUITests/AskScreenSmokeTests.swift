@@ -1678,7 +1678,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
     /// Wait for the window to have turned onto its side, or upright again,
     /// before reading a frame after a turn: its frame at rest in the new shape
-    /// (`restingFrame(of:_:where:)`).
+    /// (`restingReadings(_:reading:where:)`).
     ///
     /// **Turned, not turning.** The settled readings return once two a beat
     /// apart agree, and two taken before the turn begins agree: they are the
@@ -1697,11 +1697,16 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// they were, so a test that turns the phone has nothing to read there:
     /// it skips there first (`requireXCUIDeviceToTurnTheDevice()`), or takes
     /// the Duo as it is (`turn(_:onItsSide:)`).
+    ///
+    /// The window's `frame` itself, not `frame(of:)`: the window is always
+    /// there, and its snapshot would carry the app's whole tree every beat.
     @MainActor
     private func waitForTurn(of app: XCUIApplication, onItsSide: Bool) {
-        _ = restingFrame(
-            of: app.windows.firstMatch, onItsSide ? "The window turns onto its side" : "The window turns upright again"
-        ) { ($0.width > $0.height) == onItsSide }
+        let window = app.windows.firstMatch
+        _ = restingReadings(
+            onItsSide ? "The window turns onto its side" : "The window turns upright again",
+            reading: { [window.frame] }, where: { ($0[0].width > $0[0].height) == onItsSide }
+        )
     }
 
     /// New Chat is dead until there is a chat to end.
