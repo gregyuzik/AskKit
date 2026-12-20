@@ -117,6 +117,23 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
+    /// `element`'s frame, or `.null` while XCUI finds no such element: the
+    /// read a wait polls with, where `.null` agrees with nothing
+    /// (`restingReadings(_:reading:where:)`), so the wait reads again.
+    ///
+    /// **Through `snapshot()`, never `frame`.** `frame` records a failure
+    /// ("Failed to get matching snapshot") when its query matches nothing at
+    /// that instant, and with `continueAfterFailure` false that ends the test:
+    /// gate 2026-12-13 00:12 lost `testTheSlotRidesBesideTheMinimizedTabBar`
+    /// that way, mid-wait, as the tab bar minimizing took its Ask button out
+    /// of the tree. `exists` read first is no guard, being a round trip of
+    /// its own that the element can go between. `snapshot()` throws instead
+    /// (Apple's `XCUIElementSnapshotProviding.snapshot()`).
+    @MainActor
+    private func frame(of element: XCUIElement) -> CGRect {
+        (try? element.snapshot())?.frame ?? .null
+    }
+
     /// Wait for an element's label to become `label`.
     ///
     /// The stop turning back into the arrow is a *transition*, not a state
@@ -179,7 +196,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let foot = app.windows.firstMatch.frame.maxY
         _ = restingReadings(
             "The composer over the software keyboard, which `scripts/ci.sh ui-smoke` keeps on screen",
-            reading: { [keyboard.exists ? keyboard.frame : .null, field.frame] },
+            reading: { [frame(of: keyboard), frame(of: field)] },
             where: { $0[0].maxY <= foot + 1 && $0[1].maxY <= $0[0].minY + 1 },
             file: file, line: line
         )
@@ -645,13 +662,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let followUps = element(Ids.followUps, in: app)
         XCTAssertTrue(followUps.waitForExistence(timeout: turnTimeout))
         let composer = app.buttons[Ids.send]
-        let inView = NSPredicate { _, _ in
-            followUps.exists && followUps.frame.maxY <= composer.frame.minY && followUps.frame.minY > 100
-        }
-        XCTAssertEqual(
-            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: inView, object: nil)], timeout: uiTimeout), .completed,
-            "The follow-ups are at \(followUps.frame), the composer's button at \(composer.frame)."
-        )
+        _ = restingFrames(
+            of: [followUps, composer], "The follow-ups between the bar and the composer, all of them in view"
+        ) { $0[0].maxY <= $0[1].minY && $0[0].minY > 100 }
     }
 
     /// Where a reader up the thread is: the first question, where it settled,
@@ -757,12 +770,18 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
     /// The newest answer's frame in the tree, or `.null` with none.
     ///
-    /// The last `ask.answer` rather than one at an index, because the thread
-    /// is lazy: on its side it keeps two answers of five, so an index taken
-    /// upright names nothing once the phone has turned.
+    /// The lowest `ask.answer` rather than one at an index, because the
+    /// thread is lazy: on its side it keeps two answers of five, so an index
+    /// taken upright names nothing once the phone has turned.
+    ///
+    /// **From one snapshot** (`lowestFrame(of:in:)`), not the last of the
+    /// query's elements: each of those is found again by its index when its
+    /// frame is read, and a lazy thread that dropped an answer between the
+    /// two reads leaves that index naming nothing, which fails the test where
+    /// a wait should have read again (`frame(of:)`).
     @MainActor
     private func newestAnswerFrame(in app: XCUIApplication) -> CGRect {
-        app.descendants(matching: .any).matching(identifier: Ids.answer).allElementsBoundByIndex.last?.frame ?? .null
+        lowestFrame(of: [Ids.answer], in: app)
     }
 
     /// Where a glide to the thread's foot lands, the pill's or the one a
@@ -784,7 +803,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     ) {
         let send = app.buttons[Ids.send]
         _ = restingReadings(
-            what, reading: { [lowest(), send.frame] }, where: { $0[0].maxY <= $0[1].minY }, file: file, line: line
+            what, reading: { [lowest(), frame(of: send)] }, where: { $0[0].maxY <= $0[1].minY }, file: file, line: line
         )
     }
 
@@ -1234,7 +1253,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         of elements: [XCUIElement], _ what: String, where endsHere: ([CGRect]) -> Bool = { _ in true },
         file: StaticString = #filePath, line: UInt = #line
     ) -> [CGRect] {
-        restingReadings(what, reading: { elements.map(\.frame) }, where: endsHere, file: file, line: line)
+        restingReadings(what, reading: { elements.map(frame(of:)) }, where: endsHere, file: file, line: line)
     }
 
     /// Frames read a beat apart until they come to rest where the motion ends:
@@ -1503,8 +1522,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         ).firstMatch
         let disclosureAtRest = restingFrame(of: disclosure, "The disclosure at launch").minY
         let makesRoom = { (message: String) in
-            _ = self.restingFrame(of: disclosure, message) {
-                $0.minY < disclosureAtRest - 1 && $0.maxY <= field.frame.minY
+            _ = self.restingFrames(of: [disclosure, field], message) {
+                $0[0].minY < disclosureAtRest - 1 && $0[0].maxY <= $0[1].minY
             }
         }
 
@@ -1659,7 +1678,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
     /// Wait for the window to have turned onto its side, or upright again,
     /// before reading a frame after a turn: its frame at rest in the new shape
-    /// (`restingFrame(of:_:where:)`).
+    /// (`restingReadings(_:reading:where:)`).
     ///
     /// **Turned, not turning.** The settled readings return once two a beat
     /// apart agree, and two taken before the turn begins agree: they are the
@@ -1678,11 +1697,16 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// they were, so a test that turns the phone has nothing to read there:
     /// it skips there first (`requireXCUIDeviceToTurnTheDevice()`), or takes
     /// the Duo as it is (`turn(_:onItsSide:)`).
+    ///
+    /// The window's `frame` itself, not `frame(of:)`: the window is always
+    /// there, and its snapshot would carry the app's whole tree every beat.
     @MainActor
     private func waitForTurn(of app: XCUIApplication, onItsSide: Bool) {
-        _ = restingFrame(
-            of: app.windows.firstMatch, onItsSide ? "The window turns onto its side" : "The window turns upright again"
-        ) { ($0.width > $0.height) == onItsSide }
+        let window = app.windows.firstMatch
+        _ = restingReadings(
+            onItsSide ? "The window turns onto its side" : "The window turns upright again",
+            reading: { [window.frame] }, where: { ($0[0].width > $0[0].height) == onItsSide }
+        )
     }
 
     /// New Chat is dead until there is a chat to end.
@@ -1879,7 +1903,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         askUntilTheThreadOverflows(app)
         let face = element(Ids.slotField, in: app)
-        let read = { [self] in [lowestFrame(of: [Ids.evidence], in: app), face.frame] }
+        let read = { [self] in [lowestFrame(of: [Ids.evidence], in: app), frame(of: face)] }
         let before = restingReadings("The last answer, over the face", reading: read)
 
         root(app).swipeDown()
@@ -1917,7 +1941,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             tapThePoint(CGPoint(x: ask.midX, y: ask.midY), in: app)
             XCTAssertTrue(library.waitForExistence(timeout: uiTimeout), "A tap on the minimized bar opens it.")
         }
-        let read = { [self] in [lowestFrame(of: [Ids.evidence], in: app), face.frame] }
+        let read = { [self] in [lowestFrame(of: [Ids.evidence], in: app), frame(of: face)] }
         let open = restingReadings("The last answer, over the face", reading: read) { $0[0].maxY <= $0[1].minY }
 
         root(app).swipeDown()
@@ -2251,7 +2275,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let evidence = { [self] in lowestFrame(of: [Ids.evidence], in: app) }
         let before = restingReadings(
             "The line under the card, over the composer",
-            reading: { [evidence(), send.frame] }, where: { $0[0].maxY <= $0[1].minY }
+            reading: { [evidence(), frame(of: send)] }, where: { $0[0].maxY <= $0[1].minY }
         )[0]
 
         decline.tap()

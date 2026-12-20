@@ -17,9 +17,10 @@
 #   build-ios-tests  the package's tests, built for an iPhone 18 Pro simulator
 #   test-ios         those tests, run on it
 #   build-ui-smoke   the demo's UI tests, built for an iPhone 18 Pro simulator
-#   ui-smoke [T]     those tests, run on it (split over it and $ASKKIT_SIM_2
-#                    when that is set), or only test T, such as
-#                    AskScreenSmokeTests/<test>
+#   ui-smoke [T...]  those tests, run on it (split over it and $ASKKIT_SIM_2
+#                    when that is set), or only the tests T names, such as
+#                    AskScreenSmokeTests/<test>; ASKKIT_UI_REPEAT=N runs
+#                    each N times
 #   build DEST       the package for one xcodebuild destination
 #   builds           the package for all eight destinations
 #   destinations     those eight, one per line: CI's build matrix and
@@ -568,13 +569,17 @@ step_test_ios() {
 # failure otherwise spends up to ten minutes collecting the simulator's, with
 # the seat held). Run alone, ui-smoke builds first.
 #
-# An argument names one test, `AskScreenSmokeTests/<test>`.
+# Each argument names a test, `AskScreenSmokeTests/<test>`, and only those
+# run. ASKKIT_UI_REPEAT=N runs each test N times in one launch of the runner
+# (`-test-iterations`), on one seat or two, and the step fails if any run of
+# any test failed: how a flaky test is caught, and how its fix is shown.
 #
 # xcodebuild's status says that no test failed, not that one ran: a run whose
 # every test skipped passes, and so may one whose TEST names no test, a typo.
 # So the run counts only with a test passed, read from the result bundle as
-# `test-ios` reads its count. Under `-only-testing` nothing outside TEST runs,
-# so with TEST that pass is TEST's.
+# `test-ios` reads its count, and with tests named, at least as many passed as
+# were named. Under `-only-testing` nothing outside them runs, so those passes
+# are theirs.
 step_build_ui_smoke() { # simulator
   local log="$logs/build-ui-smoke.log"
   say "AskKitDemoUITests, built for iPhone 18 Pro ($1)"
@@ -600,12 +605,19 @@ show_software_keyboard() { # simulator
     fail "couldn't keep the software keyboard on screen on simulator $1"
 }
 
-step_ui_smoke() { # [test]
-  local sim log="$logs/ui-smoke.log" results="$work/ui-smoke.xcresult" only=() passes
+step_ui_smoke() { # [test...]
+  local sim log="$logs/ui-smoke.log" results="$work/ui-smoke.xcresult" only=() passes t
+  ui_repeat=()
+  if [ -n "${ASKKIT_UI_REPEAT:-}" ]; then
+    case "$ASKKIT_UI_REPEAT" in
+      *[!0-9]*|0*) fail "ASKKIT_UI_REPEAT takes how many times to run each test, a whole number from 1, not '$ASKKIT_UI_REPEAT'" ;;
+    esac
+    ui_repeat=(-test-iterations "$ASKKIT_UI_REPEAT")
+  fi
   sim=$(ios_sim)
   [ "${ASKKIT_TESTS_BUILT:-}" = 1 ] || step_build_ui_smoke "$sim"
   show_software_keyboard "$sim"
-  if [ -z "${1:-}" ] && [ -n "${ASKKIT_SIM_2:-}" ] && [ "$ASKKIT_SIM_2" != "$sim" ]; then
+  if [ "$#" -eq 0 ] && [ -n "${ASKKIT_SIM_2:-}" ] && [ "$ASKKIT_SIM_2" != "$sim" ]; then
     if ui_smoke_plan; then
       show_software_keyboard "$ASKKIT_SIM_2"
       ui_smoke_two "$sim" "$ASKKIT_SIM_2"
@@ -613,22 +625,22 @@ step_ui_smoke() { # [test]
     fi
     say "the UI smoke suite runs on one seat, $sim"
   fi
-  [ -z "${1:-}" ] || only=("-only-testing:AskKitDemoUITests/$1")
+  for t in "$@"; do only+=("-only-testing:AskKitDemoUITests/$t"); done
   # xcodebuild refuses a result bundle path that already exists.
   rm -rf "$results"
   say "AskKitDemoUITests on iPhone 18 Pro ($sim) — $log"
   if ! logged "$log" xcodebuild test-without-building -project Demo/AskKitDemo.xcodeproj \
       -scheme AskKitDemoUITests -destination "platform=iOS Simulator,id=$sim" \
       -derivedDataPath "$derived" -resultBundlePath "$results" -collect-test-diagnostics never \
-      ${only[@]+"${only[@]}"}; then
+      ${only[@]+"${only[@]}"} ${ui_repeat[@]+"${ui_repeat[@]}"}; then
     say "the UI smoke suite failed — $log"
     { grep -E 'error:|Test Case .* failed|XCTAssert' "$log" || true; } | head -20 >&2
     exit 1
   fi
   grep -E 'Test Case .* (passed|failed)' "$log" || true
   passes=$(passes_in "$results") || fail "couldn't count the tests that passed in $results"
-  if [ "$passes" -eq 0 ] && [ -n "${1:-}" ]; then
-    fail "AskKitDemoUITests/$1 didn't pass: it skipped, or names no test, so none ran — $results"
+  if [ "$#" -gt 0 ] && [ "$passes" -lt "$#" ]; then
+    fail "$passes of the $# tests named passed, and none failed: one skipped, or names no test, so it didn't run — $results"
   fi
   [ "$passes" -gt 0 ] || fail "no UI test passed: every one skipped, or none ran — $results"
   say "UI tests passed: $passes"
@@ -751,11 +763,11 @@ ui_smoke_two() { # seat-one seat-two
   trap 'ui_smoke_stop; exit 130' INT
   xcodebuild test-without-building -xctestrun "$ui_xctestrun" -destination "platform=iOS Simulator,id=$1" \
     -resultBundlePath "$work/ui-smoke-1.xcresult" -collect-test-diagnostics never \
-    "${one[@]}" >"$logs/ui-smoke-1.log" 2>&1 &
+    "${one[@]}" ${ui_repeat[@]+"${ui_repeat[@]}"} >"$logs/ui-smoke-1.log" 2>&1 &
   ui_runs+=("$!")
   xcodebuild test-without-building -xctestrun "$ui_xctestrun" -destination "platform=iOS Simulator,id=$2" \
     -resultBundlePath "$work/ui-smoke-2.xcresult" -collect-test-diagnostics never \
-    "${skip[@]}" >"$logs/ui-smoke-2.log" 2>&1 &
+    "${skip[@]}" ${ui_repeat[@]+"${ui_repeat[@]}"} >"$logs/ui-smoke-2.log" 2>&1 &
   ui_runs+=("$!")
   wait "${ui_runs[0]}" || rc1=$?
   wait "${ui_runs[1]}" || rc2=$?
@@ -854,7 +866,9 @@ case "$step" in
   checks|test|api|build-ios-tests|test-ios|build-ui-smoke|builds|demo|all)
     [ "$#" -le 1 ] || fail "usage: scripts/ci.sh $step" ;;
   ui-smoke)
-    [ "$#" -le 2 ] || fail "usage: scripts/ci.sh ui-smoke [TEST]" ;;
+    for arg in "${@:2}"; do
+      [ -n "$arg" ] || fail "usage: scripts/ci.sh ui-smoke [TEST...]"
+    done ;;
   build)
     if [ "$#" -ne 2 ] || [ -z "$2" ]; then fail "usage: scripts/ci.sh build DESTINATION"; fi ;;
 esac
@@ -865,7 +879,7 @@ case "$step" in
   build-ios-tests) sim=$(ios_sim); step_build_ios_tests "$sim" ;;
   test-ios) step_test_ios ;;
   build-ui-smoke) sim=$(ios_sim); step_build_ui_smoke "$sim" ;;
-  ui-smoke) step_ui_smoke "${2:-}" ;;
+  ui-smoke) step_ui_smoke "${@:2}" ;;
   build) step_build "$2" || exit 1 ;;
   builds) step_builds ;;
   demo) step_demo ;;

@@ -36,7 +36,7 @@ steps:
 | `scripts/ci.sh demo` | The demo's three apps and its UI-test bundle. |
 | `scripts/ci.sh all` | `checks`, `test`, `api`, `builds` and `demo`: the default, what CI runs, and what the push gate runs without `PREPUSH_LIB`. With it, the gate also builds the iOS tests below, and runs neither. |
 | `scripts/ci.sh test-ios` | The package's tests on an iPhone 18 Pro simulator, failing under 2,372 passes: lower than `test`'s floor, since some of AskUI's tests compile for the Mac alone and a skipped test doesn't count here. With `PREPUSH_LIB` it counts each argument apart, as `test` says. It builds them first, as `scripts/ci.sh build-ios-tests` does alone. Run by hand: neither CI nor the push gate runs it. |
-| `scripts/ci.sh ui-smoke [TEST]` | The demo's UI tests on that simulator, or only `TEST`, such as `AskScreenSmokeTests/<test>`; `scripts/ui-smoke.sh` runs the same. It builds them first, as `scripts/ci.sh build-ui-smoke` does alone. Run by hand: neither CI nor the push gate runs it. |
+| `scripts/ci.sh ui-smoke [TEST...]` | The demo's UI tests on that simulator, or only the tests named, such as `AskScreenSmokeTests/<test>`, and with `ASKKIT_UI_REPEAT=N` each one N times, which is how a flaky test is caught and its fix shown; `scripts/ui-smoke.sh` runs the same. It builds them first, as `scripts/ci.sh build-ui-smoke` does alone. Run by hand: neither CI nor the push gate runs it. |
 
 While you work, `swift test` and `swiftlint lint` are the quick ones. No test asks a real model
 unless you ask it to ([docs/EVALUATING.md](docs/EVALUATING.md)): the engine and the store run against
