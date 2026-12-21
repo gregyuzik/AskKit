@@ -93,7 +93,7 @@ shared schemes (`xcshareddata/xcschemes/`), `project.xcworkspace/contents.xcwork
 - **What a shipping host turns on, and the demo leaves off:** the Mac app runs unsigned, so its App
   Sandbox, hardened runtime and Enhanced Security entitlements take effect only once `Local.xcconfig`
   signs it; and warnings aren't errors.
-- **`EXCLUDED_ARCHS = x86_64`**, for the whole project: arm64 only. Every deployment target is 27.2, and
+- **`EXCLUDED_ARCHS = x86_64`**, for the whole project: arm64 only. Every deployment target is 27.3, and
   no Intel Mac runs macOS 27, so the x86_64 half of a macOS or simulator build would be compiled and
   thrown away. Subtracting the one dead arch, rather than pinning `ARCHS = arm64`, stays right if
   `ARCHS_STANDARD` changes.

@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://github.com/gregyuzik/AskKit/actions/workflows/ci.yml"><img src="https://github.com/gregyuzik/AskKit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="Package.swift"><img src="https://img.shields.io/badge/Swift-6.4.2-F05138?logo=swift&amp;logoColor=white" alt="Swift 6.4.2"></a>
-  <a href="Package.swift"><img src="https://img.shields.io/badge/platforms-iOS%2027.2%20%7C%20macOS%2027.2%20%7C%20visionOS%2027.2%20%7C%20tvOS%2027.2%20%7C%20watchOS%2027.2-blue" alt="Platforms: iOS 27.2, macOS 27.2, visionOS 27.2, tvOS 27.2, watchOS 27.2"></a>
+  <a href="Package.swift"><img src="https://img.shields.io/badge/platforms-iOS%2027.3%20%7C%20macOS%2027.3%20%7C%20visionOS%2027.3%20%7C%20tvOS%2027.3%20%7C%20watchOS%2027.3-blue" alt="Platforms: iOS 27.3, macOS 27.3, visionOS 27.3, tvOS 27.3, watchOS 27.3"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT"></a>
 </p>
 
@@ -85,8 +85,8 @@ leaves to the app.
 
 ## Requirements
 
-- **Toolchain:** Xcode 27.2 or later on an Apple silicon Mac, and Swift 6.4.2.
-- **Deployment target:** 27.2 on every platform.
+- **Toolchain:** Xcode 27.3 or later on an Apple silicon Mac, and Swift 6.4.2.
+- **Deployment target:** 27.3 on every platform.
 - **On the reader's device:** Apple Intelligence. Where no model can serve, the first screen says why.
 - **Optional:** the [Private Cloud Compute entitlement](https://developer.apple.com/documentation/BundleResources/Entitlements/com.apple.developer.private-cloud-compute),
   which Apple grants to eligible developers on request. Without it, every question is answered on the
@@ -107,7 +107,7 @@ AskKit ([Platforms](docs/ADOPTING.md#platforms)).
 In Xcode, choose File > Add Package Dependencies and enter this repository's URL. Or, in a `Package.swift`:
 
 ```swift
-platforms: [.iOS("27.2"), .macOS("27.2"), .visionOS("27.2")],
+platforms: [.iOS("27.3"), .macOS("27.3"), .visionOS("27.3")],
 dependencies: [.package(url: "https://github.com/gregyuzik/AskKit", from: "0.10.1")],
 // and in the target that shows the screen:
 dependencies: [.product(name: "AskCore", package: "AskKit"), .product(name: "AskUI", package: "AskKit")]
@@ -428,7 +428,7 @@ data in their own words.
    .askItemDestination(for:) on the screen, as docs/ADOPTING.md's "Opening an item" shows.
 7. Put the brand's copy, the starters and every other string the reader sees in the app's String
    Catalog, resolved with String(localized:).
-8. Set the deployment target to 27.2 or later on every platform. In a target with main-actor default
+8. Set the deployment target to 27.3 or later on every platform. In a target with main-actor default
    isolation, mark the types AskKit uses off the main actor nonisolated and each tool's call
    @concurrent. Ask shows on iOS, macOS and visionOS: in a target that also builds for tvOS or
    watchOS, gate Ask's code as docs/ADOPTING.md's "Platforms" describes.

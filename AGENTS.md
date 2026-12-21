@@ -14,7 +14,7 @@ supplies its own `AskDomain`, and its tests ask that domain questions with `AskE
 (`docs/EVALUATING.md`). How it works, the house rules and the glossary: `docs/ARCHITECTURE.md`.
 What a change has to pass: `CONTRIBUTING.md`. Deeper notes: `.claude/references/`.
 
-- **Five platforms**, each at a deployment target of 27.2, so an API of 27.2 or earlier takes no
+- **Five platforms**, each at a deployment target of 27.3, so an API of 27.3 or earlier takes no
   `#available`. Compile for all five, though Ask shows only on iOS, macOS and visionOS. A host's
   shared package links AskCore on tvOS and watchOS too, so a wrong platform gate breaks the host; the
   push gate builds all five. Foundation Models files take `#if canImport(FoundationModels) && !os(tvOS)`,
@@ -72,7 +72,7 @@ What a change has to pass: `CONTRIBUTING.md`. Deeper notes: `.claude/references/
   (a change only to docs other than `README.md`, `docs/ADOPTING.md` and `docs/EVALUATING.md` skips its
   jobs; `CI passed`, the one check of CI's that main requires, still reports on a pull request), weekly
   on main and on `gh workflow run ci.yml`; main also takes a PR only once CodeQL reports no new high
-  alert. It runs on the image's newest Xcode release or release candidate, 27.2 or later (a beta, with a warning, only when
+  alert. It runs on the image's newest Xcode release or release candidate, 27.3 or later (a beta, with a warning, only when
   neither exists), and fails at setup with none, or on a runner that isn't GitHub-hosted. On a
   runner whose macOS is under the package's floor, `ci.sh test` builds the tests without running
   them, with a warning. It runs `scripts/ci.sh`'s steps one job each, and `scripts/git-hooks/pre-push`
@@ -120,8 +120,8 @@ What a change has to pass: `CONTRIBUTING.md`. Deeper notes: `.claude/references/
   once out.
 - **The house rules.** Read ARCHITECTURE.md's eight house rules before changing engine or screen
   behaviour. Comments cite them by number.
-- **iPhone Duo.** Lay out by size class and measured size, never by idiom or orientation. The 27.2
-  floor means every build is against an SDK of 27.2 or later, so the Duo draws the screen edge to edge
+- **iPhone Duo.** Lay out by size class and measured size, never by idiom or orientation. The 27.3
+  floor means every build is against an SDK of 27.3 or later, so the Duo draws the screen edge to edge
   and, on its side, puts the bars in a strip at the side of the display (ARCHITECTURE.md's bar strip).
   The fold code's gotchas, how to test on a Duo simulator and what's still open: `iphone-duo.md`.
 - **App Intents.** How to try `AskIntents` on a simulator, what the system was seen to do with it there,
