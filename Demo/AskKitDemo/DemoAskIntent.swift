@@ -11,8 +11,16 @@ struct AskDemoIntent: LongRunningIntent, CancellableIntent {
     static let description = IntentDescription("Ask about the thirty things in the demo's library.")
     static let supportedModes: IntentModes = .background
 
-    @Parameter(title: "Question", requestValueDialog: "What would you like to know about your things?")
+    @Parameter(
+        title: "Question",
+        description: "The question in your own words, about the books, records, tools and clothes in the library",
+        requestValueDialog: "What would you like to know about your things?"
+    )
     var question: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Ask the demo \(\.$question)")
+    }
 
     @Dependency private var engine: AskEngine<DemoDomain>
 
