@@ -43,7 +43,7 @@ let memorySafe: [SwiftSetting] = approachable + [.strictMemorySafety()]
 let package = Package(
     name: "AskKit",
     defaultLocalization: "en",
-    platforms: [.iOS("27.2"), .macOS("27.2"), .visionOS("27.2"), .tvOS("27.2"), .watchOS("27.2")],
+    platforms: [.iOS("27.3"), .macOS("27.3"), .visionOS("27.3"), .tvOS("27.3"), .watchOS("27.3")],
     products: [
         .library(name: "AskCore", targets: ["AskCore"]),
         .library(name: "AskUI", targets: ["AskUI"]),

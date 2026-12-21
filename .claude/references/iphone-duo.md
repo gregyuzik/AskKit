@@ -1,7 +1,7 @@
 # iPhone Duo
 
 For changing AskUI's iPhone Duo behaviour and testing it. The layout rule (size class and measured size,
-never idiom or orientation) and what the 27.2 floor means for the bars are in [AGENTS.md](../../AGENTS.md);
+never idiom or orientation) and what the 27.3 floor means for the bars are in [AGENTS.md](../../AGENTS.md);
 the arrangements are in [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md#platforms-and-sizes).
 
 ## Changing the fold code

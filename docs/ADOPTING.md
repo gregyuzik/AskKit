@@ -13,8 +13,8 @@ thread, for [Siri and Shortcuts](#siri-and-shortcuts)).
 A target that needs only the engine, or a type such as `AskLink`, takes `AskCore` alone. `AskEvaluations`
 is for a test target and no other ([EVALUATING.md](EVALUATING.md)). The module names are generic, so check
 that nothing else in your build is called `AskCore`, `AskUI`, `AskIntents` or `AskEvaluations`. AskKit has
-no dependencies of its own. A shared package that also builds for tvOS or watchOS adds `.tvOS("27.2")` and
-`.watchOS("27.2")`; an app's project sets its deployment target itself.
+no dependencies of its own. A shared package that also builds for tvOS or watchOS adds `.tvOS("27.3")` and
+`.watchOS("27.3")`; an app's project sets its deployment target itself.
 
 ### Platforms
 
