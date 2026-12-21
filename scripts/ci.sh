@@ -251,7 +251,7 @@ workflows() {
     fail "zizmor found problems in .github (above): fix them, or ignore one with a reason, as .github/zizmor.yml and the setup action do"
 }
 
-# The demo's project is Xcode 27.2's JSON project file, committed, and edited in
+# The demo's project is Xcode's JSON project file, committed, and edited in
 # Xcode, by Apple's tools or by hand. Xcode refuses a bundle that holds a
 # project.pbxproj beside it ("has multiple project definition files"), which
 # `xcodegen generate` would write. The formatter catches a typo'd or duplicate
