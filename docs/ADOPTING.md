@@ -572,10 +572,19 @@ import SwiftUI
 
 struct AskLibraryIntent: LongRunningIntent, CancellableIntent {
     static let title: LocalizedStringResource = "Ask My Library"
+    static let description = IntentDescription("Answers a question about the books you own.")
     static let supportedModes: IntentModes = .background
 
-    @Parameter(title: "Question", requestValueDialog: "What would you like to know about your books?")
+    @Parameter(
+        title: "Question",
+        description: "The question in your own words, about your books, their authors or your loans",
+        requestValueDialog: "What would you like to know about your books?"
+    )
     var question: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Ask my library \(\.$question)")
+    }
 
     @Dependency private var engine: AskEngine<LibraryDomain>
 
@@ -606,6 +615,9 @@ init() {
 }
 ```
 
+- **Say what the question can be about.** Shortcuts shows the intent's description and the parameter's, and
+  the summary is the sentence its editor shows for the action. A parameter the summary leaves out isn't in
+  the editor at all.
 - **The answer can take its time.** The system stops an intent after 30 seconds in the background unless
   it goes on reporting progress. `answerOnce(_:for:)` does that, so leave `progress` and
   `performBackgroundTask` alone. `within: .seconds(20)` gives up sooner, and `after: { … }` runs a step of
