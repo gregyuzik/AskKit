@@ -19,7 +19,7 @@ brief, for a coding agent.
   first.
 - **Python 3**, for the String Catalog checks.
 - **An iPhone 18 Pro simulator**, which the iOS tests and the UI smoke suite look for by name. To make one:
-  `xcrun simctl create "iPhone 18 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-2`
+  `xcrun simctl create "iPhone 18 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro com.apple.CoreSimulator.SimRuntime.iOS-27-3`
   (`xcrun simctl list runtimes` names the installed runtimes).
 
 ## The checks
