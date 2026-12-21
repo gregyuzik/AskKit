@@ -1,12 +1,13 @@
 name: Set up
-description: Fails on a runner that isn't GitHub-hosted, selects the image's newest Xcode release or release candidate, 27.2 or later (a beta only when neither exists), and installs the pinned tools a job names.
+description: Fails on a runner that isn't GitHub-hosted, selects the image's newest Xcode release or release candidate, 27.3 or later (a beta only when neither exists), and installs the pinned tools a job names.
 
 # Xcode isn't pinned. A job takes the image's newest Xcode release or release
-# candidate, by version, when that is 27.2 or later; a beta only when neither
-# exists, the newest that is 27.2 or later, with a warning. So CI moves off a
-# beta on its own once the image has a 27.2 release candidate or release. With
-# nothing 27.2 or later the job fails: the demo's project is Xcode 27.2's JSON
-# format, and `scripts/ci.sh checks` reads it with `xcrun xcprojformatter` and
+# candidate, by version, when that is 27.3 or later; a beta only when neither
+# exists, the newest that is 27.3 or later, with a warning. So CI moves off a
+# beta on its own once the image has a 27.3 release candidate or release. With
+# nothing 27.3 or later the job fails: the package and the demo deploy to 27.3,
+# which takes the 27.3 SDKs, and the demo's project is in Xcode's JSON
+# format, which `scripts/ci.sh checks` reads with `xcrun xcprojformatter` and
 # `xcrun xcodeproj`.
 # The image's aliases (Xcode.app, Xcode_27.2.app, Xcode_27.2.0.app) are symlinks,
 # and one named like a release can point at a beta, so each app is judged by the
@@ -78,14 +79,14 @@ runs:
               split($1, v, "."); print v[1] + 0, v[2] + 0, v[3] + 0, $1, $3 }' |
             sort -u | sort -t "$tab" -k1,1n -k2,2n -k3,3n | tail -n 1
         }
-        # The newest release or release candidate, 27.2 or later; a beta only
+        # The newest release or release candidate, 27.3 or later; a beta only
         # when neither exists.
         selected="" version="" app=""
         for kind in release beta; do
           line=$(newest "$kind")
           [ -n "$line" ] || continue
           IFS=$tab read -r major minor _ version app <<< "$line"
-          if [ "$major" -gt 27 ] || { [ "$major" -eq 27 ] && [ "$minor" -ge 2 ]; }; then
+          if [ "$major" -gt 27 ] || { [ "$major" -eq 27 ] && [ "$minor" -ge 3 ]; }; then
             selected=$kind
             break
           fi
@@ -93,11 +94,11 @@ runs:
         if [ -z "$selected" ]; then
           summary=$(printf '%s\n' "$installed" | awk -F "$tab" 'NF { print $1 " " $2 " at " $3 }' |
             sort -u | paste -s -d ';' - | sed 's/;/; /g')
-          echo "::error::Nothing on this image is Xcode 27.2 or later, release, release candidate or beta, and AskKit needs 27.2: the demo's project is Xcode 27.2's JSON format. The image has: ${summary:-no Xcode}."
+          echo "::error::Nothing on this image is Xcode 27.3 or later, release, release candidate or beta, and AskKit needs 27.3: the package and the demo deploy to 27.3, which takes the 27.3 SDKs. The image has: ${summary:-no Xcode}."
           exit 1
         fi
         if [ "$selected" = beta ]; then
-          echo "::warning::No Xcode release or release candidate of 27.2 or later is on this image, so this job runs on the Xcode $version beta at $app."
+          echo "::warning::No Xcode release or release candidate of 27.3 or later is on this image, so this job runs on the Xcode $version beta at $app."
         fi
         developer=$app/Contents/Developer
         echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"

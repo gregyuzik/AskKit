@@ -31,7 +31,7 @@
 #                    PREPUSH_LIB. With one it adds build-ios-tests and
 #                    build-ui-smoke, and runs no simulator.
 #
-# Needs Xcode 27.2 or later and Python 3, plus
+# Needs Xcode 27.3 or later and Python 3, plus
 # `brew install swiftlint shellcheck actionlint zizmor`.
 #
 # Logs, the cold builds' scratch and DerivedData go under $ASKKIT_CI_WORK: by
@@ -251,7 +251,7 @@ workflows() {
     fail "zizmor found problems in .github (above): fix them, or ignore one with a reason, as .github/zizmor.yml and the setup action do"
 }
 
-# The demo's project is Xcode 27.2's JSON project file, committed, and edited in
+# The demo's project is Xcode's JSON project file, committed, and edited in
 # Xcode, by Apple's tools or by hand. Xcode refuses a bundle that holds a
 # project.pbxproj beside it ("has multiple project definition files"), which
 # `xcodegen generate` would write. The formatter catches a typo'd or duplicate
@@ -293,7 +293,7 @@ project_files() {
 #
 # A CI runner image can carry an Xcode newer than its macOS. There the test
 # bundles build for the package's macOS floor and then can't load ("built for
-# macOS 27.2 which is newer than running OS"), so on GitHub Actions alone, on a
+# macOS 27.3 which is newer than running OS"), so on GitHub Actions alone, on a
 # macOS under the floor, the tests are built and their warnings scanned but not
 # run, and the job says so in a warning. Anywhere else
 # an old macOS fails as it always did.

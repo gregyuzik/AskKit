@@ -12,6 +12,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Changed
+
+- **AskKit's deployment target is 27.3 on every platform**, where it was 27.2. A host target or package
+  that deploys under 27.3 no longer builds against it: raise its deployment target to 27.3. Building takes
+  Xcode 27.3 or later.
+
+### Added
+
+- **Each metric of `AskMetric` has a description**, which says what it measures.
+
 ## [0.10.1] - 2026-12-14
 
 The end of a chat stays in view when a tap opens the minimized tab bar, and when the composer closes

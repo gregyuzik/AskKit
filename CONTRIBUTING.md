@@ -10,7 +10,7 @@ brief, for a coding agent.
 
 ## Toolchain
 
-- **Xcode 27.2 or later** on an Apple silicon Mac, Swift 6.4.2, and a deployment target of 27.2
+- **Xcode 27.3 or later** on an Apple silicon Mac, Swift 6.4.2, and a deployment target of 27.3
   everywhere.
 - **SwiftLint, ShellCheck, actionlint and zizmor**: `brew install swiftlint shellcheck actionlint zizmor`.
   `scripts/ci.sh checks` fails without them; `ASKKIT_SKIP_SHELLCHECK=1` skips ShellCheck, saying so, and
@@ -57,7 +57,7 @@ symbol graphs).
 
 CI (`.github/workflows/ci.yml`) runs `checks`, `test`, `api`, `builds` and `demo`, a job each, on every
 pull request and push to `main`, weekly on `main` and on demand (`gh workflow run ci.yml`), on the
-image's newest Xcode release or release candidate at 27.2 or later. On a runner whose macOS is under the
+image's newest Xcode release or release candidate at 27.3 or later. On a runner whose macOS is under the
 package's floor, `test` builds the tests without running them, and says so. A change only to
 `.claude/`, `LICENSE`, the GitHub templates and `CODEOWNERS`, or to `docs/` and root Markdown other than
 `README.md`, `docs/ADOPTING.md` and `docs/EVALUATING.md`, skips the jobs, and `CI passed`, the check `main` requires, still

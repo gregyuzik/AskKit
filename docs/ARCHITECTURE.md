@@ -30,7 +30,7 @@ doc comments describe the API. Where this document and the code disagree, the co
 | `AskCrossPostureTests` | Calls the public API, and in a file of its own the SPI, from a target with no settings. |
 | `AskReadmeApproachableTests` | README.md's two samples, ADOPTING.md's and EVALUATING.md's, `AskCrossPostureTests`' `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift`, `SpotlightLibrary.swift` and `LibraryAnswers.swift` through symlinks, built again, and the README's run, under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
 
-The libraries compile for iOS, macOS, visionOS, tvOS and watchOS 27.2, since a host's shared package
+The libraries compile for iOS, macOS, visionOS, tvOS and watchOS 27.3, since a host's shared package
 may link them on every platform it ships. Ask shows only where AskUI's views compile: iOS, macOS and
 visionOS. AskCore's Foundation Models half is compiled out on tvOS, and anything naming
 `SystemLanguageModel` on watchOS too, which has the framework but no on-device model. The rest builds
@@ -1791,7 +1791,7 @@ what it left as it is.
 ### Platforms and sizes
 
 Lay out by size class and measured size, never by idiom or orientation: iPhone Duo is `.phone` on both
-displays, and its inner display ignores orientation. Every build is against an SDK of at least 27.2,
+displays, and its inner display ignores orientation. Every build is against an SDK of at least 27.3,
 AskKit's floor, so the Duo draws the screen edge to edge and, on its side, puts the bars in the bar
 strip at the side of the display.
 

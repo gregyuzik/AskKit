@@ -32,7 +32,7 @@ body:
     id: versions
     attributes:
       label: OS and Xcode versions
-      placeholder: iOS 27.2, Xcode 27.2
+      placeholder: iOS 27.3, Xcode 27.3
     validations:
       required: true
   - type: dropdown
