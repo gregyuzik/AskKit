@@ -53,7 +53,7 @@ the device writes Hebrew.
 
 ## The project
 
-`Demo/AskKitDemo.xcodeproj/project.xcproj` is the demo's project, in Xcode 27.2's JSON format (JSON5,
+`Demo/AskKitDemo.xcodeproj/project.xcproj` is the demo's project, in Xcode's JSON format (JSON5,
 which Xcode writes in one canonical form and which keeps no comments). It is committed with the four
 shared schemes (`xcshareddata/xcschemes/`), `project.xcworkspace/contents.xcworkspacedata` and
 `project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings`; `xcuserdata/` is ignored.

@@ -63,7 +63,7 @@ What a change has to pass: `CONTRIBUTING.md`. Deeper notes: `.claude/references/
   block there isn't a run of one file's lines, and fails when a file has no block. Change them together.
   `Tests/AskReadmeApproachableTests` holds symlinks to the four, so they build again, and the README's
   run, under the package's posture; edit the files, never the links.
-- **The demo.** `Demo/AskKitDemo.xcodeproj` is committed, its project file in Xcode 27.2's JSON
+- **The demo.** `Demo/AskKitDemo.xcodeproj` is committed, its project file in Xcode's JSON
   format (`project.xcproj`). Edit it in Xcode, with `xcrun xcodeproj` or in `Demo/Signing.xcconfig`;
   how, and why its settings are what they are: `docs/DEMO-PROJECT.md`.
 - **Simulators.** `ci.sh` picks a simulator by UDID, since two devices with one name make `name=`
