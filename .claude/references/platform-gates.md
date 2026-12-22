@@ -37,5 +37,5 @@ View files take `#if os(iOS) || os(macOS) || os(visionOS)`. The exceptions, whic
 - `AskArrivals`, the reveal's arithmetic, is ungated and imports Foundation and AskCore: its parse and
   bold marks are `AskMarkdown`'s, an ungated `package` piece of AskCore.
 - `AskHostFocus` is ungated and imports Foundation alone.
-- `AskWindowHeight` and `AskScreenWindowEnvironment` are `#if os(iOS)`.
+- `AskWindowHeight`, `AskScreenWindowEnvironment` and `AskKeyboardReader` are `#if os(iOS)`.
 - `AskCommands` and `AskNewestTurnCommand` are `#if os(macOS)`.
