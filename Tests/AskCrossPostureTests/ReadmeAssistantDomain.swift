@@ -37,16 +37,20 @@ nonisolated struct ConvertDistance: Tool {
             guard let from = Self.units[arguments.from.lowercased()],
                   let to = Self.units[arguments.to.lowercased()] else {
                 // The model's own words, clamped like any field before they go back to it.
-                let asked = "\(AskPrompt.clamp(arguments.from, AskPrompt.shortClamp)) to \(AskPrompt.clamp(arguments.to, AskPrompt.shortClamp))"
+                let asked = [arguments.from, arguments.to]
+                    .map { AskPrompt.clamp($0, AskPrompt.shortClamp) }
+                    .joined(separator: " to ")
                 return ("No conversion from \(asked).", report: nil)
             }
             let result = Measurement(value: arguments.amount, unit: from).converted(to: to).value
-            return (String(format: "%g %@ = %g %@", arguments.amount, from.symbol, result, to.symbol), report: nil)
+            let reply = String(format: "%g %@ = %g %@", arguments.amount, from.symbol, result, to.symbol)
+            return (reply, report: nil)
         }
     }
 }
 
-/// An assistant with no rows of its own: three members, the policy that keeps an answer no tool grounded, and a reply with no tiles.
+/// An assistant with no rows of its own: three members, the policy that keeps an answer
+/// no tool grounded, and a reply with no tiles.
 nonisolated struct AssistantDomain: AskDomain {
     let brand = AskBrand(
         title: "Ask the Assistant",
@@ -59,10 +63,12 @@ nonisolated struct AssistantDomain: AskDomain {
         scopeCaveat: "Answers come from the model and its tools, and they can be wrong."
     )
 
-    // Optional. The default, `.retrieval`, would fail every answer no tool grounded, "thanks" included.
+    // Optional. The default, `.retrieval`, would fail every answer no tool grounded,
+    // "thanks" included.
     var grounding: AskGroundingPolicy { .notRequired }
 
-    // Optional. The default, `.full`, also has the model name a question kind and choose tiles, which this domain never shows.
+    // Optional. The default, `.full`, also has the model name a question kind and choose
+    // tiles, which this domain never shows.
     var replyShape: AskReplyShape { .prose }
 
     func makeTools(_ context: AskToolContext<AskNoRow>) -> [any Tool] {
@@ -70,7 +76,8 @@ nonisolated struct AssistantDomain: AskDomain {
     }
 
     func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String {
-        // In English, naming no language: AskKit adds Apple's sentences for the locale and the language.
+        // In English, naming no language: AskKit adds Apple's sentences for the locale
+        // and the language.
         "Call convert_distance for any distance conversion."
     }
 }
