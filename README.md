@@ -8,22 +8,24 @@
 <h1 align="center">AskKit</h1>
 
 <p align="center">
-  <strong>An Ask screen for SwiftUI apps, on Apple's Foundation Models.</strong><br>
-  Readers ask about your app's data in their own words, and get short answers grounded in what your tools return.
+  <strong>Let people ask your app a question, and answer it from their own data.</strong><br>
+  A complete Ask screen for SwiftUI apps, on Apple's Foundation Models.
 </p>
 
 <p align="center">
   <a href="https://github.com/gregyuzik/AskKit/actions/workflows/ci.yml"><img src="https://github.com/gregyuzik/AskKit/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/gregyuzik/AskKit/releases/latest"><img src="https://img.shields.io/github/v/release/gregyuzik/AskKit?label=release&amp;color=5856D6" alt="The latest release"></a>
   <a href="Package.swift"><img src="https://img.shields.io/badge/Swift-6.4.2-F05138?logo=swift&amp;logoColor=white" alt="Swift 6.4.2"></a>
-  <a href="Package.swift"><img src="https://img.shields.io/badge/platforms-iOS%2027.3%20%7C%20macOS%2027.3%20%7C%20visionOS%2027.3%20%7C%20tvOS%2027.3%20%7C%20watchOS%2027.3-blue" alt="Platforms: iOS 27.3, macOS 27.3, visionOS 27.3, tvOS 27.3, watchOS 27.3"></a>
+  <a href="#requirements"><img src="https://img.shields.io/badge/platforms-iOS%20%7C%20macOS%20%7C%20visionOS%2027.3-blue" alt="Platforms: iOS, macOS and visionOS 27.3"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT"></a>
 </p>
 
 <p align="center">
+  <a href="#what-you-get">What you get</a> ·
   <a href="#adopt">Adopt</a> ·
-  <a href="docs/ADOPTING.md">Adopting guide</a> ·
-  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="#try-the-demo">Demo</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#documentation">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -42,6 +44,46 @@
   </picture>
 </p>
 
+Someone asks your app "Which of my records is the oldest?" A tool of yours looks through their records,
+the model on their device writes the answer, and the record appears under it, ready to open. You write the
+tool, and AskKit does the rest.
+
+| You write | AskKit takes care of |
+|---|---|
+| **A search tool** over your app's data, or none if your items are in Spotlight | Having the model read the data before it answers. By default, an answer with no data behind it is never shown. |
+| **A sentence or two** of instructions | Choosing the model, keeping a long chat going when the model's window fills up, and turning refusals, limits and outages into clear messages. |
+| **Your app's name and words** | The whole screen: answers that stream in, follow-up questions, chat history, photos and settings, in 25 languages. |
+| **A page for an item**, if you have one | Opening it from an answer's tiles, and from the names in its text. |
+
+AskKit uses the framework as Apple documents it and adds only what the framework leaves to an app. It has
+no dependencies.
+
+## What you get
+
+**For the people who use your app**
+
+- **Answers they can check.** Tiles show the items an answer names, the names in its text are links to
+  the same items, and a line under it says how many items it read.
+- **Actions only they can approve.** A tool can propose something, such as adding a reminder, on a card.
+  Nothing happens until they tap yes.
+- **Siri and Shortcuts.** An App Intent of yours can ask one question and show the answer on a card, with
+  up to three of the items.
+- **A screen that fits the device.** iPhone, iPhone Duo's fold included, iPad, Mac and Apple Vision Pro.
+- **Access for everyone.** VoiceOver, Dynamic Type and Reduce Motion throughout.
+
+**For you**
+
+- **The right model for each question.** The on-device model answers whatever it can, photos included.
+  Private Cloud Compute, if your app has the entitlement, takes only what the device can't, so its daily
+  quota goes further.
+- **Search without writing one.** If your app files its items in Spotlight, describe them once, and
+  AskKit finds them by words and by meaning.
+- **Answers you can measure.** `AskEvaluations` asks the model your own questions from your tests, scores
+  each answer, and compares one wording with another.
+- **A screen that looks like your app.** Your accent color, your own tiles and mark, the composer in your
+  tab bar, and a menu on the Mac.
+- **Private.** AskKit has no analytics and makes no network requests of its own.
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/gregyuzik/AskKit/raw/main/docs/images/mac-dark.png">
@@ -50,89 +92,59 @@
   <img src="docs/images/vision.png" width="52%" alt="The Ask screen in an Apple Vision Pro window: &quot;What clothes do I own?&quot; answered in one sentence naming seven clothes, each name an underlined link, with a tile for each, and two follow-up questions">
 </p>
 
-## What it is
-
-AskKit is a harness and a screen over Apple's Foundation Models. Your app supplies one `AskDomain`: the
-tools that read its data, a sentence or two of instructions, and its copy. AskKit supplies the rest: the
-engine (`AskCore`), which picks the model, keeps the thread and holds each answer to your data, and the
-SwiftUI screen (`AskUI`). It uses the framework as Apple documents it, and adds only what the framework
-leaves to the app.
-
-- **Answers that stand on your data.** By default an answer is shown only once a tool read something. A
-  session that has read nothing calls your tool before it writes. Where a model still answers from
-  nothing, the app runs your search and asks again.
-- **Search included, for what is in Spotlight.** If your app files its items there, describe them once
-  and AskKit brings the tool that finds them, by words and by meaning.
-- **Both models, chosen for you.** The on-device model answers by default, photos included, and
-  Private Cloud Compute only when a turn needs it: when the device can't serve, or a turn outgrows the
-  device's window, which hands it over once. Its daily quota goes only to those turns, and the reader
-  never has to choose.
-- **Answers that open your rows.** Tiles show the rows an answer names, and the names in its prose are
-  links to the same rows. One modifier pushes your page for either.
-- **Actions the reader confirms.** A tool can propose an action, such as adding a reminder, that runs
-  only once the reader taps yes. AskKit ships one for your app's own on/off settings.
-- **Siri and Shortcuts.** `AskIntents` answers one question from an App Intent of yours, on a card with
-  up to three of your rows.
-- **The whole screen.** Streaming answers, a wait row that shows what the tools are doing, follow-ups,
-  chat history, photos, a Mac menu and a settings card. The next question's session is made ready while
-  the reader reads.
-- **Every platform that shows it.** iPhone (iPhone Duo included), iPad, Mac and Apple Vision Pro, laid
-  out by size class and measured size.
-- **Every reader.** 25 languages, VoiceOver, Dynamic Type and Reduce Motion.
-- **Answers you can measure.** `AskEvaluations` asks the model your own questions from your tests, on
-  Apple's Evaluations framework, scores each answer, and compares one wording with another.
-- **Private.** No dependencies, no analytics and no network requests of its own.
-
 ## Requirements
 
-- **Toolchain:** Xcode 27.3 or later on an Apple silicon Mac, and Swift 6.4.2.
-- **Deployment target:** 27.3 on every platform.
-- **On the reader's device:** Apple Intelligence. Where no model can serve, the first screen says why.
+- **To build:** Xcode 27.3 or later on an Apple silicon Mac, with a deployment target of 27.3.
+- **To answer:** a device with Apple Intelligence turned on. Where no model can answer, the first screen
+  says why.
 - **Optional:** the [Private Cloud Compute entitlement](https://developer.apple.com/documentation/BundleResources/Entitlements/com.apple.developer.private-cloud-compute),
   which Apple grants to eligible developers on request. Without it, every question is answered on the
   device.
 
-| Platform | The Ask screen | Builds |
-|---|:---:|:---:|
-| iOS and iPadOS, iPhone Duo included | ✓ | ✓ |
-| macOS | ✓ | ✓ |
-| visionOS | ✓ | ✓ |
-| tvOS and watchOS | | ✓ |
-
-The libraries build for tvOS and watchOS too, so a package your app shares with them can depend on
-AskKit ([Platforms](docs/ADOPTING.md#platforms)).
+The Ask screen is for iOS, iPadOS, macOS and visionOS. The libraries build for tvOS and watchOS too, so a
+package your app shares with them can depend on AskKit ([Platforms](docs/ADOPTING.md#platforms)).
 
 ## Install
 
-In Xcode, choose File > Add Package Dependencies and enter this repository's URL. Or, in a `Package.swift`:
+In Xcode, choose File > Add Package Dependencies and enter `https://github.com/gregyuzik/AskKit`. Or, in a
+`Package.swift`:
 
 ```swift
 platforms: [.iOS("27.3"), .macOS("27.3"), .visionOS("27.3")],
-dependencies: [.package(url: "https://github.com/gregyuzik/AskKit", from: "0.10.1")],
+dependencies: [.package(url: "https://github.com/gregyuzik/AskKit", from: "0.11.0")],
 // and in the target that shows the screen:
-dependencies: [.product(name: "AskCore", package: "AskKit"), .product(name: "AskUI", package: "AskKit")]
+dependencies: [
+    .product(name: "AskCore", package: "AskKit"),
+    .product(name: "AskUI", package: "AskKit")
+]
 ```
 
-`AskUI` doesn't re-export `AskCore`, so a file that uses both imports both. AskKit is at 0.x, where a
-minor version may break the API: [CHANGELOG.md](CHANGELOG.md) says what changed. For Enhanced Security,
-versions and switching over AskKit's enums, see [docs/ADOPTING.md](docs/ADOPTING.md#install). Two more
-products are optional: `AskIntents`, for an App Intent that asks
-([Siri and Shortcuts](docs/ADOPTING.md#siri-and-shortcuts)), and `AskEvaluations`, for your test target
-([docs/EVALUATING.md](docs/EVALUATING.md)).
+| Product | What it is | Add it to |
+|---|---|---|
+| `AskCore` | The engine, and the `AskDomain` you implement | Your app |
+| `AskUI` | The Ask screen | Your app |
+| `AskIntents` | One answer for Siri and Shortcuts | Your app, if it has [an App Intent that asks](docs/ADOPTING.md#siri-and-shortcuts) |
+| `AskEvaluations` | Your questions, asked and scored | [Your test target](docs/EVALUATING.md), never the app |
+
+> [!NOTE]
+> AskKit is at 0.x, where a minor version can break the API or raise the deployment target. The
+> [changelog](CHANGELOG.md) says what changed, and `.upToNextMinor(from:)` keeps you on one minor version.
+> An app that still deploys to 27.2 needs `.upToNextMinor(from: "0.10.1")`.
 
 ## Adopt
 
-Two steps get an app answering. The code is
-[`ReadmeDomain.swift`](Tests/AskCrossPostureTests/ReadmeDomain.swift), which the package's tests
-compile and run.
+Two steps get an app answering. The code below is
+[`ReadmeDomain.swift`](Tests/AskCrossPostureTests/ReadmeDomain.swift), which AskKit's tests compile and
+run, so you can copy it as it is.
 
-If your app's items are in Spotlight already, AskKit has the search, and step 1 is
-[about 15 lines](docs/ADOPTING.md#searching-what-is-already-in-spotlight).
+> [!TIP]
+> Are your app's items in Spotlight already? Then AskKit has the search, and step 1 is
+> [about 15 lines](docs/ADOPTING.md#searching-what-is-already-in-spotlight).
 
-### 1. Implement `AskDomain`
+### 1. Describe your data
 
-The domain names its row, gives the model its tools and instructions, and runs the same search when
-the model won't:
+An `AskDomain` is everything about Ask that belongs to your app: its words, its tools and its
+instructions. This one is for an app that keeps a shelf of books:
 
 ```swift
 /// Everything about Ask that is this app's rather than AskKit's.
@@ -144,17 +156,17 @@ nonisolated struct LibraryDomain: AskDomain {
         title: "Ask My Library",
         appDirectory: "MyLibrary",
         logSubsystem: "com.example.mylibrary",
-        help: "Ask about your books",
+        help: "Gets answers about your books",
         firstScreenHeadline: "Ask about your books",
         firstScreenSentence: "Find, count and compare what is on your shelves.",
         nothingToAskCopy: "Add a book to start asking.",
         disclosureSentence: "Questions are answered on this device.",
-        scopeCaveat: "Ask reads only your library. It can't search the web, and it can be wrong."
+        scopeCaveat: "Ask reads only your library, not the web, and it can be wrong."
     )
 
     func overview() async -> AskOverview {
-        let count = Book.shelf.count
-        return AskOverview(scopes: [AskOverview.Scope(id: "books", name: "books", count: count)], total: count)
+        let books = AskOverview.Scope(id: "books", name: "books", count: Book.shelf.count)
+        return AskOverview(scopes: [books], total: Book.shelf.count)
     }
 
     func makeTools(_ context: AskToolContext<Book>) -> [any Tool] {
@@ -162,8 +174,12 @@ nonisolated struct LibraryDomain: AskDomain {
     }
 
     func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String {
-        // In English, naming no language: AskKit adds Apple's sentences for the locale and the language.
-        "Answer questions about the books one person owns. Call search_books first, and name only titles it returns."
+        // In English, naming no language: AskKit adds Apple's sentences for the locale
+        // and the language.
+        """
+        Answer questions about the books one person owns. \
+        Call search_books first, and name only titles it returns.
+        """
     }
 
     func search(_ arguments: BookQuery, context: AskToolContext<Book>) async throws -> String {
@@ -172,13 +188,19 @@ nonisolated struct LibraryDomain: AskDomain {
 
     // Optional. Without it the first screen has its copy and the composer, and no chips.
     func starters(overview: AskOverview, window: Int) -> [AskStarter] {
-        [AskStarter(text: "How many books do I own?"), AskStarter(text: "Which of my books is by Ursula K. Le Guin?")]
+        [
+            AskStarter(text: "How many books do I own?"),
+            AskStarter(text: "Which of my books is by Ursula K. Le Guin?")
+        ]
     }
 }
 ```
 
+The search tool is the part that reads your data. Open this for the book, the search's arguments and the
+tool:
+
 <details>
-<summary>The row, the search's arguments and the tool</summary>
+<summary><strong>The search tool</strong></summary>
 
 ```swift
 import AskCore
@@ -203,18 +225,24 @@ nonisolated struct Book: AskRow {
     ]
 }
 
-/// The search's arguments: the model fills them in, or the app for the grounded retry. A list, so a
-/// question about several books searches once, not once for each.
+/// The search's arguments: the model fills them in, or the app for the grounded retry.
+/// A list, so a question about several books searches once, not once for each.
 @Generable
 nonisolated struct BookQuery: Sendable {
-    @Guide(description: "Titles or authors from the question, one short, literal entry for each book to find.", .maximumCount(8))
+    @Guide(
+        description: "Titles or authors from the question, one short, literal entry for each book to find.",
+        .maximumCount(8)
+    )
     var queries: [String]
 }
 
 /// The one lookup: the model's tool, and the grounded retry's search.
 nonisolated struct SearchBooks: Tool {
     let name = "search_books"
-    let description = "Search the reader's books by a title or an author. Call this before answering anything about what they own."
+    let description = """
+        Search the reader's books by a title or an author. \
+        Call this before answering anything about what they own.
+        """
 
     let context: AskToolContext<Book>
 
@@ -223,11 +251,16 @@ nonisolated struct SearchBooks: Tool {
         // Notes the call, finishes it however the lookup ends, then reports what it read.
         await context.withToolCall(.searching(scope: nil)) { collector in
             // A one-letter word, such as "a" or "I", names nothing to look for.
-            let asked = arguments.queries.map { Self.words($0).filter { $0.count > 1 } }.filter { !$0.isEmpty }
-            // A book needs every word of one entry, so a question's "the" or "le" can't narrow it to one title.
+            let asked = arguments.queries
+                .map { Self.words($0).filter { $0.count > 1 } }
+                .filter { !$0.isEmpty }
+            // A book needs every word of one entry, so a question's "the" can't narrow it to one title.
             // The trade: "books by Le Guin" reads the whole shelf, which still names the author.
-            let matches = Book.shelf.filter { book in asked.contains { $0.isSubset(of: Self.words("\(book.title) \(book.author)")) } }
-            // Nothing matched, as for "How many books do I own?": the whole shelf, to count or look through.
+            let matches = Book.shelf.filter { book in
+                let words = Self.words("\(book.title) \(book.author)")
+                return asked.contains { $0.isSubset(of: words) }
+            }
+            // Nothing matched, as for "How many books do I own?": the whole shelf, to count.
             let found = matches.isEmpty ? Book.shelf : matches
             let shown = Array(found.prefix(context.rowLimit))
             // An answer's tiles resolve only against recorded rows.
@@ -241,14 +274,20 @@ nonisolated struct SearchBooks: Tool {
     // "García Márquez", "1984" is a word, and "le" isn't found inside "Alexander".
     private static func words(_ text: String) -> Set<String> {
         let words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-        return Set(words.map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) })
+        return Set(words.map {
+            $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        })
     }
 
     // Every field clamped, so none can spell a tag to the model, and no fence of its own.
     private static func render(_ shown: [Book], of total: Int, matched: Bool) -> String {
         guard !shown.isEmpty else { return "The shelf is empty." }
         var lines = matched ? [] : ["No book matched, so this is the whole shelf."]
-        lines += shown.map { "\(AskPrompt.clamp($0.title, AskPrompt.shortClamp)) | \(AskPrompt.clamp($0.author, AskPrompt.shortClamp))" }
+        lines += shown.map { book in
+            [book.title, book.author]
+                .map { AskPrompt.clamp($0, AskPrompt.shortClamp) }
+                .joined(separator: " | ")
+        }
         if total > shown.count { lines.append("(+\(total - shown.count) more not shown)") }
         return lines.joined(separator: "\n")
     }
@@ -257,16 +296,16 @@ nonisolated struct SearchBooks: Tool {
 
 </details>
 
-A tool keeps three rules:
+Every tool you write keeps three rules:
 
-- **It reports every call.** It runs its work in `context.withToolCall`, and records every row it shows
-  with `record(rows:)`: an answer's tiles resolve only against recorded rows.
-- **It returns bare text.** Every field goes through `AskPrompt.clamp`, and the lines carry no fence:
-  AskKit fences what it composes.
-- **Its search is written once.** `search(_:context:)` runs the tool's own code, so the grounded retry
-  reads what the tool would have.
+- **Report every call.** Do the work inside `context.withToolCall`, and pass every row you show to
+  `record(rows:)`. An answer's tiles can only show recorded rows.
+- **Return plain lines.** Pass every field through `AskPrompt.clamp`, and add no tags of your own: AskKit
+  marks what is data for the model.
+- **Write the search once.** `search(_:context:)` runs the tool's own code. AskKit calls it when a model
+  answers without searching.
 
-### 2. Make the engine, and show the screen
+### 2. Show the screen
 
 ```swift
 import AskCore
@@ -300,24 +339,29 @@ struct AskTab: View {
 }
 ```
 
-Hold the store at app scope, for example as `@State private var ask = LibraryAsk()` in your `App`, so
-the thread outlives every view. The screen puts New Chat, History and the model's caption in the
-toolbar, so it needs a navigation stack.
+Keep `LibraryAsk` in your `App`, for example as `@State private var ask = LibraryAsk()`, so the chat
+outlives every view. The screen needs a navigation stack, since New Chat, History and the model's name go
+in its toolbar.
 
-### Then add what you need
+Run it on a device with Apple Intelligence, or on your Mac, and ask one of the starters.
 
-Pages for the rows an answer names: [Opening an item](docs/ADOPTING.md#opening-an-item). An App Intent
-that asks: [Siri and Shortcuts](docs/ADOPTING.md#siri-and-shortcuts). Actions the model proposes, photos,
-the composer in the tab bar, the Mac menu, the settings card and tips:
-[Optional pieces](docs/ADOPTING.md#optional-pieces) covers each, and
-[The domain](docs/ADOPTING.md#the-domain) every member of `AskDomain`.
+### 3. Add what you need
+
+| To | Read |
+|---|---|
+| Open an item from an answer | [Opening an item](docs/ADOPTING.md#opening-an-item) |
+| Answer from Siri and Shortcuts | [Siri and Shortcuts](docs/ADOPTING.md#siri-and-shortcuts) |
+| Let the model propose an action, or change a setting | [Actions and settings](docs/ADOPTING.md#actions-and-settings) |
+| Take photos, put the composer in the tab bar, or add the Mac menu, the settings card or tips | [Optional pieces](docs/ADOPTING.md#optional-pieces) |
+| Use Private Cloud Compute | [Private Cloud Compute](docs/ADOPTING.md#private-cloud-compute) |
+| Translate your part | [Localization](docs/ADOPTING.md#localization) |
+| Check that the answers are right | [Evaluating your answers](docs/EVALUATING.md) |
 
 <details>
-<summary>A domain without rows</summary>
+<summary><strong>A domain without rows</strong>, for an assistant whose tools act or work something out</summary>
 
-A domain whose tools work something out or act, rather than read your data, leaves out the row, the
-search and the overview. It keeps answers no tool grounded with `.notRequired`, and asks for `.prose`
-replies, which have no tiles. This is
+It leaves out the row, the search and the overview. It keeps answers no tool stood behind with
+`.notRequired`, and asks for `.prose` replies, which have no tiles. This is
 [`ReadmeAssistantDomain.swift`](Tests/AskCrossPostureTests/ReadmeAssistantDomain.swift):
 
 ```swift
@@ -353,32 +397,39 @@ nonisolated struct ConvertDistance: Tool {
             guard let from = Self.units[arguments.from.lowercased()],
                   let to = Self.units[arguments.to.lowercased()] else {
                 // The model's own words, clamped like any field before they go back to it.
-                let asked = "\(AskPrompt.clamp(arguments.from, AskPrompt.shortClamp)) to \(AskPrompt.clamp(arguments.to, AskPrompt.shortClamp))"
+                let asked = [arguments.from, arguments.to]
+                    .map { AskPrompt.clamp($0, AskPrompt.shortClamp) }
+                    .joined(separator: " to ")
                 return ("No conversion from \(asked).", report: nil)
             }
-            let result = Measurement(value: arguments.amount, unit: from).converted(to: to).value
-            return (String(format: "%g %@ = %g %@", arguments.amount, from.symbol, result, to.symbol), report: nil)
+            let amount = arguments.amount
+            let result = Measurement(value: amount, unit: from).converted(to: to).value
+            let reply = String(format: "%g %@ = %g %@", amount, from.symbol, result, to.symbol)
+            return (reply, report: nil)
         }
     }
 }
 
-/// An assistant with no rows of its own: three members, the policy that keeps an answer no tool grounded, and a reply with no tiles.
+/// An assistant with no rows of its own: three members, the policy that keeps an answer
+/// no tool grounded, and a reply with no tiles.
 nonisolated struct AssistantDomain: AskDomain {
     let brand = AskBrand(
         title: "Ask the Assistant",
         appDirectory: "MyAssistant",
         logSubsystem: "com.example.myassistant",
-        help: "Ask anything",
+        help: "Gets answers and converts distances",
         firstScreenHeadline: "Ask anything",
         firstScreenSentence: "Convert a distance, or ask a question.",
         disclosureSentence: "Questions are answered on this device.",
         scopeCaveat: "Answers come from the model and its tools, and they can be wrong."
     )
 
-    // Optional. The default, `.retrieval`, would fail every answer no tool grounded, "thanks" included.
+    // Optional. The default, `.retrieval`, would fail every answer no tool grounded,
+    // "thanks" included.
     var grounding: AskGroundingPolicy { .notRequired }
 
-    // Optional. The default, `.full`, also has the model name a question kind and choose tiles, which this domain never shows.
+    // Optional. The default, `.full`, also has the model name a question kind and choose
+    // tiles, which this domain never shows.
     var replyShape: AskReplyShape { .prose }
 
     func makeTools(_ context: AskToolContext<AskNoRow>) -> [any Tool] {
@@ -386,7 +437,8 @@ nonisolated struct AssistantDomain: AskDomain {
     }
 
     func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String {
-        // In English, naming no language: AskKit adds Apple's sentences for the locale and the language.
+        // In English, naming no language: AskKit adds Apple's sentences for the locale
+        // and the language.
         "Call convert_distance for any distance conversion."
     }
 }
@@ -395,156 +447,120 @@ nonisolated struct AssistantDomain: AskDomain {
 </details>
 
 <details>
-<summary>Adopt with a coding assistant</summary>
+<summary><strong>Adopt with a coding assistant</strong></summary>
 
-Give Claude Code, Xcode's coding intelligence or Cursor this prompt in your app's project, then review
+Give this prompt to Claude Code, Xcode's coding intelligence or Cursor in your app's project, then review
 what it writes against the steps above.
 
 ```text
-Add AskKit (https://github.com/gregyuzik/AskKit) to this app, so a reader can ask about the app's
-data in their own words.
+Add AskKit (https://github.com/gregyuzik/AskKit) to this app, so people can ask about the
+app's data in their own words.
 
-1. Add the Swift package https://github.com/gregyuzik/AskKit from "0.10.1" to the app target, and
-   link its AskCore and AskUI products. AskUI doesn't re-export AskCore, so a file that uses both
-   imports both.
-2. Before writing code, read README.md, docs/ADOPTING.md and docs/ARCHITECTURE.md in that
-   repository, and use only the API they and AskKit's doc comments name. Then study this app's data
-   model: its types, where they are stored and how the app queries them.
-3. Follow the README's Adopt steps. Implement one AskDomain over the app's data: Row (an AskRow),
-   SearchArguments (@Generable), brand (an AskBrand), overview(), toolGroups(_:) or makeTools(_:),
-   instructions(tier:isConversation:answerLanguage:), search(_:context:) and
-   starters(overview:window:). Each tool runs its work in context.withToolCall, records every row it
-   shows with record(rows:), clamps every field with AskPrompt.clamp and returns its lines unfenced.
-   Choose grounding: .retrieval, .toolCall or .notRequired. If the app already files its items in
-   Spotlight, implement an AskSpotlightDomain instead, as docs/ADOPTING.md's "Searching what is
-   already in Spotlight" shows. If the tools read none of the app's rows, follow the README's "A
-   domain without rows" instead.
-4. Make one seam with AppleModelSeam.make(privateCloudCompute: .undeclared), passing .declared only
-   if the app's entitlements file grants com.apple.developer.private-cloud-compute, and one
-   AskEngine(domain:seam:).
-5. Own one AskConversationStore(engine:) at app scope, outside any view.
-6. Show AskScreen(store:) in a NavigationStack with .navigationTitle(store.brand.title), where the
-   app wants Ask, such as a tab of its own. If the app has a page for a row, open it with
-   .askItemDestination(for:) on the screen, as docs/ADOPTING.md's "Opening an item" shows.
-7. Put the brand's copy, the starters and every other string the reader sees in the app's String
-   Catalog, resolved with String(localized:).
-8. Set the deployment target to 27.3 or later on every platform. In a target with main-actor default
-   isolation, mark the types AskKit uses off the main actor nonisolated and each tool's call
-   @concurrent. Ask shows on iOS, macOS and visionOS: in a target that also builds for tvOS or
-   watchOS, gate Ask's code as docs/ADOPTING.md's "Platforms" describes.
-9. Build and run. A development build answers on the device until you opt in to Private Cloud
-   Compute: https://github.com/gregyuzik/AskKit#development-builds-and-private-cloud-compute
+1. Before writing code, read README.md and docs/ADOPTING.md in that repository, and use
+   only the API they and AskKit's doc comments name. Then study this app's data model: its
+   types, where they are stored and how the app queries them.
+2. Add the Swift package https://github.com/gregyuzik/AskKit from "0.11.0" to the app
+   target, and link AskCore and AskUI. A file that uses both imports both. Set the
+   deployment target to 27.3 or later on every platform.
+3. Choose the domain:
+   - The app already files its items in Spotlight: implement an AskSpotlightDomain, as
+     docs/ADOPTING.md's "Searching what is already in Spotlight" shows.
+   - The app has data of its own: implement an AskDomain, as the README's step 1 shows.
+   - The tools read none of the app's data: follow the README's "A domain without rows".
+4. Keep the rules for tools: do the work in context.withToolCall, record every row shown
+   with record(rows:), clamp every field with AskPrompt.clamp and return plain lines with
+   no tags. Write instructions of a sentence or two.
+5. Make one seam with AppleModelSeam.make(privateCloudCompute: .undeclared), one
+   AskEngine(domain:seam:) and one AskConversationStore(engine:), owned by the app and not
+   by a view. Pass .declared only if the app's entitlements file grants
+   com.apple.developer.private-cloud-compute.
+6. Show AskScreen(store:) in a NavigationStack with .navigationTitle(store.brand.title),
+   such as in a tab of its own. If the app has a page for an item, open it with
+   .askItemDestination(for:), as docs/ADOPTING.md's "Opening an item" shows.
+7. Put the brand's words, the starters and every other string people see in the app's
+   String Catalog, and resolve them with String(localized:).
+8. In a target with main-actor default isolation, mark the types AskKit uses off the main
+   actor nonisolated, and each tool's call @concurrent. In a target that also builds for
+   tvOS or watchOS, gate Ask's code as docs/ADOPTING.md's "Platforms" describes.
+9. Build and run. A development build answers on the device until you opt in to Private
+   Cloud Compute:
+   https://github.com/gregyuzik/AskKit#development-builds-and-private-cloud-compute
 ```
 
 </details>
 
-## Development builds and Private Cloud Compute
-
-A development build answers on the device. Private Cloud Compute's daily quota belongs to the iCloud
-account, so AskKit keeps Debug builds, simulators, test runs and development-signed binaries off it,
-and never holds back a TestFlight or App Store build. To measure the tier in development, launch a
-build signed with the entitlement with `ASK_LIVE_PCC=1` in its environment.
-[docs/ADOPTING.md](docs/ADOPTING.md#private-cloud-compute) has the rest: the entitlement check, the
-quota, and holding every model call for a screenshot run.
-
 ## Privacy
 
-On the device, nothing leaves it. On Private Cloud Compute, a turn sends your instructions and tools,
-the prompt (the reader's question, the thread's last exchanges and your lines), what your tools
-return, and a photo when the question has one, under Apple's terms. AskKit sends nothing anywhere else,
-and its privacy manifest declares no tracking and no collected data. The thread is kept in your app's
-Application Support folder, excluded from backup:
-[what is stored, and where](docs/ADOPTING.md#what-is-stored-and-where).
+- **On the device, nothing leaves it.**
+- **On Private Cloud Compute**, a question is sent with your instructions, your tools and what they return,
+  any lines your domain adds, the chat's last exchanges and a photo if there is one, under Apple's terms.
+- **AskKit sends nothing anywhere else.** Its privacy manifest declares no tracking and no collected data.
+- **Chats stay in your app's Application Support folder**, out of backups
+  ([what is stored, and where](docs/ADOPTING.md#what-is-stored-and-where)).
+
+### Development builds and Private Cloud Compute
+
+Private Cloud Compute's daily quota belongs to the iCloud account, so in development it would be yours.
+AskKit keeps Debug builds, simulators, test runs and development-signed builds on the device, and never
+holds back a TestFlight or App Store build. To try Private Cloud Compute in development, sign the build
+with the entitlement and launch it with `ASK_LIVE_PCC=1` in its environment
+([Private Cloud Compute](docs/ADOPTING.md#private-cloud-compute)).
 
 ## Try the demo
 
-Open `Demo/AskKitDemo.xcodeproj` and run `AskKitDemo_iOS` on an iPhone 18 Pro simulator, or
-`AskKitDemo_macOS` or `AskKitDemo_visionOS`. Neither the simulator nor the Mac needs signing. It hosts
-two domains:
+Open `Demo/AskKitDemo.xcodeproj` and run `AskKitDemo_macOS`, or `AskKitDemo_iOS` or `AskKitDemo_visionOS`
+on a simulator. None of them needs signing. The demo has two sides:
 
 - **Your Things**, a library of thirty books, records, tools and clothes behind one search tool.
-- **Assistant**, with no rows of its own: it converts units and proposes reminders.
+- **Assistant**, with no data of its own. It converts units and proposes reminders.
 
-It also has an App Intent, Ask the Demo in the Shortcuts app, which asks the library one question.
+It also adds an action to the Shortcuts app, Ask the Demo, which asks the library one question.
 
-A real answer needs Apple Intelligence, and `-askScriptedAnswer` answers without a model. The demo has
-no Private Cloud Compute entitlement, so it answers on the device. Its launch arguments, its project
-and how the images above are made: [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md).
+Answers need Apple Intelligence. To see the screen without it, launch with `-askScriptedAnswer`, and the
+app answers on its own. The other launch arguments are in [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md).
 
 ## How it works
 
 ```mermaid
 flowchart TD
-    question["Question"] --> tier["Tier:<br/>on device first"]
-    tier --> session["Session: kept,<br/>seeded or fresh"]
-    session --> model["Model streams,<br/>calls the domain's tools"]
-    model --> verdict{"Grounded?"}
-    verdict -->|"yes"| answer["Answer: prose, tiles and<br/>follow-ups, or a card"]
-    verdict -->|"no, on a new session<br/>under .retrieval"| retry["Grounded retry:<br/>the app searches"]
-    retry --> answer
-    verdict -->|"no, under .notRequired:<br/>kept, and says so"| answer
-    verdict -->|"no, otherwise"| failure["Failure,<br/>triaged"]
-    model -->|"Private Cloud<br/>Compute goes out"| handdown["Hand-down, once,<br/>to on-device"]
-    handdown --> session
-    tier -->|"no model<br/>can serve"| failure
-    model -->|"refused, or<br/>out of time"| failure
-    answer --> thread["Shown, then saved<br/>when the turn ends"]
-    failure --> thread
+    question["A question"] --> device["On-device model"]
+    question -->|"only when the<br/>device can't"| cloud["Private Cloud Compute"]
+    device --> tool["The model calls your tool,<br/>which reads your data"]
+    cloud --> tool
+    tool --> answer["The answer,<br/>with tiles and<br/>follow-ups"]
+    tool -->|"or, for<br/>an action"| card["A card to approve"]
     classDef default fill:#5856D6,stroke:#5856D6,color:#FFFFFF
 ```
 
-AskUI's store starts a turn and draws it, and AskCore's engine runs everything between: one turn at a
-time, under one deadline. The next session is built and warmed while the reader reads the last answer,
-and a session that has read nothing calls a tool before it writes, on either tier, so the grounded
-retry runs only where a model still answers from nothing. When a tool proposes an action, its card is the
-whole answer. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes each step, the screen, the designs
-that were rejected and a glossary.
+- **The device comes first.** Private Cloud Compute takes a question only when the device can't answer, or
+  when the chat has outgrown the on-device model's window.
+- **Reading comes before writing.** By default, a chat that has read nothing yet has to call one of your tools
+  before it writes. If a model still answers without one, your app runs the search and the model is asked
+  again.
+- **One question at a time, under one deadline.** Whatever goes wrong ends in a message in the reader's
+  language, never in the framework's error text.
+- **The next answer starts early.** The model is made ready for the next question while the last answer is
+  being read.
 
-### The house rules
-
-Eight rules govern the engine and the screen. [ARCHITECTURE.md](docs/ARCHITECTURE.md#5-the-house-rules)
-gives the reason for each.
-
-1. The on-device model answers every turn it can, and Private Cloud Compute only the turns that need it.
-   The reader gets no switch.
-2. By default, an answer with no retrieval behind it is never shown.
-3. Instructions are yours and short, and whatever the reader or a tool wrote is data, fenced and
-   clamped.
-4. Nothing animates on tokens or tool payloads.
-5. Nothing shown is taken back.
-6. A session's tool set is fixed for its life, and a warm session only starts a new session. The engine
-   may seed a session before its first request, and never edits one that has answered.
-7. Every string ships in all 25 languages, and the model's question kind, never an English word list,
-   decides whether an answer shows tiles.
-8. Reduce Motion has an answer in every animation, VoiceOver hears every terminal state, and Dynamic
-   Type scales the marks.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) follows a question step by step, and has the
+[eight house rules](docs/ARCHITECTURE.md#5-the-house-rules) behind the design and the ideas that were tried
+and dropped.
 
 ## Documentation
 
-| Document | What it covers |
+| Page | What it covers |
 |---|---|
-| [docs/ADOPTING.md](docs/ADOPTING.md) | Every member of `AskDomain`, the rules for tools, searching Spotlight, opening an item, the optional pieces, Siri and Shortcuts, Private Cloud Compute, what is stored and localization |
-| [docs/EVALUATING.md](docs/EVALUATING.md) | Asking the model your own questions from your tests, scoring the answers and comparing two wordings |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The life of a turn, the engine, the screen, the house rules, the rejected designs and a glossary |
-| [docs/DEMO-PROJECT.md](docs/DEMO-PROJECT.md) | The demo's launch arguments and project, and how the README's images are made |
-| [docs/DESIGN-RESEARCH.md](docs/DESIGN-RESEARCH.md) | What the screen's design draws on |
-| [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | The toolchain, the checks, the pull-request rules and releases |
-| [SECURITY.md](SECURITY.md) | The supported versions, and how to report a vulnerability privately |
+| [Adopting AskKit](docs/ADOPTING.md) | Every option, and what AskKit expects of your app |
+| [Evaluating your answers](docs/EVALUATING.md) | Asking the model your own questions from your tests, and scoring the answers |
+| [Architecture](docs/ARCHITECTURE.md) | How it works, why, and a glossary |
+| [The demo](docs/DEMO-PROJECT.md) | Running it, and its launch arguments |
+| [Changelog](CHANGELOG.md) | What changed in each version |
 
 ## Contributing
 
-[CONTRIBUTING.md](CONTRIBUTING.md) has the toolchain, the checks and the pull-request rules. No test
-asks a real model unless you tell it to: the engine and the store run against scripted sessions. Report
-a vulnerability privately, as [SECURITY.md](SECURITY.md) says. Everyone taking part follows the
-[code of conduct](CODE_OF_CONDUCT.md).
+Questions and ideas are welcome in [Discussions](https://github.com/gregyuzik/AskKit/discussions), and bugs
+in [Issues](https://github.com/gregyuzik/AskKit/issues). [CONTRIBUTING.md](CONTRIBUTING.md) says what a
+change has to pass, and [TRANSLATION.md](TRANSLATION.md) how to improve a language. Report a security
+problem privately, as [SECURITY.md](SECURITY.md) describes.
 
-## Built with AskKit
-
-- [Klosyt](https://apps.apple.com/app/id6758277603), a wardrobe
-- [Kabynyt](https://apps.apple.com/app/id6771412493), a collection
-- [vultyr](https://apps.apple.com/app/id6761264004), a service-status monitor
-
-## License
-
-MIT: see [LICENSE](LICENSE).
+AskKit is available under the [MIT license](LICENSE).

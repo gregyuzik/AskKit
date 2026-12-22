@@ -12,11 +12,16 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-21
+
+AskKit now needs 27.3 on every platform, and on the watch what a tool throws reads as it does everywhere
+else. No API changes: a host already on 27.3 updates with no change to its code.
+
 ### Changed
 
 - **AskKit's deployment target is 27.3 on every platform**, where it was 27.2. A host target or package
-  that deploys under 27.3 no longer builds against it: raise its deployment target to 27.3. Building takes
-  Xcode 27.3 or later.
+  that deploys under 27.3 no longer builds against it: raise its deployment target to 27.3, or hold
+  AskKit at 0.10 with `.upToNextMinor(from: "0.10.1")`. Building takes Xcode 27.3 or later.
 
 ### Added
 
@@ -1880,7 +1885,8 @@ device, and Private Cloud Compute, which is optional, needs Apple's managed enti
   reminders. A launch argument sets up each state of the screen, and `-askScriptedAnswer` answers
   without a model.
 
-[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/gregyuzik/AskKit/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/gregyuzik/AskKit/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/gregyuzik/AskKit/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/gregyuzik/AskKit/compare/v0.9.1...v0.9.2

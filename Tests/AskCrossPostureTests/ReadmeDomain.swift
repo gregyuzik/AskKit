@@ -26,18 +26,24 @@ nonisolated struct Book: AskRow {
     ]
 }
 
-/// The search's arguments: the model fills them in, or the app for the grounded retry. A list, so a
-/// question about several books searches once, not once for each.
+/// The search's arguments: the model fills them in, or the app for the grounded retry.
+/// A list, so a question about several books searches once, not once for each.
 @Generable
 nonisolated struct BookQuery: Sendable {
-    @Guide(description: "Titles or authors from the question, one short, literal entry for each book to find.", .maximumCount(8))
+    @Guide(
+        description: "Titles or authors from the question, one short, literal entry for each book to find.",
+        .maximumCount(8)
+    )
     var queries: [String]
 }
 
 /// The one lookup: the model's tool, and the grounded retry's search.
 nonisolated struct SearchBooks: Tool {
     let name = "search_books"
-    let description = "Search the reader's books by a title or an author. Call this before answering anything about what they own."
+    let description = """
+        Search the reader's books by a title or an author. \
+        Call this before answering anything about what they own.
+        """
 
     let context: AskToolContext<Book>
 
@@ -46,11 +52,16 @@ nonisolated struct SearchBooks: Tool {
         // Notes the call, finishes it however the lookup ends, then reports what it read.
         await context.withToolCall(.searching(scope: nil)) { collector in
             // A one-letter word, such as "a" or "I", names nothing to look for.
-            let asked = arguments.queries.map { Self.words($0).filter { $0.count > 1 } }.filter { !$0.isEmpty }
-            // A book needs every word of one entry, so a question's "the" or "le" can't narrow it to one title.
+            let asked = arguments.queries
+                .map { Self.words($0).filter { $0.count > 1 } }
+                .filter { !$0.isEmpty }
+            // A book needs every word of one entry, so a question's "the" can't narrow it to one title.
             // The trade: "books by Le Guin" reads the whole shelf, which still names the author.
-            let matches = Book.shelf.filter { book in asked.contains { $0.isSubset(of: Self.words("\(book.title) \(book.author)")) } }
-            // Nothing matched, as for "How many books do I own?": the whole shelf, to count or look through.
+            let matches = Book.shelf.filter { book in
+                let words = Self.words("\(book.title) \(book.author)")
+                return asked.contains { $0.isSubset(of: words) }
+            }
+            // Nothing matched, as for "How many books do I own?": the whole shelf, to count.
             let found = matches.isEmpty ? Book.shelf : matches
             let shown = Array(found.prefix(context.rowLimit))
             // An answer's tiles resolve only against recorded rows.
@@ -64,14 +75,20 @@ nonisolated struct SearchBooks: Tool {
     // "García Márquez", "1984" is a word, and "le" isn't found inside "Alexander".
     private static func words(_ text: String) -> Set<String> {
         let words = text.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-        return Set(words.map { $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) })
+        return Set(words.map {
+            $0.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        })
     }
 
     // Every field clamped, so none can spell a tag to the model, and no fence of its own.
     private static func render(_ shown: [Book], of total: Int, matched: Bool) -> String {
         guard !shown.isEmpty else { return "The shelf is empty." }
         var lines = matched ? [] : ["No book matched, so this is the whole shelf."]
-        lines += shown.map { "\(AskPrompt.clamp($0.title, AskPrompt.shortClamp)) | \(AskPrompt.clamp($0.author, AskPrompt.shortClamp))" }
+        lines += shown.map { book in
+            [book.title, book.author]
+                .map { AskPrompt.clamp($0, AskPrompt.shortClamp) }
+                .joined(separator: " | ")
+        }
         if total > shown.count { lines.append("(+\(total - shown.count) more not shown)") }
         return lines.joined(separator: "\n")
     }
@@ -86,17 +103,17 @@ nonisolated struct LibraryDomain: AskDomain {
         title: "Ask My Library",
         appDirectory: "MyLibrary",
         logSubsystem: "com.example.mylibrary",
-        help: "Ask about your books",
+        help: "Gets answers about your books",
         firstScreenHeadline: "Ask about your books",
         firstScreenSentence: "Find, count and compare what is on your shelves.",
         nothingToAskCopy: "Add a book to start asking.",
         disclosureSentence: "Questions are answered on this device.",
-        scopeCaveat: "Ask reads only your library. It can't search the web, and it can be wrong."
+        scopeCaveat: "Ask reads only your library, not the web, and it can be wrong."
     )
 
     func overview() async -> AskOverview {
-        let count = Book.shelf.count
-        return AskOverview(scopes: [AskOverview.Scope(id: "books", name: "books", count: count)], total: count)
+        let books = AskOverview.Scope(id: "books", name: "books", count: Book.shelf.count)
+        return AskOverview(scopes: [books], total: Book.shelf.count)
     }
 
     func makeTools(_ context: AskToolContext<Book>) -> [any Tool] {
@@ -104,8 +121,12 @@ nonisolated struct LibraryDomain: AskDomain {
     }
 
     func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String {
-        // In English, naming no language: AskKit adds Apple's sentences for the locale and the language.
-        "Answer questions about the books one person owns. Call search_books first, and name only titles it returns."
+        // In English, naming no language: AskKit adds Apple's sentences for the locale
+        // and the language.
+        """
+        Answer questions about the books one person owns. \
+        Call search_books first, and name only titles it returns.
+        """
     }
 
     func search(_ arguments: BookQuery, context: AskToolContext<Book>) async throws -> String {
@@ -114,7 +135,10 @@ nonisolated struct LibraryDomain: AskDomain {
 
     // Optional. Without it the first screen has its copy and the composer, and no chips.
     func starters(overview: AskOverview, window: Int) -> [AskStarter] {
-        [AskStarter(text: "How many books do I own?"), AskStarter(text: "Which of my books is by Ursula K. Le Guin?")]
+        [
+            AskStarter(text: "How many books do I own?"),
+            AskStarter(text: "Which of my books is by Ursula K. Le Guin?")
+        ]
     }
 }
 
