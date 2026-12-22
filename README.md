@@ -161,7 +161,7 @@ nonisolated struct LibraryDomain: AskDomain {
         firstScreenSentence: "Find, count and compare what is on your shelves.",
         nothingToAskCopy: "Add a book to start asking.",
         disclosureSentence: "Questions are answered on this device.",
-        scopeCaveat: "Ask reads only your library. It can't search the web, and it can be wrong."
+        scopeCaveat: "Ask reads only your library, not the web, and it can be wrong."
     )
 
     func overview() async -> AskOverview {
@@ -402,8 +402,9 @@ nonisolated struct ConvertDistance: Tool {
                     .joined(separator: " to ")
                 return ("No conversion from \(asked).", report: nil)
             }
-            let result = Measurement(value: arguments.amount, unit: from).converted(to: to).value
-            let reply = String(format: "%g %@ = %g %@", arguments.amount, from.symbol, result, to.symbol)
+            let amount = arguments.amount
+            let result = Measurement(value: amount, unit: from).converted(to: to).value
+            let reply = String(format: "%g %@ = %g %@", amount, from.symbol, result, to.symbol)
             return (reply, report: nil)
         }
     }
@@ -452,35 +453,37 @@ Give this prompt to Claude Code, Xcode's coding intelligence or Cursor in your a
 what it writes against the steps above.
 
 ```text
-Add AskKit (https://github.com/gregyuzik/AskKit) to this app, so people can ask about the app's data in
-their own words.
+Add AskKit (https://github.com/gregyuzik/AskKit) to this app, so people can ask about the
+app's data in their own words.
 
-1. Before writing code, read README.md and docs/ADOPTING.md in that repository, and use only the API they
-   and AskKit's doc comments name. Then study this app's data model: its types, where they are stored and
-   how the app queries them.
-2. Add the Swift package https://github.com/gregyuzik/AskKit from "0.11.0" to the app target, and link
-   AskCore and AskUI. A file that uses both imports both. Set the deployment target to 27.3 or later on
-   every platform.
+1. Before writing code, read README.md and docs/ADOPTING.md in that repository, and use
+   only the API they and AskKit's doc comments name. Then study this app's data model: its
+   types, where they are stored and how the app queries them.
+2. Add the Swift package https://github.com/gregyuzik/AskKit from "0.11.0" to the app
+   target, and link AskCore and AskUI. A file that uses both imports both. Set the
+   deployment target to 27.3 or later on every platform.
 3. Choose the domain:
-   - The app already files its items in Spotlight: implement an AskSpotlightDomain, as docs/ADOPTING.md's
-     "Searching what is already in Spotlight" shows.
+   - The app already files its items in Spotlight: implement an AskSpotlightDomain, as
+     docs/ADOPTING.md's "Searching what is already in Spotlight" shows.
    - The app has data of its own: implement an AskDomain, as the README's step 1 shows.
    - The tools read none of the app's data: follow the README's "A domain without rows".
-4. Keep the rules for tools: do the work in context.withToolCall, record every row shown with
-   record(rows:), clamp every field with AskPrompt.clamp and return plain lines with no tags. Write
-   instructions of a sentence or two.
-5. Make one seam with AppleModelSeam.make(privateCloudCompute: .undeclared), one AskEngine(domain:seam:)
-   and one AskConversationStore(engine:), owned by the app and not by a view. Pass .declared only if the
-   app's entitlements file grants com.apple.developer.private-cloud-compute.
-6. Show AskScreen(store:) in a NavigationStack with .navigationTitle(store.brand.title), such as in a tab
-   of its own. If the app has a page for an item, open it with .askItemDestination(for:), as
-   docs/ADOPTING.md's "Opening an item" shows.
-7. Put the brand's words, the starters and every other string people see in the app's String Catalog, and
-   resolve them with String(localized:).
-8. In a target with main-actor default isolation, mark the types AskKit uses off the main actor
-   nonisolated, and each tool's call @concurrent. In a target that also builds for tvOS or watchOS, gate
-   Ask's code as docs/ADOPTING.md's "Platforms" describes.
-9. Build and run. A development build answers on the device until you opt in to Private Cloud Compute:
+4. Keep the rules for tools: do the work in context.withToolCall, record every row shown
+   with record(rows:), clamp every field with AskPrompt.clamp and return plain lines with
+   no tags. Write instructions of a sentence or two.
+5. Make one seam with AppleModelSeam.make(privateCloudCompute: .undeclared), one
+   AskEngine(domain:seam:) and one AskConversationStore(engine:), owned by the app and not
+   by a view. Pass .declared only if the app's entitlements file grants
+   com.apple.developer.private-cloud-compute.
+6. Show AskScreen(store:) in a NavigationStack with .navigationTitle(store.brand.title),
+   such as in a tab of its own. If the app has a page for an item, open it with
+   .askItemDestination(for:), as docs/ADOPTING.md's "Opening an item" shows.
+7. Put the brand's words, the starters and every other string people see in the app's
+   String Catalog, and resolve them with String(localized:).
+8. In a target with main-actor default isolation, mark the types AskKit uses off the main
+   actor nonisolated, and each tool's call @concurrent. In a target that also builds for
+   tvOS or watchOS, gate Ask's code as docs/ADOPTING.md's "Platforms" describes.
+9. Build and run. A development build answers on the device until you opt in to Private
+   Cloud Compute:
    https://github.com/gregyuzik/AskKit#development-builds-and-private-cloud-compute
 ```
 
@@ -524,7 +527,7 @@ flowchart TD
     question -->|"only when the<br/>device can't"| cloud["Private Cloud Compute"]
     device --> tool["The model calls your tool,<br/>which reads your data"]
     cloud --> tool
-    tool --> answer["The answer, then its<br/>tiles and follow-ups"]
+    tool --> answer["The answer,<br/>with tiles and<br/>follow-ups"]
     tool -->|"or, for<br/>an action"| card["A card to approve"]
     classDef default fill:#5856D6,stroke:#5856D6,color:#FFFFFF
 ```

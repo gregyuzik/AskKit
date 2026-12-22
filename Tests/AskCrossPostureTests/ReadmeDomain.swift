@@ -108,7 +108,7 @@ nonisolated struct LibraryDomain: AskDomain {
         firstScreenSentence: "Find, count and compare what is on your shelves.",
         nothingToAskCopy: "Add a book to start asking.",
         disclosureSentence: "Questions are answered on this device.",
-        scopeCaveat: "Ask reads only your library. It can't search the web, and it can be wrong."
+        scopeCaveat: "Ask reads only your library, not the web, and it can be wrong."
     )
 
     func overview() async -> AskOverview {
