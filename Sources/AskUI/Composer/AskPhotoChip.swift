@@ -18,8 +18,8 @@ nonisolated public struct AskPendingPhoto: Sendable {
 ///
 /// **No words, and no plate behind it.** The reader has just picked the photo,
 /// so the picture says what waits, and a line reading "Photo attached" beside
-/// it said it twice (Greg, 2026-12-13). VoiceOver still hears those words,
-/// with the host's own for which photo it is.
+/// it said it twice. VoiceOver still hears those words, with the host's own for
+/// which photo it is.
 ///
 /// **Over the composer's capsule, not in it.** The field is the composer, and
 /// a thumbnail inside the capsule leaves a question room for a word: the

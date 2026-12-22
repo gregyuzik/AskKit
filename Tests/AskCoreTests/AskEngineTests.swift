@@ -2924,7 +2924,6 @@ import Testing
         #expect(await !engine.hasKeptConversation)
     }
 
-    #if !os(watchOS)
     /// A tool that stops itself, as one with a timeout of its own or one
     /// awaiting a task it cancelled does, once the turn has drawn prose, stops
     /// the turn as a stop from below does: `AskError.stopped` is a turn
@@ -2964,7 +2963,6 @@ import Testing
         #expect(failed.askError?.isRetryable == true)
         #expect(await !engine.hasKeptConversation)
     }
-    #endif
 
     @Test func aFreshSessionThatFailsLeavesTheThreadsRecapForTryAgain() async {
         // A thread at its turn ceiling gives up its session to start a fresh

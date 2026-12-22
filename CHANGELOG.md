@@ -22,6 +22,12 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 - **Each metric of `AskMetric` has a description**, which says what it measures.
 
+### Fixed
+
+- **On the watch, what a tool throws reads as it does everywhere else.** `AskTriage` left the session's
+  `ToolCallError` out of the watch's build, so an `AskError` or a cancellation thrown by a tool read there as
+  a model fault, and its tag didn't say what the tool threw.
+
 ## [0.10.1] - 2026-12-14
 
 The end of a chat stays in view when a tap opens the minimized tab bar, and when the composer closes

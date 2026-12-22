@@ -37,8 +37,8 @@ nonisolated public struct AskReply: Sendable {
     /// It once carried examples and a rule against filing a question by what
     /// its own answer mentioned, each measured against a misfiling ("What
     /// should I watch?" tiling every row, "What should I wear tomorrow?" filed
-    /// as a pairing, a possessive question filed outside `lookup`). AskKit adds
-    /// no workaround for a model's mistakes, so they went, and the phrase that
+    /// as a pairing, a possessive question filed outside `lookup`). They made
+    /// it far more than a short phrase, so they went, and the phrase that
     /// replaced them is unmeasured.
     @Guide(
         description: "The kind of question asked. count: how many; superlative: the one ranking first; pick: a recommendation; suggestion: a plan for a day or occasion; pairing: what goes with one thing; wear: what has or hasn't been used",

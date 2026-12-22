@@ -172,9 +172,8 @@ nonisolated func askIsTierOutage(_ error: AskError) -> Bool {
 ///
 /// Nothing else hands over. A refusal, an ungrounded answer, a photo or a
 /// request the device's model can't take, and an answer it couldn't finish
-/// are verdicts on the question or the request, and AskKit adds no second
-/// model to overrule a model's mistakes: the models update often, and the
-/// workaround would outlive the mistake.
+/// are verdicts on the question or the request, and no second model is asked
+/// to overrule one.
 nonisolated func askHandsOver(_ error: AskError, from tier: AskTier) -> Bool {
     switch tier {
     case .onDevice: error == .contextTooLarge

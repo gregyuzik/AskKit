@@ -211,9 +211,9 @@ public struct AskFirstScreen<Mark: View>: View {
     /// keyboard, as on an iPad, the half stays.
     ///
     /// **The mark stays, over the starters**, since it is the host's and the
-    /// reader is still on its screen as they type (Greg, 2026-12-13). It stands
-    /// in the middle of the room the words leave, and goes with them where that
-    /// is too little for it (`AskFirstScreenRoom`).
+    /// reader is still on its screen as they type. It stands in the middle of
+    /// the room the words leave, and goes with them where that is too little
+    /// for it (`AskFirstScreenRoom`).
     ///
     /// Stacked only: side by side, or in a pane of its own beside iPhone Duo's
     /// fold, nothing to ask stands under it. Nor while VoiceOver is running,

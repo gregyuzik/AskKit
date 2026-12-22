@@ -13,9 +13,8 @@ import SwiftUI
 /// turn in flight fills it: the send, or the stop, is then the composer's one
 /// primary action, and on Liquid Glass tint marks the primary action only.
 ///
-/// **The accent, never a host's spectrum** (Greg, 2026-12-08: "the color of
-/// the send button should be themed better - right now it stands out too
-/// much"). The accent is the host's theme, and follows it; a spectrum is the
+/// **The accent, never a host's spectrum**, in which the button stood out too
+/// much. The accent is the host's theme, and follows it; a spectrum is the
 /// caret's alone (`AskSpectrum`).
 ///
 /// **A fill, not glass.** Tinted glass, `.glassProminent`, is the system's
