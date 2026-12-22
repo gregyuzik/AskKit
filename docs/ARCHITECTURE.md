@@ -1710,8 +1710,7 @@ are the visit going on. Each goes once the reader has done what it says, or clos
 are popovers, so no tip moves a frame (house rule 4), on a side named the same way on every platform
 (`AskTipSide`). The doc comments of `AskTips.swift`, `AskScreen.swift`'s tip gates, `AskFirstScreen`,
 `AskQuestionBubble`, `AskThreadHistoryList` and `AskChatsPane` say why each rule, gate and placement is
-what it is, with the walks behind them; [tips.md](../.claude/references/tips.md) has the walk itself and
-what it left as it is.
+what it is.
 
 ### Accessibility
 

@@ -2,34 +2,23 @@
 
 - **A host needn't share AskKit's posture** (`Package.swift`'s `approachable` and `memorySafe`;
   ARCHITECTURE.md's "Concurrency posture"): its package may keep nonisolated default isolation, or
-  leave `NonisolatedNonsendingByDefault` off. A host compiles against AskCore only while AskCore's
-  public API states its isolation explicitly: actors, `nonisolated`, `@Sendable` closures and
-  `Sendable` values.
+  leave `NonisolatedNonsendingByDefault` off. So AskCore's public API states its isolation: actors,
+  `nonisolated`, `@Sendable` closures and `Sendable` values.
 - **`nonisolated` everywhere public.** Every public enum, struct, protocol and extension in AskCore is
-  `nonisolated`, and so is anything internal that runs off the main actor. That includes:
-  - the `AskDomain` defaults extension;
-  - statics read off the main actor. A struct's or a class's static is main-actor isolated without it.
-    An actor's statics take no default isolation, so `AskGenerationGate.shared` spells `nonisolated`
-    only to say what is already true (measured);
-  - internal types used off the main actor, such as `NetworkReachability` in `AppleModelSeam.swift`.
-
-  Without it, `InferIsolatedConformances` gives a public struct, or an enum with associated values, a
-  main-actor-isolated synthesized `Codable` and `Equatable`. An off-main decode refuses that, whether
-  `AskThreadStore`'s or a host's. A `String` raw-value enum, measured, keeps `Codable`, `Equatable`,
-  `Hashable` and `allCases` usable anywhere; only its own members turn main-actor isolated. The exceptions
-  are the actors, and `AskModelStatus`, which is `@MainActor @Observable` on purpose.
-- **Only one target can catch it.** The other test targets share the posture, so they can't catch a
-  missing `nonisolated`. `AskCrossPostureTests` has no `swiftSettings`, on purpose: it fails to compile
-  when API it calls has lost its `nonisolated`. Add each new public type or conformance there, and never
-  give that target settings. SPI (`@_spi(AskKitInternal)`) keeps its `nonisolated` spelling too, and
-  `CrossPostureSPITests.swift` calls it: SPI is seen per file, so it has a file of its own.
+  `nonisolated`, the `AskDomain` defaults extension included, and so is anything internal that runs off
+  the main actor: statics read there, and types used there, such as `NetworkReachability` in
+  `AppleModelSeam.swift`. Without it a public type's conformances are the main actor's
+  (`InferIsolatedConformances`), and an off-main decode can't use its `Codable`. The exceptions are the
+  actors, and `AskModelStatus`, which is `@MainActor @Observable` on purpose.
+- **Only one target can catch it.** The other test targets share the posture. `AskCrossPostureTests` has
+  no `swiftSettings`, on purpose: it fails to compile when API it calls has lost its `nonisolated`. Add
+  each new public type or conformance there, and never give that target settings. SPI
+  (`@_spi(AskKitInternal)`) keeps its `nonisolated` spelling too, and `CrossPostureSPITests.swift`
+  calls it.
 - **A protocol requirement spells its closure's isolation.** `AskModelSeam.withGeneration` takes a
-  `nonisolated(nonsending) @Sendable` body, not a plain `@Sendable` one. Under
-  `NonisolatedNonsendingByDefault` the two are the same type, but a host without the feature sees two
-  types. A conformance that copies the requirement conforms under either posture, where one spelled
-  plain `@Sendable` would match only under the feature. An actor that calls such a body from its own
-  isolation runs it there, so `AppleModelSeam.withGeneration` hands it to a `@concurrent` static
-  function: on the seam, an engine's per-snapshot work held every other caller (#107).
-- **`@concurrent`.** Code written assuming a `nonisolated async` function runs on the global executor
-  compiles here, then runs on the main actor. Tool bodies and file I/O are the usual cases, and each
-  needs `@concurrent`.
+  `nonisolated(nonsending) @Sendable` body, not a plain `@Sendable` one: under
+  `NonisolatedNonsendingByDefault` the two are the same type, and for a host without the feature they
+  are two. Such a body runs on its caller's actor, so `AppleModelSeam.withGeneration` hands it to a
+  `@concurrent` static function, off the seam's own.
+- **`@concurrent`.** Under the same feature a `nonisolated async` function runs on its caller's actor,
+  not the global executor, so tool bodies and file I/O need `@concurrent`.
