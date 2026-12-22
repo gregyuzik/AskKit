@@ -578,7 +578,7 @@ times larger: "If you determine your feature needs more reasoning capability or 
 PCC" ("Adding server-side intelligence with Private Cloud Compute"). It takes the photo and the thread's
 tail with it, and cools nothing. It is the one thing the device hands over: a refusal, an ungrounded
 answer, a photo or a request the device's model can't take, or an answer it couldn't finish, are
-verdicts on the question or the request, and AskKit adds no second model to overrule a model's mistakes.
+verdicts on the question or the request, and no second model is asked to overrule one.
 With Private Cloud Compute out of reach, held or out of quota, the overflow is the turn's error, as it
 was. Under `AppleModelSeam` this is the only way a turn the device took reaches Private Cloud Compute,
 and so the only fallback a device turn has.
@@ -1884,8 +1884,8 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    question's words, it would be a host's word list deciding what is kept after generation (rule 7), and
    what grounds a turn is the session's tools, fixed for its life (rule 6).
 3. **Instructions are the host's and as few as the task needs, and so are a session's tools. Everything
-   the reader or a tool wrote is data.** A domain's instructions are as minimal as possible (Greg,
-   2026-12-08), on both tiers: measured on Private Cloud Compute, three sentences grounded 3 of 3 runs and
+   the reader or a tool wrote is data.** A domain's instructions are as minimal as possible,
+   on both tiers: measured on Private Cloud Compute, three sentences grounded 3 of 3 runs and
    about 1,100 words 0 of 3. Three paragraphs is the ceiling, not the target: instructions past it, the
    tool groups' paragraph included, are a domain mistake the engine logs once a process. AskKit opens
    them only with Apple's sentences for the person's locale and the answer's language, which don't
@@ -2000,9 +2000,9 @@ Each is the obvious thing to try, ruled out for the reason given.
 
 - **The send circle in the spectrum's gradient**, to 0.8.1: with a spectrum set, the circle was a
   gradient of it whatever it did, so every app passing `.aurora` had a blue-to-violet circle by its
-  theme's accent. It stood out too much (Greg, 2026-12-08: "the color of the send button should be
-  themed better - right now it stands out too much", "for all the apps"). The circle wears the accent,
-  and only while it sends or stops ([the circle](#the-composer-and-the-keyboard)).
+  theme's accent. It stood out too much: the one control a reader comes back to was the loudest thing on
+  the screen, under every theme. The circle wears the accent, and only while it sends or stops ([the
+  circle](#the-composer-and-the-keyboard)).
 
 - **Pinning the newest question to the top of the screen, with space held open below it for the answer.**
   Sized from the turn's measured height, the space hung on a measurement one layout pass late, so the

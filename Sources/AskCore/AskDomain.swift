@@ -565,7 +565,7 @@ nonisolated public protocol AskDomain: Sendable {
     /// (`AskToolGroup.instructions`), which the engine adds where it keeps
     /// the group.
     ///
-    /// **As few words as the task needs** (Greg, 2026-12-08), on both tiers.
+    /// **As few words as the task needs**, on both tiers.
     /// Apple's "Managing the context window": "Provide only the information
     /// the model needs for the specific task. Avoid lengthy background
     /// information, policies, or unnecessary context. Reduce prompts to no

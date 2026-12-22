@@ -89,8 +89,8 @@ maintainer fills in the rest before merging, and their push gate fails until the
   spelled `nonisolated`, new public API is called from `Tests/AskCrossPostureTests` (a target with no
   `swiftSettings`, on purpose), and a tool body or file I/O is `@concurrent`.
 - **Platforms.** Compile for all five. A Foundation Models file takes
-  `#if canImport(FoundationModels) && !os(tvOS)`, with `&& !os(watchOS)` around `SystemLanguageModel`,
-  `LanguageModelSession.ToolCallError` and `GenerationError`, and an AskUI view file
+  `#if canImport(FoundationModels) && !os(tvOS)`, with `&& !os(watchOS)` around `SystemLanguageModel`
+  and `LanguageModelSession.GenerationError`, and an AskUI view file
   `#if os(iOS) || os(macOS) || os(visionOS)`.
 - **No trailing commas** (SwiftLint's `trailing_comma`, `Package.swift` included), and **Swift Testing**
   for the package's tests. A change in behaviour comes with a test that fails without it.

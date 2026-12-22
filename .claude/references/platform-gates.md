@@ -9,8 +9,8 @@ won't tell you:
 
 - **Settle a symbol by the watchOS SDK's `FoundationModels.swiftinterface`**, not by guess. The watch
   has the framework but no on-device model: `SystemLanguageModel` and
-  `LanguageModelSession.GenerationError` are unavailable there. `ToolCallError` is available from
-  watchOS 27.0, though `AskTriage` still keeps its two reads of one out of the watch's build.
+  `LanguageModelSession.GenerationError` are unavailable there, while the session's `ToolCallError` is
+  available and takes no gate.
 - **Some gated files read like plain values**: `AskSession`/`AskSessionBox` and `AskGatedSession` name
   Foundation Models types, and `AskDomain` names `Tool` and `Generable`.
 - **`AppleAskSession` has a file of its own**, which builds for the watch, so a host's router can wrap

@@ -51,14 +51,11 @@ nonisolated public enum AskTriage {
         // below, and never a tier's: a host's `URLError` in there is its own
         // network, not Private Cloud Compute's. Two things a tool throws say
         // more, and read as themselves: an `AskError` the domain chose, as
-        // one its search throws is passed on, and a stop. `#if !os(watchOS)`
-        // because the SDK marks `ToolCallError` unavailable there.
-        #if !os(watchOS)
+        // one its search throws is passed on, and a stop.
         if let toolCall = error as? LanguageModelSession.ToolCallError {
             if let ask = toolCall.underlyingError as? AskError { return ask }
             if toolCall.underlyingError is CancellationError { return .stopped }
         }
-        #endif
         // Private Cloud Compute transport and quota.
         if let pcc = error as? PrivateCloudComputeLanguageModel.Error {
             switch pcc {
@@ -287,15 +284,12 @@ nonisolated public enum AskTriage {
     private static func untrimmedTag(for error: any Error) -> String {
         // The wrapper the session throws when a domain's tool fails, which
         // says nothing of the failure itself. What the tool threw is trimmed
-        // to leave the wrapper whole. `#if !os(watchOS)` because the SDK
-        // marks `ToolCallError` unavailable there.
-        #if !os(watchOS)
+        // to leave the wrapper whole.
         if let toolCall = error as? LanguageModelSession.ToolCallError {
             let wrapper = "ToolCallError"
             let inner = tag(for: toolCall.underlyingError).prefix(tagLength - wrapper.count - 2)
             return "\(wrapper)(\(inner))"
         }
-        #endif
         let mirror = Mirror(reflecting: error)
         if mirror.displayStyle == .enum {
             return mirror.children.first?.label ?? payloadlessCaseName(of: error)

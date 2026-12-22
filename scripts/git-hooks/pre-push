@@ -205,8 +205,7 @@ gate_logged --warnings "$derived" "ci.sh builds" gate_check build . -- "$ci" bui
 gate_logged --warnings "$derived" "ci.sh demo" gate_check build Demo/AskKitDemo.xcodeproj:iOS,macOS,visionOS \
   -- "$ci" demo || gate_finish --failed
 
-# **No simulator runs here** (Greg, 2026-12-14: "can we get rid of them? it
-# takes too much time. I want regular unit tests"). The gate runs the unit
+# **No simulator runs here**, since it takes too long. The gate runs the unit
 # tests on the Mac (`ci.sh test`, above) and only builds the iOS tests, the
 # package's and the demo's UI tests, so a test that no longer compiles still
 # fails here. Running them takes a seat and up to half an hour: the UI suite

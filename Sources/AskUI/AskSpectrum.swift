@@ -11,11 +11,10 @@ public import SwiftUI
 /// circle, the question bubbles, the wait row's shimmer and every tint keep
 /// the accent. With no spectrum the caret wears the accent too.
 ///
-/// **The send circle wears the accent, never the spectrum** (Greg,
-/// 2026-12-08: "the color of the send button should be themed better - right
-/// now it stands out too much"). A gradient of a host's colors on the one
-/// control a reader comes back to made it the loudest thing on the screen
-/// under every theme, where the accent is the theme (`AskSendCircle`).
+/// **The send circle wears the accent, never the spectrum.** A gradient of a
+/// host's colors on the one control a reader comes back to made it the loudest
+/// thing on the screen under every theme, where the accent is the theme
+/// (`AskSendCircle`).
 ///
 /// **Accessibility.** Under Increase Contrast the caret goes back to the
 /// accent. Under Reduce Motion the caret goes, as it does without a spectrum.
