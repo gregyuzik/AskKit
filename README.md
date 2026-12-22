@@ -44,9 +44,9 @@
   </picture>
 </p>
 
-Someone asks your app "What records do I own?" A tool of yours looks them up, the model on their device
-writes the answer, and the records appear under it, ready to open. You write the tool, and AskKit does
-the rest.
+Someone asks your app "Which of my records is the oldest?" A tool of yours looks through their records,
+the model on their device writes the answer, and the record appears under it, ready to open. You write the
+tool, and AskKit does the rest.
 
 | You write | AskKit takes care of |
 |---|---|
@@ -113,7 +113,10 @@ In Xcode, choose File > Add Package Dependencies and enter `https://github.com/g
 platforms: [.iOS("27.3"), .macOS("27.3"), .visionOS("27.3")],
 dependencies: [.package(url: "https://github.com/gregyuzik/AskKit", from: "0.11.0")],
 // and in the target that shows the screen:
-dependencies: [.product(name: "AskCore", package: "AskKit"), .product(name: "AskUI", package: "AskKit")]
+dependencies: [
+    .product(name: "AskCore", package: "AskKit"),
+    .product(name: "AskUI", package: "AskKit")
+]
 ```
 
 | Product | What it is | Add it to |
@@ -486,18 +489,18 @@ app answers on its own. The other launch arguments are in [docs/DEMO-PROJECT.md]
 
 ```mermaid
 flowchart TD
-    question["A question"] --> choose{"Can the on-device<br/>model take it?"}
-    choose -->|"yes"| device["On-device model"]
-    choose -->|"no"| cloud["Private Cloud Compute"]
-    device -->|"too long for<br/>its window"| cloud
+    question["A question"] --> device["On-device model"]
+    question -->|"only when the<br/>device can't"| cloud["Private Cloud Compute"]
     device --> tool["The model calls your tool,<br/>which reads your data"]
     cloud --> tool
-    tool --> answer["The answer streams in, then<br/>its tiles and follow-ups"]
-    tool -->|"the tool proposes<br/>an action"| card["A card to<br/>approve or decline"]
+    tool --> answer["The answer, then its<br/>tiles and follow-ups"]
+    tool -->|"or, for<br/>an action"| card["A card to approve"]
     classDef default fill:#5856D6,stroke:#5856D6,color:#FFFFFF
 ```
 
-- **Reading comes first.** By default, a chat that has read nothing yet has to call one of your tools
+- **The device comes first.** Private Cloud Compute takes a question only when the device can't answer, or
+  when the chat has outgrown the on-device model's window.
+- **Reading comes before writing.** By default, a chat that has read nothing yet has to call one of your tools
   before it writes. If a model still answers without one, your app runs the search and the model is asked
   again.
 - **One question at a time, under one deadline.** Whatever goes wrong ends in a message in the reader's
