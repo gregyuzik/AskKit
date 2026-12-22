@@ -86,7 +86,7 @@ nonisolated struct LibraryDomain: AskDomain {
         title: "Ask My Library",
         appDirectory: "MyLibrary",
         logSubsystem: "com.example.mylibrary",
-        help: "Ask about your books",
+        help: "Gets answers about your books",
         firstScreenHeadline: "Ask about your books",
         firstScreenSentence: "Find, count and compare what is on your shelves.",
         nothingToAskCopy: "Add a book to start asking.",

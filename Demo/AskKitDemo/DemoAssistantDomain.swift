@@ -229,7 +229,7 @@ nonisolated struct DemoAssistantDomain: AskDomain {
             title: "Ask the Assistant",
             appDirectory: Self.appDirectory,
             logSubsystem: "com.example.askkitdemo",
-            help: "Ask anything",
+            help: "Gets answers, converts measurements and sets reminders",
             firstScreenHeadline: "Ask anything",
             firstScreenSentence: "Convert a measurement, set a reminder, or ask a question. This assistant has no data of its own.",
             disclosureSentence: "Questions are answered on this device.",

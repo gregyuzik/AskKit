@@ -20,8 +20,8 @@ else. No API changes: a host already on 27.3 updates with no change to its code.
 ### Changed
 
 - **AskKit's deployment target is 27.3 on every platform**, where it was 27.2. A host target or package
-  that deploys under 27.3 no longer builds against it: raise its deployment target to 27.3. Building takes
-  Xcode 27.3 or later.
+  that deploys under 27.3 no longer builds against it: raise its deployment target to 27.3, or hold
+  AskKit at 0.10 with `.upToNextMinor(from: "0.10.1")`. Building takes Xcode 27.3 or later.
 
 ### Added
 

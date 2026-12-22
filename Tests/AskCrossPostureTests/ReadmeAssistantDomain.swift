@@ -52,7 +52,7 @@ nonisolated struct AssistantDomain: AskDomain {
         title: "Ask the Assistant",
         appDirectory: "MyAssistant",
         logSubsystem: "com.example.myassistant",
-        help: "Ask anything",
+        help: "Gets answers and converts distances",
         firstScreenHeadline: "Ask anything",
         firstScreenSentence: "Convert a distance, or ask a question.",
         disclosureSentence: "Questions are answered on this device.",
