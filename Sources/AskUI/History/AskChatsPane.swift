@@ -134,7 +134,7 @@ struct AskChatsPane: View {
             }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                AskChatRowLabel(summary: summary, isOpen: row.isOpen)
+                AskChatRowLabel(summary: summary, isOpen: row.isOpen, wash: row.isOpen ? wash : nil)
                 // **A mark that isn't a color, where the reader asks for
                 // one.** The wash behind the row is about 1.2:1 on the pane
                 // (`mark(isOpen:)`), so it says nothing to a reader who can't
@@ -160,7 +160,7 @@ struct AskChatsPane: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if row.offersDelete { AskChatDeleteButton { onDelete(summary) } }
         }
-        .contextMenu {
+        .askContextMenu {
             if row.offersDelete { AskChatDeleteButton { onDelete(summary) } }
         }
         // A swipe and a long press aren't gestures every reader can make.
@@ -192,6 +192,11 @@ struct AskChatsPane: View {
         differentiatesWithoutColor || boldText
     }
 
+    /// How strongly the open chat's wash wears the accent.
+    static let washStrength = 0.16
+
+    private var wash: Color { accent.opacity(Self.washStrength) }
+
     /// The radius of the open chat's wash, and of a row's light.
     static let markCorner: CGFloat = 14
 
@@ -204,7 +209,7 @@ struct AskChatsPane: View {
     private func mark(isOpen: Bool) -> some View {
         if isOpen {
             RoundedRectangle(cornerRadius: Self.markCorner, style: .continuous)
-                .fill(accent.opacity(0.16))
+                .fill(wash)
                 .padding(.horizontal, 12)
         } else {
             Color.clear

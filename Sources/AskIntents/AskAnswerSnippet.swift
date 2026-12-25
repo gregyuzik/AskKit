@@ -151,13 +151,33 @@ nonisolated public struct AskSnippetRow<Picture: View>: View {
                     .lineLimit(1)
                 detail
                     .font(.caption)
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(AskSnippetDetail())
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A row's detail: `Color.secondary`, but on a light card the stronger gray of
+/// AskUI's quieter text (`AskQuietGray`), since `Color.secondary` is 3.44:1 on
+/// white, under text's 4.5:1. Increase Contrast takes it to `Color.primary`, as
+/// AskUI's. visionOS keeps the system's, which is vibrant on its glass.
+nonisolated private struct AskSnippetDetail: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        #if os(visionOS)
+        .secondary
+        #else
+        if environment.colorSchemeContrast == .increased {
+            .primary
+        } else if environment.colorScheme == .light {
+            Color(red: AskQuietGray.red, green: AskQuietGray.green, blue: AskQuietGray.blue, opacity: AskQuietGray.opacity)
+        } else {
+            .secondary
+        }
+        #endif
     }
 }
 

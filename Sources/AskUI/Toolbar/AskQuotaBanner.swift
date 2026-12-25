@@ -89,8 +89,7 @@ public struct AskQuotaBanner: View {
                 .accessibilityHidden(true)
             Text(line)
                 .font(.footnote)
-                // Text to read on glass: 4.5:1 (`AskGlassForeground`).
-                .foregroundStyle(AskGlassForeground(minimum: AskGlassForeground.text))
+                .askGlassText()
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

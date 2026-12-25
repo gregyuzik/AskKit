@@ -155,7 +155,7 @@ struct AskQuestionBubble: View {
         HStack(alignment: .top) {
             Spacer(minLength: 48)
             content
-                .contextMenu {
+                .askContextMenu {
                     Group {
                         if !question.isEmpty {
                             Button {

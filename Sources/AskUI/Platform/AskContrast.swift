@@ -1,5 +1,6 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
+import AskCore
 public import SwiftUI
 
 extension View {
@@ -33,6 +34,14 @@ extension View {
     /// don't follow the color. The demo's suite audits contrast apart from the
     /// other checks for that reason (`testTheScreenPassesApplesAccessibilityAudit`).
     ///
+    /// **In dark mode a host's own text colors decide.** `.secondary` is the
+    /// second level of a host that sets two or three at its root
+    /// (`foregroundStyle(_:_:)`), which is the host's to choose. Of a host that
+    /// sets one, it is that color at half strength, SwiftUI's rule for every
+    /// `.secondary` under it, and no view can read which of these it is under.
+    /// A list or a link that draws its label in the tint counts as one: give
+    /// the button the text's own level as its tint (`AskEarlierChatButton`).
+    ///
     /// Increase Contrast takes it the rest of the way to `.primary`. Two steps
     /// rather than one, because `.primary` everywhere would flatten the
     /// hierarchy the screen is built on for readers who didn't ask for that.
@@ -41,7 +50,26 @@ extension View {
     /// contrast bar to meet, and text on glass stays hierarchical, for its
     /// vibrancy, which a fixed color would lose (`AskGlassForeground`).
     public func askDeemphasizedText() -> some View {
-        modifier(AskDeemphasizedText())
+        askDeemphasizedText(over: nil)
+    }
+
+    /// `askDeemphasizedText()` on a wash of a color over an opaque ground: in
+    /// light mode the gray is as much stronger as the wash makes it need
+    /// (`AskContrast.deemphasizedStrength(over:)`). `wash` is the color as it
+    /// is worn, opacity included, or nil for none.
+    func askDeemphasizedText(over wash: Color?) -> some View {
+        foregroundStyle(AskDeemphasizedForeground(wash: wash))
+    }
+
+    /// Text to read on untinted glass, held to 4.5:1 (`AskGlassForeground`).
+    ///
+    /// **`View`'s style and not `Text`'s.** `Text`'s own `foregroundStyle(_:)`
+    /// draws `.secondary` as half of the first level around it, whatever second
+    /// one the host set; `View`'s is the host's second. In dark mode half
+    /// of an orange (#FF9900) is 2.70:1 on the glass's estimated ground, where
+    /// a second level of #D88C19 is 5.10:1.
+    func askGlassText() -> some View {
+        foregroundStyle(AskGlassForeground(minimum: AskGlassForeground.text))
     }
 }
 
@@ -296,9 +324,26 @@ nonisolated enum AskContrast {
         #endif
     }
 
-    /// The gray `askDeemphasizedText` draws on a light ground: iOS's secondary
-    /// label hue, #3C3C43, at 76% rather than `.secondary`'s 60%.
-    static let deemphasizedLight = (color: RGB(red: 60 / 255, green: 60 / 255, blue: 67 / 255), opacity: 0.76)
+    /// The gray `askDeemphasizedText` draws on a light ground (`AskQuietGray`).
+    static let deemphasizedLight = (
+        color: RGB(red: AskQuietGray.red, green: AskQuietGray.green, blue: AskQuietGray.blue), opacity: AskQuietGray.opacity
+    )
+
+    /// The strength that gray takes on `wash` over a light ground: its own, or
+    /// the least above it, in steps of a hundredth, that holds text's 4.5:1.
+    /// Judged on grouped #F2F2F7, where it holds less than on white. At the
+    /// chats pane's 16% the system blue takes it to 77%, and black, the
+    /// darkest wash there is, to 82%.
+    static func deemphasizedStrength(over wash: Tint?) -> Double {
+        let gray = deemphasizedLight
+        guard let wash else { return gray.opacity }
+        let ground = over(wash.color, opacity: wash.opacity, RGB(red: 242 / 255, green: 242 / 255, blue: 247 / 255))
+        let hundredths = Int((gray.opacity * 100).rounded())...100
+        let held = hundredths.first { step in
+            ratio(over(gray.color, opacity: Double(step) / 100, ground), ground) >= AskGlassForeground.text
+        }
+        return Double(held ?? 100) / 100
+    }
 
     /// Whether `.secondary` clears `minimum` on glass wearing `tint`.
     static func secondaryClears(_ minimum: Double, isLight: Bool, tint: Tint?) -> Bool {
@@ -356,26 +401,19 @@ nonisolated enum AskContrast {
     }
 }
 
-private struct AskDeemphasizedText: ViewModifier {
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.colorScheme) private var scheme
+/// What `askDeemphasizedText()` draws, on `wash` where there is one.
+nonisolated private struct AskDeemphasizedForeground: ShapeStyle {
+    let wash: Color?
 
-    private static let onLight = Color(
-        red: AskContrast.deemphasizedLight.color.red,
-        green: AskContrast.deemphasizedLight.color.green,
-        blue: AskContrast.deemphasizedLight.color.blue
-    ).opacity(AskContrast.deemphasizedLight.opacity)
-
-    func body(content: Content) -> some View {
-        content.foregroundStyle(style)
-    }
-
-    private var style: AnyShapeStyle {
-        if contrast == .increased { return AnyShapeStyle(.primary) }
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        if environment.colorSchemeContrast == .increased { return AnyShapeStyle(.primary) }
         #if os(visionOS)
         return AnyShapeStyle(.secondary)
         #else
-        return scheme == .light ? AnyShapeStyle(Self.onLight) : AnyShapeStyle(.secondary)
+        guard environment.colorScheme == .light else { return AnyShapeStyle(.secondary) }
+        let gray = AskContrast.deemphasizedLight.color
+        let strength = AskContrast.deemphasizedStrength(over: wash.map { AskContrast.Tint($0.resolve(in: environment)) })
+        return AnyShapeStyle(Color(red: gray.red, green: gray.green, blue: gray.blue, opacity: strength))
         #endif
     }
 }
