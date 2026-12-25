@@ -1897,10 +1897,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     /// Hands the slot's cover what this screen's coming or going, or an item's,
     /// did to it, and animates the face in or out only when that changes
-    /// whether the screen is covered. A tab switch changes nothing here, and must write
-    /// nothing: a write inside `withAnimation` in the switch's update could
-    /// lend the animation to the slot's swap between the face and a host's
-    /// accessory.
+    /// whether the screen is covered. A tab switch changes nothing here, and
+    /// must write nothing: a write inside `withAnimation` in the switch's
+    /// update could lend the animation to the slot's swap between the face and
+    /// a host's accessory.
     private func updateSlotCover(_ change: (inout AskComposerSlotCover) -> Void) {
         guard let slotCover else { return }
         var cover = slotCover.wrappedValue

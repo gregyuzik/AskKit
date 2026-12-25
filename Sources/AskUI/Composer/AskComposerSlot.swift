@@ -76,8 +76,8 @@ extension View {
     /// coming back brings it back, without the host tracking the push
     /// (`AskComposerSlotCover`): as the page comes in, for a push AskKit makes
     /// (`askItemDestination`) or is told of (`askItemIsPushed`), and once the
-    /// page has settled for any other. So does a reader typing with no keyboard on
-    /// screen, on a hardware keyboard: the composer comes up all the same,
+    /// page has settled for any other. So does a reader typing with no keyboard
+    /// on screen, on a hardware keyboard: the composer comes up all the same,
     /// and the slot empties for it. Where the tab bar hangs off the top, as an
     /// iPad's does at regular width, the composer stays in the screen's own
     /// bar.
@@ -618,10 +618,9 @@ nonisolated enum AskComposerSlotPolicy {
 ///
 /// **From the push's own update, where the screen hears of it**
 /// (`AskScreen.itemIsPushed`): the page comes in over a screen with no face.
-/// Told only as the screen went out of sight, which is once the page has
-/// settled, the face stood over the page for about half a second (recorded on
-/// an iPhone 18 Pro simulator, three pushes of three). It still goes then for a
-/// host that pushes a page and doesn't say so.
+/// Told only as the screen goes out of sight, which is once the page has
+/// settled, the face stands over the page and then fades. It still goes then
+/// for a host that pushes a page and doesn't say so.
 ///
 /// **And back with the item, where the screen never went.** A push swiped back
 /// before its page has settled needn't take the screen out of sight, so nothing
