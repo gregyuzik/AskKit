@@ -95,6 +95,54 @@ import Testing
         #expect(picture.height < 80)
     }
 
+    #if !os(visionOS)
+    /// A row's detail reads at 4.5:1 on a light card, where the system's
+    /// secondary is 3.44:1 on iOS and 3.95:1 on the Mac, and on a dark one. It
+    /// stays a step below the title. (On visionOS a card is glass.)
+    @Test(arguments: [ColorScheme.light, .dark])
+    func aRowsDetailReadsOnItsCard(scheme: ColorScheme) async throws {
+        let picture = try #require(await Self.drawnRow(scheme))
+        let title = Self.contrast(in: picture, rows: 0..<0.5), detail = Self.contrast(in: picture, rows: 0.55..<1)
+        #expect(detail >= 4.5)
+        #expect(title > detail)
+    }
+
+    @MainActor private static func drawnRow(_ scheme: ColorScheme) -> CGImage? {
+        let renderer = ImageRenderer(
+            content: AskSnippetRow("Kind of Blue", detail: Text("Miles Davis, 1959")) { Color.clear }
+                .frame(width: 300)
+                .background(scheme == .light ? Color.white : .black)
+                .environment(\.colorScheme, scheme)
+        )
+        renderer.scale = 3
+        return renderer.cgImage
+    }
+
+    /// WCAG 2's ratio of the strongest ink to the corner's ground, within
+    /// `rows`, a share of the picture's height from the top.
+    private static func contrast(in picture: CGImage, rows: Range<Double>) -> Double {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
+            data: nil, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width * 4,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return 0 }
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        guard let pixels = context.data?.assumingMemoryBound(to: UInt8.self) else { return 0 }
+        func luminance(_ pixel: Int) -> Double {
+            let linear = (0..<3).map { channel in
+                let value = Double(pixels[pixel * 4 + channel]) / 255
+                return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        let ground = luminance(0)
+        let lines = Int(Double(picture.height) * rows.lowerBound)..<Int(Double(picture.height) * rows.upperBound)
+        return (lines.lowerBound * picture.width..<lines.upperBound * picture.width).map { pixel in
+            let ink = luminance(pixel)
+            return (max(ink, ground) + 0.05) / (min(ink, ground) + 0.05)
+        }.max() ?? 0
+    }
+    #endif
+
     /// An intent whose result is the snippet compiles with a `perform()` on no
     /// actor, and returns it.
     @Test func anIntentReturnsIt() async throws {

@@ -52,13 +52,11 @@ struct AskThreadHistoryList: View {
             if !earlier.isEmpty {
                 Section {
                     ForEach(earlier) { summary in
-                        Button {
+                        AskEarlierChatButton(summary: summary) {
                             onOpen(summary)
-                        } label: {
-                            AskChatRowLabel(summary: summary)
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) { AskChatDeleteButton { onDelete(summary) } }
-                        .contextMenu { AskChatDeleteButton { onDelete(summary) } }
+                        .askContextMenu { AskChatDeleteButton { onDelete(summary) } }
                         // A swipe and a long press aren't gestures every
                         // reader can make.
                         .accessibilityAction(named: AskChatDeleteButton.title) { onDelete(summary) }
@@ -118,6 +116,27 @@ extension AskThreadSummary {
     }
 }
 
+/// An earlier chat as a row of the sheet's list: a tap opens it.
+///
+/// **Its tint is the text's own first level, so the row reads as the pane's
+/// does** (`AskChatsPane`), its title over its date. A list draws a button's
+/// label in the tint, and in dark mode the date is `.secondary`, which was then
+/// half of the tint: with the system blue the date was 2.07:1 on the sheet's
+/// row and the title 4.31:1, and they are 4.72:1 and 13.94:1 as the label's own.
+/// `HierarchicalShapeStyle` spelled out, since `.tint(.primary)` is a `Color`'s
+/// `.primary`, which on the Mac takes the place of a host's own text colors.
+struct AskEarlierChatButton: View {
+    let summary: AskThreadSummary
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            AskChatRowLabel(summary: summary)
+        }
+        .tint(HierarchicalShapeStyle.primary)
+    }
+}
+
 /// A chat as a row: its first question, and when it was last asked, which
 /// stays true while the row is on screen (`lastAsked(_:)`).
 struct AskChatRowLabel: View {
@@ -125,6 +144,9 @@ struct AskChatRowLabel: View {
     /// Whether this is the chat on screen in the pane beside the fold, whose
     /// title takes a heavier weight (`AskChatsPane`).
     var isOpen = false
+    /// The wash of the accent behind the row, as strong as it is worn, where
+    /// there is one (`AskChatsPane.mark(isOpen:)`).
+    var wash: Color?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -144,7 +166,7 @@ struct AskChatRowLabel: View {
             // style is one SwiftUI keeps live.
             Text(.currentDate, format: Self.lastAsked(summary.updatedAt))
                 .font(.subheadline)
-                .askDeemphasizedText()
+                .askDeemphasizedText(over: wash)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
@@ -281,6 +303,8 @@ struct AskNoChatsView: View {
             }
         } description: {
             Text("A chat moves here when a new one starts.", bundle: #bundle, comment: "Under 'No earlier chats': explains that New Chat puts the chat on screen into this list.")
+                // The system draws a description in `.secondary`.
+                .askDeemphasizedText()
         }
     }
 }

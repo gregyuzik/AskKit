@@ -29,8 +29,7 @@ struct AskUnreadableThreadBanner: View {
                 comment: "Banner over the empty Ask screen when the chat saved on the device could not be read on this launch."
             )
             .font(.footnote)
-            // Text to read on glass: 4.5:1 (`AskGlassForeground`).
-            .foregroundStyle(AskGlassForeground(minimum: AskGlassForeground.text))
+            .askGlassText()
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)

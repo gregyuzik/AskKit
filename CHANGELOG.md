@@ -12,6 +12,23 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+Menu icons and AskKit's quieter text are easier to read, most of all in dark mode and in an app that sets
+text colors of its own. No API changes.
+
+### Fixed
+
+- **Menu icons follow dark mode in an app that sets more than one text color at its root.** Under
+  `foregroundStyle(_:_:)`, or its form with three, the icons in the menus of a suggestion, a question and an
+  earlier chat could be black on a dark menu. They now match the menu's words, as they did in an app that
+  sets one color or none.
+- **In the Chats sheet, an earlier chat's title and date are in the text's colors, not the accent.** In dark
+  mode the date was half of the accent, 2.07:1 on its row with the system blue. It is now 4.72:1.
+- **The quota banner and the one for a chat that couldn't be read take an app's second text color in dark
+  mode**, not half of its first, where the app sets both.
+- **Quieter text holds 4.5:1 in light mode in three more places**: the date of the open chat beside iPhone
+  Duo's fold, on its wash of the accent; the line under "No earlier chats"; and the detail of an
+  `AskSnippetRow` on a Siri or Shortcuts card, which was 3.44:1 on white.
+
 ## [0.11.0] - 2026-12-21
 
 AskKit now needs 27.3 on every platform, and on the watch what a tool throws reads as it does everywhere

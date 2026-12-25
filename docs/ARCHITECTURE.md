@@ -1775,11 +1775,16 @@ what it is.
 - **Contrast.** Text is held to 4.5:1 and a glyph to 3:1, WCAG 2's ratios, against its ground: on glass
   an estimated ground, where the words stay hierarchical and the glass gives way where `.primary` falls
   short too (`AskGlassForeground`, `AskComposer.tint(for:isLight:)`); on a fill of the host's accent,
-  white or black, whichever clears the bar (`AskOnAccent`, `AskOnAccentLabel`, `AskOnFill`); on an opaque ground, deemphasized text in a stronger gray than `.secondary` in light
-  mode (`askDeemphasizedText`). Each ratio, the accents it was measured on and the reason for each choice
-  are in the doc comments of `AskContrast.swift`, `AskSpectrum.swift` and `AskComposer.swift`, and at
-  each button that wears `.tint(.primary)`; how the demo's UI suite runs Apple's audit on the real
-  pixels, and what it lets through, is in `AskScreenSmokeTests.swift`.
+  white or black, whichever clears the bar (`AskOnAccent`, `AskOnAccentLabel`, `AskOnFill`); on an
+  opaque ground, deemphasized text in a stronger gray than `.secondary` in light mode
+  (`askDeemphasizedText`, and `AskSnippetRow`'s detail in the same gray, `AskQuietGray`), stronger again on
+  the open chat's wash. In dark mode it is `.secondary`, the second level of a host that sets text colors of
+  its own, and half of the only one of a host that sets one, which no view can tell apart. A menu is an
+  `askContextMenu`, whose symbols are one color: under a host's levels UIKit drew them in light mode's.
+  Each ratio, the accents it was measured on and the reason for each choice are in the doc comments of
+  `AskContrast.swift`, `AskSpectrum.swift` and `AskComposer.swift`, and at each button that wears
+  `.tint(.primary)`; how the demo's UI suite runs Apple's audit on the real pixels, and what it lets
+  through, is in `AskScreenSmokeTests.swift`.
 - **Copying.** The question's Copy question and Copy answer, from its menu or the Mac's menu bar, stay on the
   device, since either can quote the reader's data: `.localOnly` on iOS and visionOS, expiring after
   120 s, and `prepareForNewContents(with: .currentHostOnly)` on the Mac, with no expiry. An answer's

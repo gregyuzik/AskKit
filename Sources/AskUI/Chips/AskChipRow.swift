@@ -428,7 +428,7 @@ private struct AskChipDeclineMenu: ViewModifier {
                 #if !os(macOS)
                 .contentShape(.contextMenuPreview, outline)
                 #endif
-                .contextMenu {
+                .askContextMenu {
                     Button {
                         onDecline(starter)
                     } label: {
