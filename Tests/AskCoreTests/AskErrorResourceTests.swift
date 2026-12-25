@@ -8,7 +8,7 @@ import Testing
 @Suite(.hangBackstop) struct AskErrorResourceTests {
 
     nonisolated static let all: [AskError] = AskUnavailability.allCases.map { .modelUnavailable($0) } + [
-        .couldNotAnswer, .ungrounded, .refused, .privateCloudUnreachable, .contextTooLarge, .photosNotSupported,
+        .couldNotAnswer, .couldNotReadData, .ungrounded, .refused, .privateCloudUnreachable, .contextTooLarge, .photosNotSupported,
         .requestNotSupported, .quotaReached(resetDate: nil), .quotaReached(resetDate: .now), .model(tag: "tag"), .stopped
     ]
 

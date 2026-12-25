@@ -92,6 +92,12 @@ output whose line breaks carry its layout, use `AskPrompt.sanitizeForFence`, whi
 and swaps the quotes but keeps tabs and line breaks, then `AskPrompt.neuteringTags`, which does the
 bracket swap alone.
 
+**A tool that can't read says so by throwing.** Where a store doesn't open or a fetch throws, throw
+`AskError.couldNotReadData`, from `search(_:context:)` and `deterministicAnswer(for:)` too. The question
+then fails with Try Again under it, in your own words where your domain gives them (`couldNotReadDataLine`).
+Never catch the error and return "No books found": the model then tells the reader that they own none. An
+overview has no way to fail, so return the last one that could be read, or one whose `total` isn't zero.
+
 **No straight double quotes around a title or a name.** The model copies the quote into its answer,
 where it ends the guided-generation string the answer is written in. In vultyr's eval, 6 of 8 answers
 that ran to the token cap stopped right where a quoted title would open ("The incident is titled "), and
@@ -485,7 +491,9 @@ rows; or the turn, the rows and an `open` closure, nil where nothing opens. Retu
 the tiles arrive one at a time. A value a builder captures reaches answers already on screen only through
 `buildersDepend(on:)`. `proseLinkLook(_:)` sets how the names an answer's prose links look: `.automatic`,
 the default, or `.prose`, in the prose's own color and always underlined, for an accent close to your
-prose's color or faint against its ground.
+prose's color or faint against its ground. `quietTextColor(_:)` sets the color of the quieter text, such as
+the line under an answer: AskKit's own gray holds 4.5:1 on white, black and the system's grays, and can fall
+under it on a colored ground of yours.
 
 An empty overview shows the nothing-to-ask screen only when your brand gives `nothingToAskCopy`, with a
 button only when you pass `nothingToAskAction:` (an `AskNothingToAskAction`: its label and what it
@@ -525,7 +533,8 @@ the screen's navigation bar is minimized. So the screen keeps its bar open while
 hear of every one. With `path:` it hears of each page on the path, yours too. Without a path, push yours
 with a second modifier, after the one for your items:
 `.askItemDestination(item: $chart) { ChartPage(chart: $0) }`. A page you push any other way needs
-`.environment(\.askItemIsPushed, chart != nil)` on the screen.
+`.environment(\.askItemIsPushed, chart != nil)` on the screen. The composer's face in a tab bar slot goes by
+it too: it leaves as the page comes in, and for a page the screen isn't told of only once that has settled.
 
 **The list behind the evidence line** is ready made:
 

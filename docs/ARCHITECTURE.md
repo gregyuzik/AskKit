@@ -829,6 +829,7 @@ asked for where no session was built yet:
 |---|---|
 | An `AskError`, bare or inside a tool's `ToolCallError` | itself |
 | A cancellation, bare or inside a `ToolCallError` | `.stopped`, which the engine fails a turn with only for a tool's before the turn's first words: a bare one, or a tool's after them, ends the turn as a stop, keeping what it drew |
+| The app's own data couldn't be read, which only the domain can say | `.couldNotReadData`, thrown by a tool, `search(_:context:)` or `deterministicAnswer(for:)`; shown in the domain's line (`couldNotReadDataLine`), and never handed down, since the other tier's tools read the same data |
 | Private Cloud Compute's quota limit | `.quotaReached(resetDate:)` |
 | On Private Cloud Compute: a network failure, the service unavailable, a rate limit, a timeout, a lost connection, or the context gate | `.privateCloudUnreachable` |
 | A missing on-device model asset | `.modelUnavailable(.modelNotReady)` |
@@ -1616,6 +1617,9 @@ in the screen's own bar.
   the composer takes the face's place, the slot emptied for it, and nothing moves.
 - The face is in the slot from the Ask tab's first frame, and switching tabs never animates it. An item
   pushed over the thread takes it out, a push the screen reports itself, so a host never tracks its own.
+  It goes in the push's own update and comes back with the item where the push was swiped back before its
+  page settled; once the page has, it comes back with the screen. A page the screen isn't told of
+  (`askItemIsPushed`) takes it only as the screen goes out of sight, about half a second later.
   The space the slot takes from the thread stays until the face is back (`AskSlotSpaceKeeper`): without it,
   the first layout on the way back found no slot, and a reader at the thread's end came back 56 pt from it.
   So did one who opened the composer with no keyboard on screen and closed it: it goes down a layout before
@@ -1779,7 +1783,9 @@ what it is.
   opaque ground, deemphasized text in a stronger gray than `.secondary` in light mode
   (`askDeemphasizedText`, and `AskSnippetRow`'s detail in the same gray, `AskQuietGray`), stronger again on
   the open chat's wash. In dark mode it is `.secondary`, the second level of a host that sets text colors of
-  its own, and half of the only one of a host that sets one, which no view can tell apart. A menu is an
+  its own, and half of the only one of a host that sets one, which no view can tell apart. No view can
+  tell a colored ground of the host's either, where that gray can fall short, so the host gives the color
+  (`AskScreen.quietTextColor(_:)`). A menu is an
   `askContextMenu`, whose symbols are one color: under a host's levels UIKit drew them in light mode's.
   Each ratio, the accents it was measured on and the reason for each choice are in the doc comments of
   `AskContrast.swift`, `AskSpectrum.swift` and `AskComposer.swift`, and at each button that wears

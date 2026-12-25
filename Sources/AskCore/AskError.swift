@@ -88,6 +88,19 @@ nonisolated public enum AskError: LocalizedError, Equatable, Sendable, Codable {
     /// what the reader can't see is dropped and it is trimmed fails with this
     /// too, before any tier is asked.
     case couldNotAnswer
+    /// The app couldn't read its own data for the question, such as a store
+    /// that didn't open or a fetch that threw.
+    ///
+    /// **Only the domain knows, so only the domain throws it**, from a tool,
+    /// `AskDomain.search(_:context:)` or
+    /// `AskDomain.deterministicAnswer(for:)`. A tool that catches a failed read
+    /// and says it found nothing has the model tell the reader that they own
+    /// nothing. Thrown, the turn fails with the domain's own line
+    /// (`AskDomain.couldNotReadDataLine`), or with the couldn't-answer line
+    /// where it has none, which is what this error says by itself, to Siri
+    /// too. Retryable, and never handed to another tier, which would read the
+    /// same data.
+    case couldNotReadData
     /// The tier answered without reading anything, so whatever it said came
     /// from its own weights rather than the reader's own data. When every
     /// question is about one person's things, a confident invention is worse
@@ -184,18 +197,19 @@ nonisolated public enum AskError: LocalizedError, Equatable, Sendable, Codable {
     /// session can't take, or a request the model can't, fails the same way
     /// again. No servable model is a state of the device that trying again at
     /// once doesn't change, and its line says why. Everything else (a timeout,
-    /// an empty answer, a spent quota, an unreachable tier, a transient fault,
+    /// an empty answer, a read of the app's own that failed, a spent quota, an unreachable tier, a transient fault,
     /// a stop) can go differently next time.
     public var isRetryable: Bool {
         switch self {
         case .modelUnavailable, .refused, .contextTooLarge, .photosNotSupported, .requestNotSupported: return false
-        case .couldNotAnswer, .ungrounded, .privateCloudUnreachable, .quotaReached, .model, .stopped: return true
+        case .couldNotAnswer, .couldNotReadData, .ungrounded, .privateCloudUnreachable, .quotaReached, .model, .stopped: return true
         }
     }
 
     /// The line the thread shows. Copy that names the app stays in the host's
-    /// catalog and reaches AskUI through `AskBrand`; these are the neutral
-    /// lines AskCore owns, in the app's language.
+    /// catalog and reaches AskUI through `AskBrand`, and for
+    /// `couldNotReadData` through `AskDomain.couldNotReadDataLine`; these are
+    /// the neutral lines AskCore owns, in the app's language.
     public var errorDescription: String? { String(localized: localizedStringResource) }
 
     /// The line for a reason no tier can serve.
@@ -239,9 +253,10 @@ nonisolated extension AskError: CustomLocalizedStringResourceConvertible {
         switch self {
         case .modelUnavailable(let why):
             return Self.unavailableResource(why)
-        case .couldNotAnswer, .model, .stopped:
-            // One line for the three: from the reader's side these are the same
-            // event, the app having nothing trustworthy to say.
+        case .couldNotAnswer, .couldNotReadData, .model, .stopped:
+            // One line for the four: from the reader's side these are the same
+            // event, the app having nothing trustworthy to say. A domain can
+            // say more of its own data (`AskDomain.couldNotReadDataLine`).
             return LocalizedStringResource("Couldn't answer that just now. Please try again.", bundle: #bundle,
                                            comment: "Shown when a model was available but the Ask turn timed out, failed, or produced no answer. Retryable, so Try Again is offered.")
         case .ungrounded, .refused:

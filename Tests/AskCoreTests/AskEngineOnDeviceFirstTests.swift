@@ -200,7 +200,7 @@ extension AskEngineTests {
     /// on the question or the request, which AskKit doesn't ask a second model
     /// to overrule.
     @Test func noOtherFailureOnTheDeviceHandsOver() async {
-        let failures: [AskError] = [.refused, .photosNotSupported, .requestNotSupported, .couldNotAnswer]
+        let failures: [AskError] = [.refused, .photosNotSupported, .requestNotSupported, .couldNotAnswer, .couldNotReadData]
         for failure in failures {
             let (engine, seam, _) = makeEngine(states: Self.deviceFirst)
             seam.session(for: .onDevice).script(FakeSession.Script(error: failure))
@@ -235,7 +235,7 @@ extension AskEngineTests {
 
     @Test func onlyAnOverflowHandsOverFromTheDeviceAndOnlyAnOutageHandsDownFromTheCloud() {
         let errors: [AskError] = [
-            .modelUnavailable(.modelNotReady), .couldNotAnswer, .ungrounded, .refused, .privateCloudUnreachable,
+            .modelUnavailable(.modelNotReady), .couldNotAnswer, .couldNotReadData, .ungrounded, .refused, .privateCloudUnreachable,
             .contextTooLarge, .photosNotSupported, .requestNotSupported, .quotaReached(resetDate: nil),
             .model(tag: "x"), .stopped
         ]

@@ -26,7 +26,7 @@ import FoundationModels
         #expect(try JSONDecoder().decode(AskError.self, from: encoded) == .requestNotSupported)
         let offersTryAgain = switch error {
         case .modelUnavailable, .refused, .contextTooLarge, .photosNotSupported, .requestNotSupported: false
-        case .couldNotAnswer, .ungrounded, .privateCloudUnreachable, .quotaReached, .model, .stopped: true
+        case .couldNotAnswer, .couldNotReadData, .ungrounded, .privateCloudUnreachable, .quotaReached, .model, .stopped: true
         @unknown default: error.isRetryable
         }
         #expect(offersTryAgain == error.isRetryable)

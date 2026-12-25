@@ -334,6 +334,12 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// draws every run at full opacity whatever the clock says. It gets an id
     /// of its own and reads as `.typed`, with no pixels and no scope.
     public init(entry: AskThreadEntry<Row>) {
+        self.init(entry: entry, couldNotReadDataLine: nil)
+    }
+
+    /// The same, for the store, which has the domain and so its line for a
+    /// failed read (`AskDomain.couldNotReadDataLine`).
+    init(entry: AskThreadEntry<Row>, couldNotReadDataLine: String?) {
         id = UUID()
         question = entry.question
         origin = .typed
@@ -363,7 +369,10 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
         // know.
         if let error = entry.failure {
             failure = Failure(
-                message: Failure.message(for: error, stoppedByReader: entry.stopped, fallback: entry.failureMessage),
+                message: Failure.message(
+                    for: error, stoppedByReader: entry.stopped,
+                    couldNotReadDataLine: couldNotReadDataLine, fallback: entry.failureMessage
+                ),
                 isRetryable: error.isRetryable,
                 error: error
             )
@@ -376,8 +385,8 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
 nonisolated extension AskTurn {
     /// Whether the turn failed because the reader stopped it before its first
     /// word: the failure says "You stopped this answer"
-    /// (`Failure.message(for:stoppedByReader:fallback:)` decides it from the
-    /// same two facts), and the thread draws no warning beside it
+    /// (`Failure.message(for:stoppedByReader:couldNotReadDataLine:fallback:)`
+    /// decides it from the same two facts), and the thread draws no warning beside it
     /// (`AskFailureRow`).
     var isReadersStopBeforeAWord: Bool {
         stopped && failure?.error == .stopped
@@ -399,9 +408,14 @@ nonisolated extension AskTurn.Failure {
     /// so ("You stopped this answer", `AskAnnouncement.stoppedByReader`): the
     /// line `AskError.stopped` has of its own says the app couldn't answer,
     /// which isn't what happened, and a reader's stop called something else
-    /// is untrue. Try Again stays under it either way.
-    static func message(for error: AskError, stoppedByReader: Bool, fallback: String? = nil) -> String {
+    /// is untrue. Try Again stays under it either way. A failed read of the
+    /// app's own data has the domain's line, where it gives one
+    /// (`AskDomain.couldNotReadDataLine`).
+    static func message(
+        for error: AskError, stoppedByReader: Bool, couldNotReadDataLine: String?, fallback: String? = nil
+    ) -> String {
         if error == .stopped, stoppedByReader { return AskAnnouncement.stoppedByReader }
+        if error == .couldNotReadData, let couldNotReadDataLine { return couldNotReadDataLine }
         return error.errorDescription ?? fallback ?? ""
     }
 }

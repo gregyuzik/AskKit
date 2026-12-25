@@ -13,10 +13,29 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 ## [Unreleased]
 
 Menu icons and AskKit's quieter text are easier to read, most of all in dark mode and in an app that sets
-text colors of its own. No API changes.
+text colors of its own. The question bar in a tab bar slot leaves with the page a tap opens, and an app can
+say in its own words that it couldn't read its data. The new API is an addition: a host that uses none of it
+updates with no change to its code.
+
+### Added
+
+- **`AskError.couldNotReadData`: a tool can say that the app's own data couldn't be read.** Throw it from a
+  tool, from `search(_:context:)` or from `deterministicAnswer(for:)`, and the question fails with Try Again
+  under it. A tool that says it found nothing instead has the model tell the reader that they own nothing.
+  `AskError` is an open enum, so a `switch` over it that ends in `@unknown default` still compiles.
+- **`AskDomain.couldNotReadDataLine`: the app's own line under such a question**, such as "Couldn't read your
+  library just now. Please try again." With none, the default, the line is "Couldn't answer that just now.
+  Please try again."
+- **`AskScreen.quietTextColor(_:)`: the color of the screen's quieter text**, for a screen on a colored
+  ground. AskKit's gray is measured on white, black and the system's grays, and on a pink like #F2A6A6 it is
+  3.5:1. With no color the text is that gray, as before.
 
 ### Fixed
 
+- **The question bar in a tab bar slot leaves as an item's page comes in**, where it stood over the page for
+  about half a second after the page was up. A push swiped back before the page has settled brings it back.
+  It goes with every page AskKit pushes (`askItemDestination`), and with one of the app's own that sets
+  `askItemIsPushed`. For any other page it still leaves once the page is up.
 - **Menu icons follow dark mode in an app that sets more than one text color at its root.** Under
   `foregroundStyle(_:_:)`, or its form with three, the icons in the menus of a suggestion, a question and an
   earlier chat could be black on a dark menu. They now match the menu's words, as they did in an app that

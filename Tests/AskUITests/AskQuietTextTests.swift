@@ -100,6 +100,23 @@ import Testing
         #expect(abs(contrast(of: words, on: raised, isLight: false) - 5.3) < 0.1)
     }
 
+    /// **On a colored ground the quieter text is the color the host gives.**
+    /// AskKit's gray is made for white and falls under 4.5:1 on this pink, and
+    /// a view can't tell that it is on one. Increase Contrast isn't in a
+    /// render: the environment's is read-only.
+    @Test(arguments: [true, false])
+    func onAHostsGroundTheHostsColorIsDrawn(isLight: Bool) {
+        let ground = isLight
+            ? AskContrast.RGB(red: 242 / 255, green: 166 / 255, blue: 166 / 255)
+            : AskContrast.RGB(red: 120 / 255, green: 60 / 255, blue: 90 / 255)
+        let host = isLight ? Color(red: 0.2, green: 0.2, blue: 0.23) : Color(red: 0.95, green: 0.95, blue: 0.97)
+        let words = Text(verbatim: "\u{2588}\u{2588}").font(.largeTitle).askDeemphasizedText()
+        #expect(contrast(of: words, on: ground, isLight: isLight) < AskGlassForeground.text, "which is the fault")
+        let given = contrast(of: words.environment(\.askQuietTextColor, host), on: ground, isLight: isLight)
+        #expect(abs(given - ratio(of: host, on: ground)) < 0.1)
+        #expect(given >= AskGlassForeground.text)
+    }
+
     /// **The open chat's date reads on its wash of the accent.** The gray that
     /// is 5.31:1 on white and 4.98:1 on a grouped ground falls to 4.46:1 on
     /// the system blue's wash over the second, and to 4.13:1 on navy's.

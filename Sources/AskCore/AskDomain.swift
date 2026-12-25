@@ -642,7 +642,8 @@ nonisolated public protocol AskDomain: Sendable {
     /// `SearchArguments` then carry the argument rules alone.
     var searchPlanInstructions: String { get }
     /// Run the grounded retry's search, through the same code path the tool
-    /// takes, and return what the model would have been shown. Recording the
+    /// takes, and return what the model would have been shown, or throw
+    /// `AskError.couldNotReadData` where the read fails. Recording the
     /// rows into the collector is the domain's job here, exactly as the tool
     /// does it.
     ///
@@ -686,6 +687,21 @@ nonisolated public protocol AskDomain: Sendable {
     ///
     /// Why not `LocalizedStringResource?`: ARCHITECTURE.md, Rejected designs.
     func phrase(for activity: AskActivity) -> String?
+    /// The line under a question the app couldn't read its own data for, such
+    /// as "Couldn't read your library just now. Please try again.", with Try
+    /// Again under it. Nil, the default, shows AskKit's own, which says only
+    /// that the question couldn't be answered.
+    ///
+    /// **Shown when the domain throws `AskError.couldNotReadData`**, from a
+    /// tool, `search(_:context:)` or `deterministicAnswer(for:)`, and never
+    /// otherwise. Throw it where a read fails: a tool that says it found nothing
+    /// instead has the model tell the reader that they own nothing.
+    ///
+    /// Asked as the turn fails and again as it is read back from disk, so the
+    /// line is in the app's language as it is then. Resolve it against your own
+    /// bundle, for the reason `phrase(for:)` gives. Siri and Shortcuts say
+    /// AskKit's line, in their own language (`AskError.localizedStringResource`).
+    var couldNotReadDataLine: String? { get }
     /// The titles a follow-up refers back to: "which of those…" needs a list,
     /// not an inference.
     ///
@@ -932,6 +948,9 @@ nonisolated extension AskDomain {
 
     /// Nil: the wait row keeps its default phrase.
     public func phrase(for activity: AskActivity) -> String? { nil }
+
+    /// Nil: a failed read has AskKit's couldn't-answer line.
+    public var couldNotReadDataLine: String? { nil }
 
     /// Nil: the evidence line names the count alone.
     public func evidenceScope(from answer: AskAnswer<Row>) -> String? { nil }

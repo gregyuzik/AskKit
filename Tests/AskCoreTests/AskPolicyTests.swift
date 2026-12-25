@@ -120,10 +120,17 @@ import Testing
         #expect(!askIsTierOutage(.requestNotSupported))
     }
 
+    /// The other tier's tools read the same data, so a question it can't be
+    /// read for isn't asked of a second model.
+    @Test func aFailedReadOfTheAppsDataIsNotAnOutage() {
+        #expect(!askIsTierOutage(.couldNotReadData))
+    }
+
     // MARK: - Retryability
 
     @Test func whatOffersTryAgain() {
         #expect(AskError.couldNotAnswer.isRetryable)
+        #expect(AskError.couldNotReadData.isRetryable)
         #expect(AskError.ungrounded.isRetryable)
         #expect(AskError.privateCloudUnreachable.isRetryable)
         #expect(AskError.quotaReached(resetDate: nil).isRetryable)
@@ -169,9 +176,16 @@ import Testing
         #expect(try JSONDecoder().decode(AskError.self, from: encoded) == .photosNotSupported)
     }
 
+    /// A domain with no line of its own for a failed read has the one every
+    /// failure it can't name has.
+    @Test func aFailedReadSaysTheCouldntAnswerLineByItself() {
+        #expect(AskError.couldNotReadData.errorDescription == AskError.couldNotAnswer.errorDescription)
+        #expect(FakeDomain().couldNotReadDataLine == nil)
+    }
+
     @Test func everyErrorHasCopy() {
         let errors: [AskError] = [
-            .couldNotAnswer, .ungrounded, .refused, .privateCloudUnreachable,
+            .couldNotAnswer, .couldNotReadData, .ungrounded, .refused, .privateCloudUnreachable,
             .contextTooLarge, .photosNotSupported, .requestNotSupported, .quotaReached(resetDate: nil),
             .model(tag: "x"), .stopped
         ] + AskUnavailability.allCases.map { AskError.modelUnavailable($0) }

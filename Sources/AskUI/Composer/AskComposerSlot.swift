@@ -74,8 +74,10 @@ extension View {
     /// bottom (`AskComposerSlotPolicy.tabBarRunsAlongBottom`).
     /// An item pushed over the thread takes it out of the slot, and the thread
     /// coming back brings it back, without the host tracking the push
-    /// (`AskComposerSlotCover`). So does a reader typing with no keyboard on
-    /// screen, on a hardware keyboard: the composer comes up all the same,
+    /// (`AskComposerSlotCover`): as the page comes in, for a push AskKit makes
+    /// (`askItemDestination`) or is told of (`askItemIsPushed`), and once the
+    /// page has settled for any other. So does a reader typing with no keyboard
+    /// on screen, on a hardware keyboard: the composer comes up all the same,
     /// and the slot empties for it. Where the tab bar hangs off the top, as an
     /// iPad's does at regular width, the composer stays in the screen's own
     /// bar.
@@ -291,6 +293,9 @@ struct AskSlotSpaceKeeper: ViewModifier {
     /// Whether the composer is up with no keyboard on screen, and the slot
     /// empty for it (`AskScreen.composerHeldUp`).
     let composerIsHeldUp: Bool
+    /// Whether an item is pushed over the screen, from the push's own update
+    /// (`AskScreen.itemIsPushed`).
+    let itemIsPushed: Bool
 
     /// In hand only while the Ask tab is up, which is what tells a push from a
     /// tab switch (`AskComposerSlotCover`).
@@ -310,6 +315,15 @@ struct AskSlotSpaceKeeper: ViewModifier {
                 }
                 .onChange(of: composerIsHeldUp) { _, isHeldUp in
                     if isHeldUp { space.composerHeldUp() }
+                }
+                // In the update that takes the face out of the slot, with the
+                // thread still in sight beside the page coming in.
+                .onChange(of: itemIsPushed) { _, isPushed in
+                    if !isPushed {
+                        space.itemClosed(with: reading, composerRests: composerRests)
+                    } else if slotCover != nil {
+                        space.itemPushed()
+                    }
                 }
                 .onAppear { space.screenAppeared(with: reading, composerRests: composerRests) }
                 .onDisappear {
@@ -602,6 +616,17 @@ nonisolated enum AskComposerSlotPolicy {
 /// goes, so a host never tracks its own pushes. Each slot holds its own, so a
 /// push in one window marks only that window's screen covered.
 ///
+/// **From the push's own update, where the screen hears of it**
+/// (`AskScreen.itemIsPushed`): the page comes in over a screen with no face.
+/// Told only as the screen goes out of sight, which is once the page has
+/// settled, the face stands over the page and then fades. It still goes then
+/// for a host that pushes a page and doesn't say so.
+///
+/// **And back with the item, where the screen never went.** A push swiped back
+/// before its page has settled needn't take the screen out of sight, so nothing
+/// says that it's back. Once the page has settled only the screen says so: an
+/// item can close with another page still over it.
+///
 /// **A push marks the screen covered. A tab switch doesn't.** Both take the
 /// screen off. The slot hands the screen its cover only while the Ask tab is
 /// up (`askComposerSlotCover`), and a tab switch takes it away before the
@@ -617,17 +642,39 @@ nonisolated enum AskComposerSlotPolicy {
 /// and the face would wait for the screen and fade in as it appears. The
 /// composer is never lost either way.
 nonisolated struct AskComposerSlotCover: Equatable {
-    private(set) var isCovered = false
+    private enum Phase {
+        /// Nothing is over the screen.
+        case inSight
+        /// An item's page is coming in over it.
+        case covering
+        /// Out of sight under a page.
+        case covered
+    }
 
-    /// The screen is in sight, so nothing is pushed over it.
+    private var phase = Phase.inSight
+
+    var isCovered: Bool { phase != .inSight }
+
+    /// An item was pushed over the screen, in the push's own update.
+    mutating func itemPushed() {
+        if phase == .inSight { phase = .covering }
+    }
+
+    /// The item was closed. The screen is back only where it never went.
+    mutating func itemClosed() {
+        if phase == .covering { phase = .inSight }
+    }
+
+    /// The screen is in sight, so nothing is pushed over it, or what is, is
+    /// being swiped away.
     mutating func screenAppeared() {
-        isCovered = false
+        phase = .inSight
     }
 
     /// The screen went out of sight with its tab up, so something was pushed
     /// over it.
     mutating func screenDisappeared() {
-        isCovered = true
+        phase = .covered
     }
 }
 
@@ -649,6 +696,9 @@ nonisolated struct AskSlotSpace: Equatable {
     private enum Phase {
         /// In the reader's sight, with the slot's space as the system has it.
         case inSight
+        /// In sight still, with an item's page coming in over it and the face
+        /// gone from the slot.
+        case covering
         /// Under a pushed item.
         case covered
         /// In sight, with the face out of the slot and its space not back
@@ -678,10 +728,11 @@ nonisolated struct AskSlotSpace: Equatable {
     ///
     /// Not heard under a pushed item, where nothing is laid out: a tab switch
     /// there takes the slot away and brings it back with the reading as old as
-    /// the push.
+    /// the push. Nor while its page comes in, when the slot's space is there
+    /// for a moment longer than it's needed.
     mutating func read(_ reading: Reading, composerRests: Bool) {
         // With the keyboard up the safe area is the keyboard's.
-        guard phase != .covered, composerRests,
+        guard phase != .covering, phase != .covered, composerRests,
               missing(from: reading, composerRests: composerRests) == 0 else { return }
         phase = .inSight
         resting = reading
@@ -694,14 +745,25 @@ nonisolated struct AskSlotSpace: Equatable {
         if phase == .inSight, resting != nil { phase = .awaitingFace }
     }
 
-    /// An item was pushed over the screen.
+    /// An item was pushed over the screen, which is still in sight.
+    mutating func itemPushed() {
+        if phase != .covered, resting != nil { phase = .covering }
+    }
+
+    /// The item was closed. The face is on its way back only where the screen
+    /// never went out of sight (`AskComposerSlotCover`).
+    mutating func itemClosed(with reading: Reading, composerRests: Bool) {
+        if phase == .covering { screenAppeared(with: reading, composerRests: composerRests) }
+    }
+
+    /// The screen went out of sight under a page.
     mutating func screenCovered() {
         if resting != nil { phase = .covered }
     }
 
     /// The screen is in sight, laid out with `reading`.
     mutating func screenAppeared(with reading: Reading, composerRests: Bool) {
-        if phase == .covered { phase = .awaitingFace }
+        if phase == .covering || phase == .covered { phase = .awaitingFace }
         read(reading, composerRests: composerRests)
     }
 }

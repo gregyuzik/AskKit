@@ -364,6 +364,9 @@ nonisolated struct UIDomain: AskDomain {
     /// Whether the domain says it answers its starters without a model, as
     /// the protocol's default doesn't.
     var answersWithoutModel = false
+    /// What the domain says when it can't read its data, or nil as the
+    /// protocol's default is.
+    var couldNotReadDataLine: String?
 
     var brand: AskBrand {
         AskBrand(
