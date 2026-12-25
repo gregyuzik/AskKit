@@ -1046,12 +1046,49 @@ import Testing
         #expect(store.turns.last?.failure?.coaching.isEmpty == true)
     }
 
+    /// **A question the app couldn't read its own data for says so in the
+    /// domain's words**, with Try Again, as it fails and as it is read back,
+    /// when the line is asked for again: the app's language may have changed.
+    /// Every other failure keeps AskKit's line, and so does this one in a
+    /// domain with none.
+    @Test func aFailedReadHasTheDomainsLineLiveAndReadBack() async throws {
+        let url = temporaryLocation("askkit-failed-read").appendingPathExtension("json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var domain = UIDomain()
+        domain.persistenceMode = .thread
+        domain.couldNotReadDataLine = "Couldn't read your records just now."
+        let store = makeStore(
+            domain: domain, asker: ScriptedAsker(.init(events: [.tier(.onDevice)], error: AskError.couldNotReadData)), threadURL: url
+        )
+        store.ask("What do I own?")
+        await settle(store)
+        let failure = try #require(store.turns.last?.failure)
+        #expect(failure.message == "Couldn't read your records just now.")
+        #expect(failure.isRetryable)
+        #expect(failure.coaching.isEmpty)
+        await store.flushPersistence()
+
+        func readBack(_ line: String?) async -> String? {
+            domain.couldNotReadDataLine = line
+            let reopened = makeStore(domain: domain, asker: ScriptedAsker(), threadURL: url)
+            await reopened.restoreIfNeeded()
+            return reopened.turns.last?.failure?.message
+        }
+        #expect(await readBack("Kunne ikke læse dine plader lige nu.") == "Kunne ikke læse dine plader lige nu.")
+        #expect(await readBack(nil) == AskError.couldNotAnswer.errorDescription)
+
+        let other = makeStore(domain: domain, asker: ScriptedAsker(.init(events: [], error: AskError.couldNotAnswer)))
+        other.ask("What do I own?")
+        await settle(other)
+        #expect(other.turns.last?.failure?.message == AskError.couldNotAnswer.errorDescription)
+    }
+
     @Test func oneRuleSaysWhichFailuresCoachForATurnAndForOneReadBack() {
         // A turn as it fails and one read back from disk are coached by the
         // same rule, so the two can't drift apart.
         let coached: [AskError] = [.refused, .ungrounded]
         let uncoached: [AskError] = [
-            .couldNotAnswer, .stopped, .privateCloudUnreachable, .contextTooLarge, .photosNotSupported,
+            .couldNotAnswer, .couldNotReadData, .stopped, .privateCloudUnreachable, .contextTooLarge, .photosNotSupported,
             .requestNotSupported, .quotaReached(resetDate: nil), .model(tag: "x"), .modelUnavailable(.offline)
         ]
         #expect(coached.map(\.isCoached) == [true, true])

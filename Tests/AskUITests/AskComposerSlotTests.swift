@@ -72,6 +72,60 @@ import Testing
         #expect(AskComposerSlotPolicy.showsFace(rests: true, isCovered: cover.isCovered, composerIsHeldUp: false))
     }
 
+    /// The face goes as the push begins and not once the page has settled over
+    /// it, and nothing between the two brings it back.
+    @Test func aPushTakesTheFaceAsItBegins() {
+        var cover = AskComposerSlotCover()
+        cover.itemPushed()
+        #expect(cover.isCovered, "The page is on its way in, the screen still in sight,")
+        cover.screenDisappeared()
+        #expect(cover.isCovered, "and then it has covered it.")
+        // Back tapped: the item is closed before the screen is in sight again.
+        cover.itemClosed()
+        #expect(cover.isCovered, "Closed under the page, the screen isn't back yet.")
+        cover.screenAppeared()
+        #expect(!cover.isCovered)
+    }
+
+    /// A push swiped back before its page has settled never took the screen out
+    /// of sight, so nothing appears to bring the face back: the item closing
+    /// does.
+    @Test func aPushSwipedBackHalfwayBringsTheFaceBack() {
+        var cover = AskComposerSlotCover()
+        cover.itemPushed()
+        cover.itemClosed()
+        #expect(!cover.isCovered)
+    }
+
+    /// A swipe back from a settled page puts the screen in sight as it sets
+    /// out, and out of it again where the reader gives the swipe up. The item is
+    /// open all along.
+    @Test func aSwipeBackGivenUpHalfwayLeavesTheFaceAway() {
+        var cover = AskComposerSlotCover()
+        cover.itemPushed()
+        cover.screenDisappeared()
+        cover.screenAppeared()
+        #expect(!cover.isCovered)
+        cover.screenDisappeared()
+        #expect(cover.isCovered)
+        // Swiped all the way this time, and the item closes as it lands.
+        cover.screenAppeared()
+        cover.itemClosed()
+        #expect(!cover.isCovered)
+    }
+
+    /// An item closed in the update that pushes another page, or under one: the
+    /// screen is still out of sight.
+    @Test func anItemClosedUnderAnotherPageLeavesTheFaceAway() {
+        var cover = AskComposerSlotCover()
+        cover.itemPushed()
+        cover.screenDisappeared()
+        cover.itemClosed()
+        cover.itemPushed()
+        cover.itemClosed()
+        #expect(cover.isCovered)
+    }
+
     /// A host that shows its own accessory on other tabs shares the one slot:
     /// the face has it wherever the face shows, the host's accessory wherever
     /// it shows and the face doesn't, and otherwise it's empty.
@@ -101,10 +155,12 @@ import Testing
     private static let withNoFace = AskSlotSpace.Reading(bottom: 83, width: 402)
     private static let overTheKeyboard = AskSlotSpace.Reading(bottom: 382, width: 402)
 
-    /// The screen's space with the face in the slot, and then an item pushed.
+    /// The screen's space with the face in the slot, and then an item pushed
+    /// and settled over it.
     private static var covered: AskSlotSpace {
         var space = AskSlotSpace()
         space.read(withTheFace, composerRests: true)
+        space.itemPushed()
         space.screenCovered()
         return space
     }
@@ -181,6 +237,45 @@ import Testing
         #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0, "Nor under an item.")
         space.screenAppeared(with: Self.withTheFace, composerRests: true)
         #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0)
+    }
+
+    /// The face leaves as the push begins, with the thread still in sight, so
+    /// its space is made up from then on: a thread at its end doesn't drop
+    /// under the page coming in.
+    @Test func theSpaceIsKeptWhileThePageComesIn() {
+        var space = AskSlotSpace()
+        space.read(Self.withTheFace, composerRests: true)
+        space.itemPushed()
+        #expect(space.missing(from: Self.withTheFace, composerRests: true) == 0, "The face is still there,")
+        // The slot hands its space back a step at a time, on the face's
+        // animation, and the thread is laid out at each.
+        for bottom in [CGFloat(121), 102, 83] {
+            let reading = AskSlotSpace.Reading(bottom: bottom, width: 402)
+            space.read(reading, composerRests: true)
+            #expect(space.missing(from: reading, composerRests: true) == 139 - bottom, "and then it goes.")
+        }
+        space.screenCovered()
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 56)
+    }
+
+    /// A push swiped back before its page has settled, whose screen never
+    /// appears since it never went: the space is kept until the face is back.
+    @Test func aPushSwipedBackHalfwayKeepsTheSpaceUntilTheFaceIsBack() {
+        var space = AskSlotSpace()
+        space.read(Self.withTheFace, composerRests: true)
+        space.itemPushed()
+        space.itemClosed(with: Self.withNoFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 56, "The face is on its way back,")
+        space.read(Self.withTheFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 0, "and is.")
+    }
+
+    /// An item closed once its page has covered the screen changes nothing: the
+    /// screen says when it is back.
+    @Test func anItemClosedUnderItsPageKeepsTheSpace() {
+        var space = Self.covered
+        space.itemClosed(with: Self.withTheFace, composerRests: true)
+        #expect(space.missing(from: Self.withNoFace, composerRests: true) == 56)
     }
 
     /// The keyboard's height is never the slot's, so an item opened with the

@@ -46,6 +46,12 @@ extension View {
     /// rather than one, because `.primary` everywhere would flatten the
     /// hierarchy the screen is built on for readers who didn't ask for that.
     ///
+    /// **On a colored ground of the host's, the host says the color**
+    /// (`AskScreen.quietTextColor(_:)`). Measured for white and the system's
+    /// grays, the gray here is 3.5:1 on a pink like #F2A6A6 and 4.2:1 on a
+    /// mint like #A8E0BF, and a view can't read what it is drawn on. Outside
+    /// the screen there is no such color, and this is the gray.
+    ///
     /// For *text* on an opaque ground. A hairline or a decorative glyph has no
     /// contrast bar to meet, and text on glass stays hierarchical, for its
     /// vibrancy, which a fixed color would lose (`AskGlassForeground`).
@@ -401,6 +407,13 @@ nonisolated enum AskContrast {
     }
 }
 
+nonisolated extension EnvironmentValues {
+    /// What `askDeemphasizedText()` draws on iOS and the Mac in place of its
+    /// own gray, or nil for that gray: the color a host gave its screen
+    /// (`AskScreen.quietTextColor(_:)`).
+    @Entry var askQuietTextColor: Color?
+}
+
 /// What `askDeemphasizedText()` draws, on `wash` where there is one.
 nonisolated private struct AskDeemphasizedForeground: ShapeStyle {
     let wash: Color?
@@ -410,6 +423,7 @@ nonisolated private struct AskDeemphasizedForeground: ShapeStyle {
         #if os(visionOS)
         return AnyShapeStyle(.secondary)
         #else
+        if let color = environment.askQuietTextColor { return AnyShapeStyle(color) }
         guard environment.colorScheme == .light else { return AnyShapeStyle(.secondary) }
         let gray = AskContrast.deemphasizedLight.color
         let strength = AskContrast.deemphasizedStrength(over: wash.map { AskContrast.Tint($0.resolve(in: environment)) })

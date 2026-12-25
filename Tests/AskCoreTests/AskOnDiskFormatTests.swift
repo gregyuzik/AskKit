@@ -131,6 +131,7 @@ import Testing
     private let failures: [AskError] = [
         .modelUnavailable(.offline),
         .couldNotAnswer,
+        .couldNotReadData,
         .ungrounded,
         .refused,
         .privateCloudUnreachable,

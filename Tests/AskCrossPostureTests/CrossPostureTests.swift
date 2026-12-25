@@ -572,7 +572,7 @@ extension CrossPostureTests {
     /// screen or Siri intent says it.
     @Test func everyErrorsLineIsReadWithoutThePosture() {
         let errors: [AskError] = [
-            .modelUnavailable(.offline), .couldNotAnswer, .ungrounded, .refused, .privateCloudUnreachable,
+            .modelUnavailable(.offline), .couldNotAnswer, .couldNotReadData, .ungrounded, .refused, .privateCloudUnreachable,
             .contextTooLarge, .photosNotSupported, .quotaReached(resetDate: nil), .stopped
         ]
         #expect(errors.allSatisfy { !($0.errorDescription ?? "").isEmpty })
@@ -1085,6 +1085,7 @@ extension CrossPostureTests {
         #expect(!domain.isRerollable(answer, question: "Pick one for tonight"))
         #expect(domain.evidenceScope(from: answer) == nil)
         #expect(!domain.answersWithoutModel)
+        #expect(domain.couldNotReadDataLine == nil)
         #expect(try await domain.deterministicAnswer(for: "How many?") == nil)
         #expect(await domain.photoThumbnail(for: AskQuestionPhoto(label: "A record sleeve", reference: "asset-1")) == nil)
     }
@@ -1256,6 +1257,7 @@ extension CrossPostureTests {
             .answerFooter { _ in AskDefaultTiles(rows: [CrossPostureRow(id: "one")]) }
             .buildersDepend(on: isBuilding)
             .proseLinkLook(.prose)
+            .quietTextColor(.indigo)
         // The prose's links in its own color, a host's choice it reads back
         // in its own switch, which ends in `@unknown default` since
         // `AskProseLinkLook` is open.

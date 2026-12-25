@@ -122,6 +122,7 @@ nonisolated enum AskOnDiskFormatFixtures {
     [
       {"modelUnavailable": {"_0": "offline"}},
       {"couldNotAnswer": {}},
+      {"couldNotReadData": {}},
       {"ungrounded": {}},
       {"refused": {}},
       {"privateCloudUnreachable": {}},

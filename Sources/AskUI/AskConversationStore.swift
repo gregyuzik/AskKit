@@ -1618,7 +1618,7 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// A turn read back from disk, carrying out its proposal where this
     /// process still is (`performingProposals`).
     private func readBack(_ entry: AskThreadEntry<Row>) -> Turn {
-        var turn = Turn(entry: entry)
+        var turn = Turn(entry: entry, couldNotReadDataLine: domain.couldNotReadDataLine)
         if turn.proposalOutcome == .performing, performingProposals.contains(DiskTurn(turn)) {
             turn.isPerformingProposal = true
         }
@@ -2188,7 +2188,9 @@ public final class AskConversationStore<Domain: AskDomain> {
         update(id) { turn in
             turn.activity = nil
             turn.failure = AskTurn.Failure(
-                message: Turn.Failure.message(for: error, stoppedByReader: stoppedByReader),
+                message: Turn.Failure.message(
+                    for: error, stoppedByReader: stoppedByReader, couldNotReadDataLine: domain.couldNotReadDataLine
+                ),
                 isRetryable: error.isRetryable,
                 error: error,
                 coaching: coaching

@@ -146,13 +146,14 @@ nonisolated func askHeldTier(from states: [AskTierState]) -> AskTierState? {
 /// (the fallback's window is four times smaller, so it overflows harder), an
 /// ungrounded answer, a photo or a request the model can't take (it fails on
 /// that tier every turn, so a hand-down would spend a request there before
-/// every answer, and hide the mismatch from the host), and `model(tag:)`,
+/// every answer, and hide the mismatch from the host), a read of the app's own
+/// data that failed (the other tier's tools read the same), and `model(tag:)`,
 /// which is unclassified by definition and must not become a license to run
 /// every unknown failure again on a second model.
 nonisolated func askIsTierOutage(_ error: AskError) -> Bool {
     switch error {
     case .privateCloudUnreachable, .quotaReached: return true
-    case .modelUnavailable, .couldNotAnswer, .ungrounded, .refused,
+    case .modelUnavailable, .couldNotAnswer, .couldNotReadData, .ungrounded, .refused,
          .contextTooLarge, .photosNotSupported, .requestNotSupported, .model, .stopped: return false
     }
 }

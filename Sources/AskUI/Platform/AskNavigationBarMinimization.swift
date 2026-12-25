@@ -13,7 +13,9 @@ extension EnvironmentValues {
     /// `detail != nil` for a `navigationDestination(item:)` or `!path.isEmpty`
     /// for a path, so it changes in the push's own update and never after it.
     /// The screen keeps its navigation bar open while it's true
-    /// (`AskNavigationBarMinimization`). It's false by default, so a host that
+    /// (`AskNavigationBarMinimization`), and the composer's face leaves a tab
+    /// bar slot as the page comes in (`askComposerSlot`), not once it has
+    /// settled. It's false by default, so a host that
     /// never pushes over the screen keeps a bar that minimizes.
     @Entry public var askItemIsPushed = false
 }

@@ -5286,6 +5286,28 @@ import Testing
         #expect(log.routings.withLock { $0 }.contains { $0.hasPrefix("the domain's search failed on privateCloud") })
     }
 
+    /// **A read of the app's own data that fails is the turn's failure, as the
+    /// domain named it**, whether the tool threw it inside the session or the
+    /// app's own search did: never an answer, and nothing another tier or a
+    /// cooldown would mend.
+    @Test(arguments: [true, false])
+    func aReadTheDomainCouldntMakeIsTheTurnsFailure(byTheTool: Bool) async {
+        var domain = FakeDomain()
+        if !byTheTool { domain.searchError = AskError.couldNotReadData }
+        let (engine, seam, _) = makeEngine(domain: domain)
+        let thrown = LanguageModelSession.ToolCallError(tool: TriageShelfTool(), underlyingError: AskError.couldNotReadData)
+        seam.session(for: .privateCloud).script(
+            byTheTool ? FakeSession.Script(error: thrown) : FakeSession.Script(snapshots: [.answering("You own nothing.")])
+        )
+        seam.session(for: .onDevice).script(grounded("You own nothing."))
+        let recording = await record(engine.ask("What do I own?"))
+        #expect(recording.askError == .couldNotReadData)
+        #expect(recording.answer == nil)
+        #expect(recording.partials.isEmpty)
+        #expect(recording.tiers == [.privateCloud])
+        #expect(seam.transportFailures.withLock { $0 }.isEmpty)
+    }
+
     @Test func aCancellationNobodyAskedForIsLogged() async {
         // The reader didn't stop this turn and the deadline didn't end it, so
         // the stop the store shows has a line in the log behind it.

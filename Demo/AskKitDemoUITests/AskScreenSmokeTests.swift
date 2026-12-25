@@ -1152,7 +1152,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// An item pushed over the thread hides the screen, and the face goes
     /// with it: the item has no composer for the face to raise. A trip to
     /// another tab and back finds the item still on top and the face still
-    /// away, and going back to the thread brings the face back. The screen
+    /// away, as it is after a swipe back given up partway, and going back to
+    /// the thread, by the button or a swipe, brings the face back. The screen
     /// tells the slot all of this; the demo, like any host, only pushes.
     @MainActor
     func testAnItemPushedOverTheThreadTakesTheFaceWithIt() throws {
@@ -1179,12 +1180,31 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(detailTitle.exists, "Back on Ask the row is still on top,")
         XCTAssertFalse(face.exists, "and the face is still away.")
 
+        // Swiped a fifth of the way back and let go, which puts the thread in
+        // sight and covers it again.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)),
+            withVelocity: .slow, thenHoldForDuration: 0.3
+        )
+        XCTAssertTrue(detailTitle.waitForExistence(timeout: uiTimeout), "A swipe back given up leaves the row,")
+        XCTAssertTrue(face.waitForNonExistence(timeout: uiTimeout), "and the face away.")
+
         // The system's back button, by the identifier UIKit gives it: in
         // iPhone Duo's strip it is under no navigation bar.
         app.buttons["BackButton"].tap()
         XCTAssertTrue(detailTitle.waitForNonExistence(timeout: uiTimeout))
         XCTAssertTrue(face.waitForExistence(timeout: uiTimeout), "The thread coming back brings the face.")
         wait(face, hittable: true, "The face is in reach.")
+
+        tiles.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(detailTitle.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(face.waitForNonExistence(timeout: uiTimeout))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        )
+        XCTAssertTrue(detailTitle.waitForNonExistence(timeout: uiTimeout))
+        XCTAssertTrue(face.waitForExistence(timeout: uiTimeout), "So does a swipe all the way,")
+        wait(face, hittable: true, "in reach.")
     }
 
     /// The face carries the screen's accessory button, here the photo button,

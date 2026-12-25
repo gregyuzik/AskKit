@@ -320,8 +320,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     @Environment(\.askItemIsPushed) private var hostPageIsPushed
     /// Whether AskKit has (`askItemDestination`).
     @Environment(\.askItemDestinationIsPushed) private var itemPageIsPushed
-    /// Whether anything is pushed over this screen, which keeps the navigation
-    /// bar from minimizing (`AskNavigationBarMinimization`).
+    /// Whether anything is pushed over this screen, from the push's own
+    /// update, which keeps the navigation bar from minimizing
+    /// (`AskNavigationBarMinimization`) and takes the face out of a host's slot
+    /// (`AskComposerSlotCover`).
     private var itemIsPushed: Bool { hostPageIsPushed || itemPageIsPushed }
     #if os(iOS)
     /// Whether the navigation bar minimizes as the reader scrolls down now.
@@ -578,7 +580,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             conversation.safeAreaInset(edge: .bottom) { composerBar }
                 // A trip to an item's page leaves the thread where it was,
                 // though the face leaves the slot under the page.
-                .modifier(AskSlotSpaceKeeper(composerRests: composerRests, composerIsHeldUp: composerHeldUp))
+                .modifier(AskSlotSpaceKeeper(
+                    composerRests: composerRests, composerIsHeldUp: composerHeldUp, itemIsPushed: itemIsPushed
+                ))
         }
         #else
         conversation.safeAreaBar(edge: .bottom) { composerBar }
@@ -600,6 +604,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // What the views drawing the tips read: each tip shows only while its
         // gate is settled open here, whatever TipKit says (`settleTipGates()`).
         .environment(\.askTipGates, settledTipGates)
+        // Inside the sheet below, whose ground is the system's and not the
+        // host's, so the chats there keep AskKit's gray.
+        .environment(\.askQuietTextColor, configuration.quietTextColor)
         #if os(visionOS)
         // **A resize takes a popover tip away on visionOS** and nothing
         // brings it back: resized with the starter tip up, the window drew
@@ -782,13 +789,20 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .onChange(of: AskComposerFaceLook(accent: accent, accessory: slotFaceAccessory)) { _, _ in
             writeSlotFaceStyle()
         }
+        // An item's page takes the face out of the slot as it comes in, rather
+        // than once it has settled over it, and a push swiped back before that
+        // brings the face back (`AskComposerSlotCover`).
+        .onChange(of: itemIsPushed) { _, isPushed in
+            updateSlotCover { if isPushed { $0.itemPushed() } else { $0.itemClosed() } }
+        }
         // The warm session is released on the way out, unless another
         // window's screen is up; the engine keeps it while a conversation is
         // kept.
         //
-        // An item pushed over the thread leaves the slot's cover with the
-        // screen and marks the screen covered, so the face goes with it. A tab
-        // switch has already taken the cover away, and marks nothing.
+        // A page pushed over the thread leaves the slot's cover with the
+        // screen and marks the screen covered, so the face stays away, or goes
+        // now where the host said nothing of the push. A tab switch has already
+        // taken the cover away, and marks nothing.
         .onDisappear {
             updateSlotCover { $0.screenDisappeared() }
             // Its surfaces go with it, so no tip waits to point at a screen
@@ -1881,9 +1895,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         slotFaceStyle?.update(accent: accent, accessory: slotFaceAccessory)
     }
 
-    /// Hands the slot's cover what this screen's coming or going did to it,
-    /// and animates the face in or out only when that changes whether the
-    /// screen is covered. A tab switch changes nothing here, and must write
+    /// Hands the slot's cover what this screen's coming or going, or an item's,
+    /// did to it, and animates the face in or out only when that changes
+    /// whether the screen is covered. A tab switch changes nothing here, and must write
     /// nothing: a write inside `withAnimation` in the switch's update could
     /// lend the animation to the slot's swap between the face and a host's
     /// accessory.
@@ -1892,7 +1906,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         var cover = slotCover.wrappedValue
         change(&cover)
         guard cover != slotCover.wrappedValue else { return }
-        withAnimation(reduceMotion ? .none : AskStage.animation) { slotCover.wrappedValue = cover }
+        if cover.isCovered == slotCover.wrappedValue.isCovered {
+            slotCover.wrappedValue = cover
+        } else {
+            withAnimation(reduceMotion ? .none : AskStage.animation) { slotCover.wrappedValue = cover }
+        }
     }
 
     /// The room between the photo waiting for the next question and the
@@ -2752,12 +2770,34 @@ extension AskScreen {
         screen.configuration.proseLinkLook = look
         return screen
     }
+
+    /// Sets the color of the screen's quieter text, for a screen on a ground
+    /// of the host's own: the lines under an answer, the wait's, the first
+    /// screen's sentences and the chats beside iPhone Duo's fold.
+    ///
+    /// Nil, the default, is AskKit's own gray, measured to read at 4.5:1 or
+    /// better on white, black and the system's grays (`askDeemphasizedText()`).
+    /// On a color it can fall under that, and no view can read what it is drawn
+    /// on: choose one that holds 4.5:1 on the hardest ground you draw, in
+    /// light and in dark. Increase Contrast draws the primary color whatever
+    /// this is, visionOS keeps the system's vibrant one, and text on glass and
+    /// the history sheet, whose ground is the system's, keep AskKit's. The
+    /// modifiers that set the host's views keep it, so it can be named before
+    /// or after them.
+    ///
+    /// - Parameter color: The color, or nil for AskKit's gray.
+    /// - Returns: The same screen, drawing its quieter text in `color`.
+    public func quietTextColor(_ color: Color?) -> Self {
+        var screen = self
+        screen.configuration.quietTextColor = color
+        return screen
+    }
 }
 
 /// What `AskScreen` is handed besides its store and the host's four views:
 /// the accent and the spectrum, the nothing-to-ask button, what the photo
-/// button does, the accessory button, what the builders depend on, and how
-/// the prose's links look.
+/// button does, the accessory button, what the builders depend on, how the
+/// prose's links look, and the color of its quieter text.
 ///
 /// **One value, so a modifier that replaces one view carries the rest over
 /// whole.** Each of `mark(_:)`, `tiles(_:)`, `evidenceDisclosure(_:)` and
@@ -2789,6 +2829,9 @@ struct AskScreenConfiguration {
     /// How the names an answer's prose links look
     /// (`AskScreen.proseLinkLook(_:)`).
     var proseLinkLook: AskProseLinkLook = .automatic
+    /// The color of the screen's quieter text, or nil for AskKit's own gray
+    /// (`AskScreen.quietTextColor(_:)`).
+    var quietTextColor: Color?
 }
 
 #endif

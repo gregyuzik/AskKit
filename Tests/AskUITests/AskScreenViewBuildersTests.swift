@@ -223,6 +223,26 @@ struct AskScreenViewBuildersTests {
         _ = every.body
     }
 
+    /// **No color is AskKit's own gray**, as every screen has had, and one a
+    /// host gives outlives every modifier, named before them or after.
+    @Test("A quiet text color, or none, survives every modifier")
+    func theQuietTextColorSurvivesEveryModifier() {
+        let store = makeStore(asker: ScriptedAsker())
+        #expect(AskScreen(store: store).configuration.quietTextColor == nil)
+        let first = AskScreen(store: store)
+            .quietTextColor(.indigo)
+            .mark { _ in EmptyView() }
+            .tiles { turn, rows in Text(verbatim: "\(turn.question): \(rows.count)") }
+            .evidenceDisclosure { _ in Text(verbatim: "rows") }
+            .answerFooter { _ in Text(verbatim: "callout") }
+        let last = AskScreen(store: store).answerFooter { _ in Text(verbatim: "callout") }.quietTextColor(.indigo)
+        #expect(first.configuration.quietTextColor == .indigo)
+        #expect(last.configuration.quietTextColor == .indigo)
+        #expect(last.quietTextColor(nil).configuration.quietTextColor == nil)
+        _ = first.body
+        _ = last.body
+    }
+
     /// **The platform's look is today's screen**: a screen built without one
     /// draws its prose's links as AskKit always has. And a look a host sets
     /// outlives every modifier, named before them or after.
