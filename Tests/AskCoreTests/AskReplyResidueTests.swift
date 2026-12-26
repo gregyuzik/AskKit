@@ -290,6 +290,10 @@ import Testing
                 }
             }
         }
+        // Each with an id of its own, as AskUI writes a turn: many here have
+        // the same words and no date, which give one id
+        // (`AskThreadEntry.withDistinctIDs(_:)`).
+        for index in entries.indices { entries[index].id = UUID() }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let written = try encoder.encode(entries)

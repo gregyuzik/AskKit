@@ -376,6 +376,17 @@ import Testing
         failed.failure = AskTurn<UIRow>.Failure(message: "Try again.", isRetryable: true)
         #expect(AskAnnouncement.terminal(for: failed) == "Try again.")
     }
+
+    /// The app's own line where it gave one, and AskKit's where it didn't. One
+    /// still being carried out has come to nothing yet.
+    @Test func whatCameOfAProposalIsSaidInTheAppsWords() {
+        #expect(AskAnnouncement.proposal(.confirmed("Lent.")) == "Lent.")
+        #expect(AskAnnouncement.proposal(.confirmed(nil)) == "That\u{2019}s done")
+        #expect(AskAnnouncement.proposal(.handedOff("Opened the form.")) == "Opened the form.")
+        #expect(AskAnnouncement.proposal(.failed("Not reachable")) == "Not reachable")
+        #expect(AskAnnouncement.proposal(.declined) == "Not done")
+        #expect(AskAnnouncement.proposal(.performing) == nil)
+    }
 }
 
 /// The caption where it is an item of its own in the bar: "On device" alone
@@ -384,6 +395,8 @@ import Testing
     @Test func theCaptionSaysWhatItNames() throws {
         let name = try #require(AskTierCaption.name(.onDevice))
         #expect(AskTierCaption.spoken(name) == "Answering: On device")
+        #expect(AskTierCaption.name(.privateCloud) == "Private Cloud Compute")
+        #expect(AskTierCaption.name(nil) == nil)
     }
 }
 

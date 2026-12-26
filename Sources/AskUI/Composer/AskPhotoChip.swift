@@ -1,17 +1,17 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
-public import AskCore
-public import CoreGraphics
+import AskCore
+import CoreGraphics
 import Foundation
-public import SwiftUI
+import SwiftUI
 
 /// A photo waiting in the composer for the question it will go with
 /// (`AskConversationStore.attachPhoto`).
-nonisolated public struct AskPendingPhoto: Sendable {
+nonisolated struct AskPendingPhoto: Sendable {
     /// What the thread keeps of it.
-    public let photo: AskQuestionPhoto
+    let photo: AskQuestionPhoto
     /// Its pixels, which go to the model with the question and never to disk.
-    public let image: CGImage
+    let image: CGImage
     /// Tells this photo from the one that waited before it, for VoiceOver to
     /// hear of each once (`AskSpeechLedger.Line.photoAttached`).
     let id = UUID()

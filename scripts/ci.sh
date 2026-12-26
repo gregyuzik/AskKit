@@ -318,15 +318,15 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 2,595 (AskCoreTests 1,316, AskUITests 1,049, AskCrossPostureTests 137,
-#   AskEvaluationsTests 87, AskReadmeApproachableTests 6).
+#   in: 2,629 (AskCoreTests 1,334, AskUITests 1,061, AskCrossPostureTests 135,
+#   AskEvaluationsTests 93, AskReadmeApproachableTests 6).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 3,319. The gate's record holds it, and the
+#   runs' count less the skipped: 3,431. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=2595
-SWIFT_TEST_FLOOR=3319
+SWIFT_TEST_FUNCTIONS_FLOOR=2629
+SWIFT_TEST_FLOOR=3431
 
 # The keys the compiler extracted, against the catalogs: with the type of each
 # value a key carries, which scripts/check-strings.py can't read in the source.
@@ -530,15 +530,15 @@ ios_sim() {
 # a known issue as an expected failure, not a pass. One floor a way of counting,
 # as `step_test`'s:
 # - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
-#   test function once: 2,547.
+#   test function once: 2,581.
 # - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart:
-#   3,269.
+#   3,381.
 # Like `step_test`'s, both leave no room and move with the tests.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
-IOS_TEST_FUNCTIONS_FLOOR=2547
-IOS_TEST_FLOOR=3269
+IOS_TEST_FUNCTIONS_FLOOR=2581
+IOS_TEST_FLOOR=3381
 step_build_ios_tests() { # simulator
   local log="$logs/build-ios-tests.log"
   say "AskKit-Package tests, built for iPhone 18 Pro ($1)"

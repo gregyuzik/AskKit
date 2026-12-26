@@ -14,6 +14,9 @@ import FoundationModels
 /// - **As a follow-up.** Name the questions asked before it in `after:`.
 /// - **On its own**, as a Siri intent asks one, with `mode: .standalone`.
 ///
+/// A question the app asks of itself too, with `AskEval`, is written once: make
+/// the sample of its `AskScenario`, with `init(_:group:locale:isHeldOut:adding:)`.
+///
 /// To score every question of a chat and not only the last, give each `Turn`
 /// what it expects, with `init(id:group:chat:locale:isHeldOut:)`.
 ///
@@ -86,6 +89,34 @@ nonisolated public struct AskSample: ModelSampleProtocol, Identifiable {
         self.init(
             id: id ?? turns.map(\.name).joined(separator: " → ") + (locale.map { " (\($0.identifier))" } ?? ""),
             group: group, chat: turns, locale: locale, isHeldOut: isHeldOut
+        )
+    }
+
+    /// The question `AskEval` asks in the app as `scenario`, asked here as a
+    /// chat's first question from the same `scope`, and held to the same shape
+    /// (`AskExpectation.init(_:)`).
+    ///
+    ///     samples: LibraryDomain.scenarios.map { AskSample($0) }
+    ///
+    /// - Parameters:
+    ///   - scenario: the question, whose `id` the sample keeps.
+    ///   - group: what kind of question it is.
+    ///   - locale: whose phone or Mac it is asked on.
+    ///   - isHeldOut: whether it is kept out of the tuning.
+    ///   - more: adds what only a test can expect, such as the names in the
+    ///     library it asks about: `{ $0.names = ["The Dispossessed"] }`.
+    public init(
+        _ scenario: AskScenario,
+        group: String? = nil,
+        locale: Locale? = nil,
+        isHeldOut: Bool = false,
+        adding more: (inout AskExpectation) -> Void = { _ in }
+    ) {
+        var expectation = AskExpectation(scenario)
+        more(&expectation)
+        self.init(
+            scenario.question, id: scenario.id, group: group, scope: scenario.scope, locale: locale,
+            isHeldOut: isHeldOut, expecting: expectation
         )
     }
 

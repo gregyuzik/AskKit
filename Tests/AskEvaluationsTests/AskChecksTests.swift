@@ -97,6 +97,119 @@ import Testing
         #expect(Self.fault(AskMetric.kind, Self.turn(), expected) == "taken for no kind, “count” or “totalValue” expected")
     }
 
+    // MARK: The shape
+
+    /// One check of an answer's shape: what is expected, what the answer
+    /// brings, and the check's words, empty where it passes and nil where it
+    /// says nothing.
+    struct ShapeCase: Sendable, CustomTestStringConvertible {
+        let metric: Metric
+        var expected = AskExpectation()
+        var kind: AskQuestionKind?
+        var tiles: [String] = []
+        var card: String?
+        var grounding: AskGrounding?
+        let fault: String?
+
+        var testDescription: String {
+            "\(metric.name): \(kind?.rawValue ?? "no kind"), \(tiles.count) tiles, card \(card ?? "none") → \(fault ?? "unchecked")"
+        }
+    }
+
+    /// Every verdict on a kind, on how many tiles and on a card, in the words
+    /// a report gives it. `AskEvalTests.theShapeAnAnswerIsHeldTo` holds
+    /// `AskEval` to the same answers.
+    @Test(arguments: [
+        // Kinds: none listed asks for nothing.
+        ShapeCase(metric: AskMetric.kind, fault: nil),
+        ShapeCase(metric: AskMetric.kind, kind: .lookup, fault: nil),
+        ShapeCase(metric: AskMetric.kind, expected: .init(kinds: [.lookup, .pick]), kind: .pick, fault: ""),
+        ShapeCase(
+            metric: AskMetric.kind, expected: .init(kinds: [.lookup, .pick]), kind: .count,
+            fault: "taken for count, “lookup” or “pick” expected"
+        ),
+        ShapeCase(metric: AskMetric.kind, expected: .init(kinds: [.count]), fault: "taken for no kind, “count” expected"),
+        // Tiles: any number, unless a count is asked for.
+        ShapeCase(metric: AskMetric.tiles, tiles: ["1984", "Housekeeping"], fault: nil),
+        ShapeCase(metric: AskMetric.tiles, expected: .init(tiles: .noTiles), fault: ""),
+        ShapeCase(
+            metric: AskMetric.tiles, expected: .init(tiles: .noTiles), tiles: ["1984"], fault: "shows 1 tile, at most 0 expected"
+        ),
+        ShapeCase(
+            metric: AskMetric.tiles, expected: .init(tiles: .noTiles), tiles: ["1984", "Housekeeping"],
+            fault: "shows 2 tiles, at most 0 expected"
+        ),
+        ShapeCase(metric: AskMetric.tiles, expected: .init(tiles: .init(fewest: 1)), tiles: ["1984"], fault: ""),
+        ShapeCase(
+            metric: AskMetric.tiles, expected: .init(tiles: .init(fewest: 2)), tiles: ["1984"],
+            fault: "shows 1 tile, at least 2 expected"
+        ),
+        // A card: none asked for and none offered says nothing.
+        ShapeCase(metric: AskMetric.card, expected: .init(card: .unchecked), fault: nil),
+        ShapeCase(metric: AskMetric.card, expected: .init(card: .unchecked), card: "lend", fault: nil),
+        ShapeCase(metric: AskMetric.card, expected: .init(card: .notOffered), fault: nil),
+        ShapeCase(metric: AskMetric.card, expected: .init(card: .notOffered), card: "lend", fault: "offers the card lend"),
+        ShapeCase(metric: AskMetric.card, expected: .init(card: "lend"), card: "lend", fault: ""),
+        ShapeCase(metric: AskMetric.card, expected: .init(card: "lend"), fault: "offers no card, lend expected"),
+        ShapeCase(
+            metric: AskMetric.card, expected: .init(card: "lend"), card: "sell", fault: "offers the card sell, lend expected"
+        )
+    ])
+    func theShapeAnAnswerIsHeldTo(_ shape: ShapeCase) {
+        let turn = Self.turn(tiles: shape.tiles, kind: shape.kind, card: shape.card)
+        #expect(Self.fault(shape.metric, turn, shape.expected) == shape.fault)
+    }
+
+    /// Any card will do, or something has to ground the answer, or a title
+    /// has to have been read: what a scenario can ask that needed a word here.
+    @Test(arguments: [
+        ShapeCase(metric: AskMetric.card, expected: .init(card: .anyOffered), card: "lend", fault: ""),
+        ShapeCase(metric: AskMetric.card, expected: .init(card: .anyOffered), fault: "offers no card, one expected"),
+        ShapeCase(metric: AskMetric.grounding, fault: nil),
+        ShapeCase(metric: AskMetric.grounding, expected: .init(grounding: true), grounding: .followUp, fault: ""),
+        ShapeCase(metric: AskMetric.grounding, expected: .init(grounding: true), grounding: .nothing, fault: "nothing grounds it"),
+        ShapeCase(metric: AskMetric.grounding, expected: .init(grounding: true), fault: "nothing grounds it"),
+        ShapeCase(metric: AskMetric.grounding, expected: .init(grounding: false), grounding: .nothing, fault: ""),
+        ShapeCase(
+            metric: AskMetric.grounding, expected: .init(grounding: false), grounding: .toolCall,
+            fault: "grounded by tool call, nothing expected"
+        )
+    ])
+    func whatAScenarioAsksForToo(_ shape: ShapeCase) {
+        var turn = Self.turn(tiles: shape.tiles, kind: shape.kind, card: shape.card)
+        turn.grounding = shape.grounding
+        #expect(Self.fault(shape.metric, turn, shape.expected) == shape.fault)
+    }
+
+    @Test func aTitleItNeverReadIsInvented() {
+        func fault(_ text: String, read: [String]) -> String? {
+            var turn = Self.turn(text)
+            turn.rowsRead = read
+            return Self.fault(AskMetric.onlyIfRead, turn, AskExpectation(onlyIfRead: ["1984", "Let's Talk"]))
+        }
+        #expect(fault("Read **1984**.", read: []) == "names “1984” and never read it")
+        #expect(fault("Read 1984.", read: ["1984"])?.isEmpty == true)
+        #expect(fault("Read Let’s Talk.", read: ["let's talk"])?.isEmpty == true)
+        #expect(fault("Read Housekeeping.", read: [])?.isEmpty == true)
+        #expect(Self.fault(AskMetric.onlyIfRead, Self.turn("Read 1984."), AskExpectation()) == nil)
+    }
+
+    /// A record kept before there was a grounding or a title to read first is
+    /// still read, and says the same.
+    @Test func anExpectationKeptBeforeIsStillRead() throws {
+        let expected = AskExpectation(names: ["1984"], tiles: .noTiles, card: "lend", kinds: [.count])
+        var kept = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(expected)) as? [String: Any])
+        #expect(kept["grounding"] == nil && kept["titlesToRead"] == nil)
+        func read() throws -> AskExpectation {
+            try JSONDecoder().decode(AskExpectation.self, from: JSONSerialization.data(withJSONObject: kept))
+        }
+        let before = try read()
+        #expect(before.names == ["1984"] && before.tiles == .noTiles && before.card == "lend" && before.kinds == [.count])
+        #expect(before.grounding == nil && before.onlyIfRead.isEmpty)
+        kept["titlesToRead"] = ["1984"]
+        #expect(try read().onlyIfRead == ["1984"])
+    }
+
     // MARK: Language
 
     @Test func theAnswerIsInTheQuestionsLanguage() {

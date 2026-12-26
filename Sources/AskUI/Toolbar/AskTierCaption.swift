@@ -1,7 +1,7 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
-public import AskCore
-public import SwiftUI
+import AskCore
+import SwiftUI
 
 /// Which tier is answering: the navigation subtitle, or a caption leading the
 /// bar where the title has no room to show it.
@@ -38,7 +38,7 @@ public import SwiftUI
 /// subtitle already reads as a caption on the title above it, so under the
 /// title, "Private Cloud Compute" says what the sentence would. The words the
 /// caption leaves out are what pay for Done.
-public struct AskTierCaption: ViewModifier {
+struct AskTierCaption: ViewModifier {
     private let tier: AskTier?
 
     #if os(iOS)
@@ -50,11 +50,11 @@ public struct AskTierCaption: ViewModifier {
     /// - Parameter tier: The tier to name, such as the store's `captionTier`.
     ///   Nil names nothing, and where the caption is the subtitle its line
     ///   stays, so the bar keeps its height.
-    public init(tier: AskTier?) {
+    init(tier: AskTier?) {
         self.tier = tier
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         #if os(visionOS)
         // A visionOS ornament has no subtitle, so the caption is a toolbar
         // label instead.
@@ -142,7 +142,7 @@ public struct AskTierCaption: ViewModifier {
     ///
     /// - Parameter tier: The tier to name.
     /// - Returns: The tier's name, or nil when `tier` is nil.
-    public static func name(_ tier: AskTier?) -> String? {
+    static func name(_ tier: AskTier?) -> String? {
         switch tier {
         case .privateCloud:
             return String(localized: "Private Cloud Compute", bundle: #bundle, comment: "Apple's product name. Not translated.")
@@ -161,7 +161,7 @@ extension View {
     /// - Parameter tier: The tier to name, such as the store's `captionTier`.
     ///   Nil names nothing, and where the caption is the subtitle its line
     ///   stays, so the bar keeps its height.
-    public func askTierCaption(_ tier: AskTier?) -> some View {
+    func askTierCaption(_ tier: AskTier?) -> some View {
         modifier(AskTierCaption(tier: tier))
     }
 }

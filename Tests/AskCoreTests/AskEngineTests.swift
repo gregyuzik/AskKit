@@ -4594,7 +4594,7 @@ import Testing
     @Test func aYesNoAnswerShowsTheRowsItNamesAndNoBasisLine() async {
         // The rows it names show as any answer's do, and the yes is still the
         // answer: nothing was chosen, so the domain isn't asked why
-        // (`AskQuestionKind.showNoTiles`).
+        // (`AskQuestionKind.numberOrYesNo`).
         var domain = FakeDomain()
         domain.basisText = "Because."
         let (engine, seam, _) = makeEngine(domain: domain)

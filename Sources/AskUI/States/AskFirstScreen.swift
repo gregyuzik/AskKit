@@ -1,7 +1,7 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
-public import AskCore
-public import SwiftUI
+import AskCore
+import SwiftUI
 
 /// The nothing-to-ask first screen's button: its label, in the host's words,
 /// and what a tap on it does, such as opening the host's sheet for adding a
@@ -32,7 +32,7 @@ nonisolated public struct AskNothingToAskAction: Sendable {
 /// Three of them (ready, nothing to ask about, and can't serve), and which one
 /// shows is `AskStage.Phase`'s decision, not this view's: a reader who can't
 /// be served needs to know that before being told they own nothing.
-public struct AskFirstScreen<Mark: View>: View {
+struct AskFirstScreen<Mark: View>: View {
     private let phase: AskStage.Phase
     private let brand: AskBrand
     private let starters: [AskStarter]
@@ -69,8 +69,7 @@ public struct AskFirstScreen<Mark: View>: View {
     @ScaledMetric(relativeTo: .body) private var shortWindowHeight = AskFirstScreenArrangement.shortWindowHeight
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverIsRunning
     /// The room over the starters, were the column at its end, as the screen
-    /// puts it for the keyboard. Nil where a host draws this view in no scroll
-    /// view.
+    /// puts it for the keyboard. Nil until it has been measured.
     @State private var room: AskFirstScreenRoom?
     /// Where the column goes around a fold across the screen, from
     /// `AskScreen` (`AskFoldSplit`), and `acrossFold` says what this screen
@@ -307,8 +306,7 @@ public struct AskFirstScreen<Mark: View>: View {
 
     /// What the nothing-to-ask button is filled with, and what its label's
     /// color is judged on: the accent the host handed `AskScreen`, which sets
-    /// it in the environment (`askFirstScreenAccent`), or the app's accent
-    /// where a host draws this view on its own.
+    /// it in the environment (`askFirstScreenAccent`).
     ///
     /// **One color for both, set on the button.** `.glassProminent` fills
     /// with the environment's tint, which a host can set around the screen,
@@ -352,7 +350,7 @@ public struct AskFirstScreen<Mark: View>: View {
     ///   - mark: The host's mark, handed whether it is lit: lit on the ready
     ///     screen and unlit on the other two (`AskScreen.mark(_:)`). The
     ///     screen hides it from VoiceOver, since it decorates.
-    public init(
+    init(
         phase: AskStage.Phase,
         brand: AskBrand,
         starters: [AskStarter],
@@ -376,7 +374,7 @@ public struct AskFirstScreen<Mark: View>: View {
         self.mark = mark
     }
 
-    public var body: some View {
+    var body: some View {
         VStack(spacing: Self.spacing) {
             switch phase {
             case .ready:
@@ -540,9 +538,8 @@ public struct AskFirstScreen<Mark: View>: View {
     }
 
     /// A mark, a sentence and at most a button: one column, with no two
-    /// halves to part. A brand with no `nothingToAskCopy` has no sentence:
-    /// `AskStage` shows the ready screen in its place, so only a host that
-    /// draws this phase itself gets the mark and the button alone.
+    /// halves to part. A brand with no `nothingToAskCopy` never gets
+    /// here: `AskStage` shows the ready screen in its place.
     ///
     /// **In a tabletop it keeps clear of the bend** (`bend`): the mark and the
     /// sentence, which only inform, centered in the upper half, and the
@@ -711,7 +708,7 @@ extension EnvironmentValues {
     @Entry var askFirstScreenIsOverSlot = false
 
     /// The space over and under the first screen's column, which `AskScreen`
-    /// sets in the environment. None where a host draws the view itself.
+    /// sets in the environment. None anywhere else.
     @Entry var askFirstScreenMargin: CGFloat = 0
 
     /// Which half of the first screen a view draws, which `AskScreen` sets in

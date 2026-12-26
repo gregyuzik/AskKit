@@ -72,7 +72,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
     var body: some View {
         // Paired by the store, from one read, and never indexed back into
         // the live array from in here (`pairedTurns`).
-        ForEach(store.pairedTurns, id: \.turn.id) { pair in
+        ForEach(store.pairedTurns, id: \.shown) { pair in
             // **Every value the row draws from is read here, once, and
             // handed over.** `AskThreadRow` is a type of its own, and
             // `Equatable`, so that a streamed snapshot redraws the turn
@@ -100,7 +100,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 offersFeedback: store.offersFeedback,
                 proposalPhase: store.proposalPhase(for: pair.turn),
                 awaitsProposalOutcome: store.proposalOutcomeFocus == pair.turn.id,
-                isEvidenceExpanded: expandedEvidence.contains(store.shown(pair.turn.id)),
+                isEvidenceExpanded: expandedEvidence.contains(pair.shown),
                 focusesWaitRow: isLast && focusesWaitRow(after: pair.previous?.id),
                 takesNewestFocus: isLast && voiceOverTarget == .newestTurn,
                 accent: accent,
@@ -175,9 +175,9 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 // the newest.
                 onQuestionPlaced: { frame in
                     guard pair.turn.id == store.lastTurnID else { return }
-                    follow.questionPlaced(frame, of: store.shown(pair.turn.id))
+                    follow.questionPlaced(frame, of: pair.shown)
                 },
-                evidenceExpansion: $expandedEvidence[contains: store.shown(pair.turn.id)],
+                evidenceExpansion: $expandedEvidence[contains: pair.shown],
                 // The card's own yes and not now wait on the outcome for
                 // VoiceOver's focus; a host's control confirming leaves it.
                 // The follow hears first, while the thread is as it was
@@ -204,7 +204,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 }
             )
                 .equatable()
-                .id(pair.turn.id)
+                .id(pair.shown)
                 // What triggers the follow: the layout of the last
                 // turn actually growing, which a keyboard, a composer
                 // gaining a line and a bar resolving its height can't

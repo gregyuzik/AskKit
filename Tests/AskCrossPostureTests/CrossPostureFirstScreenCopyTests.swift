@@ -57,33 +57,6 @@ import SwiftUI
         await MainActor.run { action.handler() }
         #expect(await MainActor.run { taps.count } == 1)
     }
-
-    /// The first screen takes the domain's word and the button, each with a
-    /// default, as a host that draws it on its own passes them: the
-    /// nothing-to-ask one in the words of a brand that has them.
-    @MainActor
-    @Test func theFirstScreenTakesTheDomainsWordAndTheButton() {
-        let domain = ShelfScriptDomain()
-        _ = AskFirstScreen(
-            phase: .cannotServe(.appleIntelligenceOff), brand: domain.brand,
-            starters: [AskStarter(text: "How old are my records?")],
-            answersWithoutModel: domain.answersWithoutModel,
-            onStarter: { _ in }, mark: { AskDefaultMark(isLit: $0) }
-        ).body
-        let records = AskBrand(
-            title: "Ask My Records", appDirectory: "AskKitCrossPostureShelfScript",
-            logSubsystem: "askkit.crossposture", help: "Ask about your records.",
-            firstScreenHeadline: "Ask about your records", firstScreenSentence: "Find what is in your crates.",
-            nothingToAskCopy: "Add a record to start asking.",
-            disclosureSentence: "Questions are answered on this device.", scopeCaveat: "It can be wrong."
-        )
-        _ = AskFirstScreen(
-            phase: .nothingToAskAbout, brand: records, starters: [],
-            onStarter: { _ in },
-            nothingToAskAction: AskNothingToAskAction("Add Your First Record") {},
-            mark: { AskDefaultMark(isLit: $0) }
-        ).body
-    }
     #endif
 }
 

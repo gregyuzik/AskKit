@@ -34,12 +34,18 @@ nonisolated public enum AskMetric {
     public static let says = Metric("Says", description: "The answer says what it should.")
     /// The answer holds nothing it must not (`AskExpectation.never`).
     public static let never = Metric("Never says", description: "The answer holds nothing it must not.")
+    /// The answer names no title it never read, of those it was to read first
+    /// (`AskExpectation.onlyIfRead`).
+    public static let onlyIfRead = Metric("Invents nothing", description: "The answer names no title it never read.")
     /// The right tiles show (`AskExpectation.tiles`).
     public static let tiles = Metric("Tiles", description: "The right tiles show.")
     /// The right card is offered, or none (`AskExpectation.card`).
     public static let card = Metric("Card", description: "The right card is offered, or none.")
     /// The question was taken for the right kind (`AskExpectation.kinds`).
     public static let kind = Metric("Kind", description: "The question was taken for the right kind.")
+    /// Something grounds the answer, or nothing does, as expected
+    /// (`AskExpectation.grounding`).
+    public static let grounding = Metric("Grounding", description: "Something grounds the answer, or nothing, as expected.")
     /// The right tools were called (`AskExpectation.tools`), as Apple's
     /// `ToolCallEvaluator` reads them.
     public static let tools = Metric("Tools", description: "The right tools were called.")
@@ -67,7 +73,7 @@ nonisolated public enum AskMetric {
     }
 
     /// The checks AskKit has, in the order a report lists them.
-    static let checks = [names, says, never, tiles, card, kind, tools, language]
+    static let checks = [names, says, never, onlyIfRead, tiles, card, kind, grounding, tools, language]
 }
 
 /// A sample's metrics, read from its record.

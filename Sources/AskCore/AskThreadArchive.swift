@@ -14,7 +14,8 @@ nonisolated public struct AskThreadSummary: Codable, Sendable, Equatable, Identi
     /// The chat's first question: what a reader remembers a chat by.
     public let title: String
     /// When that first question was asked. Two filings of one chat have the
-    /// same.
+    /// same, until the chat is too long to keep whole: then each has the date
+    /// of the oldest turn it kept (`AskThreadStore.maxPersistedTurns`).
     public let startedAt: Date?
     /// When the chat's newest question was asked. The list is newest first by
     /// it.

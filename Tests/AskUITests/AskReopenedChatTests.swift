@@ -48,6 +48,7 @@ import Testing
         let shown = try #require(store.lastShownTurn)
         // A row the reader opened under the last answer, and its ending.
         let expanded: Set<AskShownTurn> = [shown]
+        let rows = Set(store.pairedTurns.map(\.shown))
         #expect(store.stillShows(shown))
         #expect(store.lastTerminalTurn == ids.last)
 
@@ -63,6 +64,7 @@ import Testing
             // The follow takes it for an arrival, and its rows are closed.
             #expect(store.lastShownTurn != shown)
             #expect(!expanded.contains(store.shown(try #require(ids.last))))
+            #expect(rows.isDisjoint(with: store.pairedTurns.map(\.shown)), "the thread's rows are new ones")
             // Nothing ends as it opens, so nothing is announced and no piece
             // or word of it is drawn in, and a line still waiting on its beat
             // as the chat was left isn't spoken over it.

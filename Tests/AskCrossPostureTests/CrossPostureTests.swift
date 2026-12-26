@@ -242,14 +242,9 @@ import FoundationModels
         #expect(turn != AskTurn<CrossPosturePlainRow>(question: "What do I own?", origin: .typed))
     }
 
-    /// What the screen and the card read, compared and switched over off any
-    /// actor: the stage and its phase, a proposal's phase and the settings
-    /// card's state.
+    /// What the card under an answer and the settings card show, compared and
+    /// switched over off any actor.
     @Test func theScreensValuesAreReadWithoutThePosture() {
-        let phase = AskStage.Phase.cannotServe(.deviceNotEligible)
-        #expect(phase != .ready)
-        #expect(phase == .cannotServe(.deviceNotEligible))
-        #expect(AskStage.Phase.nothingToAskAbout != .ready)
         #expect(AskProposalPhase.awaiting.takesATap)
         #expect(!AskProposalPhase.done(nil).takesATap)
         #expect(AskProposalPhase.failed(nil, canRetry: true) != .notDone)
@@ -281,21 +276,12 @@ import FoundationModels
         #expect(status.hasHeardFromSeam)
     }
 
-    /// Which bank a chip came from, compared, hashed and read off any actor.
-    @Test func aChipsKindIsUsableFromANonisolatedContext() {
-        let kind = AskChipRow.Kind.followUp
-        #expect(kind != .starter)
-        #expect(kind.rawValue == "followUp")
-        #expect(AskChipRow.Kind(rawValue: "starter") == .starter)
-        #expect(Set([kind, .starter, .followUp]).count == 2)
-    }
-
-    /// The button before the composer's field, the photo button and a chip
-    /// that isn't a question, as a host without the posture holds them. Each
-    /// is built on the main actor, where its initializer and its action are
-    /// isolated. That isolation makes each `Sendable`, so the host keeps it in
-    /// a value of its own off that actor, and runs its action back on it.
-    @Test func anAccessoryAndAChipActionAreHeldOffTheMainActor() async {
+    /// The button before the composer's field and the photo button, as a host
+    /// without the posture holds them. Each is built on the main actor, where
+    /// its initializer and its action are isolated. That isolation makes each
+    /// `Sendable`, so the host keeps it in a value of its own off that actor,
+    /// and runs its action back on it.
+    @Test func anAccessoryIsHeldOffTheMainActor() async {
         let setup = await MainActor.run {
             let taps = CrossPostureTaps()
             return CrossPostureAskSetup(
@@ -303,28 +289,23 @@ import FoundationModels
                 scan: AskComposerAccessory(
                     systemImage: "barcode.viewfinder", label: Text(verbatim: "Scan"), identifier: "host.scan"
                 ) { taps.names.append("scan") },
-                photo: .photo { taps.names.append("photo") },
-                another: AskChipRow.Action(
-                    title: Text(verbatim: "Another pick"), systemImage: "dice",
-                    hint: Text(verbatim: "Asks for a different pick"), identifier: "host.another"
-                ) { taps.names.append("another") }
+                photo: .photo { taps.names.append("photo") }
             )
         }
         let tapped = await MainActor.run {
             setup.scan.action()
             setup.photo.action()
-            setup.another.perform()
             return setup.taps.names
         }
-        #expect(tapped == ["scan", "photo", "another"])
+        #expect(tapped == ["scan", "photo"])
         let identifiers = await MainActor.run {
-            [setup.scan.identifier, setup.photo.identifier, setup.another.identifier]
+            [setup.scan.identifier, setup.photo.identifier]
         }
-        #expect(identifiers == ["host.scan", AskAccessibility.attach, "host.another"])
+        #expect(identifiers == ["host.scan", AskAccessibility.attach])
         let glyphs = await MainActor.run {
-            [setup.scan.systemImage, setup.photo.systemImage, setup.another.systemImage]
+            [setup.scan.systemImage, setup.photo.systemImage]
         }
-        #expect(glyphs == ["barcode.viewfinder", "photo.on.rectangle.angled", "dice"])
+        #expect(glyphs == ["barcode.viewfinder", "photo.on.rectangle.angled"])
     }
 
     /// A spectrum, built, compared, hashed and read off any actor, as a host
@@ -339,18 +320,6 @@ import FoundationModels
         #expect(AskSpectrum.aurora.colors.count == 5)
         #expect(Set([mine, .aurora, AskSpectrum([.red, .orange, .pink])]).count == 2)
     }
-
-    /// The composer, built on the main actor, where its initializer is
-    /// isolated, and handed back off it: that isolation makes it `Sendable`.
-    @Test func aComposerIsBuiltOnTheMainActorAndHeldOffIt() async {
-        _ = await MainActor.run {
-            AskComposer(
-                draft: .constant("How many?"), isFocused: FocusState<Bool>().projectedValue,
-                placeholder: "Ask about your rows", accent: .blue, isThinking: false,
-                onSend: {}, onStop: {}, accessory: .photo {}
-            )
-        }
-    }
     #endif
 }
 
@@ -362,12 +331,11 @@ import FoundationModels
 
 /// A `Sendable` value of a host's own, holding the buttons it hands the Ask
 /// screen. It compiles only while each of them is `Sendable`, which
-/// `nonisolated` on either type would end: each holds a closure that isn't.
+/// `nonisolated` on the type would end: it holds a closure that isn't.
 private struct CrossPostureAskSetup: Sendable {
     let taps: CrossPostureTaps
     let scan: AskComposerAccessory
     let photo: AskComposerAccessory
-    let another: AskChipRow.Action
 }
 #endif
 
@@ -619,32 +587,15 @@ extension CrossPostureTests {
 
 #if os(iOS) || os(macOS) || os(visionOS)
 /// AskUI's `nonisolated` values a host's own views and announcements read: a
-/// turn and its failure, what VoiceOver is told, how a piece arrives and the
-/// layout's measures.
+/// turn and its failure, what came of a proposal, how a piece arrives and the
+/// reading width.
 extension CrossPostureTests {
     fileprivate typealias PlainTurn = AskTurn<CrossPosturePlainRow>
 
-    /// What VoiceOver is told as a turn ends and as a proposal comes to
-    /// something, worked out off any actor, as a host's own view announcing
-    /// it would.
-    @Test func whatVoiceOverIsToldIsWorkedOutWithoutThePosture() {
-        #expect(AskAnnouncement.terminal(for: PlainTurn?.none) == nil)
-        #expect(AskAnnouncement.terminal(for: PlainTurn(question: "How many?", origin: .typed)) == nil)
-        let failed = PlainTurn(entry: AskThreadEntry(
-            question: "How many?", text: "", answer: nil, failureMessage: "Not now.", failureIsRetryable: true
-        ))
-        #expect(AskAnnouncement.terminal(for: failed) == "Not now.")
-        let answered = PlainTurn(entry: AskThreadEntry(question: "How many?", text: "Two.", answer: AskAnswer(text: "Two.")))
-        #expect(AskAnnouncement.terminal(for: answered)?.isEmpty == false)
-
-        #expect(AskAnnouncement.proposal(.confirmed("Lent.")) == "Lent.")
-        #expect(AskAnnouncement.proposal(.handedOff("Opened the form.")) == "Opened the form.")
-        #expect(AskAnnouncement.proposal(.failed("Not reachable")) == "Not reachable")
-        #expect(AskAnnouncement.proposal(.declined)?.isEmpty == false)
-        #expect(AskAnnouncement.proposal(.performing) == nil)
-
-        // Each announcement is one of its own, so the same line twice is
-        // spoken twice.
+    /// What came of a proposal, for a host whose own control confirms one to
+    /// speak (`AskConversationStore.proposalAnnouncement`), compared off any
+    /// actor. Each is one of its own, so the same line twice is spoken twice.
+    @Test func whatCameOfAProposalIsReadWithoutThePosture() {
         let lent = AskProposalAnnouncement(line: "Lent.")
         #expect(lent == lent && lent.line == "Lent.")
         #expect(lent != AskProposalAnnouncement(line: "Lent."))
@@ -680,45 +631,23 @@ extension CrossPostureTests {
         #expect(!read.answerSawPhoto && read.answeredWithoutPhoto)
     }
 
-    /// How a host's own piece under an answer comes up, and the measures it
-    /// lays its own views out to, compared and worked out off any actor.
-    @Test func theArrivalsKindsAndTheLayoutsMeasuresAreReadWithoutThePosture() {
+    /// How a host's own piece under an answer comes up, and the width it lays
+    /// its own views out to, read off any actor.
+    @Test func theArrivalsKindsAndTheReadingWidthAreReadWithoutThePosture() {
         #expect(AskArrival.Kind.line != .piece)
         #expect(AskLayout.readingWidth == 680)
-        #if os(macOS) || os(visionOS)
-        #expect(AskLayout.starterBank == 8)
-        #else
-        #expect(AskLayout.starterBank == 3)
-        #endif
-        #expect(AskLayout.tileColumns(for: 1) == .adaptive(minimum: 150, maximum: 160, spacing: 8))
-        #expect(AskLayout.tileColumns(for: 2, tallestAspect: 0.5, spacing: 10) == .adaptive(minimum: 65, maximum: 70, spacing: 10))
-        #expect(AskLayout.tileColumns(for: 7).fit(in: 366).count == 4)
     }
 
-    /// The pieces a host mounts on their own rather than through the screen,
-    /// and the modifiers it puts on views of its own, built on the main actor,
-    /// where each is isolated.
+    /// What a host mounts on its own rather than through the screen, and the
+    /// modifiers it puts on views of its own, built on the main actor, where
+    /// each is isolated.
     @MainActor
-    @Test func theScreensOtherPiecesAreBuiltWithoutThePosture() {
-        _ = AskHistoryButton {}
-        _ = AskNewChatButton(isEnabled: true) {}
-        _ = AskJumpToLatestPill {}
+    @Test func whatAHostMountsItselfIsBuiltWithoutThePosture() {
         _ = AskQuotaBanner(resetDate: nil, canRequestMore: true) {}
-        let brand = AskBrand(
-            title: "Ask", appDirectory: "AskKitCrossPosture",
-            logSubsystem: "askkit.crossposture", help: "Ask about your rows.",
-            firstScreenHeadline: "Ask", firstScreenSentence: "Ask about your rows.",
-            disclosureSentence: "Answers come from your rows.", scopeCaveat: "Only your rows."
-        )
-        _ = AskFirstScreen(
-            phase: .ready, brand: brand, starters: [AskStarter(text: "How many?")],
-            onStarter: { _ in }, mark: { AskDefaultMark(isLit: $0) }
-        )
+        _ = AskDefaultMark(isLit: true)
         _ = AskPictureArrival(Optional("Kind of Blue")) { Text(verbatim: $0) } placeholder: { Color.gray }
-        _ = Text(verbatim: "A tile of the host's own").askArrival(1, as: .line).askReadingColumn().askTierCaption(.onDevice)
-        _ = EmptyView().modifier(AskTierCaption(tier: nil)).environment(\.askItemIsPushed, true)
-        #expect(AskTierCaption.name(nil) == nil)
-        #expect(AskTierCaption.name(.privateCloud) == "Private Cloud Compute")
+        _ = Text(verbatim: "A tile of the host's own").askArrival(1, as: .line)
+        _ = EmptyView().environment(\.askItemIsPushed, true)
     }
 }
 #endif
@@ -797,6 +726,7 @@ private struct CrossPosturePhotoDomain: AskDomain {
     private let base = CrossPostureDomain()
     var brand: AskBrand { base.brand }
     var acceptsPhotoAttachments: Bool { true }
+    var persistence: AskPersistence { .perLaunch }
 
     func overview() async -> AskOverview { await base.overview() }
 
@@ -1135,7 +1065,7 @@ extension CrossPostureTests {
         ]
         #expect(Set(kinds).count == 6)
         #expect(Set(kinds).isSubset(of: AskQuestionKind.all))
-        #expect(AskQuestionKind.showNoTiles == [AskQuestionKind.count, AskQuestionKind.totalValue, AskQuestionKind.yesNo])
+        #expect(AskQuestionKind.numberOrYesNo == [AskQuestionKind.count, AskQuestionKind.totalValue, AskQuestionKind.yesNo])
     }
 
     /// A failure a host's own router hears from its sessions, triaged off any
@@ -1280,23 +1210,20 @@ extension CrossPostureTests {
         #endif
     }
 
-    /// The stage a store reports and the photo waiting in its composer, read
-    /// on the main actor and handed to code off it: both are `nonisolated`
-    /// `Sendable` values.
-    @Test func aStagesAndAPendingPhotosValuesAreReadOffTheMainActor() async {
-        let (stage, pending) = await MainActor.run { () -> (AskStage, AskPendingPhoto?) in
+    /// A photo a host attaches goes with the question asked next, and its turn
+    /// is read off the main actor.
+    @Test func aPhotoAHostAttachesGoesWithTheQuestion() async {
+        let turn = await MainActor.run { () -> AskTurn<CrossPostureRow>? in
             let domain = CrossPosturePhotoDomain()
             let engine = AskEngine(domain: domain, seam: CrossPostureSeam(status: AskModelStatus()))
             let store = AskConversationStore(domain: domain, engine: engine)
             store.attachPhoto(crossPosturePixel(), label: "A record sleeve")
-            return (store.stage, store.pendingPhoto)
+            store.ask("What is this?")
+            defer { store.stop() }
+            return store.turns.last
         }
-        #expect(stage.turns.isEmpty)
-        #expect(stage == stage)
-        #expect(!stage.firstScreenIsKnown)
-        #expect(!stage.lastHasText && !stage.lastIsComplete)
-        #expect(pending?.photo.label == "A record sleeve")
-        #expect(pending?.image.width == 1)
+        #expect(turn?.photo?.label == "A record sleeve")
+        #expect(turn?.photoImage?.width == 1)
     }
 
     /// The columns a host lays its own bank out in, worked out off any actor.

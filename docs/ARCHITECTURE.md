@@ -64,8 +64,11 @@ conformance, which no target sharing the posture can catch (`.claude/references/
 - for a host with more of its own, `AppleAskSession` and `AskTriage.retryAfter(from:)` for a seam over
   its own model router, and `AskAnswering` for its own engine behind the store.
 
-The pieces `AskScreen` assembles from stay public too (the composer, first screens, chip rows, quota
-banner, toolbar buttons and jump pill), so a host that draws one keeps it. SPI
+The pieces `AskScreen` assembles are internal (the composer, first screens, chip rows, toolbar buttons,
+tier caption and jump pill), and so is what they alone read of the store: a host customizes the screen
+through its builders and modifiers, so AskKit can redraw a piece without breaking one. A host can still
+mount the quota banner itself (`AskQuotaBanner`), and list the chats itself, from the store's `history`
+and `currentSummary`. SPI
 (`@_spi(AskKitInternal)`) is what AskKit drives itself and a host reaches only from its own tests or a
 live evaluation, such as `AskCollector.beginTurn()` and `AskPrompt.promptText`, and the stand-in a
 preview, the demo or a UI test arranges the screen around (`AskSimulatedFold`). Only a file that
@@ -1289,10 +1292,13 @@ follow-up chips. Scenarios run one after another, and `table(_:)` ends with
 framework runs the loop, computes the averages and saves the result ([EVALUATING.md](EVALUATING.md)).
 AskKit adds what that framework lacks: a subject that puts one sample, a question or a chat, through a
 fresh domain and engine (`AskEvaluation`), the checks of an answer's shape (`AskExpectation`), and a report
-with a column for each label (`AskEvaluationReport`). The engine is the one the app uses, unchanged. It is
-handed a seam that passes every request on and notes it (`AskRecordingSeam`), and a log that keeps its
-lines (`AskTurnRecorder`). So a requirement added to `AskSession` with a default is passed on by hand in
-two places, `AskGatedSession` and `AskRecordingSession`: the compiler asks for neither.
+with a column for each label (`AskEvaluationReport`). What it and `AskEval` both check, the kind, the
+tiles, the card, the grounding and the inventions, is judged in one place (`AskAnswerShape`), so a host
+writes a question once, as an `AskScenario`, and `AskSample(_:)` asks it in a test. The engine is the one
+the app uses, unchanged. It is handed a seam that passes every request on and notes it
+(`AskRecordingSeam`), and a log that keeps its lines (`AskTurnRecorder`). So a requirement added to
+`AskSession` with a default is passed on by hand in two places, `AskGatedSession` and
+`AskRecordingSession`: the compiler asks for neither.
 
 `AskEval` is compiled into every build, ungated, so a signed build can measure Private Cloud Compute
 from the host's settings: `AskPrivateCloudCard` shows a diagnostics row that runs it when the host
@@ -1653,9 +1659,7 @@ nothing, whatever the draft, the turn or Shift: the draft holds the marked text 
 27.2 simulator), so a Return that sent would send the reading unconverted. SwiftUI shows no field's
 marked text, so the composer asks UIKit and AppKit as the Return comes in (`AskMarkedText`): on iOS and
 visionOS, the first responder in the screen's window (`AskScreenWindow`); on the Mac, the active input
-context's client. A composer a host draws outside `AskScreen` on iOS or visionOS has no window to ask, so
-nothing is asked and a Return is routed as above. Not yet watched with an input method on a device, nor
-on visionOS at all.
+context's client. Not yet watched with an input method on a device, nor on visionOS at all.
 ⌘Return sends, ⌘. stops and ⇧⌘N is New Chat; ⌘Return is the circle's keyboard shortcut, which that check
 doesn't see. On the Mac and iPad, `AskCommands` in the host's `.commands` puts New Chat, Earlier Chats
 (`AskHistoryCommand`), Send and Stop in the File
