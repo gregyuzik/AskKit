@@ -18,6 +18,14 @@ won't tell you:
 - **`AskProcessEntitlements` is a third shape.** No Foundation Models gate, but `#if os(macOS)` for
   `import Security` and the `SecTask` reads, and `#if targetEnvironment(simulator)` for `import MachO`
   and the section read. Don't "tidy" it into either of the other two.
+- **The Spotlight files are a fourth.** They name the platforms that have the search rather than the ones
+  that don't, `(os(iOS) || os(macOS) || os(visionOS))` beside their `canImport`: `CSUserQuery` is
+  unavailable on tvOS and watchOS, and the watch has no Core Spotlight at all.
+
+## AskIntents
+
+`AskIntentAnswer` takes AskCore's `#if canImport(FoundationModels) && !os(tvOS)`, so a watch app's intent
+can ask too. `AskAnswerSnippet` is a view, and takes AskUI's gate.
 
 ## AskEvaluations
 

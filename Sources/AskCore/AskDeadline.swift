@@ -2,12 +2,16 @@ import Foundation
 
 /// Race an async operation against a wall-clock deadline.
 ///
-/// Swift has no built-in timeout combinator. An expiry **abandons** the
-/// operation: it cancels it and returns without waiting for it to stop. The
-/// work under these budgets, such as a provider trickling bytes past its idle
-/// timeout or a model call that hangs, is exactly the work that can't notice
-/// cancellation, and a task-group deadline can only give up as fast as its
-/// children choose to.
+/// An expiry **abandons** the operation: it cancels it and returns without
+/// waiting for it to stop. The work under these budgets, such as a provider
+/// trickling bytes past its idle timeout or a model call that hangs, is
+/// exactly the work that can't notice cancellation.
+///
+/// **Why not a task group**, the standard library's way to race two tasks: it
+/// gives up only as fast as its children choose to. "The task group *always*,
+/// automatically, waits for the completion of all the resulting tasks", and
+/// `cancelAll()` "doesn't interrupt their execution automatically"
+/// (`TaskGroup`, *Structured Concurrency*).
 ///
 /// An abandoned Private Cloud Compute generation keeps spending quota on
 /// Apple's side until it finishes. That is a known cost, documented rather
@@ -94,7 +98,7 @@ nonisolated public enum AskDeadline {
     /// begun only to be abandoned would go on running. Nor for a caller
     /// already cancelled, which throws `CancellationError` at once: a warm a
     /// question has stopped would otherwise still write its seed or send its
-    /// request (`AskEngine.warmThread`).
+    /// request (`AskWarmer`).
     static func run<T: Sendable>(
         until deadline: ContinuousClock.Instant,
         on clock: AskClock,
@@ -108,6 +112,21 @@ nonisolated public enum AskDeadline {
         }
         guard timerWait(remaining) != nil else { return try await race(operation, against: nil) }
         return try await race(operation) { try? await clock.sleep(deadline) }
+    }
+
+    /// One of a session's own reads, such as its transcript's tool calls,
+    /// its usage or its window, inside the turn's deadline: nil once the
+    /// deadline has passed, or when the caller lets go.
+    ///
+    /// The session is the host's when its seam builds its own, and a read
+    /// that never returns would otherwise hold the turn in flight past any
+    /// deadline and any Stop, and every question after it.
+    static func read<T: Sendable>(
+        until deadline: ContinuousClock.Instant,
+        on clock: AskClock,
+        _ read: @escaping @Sendable () async -> T
+    ) async -> T? {
+        try? await run(until: deadline, on: clock, read)
     }
 }
 

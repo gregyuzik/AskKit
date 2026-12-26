@@ -146,9 +146,15 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// A session on `model` with `tools` and `instructions`, built from
     /// `AskToolCallingProfile` where it applies (a tool to call, on a model
     /// that calls tools), and, where it was, the count its tools take their
-    /// places from, for the session that wraps it; nil where it wasn't. Its
-    /// transcript is put back as it was before a request that fails
-    /// (`AppleModelSeam.revertingOnFailure`).
+    /// places from, for the session that wraps it; nil where it wasn't.
+    ///
+    /// **A request that fails leaves the transcript as it was**, which the
+    /// engine relies on, and which the framework does unless it is told not to:
+    /// "`.revertTranscript` (the default) rolls back partial entries from the
+    /// failed request, restoring the transcript to its pre-request state"
+    /// ("FoundationModels Extended API Documentation", *Tool Calling Mode and
+    /// Transcript Error Handling*). So nothing here sets
+    /// `transcriptErrorHandlingPolicy`, nor does the profile.
     nonisolated static func makeLanguageModelSession(
         model: some LanguageModel, tools: [any Tool], instructions: String
     ) -> (session: LanguageModelSession, toolCalls: AskToolCallBudget?) {
@@ -160,76 +166,23 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         return (LanguageModelSession(profile: profile), budget)
     }
 
-    /// One generation of `AskReply`, with no photos.
-    public func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(
-            prompt: prompt,
-            images: [],
-            temperature: temperature,
-            reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt
-        )
-    }
-
-    /// One generation of `AskReply`, with `images` after the prompt's words:
-    /// the shaped stream below, in the full shape.
-    public func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(
-            prompt: prompt,
-            images: images,
-            temperature: temperature,
-            reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt,
-            shape: .full
-        )
-    }
-
-    /// One generation of the reply `shape` names, `AskReply` or
-    /// `AskProseReply`, with `images` after the prompt's words, capped at
-    /// `answerCap` tokens: a generation that reaches the cap, which the SDK
+    /// The generation `request` describes: one reply of its shape, `AskReply`
+    /// or `AskProseReply`, with its photos after the prompt's words, capped at
+    /// `answerCap` tokens. A generation that reaches the cap, which the SDK
     /// ends without an error, says so on its last snapshot
     /// (`AskReplySnapshot.reachedTokenCap`). The snapshots update `usage()` as
     /// they arrive, and a failure goes to `noteFailure` before the stream
     /// throws it. Letting the stream go cancels the generation. Read inside
     /// `AskGenerationGate.run`, the generation gate moves on only once the
     /// generation has returned, not when the reader lets go.
-    public func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool,
-        shape: AskReplyShape
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(AskGenerationRequest(
-            prompt: prompt,
-            images: images,
-            temperature: temperature,
-            reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt,
-            shape: shape
-        ))
-    }
-
-    /// The generation `request` describes, as the shaped stream says, with
-    /// its tool calling asked of the model where this session was built from
-    /// `AskToolCallingProfile`: required until the request's first call
+    ///
+    /// Its tool calling is asked of the model where this session was built
+    /// from `AskToolCallingProfile`: required until the request's first call
     /// where it requires one, off from its `maximumToolCalls`-th call on, and
     /// the stream ended at the step that puts a card up where it asks
-    /// (`AskGenerationRequest.endsAtCard`). Every request starts its tool calling afresh, so nothing one asked
-    /// carries into the next. A session built any other way streams it
-    /// without them.
+    /// (`AskGenerationRequest.endsAtCard`). Every request starts its tool
+    /// calling afresh, so nothing one asked carries into the next. A session
+    /// built any other way streams it without them.
     public func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         switch request.shape {
         case .full:
@@ -278,7 +231,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                     // A question with no photo goes as a plain string, so
                     // what a warm session cached is what arrives. One with a
                     // photo puts the words first, for the same cache
-                    // (`AskSession` says so).
+                    // (`AskSession.stream(_:)`).
                     let stream: LanguageModelSession.ResponseStream<Reply>
                     if images.isEmpty {
                         stream = session.streamResponse(
@@ -316,7 +269,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                         let produced = partial.transcriptEntries
                         if produced.count != entriesRead {
                             entriesRead = produced.count
-                            let entries = Self.toolEntries(of: produced)
+                            let entries = AskTranscript.toolEntries(of: produced)
                             self.toolEntries.withLock { $0 = entries }
                         }
                         // Every snapshot, not only the last: on the device each
@@ -475,24 +428,6 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         toolEntries.withLock { $0 }
     }
 
-    /// The tool calls in `entries`: one entry holds every call the model
-    /// made at once, so the calls in each are counted, not the entries.
-    nonisolated static func callCount(of entries: some Sequence<Transcript.Entry>) -> Int {
-        entries.reduce(into: 0) { count, entry in
-            if case .toolCalls(let calls) = entry { count += calls.count }
-        }
-    }
-
-    /// The tool calls and outputs among `entries`, in order.
-    nonisolated static func toolEntries(of entries: some Sequence<Transcript.Entry>) -> [Transcript.Entry] {
-        entries.filter { entry in
-            switch entry {
-            case .toolCalls, .toolOutput: true
-            default: false
-            }
-        }
-    }
-
     /// Writes `record` after this session's instructions, and says whether
     /// it did: only into a session with no request yet, whose transcript holds
     /// its instructions alone (house rule 6: the engine never edits a session
@@ -509,7 +444,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// it again (`AskGenerationRequest.includeSchemaInPrompt`).
     public func seed(_ record: [AskExchange]) async -> Bool {
         guard !record.isEmpty, isUnasked else { return false }
-        session.transcript = Transcript(entries: Array(session.transcript) + Self.entries(seeding: record))
+        session.transcript = Transcript(entries: Array(session.transcript) + AskTranscript.entries(seeding: record))
         return true
     }
 
@@ -517,60 +452,6 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// instructions alone.
     private var isUnasked: Bool {
         !session.isResponding && session.transcript.allSatisfy { if case .instructions = $0 { true } else { false } }
-    }
-
-    /// The transcript entries `seed(_:)` writes for `record`, the first
-    /// prompt with the reply's schema where `schemaOnFirstPrompt`: the engine
-    /// counts an exchange without it (`AskSession.tokenCount(of:)`), since
-    /// the session's fixed cost counts the schema once
-    /// (`fixedTokenCost(for:)`).
-    nonisolated static func entries(
-        seeding record: [AskExchange], schemaOnFirstPrompt: Bool = true
-    ) -> [Transcript.Entry] {
-        var entries: [Transcript.Entry] = []
-        for (index, exchange) in record.enumerated() {
-            entries.append(prompt(exchange.prompt, shape: exchange.shape, includeSchemaInPrompt: schemaOnFirstPrompt && index == 0))
-            if index == record.count - 1 || exchange.card != nil { entries += toolEntries(of: exchange.toolEntries) }
-            // The card was the answer, and its tool's output says the rest.
-            if exchange.card != nil { continue }
-            // The schema's name as a streamed response records it.
-            let schemaName = switch exchange.shape {
-            case .full: String(describing: AskReply.self)
-            case .prose: String(describing: AskProseReply.self)
-            }
-            entries.append(.response(response(exchange.reply, schemaName: schemaName)))
-        }
-        return entries
-    }
-
-    /// `text` as a prompt entry asking for `shape`'s reply, as a seed
-    /// writes one and as the engine counts a request's prompt before it
-    /// sends it (`AskSession.tokenCount(of:)`).
-    nonisolated static func prompt(_ text: String, shape: AskReplyShape, includeSchemaInPrompt: Bool) -> Transcript.Entry {
-        let format = switch shape {
-        case .full: Transcript.ResponseFormat(type: AskReply.self)
-        case .prose: Transcript.ResponseFormat(type: AskProseReply.self)
-        }
-        return .prompt(Transcript.Prompt(
-            segments: [.text(Transcript.TextSegment(content: text))],
-            responseFormat: format,
-            contextOptions: ContextOptions(includeSchemaInPrompt: includeSchemaInPrompt)
-        ))
-    }
-
-    /// `reply` as a response in the schema named `schemaName`: the fields the
-    /// reply has, in the schema's order, as the model writes them.
-    nonisolated static func response(_ reply: AskReplySnapshot, schemaName: String) -> Transcript.Response {
-        var fields: [(String, any ConvertibleToGeneratedContent)] = []
-        if let answer = reply.answer { fields.append(("answer", answer)) }
-        if let kind = reply.questionKind { fields.append(("questionKind", kind)) }
-        if let every = reply.showsEveryMatch { fields.append(("showsEveryMatch", every)) }
-        if let tiles = reply.tiles { fields.append(("tiles", tiles)) }
-        if let followUps = reply.followUps { fields.append(("followUps", followUps)) }
-        let content = GeneratedContent(properties: fields) { first, _ in first }
-        return Transcript.Response(assetIDs: [], segments: [
-            .structure(Transcript.StructuredSegment(schemaName: schemaName, content: content))
-        ])
     }
 
     /// `entries`' tokens, counted by the on-device model's tokenizer where
@@ -593,7 +474,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// transcript entry holds every call the model made at once, so this counts
     /// the calls in each entry, not the entries.
     public func toolCallCount() async -> Int {
-        Self.callCount(of: session.transcript)
+        AskTranscript.callCount(of: session.transcript)
     }
 
     /// The newest response's counts, never the session's.

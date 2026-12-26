@@ -12,11 +12,13 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
-Menu icons and AskKit's quieter text are easier to read, most of all in dark mode and in an app that sets
-text colors of its own. The question bar in a tab bar slot leaves with the page a tap opens, and an app can
-say in its own words that it couldn't read its data. A Siri question leaves the open chat its cards, and an
-evaluation no longer counts an answer it couldn't judge as right. The new API is an addition: a host that uses none of it
-updates with no change to its code.
+A name is bold as it is written, and the screen hears by itself that a model has finished downloading.
+VoiceOver follows what changes on the Ask screen, links in an answer can be read whatever the app's accent, and
+iPad's menu bar has Ask's commands. Menu icons and AskKit's quieter text are easier to read in dark mode and in
+an app that sets text colors of its own. What a reader does to a card is kept, as a chat opens and during the
+next question, and a Siri question leaves the open chat its cards. An evaluation no longer counts an answer it
+couldn't judge as right. The new API is an addition. A host that wrote a session or an engine of its own
+has one method to change (below); any other updates with no change to its code.
 
 ### Added
 
@@ -45,6 +47,18 @@ updates with no change to its code.
 
 ### Changed
 
+- **A session of your own has one `stream` to write (breaking).** `AskSession` had four, each with a default
+  that dropped what the next one carried. `stream(_:)` is the one the engine calls, and the only one now. In
+  a type that conforms to `AskSession`, replace `stream(prompt:temperature:reasoningLevel:includeSchemaInPrompt:)`,
+  or the form with `images` or `shape`, with `stream(_ request: AskGenerationRequest)`, and read
+  `request.prompt`, `request.temperature` and the rest from it. A session that takes no photo now fails one
+  itself, with `AskError.photosNotSupported` where `request.images` isn't empty, which the default did for
+  it. `AppleAskSession`'s other three forms are gone too: call `stream(AskGenerationRequest(prompt:temperature:includeSchemaInPrompt:))`.
+- **An engine of your own has one `ask` to write (breaking).** In a type that conforms to `AskAnswering`, replace
+  `ask(_:mode:)` and `ask(_:mode:images:)` with `ask(_:mode:images:scope:)`, the one the store calls. An engine
+  that reads no photos fails a question that has one with `AskError.photosNotSupported`, and one that reads no
+  scopes ignores `scope`. `AskEngine` keeps its shorter forms, so a host that asks AskKit's own engine changes
+  nothing.
 - **An answer an evaluation couldn't judge is neither right nor wrong.** A `tools` expectation can ask a model
   to compare an argument (`.naturalLanguage`), and where that model failed the check counted as passed. Now
   `AskTurnRecord.isRight` is false for such an answer, its metric is ignored, so no rate counts it, and the
@@ -62,6 +76,10 @@ updates with no change to its code.
 - **Menu items and buttons share one style of capitals in English**: Copy Question, Copy Answer, Ask Again,
   Don't Suggest This, Earlier Chats, Current Chat, Show Options, Not Now and Jump to Latest. A UI test that
   finds one by its old English label no longer does; find it by its identifier (`AskAccessibility`).
+- **A `.partial` event can hold a `**` that nothing closes yet.** A bold name comes with its opening mark
+  from its first letter, where the mark and the name used to come together once the name was finished. AskUI
+  draws it bold as it is written. If your app draws partials itself, close an open `**` at the end of its
+  line, or draw the text from `.answer` alone.
 
 ### Fixed
 
@@ -145,6 +163,33 @@ updates with no change to its code.
 - **A date in the list of chats starts with a capital** where it stands alone: "Yesterday".
 - **The mark between an evidence row's title and its detail is the language's own**, a full-width dot in
   Japanese.
+- **A name the model is still writing is bold from its first letter**, and the line it is on no longer moves
+  when the closing mark arrives. An answer you stopped, or one the deadline cut, keeps the name bold when the
+  chat is opened again.
+- **"Apple Intelligence is still downloading" goes away by itself when the download ends.** The screen heard of
+  it only after a question, and the composer was off for the same reason.
+- **Private Cloud Compute's "available" is no longer believed for as long as the app runs.** It is read again
+  once the answer is a minute old, as a passing fault is, and when the model says it has changed.
+- **A title matches in Turkish and Azerbaijani whichever way the model wrote its I.** An English title in
+  capitals, INCEPTION for "Inception", showed no tile and no link there.
+- **Spotlight's total counts only what your `row:` closure still returns**, so a deleted item is neither
+  counted nor offered. An app with one kind of thing is no longer searched for that kind's name.
+- **An Ask link's question and a suggested question can't hide text from the reader.** Characters that draw
+  nothing go, and a long run of blanks becomes one space. Hangul and Khmer words are untouched.
+- **A thumb on an answer its session rolled back saves no feedback attachment**, where it saved one that ended
+  at the answer before: a card, or an answer AskKit stopped because the model had lost its place.
+- **An older question isn't dropped when AskKit asks again after stopping an answer.** What the new session
+  has no room for is summarized, and the chat says so.
+- **A draft gets its warm session when it begins while another is being made**, where only Private Cloud
+  Compute can serve.
+- **A question asked while your app holds inference (`AskInferenceHold`) fails the same way in a chat already
+  under way as in a new one**, as `AskError.couldNotAnswer`.
+- **The size limit on a saved chat holds for a file that is a symbolic link**: the size of what it points at is
+  what counts.
+- **The two follow-up questions AskKit asks for on their own quote the question and the answer as data**, in
+  the fences every other prompt uses. When that request fails, the log says so.
+- **New Chat as a chat's first answer lands starts a new chat.** Tapped in the moment the answer was being filed,
+  it cleared the screen, and the next question still went on with the old conversation.
 
 ## [0.11.0] - 2026-12-21
 

@@ -55,9 +55,7 @@ struct AppleAskSessionTests {
     }
 
     private func drain(_ session: AppleAskSession, _ prompt: String) async throws {
-        for try await _ in session.stream(
-            prompt: prompt, temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: true
-        ) {}
+        try await drain(session, request(prompt))
     }
 
     @Test func callsMadeAtOnceAreCountedOneByOne() async {
@@ -216,7 +214,7 @@ struct AppleAskSessionTests {
     ) async throws -> AskReplySnapshot? {
         var last: AskReplySnapshot?
         for try await snapshot in session.stream(
-            prompt: prompt, images: [], temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: true, shape: shape
+            AskGenerationRequest(prompt: prompt, temperature: 0, includeSchemaInPrompt: true, shape: shape)
         ) {
             last = snapshot
         }
@@ -367,8 +365,8 @@ struct AppleAskSessionTests {
     /// as the seed writes it, but for the first prompt's schema.
     @Test func anExchangeIsRenderedForItsCountWithoutTheSchema() {
         let exchange = AskExchange(prompt: "<user_request>何冊？</user_request>", reply: AskReplySnapshot(answer: "二冊。"), shape: .full)
-        let seeded = AppleAskSession.entries(seeding: [exchange])
-        let counted = AppleAskSession.entries(seeding: [exchange], schemaOnFirstPrompt: false)
+        let seeded = AskTranscript.entries(seeding: [exchange])
+        let counted = AskTranscript.entries(seeding: [exchange], schemaOnFirstPrompt: false)
         guard case .prompt(let withSchema) = seeded.first, case .prompt(let without) = counted.first else {
             Issue.record("no prompt: \(counted)")
             return
@@ -430,7 +428,7 @@ struct AppleAskSessionTests {
         let calls = Transcript.Entry.toolCalls(Transcript.ToolCalls([call]))
         let output = Transcript.Entry.toolOutput(Transcript.ToolOutput(id: "c", toolName: "search", segments: []))
         let prompt = Transcript.Entry.prompt(Transcript.Prompt(segments: [.text(Transcript.TextSegment(content: "q"))]))
-        #expect(AppleAskSession.toolEntries(of: [prompt, calls, output, prompt]) == [calls, output])
+        #expect(AskTranscript.toolEntries(of: [prompt, calls, output, prompt]) == [calls, output])
         let session = makeSession([ScriptedResponse(input: 10, output: 5)])
         try await drain(session, "one")
         #expect(await session.newestToolEntries() == [])
@@ -448,7 +446,7 @@ struct AppleAskSessionTests {
         )
         #expect(toolCalls != nil)
         let session = AppleAskSession(
-            session: AppleModelSeam.revertingOnFailure(inner), toolCalls: toolCalls,
+            session: inner, toolCalls: toolCalls,
             contextSize: 4096, answerCap: nil, planCap: nil
         ) { instructions in LanguageModelSession(model: model, instructions: instructions) }
         return (session, inner)
@@ -485,7 +483,7 @@ struct AppleAskSessionTests {
 
     /// The calls in `session`'s newest entries, as the engine counts them.
     private func newestCalls(_ session: AppleAskSession) async -> Int? {
-        await session.newestToolEntries().map { AppleAskSession.callCount(of: $0) }
+        await session.newestToolEntries().map { AskTranscript.callCount(of: $0) }
     }
 
     /// **A request that requires a tool call is held to one until it makes
@@ -599,13 +597,13 @@ struct AppleAskSessionTests {
         #expect(await newestCalls(session) == 0, "no generation yet")
         try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
         #expect(await newestCalls(session) == 3)
-        #expect(await session.newestToolEntries() == AppleAskSession.toolEntries(of: inner.transcript))
+        #expect(await session.newestToolEntries() == AskTranscript.toolEntries(of: inner.transcript))
         #expect(await session.newestToolEntries()?.count == 6, "three calls and their outputs")
         let before = inner.transcript.count
         try await drain(session, request("Which of those is oldest?", maximumToolCalls: 2))
         #expect(await session.toolCallCount() == 5)
         #expect(await newestCalls(session) == 2)
-        #expect(await session.newestToolEntries() == AppleAskSession.toolEntries(of: inner.transcript.dropFirst(before)))
+        #expect(await session.newestToolEntries() == AskTranscript.toolEntries(of: inner.transcript.dropFirst(before)))
     }
 
     /// A generation that calls nothing leaves no calls and no entries, after
@@ -716,7 +714,7 @@ struct AppleAskSessionTests {
     /// has three run and the other four answered with the limit's line, and
     /// its next step is sent its tools off. The profile turns the tools off
     /// only between steps, so the step's own calls are counted where they
-    /// run (the final rule run: 19 calls in one step, 21.9 s).
+    /// run.
     @Test func aStepsCallsPastTheLimitNeverRunTheTool() async throws {
         let calling = ToolCallingRecorder(wanted: 7, parallel: 7)
         let runs = ToolRuns()
@@ -855,13 +853,13 @@ struct AppleAskSessionTests {
         try await drain(session, "one")
         var full: AskReplySnapshot?
         for try await snapshot in session.stream(
-            prompt: "two", images: [], temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: false, shape: .full
+            AskGenerationRequest(prompt: "two", temperature: 0, includeSchemaInPrompt: false, shape: .full)
         ) {
             full = snapshot
         }
         var prose: AskReplySnapshot?
         for try await snapshot in session.stream(
-            prompt: "three", images: [], temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: false, shape: .prose
+            AskGenerationRequest(prompt: "three", temperature: 0, includeSchemaInPrompt: false, shape: .prose)
         ) {
             prose = snapshot
         }
@@ -899,9 +897,7 @@ struct AppleAskSessionTests {
         let readerStopped = Mutex(false)
         let turn = Task {
             try await seam.withGeneration(onDevice: true) {
-                for try await _ in session.stream(
-                    prompt: "one", temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: true
-                ) {}
+                try await drain(session, request("one"))
                 readerStopped.withLock { $0 = true }
             }
         }
@@ -936,7 +932,7 @@ struct AppleAskSessionTests {
         let pass = AskGatedSession(base: makeUnwindingSession(unwinding), seam: seam, onDevice: true) {}
         let reader = Task {
             for try await _ in pass.stream(
-                prompt: "Refine.", temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: false
+                AskGenerationRequest(prompt: "Refine.", temperature: 0, includeSchemaInPrompt: false)
             ) {}
         }
         try await spin("the pass's generation to fail") { unwinding.hasArrived }
@@ -967,9 +963,7 @@ struct AppleAskSessionTests {
         let session = makeUnwindingSession(unwinding)
         let turn = Task {
             try await seam.withGeneration(onDevice: false) {
-                for try await _ in session.stream(
-                    prompt: "one", temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: true
-                ) {}
+                try await drain(session, request("one"))
             }
         }
         try await spin("the generation to fail") { unwinding.hasArrived }

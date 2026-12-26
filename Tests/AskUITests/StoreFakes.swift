@@ -76,18 +76,6 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
     /// The scope each question was asked in, in order — nil for none.
     let scopes = Mutex<[String?]>([])
 
-    func ask(_ question: String, mode: AskTurnMode) -> AsyncThrowingStream<AskTurnEvent<UIRow>, any Error> {
-        ask(question, mode: mode, images: [], scope: nil)
-    }
-
-    func ask(
-        _ question: String,
-        mode: AskTurnMode,
-        images: [AskImageAttachment]
-    ) -> AsyncThrowingStream<AskTurnEvent<UIRow>, any Error> {
-        ask(question, mode: mode, images: images, scope: nil)
-    }
-
     func ask(
         _ question: String,
         mode: AskTurnMode,
@@ -527,16 +515,20 @@ nonisolated struct UISearchArguments: Sendable {
     var query: String
 }
 
-/// An engine that reads no photos and no scopes: only the seven members
-/// `AskAnswering` requires, so photos, scopes and everything else take the
-/// protocol's defaults.
+/// An engine that reads no photos, with only the seven members `AskAnswering`
+/// requires: it fails a question that has one, as the protocol says to.
 nonisolated final class WordsOnlyAsker: AskAnswering, @unchecked Sendable {
     typealias Row = UIRow
 
     private let inner = ScriptedAsker(.init(events: [.tier(.privateCloud), .answer(AskAnswer<UIRow>(text: "Words."))]))
 
-    func ask(_ question: String, mode: AskTurnMode) -> AsyncThrowingStream<AskTurnEvent<UIRow>, any Error> {
-        inner.ask(question, mode: mode)
+    func ask(
+        _ question: String, mode: AskTurnMode, images: [AskImageAttachment], scope: String?
+    ) -> AsyncThrowingStream<AskTurnEvent<UIRow>, any Error> {
+        guard images.isEmpty else {
+            return AsyncThrowingStream { $0.finish(throwing: AskError.photosNotSupported) }
+        }
+        return inner.ask(question, mode: mode, images: images, scope: scope)
     }
 
     func stop() async {}
@@ -615,18 +607,20 @@ func makeStore(
     threadURL: URL? = nil,
     archiveDirectory: URL? = nil,
     attachmentsDirectory: URL? = nil,
+    files: HeldFiles? = nil,
+    diagnosticsAreEnabled: @escaping () -> Bool = { AskDiagnostics.isEnabled },
     clock: @escaping @Sendable () -> TimeInterval = { 0 }
 ) -> AskConversationStore<UIDomain> {
     AskConversationStore(
         domain: domain,
         engine: asker,
-        thread: AskThreadStore<UIRow>(
+        thread: files?.thread ?? AskThreadStore<UIRow>(
             appDirectory: domain.brand.appDirectory,
             url: threadURL ?? temporaryLocation("askkit-ui").appendingPathExtension("json")
         ),
         // Never the real one: a default archive is Application Support, and a
         // test filing chats there leaves them for the next run to list.
-        archive: AskThreadArchive<UIRow>(
+        archive: files?.archive ?? AskThreadArchive<UIRow>(
             appDirectory: domain.brand.appDirectory,
             directory: archiveDirectory ?? temporaryLocation("askkit-ui-archive")
         ),
@@ -634,6 +628,7 @@ func makeStore(
             appDirectory: domain.brand.appDirectory,
             directory: attachmentsDirectory ?? temporaryLocation("askkit-ui-feedback")
         ),
+        diagnosticsAreEnabled: diagnosticsAreEnabled,
         clock: clock
     )
 }
@@ -657,6 +652,26 @@ func settle(_ store: AskConversationStore<UIDomain>, sourceLocation: SourceLocat
     while store.isThinking {
         guard !Task.isCancelled else { return stoppedWaiting(at: sourceLocation) }
         await nextWrite { _ = store.isThinking }
+    }
+}
+
+extension AskConversationStore {
+    /// Wait for every write queued so far.
+    func flushPersistence() async {
+        await keeper.persisting?.value
+    }
+
+    /// Wait for the verdicts on their way to the engine, and for the removal
+    /// of an ended chat's attachments.
+    func flushFeedback() async {
+        await keeper.feedbackTask?.value
+    }
+
+    /// Wait for every confirmed proposal to be carried out, and what came of
+    /// each written: its write is queued as it leaves `performingProposals`.
+    func flushProposal() async {
+        await eventually { performingProposals.isEmpty }
+        await flushPersistence()
     }
 }
 

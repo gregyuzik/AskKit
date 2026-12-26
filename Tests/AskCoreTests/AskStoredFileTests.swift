@@ -55,6 +55,37 @@ import Testing
         #expect(try AskStoredFile.contents(of: file) == Data("[]".utf8))
     }
 
+    /// A symbolic link is a few bytes itself, whatever it leads to: the
+    /// ceiling is the file's.
+    @Test func aLinkToAFilePastTheCeilingIsRefused() throws {
+        let directory = scratchDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appending(path: "big.json")
+        let link = directory.appending(path: "ask-thread.json")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+        try Data("[]".utf8).write(to: file)
+        #expect(try AskStoredFile.contents(of: link) == Data("[]".utf8))
+        // Grown with no bytes written, so the test needs no room for them.
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: UInt64(AskStoredFile.maxBytes) + 1)
+        try handle.close()
+        do {
+            _ = try AskStoredFile.contents(of: link)
+            Issue.record("a file past the ceiling read through a link")
+        } catch let error as CocoaError {
+            #expect(error.code == .fileReadTooLarge)
+        }
+        // One that leads nowhere is a missing file.
+        try FileManager.default.removeItem(at: file)
+        do {
+            _ = try AskStoredFile.contents(of: link)
+            Issue.record("a link to nothing read")
+        } catch let error as CocoaError {
+            #expect(error.code == .fileReadNoSuchFile)
+        }
+    }
+
     @Test func aMissingFileReadsAsMissingAsDataWouldSay() throws {
         // The stores tell no file (a fresh install) from one that won't read
         // by this code alone.

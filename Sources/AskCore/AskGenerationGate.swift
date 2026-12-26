@@ -5,13 +5,17 @@ import Synchronization
 /// The generation gate: on-device generation, serialized across the process,
 /// first in, first out.
 ///
-/// The on-device runtime is one resource per process, and it isn't robust to
-/// overlapping generation: two `respond` or `streamResponse` calls in flight
-/// at once race inside the framework and can trip an internal trap (measured
-/// crashing on macOS 26.5). A host generates from more than one place, such
-/// as an Ask turn's streamed answer, a background summary or a classifier, so
-/// at most one on-device generation runs at a time, in the order they asked,
-/// and everything else waits.
+/// The on-device runtime is one resource per process, and overlapping gains
+/// nothing: sessions can run in several tasks, "but for on-device models
+/// they'll end up running sequentially so it might not be a savings" (Apple's
+/// Foundation Models skill, *LanguageModelSession*). It costs, though: two
+/// `respond` or `streamResponse` calls in flight at once can race inside the
+/// framework and trip an internal trap, which takes the app down. And the
+/// framework says nothing of whose request goes first, or of one that never
+/// returns. A host generates from more than one place, such as an Ask turn's
+/// streamed answer, a background summary or a classifier, so at most one
+/// on-device generation runs at a time, in the order they asked, and
+/// everything else waits.
 ///
 /// **Private Cloud Compute passes straight through.** It runs on Apple's
 /// servers and contends for none of the on-device runtime, so the seam runs

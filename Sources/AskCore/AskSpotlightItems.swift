@@ -45,6 +45,8 @@ nonisolated public struct AskSpotlightItems<Row: AskRow>: Sendable {
     ///     it out for items in the reader's own language.
     ///   - row: The app's own row for an item found, by its `id`. Return nil
     ///     for an item the app no longer has, and the answer leaves it out.
+    ///     It is asked for every item a search finds, more than the model is
+    ///     shown, since the model is told how many there are.
     public init(
         _ things: String,
         kinds: KeyValuePairs<String, String> = [:],
@@ -57,6 +59,20 @@ nonisolated public struct AskSpotlightItems<Row: AskRow>: Sendable {
         self.fields = fields
         self.inEnglish = inEnglish
         self.makeRow = row
+    }
+
+    /// What of `found` the app still has, each with the app's own row. The
+    /// index can hold an item the app has deleted, and only the app can say
+    /// so, so it is asked about every one, and a count is of what is there.
+    ///
+    /// - Throws: `CancellationError` once the task is cancelled.
+    func present(among found: [AskSpotlightRow]) async throws -> [(filed: AskSpotlightRow, row: Row)] {
+        var present: [(filed: AskSpotlightRow, row: Row)] = []
+        for filed in found {
+            try Task.checkCancellation()
+            if let row = await makeRow(filed) { present.append((filed, row)) }
+        }
+        return present
     }
 }
 

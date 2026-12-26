@@ -73,25 +73,16 @@ nonisolated public struct AskSpotlightTool<Row: AskRow>: Tool {
             }
             log.info("[spotlight] \(found.rows.count, privacy: .public) found by \(found.byMeaning ? "meaning" : "words", privacy: .public)")
 
-            var lines: [String] = []
-            var rows: [Row] = []
-            var gone = 0
-            for filed in found.rows where rows.count < context.rowLimit {
-                guard let row = await items.makeRow(filed) else {
-                    gone += 1
-                    continue
-                }
-                // The app's own title, since that is what a tile is found by.
-                lines.append(AskSpotlightWords.line(filed, titled: row.displayTitle))
-                rows.append(row)
-            }
+            let present = try await items.present(among: found.rows)
+            let shown = present.prefix(context.rowLimit)
             // Before the model reads them: an answer's tiles and links resolve
             // only against recorded rows.
-            await collector.record(rows: rows)
-            let total = found.rows.count - gone
+            await collector.record(rows: shown.map(\.row))
+            // The app's own title, since that is what a tile is found by.
+            let lines = shown.map { AskSpotlightWords.line($0.filed, titled: $0.row.displayTitle) }
             return (
-                AskSpotlightWords.result(lines, of: total, byMeaning: found.byMeaning),
-                report: .reading(shown: rows.count, total: total, scope: nil)
+                AskSpotlightWords.result(lines, of: present.count, byMeaning: found.byMeaning),
+                report: .reading(shown: shown.count, total: present.count, scope: nil)
             )
         }
     }

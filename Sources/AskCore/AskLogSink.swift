@@ -323,8 +323,10 @@ nonisolated public struct AskOSLogSink: AskLogSink {
     static var routingLevel: OSLogType { .default }
 
     /// Logs a mistake in the domain an engine was built with under
-    /// `[domain]`, at `domainMistakeLevel`. The line is logged once, as the
-    /// engine is built (`AskEngine.init(domain:seam:log:)`).
+    /// `[domain]`, at `domainMistakeLevel`: as the engine is built
+    /// (`AskEngine.init(domain:seam:log:)`), or as it builds a session, for a
+    /// mistake only a session's tools or instructions show. The engine says
+    /// each once, not once a session.
     func domainMistake(_ line: String) {
         logger.log(level: Self.domainMistakeLevel, "[domain] \(line, privacy: .public)")
     }

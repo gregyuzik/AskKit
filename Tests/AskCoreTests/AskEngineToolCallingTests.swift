@@ -6,7 +6,7 @@ import Synchronization
 import Testing
 @testable import AskCore
 
-/// **Retrieval before the answer** (plan.md §2A, step 4): under `.retrieval`
+/// **Retrieval before the answer** (house rule 2): under `.retrieval`
 /// and `.toolCall`, a request on a session that has read nothing has to call
 /// a tool before it answers, on either tier, and every on-device request
 /// there may make at most `AskContinuation.onDeviceToolCallsPerRequest`
@@ -474,21 +474,6 @@ extension AskEngineTests {
         #expect(log.discards.withLock { $0 }.map(\.reason) == [.ungrounded])
         #expect(session.toolCallingAsked.withLock { $0 } == [asked(requiring: true), asked(requiring: false)])
         #expect(session.toolCallingModes.withLock { $0 }.isEmpty)
-        #expect(recording.readsBackAsDrawn(on: .onDevice))
-    }
-
-    /// **A host's session written before requests streams as it did**:
-    /// `AskSession.stream(_:)`'s default passes the words on and asks the
-    /// model nothing of its tools, so the fake hears no request at all, and
-    /// the grounded retry runs.
-    @Test func aHostsSessionWrittenBeforeRequestsStreamsAsBefore() async throws {
-        let (engine, seam, session, _) = makeFollowingEngine()
-        seam.buildsShapelessSessions.withLock { $0 = true }
-        session.scripts([wanting(0, "From nothing."), wanting(0, "Play **Rumours**.")])
-        let recording = await record(engine.ask("what should I play?"))
-        #expect(recording.answer?.text == "Play **Rumours**.")
-        #expect(session.toolCallingAsked.withLock { $0 }.isEmpty)
-        #expect(session.planCalls.withLock { $0 } == 1)
         #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 

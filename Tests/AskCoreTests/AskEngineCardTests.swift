@@ -440,7 +440,7 @@ extension AskEngineTests {
     @Test func withNoReceiptTheReplySaysIt() {
         for bare in [exchange([]), exchange([Self.calls("a"), Self.output("a", "Jaws is not lent yet.")])] {
             #expect(bare.telling("Told.") == bare)
-            #expect(AppleAskSession.entries(seeding: [bare]).last.map { if case .response = $0 { true } else { false } } == true)
+            #expect(AskTranscript.entries(seeding: [bare]).last.map { if case .response = $0 { true } else { false } } == true)
         }
     }
 
@@ -454,7 +454,7 @@ extension AskEngineTests {
         #expect(bare.withoutRows == bare)
         #expect(exchange(Self.entries).withoutRows.toolEntries.isEmpty)
 
-        let seeded = AppleAskSession.entries(seeding: [bare, exchange([])])
+        let seeded = AskTranscript.entries(seeding: [bare, exchange([])])
         #expect(Self.said(seeded) == ["Told."])
         #expect(seeded.count == 5, "prompt, call, output, prompt, reply")
         #expect(AskContinuation.estimatedTokens(bare, withToolEntries: true)
@@ -504,7 +504,7 @@ nonisolated private struct ScriptedSeam: AskModelSeam {
             model: model, tools: [ScriptedSearch(), CardOffer(context: context)], instructions: instructions
         )
         return AskSessionBox(session: AppleAskSession(
-            session: AppleModelSeam.revertingOnFailure(session), toolCalls: toolCalls,
+            session: session, toolCalls: toolCalls,
             contextSize: 8192, answerCap: nil, planCap: nil
         ) { LanguageModelSession(model: model, instructions: $0) }, tier: tier)
     }

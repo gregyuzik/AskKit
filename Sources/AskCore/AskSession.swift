@@ -40,14 +40,47 @@ nonisolated public struct AskUsage: Sendable, Equatable {
 /// reach Private Cloud Compute at all. The seam builds one of these; the tests
 /// build one that emits scripted snapshots.
 ///
+/// **What of Foundation Models it does name** is two types that need no model
+/// and no session: `Generable`, for the replies it is asked for by type
+/// (`plan(_:instructions:prompt:)` and `respond`), and `Transcript.Entry`, for
+/// the tool calls and outputs it keeps and the exchanges it counts
+/// (`newestToolEntries()`, `AskExchange.toolEntries` and `tokenCount(of:)`),
+/// whose members are defaulted. The transcript itself, the options and the
+/// errors' types stay behind it.
+///
 /// One request at a time, per session: `LanguageModelSession` throws
 /// `concurrentRequests` otherwise, and the engine's own serialization is what
 /// keeps that true.
 nonisolated public protocol AskSession: Sendable {
-    /// Stream one generation of `AskReply`.
+    /// Stream the generation `request` describes: its prompt and photos, in
+    /// its reply shape, with the tool calling it asks for. Every turn is
+    /// streamed through it.
     ///
-    /// Snapshots are cumulative, not deltas: replace state, never append. The
-    /// same holds for the two streams below.
+    /// Snapshots are cumulative, not deltas: replace state, never append.
+    ///
+    /// **The words go first and the photos after them**
+    /// (`AskGenerationRequest.images`). The words open with the domain's
+    /// byte-stable prefix, which is what `prewarm(promptPrefix:)` cached, and
+    /// a picture ahead of it would throw that cache away. A session that can't
+    /// send a photo fails a request that has one with
+    /// `AskError.photosNotSupported`, because a session that can't see a
+    /// picture must not answer as though it had.
+    ///
+    /// **The reply is the shape's** (`AskDomain.replyShape`): `AskReply` for
+    /// `.full`, `AskProseReply` for `.prose`. A session with the full reply
+    /// alone may stream it under `.prose` too: `AskReply` holds both of
+    /// `AskProseReply`'s fields and the engine reads nothing else of a prose
+    /// turn, so the answer and its follow-ups are the same, and only the
+    /// window the other fields cost is spent anyway.
+    ///
+    /// **The tool calling is asked, not required.** Under the `.retrieval`
+    /// and `.toolCall` policies, the engine asks a fresh session's first
+    /// request to call a tool before it answers, on either tier
+    /// (`AskGenerationRequest.requiresToolCall`), so the answer is grounded
+    /// as it is written, and every on-device request there to make at most
+    /// `maximumToolCalls` calls. A session that can't hold a request to
+    /// either streams it as it would without them: a first answer that read
+    /// nothing then gets the grounded retry.
     ///
     /// A generation that stops at a token cap, which the SDK ends without an
     /// error, says so on its last snapshot (`AskReplySnapshot.reachedTokenCap`),
@@ -60,69 +93,6 @@ nonisolated public protocol AskSession: Sendable {
     /// it shows (`AskRunaway`), and goes on from its own record of the
     /// thread on a session it builds and seeds (`seed(_:)`), since the
     /// on-device session rolls a stopped exchange back out of its transcript.
-    func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error>
-
-    /// The same generation with labelled photos in the prompt: a question the
-    /// reader asked with a picture.
-    ///
-    /// **The words go first and the pictures after them.** The words open with
-    /// the domain's byte-stable prefix, which is what `prewarm(promptPrefix:)`
-    /// cached, and a picture ahead of it would throw that cache away.
-    ///
-    /// Defaulted, so a session built outside AskKit needs no change, and the
-    /// default refuses a photo rather than dropping it. With no images it is
-    /// the stream above; with any, it fails with `AskError.photosNotSupported`,
-    /// because a session that can't see a picture must not answer as though it
-    /// had.
-    func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error>
-
-    /// The same generation in the reply shape the domain asks for
-    /// (`AskDomain.replyShape`): `AskReply` for `.full`, `AskProseReply` for
-    /// `.prose`.
-    ///
-    /// Defaulted, so a session built outside AskKit needs no change, and the
-    /// default streams the full reply whatever the shape: it is the stream
-    /// above, with the photos as that one takes them. Under `.prose` that is
-    /// harmless, since `AskReply` holds both of `AskProseReply`'s fields and
-    /// the engine reads nothing else of a prose turn: the answer and its
-    /// follow-ups are the same, and only the window the other fields cost is
-    /// spent anyway.
-    func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool,
-        shape: AskReplyShape
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error>
-
-    /// The generation `request` describes: the stream above, with the tool
-    /// calling the engine asks of it. The engine streams every turn through
-    /// this one.
-    ///
-    /// **The tool calling is asked, not required.** Under the `.retrieval`
-    /// and `.toolCall` policies, the engine asks a fresh session's first
-    /// request to call a tool before it answers, on either tier
-    /// (`AskGenerationRequest.requiresToolCall`), so the answer is grounded
-    /// as it is written, and every on-device request there to make at most
-    /// `maximumToolCalls` calls. A session that can't hold a request to
-    /// either streams it as it would without them: a first answer that read
-    /// nothing then gets the grounded retry, as it always has.
-    ///
-    /// Defaulted, so a session built outside AskKit needs no change: the
-    /// default is the shaped stream above, and asks the model for no tool
-    /// call and no limit.
     func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error>
 
     /// One structured response with no tools offered: the grounded retry's
@@ -306,56 +276,6 @@ nonisolated extension AskSession {
 
     /// Nothing counted: the engine takes the measured fixed cost.
     public func fixedTokenCost(for shape: AskReplyShape) async -> Int? { nil }
-
-    /// The words alone when there are no photos, and a refusal when there are.
-    public func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        guard images.isEmpty else {
-            return AsyncThrowingStream { $0.finish(throwing: AskError.photosNotSupported) }
-        }
-        return stream(
-            prompt: prompt,
-            temperature: temperature,
-            reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt
-        )
-    }
-
-    /// The full reply whatever the shape: the stream with photos, `shape`
-    /// left unread.
-    public func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool,
-        shape: AskReplyShape
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(
-            prompt: prompt,
-            images: images,
-            temperature: temperature,
-            reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt
-        )
-    }
-
-    /// The shaped stream, its tool calling left unread.
-    public func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(
-            prompt: request.prompt,
-            images: request.images,
-            temperature: request.temperature,
-            reasoningLevel: request.reasoningLevel,
-            includeSchemaInPrompt: request.includeSchemaInPrompt,
-            shape: request.shape
-        )
-    }
 }
 
 /// One generation the engine asks of a session (`AskSession.stream(_:)`):
@@ -363,12 +283,12 @@ nonisolated extension AskSession {
 /// tool calling it asks for.
 ///
 /// The tool calling is set after the request is made, and a request made
-/// with none asks for none, as the streams with no request don't.
+/// with none asks for none.
 nonisolated public struct AskGenerationRequest: Sendable {
     /// The prompt's words, which open with the domain's byte-stable prefix.
     public var prompt: String
-    /// The labelled photos, sent after the words: `AskSession`'s photo
-    /// stream says why.
+    /// The labelled photos, sent after the words: `AskSession.stream(_:)`
+    /// says why.
     public var images: [AskImageAttachment]
     /// The sampling temperature.
     public var temperature: Double
@@ -390,9 +310,9 @@ nonisolated public struct AskGenerationRequest: Sendable {
     /// writes once something is read. False by default.
     ///
     /// **Never required for the whole request.** A request whose tools stay
-    /// required calls them until the turn's deadline, writing nothing (23
-    /// and 26 calls in the architecture trial), so a session that holds a
-    /// request to this lets its tools go once one is called.
+    /// required calls them until the turn's deadline, writing nothing, so a
+    /// session that holds a request to this lets its tools go once one is
+    /// called.
     public var requiresToolCall = false
     /// The most tool calls the request may make: from that many on, its
     /// tools are off and the model answers from what they found, and a call
@@ -457,8 +377,9 @@ nonisolated public struct AskImageAttachment: Sendable {
 }
 
 /// How much the tier should reason before answering:
-/// `ContextOptions.ReasoningLevel`'s levels, in a type of AskKit's own so a
-/// test's session needs no SDK type.
+/// `ContextOptions.ReasoningLevel`'s levels, in a type of AskKit's own: the
+/// engine says how much, and the session alone turns it into the options its
+/// model takes.
 ///
 /// **Open** (`@nonexhaustive`): a later version may add a case, so a host's
 /// `switch` over it takes `@unknown default`.

@@ -831,12 +831,7 @@ private struct CrossPostureQuietSink: AskLogSink {}
 
 /// A session with only the members `AskSession` has no default for.
 private struct CrossPostureSession: AskSession {
-    func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         AsyncThrowingStream { $0.finish() }
     }
 
@@ -1327,9 +1322,8 @@ extension CrossPostureTests {
     }
 
     /// What `AskAnswering` defaults, asked off any actor of an engine of a
-    /// host's own that writes none of it, as the store asks it: a question
-    /// with a photo fails as one no model here takes, a scope goes as the
-    /// question would without it, and the rest do nothing.
+    /// host's own that writes none of it, as the store asks it: all of it
+    /// does nothing.
     @Test func whatAskAnsweringDefaultsServesAnEngineOfAHostsOwn() async throws {
         let status = await MainActor.run { AskModelStatus() }
         let asker = CrossPostureAsker(status: status, keeps: false)
@@ -1342,10 +1336,6 @@ extension CrossPostureTests {
             tilesShown: 0, rowsRead: 0, wasTruncated: false
         )
         #expect(await asker.recordFeedback(verdict, isLatestTurn: true) == nil)
-        let photo = AskImageAttachment(label: "A record sleeve", image: crossPosturePixel())
-        await #expect(throws: AskError.photosNotSupported) {
-            for try await _ in asker.ask("What is this?", mode: .conversation, images: [photo]) {}
-        }
         for try await _ in asker.ask("How many?", mode: .conversation, images: [], scope: "albums") {}
     }
 }
@@ -1356,7 +1346,9 @@ private struct CrossPostureAsker: AskAnswering {
     let status: AskModelStatus
     let keeps: Bool
 
-    func ask(_ question: String, mode: AskTurnMode) -> AsyncThrowingStream<AskTurnEvent<CrossPostureRow>, any Error> {
+    func ask(
+        _ question: String, mode: AskTurnMode, images: [AskImageAttachment], scope: String?
+    ) -> AsyncThrowingStream<AskTurnEvent<CrossPostureRow>, any Error> {
         AsyncThrowingStream { $0.finish() }
     }
 

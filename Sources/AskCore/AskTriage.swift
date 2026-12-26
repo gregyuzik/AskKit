@@ -34,7 +34,9 @@ nonisolated public enum AskTriage {
     ///
     /// An `AskError` reads as itself and a `CancellationError` as `.stopped`,
     /// and so do either of them a tool threw, inside the session's
-    /// `ToolCallError`: anything else a tool threw is the tool's failure,
+    /// `ToolCallError`. A generation the host's hold stopped
+    /// (`AskInferenceHold.HeldError`) is `.couldNotAnswer`, as a session it
+    /// kept from being built is. Anything else a tool threw is the tool's failure,
     /// `.model(tag:)`, whatever tier it ran on. A timeout is the tier's on
     /// Private Cloud Compute, and an outage there, as a rate limit is.
     ///
@@ -47,6 +49,7 @@ nonisolated public enum AskTriage {
         // AskKit's own: an `AskError` as it is, and a stop as one.
         if let ask = error as? AskError { return ask }
         if error is CancellationError { return .stopped }
+        if error is AskInferenceHold.HeldError { return .couldNotAnswer }
         // What a tool threw is the tool's failure, tagged inside its wrapper
         // below, and never a tier's: a host's `URLError` in there is its own
         // network, not Private Cloud Compute's. Two things a tool throws say
@@ -169,7 +172,7 @@ nonisolated public enum AskTriage {
 
     /// Whether a transcript entry is a prompt with a picture in it: one of
     /// the attachments a photo question puts after its words
-    /// (`AskSession.stream(prompt:images:…)`).
+    /// (`AskGenerationRequest.images`).
     static func carriesAPhoto(_ entry: Transcript.Entry) -> Bool {
         guard case .prompt(let prompt) = entry else { return false }
         return prompt.segments.contains { segment in

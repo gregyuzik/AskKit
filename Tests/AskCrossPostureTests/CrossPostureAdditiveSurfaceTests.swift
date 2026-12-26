@@ -92,8 +92,8 @@ import AskUI
     }
 
     /// A request is built, and its tool calling set, off any actor, and a
-    /// session of a host's own streams it as its words alone: the default
-    /// passes the prompt on and asks the model nothing of its tools.
+    /// session of a host's own streams it from any: this one reads its words
+    /// and nothing it asks of the model's tools.
     @Test func aHostsSessionStreamsARequestAsItsWordsAlone() async throws {
         var request = AskGenerationRequest(prompt: "How many?", temperature: 0.4, includeSchemaInPrompt: true)
         #expect(!request.requiresToolCall && request.maximumToolCalls == nil && request.toolsAfterFirstCalls == nil)
@@ -200,12 +200,7 @@ private struct SurfaceQuietSink: AskLogSink {}
 
 /// A session with no model behind it, which nothing here asks.
 private struct SurfaceSession: AskSession {
-    func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         AsyncThrowingStream { $0.finish() }
     }
 
@@ -233,14 +228,9 @@ private struct SurfaceSession: AskSession {
 /// A session of a host's own that answers with its prompt, and implements
 /// nothing a default covers.
 private struct EchoSession: AskSession {
-    func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         AsyncThrowingStream { continuation in
-            continuation.yield(AskReplySnapshot(answer: prompt))
+            continuation.yield(AskReplySnapshot(answer: request.prompt))
             continuation.finish()
         }
     }
