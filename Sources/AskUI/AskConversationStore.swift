@@ -640,7 +640,7 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// (`endThread(filing:)`) whatever a read finds, until `endingWrites`
     /// has the archive's answer, filed or not.
     @ObservationIgnored private var filingsUnderWay: [FilingUnderWay] = []
-    /// What the archive filed a chat New Chat ended as, by the id the list
+    /// What the archive filed a chat New Chat ended as, by the new id the list
     /// gave it, where the two differ (`listTheChatEnded`): the chat was an
     /// earlier one, its filing still on disk because it couldn't be written as
     /// the thread, and the list left that filing out while it was on screen.
@@ -1956,7 +1956,10 @@ public final class AskConversationStore<Domain: AskDomain> {
         var held = tapped ?? heldThread
         let filing = outgoing.isEmpty ? nil : await archive.fileTheChatOnScreen(outgoing, at: .now, sparing: nil, anew: anew)
         let filed = outgoing.isEmpty || filing != nil
-        if let filing, let listed, filing.id != listed { filedElsewhere[listed] = filing }
+        // Only for a row listed under `anew`, which names no filing. One that
+        // names a filing the archive wouldn't write over stands for that one,
+        // which is on disk still, beside this.
+        if let filing, listed == anew, filing.id != anew { filedElsewhere[anew] = filing }
         // The turns filed beside a thread that couldn't be read are in this
         // filing now, which took their filing's place in the same write.
         // Where it failed, theirs stays, an ordinary filing from here on, so

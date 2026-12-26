@@ -4637,12 +4637,35 @@ import Testing
             await store.deleteThread(row)
             #expect(store.history.isEmpty)
             #expect(await archive.summaries().isEmpty)
-            #expect(listed.values.allSatisfy(\.isEmpty), "the chat deleted never came back on the list")
+            #expect(listed.values.allSatisfy { $0.isEmpty }, "the chat deleted never came back on the list")
         } else {
             await store.openThread(row)
             #expect(store.turns.map(\.question) == ["Which records do I own?"])
             #expect(await archive.summaries().map(\.id) == [earlier.id])
         }
+    }
+
+    /// **A row that names a filing of its own stands for that filing.** A
+    /// chat whose filing doesn't read is filed beside it, and the list then
+    /// has a row for each: deleting the damaged one must never take the chat's
+    /// only good copy.
+    @Test func deletingAFilingThatDoesNotReadLeavesTheChatFiledBesideIt() async throws {
+        let folder = try privateFolder()
+        defer { try? FileManager.default.removeItem(at: folder.folder) }
+        let (store, archive) = keepingStore(asker: answeringAsker(), threadURL: folder.thread, archiveDirectory: folder.archive)
+        let entry = earlierEntry("Which records do I own?")
+        await AskThreadStore<UIRow>(appDirectory: "unused", url: folder.thread).save([entry])
+        let damaged = try #require(await archive.archive([entry]))
+        try Data("not a chat".utf8).write(to: folder.archive.appending(path: "\(damaged.id.uuidString).json"))
+        await store.restoreIfNeeded()
+        #expect(store.history.map(\.id) == [damaged.id], "a filing of the chat on screen that couldn't join it")
+
+        store.startOver()
+        await store.flushPersistence()
+        let whole = try #require(store.history.first { $0.id != damaged.id }, "filed beside the damaged filing")
+        await store.deleteThread(try #require(store.history.first { $0.id == damaged.id }))
+        #expect(await archive.summaries().map(\.id) == [whole.id])
+        #expect(store.history.map(\.id) == [whole.id])
     }
 
     @Test func anEarlierChatWithTurnsThatDidNotDecodeOpensAndKeepsItsFiling() async throws {
