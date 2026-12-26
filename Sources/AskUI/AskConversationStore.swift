@@ -617,8 +617,10 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         )
     }
 
-    /// The same, with the reveal measured on `clock`, and with files of a
-    /// test's own in front of the real ones (`AskThreadFile`).
+    /// The same, with the reveal measured on `clock`, with files of a test's
+    /// own in front of the real ones (`AskThreadFile`), and with diagnostics
+    /// as `diagnosticsAreEnabled` says: a Debug build, which tests run, has
+    /// them always on.
     ///
     /// **Not public.** The views measure the reveal against the wall clock
     /// (`Date.timeIntervalSinceReferenceDate`), so a store on any other clock
@@ -629,6 +631,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         thread: (any AskThreadFile<Row>)? = nil,
         archive: (any AskChatArchive<Row>)? = nil,
         feedbackAttachments: AskFeedbackAttachments? = nil,
+        diagnosticsAreEnabled: @escaping () -> Bool = { AskDiagnostics.isEnabled },
         clock: @escaping @Sendable () -> TimeInterval
     ) {
         self.domain = domain
@@ -639,6 +642,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
             brand: domain.brand, logger: logger, keepsChats: { domain.persistence == .thread },
             thread: thread, archive: archive, feedbackAttachments: feedbackAttachments
         )
+        self.diagnosticsAreEnabled = diagnosticsAreEnabled
         self.clock = clock
         keeper.protectedDataReturned = { [weak self] in self?.protectedDataBecameAvailable() }
     }
@@ -1103,12 +1107,6 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         }
     }
 
-    /// Wait for the verdict on its way to the engine, or New Chat's removal of
-    /// the attachments, if any. For tests.
-    func flushFeedback() async {
-        await keeper.feedbackTask?.value
-    }
-
     /// Every feedback attachment kept, newest first: what the settings card's
     /// diagnostics row shares (`AskPrivateCloudCard`). Read from the
     /// attachments this store was handed, so a store given another folder
@@ -1146,16 +1144,11 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// lazy row made again, still takes it.
     private(set) var proposalOutcomeFocus: UUID?
 
-    /// The performs under way, each with the write of what came of it, so a
-    /// test can wait for them all: a chat can change while one runs, and the
-    /// next chat's card can start another beside it.
-    @ObservationIgnored private var proposalTasks: [UUID: Task<Void, Never>] = [:]
-
     /// The proposals this process is carrying out, by their turn as the disk
     /// knows it. A turn read back while its perform is out, its chat opened
     /// again, reads as carrying it out (`readBack`), not as an outcome nobody
     /// knows, and takes no tap.
-    @ObservationIgnored private var performingProposals: Set<AskDiskTurn> = []
+    @ObservationIgnored private(set) var performingProposals: Set<AskDiskTurn> = []
 
     /// What the card under this turn's answer shows, or nil for no card: the
     /// answer proposed nothing, or the turn failed.
@@ -1235,8 +1228,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         }
         proposalOutcomeFocus = awaitingTheOutcome ? id : nil
         let saving = keeper.saveTheYes(to: diskTurn, from: self)
-        let run = UUID()
-        proposalTasks[run] = Task { [domain, logger, engine] in
+        Task { [domain, logger, engine] in
             // Here rather than in a task of its own, so it lands before what
             // came of it does.
             await engine.noteOutcome(.performing, of: proposal)
@@ -1248,7 +1240,6 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
                 outcome = await Self.perform(proposal, of: domain, logger: logger)
             }
             await self.settleProposal(of: id, diskTurn, with: outcome)
-            self.proposalTasks[run] = nil
         }
     }
 
@@ -1321,14 +1312,6 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     func proposalOutcomeFocused(_ id: UUID) {
         guard proposalOutcomeFocus == id else { return }
         proposalOutcomeFocus = nil
-    }
-
-    /// Wait for every confirmed proposal to be carried out, and what came of
-    /// it written. For tests.
-    func flushProposal() async {
-        while !proposalTasks.isEmpty, !Task.isCancelled {
-            for task in Array(proposalTasks.values) { await task.value }
-        }
     }
 
     /// What came of a proposal, written onto its turn wherever the turn is
@@ -1974,12 +1957,6 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         Task { await retryWhatWaitsOnTheDisk() }
     }
 
-    /// Wait for the pending write, if any. For tests, which would otherwise
-    /// have nothing to await but a sleep.
-    func flushPersistence() async {
-        await keeper.persisting?.value
-    }
-
     // MARK: - Earlier chats
 
     /// Whether this domain keeps chats to go back to. A per-launch domain
@@ -2350,11 +2327,8 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// Mac's included, once StoreKit has said so (`AskDiagnostics.isTestFlight`),
     /// or a host that turns it on (`AskDiagnostics.enabledByApp`). A verdict
     /// keeps the session's feedback attachment only while it holds (`rate`).
-    public var offersFeedback: Bool { diagnosticsOverride ?? AskDiagnostics.isEnabled }
-
-    /// What `offersFeedback` reads in place of `AskDiagnostics.isEnabled`. For
-    /// tests, which run a Debug build, where that is always true.
-    @ObservationIgnored var diagnosticsOverride: Bool?
+    public var offersFeedback: Bool { diagnosticsAreEnabled() }
+    @ObservationIgnored private let diagnosticsAreEnabled: () -> Bool
 
     /// Whether the newest turn's prose is still drawing in at `now`. The turns
     /// above it aren't checked.

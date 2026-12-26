@@ -616,6 +616,7 @@ func makeStore(
     archiveDirectory: URL? = nil,
     attachmentsDirectory: URL? = nil,
     files: HeldFiles? = nil,
+    diagnosticsAreEnabled: @escaping () -> Bool = { AskDiagnostics.isEnabled },
     clock: @escaping @Sendable () -> TimeInterval = { 0 }
 ) -> AskConversationStore<UIDomain> {
     AskConversationStore(
@@ -635,6 +636,7 @@ func makeStore(
             appDirectory: domain.brand.appDirectory,
             directory: attachmentsDirectory ?? temporaryLocation("askkit-ui-feedback")
         ),
+        diagnosticsAreEnabled: diagnosticsAreEnabled,
         clock: clock
     )
 }
@@ -658,6 +660,26 @@ func settle(_ store: AskConversationStore<UIDomain>, sourceLocation: SourceLocat
     while store.isThinking {
         guard !Task.isCancelled else { return stoppedWaiting(at: sourceLocation) }
         await nextWrite { _ = store.isThinking }
+    }
+}
+
+extension AskConversationStore {
+    /// Wait for every write queued so far.
+    func flushPersistence() async {
+        await keeper.persisting?.value
+    }
+
+    /// Wait for the verdicts on their way to the engine, and for the removal
+    /// of an ended chat's attachments.
+    func flushFeedback() async {
+        await keeper.feedbackTask?.value
+    }
+
+    /// Wait for every confirmed proposal to be carried out, and what came of
+    /// each written: its write is queued as it leaves `performingProposals`.
+    func flushProposal() async {
+        await eventually { performingProposals.isEmpty }
+        await flushPersistence()
     }
 }
 

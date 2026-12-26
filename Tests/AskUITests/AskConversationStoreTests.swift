@@ -2269,8 +2269,7 @@ import Testing
             .tier(.privateCloud),
             .answer(.of("Rumours.", tiles: [UIRow("Rumours")], kind: AskQuestionKind.pick))
         ]))
-        let store = makeStore(asker: asker, attachmentsDirectory: attachments)
-        store.diagnosticsOverride = false
+        let store = makeStore(asker: asker, attachmentsDirectory: attachments, diagnosticsAreEnabled: { false })
         #expect(!store.offersFeedback)
         store.ask("q")
         await settle(store)

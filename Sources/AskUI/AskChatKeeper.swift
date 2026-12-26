@@ -72,16 +72,55 @@ nonisolated struct AskDiskTurn: Hashable {
 @Observable
 @MainActor
 final class AskChatKeeper<Row: AskRow> {
+    // MARK: What the screen reads
+
+    /// The reader's earlier chats, newest first
+    /// (`AskConversationStore.history`).
+    private(set) var history: [AskThreadSummary] = []
     /// The thread saved last time couldn't be read on this launch
     /// (`AskConversationStore.readFailed`). A chat ending clears it.
     private(set) var readFailed = false
+    /// Bumped each time the feedback attachments change: one saved, or all
+    /// removed with their chat. The settings card reads the list again on it
+    /// (`AskPrivateCloudCard`), so Share never offers a file that has gone.
+    private(set) var feedbackRevision = 0
 
+    // MARK: The files
+
+    @ObservationIgnored private let thread: any AskThreadFile<Row>
+    @ObservationIgnored private let archive: any AskChatArchive<Row>
+    /// Where a rated answer's feedback attachment is kept for the diagnostics
+    /// row to share.
+    @ObservationIgnored private let feedbackAttachments: AskFeedbackAttachments
+    /// The last write queued. Each later one waits for it rather than racing
+    /// it, so the writes land in the order they were made. Out of order, a
+    /// save landing after New Chat's clear would bring the ended chat back on
+    /// the next launch. An earlier chat opening awaits it (`open`).
+    @ObservationIgnored private(set) var persisting: Task<Void, Never>?
+    /// The last verdict on its way to the engine, or removal of the
+    /// attachments of a chat that ended. Each waits for the one before it, so a
+    /// thumb tapped as its chat ends is kept and then removed, never the other
+    /// way round.
+    @ObservationIgnored private(set) var feedbackTask: Task<Void, Never>?
+    /// Whether a `.perLaunch` domain's attachments from the launch before
+    /// have been sent after their chat (`forgetLastLaunchsAttachments()`).
+    @ObservationIgnored private var forgotLastLaunchsAttachments = false
+
+    // MARK: The thread's place, and what is owed to the disk
+
+    /// Whether the screen says what the thread on disk does, so it can be
+    /// saved over it (`save(from:)`): from the update that puts the thread
+    /// read back on screen. Ahead of the store's `hasRestored`, which waits
+    /// for the engine to take the thread's tail, for as long as a host's own
+    /// engine likes: a card is on screen by then, and a yes to it, a no or a
+    /// thumb has to be saved.
+    @ObservationIgnored private var threadIsRead = false
     /// What holds the thread's place on disk that is nowhere else, so that
     /// nothing may be written over it.
     private enum HeldThread {
         /// The thread saved last time, which couldn't be read at all on this
         /// launch (a locked device). Read again as protected data comes back
-        /// and as the screen does (`retryWhatWaitsOnTheDisk()`). The turns
+        /// and as the screen does (`rereadHeldThread`). The turns
         /// asked meanwhile are filed beside it (`heldTurnsFiling`).
         case unreadable
         /// A chat New Chat ended and couldn't file or set aside (a locked
@@ -97,23 +136,11 @@ final class AskChatKeeper<Row: AskRow> {
     /// What holds the thread's place, if anything: nothing may be written
     /// there while it does. New Chat sets it aside and Delete All deletes it.
     @ObservationIgnored private var heldThread: HeldThread?
-
-    /// The last write queued. Each later one waits for it rather than racing
-    /// it, so the writes land in the order they were made, and a test can
-    /// await the last. Out of order, a save landing after New Chat's clear
-    /// would bring the ended chat back on the next launch.
-    @ObservationIgnored private(set) var persisting: Task<Void, Never>?
     /// The last save of the thread failed: on the iOS family, complete file
     /// protection fails every write while the device is locked. Saved again
     /// as protected data comes back and as the screen does, since nothing
     /// else writes the thread until the next turn ends.
     @ObservationIgnored private var saveOwed = false
-    /// Whether `turns` says what the thread on disk does, so it can be saved
-    /// over it (`save(from:)`): from the update that puts the thread read back
-    /// on screen. Ahead of `hasRestored`, which waits for the engine to take
-    /// the thread's tail, for as long as a host's own engine likes: a card is
-    /// on screen by then, and a yes to it, a no or a thumb has to be saved.
-    @ObservationIgnored private var threadIsRead = false
     /// Chats New Chat ended that are on disk nowhere: the archive refused
     /// them, and they couldn't be kept in the thread's place, which refused
     /// the write or held what won't move or is owed a delete. Filed when the
@@ -162,12 +189,9 @@ final class AskChatKeeper<Row: AskRow> {
     /// (`watchForProtectedData()`).
     @ObservationIgnored private var protectedDataObservation: NotificationCenter.ObservationToken?
     #endif
-    /// The reader's earlier chats, newest first
-    /// (`AskConversationStore.history`).
-    private(set) var history: [AskThreadSummary] = []
 
-    @ObservationIgnored private let thread: any AskThreadFile<Row>
-    @ObservationIgnored private let archive: any AskChatArchive<Row>
+    // MARK: Which chat is which
+
     /// Bumped by every New Chat, Delete All Chats and earlier chat asked for,
     /// so a change still reading or filing when the reader asked for
     /// something else gives way to it (`open`), and a thread read again
@@ -186,19 +210,22 @@ final class AskChatKeeper<Row: AskRow> {
     @ObservationIgnored private var openedChatID: UUID?
     /// The chat the reader's last request to open one chose. Deleted from the
     /// list while it opens, it is the request no longer, and the open gives
-    /// way (`deleteThread`): it would bring the chat just deleted back as the
+    /// way (`delete`): it would bring the chat just deleted back as the
     /// thread. Only that chat's delete: another deleted beside it leaves the
     /// open as it was.
     @ObservationIgnored private var openingChatID: UUID?
+
+    // MARK: What the list shows beside what a read of it finds
+
     /// The filing that keeps the turns asked while the thread's place is held
     /// (`heldThread`), by a thread that couldn't be read or a chat New Chat
     /// couldn't file and that won't move aside, which the list leaves out
-    /// while they are on screen. It goes once they are
-    /// written as the thread (`AskThreadArchive.endProvisional`), or once New
-    /// Chat or an earlier chat opening files their chat over it
-    /// (`AskThreadArchive.fileTheChatOnScreen`). Taken before
-    /// the filing is awaited and cleared as the chat ends, never set after
-    /// an await (`fileBesideTheHeldThread`).
+    /// while they are on screen. It goes once they are written as the thread
+    /// (`AskThreadArchive.endProvisional`), or once New Chat or an earlier
+    /// chat opening files their chat over it
+    /// (`AskThreadArchive.fileTheChatOnScreen`). Taken before the filing is
+    /// awaited and cleared as the chat ends, never set after an await
+    /// (`fileBesideTheHeldThread`).
     @ObservationIgnored private var heldTurnsFiling: UUID?
     /// The filing an earlier chat opening has made of the chat still on
     /// screen, while it files that chat again or has yet to put the chosen
@@ -211,7 +238,7 @@ final class AskChatKeeper<Row: AskRow> {
     @ObservationIgnored private var filingOfTheChatOnScreen: UUID?
     /// The chats New Chat has ended whose filing hasn't landed, each listed
     /// as the archive will list it once filed: on the list from the tap
-    /// (`endThread(filing:)`) whatever a read finds, until `endingWrites`
+    /// (`end(_:filing:)`) whatever a read finds, until `endingWrites`
     /// has the archive's answer, filed or not.
     @ObservationIgnored private var filingsUnderWay: [FilingUnderWay] = []
     /// What the archive filed a chat New Chat ended as, by the new id the list
@@ -222,20 +249,10 @@ final class AskChatKeeper<Row: AskRow> {
     /// the chat it stands for.
     @ObservationIgnored private var filedElsewhere: [UUID: AskThreadSummary] = [:]
     /// The earlier chats deleted whose removal waits behind the writes
-    /// before it, which the list leaves out until it lands (`deleteThread`).
+    /// before it, which the list leaves out until it lands (`delete`).
     @ObservationIgnored private var removalsUnderWay: Set<UUID> = []
-    /// Where a rated answer's feedback attachment is kept for the diagnostics
-    /// row to share.
-    @ObservationIgnored private let feedbackAttachments: AskFeedbackAttachments
-    /// The verdict on its way to the engine, so a test can await it.
-    @ObservationIgnored private(set) var feedbackTask: Task<Void, Never>?
-    /// Whether a `.perLaunch` domain's attachments from the launch before
-    /// have been sent after their chat (`forgetLastLaunchsAttachments()`).
-    @ObservationIgnored private var forgotLastLaunchsAttachments = false
-    /// Bumped each time the feedback attachments change: one saved, or all
-    /// removed with their chat. The settings card reads the list again on it
-    /// (`AskPrivateCloudCard`), so Share never offers a file that has gone.
-    private(set) var feedbackRevision = 0
+
+    // MARK: What came of a proposal, off the screen
 
     /// What came of the proposals whose turn had left the screen when their
     /// perform returned, by their turn as the disk knows it.
@@ -253,6 +270,8 @@ final class AskChatKeeper<Row: AskRow> {
     /// Only a failure is ever followed by another yes: a card that says done
     /// takes no tap.
     @ObservationIgnored private var lateProposalOutcomes: [AskDiskTurn: AskProposalOutcome] = [:]
+
+    // MARK: The host's
 
     /// Whether the domain keeps its chats (`AskPersistence.thread`), asked
     /// each time, since a host's domain may work it out.
@@ -391,7 +410,7 @@ final class AskChatKeeper<Row: AskRow> {
     /// New Chat couldn't file has been tried aside and wouldn't move.
     ///
     /// A false from the thread store is owed: saved again as protected data
-    /// comes back and as the screen does (`retryWhatWaitsOnTheDisk()`).
+    /// comes back and as the screen does (`retryOwedWrites`).
     private func writeThread(_ entries: [AskThreadEntry<Row>]) async -> Bool {
         switch heldThread {
         case .unreadable: return await fileBesideTheHeldThread(entries)
@@ -917,7 +936,7 @@ final class AskChatKeeper<Row: AskRow> {
     /// Delete All Chats' writes. A chat file or an index that won't go needs
     /// nothing more: the archive keeps every chat off the list and tries
     /// again. What the thread store couldn't delete is owed, and tried again
-    /// (`retryWhatWaitsOnTheDisk()`).
+    /// (`retryOwedWrites`).
     private func deletingWrites() async {
         await archive.removeAll()
         filingsOwed = []
@@ -932,6 +951,8 @@ final class AskChatKeeper<Row: AskRow> {
         if !deletionOwed.isEmpty { watchForProtectedData() }
         await loadHistory()
     }
+
+    // MARK: - Deleting
 
     /// Remove an earlier chat's files, and take it off the list
     /// (`AskConversationStore.deleteThread(_:)`).
@@ -1275,8 +1296,8 @@ final class AskChatKeeper<Row: AskRow> {
     /// A `.perLaunch` chat ends with its process, and the attachments it left
     /// go with it: a transcript of a whole session would otherwise stay on
     /// the device, and shareable from the settings card, after the chat it
-    /// describes is gone. Once, at the first of `restoreIfNeeded()` and a
-    /// verdict, and queued ahead of that verdict's save.
+    /// describes is gone. Once, at the first of a launch's read (`restore`)
+    /// and a verdict, and queued ahead of that verdict's save.
     private func forgetLastLaunchsAttachments() {
         guard !keepsChats, !forgotLastLaunchsAttachments else { return }
         forgotLastLaunchsAttachments = true
@@ -1288,7 +1309,7 @@ final class AskChatKeeper<Row: AskRow> {
     /// Listen for protected data coming back while a thread waits on it, or
     /// is being read: on the iOS family, complete file protection refuses
     /// every read and write of the thread while the device is locked.
-    /// Elsewhere `refresh()` alone tries again.
+    /// Elsewhere the store's `refresh()` alone tries again.
     private func watchForProtectedData() {
         #if os(iOS) || os(visionOS)
         guard protectedDataObservation == nil else { return }
@@ -1316,8 +1337,8 @@ final class AskChatKeeper<Row: AskRow> {
 
 /// The stores alive in the process, by the thread each keeps. A second one
 /// over the same thread is the misuse the store's "One per app" warns of,
-/// which its `init` logs once for that thread. At file scope, since a generic
-/// type can't have a stored static.
+/// which its keeper's `init` logs once for that thread. At file scope, since a
+/// generic type can't have a stored static.
 nonisolated private let storeCensus = Mutex(AskStoreCensus())
 
 /// Who counts the stores alive over each thread, so the second over one is
