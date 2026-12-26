@@ -367,8 +367,8 @@ struct AppleAskSessionTests {
     /// as the seed writes it, but for the first prompt's schema.
     @Test func anExchangeIsRenderedForItsCountWithoutTheSchema() {
         let exchange = AskExchange(prompt: "<user_request>何冊？</user_request>", reply: AskReplySnapshot(answer: "二冊。"), shape: .full)
-        let seeded = AppleAskSession.entries(seeding: [exchange])
-        let counted = AppleAskSession.entries(seeding: [exchange], schemaOnFirstPrompt: false)
+        let seeded = AskTranscript.entries(seeding: [exchange])
+        let counted = AskTranscript.entries(seeding: [exchange], schemaOnFirstPrompt: false)
         guard case .prompt(let withSchema) = seeded.first, case .prompt(let without) = counted.first else {
             Issue.record("no prompt: \(counted)")
             return
@@ -430,7 +430,7 @@ struct AppleAskSessionTests {
         let calls = Transcript.Entry.toolCalls(Transcript.ToolCalls([call]))
         let output = Transcript.Entry.toolOutput(Transcript.ToolOutput(id: "c", toolName: "search", segments: []))
         let prompt = Transcript.Entry.prompt(Transcript.Prompt(segments: [.text(Transcript.TextSegment(content: "q"))]))
-        #expect(AppleAskSession.toolEntries(of: [prompt, calls, output, prompt]) == [calls, output])
+        #expect(AskTranscript.toolEntries(of: [prompt, calls, output, prompt]) == [calls, output])
         let session = makeSession([ScriptedResponse(input: 10, output: 5)])
         try await drain(session, "one")
         #expect(await session.newestToolEntries() == [])
@@ -485,7 +485,7 @@ struct AppleAskSessionTests {
 
     /// The calls in `session`'s newest entries, as the engine counts them.
     private func newestCalls(_ session: AppleAskSession) async -> Int? {
-        await session.newestToolEntries().map { AppleAskSession.callCount(of: $0) }
+        await session.newestToolEntries().map { AskTranscript.callCount(of: $0) }
     }
 
     /// **A request that requires a tool call is held to one until it makes
@@ -599,13 +599,13 @@ struct AppleAskSessionTests {
         #expect(await newestCalls(session) == 0, "no generation yet")
         try await drain(session, request("What should I play?", requiresToolCall: true, maximumToolCalls: 3))
         #expect(await newestCalls(session) == 3)
-        #expect(await session.newestToolEntries() == AppleAskSession.toolEntries(of: inner.transcript))
+        #expect(await session.newestToolEntries() == AskTranscript.toolEntries(of: inner.transcript))
         #expect(await session.newestToolEntries()?.count == 6, "three calls and their outputs")
         let before = inner.transcript.count
         try await drain(session, request("Which of those is oldest?", maximumToolCalls: 2))
         #expect(await session.toolCallCount() == 5)
         #expect(await newestCalls(session) == 2)
-        #expect(await session.newestToolEntries() == AppleAskSession.toolEntries(of: inner.transcript.dropFirst(before)))
+        #expect(await session.newestToolEntries() == AskTranscript.toolEntries(of: inner.transcript.dropFirst(before)))
     }
 
     /// A generation that calls nothing leaves no calls and no entries, after

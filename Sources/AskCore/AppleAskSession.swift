@@ -322,7 +322,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                         let produced = partial.transcriptEntries
                         if produced.count != entriesRead {
                             entriesRead = produced.count
-                            let entries = Self.toolEntries(of: produced)
+                            let entries = AskTranscript.toolEntries(of: produced)
                             self.toolEntries.withLock { $0 = entries }
                         }
                         // Every snapshot, not only the last: on the device each
@@ -481,24 +481,6 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         toolEntries.withLock { $0 }
     }
 
-    /// The tool calls in `entries`: one entry holds every call the model
-    /// made at once, so the calls in each are counted, not the entries.
-    nonisolated static func callCount(of entries: some Sequence<Transcript.Entry>) -> Int {
-        entries.reduce(into: 0) { count, entry in
-            if case .toolCalls(let calls) = entry { count += calls.count }
-        }
-    }
-
-    /// The tool calls and outputs among `entries`, in order.
-    nonisolated static func toolEntries(of entries: some Sequence<Transcript.Entry>) -> [Transcript.Entry] {
-        entries.filter { entry in
-            switch entry {
-            case .toolCalls, .toolOutput: true
-            default: false
-            }
-        }
-    }
-
     /// Writes `record` after this session's instructions, and says whether
     /// it did: only into a session with no request yet, whose transcript holds
     /// its instructions alone (house rule 6: the engine never edits a session
@@ -515,7 +497,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// it again (`AskGenerationRequest.includeSchemaInPrompt`).
     public func seed(_ record: [AskExchange]) async -> Bool {
         guard !record.isEmpty, isUnasked else { return false }
-        session.transcript = Transcript(entries: Array(session.transcript) + Self.entries(seeding: record))
+        session.transcript = Transcript(entries: Array(session.transcript) + AskTranscript.entries(seeding: record))
         return true
     }
 
@@ -523,60 +505,6 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// instructions alone.
     private var isUnasked: Bool {
         !session.isResponding && session.transcript.allSatisfy { if case .instructions = $0 { true } else { false } }
-    }
-
-    /// The transcript entries `seed(_:)` writes for `record`, the first
-    /// prompt with the reply's schema where `schemaOnFirstPrompt`: the engine
-    /// counts an exchange without it (`AskSession.tokenCount(of:)`), since
-    /// the session's fixed cost counts the schema once
-    /// (`fixedTokenCost(for:)`).
-    nonisolated static func entries(
-        seeding record: [AskExchange], schemaOnFirstPrompt: Bool = true
-    ) -> [Transcript.Entry] {
-        var entries: [Transcript.Entry] = []
-        for (index, exchange) in record.enumerated() {
-            entries.append(prompt(exchange.prompt, shape: exchange.shape, includeSchemaInPrompt: schemaOnFirstPrompt && index == 0))
-            if index == record.count - 1 || exchange.card != nil { entries += toolEntries(of: exchange.toolEntries) }
-            // The card was the answer, and its tool's output says the rest.
-            if exchange.card != nil { continue }
-            // The schema's name as a streamed response records it.
-            let schemaName = switch exchange.shape {
-            case .full: String(describing: AskReply.self)
-            case .prose: String(describing: AskProseReply.self)
-            }
-            entries.append(.response(response(exchange.reply, schemaName: schemaName)))
-        }
-        return entries
-    }
-
-    /// `text` as a prompt entry asking for `shape`'s reply, as a seed
-    /// writes one and as the engine counts a request's prompt before it
-    /// sends it (`AskSession.tokenCount(of:)`).
-    nonisolated static func prompt(_ text: String, shape: AskReplyShape, includeSchemaInPrompt: Bool) -> Transcript.Entry {
-        let format = switch shape {
-        case .full: Transcript.ResponseFormat(type: AskReply.self)
-        case .prose: Transcript.ResponseFormat(type: AskProseReply.self)
-        }
-        return .prompt(Transcript.Prompt(
-            segments: [.text(Transcript.TextSegment(content: text))],
-            responseFormat: format,
-            contextOptions: ContextOptions(includeSchemaInPrompt: includeSchemaInPrompt)
-        ))
-    }
-
-    /// `reply` as a response in the schema named `schemaName`: the fields the
-    /// reply has, in the schema's order, as the model writes them.
-    nonisolated static func response(_ reply: AskReplySnapshot, schemaName: String) -> Transcript.Response {
-        var fields: [(String, any ConvertibleToGeneratedContent)] = []
-        if let answer = reply.answer { fields.append(("answer", answer)) }
-        if let kind = reply.questionKind { fields.append(("questionKind", kind)) }
-        if let every = reply.showsEveryMatch { fields.append(("showsEveryMatch", every)) }
-        if let tiles = reply.tiles { fields.append(("tiles", tiles)) }
-        if let followUps = reply.followUps { fields.append(("followUps", followUps)) }
-        let content = GeneratedContent(properties: fields) { first, _ in first }
-        return Transcript.Response(assetIDs: [], segments: [
-            .structure(Transcript.StructuredSegment(schemaName: schemaName, content: content))
-        ])
     }
 
     /// `entries`' tokens, counted by the on-device model's tokenizer where
@@ -599,7 +527,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// transcript entry holds every call the model made at once, so this counts
     /// the calls in each entry, not the entries.
     public func toolCallCount() async -> Int {
-        Self.callCount(of: session.transcript)
+        AskTranscript.callCount(of: session.transcript)
     }
 
     /// The newest response's counts, never the session's.

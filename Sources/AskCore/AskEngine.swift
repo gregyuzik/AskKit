@@ -1895,7 +1895,7 @@ public actor AskEngine<Domain: AskDomain> {
     /// (`AskSession.fixedTokenCost(for:)`) and every exchange the plan may
     /// cost (`AskContinuation.candidates(seeding:)`), each rendered as the
     /// seed writes it, without the schema the fixed cost holds
-    /// (`AppleAskSession.entries(seeding:schemaOnFirstPrompt:)`). Nil unless
+    /// (`AskTranscript.entries(seeding:schemaOnFirstPrompt:)`). Nil unless
     /// every count comes back inside the turn's deadline: the fixed cost
     /// first, and the exchanges only once it has, at once, in one read.
     private func countedSeedCosts(
@@ -1907,7 +1907,7 @@ public actor AskEngine<Domain: AskDomain> {
             return nil
         }
         let candidates = AskContinuation.candidates(seeding: record)
-        let rendered = candidates.map { AppleAskSession.entries(seeding: [$0], schemaOnFirstPrompt: false) }
+        let rendered = candidates.map { AskTranscript.entries(seeding: [$0], schemaOnFirstPrompt: false) }
         let counts = await read(until: deadline) { () async -> [Int]? in
             await withTaskGroup(of: (Int, Int?).self) { group in
                 for (index, entries) in rendered.enumerated() {
@@ -2181,7 +2181,7 @@ public actor AskEngine<Domain: AskDomain> {
         // can say.
         let sessionCalls: @Sendable () async -> Int? = {
             if keepsItsEntries {
-                return await session.newestToolEntries().map { AppleAskSession.callCount(of: $0) }
+                return await session.newestToolEntries().map { AskTranscript.callCount(of: $0) }
             }
             guard let sessionCallsBefore else { return nil }
             return await session.toolCallCount() - sessionCallsBefore
