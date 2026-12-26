@@ -22,7 +22,8 @@ import Synchronization
 /// - `AppleModelSeam.makeSession` builds nothing, so the engine's `prewarm`
 ///   warms nothing and a question asked anyway fails as
 ///   `AskError.couldNotAnswer`, as does its Try Again, until the host lets
-///   go.
+///   go. So does one asked in a chat whose session was built before the hold
+///   (`AskTriage` reads `HeldError` so).
 /// - `AppleModelSeam.withGeneration` and `AskGenerationGate.run` throw
 ///   `HeldError` without running their body, on either tier, and say so in
 ///   the log: a host's own generations stop at the same gate as Ask's.
