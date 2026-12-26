@@ -30,7 +30,7 @@ import UniformTypeIdentifiers
     ])
     func itsLongSideIsLimited(pasted: CGSize, kept: CGSize) async throws {
         let data = try png(width: Int(pasted.width), height: Int(pasted.height))
-        let image = try await AskPastedImage(importing: data, contentType: .png).image
+        let image = try await AskPastedImage(importing: data, contentType: .image).image
         #expect(CGSize(width: image.width, height: image.height) == kept)
     }
 }
