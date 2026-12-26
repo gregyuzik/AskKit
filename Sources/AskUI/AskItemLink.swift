@@ -92,7 +92,7 @@ public struct AskItemLink<ID: Hashable, Label: View>: View {
                     .contentShape(.rect)
             }
             if let style {
-                Self.styled(button, style)
+                button.buttonStyle(AskHostButtonStyle(style: style))
             } else if let hoverShape {
                 button.buttonStyle(.plain).askHoverEffect(in: hoverShape)
             } else {
@@ -102,8 +102,27 @@ public struct AskItemLink<ID: Hashable, Label: View>: View {
             label
         }
     }
+}
 
-    /// `button` in the host's style, whose type only a generic call can name.
+/// A host's button style as one the link's body can name: the style's own type
+/// only a generic call can.
+///
+/// **Only what the style makes of the button is erased**, inside the button.
+/// Erased round the button, it made the whole link an `AnyView`, and a link is
+/// a row of a bank's `ForEach`, where SwiftUI reads a row's structure from its
+/// type.
+///
+/// **A primitive style, which builds the button again for the host's style to
+/// draw** (`Button.init(_:)`, for this). A `ButtonStyle` that called the
+/// host's `makeBody` would leave the host's style out of the view tree, and
+/// an `@Environment` property of its own would read only defaults.
+private struct AskHostButtonStyle: PrimitiveButtonStyle {
+    let style: any ButtonStyle
+
+    func makeBody(configuration: Configuration) -> some View {
+        Self.styled(Button(configuration), style)
+    }
+
     private static func styled(_ button: some View, _ style: some ButtonStyle) -> AnyView {
         AnyView(button.buttonStyle(style))
     }
