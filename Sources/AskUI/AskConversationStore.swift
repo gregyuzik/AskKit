@@ -1916,61 +1916,25 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     }
 
     private func restore() async {
-        defer {
-            keeper.threadIsRead = true
-            hasRestored = true
-        }
-        guard keeper.keepsChats else {
-            keeper.forgetLastLaunchsAttachments()
-            return
-        }
-        // Listening before the read, not once it has failed: protected data
-        // coming back between the two would reach nobody, and a thread that
-        // reads by then would stay held, its notice up, until the screen next
-        // came back. A word that lands while the read is under way waits for
-        // it (`retryWhatWaitsOnTheDisk()`), and the listening stops here
-        // where the read left nothing waiting.
-        keeper.watchForProtectedData()
-        defer { keeper.stopWatchingIfNothingWaits() }
-        // Before the list is read, so a thread set aside on an earlier launch
-        // that reads now is in it.
-        await keeper.thread.recoverSetAside(into: keeper.archive.files)
-        await loadHistory()
-        guard turns.isEmpty else { return }
-        switch await keeper.thread.load() {
-        case .thread(let entries, _):
-            // Read in part, it opens with the turns that decode: the thread
-            // store has kept the file whole beside it, and a launch that reads
-            // the rest puts them back (`AskThreadStore.load()`), so saving
-            // these over it costs the reader nothing. Filed too, it opens
-            // joined with its filing (`takeIn`).
-            let filing = await filingOfTheChat(in: entries)
-            let restored = keeper.withLateOutcomes(filing.map { AskThreadEntry.merging($0.entries, into: entries) } ?? entries)
-            turns = restored.map(readBack)
-            keeper.threadIsRead = true
-            if let filing { takeIn(filing) }
-            // The session died with the process; the thread didn't. Handing
-            // the engine the tail is what lets the first question on a
-            // restored thread start its session with a recap rather than with
-            // nothing: "is it still on loan?" the next morning has an *it*.
-            let tail = Self.recapTail(from: restored, domain: domain)
-            if !tail.isEmpty {
-                await engine.resume(from: tail)
-                await readKeptConversation()
-            }
-        case .empty:
-            break
-        case .unreadable:
-            // There is a thread and it couldn't be read. Restoring nothing is
-            // right; *writing* over it is not. A thread this build can make
-            // nothing of (bytes that aren't one, or no turn that decodes) is
-            // set aside so the next answer has its place. One that couldn't
-            // be read at all may be a good one, and stays where it is until
-            // it can be read (`retryWhatWaitsOnTheDisk()`).
-            keeper.readFailed = true
-            // Still listening, from before the read.
-            if await !keeper.thread.setAsideIfNotAThread() { keeper.heldThread = .unreadable }
-        }
+        defer { hasRestored = true }
+        let restored = await keeper.restore(onto: self)
+        // The session died with the process; the thread didn't. Handing the
+        // engine the tail is what lets the first question on a restored thread
+        // start its session with a recap rather than with nothing: "is it
+        // still on loan?" the next morning has an *it*.
+        if await handTheEngineTheTail(of: restored) { await readKeptConversation() }
+        // Only now: a save the disk refuses as the engine takes the tail waits
+        // on the same word.
+        keeper.stopWatchingIfNothingWaits()
+    }
+
+    /// Hand the engine the tail of a chat read back, and say whether it has
+    /// one: a chat no model answered has none.
+    private func handTheEngineTheTail(of entries: [AskThreadEntry<Row>]) async -> Bool {
+        let tail = Self.recapTail(from: entries, domain: domain)
+        guard !tail.isEmpty else { return false }
+        await engine.resume(from: tail)
+        return true
     }
 
     /// What the engine is told a restored thread said: its last exchanges
@@ -1996,58 +1960,13 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     func retryWhatWaitsOnTheDisk() async {
         if keeper.keepsChats, !hasRestored, let restoring { await restoring.value }
         guard !keeper.keepsChats || hasRestored else { return }
-        if keeper.heldThread == .unreadable { await rereadHeldThread() }
-        await keeper.retryOwedWrites(of: self)
-    }
-
-    /// Read the thread that couldn't be read at all again, and when it reads,
-    /// put its turns above the ones asked since, so neither is lost, and let
-    /// the thread be saved again.
-    ///
-    /// Not if the chat has changed meanwhile: New Chat sets that thread aside
-    /// and Delete All Chats deletes it, and either ends the chat it would
-    /// have gone into.
-    private func rereadHeldThread() async {
-        let requests = keeper.chatRequests
-        let read = await keeper.thread.load()
-        var filing: Filing?
-        if case .thread(let entries, _) = read { filing = await filingOfTheChat(in: entries) }
-        guard keeper.heldThread == .unreadable, requests == keeper.chatRequests else { return }
-        switch read {
-        case .thread(let onDisk, _):
-            let askedSince = turns
-            // Joined with its filing, as a launch joins it (`takeIn`).
-            let entries = keeper.withLateOutcomes(filing.map { AskThreadEntry.merging($0.entries, into: onDisk) } ?? onDisk)
-            turns = entries.map(readBack) + askedSince
-            keeper.heldThread = nil
-            keeper.readFailed = false
-            restoreCoaching()
-            if let filing { takeIn(filing) } else { keeper.save(from: self) }
-            // The engine is handed the thread's tail as a launch hands it,
-            // unless the reader has asked since: the conversation that holds
-            // is newer than anything on disk.
-            if askedSince.isEmpty, !isThinking {
-                let tail = Self.recapTail(from: entries, domain: domain)
-                if !tail.isEmpty {
-                    await engine.resume(from: tail)
-                    await readKeptConversation()
-                }
-            }
-        case .empty:
-            // Gone meanwhile: nothing holds the place, and nothing explains.
-            keeper.heldThread = nil
-            keeper.readFailed = false
-            keeper.save(from: self)
-        case .unreadable:
-            // Read now, and not a thread: set aside as a launch would set it
-            // aside. Still locked, it waits on. The chat ended as it moved
-            // leaves the place to that end's own writes, which may hold it for
-            // a chat that is nowhere else (`HeldThread.unfiled`).
-            let ends = keeper.threadEnds
-            guard await keeper.thread.setAsideIfNotAThread(), keeper.threadEnds == ends else { return }
-            keeper.heldThread = nil
-            keeper.save(from: self)
+        // The engine is handed the thread's tail as a launch hands it, unless
+        // the reader has asked since: the conversation that holds is newer
+        // than anything on disk.
+        if let read = await keeper.rereadHeldThread(onto: self), !isThinking, await handTheEngineTheTail(of: read) {
+            await readKeptConversation()
         }
+        await keeper.retryOwedWrites(of: self)
     }
 
     /// Protected data is back: try again what the disk refused.
@@ -2354,8 +2273,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         // gone and the chosen chat's tail handed over first.
         await engine.stop()
         await engine.reset()
-        let tail = Self.recapTail(from: entries, domain: domain)
-        if !tail.isEmpty { await engine.resume(from: tail) }
+        _ = await handTheEngineTheTail(of: entries)
         await readKeptConversation()
     }
 
@@ -2383,50 +2301,6 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         case refused
         /// Filed, as the archive lists it.
         case filed(AskThreadSummary)
-    }
-
-    /// A filing read back: its turns, and how many didn't decode.
-    private struct Filing {
-        let id: UUID
-        let entries: [AskThreadEntry<Row>]
-        let dropped: Int
-    }
-
-    /// A filing of the chat the thread holds, as read: a New Chat that filed
-    /// the chat and couldn't clear the thread after leaves it in both places,
-    /// and so does an open interrupted between writing the chat it opened and
-    /// taking its filing off the list. Nil where the list holds none, or it
-    /// won't read.
-    private func filingOfTheChat(in entries: [AskThreadEntry<Row>]) async -> Filing? {
-        guard let summary = history.first(where: { $0.isSameChat(as: entries) }),
-              case .thread(let filed, let dropped) = await keeper.archive.entries(for: summary.id), !filed.isEmpty
-        else { return nil }
-        return Filing(id: summary.id, entries: filed, dropped: dropped)
-    }
-
-    /// Take the filing of the chat the thread holds into the chat, as `rejoin`
-    /// takes one into the chat on screen: its turns are on screen already,
-    /// joined with the thread's (`AskThreadEntry.merging`), so the chat is
-    /// written as the thread, and the filing then comes off the list, kept on
-    /// disk where the write failed or some of its turns didn't decode.
-    ///
-    /// Left as the thread alone, the chat would be filed over its filing by
-    /// the next New Chat or the next chat opened, with only what the thread
-    /// holds: a turn New Chat stopped, or an outcome or a verdict whose save
-    /// failed, would go.
-    private func takeIn(_ filing: Filing) {
-        keeper.openedChatID = filing.id
-        keeper.history.removeAll { $0.id == filing.id }
-        let ends = keeper.threadEnds
-        // Ended before this runs, the chat is filed by its New Chat or the
-        // open that ended it, over this filing, which holds no turn it lacks.
-        keeper.queueWrite(for: self) { keeper, screen in
-            guard keeper.threadEnds == ends else { return }
-            if await keeper.writeThread(screen.endedTurns), filing.dropped == 0 {
-                await keeper.archive.remove(filing.id)
-            }
-            await keeper.loadHistory()
-        }
     }
 
     /// Open the filing of the chat on screen: a chat in two places that the
@@ -2749,6 +2623,11 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
 
     func show(_ entries: [AskThreadEntry<Row>]) {
         turns = entries.map(readBack)
+    }
+
+    func putAbove(_ entries: [AskThreadEntry<Row>]) {
+        turns = entries.map(readBack) + turns
+        restoreCoaching()
     }
 
     // MARK: - Plumbing

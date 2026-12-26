@@ -28,6 +28,9 @@ protocol AskChatScreen<Row>: AnyObject {
     /// Put `entries` on screen as the whole chat, in place of every turn
     /// there: none, for a chat that ended.
     func show(_ entries: [AskThreadEntry<Row>])
+    /// Put `entries` on screen above every turn there: the saved thread, read
+    /// once the reader has asked something under the empty place it left.
+    func putAbove(_ entries: [AskThreadEntry<Row>])
 }
 
 /// A turn as its chat's file knows it: its question, and when it was asked
@@ -501,6 +504,152 @@ final class AskChatKeeper<Row: AskRow> {
 
     var writesAreOwed: Bool {
         heldThread == .unfiled || saveOwed || !deletionOwed.isEmpty || !filingsOwed.isEmpty
+    }
+
+    // MARK: - Reading the thread back
+
+    /// Read the thread back at a launch, put it on `screen`, and return it,
+    /// for the engine to be handed its tail: empty where none came back. Once
+    /// it returns, the thread can be saved (`threadIsRead`).
+    ///
+    /// Listening for protected data from before the read, not once it has
+    /// failed: protected data coming back between the two would reach nobody,
+    /// and a thread that reads by then would stay held, its notice up, until
+    /// the screen next came back. A word that lands while the read is under
+    /// way waits for it (`AskConversationStore.retryWhatWaitsOnTheDisk()`),
+    /// and the store ends the listening where the read left nothing waiting
+    /// (`stopWatchingIfNothingWaits()`).
+    func restore(onto screen: any AskChatScreen<Row>) async -> [AskThreadEntry<Row>] {
+        defer { threadIsRead = true }
+        guard keepsChats else {
+            forgetLastLaunchsAttachments()
+            return []
+        }
+        watchForProtectedData()
+        // Before the list is read, so a thread set aside on an earlier launch
+        // that reads now is in it.
+        await thread.recoverSetAside(into: archive.files)
+        await loadHistory()
+        guard !screen.hasTurns else { return [] }
+        switch await thread.load() {
+        case .thread(let entries, _):
+            // Read in part, it opens with the turns that decode: the thread
+            // store has kept the file whole beside it, and a launch that reads
+            // the rest puts them back (`AskThreadStore.load()`), so saving
+            // these over it costs the reader nothing. Filed too, it opens
+            // joined with its filing (`takeIn`).
+            let filing = await filingOfTheChat(in: entries)
+            let restored = joined(entries, with: filing)
+            screen.show(restored)
+            if let filing { takeIn(filing, on: screen) }
+            return restored
+        case .empty:
+            return []
+        case .unreadable:
+            // There is a thread and it couldn't be read. Restoring nothing is
+            // right; *writing* over it is not. A thread this build can make
+            // nothing of (bytes that aren't one, or no turn that decodes) is
+            // set aside so the next answer has its place. One that couldn't
+            // be read at all may be a good one, and stays where it is until
+            // it can be read (`rereadHeldThread`).
+            readFailed = true
+            // Still listening, from before the read.
+            if await !thread.setAsideIfNotAThread() { heldThread = .unreadable }
+            return []
+        }
+    }
+
+    /// Read the thread that couldn't be read at all again, where one holds
+    /// its place, and when it reads, put its turns above the ones asked
+    /// since, so neither is lost, and let the thread be saved again. Returns
+    /// it where nothing has been asked since: the engine is owed its tail.
+    ///
+    /// Not if the chat has changed meanwhile: New Chat sets that thread aside
+    /// and Delete All Chats deletes it, and either ends the chat it would
+    /// have gone into.
+    func rereadHeldThread(onto screen: any AskChatScreen<Row>) async -> [AskThreadEntry<Row>]? {
+        guard heldThread == .unreadable else { return nil }
+        let requests = chatRequests
+        let read = await thread.load()
+        var filing: Filing?
+        if case .thread(let entries, _) = read { filing = await filingOfTheChat(in: entries) }
+        guard heldThread == .unreadable, requests == chatRequests else { return nil }
+        switch read {
+        case .thread(let onDisk, _):
+            let askedSince = screen.hasTurns
+            // Joined with its filing, as a launch joins it (`takeIn`).
+            let entries = joined(onDisk, with: filing)
+            screen.putAbove(entries)
+            heldThread = nil
+            readFailed = false
+            if let filing { takeIn(filing, on: screen) } else { save(from: screen) }
+            return askedSince ? nil : entries
+        case .empty:
+            // Gone meanwhile: nothing holds the place, and nothing explains.
+            heldThread = nil
+            readFailed = false
+            save(from: screen)
+        case .unreadable:
+            // Read now, and not a thread: set aside as a launch would set it
+            // aside. Still locked, it waits on. The chat ended as it moved
+            // leaves the place to that end's own writes, which may hold it for
+            // a chat that is nowhere else (`HeldThread.unfiled`).
+            let ends = threadEnds
+            guard await thread.setAsideIfNotAThread(), threadEnds == ends else { return nil }
+            heldThread = nil
+            save(from: screen)
+        }
+        return nil
+    }
+
+    /// A filing read back: its turns, and how many didn't decode.
+    private struct Filing {
+        let id: UUID
+        let entries: [AskThreadEntry<Row>]
+        let dropped: Int
+    }
+
+    /// A filing of the chat the thread holds, as read: a New Chat that filed
+    /// the chat and couldn't clear the thread after leaves it in both places,
+    /// and so does an open interrupted between writing the chat it opened and
+    /// taking its filing off the list. Nil where the list holds none, or it
+    /// won't read.
+    private func filingOfTheChat(in entries: [AskThreadEntry<Row>]) async -> Filing? {
+        guard let summary = history.first(where: { $0.isSameChat(as: entries) }),
+              case .thread(let filed, let dropped) = await archive.entries(for: summary.id), !filed.isEmpty
+        else { return nil }
+        return Filing(id: summary.id, entries: filed, dropped: dropped)
+    }
+
+    /// The thread as read, joined with a filing of the same chat, if any, and
+    /// with what came of a proposal since either was written.
+    private func joined(_ onDisk: [AskThreadEntry<Row>], with filing: Filing?) -> [AskThreadEntry<Row>] {
+        withLateOutcomes(filing.map { AskThreadEntry.merging($0.entries, into: onDisk) } ?? onDisk)
+    }
+
+    /// Take the filing of the chat the thread holds into the chat, as `rejoin`
+    /// takes one into the chat on screen: its turns are on screen already,
+    /// joined with the thread's (`AskThreadEntry.merging`), so the chat is
+    /// written as the thread, and the filing then comes off the list, kept on
+    /// disk where the write failed or some of its turns didn't decode.
+    ///
+    /// Left as the thread alone, the chat would be filed over its filing by
+    /// the next New Chat or the next chat opened, with only what the thread
+    /// holds: a turn New Chat stopped, or an outcome or a verdict whose save
+    /// failed, would go.
+    private func takeIn(_ filing: Filing, on screen: any AskChatScreen<Row>) {
+        openedChatID = filing.id
+        history.removeAll { $0.id == filing.id }
+        let ends = threadEnds
+        // Ended before this runs, the chat is filed by its New Chat or the
+        // open that ended it, over this filing, which holds no turn it lacks.
+        queueWrite(for: screen) { keeper, screen in
+            guard keeper.threadEnds == ends else { return }
+            if await keeper.writeThread(screen.endedTurns), filing.dropped == 0 {
+                await keeper.archive.remove(filing.id)
+            }
+            await keeper.loadHistory()
+        }
     }
 
     // MARK: - What came of a proposal, off the screen
