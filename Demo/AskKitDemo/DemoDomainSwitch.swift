@@ -102,8 +102,9 @@ struct DemoDomainSwitch: ViewModifier {
                         }
                         // Monochrome, as the demo's other bar items are.
                         .symbolRenderingMode(.monochrome)
-                        .accessibilityLabel(Text(verbatim: DemoDomainChoice.switchName))
-                        .accessibilityValue(Text(verbatim: host.choice.name))
+                        // The domain in the label, since a bar item drops an
+                        // `accessibilityValue`.
+                        .accessibilityLabel(Text(verbatim: host.choice.switchLabel))
                         .accessibilityInputLabels([
                             Text(verbatim: DemoDomainChoice.switchName), Text(verbatim: host.choice.name)
                         ])

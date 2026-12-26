@@ -2141,7 +2141,9 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         done.tap()
         let menu = app.buttons[DemoAccessibility.domainMenu]
         XCTAssertTrue(menu.waitForExistence(timeout: uiTimeout))
-        wait(menu, value: DemoDomainChoice.library.name, "On the library, though the launch opened on the assistant.")
+        XCTAssertEqual(
+            menu.label, DemoDomainChoice.library.switchLabel, "On the library, though the launch opened on the assistant."
+        )
     }
 
     /// The composer's accessory button runs the host's action. The demo's
@@ -2434,11 +2436,10 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(question(libraryQuestion, in: app).waitForExistence(timeout: uiTimeout))
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
         let menu = app.buttons[DemoAccessibility.domainMenu]
-        XCTAssertEqual(menu.label, DemoDomainChoice.switchName, "The switch says what it switches.")
-        wait(menu, value: DemoDomainChoice.library.name, "The library is on screen.")
+        XCTAssertEqual(menu.label, DemoDomainChoice.library.switchLabel, "What it switches, and the library on screen.")
 
         switchDomain(to: .assistant, in: app)
-        wait(menu, value: DemoDomainChoice.assistant.name, "The assistant is.")
+        wait(menu, label: DemoDomainChoice.assistant.switchLabel)
         XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout), "On a thread of its own, at its first screen.")
         let assistantQuestion = starters.buttons.element(boundBy: 0).label
         XCTAssertNotEqual(assistantQuestion, libraryQuestion, "Its own starters.")
@@ -2452,7 +2453,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             "The library's thread is as it was left."
         )
         XCTAssertFalse(question(assistantQuestion, in: app).exists, "And holds nothing the assistant was asked.")
-        wait(menu, value: DemoDomainChoice.library.name, "The switch names the library.")
+        XCTAssertEqual(menu.label, DemoDomainChoice.library.switchLabel, "The switch names the library.")
 
         switchDomain(to: .assistant, in: app)
         XCTAssertTrue(
@@ -2484,13 +2485,12 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// Pick `choice` in the bar's menu of domains.
     ///
     /// The menu's item by its name, which is the item's alone: the bar's button
-    /// is labelled with what it switches, and has the domain on screen as its
-    /// value.
+    /// is labelled with what it switches as well (`DemoDomainChoice.switchLabel`).
     @MainActor
     private func switchDomain(to choice: DemoDomainChoice, in app: XCUIApplication) {
         let menu = app.buttons[DemoAccessibility.domainMenu]
         XCTAssertTrue(menu.waitForExistence(timeout: uiTimeout), "The bar has the switch.")
-        XCTAssertNotEqual(menu.value as? String, choice.name, "A switch to the domain on screen tests nothing.")
+        XCTAssertNotEqual(menu.label, choice.switchLabel, "A switch to the domain on screen tests nothing.")
         menu.tap()
         let item = app.buttons.matching(NSPredicate(format: "label == %@", choice.name)).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: uiTimeout), "The menu offers \(choice.name).")

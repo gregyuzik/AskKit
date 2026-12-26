@@ -279,6 +279,8 @@ nonisolated enum DemoDomainChoice: String, CaseIterable, Sendable {
     /// What the switch is called where only its symbol shows: what it chooses,
     /// not what is chosen.
     static let switchName = "Ask About"
+    /// What the switch says while this domain is on screen.
+    var switchLabel: String { "\(Self.switchName), \(name)" }
 
     /// The name in the menu. "Your Things" for the library, after the first
     /// screen's "Ask about your things", and not "Library", which is the
