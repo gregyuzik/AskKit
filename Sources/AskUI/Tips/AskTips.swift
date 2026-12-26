@@ -185,12 +185,12 @@ nonisolated enum AskTipGates {
     static let chatDelete = Tips.Parameter(AskTipGates.self, "chatDelete", false, .transient)
 
     /// How long a gate holds open on a screen before the screen writes it
-    /// (`AskScreen.settleTipGates()`): past the 12 ms a rebuilt screen took to
+    /// (`AskTipSurfaces.settle(on:)`): past the 12 ms a rebuilt screen took to
     /// hear the keyboard already up, and the 438 ms a cold keyboard's show
-    /// trails the composer's focus (`AskScreen.composerHeldUp`).
+    /// trails the composer's focus (`AskComposerRaise.keyboardWait`).
     static let settling = Duration.milliseconds(500)
 
-    /// What a screen settles its gates on (`AskScreen.settleTipGates()`): its
+    /// What a screen settles its gates on (`AskTipSurfaces.settle(on:)`): its
     /// reading, nil while the reader is in another window, and on visionOS how
     /// many times its window has been resized, after each of which the tips
     /// settle again.
@@ -402,7 +402,7 @@ extension View {
 
 extension EnvironmentValues {
     /// The tips' gates as the screen has settled them, which `AskScreen` sets
-    /// in the environment (`settledTipGates`), so a view draws its tip only
+    /// in the environment (`AskDrawsSettledTips`), so a view draws its tip only
     /// while its own surface is uncovered as well as while TipKit has the tip
     /// current. TipKit's status can lag a gate that has gone false, and kept
     /// a starter tip up over the keyboard (iPhone Duo simulator, 2026-10-31).

@@ -3,11 +3,6 @@
 public import AskCore
 public import SwiftUI
 import TipKit
-#if !os(macOS)
-// For the pasteboard item's type identifier: `setItems(_:options:)` takes a
-// dictionary keyed by type, where `.string` takes a bare string.
-import UniformTypeIdentifiers
-#endif
 
 /// The id of the 12 pt spacer under the last turn: the scroll target for the
 /// follow and for the scroll that brings a new question into view. Scrolled to
@@ -75,35 +70,38 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// The host's row type, which the tiles and the other views are handed.
     public typealias Row = Domain.Row
 
-    @Bindable private var store: AskConversationStore<Domain>
+    // What the host hands the screen is internal, not private: each modifier
+    // makes the next screen out of it (`AskScreenModifiers.swift`).
+
+    let store: AskConversationStore<Domain>
     /// Everything else the host hands the screen besides its four views, in
     /// one value a modifier carries over whole (`AskScreenConfiguration`).
-    private(set) var configuration: AskScreenConfiguration
-    private let mark: (Bool) -> Mark
+    var configuration: AskScreenConfiguration
+    let mark: (Bool) -> Mark
     /// The bank under an answer. It comes back as one view, so its tiles can
     /// only be brought in one by one from inside it, which is why the bank is
     /// AskKit's `AskTileGrid`.
     ///
     /// Handed the turn with the rows its answer chose. A host that passed the
     /// rows-only builder has it wrapped to leave the turn unread.
-    private let tiles: (AskTurn<Row>, [Row]) -> Tiles
+    let tiles: (AskTurn<Row>, [Row]) -> Tiles
     /// What the evidence line's chevron opens, and whether the line has one
     /// (`evidenceDisclosure(_:)`).
-    private let evidenceDisclosure: (AskTurn<Row>) -> Disclosure
+    let evidenceDisclosure: (AskTurn<Row>) -> Disclosure
     /// Drawn under every turn, always visible: a callout, not a disclosure. A
     /// call to action the reader is meant to see, such as a button, can't sit
     /// behind a chevron.
-    private let answerFooter: (AskTurn<Row>) -> Footer
+    let answerFooter: (AskTurn<Row>) -> Footer
 
     private var accent: Color { configuration.accent }
     private var spectrum: AskSpectrum? { configuration.spectrum }
     private var nothingToAskAction: AskNothingToAskAction? { configuration.nothingToAskAction }
-    private var onAttach: (() -> Void)? { configuration.onAttach.map(holdingTips) }
+    private var onAttach: (() -> Void)? { configuration.onAttach.map(tips.holding) }
     private var composerAccessory: AskComposerAccessory? {
         configuration.composerAccessory.map {
             AskComposerAccessory(
                 systemImage: $0.systemImage, label: $0.label, identifier: $0.identifier,
-                action: holdingTips($0.action)
+                action: tips.holding($0.action)
             )
         }
     }
@@ -120,69 +118,17 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// id: the pill always means the end, and tapping it twice for the same
     /// last turn has to move the thread both times.
     @State private var jumpRequest = 0
-    /// The composer bar's measured height, so the jump pill and the space under
-    /// the first screen clear the bar as it is now: the field grows to four
-    /// lines. 72 is a placeholder until the bar's first layout is measured.
-    @State private var composerHeight: CGFloat = 72
-
-    /// Whether the bar is showing Done.
-    ///
-    /// **A mirror of `isComposerFocused`, set inside `withAnimation`.** A
-    /// `@FocusState` flip arrives from the system outside any transaction, so
-    /// a toolbar item keyed on it appears and disappears with no animation
-    /// while the bar's own layout animates around it.
-    @State private var showsDoneItem = false
+    /// When the composer is up and when it rests in a host's slot, and what
+    /// the focus and the keyboard move with it. This screen tells it both.
+    @State private var raise = AskComposerRaise()
     /// Whether the screen's bars are in iPhone Duo's strip at the side of the
     /// display rather than along its top (`AskBarStripReader`). False off
     /// iOS, where there is no strip.
     @State private var barsAreInStrip = false
-    /// Whether this screen's own keyboard is up, for the first screen to make
-    /// room for: `firstScreenIsMakingRoom` says where it does, and
-    /// `AskFirstScreen` how.
-    ///
-    /// **Changed by the keyboard reaching the screen (`keyboardMoved(isUp:)`),
-    /// and not mirrored from focus**, which lands 59 to 438 ms before the
-    /// keyboard starts to move and leaves after it has started back. Only for
-    /// this screen's own field: a keyboard raised for a host's field moves
-    /// nothing here but what it covers.
-    ///
-    /// On the thread as well as the first screen: that is what lets New Chat,
-    /// tapped with the keyboard up, build the first screen already making room,
-    /// and what raises the composer out of a host's tab bar slot on either
-    /// screen (`composerRests`). On iOS alone: the Mac has no keyboard to make
-    /// room for, and visionOS draws its own outside the window.
-    @State private var firstScreenMakesRoom = false
-    /// Whether the software keyboard is over the foot of the screen, whichever
-    /// field it is up for (`AskKeyboardReader`). Always false off iOS.
-    @State private var keyboardIsUp = false
-    /// The composer drawn in its place behind a host's slot's face, from the
-    /// focus that brings the keyboard until the keyboard comes: opaque before
-    /// the rise starts, so it comes up whole rather than fading in on the way.
-    @State private var composerAwaitsKeyboard = false
-    /// The composer up for a reader typing with no keyboard on screen (a
-    /// hardware keyboard, Full Keyboard Access, a braille display), where no
-    /// show arrives to raise it out of a host's tab bar slot. Set once focus
-    /// has held 600 ms without a keyboard; `composerRests` has why. The slot
-    /// empties while it's up, so the composer comes up in the face's place
-    /// rather than over it (`askComposerSlotHeldUp`), and it's put down as
-    /// the screen goes.
-    @State private var composerHeldUp = false
-    /// Whether the field is in the hierarchy to take a host's request for the
-    /// composer: set as the screen's first task delivers a request that was
-    /// waiting for it, and cleared as the screen goes. Only from then on does
-    /// the window coming to the front deliver a request (`windowAppearsActive`),
-    /// so that never focuses a field that isn't there yet, or one a tab switch
-    /// has taken away.
-    @State private var takesHostFocus = false
-    /// The host's request this screen took last, and when, for its window
-    /// losing the active appearance just after to hand it on
-    /// (`AskHostFocusHandOver`). Nil once handed on, and as the screen goes.
-    @State private var hostFocusTake: AskHostFocusTake?
-    /// Whether this screen has handed a host's request on and its field still
-    /// holds the focus it took for it: the field lets it go once another
-    /// window's screen takes the request, and keeps it if this window comes
-    /// back to the front and takes it again.
-    @State private var hostFocusHandedOver = false
+    /// What this screen does with a host's request for the composer: takes it
+    /// in the window the reader is in, and hands it to the window they turn
+    /// out to be in.
+    @State private var hostFocus = AskHostFocus()
     #if os(iOS) || os(visionOS)
     /// The window this screen is in, where its composer looks for an input
     /// method's marked text (`askScreenWindow`), and which on iOS the
@@ -224,21 +170,23 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     @State private var ownThreadScrolls = 0
     /// Whether the list of chats is up.
     @State private var showsHistory = false
-    /// The tips' gates as this screen last wrote them (`settleTipGates()`),
-    /// which the views drawing the tips read (`askTipGates`). All closed while
-    /// the window is at the back, so only the window the reader is in draws
-    /// a tip.
-    @State private var settledTipGates = AskTipGates.Reading()
-    /// Whether the reader has tapped the button before the field since this
-    /// screen's last question or new chat, which closes the tips' gates
-    /// (`holdingTips(_:)`).
-    @State private var accessoryHoldsTips = false
-    #if os(visionOS)
-    /// How many times the window has changed size, which the tips' gates
-    /// settle again on (`settleTipGates()`): a visionOS popover doesn't
-    /// outlive a resize.
-    @State private var windowResizes = 0
-    #endif
+    /// Whether the bar is showing Done.
+    ///
+    /// **A mirror of `isComposerFocused`, set inside `withAnimation`.** A
+    /// `@FocusState` flip arrives from the system outside any transaction, so
+    /// a toolbar item keyed on it appears and disappears with no animation
+    /// while the bar's own layout animates around it.
+    ///
+    /// **A `@State`, and not `AskComposerRaise`'s with the rest.** A host can
+    /// have a bar item of its own that comes back as the keyboard goes, as the
+    /// demo's domain switch does. Written to a `@State`, Done leaves in an
+    /// update after the one that brings the host's item, which slides in beside
+    /// it. Written to an `@Observable`, both reach the bar in one, and it
+    /// changes the one item for the other in place.
+    @State private var showsDoneItem = false
+    /// When this screen's tips may show, which the button before the field
+    /// holds back from its tap on (`AskTipSurfaces.holding(_:)`).
+    @State private var tips = AskTipSurfaces()
     /// Where VoiceOver's focus goes next, until the element it names takes it
     /// (`AskVoiceOverTarget`): the first screen's headline after New Chat,
     /// and the composer's field after Edit & Resend or a tap on the face in a
@@ -284,21 +232,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// (`askComposerSlot`), which keeps this screen's own composer down until
     /// its keyboard is up (`composerRests`).
     @Environment(\.askComposerRestsInSlot) private var composerRestsInSlot
-    /// Whether an item is pushed over this screen, for a host's slot to put
-    /// its face away (`AskComposerSlotCover`). This screen reports it, and the
-    /// slot sets it in the environment only while the Ask tab is up.
-    @Environment(\.askComposerSlotCover) private var slotCover
-    /// Where a host's slot hears this screen's accent and accessory button,
-    /// for its face to draw with (`askComposerSlotFaceStyle`).
-    @Environment(\.askComposerSlotFaceStyle) private var slotFaceStyle
-    /// Where a host's slot hears that this screen's composer is up over its
-    /// face (`askComposerSlotRaised`).
-    @Environment(\.askComposerSlotRaised) private var slotRaised
     /// A tap on the face in this window's slot, asking this screen and no
     /// other for the composer (`askComposerSlotFocusRequest`).
     @Environment(\.askComposerSlotFocusRequest) private var slotFocusRequest
     /// Whether this screen's window is the one the reader is in, which takes
-    /// a host's request for the composer (`deliverComposerFocus(_:)`).
+    /// a host's request for the composer (`AskHostFocus`).
     ///
     /// **The window's active appearance, not the key window.** With two
     /// windows of the demo side by side on an iPad mini (iOS 27.2), each read
@@ -328,14 +266,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// (`AskNavigationBarMinimization`) and takes the face out of a host's slot
     /// (`AskComposerSlotCover`).
     private var itemIsPushed: Bool { hostPageIsPushed || itemPageIsPushed }
-    #if os(iOS)
-    /// Whether the navigation bar minimizes as the reader scrolls down now.
-    private var navigationBarMayMinimize: Bool {
-        AskNavigationBarMinimization.minimizes(
-            showsDoneItem: showsDoneItem, itemIsPushed: itemIsPushed, threadScrollsItself: threadScrollsItself
-        )
-    }
-    #endif
     // A tab bar along the bottom is where the composer has a capsule to line
     // up with: `composerMargin` says what with. iPadOS hangs the bar off the
     // top in regular width and there is nothing below to match, and the Mac
@@ -349,10 +279,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// Set for as long as the host has a slot, whichever tab is up, so the
     /// branch on it never changes under a screen (`withComposer(_:)`).
     @Environment(\.askComposerSlotTabBar) private var slotTabBar
-    /// Where a host's slot hears that this screen holds its composer up with
-    /// no keyboard on screen (`composerHeldUp`), set in the environment only
-    /// while the Ask tab is up.
-    @Environment(\.askComposerSlotHeldUp) private var slotHeldUp
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     // Compact height is a phone on its side, where the first screen never
     // makes room for the keyboard: `firstScreenIsMakingRoom` says why.
@@ -408,10 +334,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             current: store.currentSummary,
             history: store.history,
             accent: accent,
-            onOpen: { summary, report in Task { await store.openThread(summary, reporting: report) } },
+            onOpen: openChat,
             onDelete: deleteChat,
-            // Animated as New Chat is, since the chat on screen ends here too.
-            onDeleteAll: { withAnimation(reduceMotion ? .none : AskStage.animation) { store.deleteAllThreads(from: screenID) } }
+            onDeleteAll: deleteAllChats
         )
         .task { await store.loadHistory() }
     }
@@ -469,11 +394,15 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     ///
     /// The banners scroll in half the height at the accessibility sizes,
     /// where they would otherwise take the thread's (`AskScreenBanners`).
-    private var conversation: some View {
+    ///
+    /// **Built in `AskFoldPanes`' body, not in this one's**, so what is read
+    /// here runs that again and not the screen's modifiers. Internal for the
+    /// test of what that is (`AskThreadShapeTests`).
+    var conversation: some View {
         withComposer(
             AskScreenBanners {
-                quotaBanner
-                unreadableThreadBanner
+                AskQuotaNotice(store: store, reduceMotion: reduceMotion)
+                AskUnreadableThreadNotice(store: store, reduceMotion: reduceMotion)
             } content: {
                 content
             }
@@ -500,7 +429,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             }
         }
         .background {
-            AskKeyboardReader(window: screenWindow) { keyboardMoved(isUp: $0) } barsRose: { barsRose() }
+            AskKeyboardReader(window: screenWindow) { isUp in
+                raise.keyboardMoved(isUp: isUp, fieldIsFocused: isComposerFocused)
+            } barsRose: {
+                barsRose()
+            }
         }
         #elseif os(visionOS)
         // For the window alone (`screenWindow`): nothing here goes by its
@@ -520,21 +453,15 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // the photo, the column was there in one frame, ahead of it. A thread
         // stays where it is.
         .animation(reduceMotion ? .none : AskStage.animation, value: store.pendingPhoto != nil)
-        // In a glass group of its own, which outlives the pill, so the pill's
-        // glass materializes as it comes and goes (`askGlassTransition`).
-        //
-        // **Animated on whether it shows, inside the overlay alone.** It flips
-        // on the follow's reading of a scroll, in an update with no animation
-        // of its own, and out here past the Stage's `.animation`: in a screen
-        // recording it came and went between one frame and the next, so the
-        // glass had no transaction to materialize in. Animated here, recorded
-        // on an iPhone 18 Pro simulator, it materialized over six frames and
-        // went over five, after a drag and after a tap. Scoped to the overlay,
-        // the animation reaches the pill and nothing under it, so no frame of
-        // the thread or the composer moves with it (house rule 4).
         .overlay(alignment: .bottom) {
-            AskGlassGroup { jumpPill }
-                .animation(reduceMotion ? .none : AskStage.animation, value: showsJumpPill)
+            AskJumpPill(
+                store: store, follow: follow, raise: raise, restsInSlot: composerRestsInSlot, reduceMotion: reduceMotion
+            ) {
+                jumpRequest += 1
+                // The pill goes as it is pressed, and VoiceOver's focus with
+                // it, to wherever the system put it.
+                voiceOverTarget = .newestTurn
+            }
         }
     }
 
@@ -588,7 +515,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // A trip to an item's page leaves the thread where it was,
                 // though the face leaves the slot under the page.
                 .modifier(AskSlotSpaceKeeper(
-                    composerRests: composerRests, composerIsHeldUp: composerHeldUp, itemIsPushed: itemIsPushed
+                    composerRests: composerRests, composerIsHeldUp: raise.isHeldUp, itemIsPushed: itemIsPushed
                 ))
         }
         #else
@@ -608,9 +535,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         } conversation: {
             conversation
         }
-        // What the views drawing the tips read: each tip shows only while its
-        // gate is settled open here, whatever TipKit says (`settleTipGates()`).
-        .environment(\.askTipGates, settledTipGates)
+        .modifier(AskDrawsSettledTips(tips: tips))
         // Inside the sheet below, whose ground is the system's and not the
         // host's, so the chats there keep AskKit's gray.
         .environment(\.askQuietTextColor, configuration.quietTextColor)
@@ -625,8 +550,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
         } action: { _ in
-            settledTipGates = AskTipGates.Reading()
-            windowResizes += 1
+            tips.windowResized()
         }
         #endif
         #if os(iOS)
@@ -643,7 +567,17 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             foldReading = reading
         }
         #endif
-        .toolbar { toolbarItems }
+        .toolbar {
+            AskScreenToolbar(
+                hasTurns: store.hasTurns, isTyping: showsDoneItem,
+                showsHistory: AskHistoryItem.shows(
+                    offersHistory: store.offersHistory, listsChats: foldArrangement.listsChats,
+                    isTyping: showsDoneItem, barsAreInStrip: barsAreInStrip
+                ),
+                onDone: putKeyboardAway, onHistory: openHistory,
+                onNewChat: { withAnimation(reduceMotion ? .none : AskStage.animation) { store.startOver(from: screenID) } }
+            )
+        }
         #if os(iOS) || os(macOS)
         // What the menu bar's items for the newest turn act on (`AskCommands`),
         // for the window this screen is in: flags from the thread's shape,
@@ -680,53 +614,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             guard !Task.isCancelled else { return }
             threadScrollsItself = false
         }
-        // **The navigation bar minimizes as the reader scrolls down**, SDK 27's
-        // `toolbarMinimizationBehavior`, and comes back as they scroll up.
-        //
-        // **`.never` while the thread moves on the screen's own scroll**
-        // (`threadScrollsItself`), so the screen never moves its own chrome
-        // while an answer arrives or a chat opens. `.onScrollDown` can't tell
-        // whose scroll it read: an earlier chat opened beside a fold minimized
-        // the bar every time, and following answers to the foot sometimes did
-        // (`AskNavigationBarMinimization`).
-        //
-        // **`.never` while Done is showing.** A minimized bar hides its items,
-        // and Done is one of them: the keyboard would come up under a bar with
-        // nothing in it. Pinned, the bar opens as the keyboard arrives, Done is
-        // there to put it away, and the bar stays open after it until the
-        // reader scrolls down again.
-        //
-        // **`.never` while a page is pushed over the screen**, AskKit's
-        // (`askItemDestination`) or the host's (`askItemIsPushed`), from the
-        // push's own update: a page with a large title can hang the app when
-        // it's pushed under a minimized bar (`AskNavigationBarMinimization`).
-        //
-        // **The safe area stays the open bar's**, so the bar minimizes and
-        // opens over a thread that stays where it is. By default the safe
-        // area follows the bar, and a bar that opens with no scroll behind it,
-        // as one does under a pushed page, pushes the thread down by its 54 pt:
-        // a reader who opened an item came back 54 pt from where they were
-        // (`AskNavigationBarMinimization`).
-        //
-        // The navigation bar alone. The tab bar is the host's, which minimizes
-        // it with `tabBarMinimizeBehavior(.onScrollDown)` on its own `TabView`:
-        // this modifier's `.tabBar` placement minimizes nothing, since SDK 27
-        // documents `.navigationBar` as the one placement it supports.
-        // iOS only: `.onScrollDown` and `.never` exist nowhere else.
         #if os(iOS)
-        .toolbarMinimizationBehavior(navigationBarMayMinimize ? .onScrollDown : .never, for: .navigationBar)
-        .toolbarMinimizationSafeAreaAdjustment(.disabled, for: .navigationBar)
-        .onChange(of: navigationBarMayMinimize, initial: true) { _, may in follow.barMayMinimize(may) }
-        // **While the reader types, the bar strip keeps the screen's items and
-        // minimizes the tab bar.** iPhone Duo moves every bar into one strip
-        // at the side, and the keyboard shortens it: on the outer display
-        // turned there isn't height for the tab bar, Done, New Chat and
-        // History together. By default the items overflow first and the tab
-        // bar stays, the right order for a screen moved about in, and the
-        // wrong one for a reader mid-question, who needs Done to put the
-        // keyboard away and has no use for the tabs until they have.
-        // Not seen on the device.
-        .modifier(AskTypingKeepsBarItems(isTyping: showsDoneItem, barsAreInStrip: $barsAreInStrip))
+        .modifier(AskScreenBars(
+            follow: follow, showsDoneItem: showsDoneItem, itemIsPushed: itemIsPushed,
+            threadScrollsItself: threadScrollsItself, barsAreInStrip: $barsAreInStrip
+        ))
         #endif
         // **The headline takes VoiceOver's focus once the sheet has gone.**
         // Delete All Chats closes the sheet as it empties the thread, and a
@@ -741,17 +633,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             AskThreadHistorySheet(
                 current: store.currentSummary,
                 history: store.history,
-                onOpen: { summary, report in Task { await store.openThread(summary, reporting: report) } },
+                onOpen: openChat,
                 onDelete: deleteChat,
-                // Animated as New Chat is, since the chat on screen ends here too.
                 onDeleteAll: {
                     headlineAwaitsSheet = true
-                    withAnimation(reduceMotion ? .none : AskStage.animation) { store.deleteAllThreads(from: screenID) }
+                    deleteAllChats()
                 }
             )
             // Set again here: the sheet is presented from outside the
             // modifier that sets it for the screen.
-            .environment(\.askTipGates, settledTipGates)
+            .modifier(AskDrawsSettledTips(tips: tips))
         }
         // Under the title beside iPhone Duo's bar strip as well, where the
         // title stands over the content, so it needs no `barsAreInStrip`
@@ -765,96 +656,36 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             guard !Task.isCancelled else { return }
             // After a suspension, so the field is in the hierarchy to take it:
             // a request made before this screen existed is still waiting.
-            takesHostFocus = true
-            deliverComposerFocus(store.composerFocusRequest)
+            deliverComposerFocus(hostFocus.screenIsReady(isInFront: windowAppearsActive, store: store))
             // Arms the warm session too, rather than making one: it is made as
             // a question begins, since a warm session on Private Cloud Compute
             // costs a request of the reader's daily quota.
             await store.refresh(warmingFor: screenID)
         }
-        // The face in a host's tab bar slot (`askComposerSlot`) draws with
-        // this screen's accent and the button before its field,
-        // handed to this window's slot and no other's. The thread coming back from under a
-        // pushed item gives the slot back its face (`AskComposerSlotCover`).
-        .onAppear {
-            writeSlotFaceStyle()
-            updateSlotCover { $0.screenAppeared() }
-            // Where this begins the reader's visit, the tips hear of it
-            // (`AskVisits`).
-            AskTips.screenAppeared(screenID)
-        }
-        // **The tips' gates, from the window the reader is in** (`tipGates`,
-        // `readerIsInWindow`), each opening only once it has held
-        // (`settleTipGates()`). They're the app's, not the window's, so a
-        // screen in a window at the back writes nothing, and the one coming to
-        // the front writes its own. A task, so it runs again as the screen
-        // comes back from a tab or a pushed item, with the gates its going
-        // closed.
-        .task(id: tipSettling) { await settleTipGates() }
-        // A host's accent can change on screen, such as one that dims with
-        // its window, and so can its accessory button.
-        .onChange(of: slotFaceLook) { _, _ in
-            writeSlotFaceStyle()
-        }
-        // An item's page takes the face out of the slot as it comes in, rather
-        // than once it has settled over it, and a push swiped back before that
-        // brings the face back (`AskComposerSlotCover`).
-        .onChange(of: itemIsPushed) { _, isPushed in
-            updateSlotCover { if isPushed { $0.itemPushed() } else { $0.itemClosed() } }
-        }
+        .modifier(AskSlotReports(
+            raise: raise, accent: accent, accessory: slotFaceAccessory, itemIsPushed: itemIsPushed,
+            foldNarrowsConversation: foldArrangement.narrowsConversation, reduceMotion: reduceMotion
+        ))
+        // Where this begins the reader's visit, the tips hear of it
+        // (`AskVisits`).
+        .onAppear { AskTips.screenAppeared(screenID) }
+        .modifier(AskTipsSettle(
+            store: store, tips: tips, follow: follow, raise: raise, itemIsPushed: itemIsPushed,
+            chatsSheetIsUp: showsHistory,
+            paneListsChats: foldArrangement.listsChats && leadingPaneContent == .chats
+        ))
         // The warm session is released on the way out, unless another
         // window's screen is up; the engine keeps it while a conversation is
         // kept.
-        //
-        // A page pushed over the thread leaves the slot's cover with the
-        // screen and marks the screen covered, so the face stays away, or goes
-        // now where the host said nothing of the push. A tab switch has already
-        // taken the cover away, and marks nothing.
         .onDisappear {
-            updateSlotCover { $0.screenDisappeared() }
-            // Its surfaces go with it, so no tip waits to point at a screen
-            // nobody is on. And the visit ends, unless an item pushed over
-            // the screen is what took it (`AskVisits`).
-            if windowAppearsActive { AskTipGates.Reading().write() }
-            settledTipGates = AskTipGates.Reading()
+            tips.screenDisappeared(windowIsInFront: windowAppearsActive)
+            // The visit ends, unless an item pushed over the screen is what
+            // took it (`AskVisits`).
             AskTips.screenDisappeared(screenID, underPushedItem: itemIsPushed)
-            // Focus goes with the screen, and the task that would put a held-up
-            // composer down is cancelled with it. Left up, the composer would
-            // come back raised over a slot that forgot it as the tab went
-            // (`askComposerSlotHeldUp`), two capsules again until the task ran.
-            composerHeldUp = false
-            takesHostFocus = false
-            hostFocusTake = nil
-            hostFocusHandedOver = false
+            raise.screenDisappeared()
+            hostFocus.screenDisappeared()
             Task { [screenID] in await store.screenDisappeared(screenID) }
         }
-        // The slot's face is under the keyboard while the composer is raised,
-        // and takes itself out of VoiceOver's way on this. Written only when it
-        // changes, since the face reads it.
-        .onChange(of: composerRestsInSlot && !composerRests, initial: true) { _, raised in
-            guard let slotRaised, slotRaised.wrappedValue != raised else { return }
-            slotRaised.wrappedValue = raised
-        }
-        #if os(iOS)
-        // A host's slot sits on the tab view, outside the tab that hears where
-        // the tab bar is, so this screen tells it, and the slot holds the face
-        // wherever the bar runs along the bottom rather than in compact width
-        // alone (`AskComposerSlotPolicy.tabBarRunsAlongBottom`). Written only
-        // when it changes, since the slot's whole body reads it.
-        .onChange(of: slotHearsBarAlongBottom, initial: true) { _, runsAlongBottom in
-            guard let slotTabBar, slotTabBar.wrappedValue != runsAlongBottom else { return }
-            slotTabBar.wrappedValue = runsAlongBottom
-        }
-        // A composer held up where no keyboard came would sit over its own
-        // face, so the slot empties while it's up, and the composer stands in
-        // the face's place (`AskComposerSlotPolicy.showsFace`). At once, with no
-        // animation, as the composer takes it: the one looks like the other, so
-        // nothing has to move.
-        .onChange(of: composerHeldUp) { _, heldUp in
-            guard let slotHeldUp, slotHeldUp.wrappedValue != heldUp else { return }
-            slotHeldUp.wrappedValue = heldUp
-        }
-        #endif
         .onChange(of: scenePhase) { _, phase in
             // A tier that was downloading, or off, may be ready now, and a warm
             // session made before the app left may have aged out, which
@@ -881,25 +712,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             voiceOverTarget = .headline
         }
         .onChange(of: store.composerFocusRequest) { taken, request in
-            // A request this screen handed on went to another window's screen
-            // (taken by a claim that wasn't this screen's), so the field here
-            // lets go of the focus the earlier request gave it.
-            if request == nil, hostFocusHandedOver, taken != hostFocusTake?.request {
-                letHandedOverFocusGo()
-            }
-            deliverComposerFocus(request)
+            deliverComposerFocus(hostFocus.requestChanged(
+                from: taken, to: request, isInFront: windowAppearsActive, fieldIsFocused: isComposerFocused, store: store
+            ))
         }
-        // A host's request no screen took, because no window on the store was
-        // in front as it was made, goes to the window that comes to the front:
-        // a launch with the app not yet in front, the Mac's app in the
-        // background, the host's own window in front with no Ask screen in it,
-        // or a request handed on by the screen whose window this one has just
-        // taken the front from (`AskHostFocusHandOver`), which is what this
-        // window losing it starts.
         .onChange(of: windowAppearsActive) { _, active in
-            guard active else { return handHostFocusOver() }
-            guard takesHostFocus else { return }
-            deliverComposerFocus(store.composerFocusRequest)
+            guard active else { return hostFocus.windowWentBack(fieldIsFocused: isComposerFocused, store: store) }
+            deliverComposerFocus(hostFocus.windowCameToFront(store: store))
         }
         // The face in this window's slot was tapped: the field here takes
         // focus, and the keyboard coming raises the composer over the face.
@@ -950,33 +769,17 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             #endif
         }
         .onChange(of: isComposerFocused) { _, focused in
-            withAnimation(reduceMotion ? .none : AskStage.animation) { showsDoneItem = focused }
-            composerAwaitsKeyboard = focused && composerRests
-            // The reader came to the composer from another field, with the
-            // keyboard up already.
-            if focused, keyboardIsUp, !firstScreenMakesRoom {
-                withAnimation(reduceMotion ? .none : AskStage.animation) { firstScreenMakesRoom = true }
-            }
+            let animation: Animation? = reduceMotion ? .none : AskStage.animation
+            withAnimation(animation) { showsDoneItem = focused }
+            raise.focusChanged(focused, inSlot: composerRestsInSlot, animation: animation)
         }
         #if os(iOS)
-        // The fallback for raising the composer out of a host's slot
-        // (`composerHeldUp`). Focus was logged 59 to 438 ms before the
-        // keyboard's show, so 600 ms of focus with no show is a reader with no
-        // keyboard on screen. Focus dropping takes it down, keyboard or not.
-        .task(id: showsDoneItem) {
-            guard showsDoneItem else {
-                composerHeldUp = false
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled, showsDoneItem, composerRestsInSlot, !firstScreenMakesRoom else { return }
-            composerHeldUp = true
-        }
+        // The fallback for raising the composer out of a host's slot, where no
+        // keyboard comes to raise it.
+        .task(id: showsDoneItem) { await raise.awaitKeyboard(inSlot: composerRestsInSlot) }
         #endif
         .onChange(of: store.lastTurnID) { _, id in
-            // The reader is back from whatever the button before the field
-            // presented (`holdingTips(_:)`).
-            accessoryHoldsTips = false
+            tips.turnChanged()
             // **A new question lands at the foot of the thread, and the
             // thread follows its own foot as the answer arrives.**
             // `AskScrollFollow` is the whole of that behavior. Why not pin the
@@ -1010,142 +813,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             }
             follow.turnStarted()
         }
-        // Keyed on which turn ended, not on what the line says: two grounded
-        // answers in a row produce the same string, and `onChange` on the
-        // string alone would announce the first and go silent for the second.
-        // House rule 8 wants every terminal state spoken. The line is
-        // `AskAnnouncement`'s for the turn the store says ended, looked up by
-        // its id rather than taken from `turns.last`.
-        //
-        // **Once for the app, and not over a line VoiceOver is reading**
-        // (`AskSpeechLedger`): a failure, or a card that is the whole answer,
-        // a beat later, and only if its line hasn't claimed it as VoiceOver's
-        // focus landed there from the wait row, and every other ending a
-        // main-actor turn later
-        // (`AskUnclaimedEnding`). A second window's screen finds it claimed.
-        .onChange(of: store.lastTerminalTurn) { _, ended in
-            guard let ended, let turn = store.turns.first(where: { $0.id == ended }),
-                  let line = AskAnnouncement.terminal(for: turn) else { return }
-            Task { @MainActor in
-                await AskUnclaimedEnding.speak(
-                    .ending(ended), after: AskUnclaimedEnding.wait(before: turn),
-                    stands: { store.turns.contains { $0.id == ended } },
-                    // `.high`, and an `AttributedString` because that is the
-                    // only shape the priority can ride on. At default priority
-                    // VoiceOver speaks the refocused send button over this —
-                    // the announcement house rule 8 asks for, lost to the
-                    // focus change that follows it.
-                    announce: { AskSpeech.announce(line, priority: .high) }
-                )
-            }
-        }
-        // **The quota banner says its line once as it arrives**, at low
-        // priority, so a reader who can't see it learns when Private Cloud
-        // Compute comes back without having to come across the banner. It
-        // arrives with the failure it explains, whose own line the ending
-        // speaks at high priority; this one adds the reset. Once for the app
-        // however many screens show it, and again only once the banner has
-        // gone, with the reset or the chat, and a question has failed on the
-        // quota again (`AskSpeechLedger`).
-        .onChange(of: store.showsQuotaBanner, initial: true) { _, shows in
-            guard AskSpeech.ledger.claim(.quotaReached, while: shows) else { return }
-            AskSpeech.announce(AskQuotaBanner.line(resetDate: store.status.resetDate), priority: .low)
-        }
-        // And so does the banner over a first screen whose saved chat couldn't
-        // be read: without it, a reader who can't see the banner finds their
-        // chat gone and nothing to say why.
-        .onChange(of: store.showsUnreadableThreadNotice, initial: true) { _, shows in
-            guard AskSpeech.ledger.claim(.unreadableThread, while: shows) else { return }
-            AskSpeech.announce(AskUnreadableThreadBanner.line, priority: .low)
-        }
-        // **A photo that comes to wait in the composer is said once**, picked,
-        // pasted or put back by Edit & Resend: it lands over the field, where
-        // the reader's focus isn't. At high priority, since a picker closing or
-        // the field taking the focus is spoken at the same moment.
-        .onChange(of: store.pendingPhoto?.id) { _, id in
-            guard let id, AskSpeech.ledger.claim(.photoAttached(id)) else { return }
-            AskSpeech.announce(AskPhotoChip.attached, priority: .high)
-        }
-        // **What came of a proposal the reader waited on is spoken once: by
-        // the card, or here a beat later where the card's line didn't take
-        // the focus.** A yes or a not now on the card moves VoiceOver's focus
-        // to the line where the buttons were (`AskConfirmationCard`), and
-        // focus landing reads that line, which is the line
-        // `proposalAnnouncement` holds, and claims it. Announced at once as
-        // well, the reader heard it twice, or the announcement cut into the
-        // focus's reading of it; left to the card alone, a move that missed
-        // left the reader never hearing whether their tap took
-        // (`AskUnclaimedEnding`). A hand-off speaks nothing here: the host's
-        // editor opens over the thread and takes the focus, and what the
-        // reader hears is the editor. Nor does an outcome no card waited on,
-        // a host's own control's, which the host speaks from
-        // `proposalAnnouncement` itself.
-        .onChange(
-            of: AskUnclaimedEnding.ProposalWatch(
-                announcement: store.proposalAnnouncement, awaitedTurn: store.proposalOutcomeFocus
-            )
-        ) { old, new in
-            guard let outcome = AskUnclaimedEnding.outcomeToSpeak(from: old, to: new) else { return }
-            Task { @MainActor in
-                await AskUnclaimedEnding.speak(
-                    .proposalOutcome(outcome.id), after: AskUnclaimedEnding.beat,
-                    // Still on a card on the thread: New Chat, or another
-                    // chat opening, takes the line away.
-                    stands: { store.turns.contains { $0.proposalOutcome.flatMap(AskAnnouncement.proposal) == outcome.line } },
-                    // `.high`, as an ending is: the focus the line missed went
-                    // somewhere VoiceOver is reading.
-                    announce: { AskSpeech.announce(outcome.line, priority: .high) }
-                )
-            }
-        }
-    }
-
-    /// Over the thread, not in it: it shows once a question has failed on the
-    /// quota (`AskConversationStore.showsQuotaBanner`), and what it says, when
-    /// the quota comes back, is about every question after that one, which
-    /// stays where it failed in the thread.
-    ///
-    /// Glass that comes and goes, so it materializes, in a glass group of its
-    /// own that holds nothing while it's away (`askGlassTransition`).
-    ///
-    /// **Animated on whether it shows, on the group alone**, as the jump pill
-    /// is (`conversation`): it arrives with a turn's failure or the seam's
-    /// update of the mirror, neither with an animation of its own, so the
-    /// glass had no transaction to materialize in. On the group, so the
-    /// animation is the banner's and not the thread's below it (house rule
-    /// 4). Neither banner has been watched arriving on a simulator: the demo
-    /// can't spend a quota or write a thread that doesn't decode.
-    private var quotaBanner: some View {
-        AskGlassGroup {
-            if store.showsQuotaBanner {
-                AskQuotaBanner(
-                    resetDate: store.status.resetDate,
-                    canRequestMore: store.status.hasLimitIncreaseSuggestion,
-                    onShowOptions: { Task { await self.store.showLimitIncrease() } }
-                )
-                .padding(.horizontal, 18)
-                .padding(.bottom, 8)
-                .askReadingColumn()
-                .askGlassTransition(reduceMotion: reduceMotion)
-            }
-        }
-        .animation(reduceMotion ? .none : AskStage.animation, value: store.showsQuotaBanner)
-    }
-
-    /// Over the first screen, never over a thread: it explains an empty screen
-    /// where the reader's chat used to be, and goes once something fills it.
-    /// It materializes as the quota banner does, on an animation of its own.
-    private var unreadableThreadBanner: some View {
-        AskGlassGroup {
-            if store.showsUnreadableThreadNotice {
-                AskUnreadableThreadBanner()
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 8)
-                    .askReadingColumn()
-                    .askGlassTransition(reduceMotion: reduceMotion)
-            }
-        }
-        .animation(reduceMotion ? .none : AskStage.animation, value: store.showsUnreadableThreadNotice)
+        .modifier(AskScreenAnnouncements(store: store))
     }
 
     @ViewBuilder
@@ -1281,7 +949,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// its disclosure and no starter, so the scroll view keeps the column's
     /// middle.
     private var firstScreenIsMakingRoom: Bool {
-        firstScreenMakesRoom && firstScreenHasTwoHalves && !isCompactHeight && !dynamicTypeSize.isAccessibilitySize
+        raise.isOverKeyboard && firstScreenHasTwoHalves && !isCompactHeight && !dynamicTypeSize.isAccessibilitySize
     }
 
     /// The first screen's column, whole or one half of it
@@ -1404,7 +1072,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// the column scrolls anyway.
     private var firstScreenFoldSplit: AskFoldSplit? {
         guard !dynamicTypeSize.isAccessibilitySize else { return nil }
-        let split = foldSplit ?? (isComposerFocused || firstScreenMakesRoom ? heldFoldSplit : nil)
+        let split = foldSplit ?? (isComposerFocused || raise.isOverKeyboard ? heldFoldSplit : nil)
         return AskFirstScreenArrangement.foldSplit(split, hasTwoHalves: firstScreenHasTwoHalves)
     }
 
@@ -1778,6 +1446,12 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         voiceOverTarget = .field
     }
 
+    /// Opens an earlier chat in the conversation, from the sheet or the pane
+    /// beside iPhone Duo's fold, and tells the list how it went.
+    private func openChat(_ summary: AskThreadSummary, reporting report: @escaping @MainActor (AskChatOpenOutcome) -> Void) {
+        Task { await store.openThread(summary, reporting: report) }
+    }
+
     /// Deletes one earlier chat, from the sheet or the pane beside iPhone
     /// Duo's fold, by its swipe, its menu or VoiceOver's action, and retires
     /// the tip that says how (`AskChatDeleteTip`).
@@ -1786,50 +1460,23 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         Task { await store.deleteThread(summary) }
     }
 
-    /// A host asked for the composer (`AskConversationStore.prefill` without
-    /// sending, or `focusComposer()`): the field takes focus, so the draft
-    /// waits with the keyboard up (on the Mac, with key focus), and the thread
-    /// stays where it is. No animation of its own; the keyboard brings its own.
-    ///
-    /// **This screen takes it only in the window the reader is in**
-    /// (`windowAppearsActive`), and only if no other screen has taken it
-    /// first (`AskConversationStore.claimComposerFocus(_:)`). The screen in
-    /// every window on the store hears the request; ARCHITECTURE.md, "A host's
-    /// request for the composer", says why only one takes it. A request this
-    /// screen leaves waits, for another window's screen, a screen that
-    /// appears, or this window coming to the front.
-    private func deliverComposerFocus(_ request: UUID?) {
-        guard let request, windowAppearsActive, store.claimComposerFocus(request) else { return }
-        hostFocusTake = AskHostFocusTake(request: request, at: .now)
-        hostFocusHandedOver = false
-        isComposerFocused = true
+    /// Delete All Chats, from the sheet or the pane. Animated as New Chat is,
+    /// since the chat on screen ends here too.
+    private func deleteAllChats() {
+        withAnimation(reduceMotion ? .none : AskStage.animation) { store.deleteAllThreads(from: screenID) }
     }
 
-    /// This window stopped appearing active just after its screen took a
-    /// host's request, so the tap that made the request was most likely in
-    /// another window, which comes to the front only after the tap's action
-    /// has run (`AskHostFocusHandOver`): ask again, for the screen there. The
-    /// field keeps its focus until another screen takes the request.
-    private func handHostFocusOver() {
-        guard AskHostFocusHandOver.handsOver(hostFocusTake, now: .now, fieldIsFocused: isComposerFocused) else {
-            return
-        }
-        hostFocusTake = nil
-        hostFocusHandedOver = true
-        store.repostComposerFocus()
-    }
-
-    /// The screen in the window in front took the request this screen handed
-    /// on: the field here lets its focus go, or this window would keep a
-    /// focused field and a Done with the keyboard in another.
+    /// Gives the field the focus a host's request for the composer comes to, or
+    /// takes it back once another window's screen has the request
+    /// (`AskHostFocus`). Nil leaves it where it is. No animation of its own;
+    /// the keyboard brings its own.
     ///
-    /// **The binding, not `putKeyboardAway()`.** The keyboard is the other
-    /// window's now, so there's no hide here for the write to fall outside
-    /// of, which is all a resign on the next turn is for.
-    private func letHandedOverFocusGo() {
-        hostFocusHandedOver = false
-        guard isComposerFocused, !windowAppearsActive else { return }
-        isComposerFocused = false
+    /// **The binding, not `putKeyboardAway()`, where it takes it back.** The
+    /// keyboard is the other window's by then, so there's no hide here for the
+    /// write to fall outside of, which is all a resign on the next turn is for.
+    private func deliverComposerFocus(_ focus: Bool?) {
+        guard let focus else { return }
+        isComposerFocused = focus
     }
 
     /// Puts the composer's keyboard away (`AskKeyboard.putAway`): a turn
@@ -1857,47 +1504,12 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     // MARK: - Chrome
 
     /// Whether the composer is down in a host's tab bar slot rather than up in
-    /// this screen's bar.
-    ///
-    /// **Down until this screen's own keyboard is up.** The slot holds the
-    /// composer's face and cannot take typing (`askComposerSlot` has the
-    /// measurements), so the face asks for focus and the composer here takes
-    /// it. The field stays in the bar at no height the whole time, because
-    /// focus goes to a field that exists; it is the keyboard arriving that
-    /// raises it, on the flag the first screen makes room on, so the composer
-    /// comes up with the keyboard and goes back down with it, from the face and
-    /// to it.
-    /// `composerHeldUp` raises it where no keyboard comes.
-    private var composerRests: Bool {
-        composerRestsInSlot && !typingRaisesComposer
-    }
+    /// this screen's bar (`AskComposerRaise.rests(inSlot:)`).
+    private var composerRests: Bool { raise.rests(inSlot: composerRestsInSlot) }
 
-    #if os(iOS)
-    /// The software keyboard came over the foot of the screen, or went. Called
-    /// from inside its animation (`AskKeyboardReader`), so nothing here opens
-    /// one.
-    private func keyboardMoved(isUp: Bool) {
-        keyboardIsUp = isUp
-        composerAwaitsKeyboard = false
-        firstScreenMakesRoom = isUp && isComposerFocused
-    }
-    #endif
-
-    /// The bar's height, for the space the first screen and the jump pill keep
-    /// for it: none while the composer rests in a host's slot with no photo
-    /// waiting over it, since the bar has none then, whatever was measured
-    /// last. The measurement lags a layout pass behind the bar. The composer
-    /// comes up while the Ask tab is away, because the slot goes down with the
-    /// tab, so without this the tab's first layout on its return, and the
-    /// first at launch, would keep space for a composer that isn't there.
+    /// The bar's height as it is now (`AskComposerRaise.barHeight(inSlot:photoWaits:)`).
     private var composerBarHeight: CGFloat {
-        composerRests && store.pendingPhoto == nil ? 0 : composerHeight
-    }
-
-    /// Whether the reader typing here raises the composer out of a host's
-    /// slot: this screen's keyboard is up, or focus has held where none comes.
-    private var typingRaisesComposer: Bool {
-        firstScreenMakesRoom || composerHeldUp
+        raise.barHeight(inSlot: composerRestsInSlot, photoWaits: store.pendingPhoto != nil)
     }
 
     /// The button the face in a host's slot draws before its field: the one
@@ -1906,147 +1518,22 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .leading(composerAccessory, acceptsAttachments: store.domain.acceptsPhotoAttachments, onAttach: onAttach)
     }
 
-    /// What the face in a host's slot draws of this screen, handing it on the
-    /// way what its button does now: read on every pass of the body, so a tap
-    /// on the face runs the closure the composer's own button would
-    /// (`AskComposerFaceStyle`).
-    private var slotFaceLook: AskComposerFaceLook {
-        let accessory = slotFaceAccessory
-        slotFaceStyle?.holdAccessoryAction(accessory?.action)
-        return AskComposerFaceLook(accent: accent, accessory: accessory)
-    }
-
-    /// What an image pasted into the composer's field does (`askPastesPhoto`):
-    /// it waits for the next question as a photo the host's picker returns
-    /// does, through `attachPhoto`, so its chip, its thumbnail over the
-    /// question and the model that reads it are a picked photo's. It has no
-    /// label of the host's, so VoiceOver calls it "Photo attached" and the
-    /// model is told only that a photo is attached, as for any photo a host
-    /// labels with nothing; and it is kept nowhere. Nil for a domain that
-    /// takes no photos, whose field pastes as it always has.
-    private var pastedPhoto: ((CGImage) -> Void)? {
-        guard store.domain.acceptsPhotoAttachments else { return nil }
-        return { image in store.attachPhoto(image, label: "") }
-    }
-
-    /// Hands the face in a host's slot this screen's accent and accessory
-    /// button: as the screen appears, and whenever what the face draws of
-    /// them changes (`AskComposerFaceLook`).
-    private func writeSlotFaceStyle() {
-        slotFaceStyle?.update(accent: accent, accessory: slotFaceAccessory)
-    }
-
-    /// Hands the slot's cover what this screen's coming or going, or an item's,
-    /// did to it, and animates the face in or out only when that changes
-    /// whether the screen is covered. A tab switch changes nothing here, and
-    /// must write nothing: a write inside `withAnimation` in the switch's
-    /// update could lend the animation to the slot's swap between the face and
-    /// a host's accessory.
-    private func updateSlotCover(_ change: (inout AskComposerSlotCover) -> Void) {
-        guard let slotCover else { return }
-        var cover = slotCover.wrappedValue
-        change(&cover)
-        guard cover != slotCover.wrappedValue else { return }
-        if cover.isCovered == slotCover.wrappedValue.isCovered {
-            slotCover.wrappedValue = cover
-        } else {
-            withAnimation(reduceMotion ? .none : AskStage.animation) { slotCover.wrappedValue = cover }
-        }
-    }
-
-    /// The room between the photo waiting for the next question and the
-    /// composer under it.
-    private static var photoChipGap: CGFloat { 8 }
-
     private var composerBar: some View {
-        VStack(spacing: 0) {
-            // The photo waiting for the next question, over the field it goes
-            // with. The gap under it is its own, so the stack adds nothing to
-            // the bar while it's empty.
-            //
-            // It comes and goes on the screen's animation (`conversation`), not
-            // one of its own, so the first screen's column moves with it. The
-            // bar grows up from the composer, which stays where it is.
-            ZStack {
-                if let pending = store.pendingPhoto {
-                    // Its button goes with the photo, so VoiceOver's focus goes
-                    // to the field the photo was waiting over.
-                    AskPhotoChip(pending: pending) {
-                        store.removePhoto()
-                        voiceOverTarget = .field
-                    }
-                        .padding(.bottom, Self.photoChipGap)
-                        .transition(reduceMotion ? AnyTransition(.opacity) : AnyTransition(.blurReplace))
-                }
-            }
-            AskComposer(
-                draft: $store.draft,
-                isFocused: $isComposerFocused,
-                placeholder: store.brand.help,
-                accent: accent,
-                isThinking: store.isThinking,
-                acceptsAttachments: store.domain.acceptsPhotoAttachments,
-                onSend: { store.ask(store.draft) },
-                onStop: { store.stop(byReader: true) },
-                onAttach: onAttach,
-                accessory: composerAccessory,
-                hasPhoto: store.pendingPhoto != nil,
-                onPastePhoto: pastedPhoto
-            )
-            // The field takes VoiceOver's focus after Edit & Resend, after a
-            // tap on the face in a host's slot, once the waiting photo is taken
-            // out, and after New Chat where the first screen has no words to
-            // take it. Not while the composer rests in
-            // the slot, hidden from VoiceOver: the request waits until the
-            // composer comes up.
-            .environment(\.askVoiceOverTarget, composerRests ? nil : $voiceOverTarget)
-            // Its buttons hide by name while it rests (`askComposerRests`).
-            .environment(\.askComposerRests, composerRests)
-            #if os(iOS) || os(visionOS)
-            // A hardware Return asks this window's field whether an input
-            // method is composing, and on iOS the chevron puts the keyboard
-            // away here, as the screen's own ways out do
-            // (`putKeyboardAway()`).
-            .environment(\.askScreenWindow, screenWindow)
-            #endif
-            // Resting in the slot: no height, so the bar adds nothing to the
-            // inset the slot already takes, and nothing to see or touch.
-            // Aligned to its top, so it hangs from the bar's edge behind the
-            // face, and rises from there.
-            .opacity(composerRests && !composerAwaitsKeyboard ? 0 : 1)
-            .frame(height: composerRests ? 0 : nil, alignment: .top)
-            // **Not out of touch while the field has focus.** Hit testing off
-            // turns the text view's `isUserInteractionEnabled` off, and UIKit,
-            // finding it first responder, resigns it and marks it to become
-            // first responder again when it can. The composer goes to rest in
-            // the keyboard's hide, which arrives while the field is still
-            // resigning, so every way the keyboard left marked the field, and
-            // the next time the Ask tab came back UIKit put it back in the
-            // field: the keyboard came up over the tab bar on its own. Traced
-            // in lldb on the demo on the iOS 27.0 simulator, through
-            // `-[UIView _promoteSelfOrDescendantToFirstResponderIfNecessary]`
-            // as the tab bar controller put the tab's view back. Keyed on
-            // focus too, hit testing goes once the field has resigned.
-            .allowsHitTesting(!composerRests || isComposerFocused)
-            // By name both ways, not `askAccessibilityHidden`, whose new
-            // identity at each flip would take the field's focus with it as
-            // the composer rose. The buttons hide by name inside it
-            // (`askComposerRests`).
-            .accessibilityHidden(composerRests)
-        }
-        .padding(.horizontal, composerMargin)
-        .askReadingColumn()
-        .padding(.bottom, composerRests && store.pendingPhoto == nil ? 0 : 6)
-        .disabled(store.composerIsDisabled)
-        // **The composer rising out of a host's slot is the keyboard's to
-        // animate**: the bar is UIKit's, and its new place, height and opacity
-        // are laid out inside the keyboard's animation (`AskKeyboardReader`).
-        // Where no keyboard comes, it takes the face's place at once
-        // (`composerHeldUp`).
-        // A change to the slot itself lands in place: a tab switch takes the
-        // slot down as Ask goes and brings it back as Ask returns, and shows
-        // the tab as it was left.
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
+        #if os(macOS)
+        AskComposerBar(
+            store: store, raise: raise, restsInSlot: composerRestsInSlot,
+            isFocused: $isComposerFocused, voiceOverTarget: $voiceOverTarget,
+            accent: accent, accessory: composerAccessory, onAttach: onAttach,
+            margin: composerMargin, reduceMotion: reduceMotion
+        )
+        #else
+        AskComposerBar(
+            store: store, raise: raise, restsInSlot: composerRestsInSlot,
+            isFocused: $isComposerFocused, voiceOverTarget: $voiceOverTarget,
+            accent: accent, accessory: composerAccessory, onAttach: onAttach,
+            margin: composerMargin, reduceMotion: reduceMotion, window: screenWindow
+        )
+        #endif
     }
 
     /// What the composer keeps between its capsule and the screen's edges.
@@ -2089,149 +1576,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             isCompactWidth: horizontalSizeClass == .compact
         )
     }
-
-    /// What this screen tells a host's slot about the tab bar: whether it runs
-    /// along the bottom, as this tab hears it, or nil outside a tab view.
-    ///
-    /// **No beside iPhone Duo's fold, whatever the tab hears**, so the
-    /// composer stays in the conversation's pane rather than resting in the
-    /// slot. The slot is the tab view's bottom accessory, laid out by the
-    /// system against the window, not the pane: on the outer display it sat
-    /// at the foot of the whole column beside the bar strip, and held like a
-    /// book that column runs across the fold. Where it sits there wasn't seen.
-    private var slotHearsBarAlongBottom: Bool? {
-        if foldArrangement.narrowsConversation { return false }
-        return tabBarPlacement.map { $0 == .bottomBar }
-    }
     #endif
-
-    /// Whether "Jump to Latest" shows: when the follow says so, on the thread
-    /// alone. After New Chat from a thread scrolled up a screen, the pill
-    /// would float over the first screen as a button that does nothing, for
-    /// VoiceOver too.
-    private var showsJumpPill: Bool {
-        if case .thread = stage.phase { return follow.showsJumpPill }
-        return false
-    }
-
-    @ViewBuilder
-    private var jumpPill: some View {
-        if showsJumpPill {
-            AskJumpToLatestPill {
-                follow.jumped()
-                jumpRequest += 1
-                // The pill goes as it is pressed, and VoiceOver's focus with
-                // it, to wherever the system put it.
-                voiceOverTarget = .newestTurn
-            }
-            // Measured, not a constant: the field grows to four lines
-            // (`.lineLimit(1...4)` at `.font(.body)`), and a padding tuned to
-            // one line lands the pill's glass capsule on the composer's under a
-            // multi-line draft or a large text size.
-            .padding(.bottom, composerBarHeight + 12)
-            .askGlassTransition(reduceMotion: reduceMotion)
-        }
-    }
-
-    /// **New Chat always, Done while the keyboard is up, and the subtitle is
-    /// what pays for the second one.**
-    ///
-    /// Done costs the title its center unless the subtitle is short: a
-    /// navigation bar centers a title *stack* only while the subtitle clears
-    /// the items on both sides. A caption such as "Answering with Private Cloud
-    /// Compute" is 213 pt against 361 pt of usable bar on an iPhone 17 Pro, a
-    /// budget of one narrow item on one side. The caption is the tier's name
-    /// alone (`AskTierCaption` says why), 128 pt, and two items fit on either
-    /// side of it. **That is a measurement, not an inference**: driven on an
-    /// iPhone 17 Pro with the keyboard up, both items present and the caption
-    /// forced to its longest string, the title's center sits within a point of
-    /// the screen's. Measure again before widening the caption: the words and
-    /// the item are the same budget.
-    ///
-    /// **Done is a symbol as well as a word**: the composer's own
-    /// `keyboard.chevron.compact.down`. iPhone Duo moves the bars into a strip
-    /// down the side of the display, and a title-only item never goes there,
-    /// so with the keyboard up on the Duo's outer display the word alone would
-    /// move into the overflow menu at best. A bar along the top shows the
-    /// symbol too, so there the glyph stands where the word would, and "Done"
-    /// is what VoiceOver and the overflow menu call it. The glyph is narrower
-    /// than the word, which the title's centering can only gain from.
-    ///
-    /// Why not the keyboard's own toolbar (`placement: .keyboard`):
-    /// ARCHITECTURE.md, Rejected designs.
-    ///
-    /// Done isn't the only way out, and isn't what makes the keyboard
-    /// tolerable: a turn starting drops focus (see
-    /// `onChange(of: store.isThinking)`), so no answer is read behind one. It
-    /// is the bar's share of the same job, and the one for a reader with a
-    /// half-typed draft they don't want to send: the composer's circle is a
-    /// chevron only while the field is empty, so with text in it Done is the
-    /// control that says the keyboard can go.
-    ///
-    /// iOS only. The Mac has no software keyboard to dismiss, and on visionOS
-    /// the leading placement is already taken: `AskTierCaption` puts the tier
-    /// there, because an ornament has no subtitle to put it in.
-    @ToolbarContentBuilder
-    private var toolbarItems: some ToolbarContent {
-        #if os(iOS)
-        if showsDoneItem {
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    putKeyboardAway()
-                } label: {
-                    Label {
-                        Text("Done", bundle: #bundle, comment: "Navigation bar button that puts the keyboard away while the reader is typing an Ask question. Apple's own term for this button in each language.")
-                    } icon: {
-                        Image(systemName: "keyboard.chevron.compact.down")
-                    }
-                }
-                // Monochrome for the reason `AskNewChatButton` gives.
-                .symbolRenderingMode(.monochrome)
-                .accessibilityIdentifier(AskAccessibility.done)
-            }
-            // The last of the screen's items to go into the overflow menu when
-            // the bar runs out of room, as iPhone Duo's bar strip does with the
-            // keyboard up on its outer display turned: it is how the keyboard
-            // goes away, and it shows only while the keyboard is up.
-            .visibilityPriority(.high)
-        }
-        #endif
-        // SDK 27 moves toolbar overflow into a trailing menu, and AskUI adds
-        // items to a bar it doesn't own, beside the tier caption and whatever
-        // the host puts there. New Chat is the only way to end a conversation,
-        // so it is never the item that moves into the overflow menu: pinned
-        // where the platform has a pin (`.topBarPinnedTrailing`, iOS and
-        // visionOS alone), and on the Mac, which has none, the item the
-        // overflow menu takes last.
-        //
-        // The priority is the Mac's alone: `ToolbarItemVisibilityPriority.high`
-        // is unavailable on visionOS, and outside a platform gate it fails the
-        // visionOS build, which the push gate builds.
-        #if os(macOS)
-        ToolbarItem(placement: .primaryAction) { newChatButton }
-            .visibilityPriority(.high)
-        #else
-        ToolbarItem(placement: .topBarPinnedTrailing) { newChatButton }
-        #endif
-        // Beside New Chat, at the default priority: when the bar runs out of
-        // room, this is the item that moves into the overflow menu. New Chat is
-        // the only way to end a chat; the list is a way back, and it can wait
-        // one more tap.
-        //
-        // Not while the chats are on screen in the pane beside iPhone Duo's
-        // fold, and not while the reader types with the bars in its strip,
-        // where the keyboard's predictive bar covers the item
-        // (`AskHistoryItem`). It goes and comes back with Done, on the same
-        // animated flip.
-        if AskHistoryItem.shows(
-            offersHistory: store.offersHistory, listsChats: foldArrangement.listsChats,
-            isTyping: showsDoneItem, barsAreInStrip: barsAreInStrip
-        ) {
-            ToolbarItem(placement: .primaryAction) {
-                AskHistoryButton(action: openHistory)
-            }
-        }
-    }
 
     /// Opens the list of earlier chats, from the bar's button or the menu bar's
     /// item.
@@ -2240,648 +1585,23 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         showsHistory = true
     }
 
-    private var newChatButton: some View {
-        AskNewChatButton(isEnabled: store.hasTurns) {
-            withAnimation(reduceMotion ? .none : AskStage.animation) { store.startOver(from: screenID) }
-        }
-    }
-
-    // MARK: - Tips
-
-    /// Each tip's surface as this screen has it now (`AskTipGates`): on
-    /// screen, with nothing over it.
-    ///
-    /// **Nothing over it** is the app in front, no page pushed over the
-    /// screen, nothing the button before the field may have presented
-    /// (`holdingTips(_:)`), and no keyboard up for the composer, which takes
-    /// half a phone's screen and brings the composer up out of a host's slot
-    /// (`typingRaisesComposer`); and for the thread and the first screen, the
-    /// chats' sheet not up. Delete All Chats' confirmation is the one cover
-    /// the screen can't see: it belongs to the button.
-    ///
-    /// **Each surface as the view that draws its tip sees it.** Under
-    /// `.firstAvailable` a tip whose rule holds is the group's current one
-    /// whether or not a view draws it, and one nobody draws would hold the
-    /// others back (`AskTips.group`).
-    private var tipGates: AskTipGates.Reading {
-        let uncovered = scenePhase == .active && !itemIsPushed && !typingRaisesComposer && !accessoryHoldsTips
-        let screenUncovered = uncovered && !showsHistory
-        return AskTipGates.Reading(
-            questionMenu: screenUncovered && newestQuestionOffersItsMenu,
-            starterDecline: screenUncovered && firstScreenOffersStarters,
-            chatDelete: showsHistory
-                ? scenePhase == .active && !store.history.isEmpty
-                : uncovered && chatsPaneOffersDelete
-        )
-    }
-
-    /// `action`, the host's, for the button before the field, with the tips
-    /// held back from the tap on.
-    ///
-    /// **What it presents is the host's, and covers the screen unseen.** A
-    /// photo picker took the keyboard down as it came up, which opened the
-    /// starter's gate, and half a second later the tip was over the picker
-    /// and the picker took no taps until the tip was closed (Klosyt, iPhone
-    /// 18 Pro simulator, 2026-12-13). Nothing tells the screen when the host's
-    /// sheet has gone, so the tips wait for the next question or a new chat.
-    private func holdingTips(_ action: @escaping () -> Void) -> () -> Void {
-        {
-            accessoryHoldsTips = true
-            action()
-        }
-    }
-
-    /// Whether the reader is in this screen's window, whose screen writes the
-    /// tips' gates: the window in front, or its chats sheet.
-    ///
-    /// **The sheet counts on the Mac**, where it is a window of its own and
-    /// takes the key window, and the active appearance with it, from the
-    /// screen's (`windowAppearsActive`). Read alone, the sheet coming up
-    /// called off the chat tip's gate before its half second was up, and the
-    /// tip never came to the sheet (macOS 27.2, 2026-10-31). A sheet on iOS
-    /// and visionOS changes nothing here.
-    private var readerIsInWindow: Bool {
-        windowAppearsActive || showsHistory
-    }
-
-    /// What the tips' gates settle on (`settleTipGates()`): the reading from
-    /// the window the reader is in, and on visionOS each resize of it.
-    private var tipSettling: AskTipGates.Settling {
-        #if os(visionOS)
-        AskTipGates.Settling(gates: readerIsInWindow ? tipGates : nil, resizes: windowResizes)
-        #else
-        AskTipGates.Settling(gates: readerIsInWindow ? tipGates : nil)
-        #endif
-    }
-
-    /// Writes `tipGates` to TipKit and to `settledTipGates`: a gate that
-    /// closes at once, so a tip goes as its surface is covered, and one that
-    /// opens only once it has held for `AskTipGates.settling`.
-    ///
-    /// **A screen built mid-change reads a gate open for a moment.** iPhone
-    /// Duo opened with the keyboard up builds a new screen, whose
-    /// `firstScreenMakesRoom` starts false and turns true as the keyboard's
-    /// show reaches it, 12 ms later. Written at once, the starter's gate
-    /// opened and closed again, and TipKit kept the tip current after its rule
-    /// had failed, up over the keyboard (iPhone Duo simulator, 2026-10-31,
-    /// two of two). The views draw a tip only while its settled gate is open
-    /// too (`askTipGates`), so a status TipKit hasn't caught up on draws
-    /// nothing either.
-    private func settleTipGates() async {
-        guard readerIsInWindow else {
-            settledTipGates = AskTipGates.Reading()
-            return
-        }
-        let gates = tipGates
-        let closed = gates.closing(settledTipGates)
-        settledTipGates = closed
-        closed.write()
-        guard closed != gates else { return }
-        try? await Task.sleep(for: AskTipGates.settling)
-        guard !Task.isCancelled else { return }
-        settledTipGates = gates
-        gates.write()
-    }
-
-    /// Whether the newest question is whole between the bars, over an answer
-    /// that has ended with words in it, so its menu holds Copy Answer, and
-    /// nothing is being asked. From the thread's shape and the follow, never
-    /// from `turns`, which would tie the screen to every streamed word.
-    ///
-    /// **Off screen after a long answer**, which the question leaves over the
-    /// top of (`AskScrollFollow.questionInView`): the tip waits for the reader
-    /// to scroll back to it.
-    private var newestQuestionOffersItsMenu: Bool {
-        guard case .thread = stage.phase, !store.isThinking, store.lastTurnEndedWithText,
-              let newest = store.lastTurnID else { return false }
-        return follow.questionInView == newest
-    }
-
-    /// Whether the ready first screen shows starters, the one screen the
-    /// starter tip comes to.
-    ///
-    /// **Not the screen that can't serve**, though it shows starters where the
-    /// domain answers them without a model (`AskFirstScreen`). Its one line
-    /// says why Ask can't serve, and the tip over the copy covered it: in
-    /// Hebrew, "This language isn't supported by Apple Intelligence yet" (iPad
-    /// mini simulator, 2026-10-31).
-    private var firstScreenOffersStarters: Bool {
-        stage.firstScreenIsKnown && stage.phase == .ready && !store.availableStarters.isEmpty
-    }
-
-    /// Whether the chats are on screen beside iPhone Duo's fold with one that
-    /// can be deleted: any but the open one, from the rows the pane lists
-    /// (`AskChatsPaneRows`).
-    private var chatsPaneOffersDelete: Bool {
-        foldArrangement.listsChats && leadingPaneContent == .chats
-            && AskChatsPaneRows.rows(current: store.currentSummary, history: store.history).contains(where: \.offersDelete)
-    }
-
     // MARK: - Accessibility
 
     /// Copy the reader's own question, or the answer to it, so it doesn't
     /// travel. A question is the reader's own words about their own library,
     /// and an answer is a model's words about it: both are about what the
-    /// reader owns, so both stay on this device.
-    ///
-    /// On iOS and visionOS through `setItems(_:options:)` rather than
-    /// `.string`: `.localOnly` keeps it off Universal Clipboard and every
-    /// other signed-in device, and the 120 s expiry stops it sitting there for
-    /// any app that comes forward to read.
-    ///
-    /// On the Mac through `prepareForNewContents(with: .currentHostOnly)`,
-    /// which empties the pasteboard as `clearContents()` does and keeps what
-    /// follows off Universal Clipboard. AppKit has no expiry to set, so there
-    /// it stays until something else is copied.
+    /// reader owns, so both stay on this device (`AskLocalPasteboard`).
     ///
     /// Copy Question and Copy Answer are two of the question's menu, so its tip goes
     /// here (`AskQuestionMenuTip`), whichever of the menu, VoiceOver's actions
     /// or the menu bar the copy came from.
     private func copy(_ text: String) {
         AskQuestionMenuTip().invalidate(reason: .actionPerformed)
-        #if os(macOS)
-        NSPasteboard.general.prepareForNewContents(with: .currentHostOnly)
-        NSPasteboard.general.setString(text, forType: .string)
-        #else
-        UIPasteboard.general.setItems(
-            [[UTType.utf8PlainText.identifier: text]],
-            options: [
-                .localOnly: true,
-                .expirationDate: Date().addingTimeInterval(120)
-            ]
-        )
-        #endif
+        AskLocalPasteboard.copy(text)
         // At high priority, over the bubble VoiceOver reads again as its menu
         // closes.
         AskSpeech.announce(AskAnnouncement.copied, priority: .high)
     }
-}
-
-extension View {
-    /// A tap on the screen puts the keyboard away: for the reader who tapped
-    /// the field and changed their mind, which is the only reader left with a
-    /// keyboard up once a turn starting drops focus.
-    ///
-    /// **Simultaneous**, so whatever is under the finger still fires: a chip,
-    /// a tile, the evidence line's button. A starter tapped with the keyboard
-    /// up is a send, and a send dismisses on its own, so the two never fight.
-    ///
-    /// Not on the Mac: focus is where a Mac reader keeps it between questions,
-    /// and a click on the thread, whose text has selection enabled, must not
-    /// take it away.
-    ///
-    /// **On the scroll content, never on the `ScrollView`.** Attached to the
-    /// scroll view itself, the gesture never fires on iOS 27: not on a tap over
-    /// text, not on a tap over empty space. Measured on the demo with a log
-    /// line in the closure, which stayed silent through every tap until the
-    /// modifier moved inside, onto the content stack, where it fired and focus
-    /// dropped. The content shape is what makes the gaps between chips count
-    /// as the content and not as nothing, and it runs past the content's edges
-    /// so that the space around a column shorter than the scroll view counts
-    /// too. The scroll view takes no touch outside itself.
-    ///
-    /// The keyboard goes through `AskKeyboard`, as it does for the chevron and
-    /// Done, and not through the binding: `putAway` is the screen's
-    /// `putKeyboardAway()`, which puts away the composer's keyboard and no
-    /// other. So a tap that focuses a host's field in the content, such as
-    /// one in an answer's footer, leaves it the keyboard, as does a tap on the
-    /// prose while one has it.
-    @ViewBuilder
-    fileprivate func askDismissesKeyboardOnTap(_ putAway: @escaping @MainActor () -> Void) -> some View {
-        #if os(iOS) || os(visionOS)
-        contentShape(.rect.inset(by: -2000))
-            .simultaneousGesture(TapGesture().onEnded { putAway() })
-        #else
-        self
-        #endif
-    }
-
-    /// What the thread's scroll view and the first screen's take alike, each
-    /// platform's own: the edge effect under the bar, and the keyboard on a
-    /// drag.
-    ///
-    /// **The edge effect: nothing on iOS**, where both take SDK 27's
-    /// automatic one, which is what a native bar wants for content passing
-    /// under it. Why not `.hard`: ARCHITECTURE.md, Rejected designs. **Hidden
-    /// on the Mac.** A Mac window's toolbar is already a glass surface with
-    /// its own separator, and the thread's top inset there is the toolbar's,
-    /// 52 pt on the demo once the window's opening animation has ended. So a
-    /// `.hard` effect paints a block over exactly that band and rules a second
-    /// line across the content under it: the line under an iOS navigation
-    /// bar, on a platform with no navigation bar. Hidden rather than left to
-    /// `.automatic`, whose look under a Mac toolbar wasn't measured, since the
-    /// toolbar's own glass is already the separation.
-    ///
-    /// **The keyboard: gone the instant a drag begins**, on the keyboard's own
-    /// animation. It serves the reader who tapped the field and changed their
-    /// mind; a turn starting already drops focus (see
-    /// `onChange(of: store.isThinking)`), so no answer is read behind a
-    /// keyboard. Why not `.interactively`: ARCHITECTURE.md, Rejected designs.
-    ///
-    /// **On iOS the composer's keyboard goes as a tap puts it away**
-    /// (`putKeyboardAway()`), not by `.immediately`. There the scroll view
-    /// takes the keyboard away first and resigns the field when it has gone:
-    /// recorded, the composer dropped to the bottom edge at once, behind a
-    /// keyboard still on its way down, and Done stayed in the bar until the
-    /// keyboard was away. `.immediately` still serves a host's own field, in an
-    /// answer's footer or beside the screen.
-    ///
-    /// **Neither on visionOS**, where both modifiers are unavailable, as
-    /// `ToolbarItemVisibilityPriority.high` is. Its keyboard floats outside
-    /// the window, and the composer stands below the scroll view rather than
-    /// in a bar over it, so nothing passes under it (`withComposer(_:)`); the
-    /// tap on the content is what visionOS has instead of the drag
-    /// (`askDismissesKeyboardOnTap(_:)`). The push gate's visionOS build
-    /// fails on either left outside a platform gate.
-    @ViewBuilder
-    fileprivate func askScreenScrollChrome(composerHasFocus: Bool, putKeyboardAway: @escaping () -> Void) -> some View {
-        #if os(macOS)
-        scrollEdgeEffectHidden(true, for: .top)
-            .scrollDismissesKeyboard(.immediately)
-        #elseif os(iOS)
-        scrollDismissesKeyboard(composerHasFocus ? .never : .immediately)
-            .onScrollPhaseChange { _, phase in
-                if phase == .interacting { putKeyboardAway() }
-            }
-        #else
-        self
-        #endif
-    }
-}
-
-#if os(iOS)
-/// Where the first screen's scroll view comes to rest: at the column's end
-/// while it makes room for the keyboard (`showsEnd`), and otherwise never past
-/// either end.
-///
-/// **Without the second, the keyboard going away leaves the column past the
-/// end.** The scroll view adds back the inset that centers a column that fits
-/// without undoing the offset the keyboard gave it, and the column was left
-/// 83 pt above its rest on an iPhone 17 Pro. A drag comes to rest in range on
-/// its own, but the composer's chevron, Done and a tap on the screen never end
-/// a scroll gesture.
-///
-/// **A target behavior, because the scroll view asks for one when its size
-/// changes** (`ScrollTargetBehavior.updateTarget(_:context:)`), as the keyboard
-/// changes it, so the offset it gives is part of the keyboard's move
-/// (`AskKeyboardReader`). Scrolling a bound `ScrollPosition` to an edge moved
-/// the column in a single frame, inside `withAnimation` or not.
-///
-/// The target's origin is in content coordinates, so 0 is the top and
-/// `contentSize − containerSize` the largest offset; a column that fits has
-/// only 0.
-nonisolated private struct AskFirstScreenScrollTarget: ScrollTargetBehavior {
-    let showsEnd: Bool
-
-    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        let end = max(0, context.contentSize.height - context.containerSize.height)
-        target.rect.origin.y = showsEnd ? end : min(max(target.rect.origin.y, 0), end)
-    }
-}
-
-/// While the reader types, a short bar strip keeps the screen's items and
-/// minimizes the tab bar (`toolbarVerticalCompressionBehavior`). The strip
-/// exists only on iPhone Duo, so everywhere else the modifier changes nothing.
-///
-/// It also says whether the bars are in that strip (`AskBarStripReader`).
-private struct AskTypingKeepsBarItems: ViewModifier {
-    let isTyping: Bool
-    @Binding var barsAreInStrip: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .toolbarVerticalCompressionBehavior(isTyping ? .prefersToolbarItems : .automatic)
-            .background { AskBarStripReader(barsAreInStrip: $barsAreInStrip) }
-    }
-}
-
-/// Whether the bars around the screen are in a strip at the side of the
-/// display: `toolbarVerticalEdge` names the side, and is nil where the bars
-/// run along the top and bottom.
-private struct AskBarStripReader: View {
-    @Environment(\.toolbarVerticalEdge) private var edge
-    @Binding var barsAreInStrip: Bool
-
-    var body: some View {
-        Color.clear
-            .onChange(of: edge != nil, initial: true) { _, inStrip in
-                barsAreInStrip = inStrip
-            }
-    }
-}
-#endif
-
-/// The screen with AskKit's own mark and tiles, a plain evidence line and
-/// nothing under the answer, which the modifiers below replace one view at a
-/// time.
-extension AskScreen
-where Mark == AskDefaultMark, Tiles == AskDefaultTiles<Domain.Row>, Disclosure == EmptyView, Footer == EmptyView {
-    /// Creates the screen for a conversation, drawing AskKit's own views: its
-    /// mark (`AskDefaultMark`), a title card for each row an answer chose
-    /// (`AskDefaultTiles`), a plain evidence line and nothing under the
-    /// answer.
-    ///
-    /// The modifiers set the host's views one at a time, and document what
-    /// the screen asks of each: `mark(_:)`, `tiles(_:)`,
-    /// `evidenceDisclosure(_:)` and `answerFooter(_:)`, as in
-    /// `AskScreen(store: store).tiles { rows in … }.answerFooter { turn in … }`.
-    /// A value a view's builder captures reaches answers already drawn only
-    /// through `buildersDepend(on:)`.
-    ///
-    /// - Parameters:
-    ///   - store: The conversation to show: one for the app, held by the app
-    ///     and not by a view (`AskConversationStore` says why).
-    ///   - accent: The color the screen tints its own surfaces with: the
-    ///     composer, the question bubbles, the reveal's caret, the wait row, a
-    ///     proposal's card, the nothing-to-ask screen's button, and the face in
-    ///     a host's slot. The app's accent color by default.
-    ///   - spectrum: A run of colors for the spectrum look (`AskSpectrum`),
-    ///     such as `.aurora`: the reveal's caret in a gradient of it in place
-    ///     of the accent. Everything else keeps the accent, the composer's
-    ///     send circle included, and so does the caret under Increase
-    ///     Contrast. Nil by default, for none.
-    ///   - nothingToAskAction: The button on the nothing-to-ask first screen,
-    ///     its label and what it does, such as opening the host's sheet for
-    ///     adding something (`AskNothingToAskAction`). The button shows
-    ///     exactly when this is set; without it the screen shows the brand's
-    ///     copy alone.
-    ///   - onAttach: What the composer's photo button does: present the host's
-    ///     picker, then hand the photo to
-    ///     `AskConversationStore.attachPhoto(_:label:reference:)`. The button
-    ///     shows only when this is set, the domain accepts photos
-    ///     (`acceptsPhotoAttachments`) and there is no `composerAccessory`.
-    ///     Unused while `composerAccessory` is set.
-    ///   - composerAccessory: The accessory button before the composer's field,
-    ///     such as a scan, in place of the photo button. The face in a host's
-    ///     slot draws it too. It shows whatever the domain accepts, so the
-    ///     photo button passed here (`AskComposerAccessory.photo(_:)`) shows for
-    ///     a domain that takes no photos too: pass `onAttach` instead for one
-    ///     that shows only where the domain takes them.
-    public init(
-        store: AskConversationStore<Domain>,
-        accent: Color = .accentColor,
-        spectrum: AskSpectrum? = nil,
-        nothingToAskAction: AskNothingToAskAction? = nil,
-        onAttach: (() -> Void)? = nil,
-        composerAccessory: AskComposerAccessory? = nil
-    ) {
-        self.init(
-            store: store,
-            configuration: AskScreenConfiguration(
-                accent: accent, spectrum: spectrum, nothingToAskAction: nothingToAskAction,
-                onAttach: onAttach, composerAccessory: composerAccessory
-            ),
-            mark: { AskDefaultMark(isLit: $0) },
-            tiles: { _, rows in AskDefaultTiles(rows: rows, logSubsystem: store.brand.logSubsystem) },
-            evidenceDisclosure: { _ in EmptyView() }, answerFooter: { _ in EmptyView() }
-        )
-    }
-}
-
-/// The host's views, set one at a time, so a host spells only the ones it
-/// draws: `AskScreen(store: store).tiles { rows in … }.answerFooter { turn in … }`.
-/// Each modifier returns the same screen with that one view replaced, and keeps
-/// the value `buildersDepend(on:)` named, so they go in any order.
-extension AskScreen {
-    /// Replaces the host's mark: a view for whether the mark is lit.
-    ///
-    /// Lit (`true`) on the ready first screen and in the wait row; unlit
-    /// (`false`) on the nothing-to-ask and can't-serve first screens, where the
-    /// can't-serve screen also dims it to 40% opacity. The screen frames the
-    /// mark in a square, 56 pt on a first screen and 26 pt in the wait row, both
-    /// scaled with Dynamic Type. Without one, the screen draws `AskDefaultMark`.
-    ///
-    /// The mark decorates, and VoiceOver passes over it: the first screens
-    /// hide it themselves, so VoiceOver doesn't land on it above the headline
-    /// and read "image" or the name of its symbol, and the wait row is read as
-    /// its line alone, whatever the mark beside it would say. A mark needs
-    /// nothing of its own for VoiceOver.
-    ///
-    /// - Parameter mark: The host's mark, handed whether it is lit.
-    /// - Returns: The same screen, drawing this mark.
-    public func mark<NewMark: View>(
-        @ViewBuilder _ mark: @escaping (Bool) -> NewMark
-    ) -> AskScreen<Domain, NewMark, Tiles, Disclosure, Footer> {
-        AskScreen<Domain, NewMark, Tiles, Disclosure, Footer>(
-            store: store, configuration: configuration,
-            mark: mark, tiles: tiles,
-            evidenceDisclosure: evidenceDisclosure, answerFooter: answerFooter
-        )
-    }
-
-    /// Replaces the bank under an answer with the host's tiles, drawn from the
-    /// rows it chose.
-    ///
-    /// Called only for an answer that chose rows. Return an `AskTileGrid` of
-    /// the host's tiles, so they come in a tile at a time (house rule 4), each
-    /// in an `AskItemLink`, so a tap opens its row.
-    ///
-    /// - Parameter tiles: The bank, handed the rows the answer chose.
-    /// - Returns: The same screen, drawing these tiles.
-    public func tiles<NewTiles: View>(
-        @ViewBuilder _ tiles: @escaping ([Row]) -> NewTiles
-    ) -> AskScreen<Domain, Mark, NewTiles, Disclosure, Footer> {
-        self.tiles { _, rows in tiles(rows) }
-    }
-
-    /// Replaces the bank under an answer with the host's tiles, handed the
-    /// turn as well as the rows it chose: for a tile that says something of the
-    /// question, such as a caption for the kind of question it was.
-    ///
-    /// The rows-only `tiles(_:)` says when the bank is called and what to
-    /// return. Read the turn from here, never look it up in the store: two
-    /// answers can choose the same rows, so a search of `turns` for them can
-    /// find the wrong turn, and a read of `turns` in a builder makes every turn
-    /// redraw on every streamed snapshot.
-    ///
-    /// - Parameter tiles: The bank, handed the turn and the rows its answer
-    ///   chose.
-    /// - Returns: The same screen, drawing these tiles.
-    public func tiles<NewTiles: View>(
-        @ViewBuilder _ tiles: @escaping (AskTurn<Row>, [Row]) -> NewTiles
-    ) -> AskScreen<Domain, Mark, NewTiles, Disclosure, Footer> {
-        AskScreen<Domain, Mark, NewTiles, Disclosure, Footer>(
-            store: store, configuration: configuration,
-            mark: mark, tiles: tiles,
-            evidenceDisclosure: evidenceDisclosure, answerFooter: answerFooter
-        )
-    }
-
-    /// Replaces the bank under an answer with the host's tiles, handed the
-    /// turn, the rows it chose and a way to open a row: the host's
-    /// `askItemOpener`, typed by the row's id, for a tile to call rather than
-    /// read the environment itself. Otherwise as the `tiles(_:)` handed the
-    /// turn.
-    ///
-    /// `open` is nil where there is nowhere to go: no opener, or one wired for
-    /// another id type, which is logged once for each id type. A tile handed
-    /// nil stays inert, as `askItemOpener` asks of every tile. The screen's
-    /// tiles type is opaque, since the builder is wrapped to hand it `open`.
-    ///
-    /// - Parameter tiles: The bank, handed the turn, the rows its answer chose
-    ///   and how to open one of them.
-    /// - Returns: The same screen, drawing these tiles.
-    public func tiles<NewTiles: View>(
-        @ViewBuilder _ tiles: @escaping (AskTurn<Row>, [Row], ((Row.ID) -> Void)?) -> NewTiles
-    ) -> AskScreen<Domain, Mark, some View, Disclosure, Footer> {
-        let subsystem = store.brand.logSubsystem
-        return self.tiles { turn, rows in
-            AskOpeningTiles(turn: turn, rows: rows, logSubsystem: subsystem, tiles: tiles)
-        }
-    }
-
-    /// Sets what the evidence line's chevron opens: a view beneath the line,
-    /// handed the turn, such as the rows the line counts (`AskEvidenceRows`
-    /// over `turn.answer?.matches`).
-    ///
-    /// The line gets its chevron from this view alone, keyed on its type: any
-    /// type but `EmptyView` puts a chevron on every evidence line with rows
-    /// behind it, a count or the domain's own words
-    /// (`AskDomain.evidence(for:)`), whatever the view draws for that turn.
-    /// A line saying the answer isn't from the app's data has none, and
-    /// neither does a turn the domain gives no line. Each turn's line opens
-    /// and closes on its own.
-    ///
-    /// - Parameter disclosure: The view the chevron opens, handed the turn.
-    /// - Returns: The same screen, with a chevron on its evidence lines.
-    public func evidenceDisclosure<NewDisclosure: View>(
-        @ViewBuilder _ disclosure: @escaping (AskTurn<Row>) -> NewDisclosure
-    ) -> AskScreen<Domain, Mark, Tiles, NewDisclosure, Footer> {
-        AskScreen<Domain, Mark, Tiles, NewDisclosure, Footer>(
-            store: store, configuration: configuration,
-            mark: mark, tiles: tiles,
-            evidenceDisclosure: disclosure, answerFooter: answerFooter
-        )
-    }
-
-    /// Sets a callout under every turn, always on show, such as a button the
-    /// reader is meant to see.
-    ///
-    /// It sits below the evidence line and any open disclosure, and above a
-    /// proposal's card. It's called for every turn, one still in flight or one
-    /// that failed included, so it draws nothing for a turn it has nothing for.
-    /// Pieces that use `askArrival` count their steps from 0 and arrive after
-    /// the evidence line; a proposal's card arrives on the footer's step 2.
-    ///
-    /// - Parameter footer: The callout, handed the turn.
-    /// - Returns: The same screen, drawing this callout.
-    public func answerFooter<NewFooter: View>(
-        @ViewBuilder _ footer: @escaping (AskTurn<Row>) -> NewFooter
-    ) -> AskScreen<Domain, Mark, Tiles, Disclosure, NewFooter> {
-        AskScreen<Domain, Mark, Tiles, Disclosure, NewFooter>(
-            store: store, configuration: configuration,
-            mark: mark, tiles: tiles,
-            evidenceDisclosure: evidenceDisclosure, answerFooter: footer
-        )
-    }
-
-    /// Names what the host's views draw from besides the turn and rows they
-    /// are handed, so a change to it redraws the answers already on screen.
-    ///
-    /// A finished answer is drawn again only when something it shows changes,
-    /// and SwiftUI can't compare the builders, which are closures. So a value a
-    /// builder captures, such as a flag in the host's state or a setting,
-    /// reaches the answers on screen only when it is part of `value`. Pass every
-    /// such value that can change while the screen is up, together in one
-    /// `Equatable` value; a second call replaces the first. A change redraws
-    /// every turn on the thread. A value that a host's own view reads from an
-    /// `@Observable` in its body needs nothing, since that view redraws itself.
-    ///
-    /// The value reaches the mark, the tiles, the disclosure and the footer as
-    /// the thread draws them. The modifiers that set those views keep it, so it
-    /// can be named before or after them.
-    ///
-    /// - Parameter value: Everything the builders capture that can change.
-    /// - Returns: The same screen, redrawing its answers when `value` changes.
-    public func buildersDepend(on value: some Equatable) -> Self {
-        var screen = self
-        screen.configuration.buildersToken = AskBuildersToken(value)
-        return screen
-    }
-
-    /// Sets how the names an answer's prose links look (`AskProseLinkLook`).
-    ///
-    /// `.automatic`, the default, draws them in the screen's accent on iOS
-    /// and the Mac, underlined where the reader's settings ask for more than
-    /// color, and as `.prose` does where the accent falls under text's 4.5:1
-    /// on white or on a dark window; and in the system's primary color on
-    /// visionOS, always underlined. `.prose` draws them in the prose's own
-    /// color, always underlined, on every platform: for an accent close to
-    /// the prose's color, or faint against a ground of the host's own. The prose has links only where the host sets an
-    /// `askItemOpener`. A change redraws the links on screen, and the
-    /// modifiers that set the host's views keep it, so it can be named before
-    /// or after them.
-    ///
-    /// - Parameter look: How the links look.
-    /// - Returns: The same screen, drawing its prose's links this way.
-    public func proseLinkLook(_ look: AskProseLinkLook) -> Self {
-        var screen = self
-        screen.configuration.proseLinkLook = look
-        return screen
-    }
-
-    /// Sets the color of the screen's quieter text, for a screen on a ground
-    /// of the host's own: the lines under an answer and the thumbs beside them,
-    /// the wait's, the first screen's sentences and the chats beside iPhone
-    /// Duo's fold.
-    ///
-    /// Nil, the default, is AskKit's own gray, measured to read at 4.5:1 or
-    /// better on white, black and the system's grays (`askDeemphasizedText()`).
-    /// On a color it can fall under that, and no view can read what it is drawn
-    /// on: choose one that holds 4.5:1 on the hardest ground you draw, in
-    /// light and in dark. Increase Contrast draws the primary color whatever
-    /// this is, visionOS keeps the system's vibrant one, and text on glass and
-    /// the history sheet, whose ground is the system's, keep AskKit's. The
-    /// modifiers that set the host's views keep it, so it can be named before
-    /// or after them.
-    ///
-    /// - Parameter color: The color, or nil for AskKit's gray.
-    /// - Returns: The same screen, drawing its quieter text in `color`.
-    public func quietTextColor(_ color: Color?) -> Self {
-        var screen = self
-        screen.configuration.quietTextColor = color
-        return screen
-    }
-}
-
-/// What `AskScreen` is handed besides its store and the host's four views:
-/// the accent and the spectrum, the nothing-to-ask button, what the photo
-/// button does, the accessory button, what the builders depend on, how the
-/// prose's links look, and the color of its quieter text.
-///
-/// **One value, so a modifier that replaces one view carries the rest over
-/// whole.** Each of `mark(_:)`, `tiles(_:)`, `evidenceDisclosure(_:)` and
-/// `answerFooter(_:)` makes a screen of a new type, which can't copy itself:
-/// it builds the new screen from its parts. Spelled field by field, every
-/// option the screen gained would have to be added to each modifier as well,
-/// and one left out would be an option a host set that the next modifier
-/// dropped. A new option goes here, and no modifier names it.
-struct AskScreenConfiguration {
-    /// The color the screen tints its own surfaces with.
-    var accent: Color
-    /// What the reveal's caret wears in place of the accent, or nil for the
-    /// accent alone (`AskSpectrum`).
-    var spectrum: AskSpectrum?
-    /// The button on the nothing-to-ask first screen, its label and what it
-    /// does, or nil for no button. Only the host knows where adding something
-    /// goes.
-    var nothingToAskAction: AskNothingToAskAction?
-    /// What the composer's photo button does, and whether there is one (the
-    /// initializer's `onAttach`).
-    var onAttach: (() -> Void)?
-    /// The accessory button before the composer's field, in place of the photo
-    /// button.
-    var composerAccessory: AskComposerAccessory?
-    /// What the builders draw from besides the turn they are handed, when the
-    /// host names it (`AskScreen.buildersDepend(on:)`). The thread's rows
-    /// compare it.
-    var buildersToken: AskBuildersToken?
-    /// How the names an answer's prose links look
-    /// (`AskScreen.proseLinkLook(_:)`).
-    var proseLinkLook: AskProseLinkLook = .automatic
-    /// The color of the screen's quieter text, or nil for AskKit's own gray
-    /// (`AskScreen.quietTextColor(_:)`).
-    var quietTextColor: Color?
 }
 
 #endif

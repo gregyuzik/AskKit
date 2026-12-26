@@ -1351,6 +1351,29 @@ and says when a chat is saved, ended or opened, which its keeper does.
 - **Shape.** It publishes the thread's shape apart from its contents, so a streaming answer re-renders
   one row, not the screen: measured, one turn went from 44 screen bodies to 5.
 
+### The screen's parts
+
+`AskScreen` arranges the thread, the first screens and the bars, and owns what only a view can: the
+composer's focus, VoiceOver's, the scroll view's reader and the panes beside a fold. What it does with
+three things that happen to it is worked out in types of their own, which take events and say what
+follows, so each is tested without a screen:
+- `AskComposerRaise`: when the composer is up and when it rests in a host's slot, from the field's focus,
+  the keyboard, and no keyboard where one was due.
+- `AskHostFocus`: whether the field takes a host's request for the composer, hands it to another window's
+  screen, or lets it go.
+- `AskTipSurfaces`: when a tip may show, and how long its surface has to hold first.
+
+Done is in the bar on a `@State` of the screen's own and not on `AskComposerRaise`, so it leaves in an
+update after the one that brings back a host's bar item (`AskScreen.showsDoneItem`).
+
+A part of the screen that reads little of its state is a view or a modifier of its own, so a change runs
+that part's body and neither the screen's nor the conversation's, which `AskFoldPanes` builds in its own:
+the composer's bar (`AskComposerBar`), which alone hears a keystroke, the pill (`AskJumpPill`), the
+banners, what a host's slot is told (`AskSlotReports`), what VoiceOver is told (`AskScreenAnnouncements`),
+and the bars (`AskScreenBars`, `AskScreenToolbar`). The thread and the first screen stay in `AskScreen`:
+each reads most of what the screen holds, and the thread's scrolls are asked for where its
+`ScrollViewReader` is.
+
 ### Stage
 
 `AskStage` is the one animation key a turn can reach. It changes only with the thread's shape: a turn
@@ -1747,14 +1770,14 @@ Three tips point at what the screen keeps behind a long press, a shortcut menu o
 (`AskTips.swift`): the menu on a question, whose Copy Answer copies a whole answer in one tap; "Don't Suggest This"
 on a starter; and deleting one chat. AskKit never calls `Tips.configure`, so a host that configures
 TipKit gets them beside its own, and one that doesn't sees none. One shows at a time, the first that
-applies (`AskTips.group`), and only while its surface is on screen with nothing over it: `AskScreen`
-works that out in the window the reader is in and writes it to `AskTipGates`, a gate opening only once
-it has held for half a second. The starter's waits as well for the reader's second visit to Ask
+applies (`AskTips.group`), and only while its surface is on screen with nothing over it:
+`AskTipSurfaces` works that out in the window the reader is in and writes it to `AskTipGates`, a gate
+opening only once it has held for half a second. The starter's waits as well for the reader's second visit to Ask
 (`AskVisits`): a visit begins as a screen appears with none up, so another tab and back is one and so
 is the next launch, while a screen built again, one back from under a pushed item and a second window's
 are the visit going on. Each goes once the reader has done what it says, or closed it. All three
 are popovers, so no tip moves a frame (house rule 4), on a side named the same way on every platform
-(`AskTipSide`). The doc comments of `AskTips.swift`, `AskScreen.swift`'s tip gates, `AskFirstScreen`,
+(`AskTipSide`). The doc comments of `AskTips.swift`, `AskTipSurfaces.swift`, `AskFirstScreen`,
 `AskQuestionBubble`, `AskThreadHistoryList` and `AskChatsPane` say why each rule, gate and placement is
 what it is.
 
