@@ -90,8 +90,7 @@ public actor AppleModelSeam: AskModelSeam {
     /// The on-device model's availability as `AskModelWatch` observes it, or
     /// nil for a test's seam that watches nothing.
     private let watchedOnDevice: (@Sendable () -> SystemLanguageModel.Availability)?
-    /// The watch on each tier's model, begun once the seam has read it and
-    /// let go with the seam.
+    /// The watch on each tier's model (`watchModels()`), let go with the seam.
     private(set) var onDeviceWatch: Task<Void, Never>?
     private var privateCloudWatch: Task<Void, Never>?
     /// The monotonic clock the seam's holds and probe are timed on, and a
@@ -443,9 +442,6 @@ public actor AppleModelSeam: AskModelSeam {
         if let cachedModel { return cachedModel }
         let model = PrivateCloudComputeLanguageModel()
         cachedModel = model
-        // Watched from here on, so only where the tier may be reached.
-        let changed: @Sendable () async -> Void = { [weak self] in await self?.privateCloudChanged() }
-        privateCloudWatch = Task { await AskModelWatch.run({ AskCloudReading(model) }, onChange: changed) }
         return model
     }
 
@@ -456,14 +452,22 @@ public actor AppleModelSeam: AskModelSeam {
         await refreshStatus()
     }
 
-    /// Watches the on-device model from the seam's first reading of it on, so
-    /// a download that ends takes "still downloading" off the screen without
-    /// a question being asked. Not while the host holds inference, when the
-    /// seam reads no model.
-    private func watchOnDevice() {
-        guard onDeviceWatch == nil, let watchedOnDevice, !isHeld() else { return }
-        let changed: @Sendable () async -> Void = { [weak self] in await self?.refreshStatus() }
-        onDeviceWatch = Task { await AskModelWatch.run(watchedOnDevice, onChange: changed) }
+    /// Watches the models from the first refresh on, so a download that ends
+    /// takes "still downloading" off the screen without a question being
+    /// asked: Private Cloud Compute's only where it may be reached
+    /// (`model()`), and neither while the host holds inference. A seam whose
+    /// mirror was never asked for, as one a host's seam wraps and publishes
+    /// for, watches nothing.
+    private func watchModels() {
+        guard !isHeld() else { return }
+        if onDeviceWatch == nil, let watchedOnDevice {
+            let changed: @Sendable () async -> Void = { [weak self] in await self?.refreshStatus() }
+            onDeviceWatch = Task { await AskModelWatch.run(watchedOnDevice, onChange: changed) }
+        }
+        if privateCloudWatch == nil, let model = model() {
+            let changed: @Sendable () async -> Void = { [weak self] in await self?.privateCloudChanged() }
+            privateCloudWatch = Task { await AskModelWatch.run({ AskCloudReading(model) }, onChange: changed) }
+        }
     }
 
     /// Whether the tier can write in the app's language (`appLocale`): nil
@@ -1001,7 +1005,7 @@ public actor AppleModelSeam: AskModelSeam {
     /// step as the apply, since the two hops there can land in either order
     /// too.
     public func refreshStatus() async {
-        watchOnDevice()
+        watchModels()
         refreshesBegun &+= 1
         let refresh = refreshesBegun
         let states = await tierStates()

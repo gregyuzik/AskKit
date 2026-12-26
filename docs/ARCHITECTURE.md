@@ -398,7 +398,7 @@ availability in one place, reading it again once an answer is 60 s old, since "a
 true while the app runs; only "device not eligible", which is about the hardware, is final for the
 process. It learns it is offline from `NWPathMonitor`, which reads as connected until it has reported.
 Apple's models are `Observable`, so the seam watches both (`AskModelWatch`), Private Cloud Compute's only
-once it has been constructed, and refreshes the mirror when either says something new: a download that
+where it may be reached, and refreshes the mirror when either says something new: a download that
 ends takes "still downloading" off the screen by itself. It asks the tiers about the app's language (the main bundle's first preferred
 localization), not the system's: an app that doesn't ship the system's language runs in another, and a
 tier that couldn't write the system's would take Ask down. English skips Private Cloud Compute's locale
