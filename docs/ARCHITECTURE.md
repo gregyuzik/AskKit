@@ -1129,7 +1129,7 @@ good, so it deletes them, with `AskConversationStore.deleteSavedChats()`.
 
 **The files are the store's alone.** `AskThreadStore`, `AskThreadArchive` and `AskFeedbackAttachments`
 read and write only for `AskConversationStore`, with `package` reads and writes: the rules above live
-in the store, and a host's own `clear()` could delete a chat's only copy. A host builds the three only
+in its keeper (`AskChatKeeper`), and a host's own `clear()` could delete a chat's only copy. A host builds the three only
 to hand them to the store, to keep the files in a folder of its own; it lists the chats through the
 store's `history`, and the attachments are shared from the settings card's diagnostics row. A widget
 reading the chats from an App Group folder decodes `threads/<id>.json` as `[AskThreadEntry<Row>]`,
@@ -1284,7 +1284,21 @@ place, or a `.perLaunch` domain's next launch.
 
 `AskConversationStore` is the screen's state: `@Observable`, `@MainActor`, and one per app; a second
 alive over the same thread is logged as a fault. It turns engine events into `AskTurn`s, owns the draft,
-and persists, restores and archives the thread.
+and says when a chat is saved, ended or opened, which its keeper does.
+- **The keeper.** `AskChatKeeper` keeps the chats on disk ([Persistence and
+  history](#persistence-and-history)): it holds the three file types, the queue of writes, the list of
+  earlier chats and what the disk refused. It is `@Observable` too, so a view that reads the store's
+  `history` or `readFailed` hears of a change as if the store held it. It knows no engine and no turn: the
+  store hands itself over with each call as an `AskChatScreen`, the ended turns as they are saved, so the
+  keeper's tests need only a list of entries. It reads those turns as a write runs, not as it is queued,
+  and a write waiting its turn holds the store, so one queued is made though the host has let the store
+  go. What the engine has to hear stays with the store: a chat the keeper put on screen is returned, and
+  the store hands the engine its tail.
+- **What can happen at an `await`.** The store and the keeper are on the main actor, so the screen, the
+  list and the keeper's flags change together between two awaits, and the reader can act only at one.
+  Each await in the keeper is a file being read or written, or the queue ahead (and, for a verdict's
+  attachment, the engine), and what the reader can do there (New Chat, Delete All Chats, a delete, another
+  chat) decides what the keeper reads again after it. `AskChatInterleavingTests` holds a file still at one (`HeldFiles`) and acts.
 - **Re-asking.** Try Again re-asks only the newest failed turn, leaving the draft alone, and isn't
   offered while a question waits to be asked, which is newer though it has no turn yet, or while the
   chat changes (the queue under Order, Stop's word to the engine included): asked again then, the

@@ -447,7 +447,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// has finished and the engine has been handed the thread's tail, not once
     /// it has begun: a question asked in between waits for it. The turns are
     /// on screen a moment sooner, and what the reader does to one is saved
-    /// from then on (`threadIsRead`).
+    /// from then on (`AskChatKeeper.save(from:)`).
     public private(set) var hasRestored = false
     /// A host's request to put the reader in the composer: made by
     /// `prefill(_:scope:send:)` or `focusComposer()`, and taken by one screen,
