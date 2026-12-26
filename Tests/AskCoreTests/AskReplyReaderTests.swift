@@ -141,7 +141,7 @@ import Testing
             AskReplySnapshot(answer: "全部で8冊です。」}ctrl46"), stoppedAt: .answer
         )
         #expect(inTheAnswer == AskReplyReader.Reading(
-            text: "全部で8冊です。", isTruncated: false, choseTheRest: false, followUps: [], endedShort: true
+            text: "全部で8冊です。", ending: .afterItsProse, followUps: []
         ))
         let inTheFollowUps = AskReplyReader.reply(
             AskReplySnapshot(
@@ -151,8 +151,8 @@ import Testing
             stoppedAt: .followUps
         )
         #expect(inTheFollowUps == AskReplyReader.Reading(
-            text: "Play **Rumours**.", isTruncated: false, choseTheRest: true,
-            followUps: ["他にどの本が古いですか？", "どの本が一番古いですか？"], endedShort: true
+            text: "Play **Rumours**.", ending: .inItsFollowUps,
+            followUps: ["他にどの本が古いですか？", "どの本が一番古いですか？"]
         ))
     }
 
@@ -161,7 +161,7 @@ import Testing
         let reading = AskReplyReader.reply(AskReplySnapshot(
             answer: "Two.", questionKind: "count", showsEveryMatch: false, tiles: [], followUps: ["Which?", "And?"]
         ))
-        #expect(!reading.endedShort && reading.choseTheRest && reading.followUps == ["Which?", "And?"])
+        #expect(reading.ending == .whole && reading.followUps == ["Which?", "And?"])
     }
 
     /// **The reply as the reader kept it holds each field as the answer

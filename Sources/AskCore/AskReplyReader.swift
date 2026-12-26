@@ -141,22 +141,36 @@ nonisolated enum AskReplyReader {
         /// The prose the answer keeps. Blank where the field held none, and
         /// the reply fails as an empty one.
         let text: String
-        /// Whether the reply was cut in its prose part-way, by the cap, with
-        /// nothing to say the model ended it: an answer truncated
-        /// by the deadline's rule, with no follow-ups.
-        let isTruncated: Bool
-        /// Whether the model went on past its prose to the reply's kind and
-        /// tiles. Not where the reply ended in its prose, at the cap or a
-        /// stop, which the model then never began.
-        let choseTheRest: Bool
+        /// How far the model got.
+        let ending: Ending
         /// The follow-ups the model finished, as a chip shows them.
         let followUps: [String]
+
+        /// Whether the prose was cut part-way: an answer truncated by the
+        /// deadline's rule, with no follow-ups.
+        var isTruncated: Bool { ending == .inItsProse }
+        /// Whether the model went on past its prose to the reply's kind and
+        /// tiles.
+        var choseTheRest: Bool { ending == .whole || ending == .inItsFollowUps }
         /// Whether the reply ended before the model finished it: at the cap,
         /// or where the engine stopped a runaway (`AskRunaway.Site`). Its
         /// session holds the runaway, or, stopped, no longer the turn, so it
         /// gets no refine pass, asks for follow-ups it was left without
         /// (`AskFollowUpsRequest`), and the next question starts afresh.
-        let endedShort: Bool
+        var endedShort: Bool { ending != .whole }
+    }
+
+    /// Where in the reply its generation ended.
+    nonisolated enum Ending: Equatable, Sendable {
+        /// The model finished the reply.
+        case whole
+        /// At the cap or a stop, after its prose, kind and tiles.
+        case inItsFollowUps
+        /// At the cap or a stop, once the prose was finished, and before the
+        /// kind and tiles, which the model then never began.
+        case afterItsProse
+        /// At the cap, with nothing to say the model had ended its prose.
+        case inItsProse
     }
 
     /// The reply `snapshot`, the last its stream gave, as the answer keeps
@@ -181,21 +195,23 @@ nonisolated enum AskReplyReader {
     /// line when the cut reads it, not one the tidy makes after it (#155).
     static func reply(_ snapshot: AskReplySnapshot, stoppedAt stop: AskRunaway.Site? = nil) -> Reading {
         let raw = snapshot.answer ?? ""
-        let endedShort = snapshot.reachedTokenCap || stop != nil
-        let inItsProse = endedShort && snapshot.followUps == nil
-        let cutInItsProse = inItsProse && stop == nil && !AskReplyResidue.showsTheFieldEnded(raw)
-        let prose = cutInItsProse ? partial(raw) : finished(tidy(raw))
-        if cutInItsProse || prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return Reading(
-                text: prose, isTruncated: cutInItsProse, choseTheRest: false, followUps: [], endedShort: endedShort
-            )
+        let ending: Ending = if !snapshot.reachedTokenCap, stop == nil {
+            .whole
+        } else if snapshot.followUps != nil {
+            .inItsFollowUps
+        } else if stop != nil || AskReplyResidue.showsTheFieldEnded(raw) {
+            .afterItsProse
+        } else {
+            .inItsProse
         }
-        let followUps = endedShort
-            ? chipsFinishedBeforeTheCap(snapshot.followUps ?? [])
-            : snapshot.followUps ?? []
+        let prose = ending == .inItsProse ? partial(raw) : finished(tidy(raw))
+        guard !prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return Reading(text: prose, ending: ending, followUps: [])
+        }
+        let written = snapshot.followUps ?? []
         return Reading(
-            text: prose, isTruncated: false, choseTheRest: !inItsProse, followUps: chips(followUps),
-            endedShort: endedShort
+            text: prose, ending: ending,
+            followUps: chips(ending == .whole ? written : chipsFinishedBeforeTheCap(written))
         )
     }
 
