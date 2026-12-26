@@ -136,9 +136,10 @@ public actor AskEngine<Domain: AskDomain> {
     /// A session built ahead of the question that takes it (`warmThread`).
     private var warm: AskWarm<Row>?
     /// The warm being made, if any: its task, which a question, New Chat
-    /// and `settledWarm()` reach, and its number, so one replaced or stopped
-    /// never writes over what came after it. Cleared by the warm as it ends.
-    private var warming: (id: Int, task: Task<Void, Never>)?
+    /// and `settledWarm()` reach; its number, so one replaced or stopped
+    /// never writes over what came after it; and what asked for it, which
+    /// `prewarm()` makes the draft. Cleared by the warm as it ends.
+    private var warming: (id: Int, trigger: AskWarmTrigger, task: Task<Void, Never>)?
     /// The number the next warm takes.
     private var warmCount = 0
     /// Whether a turn's end and `resume(from:)` warm the thread
@@ -336,8 +337,9 @@ public actor AskEngine<Domain: AskDomain> {
     ///   domain's `promptPrefix`, as the first prompt opens.
     ///
     /// The engine warms on its own as well, on the device alone, when a turn
-    /// ends and when a thread is read back (`resume(from:)`); this call
-    /// returns at once while one of those is being made.
+    /// ends and when a thread is read back (`resume(from:)`). While one of
+    /// those is being made, this call makes it the draft's, so it builds what
+    /// the draft would, and returns at once.
     ///
     /// **Held to the domain's `turnDeadline`**, counted from the call, though
     /// no reader waits on it: a read of the tiers, a build, a seed or the
@@ -353,8 +355,13 @@ public actor AskEngine<Domain: AskDomain> {
         warmIsWanted = true
         // Before the first suspension: a second call arriving while this one
         // builds would otherwise build a second session, and on Private Cloud
-        // Compute a second request.
-        if let warming, !warming.task.isCancelled { return }
+        // Compute a second request. One a turn's end or a thread read back
+        // started is the draft's from here: on its own account it would build
+        // nothing on Private Cloud Compute, and the draft would go cold.
+        if let warming, !warming.task.isCancelled {
+            self.warming?.trigger = .draft
+            return
+        }
         let task = startWarm(.draft)
         await withTaskCancellationHandler {
             await task.value
@@ -422,6 +429,10 @@ public actor AskEngine<Domain: AskDomain> {
         }
     }
 
+    /// The collector that holds the thread's rows: the kept conversation's,
+    /// or the one a dropped session left.
+    private var threadCollector: AskCollector<Row>? { conversation?.collector ?? restoredCollector }
+
     /// Start a warm (`warmThread`) in a task of the engine's own, which a
     /// question stops without waiting for it, replacing any being made.
     @discardableResult
@@ -429,8 +440,8 @@ public actor AskEngine<Domain: AskDomain> {
         warming?.task.cancel()
         warmCount &+= 1
         let id = warmCount
-        let task = Task { await self.warmThread(trigger, id: id) }
-        warming = (id, task)
+        let task = Task { await self.warmThread(id: id) }
+        warming = (id, trigger, task)
         return task
     }
 
@@ -441,6 +452,10 @@ public actor AskEngine<Domain: AskDomain> {
     private func warmMayGoOn(_ id: Int) -> Bool {
         warming?.id == id && !Task.isCancelled && inFlight == nil
     }
+
+    /// Whether the warm being made is the draft's, read where it matters
+    /// rather than once: `prewarm()` can make it so part-way.
+    private var warmIsForTheDraft: Bool { warming?.trigger == .draft }
 
     /// The warm: the next question's session made ready ahead of it, in the
     /// order house rule 6 sets.
@@ -467,13 +482,10 @@ public actor AskEngine<Domain: AskDomain> {
     ///    reprocesses the full transcript on the first call to
     ///    `respond(to:options:)` or `prewarm(promptPrefix:)`" ("Optimizing
     ///    key-value caching in language model sessions", *Restore sessions
-    ///    from saved transcripts*). Built at the question instead, the seed's
-    ///    prefill sat between the question and its first token: 4.75 s
-    ///    against going on's 2.90 s in plan.md's trial. Built as the turn
-    ///    ended, 40 of 40 forced rebuilds in the docs probe took a ready warm,
-    ///    1,570 of their first request's 1,572 input tokens cached
-    ///    (`final3/probe/`). A session that refuses the seed (a host's own) is
-    ///    let go: the refusal is the answer.
+    ///    from saved transcripts*). Built at the question instead, that work
+    ///    would sit between the question and its first token. A session that
+    ///    refuses the seed (a host's own) is let go: the refusal is the
+    ///    answer.
     /// 4. **Otherwise**, the draft alone builds a session for a thread that
     ///    has said nothing, warmed with the domain's `promptPrefix`.
     ///
@@ -481,7 +493,7 @@ public actor AskEngine<Domain: AskDomain> {
     /// and dropped where it may not. A question stops it (`run`) without
     /// waiting for it. A warm runs no generation: it reads the tiers, builds,
     /// counts, seeds and prewarms.
-    private func warmThread(_ trigger: AskWarmTrigger, id: Int) async {
+    private func warmThread(id: Int) async {
         defer { if warming?.id == id { warming = nil } }
         guard warmMayGoOn(id) else { return }
         let started = clock.now()
@@ -492,8 +504,8 @@ public actor AskEngine<Domain: AskDomain> {
             if !Task.isCancelled { log.routing("prewarm ran out of time reading which tier can serve") }
             return
         }
-        guard let tier = askServableTiers(from: states).first, trigger == .draft || tier == .onDevice,
-              warmMayGoOn(id)
+        guard warmMayGoOn(id), let tier = askServableTiers(from: states).first,
+              warmIsForTheDraft || tier == .onDevice
         else { return }
 
         if let kept = conversation, await canGoOn(kept, on: tier, deadline: deadline) {
@@ -510,7 +522,7 @@ public actor AskEngine<Domain: AskDomain> {
         }
 
         let record = threadRecord
-        guard !record.isEmpty || trigger == .draft, warmMayGoOn(id) else { return }
+        guard warmMayGoOn(id), !record.isEmpty || warmIsForTheDraft else { return }
         // One already waiting is for this record (`takeWarm`), and left
         // alone while it is young enough to take.
         if let warm, clock.now() - warm.startedAt < Self.warmMaxAge { return }
@@ -539,14 +551,13 @@ public actor AskEngine<Domain: AskDomain> {
             // **The record as it stands**, each exchange's reply as the
             // reader was shown it: one shown with no chips (stopped, cut by
             // the deadline, or read back from a thread saved before chips
-            // were kept) is seeded with none. The final rule run seeded them
-            // so and passed its chips criterion, 1 Japanese ask in 156 with
-            // fewer than two against main's 22 (`final/result.md`, 2(b)).
+            // were kept) is seeded with none, since the session is told what
+            // the thread said and nothing else.
             guard let seeded = await seed(box.session, on: box.tier, answerLanguage: answerLanguage, with: record, deadline: deadline),
                   warmMayGoOn(id)
             else { return }
-            if let rows = conversation?.collector ?? restoredCollector {
-                await collector.carry(threadRows: await rows.rows)
+            if let threadCollector {
+                await collector.carry(threadRows: await threadCollector.rows)
             }
             seeding = .seeded(exchanges: seeded.exchanges, recapped: seeded.recapped)
             // The opening `attempt` sends a seeded session's first prompt
@@ -1017,7 +1028,7 @@ public actor AskEngine<Domain: AskDomain> {
         // can ask: a kept session is dropped with it, and a fresh one drops the
         // kept session before it streams.
         let threadRecord = mode.joinsThread ? self.threadRecord : []
-        let threadCollector = mode.joinsThread ? (conversation?.collector ?? restoredCollector) : nil
+        let threadCollector = mode.joinsThread ? self.threadCollector : nil
         // What the turn has on the reader's screen: the prose and the rows its
         // attempt has sent since the last `.restarted`.
         let drawn = AskDrawn<Row>()
@@ -1457,7 +1468,7 @@ public actor AskEngine<Domain: AskDomain> {
         // a thread read back from disk carries the one it had before this
         // process began.
         let carried = mode.joinsThread ? threadRecord : []
-        let carriedRows = mode.joinsThread ? (conversation?.collector ?? restoredCollector) : nil
+        let carriedRows = mode.joinsThread ? threadCollector : nil
         let carriedTail = carried.map(\.tail)
         // The session goes before the new one is built, and the record it
         // carried waits in `restoredRecord`: if the new one fails, Try Again
