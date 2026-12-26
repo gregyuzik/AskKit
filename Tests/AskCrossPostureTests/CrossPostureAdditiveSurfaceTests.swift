@@ -92,8 +92,8 @@ import AskUI
     }
 
     /// A request is built, and its tool calling set, off any actor, and a
-    /// session of a host's own streams it as its words alone: the default
-    /// passes the prompt on and asks the model nothing of its tools.
+    /// session of a host's own streams it from any: this one reads its words
+    /// and nothing it asks of the model's tools.
     @Test func aHostsSessionStreamsARequestAsItsWordsAlone() async throws {
         var request = AskGenerationRequest(prompt: "How many?", temperature: 0.4, includeSchemaInPrompt: true)
         #expect(!request.requiresToolCall && request.maximumToolCalls == nil && request.toolsAfterFirstCalls == nil)
