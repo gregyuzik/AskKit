@@ -136,13 +136,13 @@ The maintainer cuts a release with `scripts/release.sh VERSION`, such as `0.2.0`
 everything without tagging.
 1. **In a pull request first:** move CHANGELOG.md's Unreleased entries under
    `## [VERSION] - YYYY-MM-DD`, add its link at the foot and point the Unreleased link at the new tag,
-   list the new minor version in SECURITY.md's table, and move README.md's `from:` versions and the bug
-   form's version to it.
-2. **The script** tags `origin/main` once those are there and `CI passed` has passed on that commit,
-   starting a run and waiting for it when a docs-only push got none. It signs the tag with your git
-   signing key, pushes it, and makes the GitHub release with `gh release create --verify-tag`, its notes
-   the CHANGELOG section. If origin refuses the tag, the script deletes it locally too, so a second run
-   starts clean.
+   list the new minor version in SECURITY.md's table, and move README.md's `.package(url:from:)` line and
+   the bug form's version to it.
+2. **The script** tags `origin/main` once those are there, `buildbot/gate` has passed on the pull request
+   that made it, and `CI passed` has passed on that commit, starting a run and waiting for it when a
+   docs-only push got none. It signs the tag with your git signing key, pushes it, and makes the GitHub
+   release with `gh release create --verify-tag`, its notes the CHANGELOG section. If origin refuses the
+   tag, the script deletes it locally too, so a second run starts clean.
 3. **Afterwards**, in a pull request of its own, empty `.github/api-breakage-allowlist.txt`, keeping its
    comments: the new tag is the API check's baseline.
 
