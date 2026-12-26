@@ -183,8 +183,9 @@ nonisolated func askHandsOver(_ error: AskError, from tier: AskTier) -> Bool {
 }
 
 /// What the screen reads about the tiers: the mirror, a main-actor copy of
-/// the seam's state and of which tier serves next, refreshed after every
-/// probe and every turn.
+/// the seam's state and of which tier serves next. The engine refreshes it
+/// after every turn, and `AppleModelSeam` when a hold begins or lifts and when
+/// Apple's models say something new of themselves (`AskModelWatch`).
 ///
 /// Behind no platform gate: it needs only Observation, so a host's shared
 /// code can name it on tvOS and watchOS too. No AskKit seam publishes to it

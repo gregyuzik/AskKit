@@ -339,6 +339,21 @@ import Testing
         #expect(AskAnnouncement.terminal(for: done) == "Answer ready")
     }
 
+    /// **A card that is the whole answer isn't "ready"**: it waits for the
+    /// reader's yes, and a reader who can't see it hears that, in the words of
+    /// the line over it. A card under words of the answer's own is that
+    /// answer's, and the answer is ready.
+    @Test func aCardThatIsTheWholeAnswerSaysWhatItWaitsFor() {
+        let proposal = AskProposal(title: "Daily Pick", actionLabel: "Turn On")
+        var card = turn()
+        card.settle(AskAnswer(text: "", proposal: proposal), at: 0)
+        #expect(AskAnnouncement.terminal(for: card) == AskProposalLine.words(for: proposal))
+
+        var worded = turn()
+        worded.settle(AskAnswer(text: "It's off now.", proposal: proposal), at: 0)
+        #expect(AskAnnouncement.terminal(for: worded) == "Answer ready")
+    }
+
     @Test func aTruncatedAnswerSaysSoInsteadOfClaimingItIsReady() {
         var cut = turn()
         cut.settle(AskAnswer(text: "as far as it", matches: [], isTruncated: true), at: 0)
@@ -360,6 +375,15 @@ import Testing
         failed.write("Going by what you own,", at: 0)
         failed.failure = AskTurn<UIRow>.Failure(message: "Try again.", isRetryable: true)
         #expect(AskAnnouncement.terminal(for: failed) == "Try again.")
+    }
+}
+
+/// The caption where it is an item of its own in the bar: "On device" alone
+/// doesn't say what is.
+@Suite(.hangBackstop) @MainActor struct AskTierCaptionSpokenTests {
+    @Test func theCaptionSaysWhatItNames() throws {
+        let name = try #require(AskTierCaption.name(.onDevice))
+        #expect(AskTierCaption.spoken(name) == "Answering: On device")
     }
 }
 
@@ -407,6 +431,23 @@ import Testing
         ledger.forget(.quotaReached)
         let spentAgain = ledger.claim(.quotaReached)
         #expect(spentAgain)
+    }
+
+    /// **A banner's line is spoken as it arrives, and by one screen.** A
+    /// second window drawing the same banner finds it claimed, and a banner
+    /// that goes and comes back is heard again.
+    @Test func aBannersLineIsSpokenOnceEachTimeItArrives() {
+        var ledger = AskSpeechLedger()
+        let absent = ledger.claim(.unreadableThread, while: false)
+        #expect(!absent)
+        let arrived = ledger.claim(.unreadableThread, while: true)
+        #expect(arrived)
+        let secondWindow = ledger.claim(.unreadableThread, while: true)
+        #expect(!secondWindow)
+        let gone = ledger.claim(.unreadableThread, while: false)
+        #expect(!gone)
+        let back = ledger.claim(.unreadableThread, while: true)
+        #expect(back)
     }
 
     /// **An outcome line VoiceOver's focus lands on claims the store's newest

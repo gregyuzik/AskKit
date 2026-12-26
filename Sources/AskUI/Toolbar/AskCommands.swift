@@ -1,16 +1,24 @@
-#if os(macOS)
+#if os(iOS) || os(macOS)
 
 public import AskCore
 public import SwiftUI
 
-/// New Chat, Send and Stop in the Mac menu bar, and the newest turn's Copy,
-/// Copy answer, Edit & Resend and Ask again.
+/// New Chat, Earlier Chats, Send and Stop in the menu bar on the Mac and on
+/// iPad, and the newest turn's Copy Question, Copy Answer, Edit & Resend and
+/// Ask Again.
 ///
-/// A Mac app's File menu is where a new-anything belongs, and a toolbar
+/// An app's File menu is where a new-anything belongs, and a toolbar
 /// button alone leaves ⇧⌘N working only while the window has focus, and the
 /// shortcut undiscoverable otherwise. AskUI ships the item rather than leaving
 /// it to each host, so every host has the same item, in the same place, with
 /// the same shortcut.
+///
+/// **On iPad too**, whose menu bar shows a scene's commands as the Mac's does
+/// (Apple's "Building and customizing the menu bar with SwiftUI"). An iPhone
+/// has no menu bar, and there the items with a shortcut are key commands. The
+/// composer and the toolbar keep the same shortcuts on their own controls,
+/// which are found first (`keyboardShortcut(_:modifiers:)`: the active scene,
+/// then the command groups), so none runs twice.
 ///
 /// Attach it beside the scene:
 ///
@@ -32,6 +40,11 @@ public import SwiftUI
 /// `AskNewChatButton` exactly, since a menu item and a toolbar button that
 /// disagree about their key equivalent are worse than either alone.
 ///
+/// **Earlier Chats under it**, the toolbar's other item (`AskHistoryButton`):
+/// it opens the focused window's list, which its screen hands up
+/// (`AskHistoryCommand`), and is disabled on a domain that keeps no chats and
+/// while the list is already on screen beside iPhone Duo's fold.
+///
 /// **Send and Stop beside it**, with the composer's own ⌘Return and ⌘., so
 /// the two shortcuts are in a menu where a reader can find them. They act on
 /// the composer in the focused window, which hands them up as it draws
@@ -49,9 +62,9 @@ public import SwiftUI
 /// (`AskQuestionBubble`). They act on the newest turn of the thread in the
 /// focused window, which its screen hands up (`AskNewestTurnCommand`), and
 /// look it up as they run. Enabled while that thread has a turn, and Copy
-/// answer once the turn's answer has words, as the bubble's menu offers it.
-/// No shortcuts: ⌘C is the system's Copy, and the keys left free are a
-/// host's to give. In the File menu rather than Edit, where a second Copy
+/// Answer once the turn's answer has words, as the bubble's menu offers it.
+/// No shortcuts, for them or for Earlier Chats: ⌘C is the system's Copy, and
+/// the keys left free are a host's to give. In the File menu rather than Edit, where a second Copy
 /// beside the system's would read as the same item.
 public struct AskCommands: Commands {
     private let isEnabled: Bool
@@ -61,6 +74,8 @@ public struct AskCommands: Commands {
     @FocusedValue(\.askComposer) private var composer
     /// The newest turn of the focused window's thread, if it has a screen.
     @FocusedValue(\.askNewestTurn) private var newestTurn
+    /// The focused window's list of earlier chats, if it has a screen.
+    @FocusedValue(\.askHistory) private var history
 
     /// Creates New Chat with an action of the host's own.
     ///
@@ -89,15 +104,21 @@ public struct AskCommands: Commands {
             Button {
                 action()
             } label: {
-                Text("New Chat", bundle: #bundle, comment: "Toolbar button, and the Mac menu item, shortcut ⇧⌘N, that ends the Ask conversation and starts an empty one.")
+                Text("New Chat", bundle: #bundle, comment: "Toolbar button, and the menu bar item, shortcut ⇧⌘N, that ends the Ask conversation and starts an empty one.")
             }
             .keyboardShortcut("n", modifiers: [.command, .shift])
             .disabled(!isEnabled)
+            Button {
+                history?.show()
+            } label: {
+                AskHistoryButton.title
+            }
+            .disabled(history?.isOffered != true)
             Divider()
             Button {
                 composer?.send()
             } label: {
-                Text("Send", bundle: #bundle, comment: "VoiceOver label for the Ask composer's send button; and the Mac menu item, shortcut ⌘↩, that sends the question.")
+                Text("Send", bundle: #bundle, comment: "VoiceOver label for the Ask composer's send button; and the menu bar item, shortcut ⌘↩, that sends the question.")
             }
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(composer?.sends != true)

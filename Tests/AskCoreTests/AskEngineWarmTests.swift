@@ -422,6 +422,26 @@ extension AskEngineTests {
         #expect(await engine.hasSeededWarm)
     }
 
+    /// **A draft that begins while a warm between turns is being made takes
+    /// it over**: on Private Cloud Compute that warm would build nothing of
+    /// its own, and the draft's one chance to warm would go with it. One
+    /// session is built all the same.
+    @Test func aDraftTakesOverTheWarmBeingMadeBetweenTurns() async throws {
+        let (engine, seam, _) = makeEngine(warmsBetweenTurns: true)
+        let cloud = seam.session(for: .privateCloud)
+        cloud.seeds.withLock { $0 = true }
+        seam.tierStatesHold.arm(once: true)
+        await engine.resume(from: [AskThreadTail(question: "How many?", answer: "Two.", rowTitles: ["Go"])])
+        await seam.tierStatesHold.isReached()
+        await engine.prewarm()
+        #expect(seam.instructionsSeen.withLock { $0 }.isEmpty)
+        seam.tierStatesHold.release()
+        await engine.settledWarm()
+        #expect(seam.instructionsSeen.withLock { $0 }.count == 1)
+        #expect(cloud.prewarmCalls.withLock { $0 } == [opening(["Go"])])
+        #expect(await engine.hasSeededWarm)
+    }
+
     // MARK: - A session that refuses the seed
 
     /// **A session that refuses the seed keeps no warm between turns**

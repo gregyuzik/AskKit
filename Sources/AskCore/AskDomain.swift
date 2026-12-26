@@ -378,7 +378,9 @@ nonisolated public protocol AskDomain: Sendable {
     // MARK: Identity
 
     /// The host's own copy, the Application Support folder the thread is kept
-    /// in, and the log subsystem every AskKit logger writes under.
+    /// in, and the log subsystem the engine and the screen write under. What
+    /// has no domain to ask, such as `AskOffer`'s line, writes under the app's
+    /// bundle identifier.
     var brand: AskBrand { get }
     /// Whether the thread survives the process.
     var persistence: AskPersistence { get }
@@ -668,7 +670,7 @@ nonisolated public protocol AskDomain: Sendable {
     /// beside the copy on a phone on its side over a host's slot. It is a
     /// ceiling, not a quota: return fewer when there are fewer good questions
     /// to ask. The screen shows the first of the starters the reader hasn't
-    /// tapped or dismissed ("Don't suggest this"), as many as it has room for,
+    /// tapped or dismissed ("Don't Suggest This"), as many as it has room for,
     /// so any past that move up as the reader dismisses chips, and the
     /// coaching pair is the first two of those same starters.
     ///

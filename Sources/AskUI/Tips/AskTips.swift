@@ -5,9 +5,9 @@ import SwiftUI
 import TipKit
 
 /// The tips that point out what the Ask screen keeps behind a long press, a
-/// shortcut menu or a swipe: the menu on a question, "Don't suggest this" on a
+/// shortcut menu or a swipe: the menu on a question, "Don't Suggest This" on a
 /// starter, and deleting one chat. Nothing on screen says any of the three is
-/// there, and the question's menu holds Copy answer, which copies a whole
+/// there, and the question's menu holds Copy Answer, which copies a whole
 /// answer in one tap, where the prose itself selects a word or a range with
 /// the system's menu (`AskQuestionBubble`, `AskAnswerProse`).
 ///
@@ -176,7 +176,7 @@ nonisolated struct AskVisits: Equatable {
 /// reads it as an event and asks for a count.
 nonisolated enum AskTipGates {
     /// The newest question is on screen, between the bars, under an answer
-    /// with words in it, so its menu holds Copy answer.
+    /// with words in it, so its menu holds Copy Answer.
     static let questionMenu = Tips.Parameter(AskTipGates.self, "questionMenu", false, .transient)
     /// A first screen offering starters is up.
     static let starterDecline = Tips.Parameter(AskTipGates.self, "starterDecline", false, .transient)
@@ -234,10 +234,10 @@ nonisolated enum AskTipGates {
     }
 }
 
-/// The question's menu: Copy question, Copy answer, Edit & Resend and Ask again. A
+/// The question's menu: Copy Question, Copy Answer, Edit & Resend and Ask Again. A
 /// popover on the newest question (`AskQuestionBubble`), retired as any of the
 /// four is done (`AskScreen.copy(_:)`, `editAndResend(_:)`, and the two places
-/// Ask again lands).
+/// Ask Again lands).
 nonisolated struct AskQuestionMenuTip: Tip {
     var title: Text {
         Text("Copy, Edit or Ask Again", bundle: #bundle, comment: "Title of a tip that points at the reader's own question in the Ask thread, whose menu copies the question or its answer, puts it back in the composer to edit, or asks it again.")
@@ -262,7 +262,7 @@ nonisolated struct AskQuestionMenuTip: Tip {
     }
 }
 
-/// "Don't suggest this" in a starter's menu. A popover over the first
+/// "Don't Suggest This" in a starter's menu. A popover over the first
 /// screen's "Try asking" heading (`AskFirstScreen`), and retired as a starter
 /// or a follow-up is turned down, which is the same item under the same
 /// gesture.
@@ -362,7 +362,7 @@ extension View {
     /// rule away, `.popoverTip` let go of the tip before TipKit had taken the
     /// popover down, and it stayed up over the old question for as long as
     /// the screen did, while the new question never got one (iPhone 18 Pro
-    /// simulator, 2026-10-31: Ask again, and a second question asked, each
+    /// simulator, 2026-10-31: Ask Again, and a second question asked, each
     /// with the tip up). A view that leaves takes its popover with it, as New
     /// Chat with the tip up showed, so the anchor leaves instead.
     ///

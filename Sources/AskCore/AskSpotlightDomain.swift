@@ -51,15 +51,18 @@ nonisolated extension AskSpotlightDomain {
         try await AskSpotlightTool(spotlight, context: context).call(arguments: arguments)
     }
 
-    /// How many items there are. Write your own to count them by kind, for
-    /// `starters(overview:window:)`.
+    /// How many items there are, without any the app no longer has. Write your
+    /// own to count them by kind, for `starters(overview:window:)`.
     ///
     /// Where Spotlight is late or fails, it is one: an empty overview would
     /// tell the reader there is nothing to ask about.
     public func overview() async -> AskOverview {
         let everything = AskSpotlightSearch(AskSpotlightQuery(words: []), of: spotlight)
-        let found = try? await everything.run(in: spotlight.index)
-        return AskOverview(scopes: [], total: found?.rows.count ?? 1)
+        guard let found = try? await everything.run(in: spotlight.index),
+              let present = try? await spotlight.present(among: found.rows) else {
+            return AskOverview(scopes: [], total: 1)
+        }
+        return AskOverview(scopes: [], total: present.count)
     }
 }
 

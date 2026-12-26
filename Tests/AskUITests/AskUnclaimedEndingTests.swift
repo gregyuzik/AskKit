@@ -65,9 +65,10 @@ import Testing
     // MARK: A turn's ending
 
     /// **A beat for a failure, whose line may take VoiceOver's focus from the
-    /// wait row and claim it, and none for anything else**, which no line
-    /// claims: an answer, and one the reader stopped with its prose kept.
-    @Test func aFailureWaitsABeatAndEveryOtherEndingSpeaksAtOnce() {
+    /// wait row and claim it, and for a card that is the whole answer, whose
+    /// line may too. None for anything else**, which no line claims: an answer
+    /// with words, and one the reader stopped with its prose kept.
+    @Test func anEndingALineMayClaimWaitsABeatAndEveryOtherSpeaksAtOnce() {
         #expect(AskUnclaimedEnding.beat > .zero)
         #expect(AskUnclaimedEnding.wait(before: failed()) == AskUnclaimedEnding.beat)
 
@@ -81,6 +82,14 @@ import Testing
         var answered = waiting()
         answered.settle(AskAnswer(text: "Kind of Blue.", matches: [UIRow("Kind of Blue")]), at: 0)
         #expect(AskUnclaimedEnding.wait(before: answered) == .zero)
+
+        let proposal = AskProposal(title: "Daily Pick", actionLabel: "Turn On")
+        var card = waiting()
+        card.settle(AskAnswer(text: "", proposal: proposal), at: 0)
+        #expect(AskUnclaimedEnding.wait(before: card) == AskUnclaimedEnding.beat)
+        var worded = waiting()
+        worded.settle(AskAnswer(text: "It's off now.", proposal: proposal), at: 0)
+        #expect(AskUnclaimedEnding.wait(before: worded) == .zero)
 
         var cutShort = waiting()
         cutShort.write("Going by what you own,", at: 0)

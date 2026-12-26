@@ -91,7 +91,7 @@ extension EnvironmentValues {
     /// Set by a host whose domain proposes hand-offs. **Nil means there is
     /// nowhere to go**, and the card's action is disabled rather than offering
     /// a tap that does nothing, the same bargain `askItemOpener` strikes for
-    /// an inert tile. Not now stays live.
+    /// an inert tile. Not Now stays live.
     ///
     /// A host whose domain only ever proposes `.perform` never sets it, and
     /// nothing about its cards changes.

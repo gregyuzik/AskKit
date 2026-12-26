@@ -36,7 +36,15 @@ import Testing
         #expect(style.format(next) != style.format(now))
     }
 
-    /// To the minute: a chat just asked reads "this minute", and its row
+    /// The date is a line of its own, so it opens on a capital in the languages
+    /// that have one, as the thread's "Yesterday" does (`AskDateLine`).
+    @Test(arguments: [("en_US", "Yesterday"), ("de", "Gestern"), ("fr", "Hier"), ("ru", "Вчера")])
+    func theDateOpensOnACapital(identifier: String, yesterday: String) {
+        let style = AskChatRowLabel.lastAsked(asked, locale: Locale(identifier: identifier))
+        #expect(style.format(asked.addingTimeInterval(24 * 60 * 60)) == yesterday)
+    }
+
+    /// To the minute: a chat just asked reads "This minute", and its row
     /// isn't redrawn each second to count them.
     @Test func theDateNeverCountsSeconds() throws {
         let style = AskChatRowLabel.lastAsked(asked, locale: english)

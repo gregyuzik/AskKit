@@ -19,7 +19,7 @@ nonisolated public enum AskProposalKind: String, Codable, Sendable {
     /// opened and never what it added. `perform` isn't called; opening the
     /// editor is the host's job, through the `askDraftOpener` it supplies, and
     /// a host that supplies none leaves the card's action disabled rather than
-    /// offering a tap that does nothing. Not now still takes a tap.
+    /// offering a tap that does nothing. Not Now still takes a tap.
     case handOff
 }
 

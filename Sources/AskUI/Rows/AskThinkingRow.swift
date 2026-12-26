@@ -213,15 +213,10 @@ struct AskWaitRowSpace: View {
 /// The wait row's live line as drawn, apart from the view so it can be tested.
 nonisolated enum AskWaitRowLine {
     /// `phrase`, and `read` after it where there is a count to show, joined as
-    /// the reader's language joins two parts of one line: the separator is the
-    /// catalog's, so a locale with a mark of its own uses it.
+    /// the reader's language joins two parts of one line (`AskLineParts`).
     static func joining(_ phrase: String, read: String?) -> String {
         guard let read else { return phrase }
-        return String(
-            localized: "\(phrase) · \(read)",
-            bundle: #bundle,
-            comment: "The Ask wait row's live line: what the turn is doing, such as \"Searching your records\", then how many of the reader's own items it has read so far, such as \"12 read\". The middle dot only separates the two; use the separator your language puts between two short parts of one line."
-        )
+        return AskLineParts.joined(phrase, read)
     }
 }
 
@@ -280,9 +275,7 @@ struct ShimmerSweep: ViewModifier {
     /// The accent in the appearance the row is drawn in, at the band's
     /// strength.
     private var strength: Double {
-        var environment = EnvironmentValues()
-        environment.colorScheme = isLight ? .light : .dark
-        return Self.strength(for: AskContrast.RGB(accent.resolve(in: environment)), isLight: isLight)
+        Self.strength(for: AskContrast.RGB(AskContrast.resolved(accent, isLight: isLight)), isLight: isLight)
     }
 
     /// The band's strength at its peak in dark mode, where lightening the line

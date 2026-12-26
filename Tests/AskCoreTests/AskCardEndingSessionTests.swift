@@ -49,7 +49,7 @@ nonisolated struct CardOffer: Tool {
             model: model, tools: [ScriptedSearch(runs: runs), offer ?? CardOffer(context: context)], instructions: "Answer."
         )
         let session = AppleAskSession(
-            session: AppleModelSeam.revertingOnFailure(inner), toolCalls: toolCalls,
+            session: inner, toolCalls: toolCalls,
             contextSize: 4096, answerCap: nil, planCap: nil
         ) { instructions in LanguageModelSession(model: model, instructions: instructions) }
         return (session, inner, calling)

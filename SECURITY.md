@@ -35,8 +35,9 @@ AskKit is at 0.x, and fixes land in the newest minor version only.
   renders a link. `docs/ARCHITECTURE.md` lists the fences under "Prompts and fences"; its house
   rule 3 says why.
 - **Words sent that the reader didn't see.** An Ask link's question and a follow-up chip lose what draws
-  nothing (tag characters, the other invisible format characters and bidi controls) before the reader
-  sees them, so what is sent is what was shown. Text that reaches the model from either without showing
+  nothing (tag characters, bidi controls and every other format or default-ignorable character) before
+  the reader sees them, and a run of three blanks or more in either becomes one space, so what is sent
+  is what was shown. Text that reaches the model from either without showing
   in the composer or on the chip is a vulnerability.
 - **What AskKit keeps on disk.** The thread, the earlier chats and the feedback attachments live in the
   app's Application Support folder, written atomically and excluded from backup; a write whose

@@ -247,10 +247,12 @@ import Testing
     @Test func plainTextOfAnAnswerStoppedInsideANameLosesItsAsterisks() {
         #expect(Answer(text: "Reach for the **Dovetail").plainText == "Reach for the Dovetail")
         #expect(Answer(text: "最旧的是**《三体").plainText == "最旧的是《三体")
+        // A name ends with its line, whatever is written under it.
+        #expect(Answer(text: "one **two\nthree").plainText == "one two\nthree")
     }
 
     /// Asterisks that open nothing are the writer's own.
-    @Test(arguments: ["2**10 is 1024", "5 ** 3", "Rated 5*", "**", "A ** that a line\nbreak follows", "one **two\nthree"])
+    @Test(arguments: ["2**10 is 1024", "5 ** 3", "Rated 5*", "**", "A ** that a line\nbreak follows"])
     func plainTextKeepsAsterisksThatAreNotBold(text: String) {
         #expect(Answer(text: text).plainText == text)
     }
@@ -322,6 +324,17 @@ import Testing
         #expect(Answer.cleanedFollowUps(["**\(fits)**?", "*\(over)*?"]) == ["\(fits)?"])
     }
 
+    /// A chip shows two lines at most, so a long gap would push what comes
+    /// after it off a chip whose tap sends it all the same.
+    @Test(arguments: [" ", "\u{00A0}", "\u{2800}", "\u{3164}"])
+    func aFollowUpHoldsNoLongGap(_ blank: String) {
+        let gapped = "Which is oldest?" + String(repeating: blank, count: 40) + " And who has it?"
+        #expect(Answer.cleanedFollowUps([gapped]) == ["Which is oldest? And who has it?"])
+        #expect(AskReplyReader.savedChips([gapped]) == ["Which is oldest? And who has it?"])
+        // A line break is still a paragraph, not a gap.
+        #expect(Answer.cleanedFollowUps(["Which is oldest?  \n  And who has it?"]).isEmpty)
+    }
+
     @Test func cleaningACleanedFollowUpChangesNothing() {
         // The engine cleans a refine pass's follow-ups, which may be the first
         // answer's, already cleaned.
@@ -353,6 +366,55 @@ import Testing
 
     @Test func mentionIsCaseAndDiacriticInsensitive() {
         #expect(Answer.mention(of: "Café Bleu", in: "your copy of CAFE BLEU") != nil)
+    }
+
+    /// Titles whose I or i the model wrote in the other case, as each
+    /// language pairs the two: Turkish and Azerbaijani pair I with ı and İ
+    /// with i, and every other language I with i.
+    nonisolated static let recased: [(title: String, name: String)] = [
+        ("Inception", "INCEPTION"),
+        ("INTERSTELLAR", "Interstellar"),
+        ("Işık Doğudan Yükselir", "IŞIK DOĞUDAN YÜKSELİR"),
+        ("Kırmızı Pazartesi", "KIRMIZI PAZARTESİ")
+    ]
+
+    /// A reader of Turkish or Azerbaijani owns titles of both kinds, so a
+    /// match by either rule is one, whole, in prose and as a listed title.
+    @Test(arguments: ["tr_TR", "az_AZ"], recased)
+    func aRecasedTitleMatchesInTurkish(identifier: String, titles: (title: String, name: String)) {
+        let locale = Locale(identifier: identifier)
+        let row = FakeRow(titles.title)
+        #expect(Answer.titleEquals(titles.title, name: titles.name, locale: locale))
+        #expect(Answer.mention(of: titles.title, in: "Bu akşam \(titles.name) var.", locale: locale) != nil)
+        #expect(Answer.mentioned(in: "Bu akşam \(titles.name) var.", among: [row], locale: locale) == [row])
+        #expect(Answer.resolve([titles.name], in: [row], then: [], locale: locale) == [row])
+    }
+
+    /// The same for a title cut short before an ellipsis, in prose and as a
+    /// listed title, and for one inside a longer name.
+    @Test(arguments: ["tr_TR", "az_AZ", "en_US"])
+    func aRecasedTitleCutShortMatches(identifier: String) {
+        let locale = Locale(identifier: identifier)
+        let row = FakeRow("Mission: Impossible – Fallout Collection")
+        let cut = "MISSION: IMPOSSIBLE – FALL…"
+        #expect(Answer.mentioned(in: "\(cut) var.", among: [row], locale: locale) == [row])
+        #expect(Answer.resolve([cut], in: [row], then: [], locale: locale) == [row])
+        #expect(Answer.resolve(["INCEPTION (2010)"], in: [FakeRow("Inception")], then: [], locale: locale).count == 1)
+    }
+
+    /// Elsewhere ı is no form of i, so its rule isn't tried.
+    @Test func aDotlessITakesTheTurkishRuleOnlyInTurkish() {
+        #expect(!Answer.titleEquals("Işık", name: "IŞIK", locale: Locale(identifier: "en_US")))
+        #expect(Answer.titleEquals("Inception", name: "INCEPTION", locale: Locale(identifier: "en_US")))
+    }
+
+    /// The places come in the prose's order whichever rule finds each.
+    @Test func recasedTitlesAreNamedInTheProsesOrder() {
+        let rows = ["Inception", "Işık", "Rumours"].map { FakeRow($0) }
+        let named = Answer.mentioned(
+            in: "RUMOURS, IŞIK, INCEPTION ve Işık.", among: rows, locale: Locale(identifier: "tr_TR")
+        )
+        #expect(named.map(\.displayTitle) == ["Rumours", "Işık", "Inception"])
     }
 
     @Test func aShortTitleOnlyMatchesAsAWholeWord() {

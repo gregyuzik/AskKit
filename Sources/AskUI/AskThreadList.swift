@@ -31,6 +31,10 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
     /// screen, since this view doesn't exist until the thread does
     /// (`AskScreen.starterFocusesWaitRow`). Cleared once the wait row has it.
     @Binding var firstWaitRowFocus: Bool
+    /// Where the screen wants VoiceOver's focus: on the newest turn after Jump
+    /// to latest, which this hands to its row, and asks for itself once the
+    /// last chip under it has gone.
+    @Binding var voiceOverTarget: AskVoiceOverTarget?
     let accent: Color
     /// The host's spectrum, which the caret is drawn in (`AskSpectrum`).
     var spectrum: AskSpectrum?
@@ -98,6 +102,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 awaitsProposalOutcome: store.proposalOutcomeFocus == pair.turn.id,
                 isEvidenceExpanded: expandedEvidence.contains(pair.turn.id),
                 focusesWaitRow: isLast && focusesWaitRow(after: pair.previous?.id),
+                takesNewestFocus: isLast && voiceOverTarget == .newestTurn,
                 accent: accent,
                 spectrum: spectrum,
                 morph: morph,
@@ -117,9 +122,12 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 },
                 // A follow-up turned down is the starter tip's action too:
                 // the same item under the same gesture (`AskStarterDeclineTip`).
+                // The chip beside it takes VoiceOver's focus (`AskChipRow`),
+                // and the answer above where it was the last.
                 onDecline: {
                     AskStarterDeclineTip().invalidate(reason: .actionPerformed)
                     store.decline($0)
+                    if store.followUps.isEmpty, !store.offersAnotherPick { voiceOverTarget = .newestTurn }
                 },
                 onRerollPick: {
                     waitRowFocus = AskWaitRowFocus(after: pair.turn.id)
@@ -137,14 +145,16 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                     waitRowFocus = nil
                     firstWaitRowFocus = false
                 },
-                // Claimed for the failure line as VoiceOver's focus lands on
-                // it, which is when VoiceOver reads it (`AskSpeechLedger`).
-                onFailureTakesFocus: { _ = AskSpeech.ledger.claim(.ending(pair.turn.id)) },
+                onNewestFocusTaken: { voiceOverTarget = nil },
+                // Claimed for the failure line, or the line over a card, as
+                // VoiceOver's focus lands on it, which is when VoiceOver reads
+                // it (`AskSpeechLedger`).
+                onEndingHeard: { _ = AskSpeech.ledger.claim(.ending(pair.turn.id)) },
                 onRate: { store.rate(pair.turn, $0) },
                 onCopy: onCopy,
                 onCopyAnswer: { copyAnswer(of: pair.turn.id) },
                 onEdit: { onEdit(pair.turn) },
-                // Ask again is the one item of the question's menu that never
+                // Ask Again is the one item of the question's menu that never
                 // passes through the screen, so its tip goes here; the screen
                 // retires it for the other three (`AskScreen.copy(_:)`).
                 onAskAgain: {

@@ -30,7 +30,8 @@ nonisolated enum DirectionSamples {
     static let he = Locale(identifier: "he")
 }
 
-/// Which way each paragraph of an answer reads (`AskWritingDirection`): right
+/// Which way each paragraph of an answer reads (AskCore's `AskWritingDirection`,
+/// tested here with the prose AskUI parses and the views that draw it): right
 /// to left where it is written in an app's right-to-left language, even when
 /// it opens on a Latin name and quotes English, and as SwiftUI lays it out
 /// anywhere else.
@@ -104,7 +105,7 @@ nonisolated enum DirectionSamples {
     // MARK: - What counts characters
 
     /// Chunk lengths, link spans, the VoiceOver value and its rotor, and
-    /// Copy answer all count the prose's characters: no mark goes in.
+    /// Copy Answer all count the prose's characters: no mark goes in.
     @Test(arguments: [(DirectionSamples.arabic, DirectionSamples.ar), (DirectionSamples.hebrew, DirectionSamples.he), (DirectionSamples.english, DirectionSamples.ar)])
     func theCharactersStayAsTheyAre(prose: String, locale: Locale) {
         let parsed = AskArrivals.parse(prose)
@@ -231,6 +232,31 @@ nonisolated enum DirectionSamples {
         #expect(lines(followUp, locale: DirectionSamples.ar) == [true])
         #expect(lines(AskBasisLine("GitHub وAzure من بين ٤٠ خدمة."), locale: DirectionSamples.ar) == [true])
         #expect(lines(AskBasisLine("GitHub and Azure, of 40 services."), locale: DirectionSamples.ar) == [false])
+    }
+
+    /// **The reader's question reads as the chip it was tapped on did**, and as
+    /// the answer under it does: a follow-up opens on a Latin name as often as
+    /// an answer. A question asked in English reads left to right in the same
+    /// app.
+    @Test func aQuestionInTheAppsLanguageReadsRightToLeft() {
+        func bubble(_ question: String) -> AskQuestionBubble {
+            AskQuestionBubble(question: question, accent: .blue, onCopy: {}, onEdit: {}, onAskAgain: {})
+        }
+        #expect(lines(bubble("GitHub — ما حالة Actions الآن؟"), locale: DirectionSamples.ar) == [true])
+        #expect(lines(bubble("GitHub – מה המצב של Actions עכשיו?"), locale: DirectionSamples.he) == [true])
+        #expect(lines(bubble("GitHub: is Actions down?"), locale: DirectionSamples.ar) == [false])
+    }
+
+    /// And so does the chat it titles, in the list of chats. The date is the
+    /// row's second line.
+    @Test func aChatsTitleInTheAppsLanguageReadsRightToLeft() {
+        func row(_ title: String) -> AskChatRowLabel {
+            AskChatRowLabel(summary: AskThreadSummary(
+                id: UUID(), title: title, startedAt: nil, updatedAt: .now, turnCount: 1
+            ))
+        }
+        #expect(lines(row("GitHub — ما حالة Actions الآن؟"), locale: DirectionSamples.ar).first == true)
+        #expect(lines(row("GitHub: is Actions down?"), locale: DirectionSamples.ar).first == false)
     }
 
     /// Mid-stream, through the reveal's slices: one chunk ending inside the

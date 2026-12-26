@@ -162,9 +162,11 @@ nonisolated public struct AskReplySnapshot: Sendable, Equatable {
     /// response's output count, which every snapshot carries, reaches its
     /// cap. The engine keeps a reply that reached it in its prose as a
     /// truncated answer (`AskAnswer.isTruncated`), as it keeps one the turn's
-    /// deadline cut, unless its last text shows the model ended the field,
-    /// and one that reached it in its follow-ups as a finished answer with the
-    /// follow-ups the model finished. That reading
+    /// deadline cut, unless its last text shows the model ended the field. One
+    /// that reached it after the prose and before its follow-ups, in the kind
+    /// or the tiles, is truncated too, its prose whole. One that reached it in
+    /// its follow-ups is a finished answer with the follow-ups the model
+    /// finished. That reading
     /// assumes the follow-ups come last, as `AskReply` and `AskProseReply`
     /// declare them and the model writes them: a session of a host's own that
     /// sets this streams its replies in that order too.

@@ -499,7 +499,7 @@ struct AskComposerFace<Domain: AskDomain>: View {
     private var buttonLabel: Text {
         switch action {
         case .stop: Text("Cancel", bundle: #bundle, comment: "VoiceOver label for the Ask composer's button while a question is being answered — it stops the turn.")
-        case .send: Text("Send", bundle: #bundle, comment: "VoiceOver label for the Ask composer's send button; and the Mac menu item, shortcut ⌘↩, that sends the question.")
+        case .send: Text("Send", bundle: #bundle, comment: "VoiceOver label for the Ask composer's send button; and the menu bar item, shortcut ⌘↩, that sends the question.")
         case .focus: Text("Write a question", bundle: #bundle, comment: "VoiceOver label for the Ask composer's button while the field is empty — it takes the reader to the field to type a question, and sends nothing.")
         }
     }

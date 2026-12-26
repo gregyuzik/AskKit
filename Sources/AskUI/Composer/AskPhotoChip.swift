@@ -2,6 +2,7 @@
 
 public import AskCore
 public import CoreGraphics
+import Foundation
 public import SwiftUI
 
 /// A photo waiting in the composer for the question it will go with
@@ -11,6 +12,9 @@ nonisolated public struct AskPendingPhoto: Sendable {
     public let photo: AskQuestionPhoto
     /// Its pixels, which go to the model with the question and never to disk.
     public let image: CGImage
+    /// Tells this photo from the one that waited before it, for VoiceOver to
+    /// hear of each once (`AskSpeechLedger.Line.photoAttached`).
+    let id = UUID()
 }
 
 /// The photo waiting in the composer: the photo itself, with a cross on its
@@ -99,7 +103,13 @@ struct AskPhotoChip: View {
     /// What VoiceOver calls the waiting photo, and a photo above a question
     /// that the host gave no words (`AskQuestionBubble`).
     static var attachedLabel: Text {
-        Text("Photo attached", bundle: #bundle, comment: "What VoiceOver calls the photo waiting above the Ask composer to go with the reader's next question, and a photo above a question when the app gave it no description.")
+        Text(verbatim: attached)
+    }
+
+    /// `attachedLabel`'s words, which VoiceOver also hears as the photo comes
+    /// (`AskScreen`).
+    static var attached: String {
+        String(localized: "Photo attached", bundle: #bundle, comment: "What VoiceOver calls the photo waiting above the Ask composer to go with the reader's next question, and a photo above a question when the app gave it no description. Also spoken by VoiceOver as the photo is attached.")
     }
 
     /// What VoiceOver calls the remove button, and the Mac's help tag on it.

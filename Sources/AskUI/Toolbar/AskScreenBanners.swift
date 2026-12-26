@@ -8,7 +8,7 @@ public import SwiftUI
 /// **At the accessibility sizes the banners take at most half the height, and
 /// scroll in it.** Outside every scroll view, a banner takes the height it
 /// needs out of the thread's, and at those sizes that can be all of it: the
-/// quota's sentence with "Show options" under it runs to several hundred
+/// quota's sentence with "Show Options" under it runs to several hundred
 /// points on a phone, more than the thread has between the bars on its side,
 /// and the unreadable chat's sentence, which can be squeezed, is cut off
 /// instead. A stack offers the less flexible of its two children half its

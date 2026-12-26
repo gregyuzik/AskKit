@@ -22,7 +22,7 @@ struct AskBasisLine: View {
     }
 
     var body: some View {
-        Text(AskWritingDirection.directed(AttributedString(text), in: locale))
+        Text(AskWritingDirection.directed(text, in: locale))
             .font(.footnote)
             .askDeemphasizedText()
             // Wraps: a basis names a row, and a row's title can be long in any

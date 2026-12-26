@@ -390,9 +390,9 @@ nonisolated public struct AskGenerationRequest: Sendable {
     /// writes once something is read. False by default.
     ///
     /// **Never required for the whole request.** A request whose tools stay
-    /// required calls them until the turn's deadline, writing nothing (23
-    /// and 26 calls in the architecture trial), so a session that holds a
-    /// request to this lets its tools go once one is called.
+    /// required calls them until the turn's deadline, writing nothing, so a
+    /// session that holds a request to this lets its tools go once one is
+    /// called.
     public var requiresToolCall = false
     /// The most tool calls the request may make: from that many on, its
     /// tools are off and the model answers from what they found, and a call

@@ -92,16 +92,18 @@ struct AskKitDemoApp: App {
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             #endif
         }
-        // The Mac menu-bar item AskUI exports. Demonstrated here because a leg
-        // nothing attaches is a leg nobody knows exists — and because this is
-        // the shape a host copies.
-        #if os(macOS)
+        // The menu-bar items AskUI exports, for the Mac and iPad. Demonstrated
+        // here because a leg nothing attaches is a leg nobody knows exists —
+        // and because this is the shape a host copies.
+        #if os(iOS) || os(macOS)
         // `hasTurns`, never `!turns.isEmpty`: this is the scene's body, and a
         // read of `turns` here runs it again for every word an answer streams.
         // Both read the domain on screen, so New Chat follows a switch.
         .commands {
             AskCommands(isEnabled: host.hasTurns) { host.startOver() }
+            #if os(macOS)
             DemoDomainCommands(host: host)
+            #endif
         }
         #endif
         #if os(macOS)
@@ -284,8 +286,7 @@ final class DemoHost {
         return ask
     }
 
-    /// For the Mac's New Chat command (`AskCommands`), whichever Ask is on
-    /// screen.
+    /// For the menu bar's New Chat (`AskCommands`), whichever Ask is on screen.
     var hasTurns: Bool {
         switch screen {
         case .library(let ask): ask.store.hasTurns

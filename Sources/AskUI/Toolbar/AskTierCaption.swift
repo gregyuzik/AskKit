@@ -113,9 +113,21 @@ public struct AskTierCaption: ViewModifier {
             Text(verbatim: name)
                 .font(.caption)
                 .askDeemphasizedText()
+                // On its own in the bar, "On device" names nothing it is
+                // about. Under the title, the title says it.
+                .accessibilityLabel(Text(verbatim: Self.spoken(name)))
         }
     }
     #endif
+
+    /// What VoiceOver says for `name` where the caption is an item of its own.
+    static func spoken(_ name: String) -> String {
+        String(
+            localized: "Answering: \(name)",
+            bundle: #bundle,
+            comment: "Spoken by VoiceOver for the caption in the Ask screen's bar that names what is answering the reader's questions. The value is \"On device\" or \"Private Cloud Compute\"."
+        )
+    }
 
     private var subtitle: Text {
         guard let name = Self.name(tier) else { return Text(verbatim: "") }

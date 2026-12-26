@@ -23,19 +23,24 @@ struct AskUnreadableThreadBanner: View {
                 // Combined below into one element, so an unhidden glyph would
                 // prepend its name to the sentence VoiceOver reads.
                 .accessibilityHidden(true)
-            Text(
-                "Your last chat couldn't be opened. It's been kept, and will come back if it can be read later.",
-                bundle: #bundle,
-                comment: "Banner over the empty Ask screen when the chat saved on the device could not be read on this launch."
-            )
-            .font(.footnote)
-            .askGlassText()
+            Text(verbatim: Self.line)
+                .font(.footnote)
+                .askGlassText()
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .askGlass(.regular, in: .rect(cornerRadius: 14))
         .accessibilityElement(children: .combine)
+    }
+
+    /// What it says, and what VoiceOver hears as it arrives (`AskScreen`).
+    static var line: String {
+        String(
+            localized: "Your last chat couldn't be opened. It's been kept, and will come back if it can be read later.",
+            bundle: #bundle,
+            comment: "Banner over the empty Ask screen when the chat saved on the device could not be read on this launch. Also spoken by VoiceOver."
+        )
     }
 }
 

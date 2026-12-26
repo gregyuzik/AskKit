@@ -48,7 +48,7 @@ nonisolated package enum AskMarkdown {
     package static let boldCloses: Character = "\u{E001}"
 
     /// `text` with its last `**` closed where the text ends before its
-    /// partner.
+    /// partner: at the end of its own line, since a name doesn't cross one.
     ///
     /// **An answer being written is cut off inside a name again and again**,
     /// since the answer guide asks for names in bold. CommonMark draws an
@@ -64,25 +64,48 @@ nonisolated package enum AskMarkdown {
     ///
     /// The runs are taken two by two, as in `unspacedBold(in:)`. Left alone:
     /// an opener with a space after it or a number or a spaced word before it
-    /// (`5 ** 3`, `2**10`), and one a line break follows, since a name doesn't
-    /// cross one.
+    /// (`5 ** 3`, `2**10`).
     static func closingBold(in text: String, isWriting: Bool) -> String {
         guard text.contains("*") else { return text }
         var characters = Array(text)
         if isWriting, characters.reversed().prefix(while: { $0 == "*" }).count == 1 { characters.removeLast() }
-        let runs = boldMarks(in: characters)
-        guard !runs.count.isMultiple(of: 2), let opens = runs.last else { return String(characters) }
-        let inner = characters[(opens + 2)...]
-        guard let first = inner.first else {
-            return isWriting ? String(characters[..<opens]) : String(characters)
+        guard let opens = boldLeftOpen(in: characters) else { return String(characters) }
+        if isWriting, opens + 2 == characters.count { return String(characters[..<opens]) }
+        if let closes = closeOfBold(openedAt: opens, in: characters) {
+            characters.insert(contentsOf: "**", at: closes)
         }
+        return String(characters)
+    }
+
+    /// Whether `text` leaves open a `**` that `closingBold(in:isWriting:)`
+    /// closes, so the words after it draw in bold and its asterisks don't
+    /// show. Read by `AskReplyReader`, which keeps such a mark in the prose it
+    /// draws and saves, and drops any other left open. The characters just
+    /// before and after the mark decide it, so text written later never
+    /// changes the verdict.
+    static func drawsBoldLeftOpen(in text: String) -> Bool {
+        let characters = Array(text)
+        guard let opens = boldLeftOpen(in: characters) else { return false }
+        return closeOfBold(openedAt: opens, in: characters) != nil
+    }
+
+    /// Where the last `**` starts, if it has no partner.
+    private static func boldLeftOpen(in characters: [Character]) -> Int? {
+        let runs = boldMarks(in: characters)
+        return runs.count.isMultiple(of: 2) ? nil : runs.last
+    }
+
+    /// Where the `**` that starts at `opens` is closed for the partner it
+    /// lacks, or nil where it opens no name.
+    private static func closeOfBold(openedAt opens: Int, in characters: [Character]) -> Int? {
+        let line = characters[(opens + 2)...].prefix { !$0.isNewline }
+        guard let first = line.first, !first.isWhitespace else { return nil }
         let before = opens > 0 ? characters[opens - 1] : nil
         let followsAWord = before.map { ($0.isLetter || $0.isNumber) && !writesOn($0) } ?? false
-        guard !first.isWhitespace, !followsAWord, !inner.contains(where: \.isNewline),
-              let last = inner.lastIndex(where: { !$0.isWhitespace }) else { return String(characters) }
-        // Before any space it ends on, where CommonMark would refuse a closer.
-        characters.insert(contentsOf: "**", at: last + 1)
-        return String(characters)
+        guard !followsAWord else { return nil }
+        // Before any space the line ends on, where CommonMark would refuse a
+        // closer.
+        return line.lastIndex { !$0.isWhitespace }.map { $0 + 1 }
     }
 
     /// Where every run of exactly two asterisks starts: one or three are

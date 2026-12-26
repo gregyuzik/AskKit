@@ -6,7 +6,7 @@ import Synchronization
 import Testing
 @testable import AskCore
 
-/// **The engine owns the conversation** (plan.md §2B): every exchange the
+/// **The engine owns the conversation** (house rule 6): every exchange the
 /// reader saw enters its record, and a session it can't go on from is
 /// replaced by one it builds and seeds with that record
 /// (`AskSession.seed(_:)`), the referent straight before the question. A
@@ -88,7 +88,7 @@ extension AskEngineTests {
             prompt: prompts[0], reply: shown("全部で8冊です。", followUps: ["一番古いのは？", "他には？"]), shape: .full
         )])
         #expect(!seeded[0].record.contains { ($0.reply.answer ?? "").contains("ctrl") }, "never the runaway")
-        #expect(prompts[1] == AskContinuation.followUpPrompt(question: "一番古いのは？", referentTitles: []))
+        #expect(prompts[1] == AskPrompt.fencedQuestion("一番古いのは？"))
         #expect(log.routings.withLock { $0 }.contains("onDevice seeded a new session with 1 exchanges, 0 recapped"))
         let third = await record(engine.ask("いつの本？"))
         await engine.settledWarm()
@@ -265,7 +265,7 @@ extension AskEngineTests {
         #expect(prompts[2].hasPrefix("<previous_question>first?</previous_question>"))
         #expect(prompts[2].contains("<previous_question>first?</previous_question>"))
         #expect(!prompts[2].contains("<previous_question>second?</previous_question>"))
-        #expect(prompts[2].hasSuffix(AskContinuation.followUpPrompt(question: "third?", referentTitles: [])))
+        #expect(prompts[2].hasSuffix(AskPrompt.fencedQuestion("third?")))
         #expect(third.readsBackAsDrawn(on: .onDevice))
     }
 
@@ -424,6 +424,46 @@ extension AskEngineTests {
         #expect(next.readsBackAsDrawn(on: .onDevice))
     }
 
+    /// **What the re-ask's new session has no room for is recapped.** An
+    /// ungrounded runaway on a seeded session is seeded into another with what
+    /// the first held (`aStoppedAnswerIsSeededIntoANewSessionForTheReAsk`),
+    /// and the stopped answer takes room of its own: two long answers don't
+    /// fit an on-device seed, so the older goes into the re-ask's prompt as a
+    /// recap, rather than out of the thread, and the turn says it summarized.
+    @Test func anExchangeTheReAsksSeedLeavesOutIsRecapped() async throws {
+        let (engine, _, session, log) = makeSeedingEngine()
+        // A window for the seed to be planned against: with none it holds the
+        // whole record.
+        session.script(FakeSession.Script(contextSize: 8_192))
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(
+                    Self.longAnswer + "One.", kind: .pick, tiles: [], followUps: ["Which?", "And th"], reachedTokenCap: true
+                )],
+                toolCallsAfter: 1
+            ),
+            FakeSession.Script(
+                snapshots: [.answering(Self.longAnswer + "Two.」}ctrl46```json")], hangsAfterSnapshots: true
+            ),
+            FakeSession.Script(snapshots: [.answering("From the search.")])
+        ])
+        _ = await record(engine.ask("first?"))
+        await engine.settledWarm()
+        let recording = await record(engine.ask("second?"))
+        await engine.settledWarm()
+        #expect(recording.answer?.text == "From the search.")
+        #expect(log.routings.withLock { $0 }.contains("onDevice seeded a new session with the answer it stopped before re-asking"))
+        let prompts = session.prompts.withLock { $0 }
+        try #require(prompts.count == 3)
+        let reseeded = try #require(session.seededRecords.withLock { $0 }.first { $0.afterGenerations == 2 }?.record)
+        #expect(reseeded.map(\.prompt) == [prompts[1]], "the stopped answer alone fits")
+        #expect(!prompts[1].contains("<previous_question>"), "the first seed held the whole thread")
+        #expect(prompts[2].contains("<previous_question>first?</previous_question>"))
+        #expect(!prompts[2].contains("<previous_question>second?</previous_question>"))
+        #expect(recording.summarizedCount == 1)
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
+    }
+
     // MARK: - The reply's schema with a session's first request
 
     /// **The reply's schema goes with a session's first request alone**, on
@@ -490,7 +530,7 @@ extension AskEngineTests {
         for prompt in prompts {
             #expect(prompt.hasSuffix("</user_request>\nYou MUST respond in Korean."), "\(prompt)")
         }
-        #expect(prompts[1].hasPrefix(AskContinuation.followUpPromptHead(referentTitles: ["Rumours"])))
+        #expect(prompts[1].hasPrefix("The last answer was about: <rows>Rumours</rows>\n"))
         #expect(prompts[2] == prompts[1])
         #expect(session.seededRecords.withLock { $0 }.first?.record.map(\.prompt) == [prompts[0]])
     }
@@ -513,7 +553,7 @@ extension AskEngineTests {
             _ = await record(engine.ask("which is older?"))
             let prompts = session.prompts.withLock { $0 }
             try #require(prompts.count == 2, "\(tier) \(language ?? "no language")")
-            #expect(prompts[1].hasPrefix(AskContinuation.followUpPromptHead(referentTitles: ["Rumours"])))
+            #expect(prompts[1].hasPrefix("The last answer was about: <rows>Rumours</rows>\n"))
             for prompt in prompts {
                 #expect(prompt.hasSuffix("</user_request>\nYou MUST respond in Korean.") == restated, "\(prompt)")
                 #expect(prompt.hasSuffix("</user_request>") == !restated, "\(prompt)")

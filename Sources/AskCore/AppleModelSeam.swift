@@ -2,7 +2,6 @@
 
 package import Foundation
 public import FoundationModels
-import Network
 import os
 import Synchronization
 
@@ -40,10 +39,10 @@ public actor AppleModelSeam: AskModelSeam {
     /// this seam's wedged generations under too.
     private let logSubsystem: String
 
-    /// How long a transient probe answer is served from cache before the next
-    /// ask re-probes. A terminal one is never re-probed. A locale probe or a
-    /// context-window read that couldn't say is remembered as no answer for as
-    /// long.
+    /// How long an availability answer is served from cache before the next
+    /// ask re-probes, "available" included: only a device that isn't eligible
+    /// is never asked again. A locale probe or a context-window read that
+    /// couldn't say is remembered as no answer for as long.
     nonisolated public static let reprobeInterval: Duration = .seconds(60)
     /// How long Private Cloud Compute sits out after a transport failure that
     /// did not say when to come back, or a generation that said nothing
@@ -62,7 +61,7 @@ public actor AppleModelSeam: AskModelSeam {
     /// back can't stretch a hold or keep a probe answer past its interval.
     /// A date the tier gives is turned into an instant once, when it is
     /// noted (`holdEnd(until:wallNow:now:)`).
-    private var probe: (at: ContinuousClock.Instant, available: Bool, terminal: Bool, reason: AskUnavailability?)?
+    private var probe: AskCloudProbe?
     private var cooledUntil: ContinuousClock.Instant?
     /// The day's quota, spent: held until the reset the failure (or the
     /// model's quota usage) named, so no turn is spent learning it again.
@@ -88,8 +87,18 @@ public actor AppleModelSeam: AskModelSeam {
     /// Whether the on-device model writes a locale, read off the seam's actor
     /// (`systemSupportsLocale(_:)`), unless a test scripts it.
     private let onDeviceSupportsLocale: @Sendable (Locale) async -> Bool
-    /// The monotonic clock the seam's holds and probe are timed on.
+    /// The on-device model's availability as `AskModelWatch` observes it, or
+    /// nil for a test's seam that watches nothing.
+    private let watchedOnDevice: (@Sendable () -> SystemLanguageModel.Availability)?
+    /// The watch on each tier's model (`watchModels()`), let go with the seam.
+    private(set) var onDeviceWatch: Task<Void, Never>?
+    private var privateCloudWatch: Task<Void, Never>?
+    /// The monotonic clock the seam's holds and probe are timed on, and a
+    /// wait on it.
     private let now: @Sendable () -> ContinuousClock.Instant
+    private let sleep: @Sendable (Duration) async throws -> Void
+    /// The wait for the next hold to lift (`refreshWhenHoldLifts()`).
+    private var holdLifts: Task<Void, Never>?
     /// Whether the host holds inference (`AskInferenceHold.isHeld`), unless a
     /// test says.
     private let inferenceHeld: @Sendable () -> Bool
@@ -108,7 +117,7 @@ public actor AppleModelSeam: AskModelSeam {
     /// it is presumed wedged: `AskGenerationGate.holderDeadline`, unless a
     /// test shortens it.
     private let holderDeadline: Duration
-    private let monitor = NetworkReachability()
+    private let monitor = AskNetworkReachability()
 
     /// How long one of Private Cloud Compute's reads, the locale probe or the
     /// context window, may run before it is abandoned and read as no answer
@@ -148,13 +157,15 @@ public actor AppleModelSeam: AskModelSeam {
         logSubsystem: String? = nil
     ) {
         self.init(
-            status: status, privateCloudCompute: privateCloudCompute, gate: .shared, logSubsystem: logSubsystem
+            status: status, privateCloudCompute: privateCloudCompute, gate: .shared, logSubsystem: logSubsystem,
+            watchedOnDevice: { SystemLanguageModel.default.availability }
         )
     }
 
     /// A seam waiting at `gate`, whose on-device reads, clock and holder
     /// deadline are given: `AskGenerationGate.shared` and the system's in the
-    /// public initializer, a test's here.
+    /// public initializer, a test's here. It watches the on-device model only
+    /// where it is given `watchedOnDevice`.
     init(
         status: AskModelStatus,
         privateCloudCompute: AskPrivateCloudCompute,
@@ -167,7 +178,9 @@ public actor AppleModelSeam: AskModelSeam {
         onDeviceSupportsLocale: @escaping @Sendable (Locale) async -> Bool = {
             await AppleModelSeam.systemSupportsLocale($0)
         },
+        watchedOnDevice: (@Sendable () -> SystemLanguageModel.Availability)? = nil,
         now: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         inferenceHeld: @escaping @Sendable () -> Bool = { AskInferenceHold.isHeld }
     ) {
         self.status = status
@@ -177,7 +190,9 @@ public actor AppleModelSeam: AskModelSeam {
         self.holderDeadline = holderDeadline
         self.onDeviceAvailability = onDeviceAvailability
         self.onDeviceSupportsLocale = onDeviceSupportsLocale
+        self.watchedOnDevice = watchedOnDevice
         self.now = now
+        self.sleep = sleep
         let subsystem = AskBrand.subsystem(logSubsystem)
         self.logSubsystem = subsystem
         let logger = Logger(subsystem: subsystem, category: "seam")
@@ -200,6 +215,9 @@ public actor AppleModelSeam: AskModelSeam {
     }
 
     deinit {
+        onDeviceWatch?.cancel()
+        privateCloudWatch?.cancel()
+        holdLifts?.cancel()
         Self.census.withLock { $0.leave() }
     }
 
@@ -242,7 +260,7 @@ public actor AppleModelSeam: AskModelSeam {
         AskTierState(tier: .privateCloud, speaksLanguage: true, unavailability: .notEntitled)
     ]
 
-    /// `AskInferenceHold`, with the hold logged once per process, so a
+    /// `AskInferenceHold`, with the hold logged once per seam, so a
     /// developer wondering why Ask builds nothing finds the reason in the log.
     private func isHeld() -> Bool {
         guard inferenceHeld() else { return false }
@@ -260,7 +278,8 @@ public actor AppleModelSeam: AskModelSeam {
         guard monitor.isConnected else {
             return AskTierState(tier: .privateCloud, speaksLanguage: true, unavailability: .offline)
         }
-        let available = probeAvailability()
+        let unavailability = probedUnavailability()
+        let available = unavailability == nil
         // The locale probe first, the one await: it can take up to
         // `privateCloudReadBound`, and the holds read after it, in one
         // stretch, so a quota or a cooldown noted while it ran is in the
@@ -275,7 +294,7 @@ public actor AppleModelSeam: AskModelSeam {
             speaksLanguage: speaksLanguage,
             quotaReached: quotaReached,
             isCooled: isHeld(cooledUntil),
-            unavailability: available ? nil : (probe?.reason ?? .unknown)
+            unavailability: unavailability
         )
     }
 
@@ -300,7 +319,7 @@ public actor AppleModelSeam: AskModelSeam {
         return !isParked()
     }
 
-    /// `AskDevelopmentPark`, with its reason logged once per process — a
+    /// `AskDevelopmentPark`, with its reason logged once per seam, so a
     /// developer wondering why Ask answers on the device finds it in the log.
     private func isParked() -> Bool {
         guard let reason = AskDevelopmentPark.reason else { return false }
@@ -394,40 +413,23 @@ public actor AppleModelSeam: AskModelSeam {
         return AskTierState(tier: .onDevice, speaksLanguage: false, unavailability: .languageNotSupported)
     }
 
-    /// The one place `PrivateCloudComputeLanguageModel.availability` is read.
-    ///
-    /// `.available` and `.deviceNotEligible` are terminal: the answer won't
-    /// change while the process runs. Everything else is re-probed after
-    /// `reprobeInterval`.
-    private func probeAvailability() -> Bool {
-        if let probe, probe.terminal || now() - probe.at < Self.reprobeInterval {
-            return probe.available
+    /// Why Private Cloud Compute's model says it can't serve, or nil where it
+    /// can: read again once the last answer no longer stands
+    /// (`AskCloudProbe.stands(at:)`), and logged when it isn't what it was.
+    /// `.notEntitled` where the tier may not be reached, which is never kept: a
+    /// development build can opt in while it runs (`AskDevelopmentPark`).
+    private func probedUnavailability() -> AskUnavailability? {
+        let now = now()
+        if let probe, probe.stands(at: now) { return probe.reason }
+        guard let model = model() else { return .notEntitled }
+        let read = AskCloudProbe(at: now, reason: AskCloudProbe.reason(from: model.availability))
+        if probe == nil || probe?.reason != read.reason {
+            // "available" for no reason, so a healthy process's one line doesn't
+            // read as the `unknown` an unnamed reason logs.
+            logger.info("private cloud availability: \(read.reason.map { String(describing: $0) } ?? "available", privacy: .public)")
         }
-        guard let model = model() else {
-            probe = (now(), false, true, .notEntitled)
-            return false
-        }
-        let available: Bool
-        let terminal: Bool
-        let reason: AskUnavailability?
-        switch model.availability {
-        case .available:
-            (available, terminal, reason) = (true, true, nil)
-        case .unavailable(let why):
-            switch why {
-            case .deviceNotEligible:
-                (available, terminal, reason) = (false, true, .deviceNotEligible)
-            case .systemNotReady:
-                (available, terminal, reason) = (false, false, .systemNotReady)
-            @unknown default:
-                (available, terminal, reason) = (false, false, .unknown)
-            }
-        }
-        probe = (now(), available, terminal, reason)
-        // "available" for no reason, so a healthy process's one line doesn't
-        // read as the `unknown` an unnamed reason logs.
-        logger.info("private cloud availability: \(reason.map { String(describing: $0) } ?? "available", privacy: .public)")
-        return available
+        probe = read
+        return read.reason
     }
 
     /// The model, constructed once, and only where the host declared the
@@ -441,6 +443,31 @@ public actor AppleModelSeam: AskModelSeam {
         let model = PrivateCloudComputeLanguageModel()
         cachedModel = model
         return model
+    }
+
+    /// Private Cloud Compute's model says something new of itself: what it
+    /// said before no longer stands, and the mirror takes the new reading.
+    private func privateCloudChanged() async {
+        probe = nil
+        await refreshStatus()
+    }
+
+    /// Watches the models from the first refresh on, so a download that ends
+    /// takes "still downloading" off the screen without a question being
+    /// asked: Private Cloud Compute's only where it may be reached
+    /// (`model()`), and neither while the host holds inference. A seam whose
+    /// mirror was never asked for, as one a host's seam wraps and publishes
+    /// for, watches nothing.
+    private func watchModels() {
+        guard !isHeld() else { return }
+        if onDeviceWatch == nil, let watchedOnDevice {
+            let changed: @Sendable () async -> Void = { [weak self] in await self?.refreshStatus() }
+            onDeviceWatch = Task { await AskModelWatch.run(watchedOnDevice, onChange: changed) }
+        }
+        if privateCloudWatch == nil, let model = model() {
+            let changed: @Sendable () async -> Void = { [weak self] in await self?.privateCloudChanged() }
+            privateCloudWatch = Task { await AskModelWatch.run({ AskCloudReading(model) }, onChange: changed) }
+        }
     }
 
     /// Whether the tier can write in the app's language (`appLocale`): nil
@@ -638,7 +665,10 @@ public actor AppleModelSeam: AskModelSeam {
     /// answer is capped at 1,024 tokens and a plan at 256
     /// (`AppleAskSession.onDeviceAnswerCap` and
     /// `onDevicePlanCap`, which say what reaching each does); Private Cloud
-    /// Compute's sessions have no cap. On either tier a session with a tool
+    /// Compute's sessions have no cap. A request that fails leaves either's
+    /// transcript as it was, which the framework does by itself
+    /// (`AppleAskSession.makeLanguageModelSession(model:tools:instructions:)`).
+    /// On either tier a session with a tool
     /// to call, on a model that calls tools, is built from
     /// `AskToolCallingProfile`, so it holds a request to the tool calling the
     /// engine asks.
@@ -667,14 +697,14 @@ public actor AppleModelSeam: AskModelSeam {
             )
             return AskSessionBox(
                 session: AppleAskSession(
-                    session: Self.revertingOnFailure(session),
+                    session: session,
                     toolCalls: toolCalls,
                     contextSize: window,
                     answerCap: nil,
                     planCap: nil,
                     noteFailure: { [weak self] error in await self?.noteFailure(error) },
                     makePlanner: { planInstructions in
-                        Self.revertingOnFailure(LanguageModelSession(model: model, instructions: planInstructions))
+                        LanguageModelSession(model: model, instructions: planInstructions)
                     }
                 ),
                 tier: tier
@@ -684,8 +714,8 @@ public actor AppleModelSeam: AskModelSeam {
         }
     }
 
-    /// An on-device session, built off the seam's actor like
-    /// `onDeviceAvailability()`'s read: this reads the model's availability
+    /// An on-device session, built off the seam's actor, as the model's
+    /// availability is read (`systemAvailability()`): this reads the model's availability
     /// again before it builds.
     @concurrent nonisolated private static func makeOnDeviceSession(
         tools: [any Tool], instructions: String
@@ -702,14 +732,14 @@ public actor AppleModelSeam: AskModelSeam {
         // turn away (`AskContinuation.onDeviceAnswerCap`).
         return AskSessionBox(
             session: AppleAskSession(
-                session: revertingOnFailure(session),
+                session: session,
                 toolCalls: toolCalls,
                 counter: onDeviceCounter(tools: tools, instructions: instructions),
                 contextSize: SystemLanguageModel.default.contextSize,
                 answerCap: AskContinuation.onDeviceAnswerCap,
                 planCap: AskContinuation.onDevicePlanCap
             ) { planInstructions in
-                revertingOnFailure(LanguageModelSession(model: SystemLanguageModel.default, instructions: planInstructions))
+                LanguageModelSession(model: SystemLanguageModel.default, instructions: planInstructions)
             },
             tier: .onDevice
         )
@@ -721,13 +751,12 @@ public actor AppleModelSeam: AskModelSeam {
     /// window*: "Use `tokenCount(for:)` to understand how many tokens your
     /// prompt, instruction, or tool uses"), off the caller's actor. Its
     /// fixed cost is counted once a process for each set of instructions,
-    /// tools and reply shape (`onDeviceFixedCosts`), and an exchange each
+    /// tools, their arguments' schemas included, and reply shape (`onDeviceFixedCosts`), and an exchange each
     /// time, since every one differs.
     nonisolated static func onDeviceCounter(tools: [any Tool], instructions: String) -> AskTokenCounter {
-        let toolKeys = tools.map { "\($0.name)\n\($0.description)" }
-        return AskTokenCounter(
+        AskTokenCounter(
             fixedCost: { shape in
-                let key = AskFixedCostKey(instructions: instructions, tools: toolKeys, shape: shape)
+                let key = AskFixedCostKey(instructions: instructions, tools: tools, shape: shape)
                 return await onDeviceFixedCosts.value(for: key) {
                     try await countFixedCost(tools: tools, instructions: instructions, shape: shape)
                 }
@@ -771,23 +800,6 @@ public actor AppleModelSeam: AskModelSeam {
         try? await SystemLanguageModel.default.tokenCount(for: entries)
     }
 
-    /// `session`, set to put its transcript back as it was before a request
-    /// that fails. That is the framework's default ("FoundationModels Extended
-    /// API Documentation", *Tool Calling Mode and Transcript Error Handling*:
-    /// "`.revertTranscript` (the default) rolls back partial entries from the
-    /// failed request, restoring the transcript to its pre-request state"),
-    /// set anyway so what the engine relies on is said where the session is
-    /// built: the engine starts a fresh session after any failed turn, and a
-    /// transcript that never holds half a failed exchange is the one a host's
-    /// own reuse of the session can trust. The same page: "Profile-level
-    /// settings take precedence over session-level settings when both are
-    /// specified." `AskToolCallingProfile` sets no policy, so a session built
-    /// from it keeps this one.
-    nonisolated static func revertingOnFailure(_ session: LanguageModelSession) -> LanguageModelSession {
-        session.transcriptErrorHandlingPolicy = .revertTranscript
-        return session
-    }
-
     /// Private Cloud Compute's context window, read once for the process.
     ///
     /// **Here, and not per turn.** The window is a property of the model, not
@@ -825,8 +837,8 @@ public actor AppleModelSeam: AskModelSeam {
         cooledUntil = Self.extendedHold(cooledUntil, to: now + Self.transportCooldown, now: now)
         let held = (cooledUntil ?? now) - now
         logger.notice("transport failure — cooling private cloud for \(held.components.seconds, privacy: .public)s")
+        refreshWhenHoldLifts()
         await refreshStatus()
-        refreshWhenHoldLifts(at: cooledUntil)
     }
 
     /// A Private Cloud Compute failure that says when the tier can be tried
@@ -844,20 +856,17 @@ public actor AppleModelSeam: AskModelSeam {
         guard let retry = AskTriage.retryAfter(from: error) else { return }
         let now = now()
         let wallNow = Date.now
-        let lifts: ContinuousClock.Instant?
         switch retry {
         case .quotaReached(let resetDate):
             let reset = Self.quotaReset(fromError: resetDate, fromUsage: model()?.quotaUsage.resetDate)
             quotaHeldUntil = Self.extendedHold(
                 quotaHeldUntil, to: Self.holdEnd(until: reset, wallNow: wallNow, now: now), now: now
             )
-            lifts = quotaHeldUntil
             logger.notice("quota reached — holding private cloud until its reset")
         case .rateLimited(let until):
             cooledUntil = Self.extendedHold(
                 cooledUntil, to: Self.holdEnd(until: until, wallNow: wallNow, now: now), now: now
             )
-            lifts = cooledUntil
             logger.notice("rate limited — cooling private cloud until the reset it named")
         }
         // The hold is set; the mirror's refresh goes beside the turn whose
@@ -865,19 +874,34 @@ public actor AppleModelSeam: AskModelSeam {
         // Compute's probes and the hand-down shouldn't. The engine chose the
         // fallback from the turn's first read of the tiers.
         Task { [weak self] in await self?.refreshStatus() }
-        refreshWhenHoldLifts(at: lifts)
+        refreshWhenHoldLifts()
     }
 
-    /// Republish the mirror when a hold lifts, so the tier caption comes back
-    /// on its own rather than waiting for the next question.
-    private func refreshWhenHoldLifts(at lifts: ContinuousClock.Instant?) {
-        guard let lifts else { return }
-        let wait = lifts - now()
-        guard wait > .zero else { return }
-        Task { [weak self] in
-            try? await Task.sleep(for: wait)
-            await self?.refreshStatus()
+    /// Republish the mirror when the next hold lifts, so the tier caption
+    /// comes back on its own rather than waiting for the next question. One
+    /// wait at a time, for the cooldown or the quota's hold, whichever lifts
+    /// first: a hold begun or lengthened replaces it.
+    private func refreshWhenHoldLifts() {
+        holdLifts?.cancel()
+        holdLifts = nil
+        let now = now()
+        guard let next = [cooledUntil, quotaHeldUntil].compactMap(\.self).filter({ $0 > now }).min() else { return }
+        let lifted: @Sendable () async -> Void = { [weak self] in await self?.holdLifted() }
+        holdLifts = Task { [sleep] in
+            // A cancelled wait was replaced, and the one that replaced it
+            // refreshes.
+            do { try await sleep(next - now) } catch { return }
+            await lifted()
         }
+    }
+
+    /// The hold waited for has lifted: wait for the other, if it is on, and
+    /// publish. The wait lets go of this task first, so a hold begun while it
+    /// publishes doesn't cancel the reads.
+    private func holdLifted() async {
+        holdLifts = nil
+        refreshWhenHoldLifts()
+        await refreshStatus()
     }
 
     /// The later of a hold already running and a proposed one. A proposed end
@@ -981,6 +1005,7 @@ public actor AppleModelSeam: AskModelSeam {
     /// step as the apply, since the two hops there can land in either order
     /// too.
     public func refreshStatus() async {
+        watchModels()
         refreshesBegun &+= 1
         let refresh = refreshesBegun
         let states = await tierStates()
@@ -989,13 +1014,13 @@ public actor AppleModelSeam: AskModelSeam {
         // build, and a host that declared no entitlement, reads no quota either;
         // nor does a held one, which reads no model at all.
         if !isHeld(), let model = model() {
-            let quota = model.quotaUsage
+            let quota = AskCloudReading(model)
             let held = isQuotaHeld
             snapshot.quotaReached = quota.isLimitReached || held
-            if !held, case .belowLimit(let info) = quota.status { snapshot.quotaApproaching = info.isApproachingLimit }
+            snapshot.quotaApproaching = !held && quota.isApproachingLimit
             let heldUntil = held ? quotaHeldUntil.map { Self.wallDate(of: $0, wallNow: .now, now: now()) } : nil
             snapshot.resetDate = quota.resetDate ?? heldUntil
-            snapshot.hasLimitIncreaseSuggestion = quota.limitIncreaseSuggestion != nil
+            snapshot.hasLimitIncreaseSuggestion = quota.hasLimitIncreaseSuggestion
         }
         let published = snapshot
         let status = self.status
@@ -1040,35 +1065,6 @@ public actor AppleModelSeam: AskModelSeam {
     /// offers one.
     public func showLimitIncrease() async {
         model()?.quotaUsage.limitIncreaseSuggestion?.show()
-    }
-}
-
-/// Whether the device has a network at all.
-///
-/// Inside the seam rather than a seam requirement: an app's own reachability
-/// monitor is one more thing every adopter would have to supply, and
-/// `.networkFailure` cooling the tier is the backstop when this is wrong.
-nonisolated final class NetworkReachability: Sendable {
-    private let monitor = NWPathMonitor()
-    /// A `Mutex`, so the class is checked `Sendable` rather than `@unchecked`.
-    private let connected = Mutex(true)
-
-    init() {
-        // `[weak self]` rather than a captured `connected`: a `Mutex` is
-        // non-copyable, so it can only be borrowed, and a closure can't borrow
-        // a stored property for its lifetime.
-        monitor.pathUpdateHandler = { [weak self] path in
-            self?.connected.withLock { $0 = path.status == .satisfied }
-        }
-        monitor.start(queue: .global(qos: .utility))
-    }
-
-    deinit { monitor.cancel() }
-
-    /// Defaults to true before the first path update: a false negative here
-    /// would send a perfectly good question to the smaller model.
-    var isConnected: Bool {
-        connected.withLock { $0 }
     }
 }
 
@@ -1185,11 +1181,35 @@ actor AskSharedRead<Key: Hashable & Sendable, Value: Sendable> {
 
 /// What an on-device session's fixed cost is counted for
 /// (`AppleModelSeam.onDeviceCounter(tools:instructions:)`): its
-/// instructions, each tool's name and description, and the reply's shape.
+/// instructions, each tool as the model is told of it, and the reply's shape.
 nonisolated struct AskFixedCostKey: Hashable, Sendable {
-    let instructions: String
-    let tools: [String]
-    let shape: AskReplyShape
+    /// A tool's name, its description and its arguments' schema, which two
+    /// tools of one name can differ by alone: a setting's choices are only
+    /// there (`AskSettingTool`).
+    private struct ToolKey: Hashable {
+        let name: String
+        let description: String
+        let parameters: String
+    }
+
+    private let instructions: String
+    private let tools: [ToolKey]
+    private let shape: AskReplyShape
+
+    init(instructions: String, tools: [any Tool], shape: AskReplyShape) {
+        self.instructions = instructions
+        self.shape = shape
+        // Sorted, so one schema is always one key.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        self.tools = tools.map { tool in
+            let schema = (try? encoder.encode(tool.parameters)).flatMap { String(bytes: $0, encoding: .utf8) }
+            return ToolKey(
+                name: tool.name, description: tool.description,
+                parameters: schema ?? tool.parameters.debugDescription
+            )
+        }
+    }
 }
 
 /// Who counts the `AppleModelSeam`s alive in the process, so the second one is

@@ -119,9 +119,18 @@ nonisolated enum AskProseLinks {
     /// What the links are drawn in under `look`, and whether they are
     /// underlined.
     ///
-    /// **`.automatic`: the screen's accent, underlined under Button Shapes**,
-    /// as a link in text is on iOS and the Mac, where the prose sits on an
-    /// opaque ground.
+    /// **`.automatic`: the screen's accent where it reads as text**, as a link
+    /// in text is on iOS and the Mac, where the prose sits on an opaque
+    /// ground. Its color is what marks it, so it is underlined for a reader
+    /// who asked for more than color: under Button Shapes, Differentiate
+    /// Without Color and Increase Contrast.
+    ///
+    /// **`.automatic` in an accent under text's 4.5:1: `.prose`'s look.** The
+    /// accent is the host's, and one bright enough for a button is often too
+    /// faint for words: the system blue is 3.52:1 on white, where dark mode's
+    /// is 5.16:1 on the lightest dark screen. Judged on the ground a fill of
+    /// the accent is (`AskContrast.screen(isLight:)`), so a host whose own
+    /// ground is a color still chooses `.prose` itself.
     ///
     /// **`.automatic` on glass: the system's primary color, always
     /// underlined.** A visionOS window is glass, and Apple's guidance there is
@@ -153,16 +162,29 @@ nonisolated enum AskProseLinks {
     /// - Parameters:
     ///   - look: The host's look (`AskScreen.proseLinkLook(_:)`).
     ///   - accent: The screen's accent.
+    ///   - isLight: Whether the prose is drawn in light mode.
     ///   - showsButtonShapes: Whether Button Shapes is on.
+    ///   - differentiatesWithoutColor: Whether Differentiate Without Color is.
+    ///   - increasesContrast: Whether Increase Contrast is.
     ///   - onGlass: Whether the prose sits on glass (`isOnGlass`).
     /// - Returns: The links' color, or nil for the prose's own, and whether
     ///   they are underlined.
     static func look(
-        _ look: AskProseLinkLook, accent: Color, showsButtonShapes: Bool, onGlass: Bool = isOnGlass
+        _ look: AskProseLinkLook,
+        accent: Color,
+        isLight: Bool,
+        showsButtonShapes: Bool,
+        differentiatesWithoutColor: Bool,
+        increasesContrast: Bool,
+        onGlass: Bool = isOnGlass
     ) -> (color: Color?, underlined: Bool) {
         switch look {
-        case .automatic: onGlass ? (.primary, true) : (accent, showsButtonShapes)
-        case .prose: (nil, true)
+        case .automatic where onGlass:
+            (.primary, true)
+        case .automatic where AskContrast.readsAsText(accent, isLight: isLight):
+            (accent, showsButtonShapes || differentiatesWithoutColor || increasesContrast)
+        case .automatic, .prose:
+            (nil, true)
         }
     }
 
@@ -193,7 +215,8 @@ nonisolated enum AskProseLinks {
 }
 
 /// The prose's tint where its links have no color of their own
-/// (`AskProseLinks.look`'s nil, under `AskProseLinkLook.prose`): the first
+/// (`AskProseLinks.look`'s nil, under `AskProseLinkLook.prose` or in an accent
+/// too faint for text): the first
 /// level of the prose's foreground style, so a link, which a `Text` draws in
 /// its tint, is drawn in the prose's own color, and so is its underline.
 ///
@@ -207,7 +230,8 @@ nonisolated enum AskProseLinks {
 ///
 /// **Branched on the color alone, never on whether there are links yet**,
 /// which change while the prose streams: the branch is the text's identity,
-/// and it moves only when the host's look does. The other looks leave the
+/// and it moves only as the host's look does, or as light turns to dark under
+/// an accent that reads as text in one of them alone. The other looks leave the
 /// tint alone rather than passing nil, which resets it to the app's accent
 /// in place of the tint a host set above the screen.
 struct AskProseLinkInk: ViewModifier {

@@ -37,11 +37,14 @@ nonisolated enum AskReplyReader {
     ///   `」` or a `,`, held back until what follows decides, as is the space
     ///   at the end, which waits for the word after it
     ///   (`AskReplyResidue.prose(_:finished:)`).
-    /// - **An emphasis marker.** In `**bol`, the dangling `**` renders as two
-    ///   asterisks that vanish on the next snapshot. So, after that cut, a
-    ///   trailing run of `*` or `_` goes, opener or closer, and then the last
-    ///   `**` if it is left unpaired. A lone `*` or `_` opener earlier in the
-    ///   text stays.
+    /// - **An emphasis marker.** A trailing run of `*` or `_` is an opener
+    ///   with nothing in it yet, or half of a closer, and would draw as
+    ///   asterisks that vanish on the next snapshot, so after that cut it
+    ///   goes. A `**` left open with words after it stays where the screen
+    ///   draws them in bold (`AskMarkdown.drawsBoldLeftOpen(in:)`), so a name
+    ///   is bold from its first letter, and one the answer was stopped in
+    ///   reads back as it was drawn. Any other goes. A lone `*` or `_` opener
+    ///   earlier in the text stays.
     ///
     /// Both keep the drawn text prefix-monotone, as the reveal renderer's
     /// arrival stamps assume and house rule 5 asks.
@@ -63,7 +66,7 @@ nonisolated enum AskReplyReader {
             // nothing after it yet, or the first half of a closer. Neither is
             // drawable.
             while let last = next.last, last == "*" || last == "_" { next.removeLast() }
-            next = withoutAnOpenBold(next)
+            next = withoutAnUndrawableBold(next)
             guard next != out else { return out }
             out = next
         }
@@ -71,10 +74,10 @@ nonisolated enum AskReplyReader {
 
     /// A finished field's prose: without what the reply's structure left
     /// after it (`AskReplyResidue.prose(_:finished:)`), and, where that cut
-    /// more than space, without a `**` the cut left open, as its partials
-    /// drew it, since its partner went with the cut
-    /// (`You own **Abbey Road」}**`). So the finished prose begins with the
-    /// last partial drawn.
+    /// more than space, with a `**` whose partner went with the cut
+    /// (`You own **Abbey Road」}**`) kept or dropped as its partials had it
+    /// (`partial(_:)`). So the finished prose begins with the last partial
+    /// drawn.
     ///
     /// **The two run again until neither changes anything**, as a partial's
     /// do: the `**` can be all that parted a mark from the structure after it
@@ -85,7 +88,7 @@ nonisolated enum AskReplyReader {
         while true {
             let prose = AskReplyResidue.prose(out, finished: true)
             let cut = out.dropFirst(prose.count)
-            let next = cut.allSatisfy(\.isWhitespace) ? prose : withoutAnOpenBold(prose)
+            let next = cut.allSatisfy(\.isWhitespace) ? prose : withoutAnUndrawableBold(prose)
             guard next != out else { return out }
             out = next
         }
@@ -120,13 +123,13 @@ nonisolated enum AskReplyReader {
     }
 
     /// `text` without its last `**` where an odd number means one is still
-    /// open, so the words after it draw as plain text, not after two
-    /// asterisks, until its partner arrives.
-    private static func withoutAnOpenBold(_ text: String) -> String {
+    /// open and the screen wouldn't draw what follows it in bold
+    /// (`AskMarkdown.drawsBoldLeftOpen(in:)`), so its two asterisks never show.
+    private static func withoutAnUndrawableBold(_ text: String) -> String {
+        guard text.components(separatedBy: "**").count.isMultiple(of: 2), !AskMarkdown.drawsBoldLeftOpen(in: text),
+              let range = text.range(of: "**", options: .backwards) else { return text }
         var out = text
-        if out.components(separatedBy: "**").count % 2 == 0, let range = out.range(of: "**", options: .backwards) {
-            out.removeSubrange(range)
-        }
+        out.removeSubrange(range)
         return out
     }
 
@@ -138,22 +141,36 @@ nonisolated enum AskReplyReader {
         /// The prose the answer keeps. Blank where the field held none, and
         /// the reply fails as an empty one.
         let text: String
-        /// Whether the reply was cut in its prose part-way, by the cap, with
-        /// nothing to say the model ended it: an answer truncated
-        /// by the deadline's rule, with no follow-ups.
-        let isTruncated: Bool
-        /// Whether the model went on past its prose to the reply's kind and
-        /// tiles. Not where the reply ended in its prose, at the cap or a
-        /// stop, which the model then never began.
-        let choseTheRest: Bool
+        /// How far the model got.
+        let ending: Ending
         /// The follow-ups the model finished, as a chip shows them.
         let followUps: [String]
+
+        /// Whether the prose was cut part-way: an answer truncated by the
+        /// deadline's rule, with no follow-ups.
+        var isTruncated: Bool { ending == .inItsProse }
+        /// Whether the model went on past its prose to the reply's kind and
+        /// tiles.
+        var choseTheRest: Bool { ending == .whole || ending == .inItsFollowUps }
         /// Whether the reply ended before the model finished it: at the cap,
         /// or where the engine stopped a runaway (`AskRunaway.Site`). Its
         /// session holds the runaway, or, stopped, no longer the turn, so it
         /// gets no refine pass, asks for follow-ups it was left without
         /// (`AskFollowUpsRequest`), and the next question starts afresh.
-        let endedShort: Bool
+        var endedShort: Bool { ending != .whole }
+    }
+
+    /// Where in the reply its generation ended.
+    nonisolated enum Ending: Equatable, Sendable {
+        /// The model finished the reply.
+        case whole
+        /// At the cap or a stop, after its prose, kind and tiles.
+        case inItsFollowUps
+        /// At the cap or a stop, once the prose was finished, and before the
+        /// kind and tiles, which the model then never began.
+        case afterItsProse
+        /// At the cap, with nothing to say the model had ended its prose.
+        case inItsProse
     }
 
     /// The reply `snapshot`, the last its stream gave, as the answer keeps
@@ -178,21 +195,23 @@ nonisolated enum AskReplyReader {
     /// line when the cut reads it, not one the tidy makes after it (#155).
     static func reply(_ snapshot: AskReplySnapshot, stoppedAt stop: AskRunaway.Site? = nil) -> Reading {
         let raw = snapshot.answer ?? ""
-        let endedShort = snapshot.reachedTokenCap || stop != nil
-        let inItsProse = endedShort && snapshot.followUps == nil
-        let cutInItsProse = inItsProse && stop == nil && !AskReplyResidue.showsTheFieldEnded(raw)
-        let prose = cutInItsProse ? partial(raw) : finished(tidy(raw))
-        if cutInItsProse || prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return Reading(
-                text: prose, isTruncated: cutInItsProse, choseTheRest: false, followUps: [], endedShort: endedShort
-            )
+        let ending: Ending = if !snapshot.reachedTokenCap, stop == nil {
+            .whole
+        } else if snapshot.followUps != nil {
+            .inItsFollowUps
+        } else if stop != nil || AskReplyResidue.showsTheFieldEnded(raw) {
+            .afterItsProse
+        } else {
+            .inItsProse
         }
-        let followUps = endedShort
-            ? chipsFinishedBeforeTheCap(snapshot.followUps ?? [])
-            : snapshot.followUps ?? []
+        let prose = ending == .inItsProse ? partial(raw) : finished(tidy(raw))
+        guard !prose.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return Reading(text: prose, ending: ending, followUps: [])
+        }
+        let written = snapshot.followUps ?? []
         return Reading(
-            text: prose, isTruncated: false, choseTheRest: !inItsProse, followUps: chips(followUps),
-            endedShort: endedShort
+            text: prose, ending: ending,
+            followUps: chips(ending == .whole ? written : chipsFinishedBeforeTheCap(written))
         )
     }
 
@@ -353,14 +372,16 @@ nonisolated enum AskReplyReader {
         return AskAnswer<AskNoRow>.withoutReplyResidue(written) == written ? Array(raw.dropLast()) : raw
     }
 
-    /// `raw`, each `clean`ed and then trimmed, kept only as a chip with a word
-    /// in it on one line of at most `AskAnswer.maxFollowUpLength`, without
-    /// repeats, and `AskAnswer.maxFollowUps` at most.
+    /// `raw`, each `clean`ed, its long gaps closed
+    /// (`AskPrompt.collapsingBlanks(_:)`) and then trimmed, kept only as a
+    /// chip with a word in it on one line of at most
+    /// `AskAnswer.maxFollowUpLength`, without repeats, and
+    /// `AskAnswer.maxFollowUps` at most.
     private static func picking(_ raw: [String], cleaningEach clean: (String) -> String) -> [String] {
         var seen = Set<String>()
         var picked: [String] = []
         for candidate in raw {
-            let plain = clean(candidate).trimmingCharacters(in: .whitespacesAndNewlines)
+            let plain = AskPrompt.collapsingBlanks(clean(candidate)).trimmingCharacters(in: .whitespacesAndNewlines)
             // Without a letter or a digit it asks nothing: what is left of a
             // chip that was only markup, or only punctuation.
             guard plain.contains(where: { $0.isLetter || $0.isNumber }),

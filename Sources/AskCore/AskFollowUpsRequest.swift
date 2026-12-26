@@ -28,11 +28,15 @@ nonisolated enum AskFollowUpsRequest {
     /// the task alone, since the reply's guide says how many and which.
     static let instructions = "Suggest follow-up questions."
 
-    /// The request's prompt: the reader's question and the answer they were
-    /// given, each with any of AskKit's fence tags redacted.
+    /// The request's prompt: the reader's question in its fence
+    /// (`AskPrompt.fencedQuestion(_:)`) and the answer they were given in the
+    /// recap's, held to the same rules, since either can hold words that read
+    /// as an order (house rule 3).
     static func prompt(question: String, answer: String) -> String {
-        "The reader asked: \(AskPrompt.sanitizeForFence(question))\n"
-            + "They were told: \(AskPrompt.sanitizeForFence(answer))"
+        "The reader asked: \(AskPrompt.fencedQuestion(question))\n"
+            + "They were told: <previous_answer>"
+            + AskPrompt.neuteringTags(AskPrompt.sanitizeForFence(answer))
+            + "</previous_answer>"
     }
 }
 

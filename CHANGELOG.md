@@ -12,11 +12,13 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
-Menu icons and AskKit's quieter text are easier to read, most of all in dark mode and in an app that sets
-text colors of its own. The question bar in a tab bar slot leaves with the page a tap opens, and an app can
-say in its own words that it couldn't read its data. A Siri question leaves the open chat its cards, and an
-evaluation no longer counts an answer it couldn't judge as right. The new API is an addition: a host that uses none of it
-updates with no change to its code.
+A name is bold as it is written, and the screen hears by itself that a model has finished downloading.
+VoiceOver follows what changes on the Ask screen, links in an answer can be read whatever the app's accent, and
+iPad's menu bar has Ask's commands. Menu icons and AskKit's quieter text are easier to read in dark mode and in
+an app that sets text colors of its own. What a reader does to a card is kept, as a chat opens and during the
+next question, and a Siri question leaves the open chat its cards. An evaluation no longer counts an answer it
+couldn't judge as right. The new API is an addition: a host that uses none of it updates with no change to its
+code.
 
 ### Added
 
@@ -37,6 +39,11 @@ updates with no change to its code.
   app whose domain moved from `AskPersistence.thread` to `.perLaunch`: the chats saved before stayed on the
   device with no screen to show or delete them. It says whether every one is gone. On a domain that keeps its
   chats it deletes nothing, since Delete All Chats is the reader's there.
+- **`AskCommands` on iPad**: New Chat, Send, Stop and the newest turn's Copy Question, Copy Answer, Edit &
+  Resend and Ask Again are in the File menu of iPad's menu bar, as they are on the Mac. A host that wrapped its
+  `.commands` in `#if os(macOS)` widens it to `#if os(iOS) || os(macOS)`.
+- **Earlier Chats in the menu bar**, under New Chat: it opens the focused window's list. It is disabled in an
+  app that keeps no chats, and while the list is on screen beside iPhone Duo's fold.
 
 ### Changed
 
@@ -48,6 +55,19 @@ updates with no change to its code.
 - **A run's records are for you alone to read.** They hold whole prompts and what your tools returned, so
   `AskEvaluations` makes their folder and files readable by their owner only. A folder that is there already
   keeps its permissions.
+- **A link in an answer is underlined wherever color alone wouldn't do.** Where the app's accent is under 4.5:1
+  on the screen's ground, as the system blue is on white, a name that opens its row is drawn in the answer's own
+  color and underlined. An accent that passes keeps its color, and is underlined under Button Shapes,
+  Differentiate Without Color and Increase Contrast.
+- **A row behind the evidence line is never cut.** Its detail goes under its title where one line doesn't hold
+  both, at every text size, and a long title wraps.
+- **Menu items and buttons share one style of capitals in English**: Copy Question, Copy Answer, Ask Again,
+  Don't Suggest This, Earlier Chats, Current Chat, Show Options, Not Now and Jump to Latest. A UI test that
+  finds one by its old English label no longer does; find it by its identifier (`AskAccessibility`).
+- **A `.partial` event can hold a `**` that nothing closes yet.** A bold name comes with its opening mark
+  from its first letter, where the mark and the name used to come together once the name was finished. AskUI
+  draws it bold as it is written. If your app draws partials itself, close an open `**` at the end of its
+  line, or draw the text from `.answer` alone.
 
 ### Fixed
 
@@ -114,6 +134,48 @@ updates with no change to its code.
   "Art".
 - **`askDrawsAtRest` draws a picture that lands late at full strength**, as it does everything else, where a UI
   test could catch it fading in.
+- **VoiceOver's focus goes on when the control it was on goes.** Jump to Latest takes it to what the newest
+  turn has to read, Don't Suggest This to the chip beside the one it took, and Remove photo to the question's
+  field. New Chat where Ask can't serve takes it to the reason, not to a disabled field.
+- **VoiceOver hears what only the screen said**: that an answer is a card waiting for a yes, where it heard
+  "Answer ready"; that a saved chat couldn't be opened; that a photo has been attached; and that a question or
+  an answer has been copied. Where the caption naming what answers is an item of its own in the bar, it says
+  what it names: "Answering: On device".
+- **A card's confirm button keeps its name for VoiceOver while the app works**, where it had none until the action
+  was over.
+- **A card whose outcome isn't known says so**: "Can't tell whether this was done", where it stood with no
+  buttons and no line after the app quit in the middle of the action.
+- **A question, a chat's title and a Siri or Shortcuts card read right to left in an Arabic or Hebrew app**
+  when their first word is a Latin name, as the answer already did.
+- **The thumbs under an answer take `quietTextColor(_:)`**, as the line beside them does.
+- **A date in the list of chats starts with a capital** where it stands alone: "Yesterday".
+- **The mark between an evidence row's title and its detail is the language's own**, a full-width dot in
+  Japanese.
+- **A name the model is still writing is bold from its first letter**, and the line it is on no longer moves
+  when the closing mark arrives. An answer you stopped, or one the deadline cut, keeps the name bold when the
+  chat is opened again.
+- **"Apple Intelligence is still downloading" goes away by itself when the download ends.** The screen heard of
+  it only after a question, and the composer was off for the same reason.
+- **Private Cloud Compute's "available" is no longer believed for as long as the app runs.** It is read again
+  once the answer is a minute old, as a passing fault is, and when the model says it has changed.
+- **A title matches in Turkish and Azerbaijani whichever way the model wrote its I.** An English title in
+  capitals, INCEPTION for "Inception", showed no tile and no link there.
+- **Spotlight's total counts only what your `row:` closure still returns**, so a deleted item is neither
+  counted nor offered. An app with one kind of thing is no longer searched for that kind's name.
+- **An Ask link's question and a suggested question can't hide text from the reader.** Characters that draw
+  nothing go, and a long run of blanks becomes one space. Hangul and Khmer words are untouched.
+- **A thumb on an answer its session rolled back saves no feedback attachment**, where it saved one that ended
+  at the answer before: a card, or an answer AskKit stopped because the model had lost its place.
+- **An older question isn't dropped when AskKit asks again after stopping an answer.** What the new session
+  has no room for is summarized, and the chat says so.
+- **A draft gets its warm session when it begins while another is being made**, where only Private Cloud
+  Compute can serve.
+- **A question asked while your app holds inference (`AskInferenceHold`) fails the same way in a chat already
+  under way as in a new one**, as `AskError.couldNotAnswer`.
+- **The size limit on a saved chat holds for a file that is a symbolic link**: the size of what it points at is
+  what counts.
+- **The two follow-up questions AskKit asks for on their own quote the question and the answer as data**, in
+  the fences every other prompt uses. When that request fails, the log says so.
 
 ## [0.11.0] - 2026-12-21
 
