@@ -9,7 +9,9 @@ import UniformTypeIdentifiers
 
 @testable import AskUI
 
-/// An image pasted into the composer's field: how much of it is kept.
+/// An image pasted into the composer's field: how much of it is kept, and what
+/// becomes of one that won't read. Where the alert shows is the field's, which
+/// needs a window and a pasteboard.
 @Suite("A pasted image", .hangBackstop) @MainActor struct AskPastedImageTests {
 
     private func png(width: Int, height: Int) throws -> Data {
@@ -30,8 +32,23 @@ import UniformTypeIdentifiers
     ])
     func itsLongSideIsLimited(pasted: CGSize, kept: CGSize) async throws {
         let data = try png(width: Int(pasted.width), height: Int(pasted.height))
-        let image = try await AskPastedImage(importing: data, contentType: .image).image
+        let image = try #require(try await AskPastedImage(importing: data, contentType: .image).image)
         #expect(CGSize(width: image.width, height: image.height) == kept)
+    }
+
+    /// Thrown, a failure would reach SwiftUI and stop there, and the reader
+    /// would see a paste that did nothing.
+    @Test("One that won't read comes in without pixels, and says so")
+    func oneThatWillNotReadSaysSo() async throws {
+        let damaged = try await AskPastedImage(importing: Data("no image".utf8), contentType: .image)
+        #expect(damaged.image == nil)
+        var attached: [CGImage] = []
+        #expect(!AskPastedImage.attachFirst(of: [damaged]) { attached.append($0) })
+        #expect(attached.isEmpty)
+
+        let readable = AskPastedImage(image: onePixel())
+        #expect(AskPastedImage.attachFirst(of: [damaged, readable, readable]) { attached.append($0) })
+        #expect(attached.count == 1, "the first that reads, and only that one")
     }
 }
 

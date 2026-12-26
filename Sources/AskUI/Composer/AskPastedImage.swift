@@ -16,14 +16,16 @@ import UniformTypeIdentifiers
 /// in as an image's data, through Apple's documented
 /// `DataRepresentation(importedContentType:importing:)` for `.image`, which
 /// takes PNG, JPEG, HEIC, TIFF and every other type that conforms to it.
+///
+/// **An image that won't decode comes in all the same**, with no pixels. An
+/// import that throws tells SwiftUI, which tells nobody, and the reader would
+/// see a paste that did nothing.
 nonisolated struct AskPastedImage: Transferable {
-    let image: CGImage
+    /// The pixels, or nil for data that is no image this device can read.
+    let image: CGImage?
 
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(importedContentType: .image) { data in
-            guard let image = await decode(data) else { throw CocoaError(.fileReadCorruptFile) }
-            return AskPastedImage(image: image)
-        }
+        DataRepresentation(importedContentType: .image) { AskPastedImage(image: await decode($0)) }
     }
 
     /// The longest side a pasted image keeps, in pixels: what AskEvaluations
@@ -49,6 +51,15 @@ nonisolated struct AskPastedImage: Transferable {
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
+
+    /// Hand the first of `images` that could be read to `attach`, as a second
+    /// photo replaces the first, and say whether there was one.
+    @MainActor
+    static func attachFirst(of images: [AskPastedImage], to attach: (CGImage) -> Void) -> Bool {
+        guard let image = images.lazy.compactMap(\.image).first else { return false }
+        attach(image)
+        return true
+    }
 }
 
 extension View {
@@ -59,8 +70,8 @@ extension View {
     /// **On the field itself**, through SwiftUI's
     /// `pasteDestination(for:action:validator:)`: "The system enables the
     /// Paste command for your app when the view in focus provides a paste
-    /// destination." Of several images, the first attaches, as a second photo
-    /// replaces the first.
+    /// destination." Of several images, the first that can be read attaches,
+    /// and where none can, an alert says so.
     ///
     /// **Not on visionOS**, whose 27.2 SDK marks `pasteDestination`
     /// `@available(visionOS, unavailable)`, and has no other SwiftUI way in:
@@ -70,10 +81,7 @@ extension View {
     func askPastesPhoto(_ attach: ((CGImage) -> Void)?) -> some View {
         #if os(iOS) || os(macOS)
         if let attach {
-            pasteDestination(for: AskPastedImage.self) { images in
-                guard let first = images.first else { return }
-                attach(first.image)
-            }
+            modifier(AskPhotoPaste(attach: attach))
         } else {
             self
         }
@@ -82,5 +90,32 @@ extension View {
         #endif
     }
 }
+
+#if os(iOS) || os(macOS)
+/// A field that takes a pasted photo (`askPastesPhoto`), and the alert where
+/// what was pasted won't read.
+private struct AskPhotoPaste: ViewModifier {
+    let attach: (CGImage) -> Void
+
+    @State private var couldNotRead = false
+
+    func body(content: Content) -> some View {
+        content
+            .pasteDestination(for: AskPastedImage.self) { images in
+                couldNotRead = !AskPastedImage.attachFirst(of: images, to: attach)
+            }
+            // With only the system's OK, as the alert over a chat that
+            // wouldn't open has (`askChatRefusalAlert`).
+            .alert(
+                Text(
+                    "Couldn't read the photo you pasted",
+                    bundle: #bundle,
+                    comment: "Title of an alert with only an OK button, and read by VoiceOver, when an image the reader pasted into the Ask composer can't be opened: its data is damaged, or in a format the device can't read. Nothing was attached or sent."
+                ),
+                isPresented: $couldNotRead
+            ) {}
+    }
+}
+#endif
 
 #endif

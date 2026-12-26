@@ -3923,6 +3923,17 @@
         }
       }
     },
+    "Couldn't read the photo you pasted" : {
+      "comment" : "Title of an alert with only an OK button, and read by VoiceOver, when an image the reader pasted into the Ask composer can't be opened: its data is damaged, or in a format the device can't read. Nothing was attached or sent.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read the photo you pasted"
+          }
+        }
+      }
+    },
     "Current chat" : {
       "comment" : "Heading above the chat on screen, at the top of the list of Ask chats.",
       "localizations" : {
