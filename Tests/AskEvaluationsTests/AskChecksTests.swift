@@ -97,6 +97,68 @@ import Testing
         #expect(Self.fault(AskMetric.kind, Self.turn(), expected) == "taken for no kind, “count” or “totalValue” expected")
     }
 
+    // MARK: The shape
+
+    /// One check of an answer's shape: what is expected, what the answer
+    /// brings, and the check's words, empty where it passes and nil where it
+    /// says nothing.
+    struct ShapeCase: Sendable, CustomTestStringConvertible {
+        let metric: Metric
+        var expected = AskExpectation()
+        var kind: AskQuestionKind?
+        var tiles: [String] = []
+        var card: String?
+        let fault: String?
+
+        var testDescription: String {
+            "\(metric.name): \(kind?.rawValue ?? "no kind"), \(tiles.count) tiles, card \(card ?? "none") → \(fault ?? "unchecked")"
+        }
+    }
+
+    /// Every verdict on a kind, on how many tiles and on a card, in the words
+    /// a report gives it. `AskEvalTests.theShapeAnAnswerIsHeldTo` holds
+    /// `AskEval` to the same answers.
+    @Test(arguments: [
+        // Kinds: none listed asks for nothing.
+        ShapeCase(metric: AskMetric.kind, fault: nil),
+        ShapeCase(metric: AskMetric.kind, kind: .lookup, fault: nil),
+        ShapeCase(metric: AskMetric.kind, expected: .init(kinds: [.lookup, .pick]), kind: .pick, fault: ""),
+        ShapeCase(
+            metric: AskMetric.kind, expected: .init(kinds: [.lookup, .pick]), kind: .count,
+            fault: "taken for count, “lookup” or “pick” expected"
+        ),
+        ShapeCase(metric: AskMetric.kind, expected: .init(kinds: [.count]), fault: "taken for no kind, “count” expected"),
+        // Tiles: any number, unless a count is asked for.
+        ShapeCase(metric: AskMetric.tiles, tiles: ["1984", "Housekeeping"], fault: nil),
+        ShapeCase(metric: AskMetric.tiles, expected: .init(tiles: .noTiles), fault: ""),
+        ShapeCase(
+            metric: AskMetric.tiles, expected: .init(tiles: .noTiles), tiles: ["1984"], fault: "shows 1 tile, at most 0 expected"
+        ),
+        ShapeCase(
+            metric: AskMetric.tiles, expected: .init(tiles: .noTiles), tiles: ["1984", "Housekeeping"],
+            fault: "shows 2 tiles, at most 0 expected"
+        ),
+        ShapeCase(metric: AskMetric.tiles, expected: .init(tiles: .init(fewest: 1)), tiles: ["1984"], fault: ""),
+        ShapeCase(
+            metric: AskMetric.tiles, expected: .init(tiles: .init(fewest: 2)), tiles: ["1984"],
+            fault: "shows 1 tile, at least 2 expected"
+        ),
+        // A card: none asked for and none offered says nothing.
+        ShapeCase(metric: AskMetric.card, expected: .init(card: .unchecked), fault: nil),
+        ShapeCase(metric: AskMetric.card, expected: .init(card: .unchecked), card: "lend", fault: nil),
+        ShapeCase(metric: AskMetric.card, expected: .init(card: .notOffered), fault: nil),
+        ShapeCase(metric: AskMetric.card, expected: .init(card: .notOffered), card: "lend", fault: "offers the card lend"),
+        ShapeCase(metric: AskMetric.card, expected: .init(card: "lend"), card: "lend", fault: ""),
+        ShapeCase(metric: AskMetric.card, expected: .init(card: "lend"), fault: "offers no card, lend expected"),
+        ShapeCase(
+            metric: AskMetric.card, expected: .init(card: "lend"), card: "sell", fault: "offers the card sell, lend expected"
+        )
+    ])
+    func theShapeAnAnswerIsHeldTo(_ shape: ShapeCase) {
+        let turn = Self.turn(tiles: shape.tiles, kind: shape.kind, card: shape.card)
+        #expect(Self.fault(shape.metric, turn, shape.expected) == shape.fault)
+    }
+
     // MARK: Language
 
     @Test func theAnswerIsInTheQuestionsLanguage() {
