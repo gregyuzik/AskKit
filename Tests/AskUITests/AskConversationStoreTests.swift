@@ -3331,28 +3331,6 @@ import Testing
         return (makeStore(domain: domain, asker: asker, files: files), files.archiveOnDisk, files)
     }
 
-    /// A private folder holding the thread, with the archive in it, as an
-    /// app's are: a thread set aside lands beside the thread.
-    private func privateFolder() throws -> (folder: URL, thread: URL, archive: URL) {
-        let folder = temporaryLocation("askkit-store-folder")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return (folder, folder.appending(path: "ask-thread.json"), folder.appending(path: "threads", directoryHint: .isDirectory))
-    }
-
-    private func setAsideFiles(in folder: URL) -> [URL] {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
-        return names.filter { $0.hasPrefix("ask-thread-unreadable-") && $0.hasSuffix(".json") }
-            .sorted()
-            .map { folder.appending(path: $0) }
-    }
-
-    private func earlierEntry(_ question: String, at seconds: TimeInterval = 1_000_000) -> AskThreadEntry<UIRow> {
-        AskThreadEntry(
-            question: question, text: "Rumours.", answer: .of("Rumours.", tiles: [UIRow("Rumours")]),
-            tier: .privateCloud, askedAt: Date(timeIntervalSince1970: seconds)
-        )
-    }
-
     @Test func newChatFilesTheChatItEnds() async {
         let threadURL = temporaryLocation("askkit-history-thread").appendingPathExtension("json")
         let archiveDirectory = temporaryLocation("askkit-history")
@@ -4141,32 +4119,6 @@ import Testing
     // A read-only folder stands in for a locked device or a full disk: the
     // thread store and the archive are actors over real files, and fail the
     // way they fail there. Every case ends with the chat on disk somewhere.
-
-    private func setMode(_ mode: Int, _ url: URL) throws {
-        try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path(percentEncoded: false))
-    }
-
-    /// Every folder and file under `folder` writable again, so the scratch
-    /// folder can be removed.
-    private func makeWritable(_ urls: URL...) {
-        for url in urls {
-            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path(percentEncoded: false))
-            let names = (try? FileManager.default.contentsOfDirectory(atPath: url.path(percentEncoded: false))) ?? []
-            for name in names {
-                try? FileManager.default.setAttributes(
-                    [.posixPermissions: 0o755], ofItemAtPath: url.appending(path: name).path(percentEncoded: false)
-                )
-            }
-        }
-    }
-
-    private func entriesOnDisk(_ url: URL) async -> [String] {
-        await AskThreadStore<UIRow>(appDirectory: "unused", url: url).load().entries.map(\.question)
-    }
-
-    private func answeringAsker() -> ScriptedAsker {
-        ScriptedAsker(.init(events: [.tier(.privateCloud), .answer(.of("Answer."))]))
-    }
 
     @Test func newChatThatCannotFileTheChatSetsItAsideForTheNextLaunch() async throws {
         // Filed nowhere and cleared, the chat would be gone. It is written as
