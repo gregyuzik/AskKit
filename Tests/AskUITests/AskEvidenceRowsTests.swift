@@ -71,10 +71,12 @@ import Testing
     }
 
     /// **A long title is never cut**, at any text size: a row whose item can't
-    /// be opened has nowhere else to show the rest of it.
+    /// be opened has nowhere else to show the rest of it. Three lines at the
+    /// default size: two are no taller than a touch target, which is as short
+    /// as any row is on a touchscreen.
     @Test(arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility5])
     func aLongTitleWraps(size: DynamicTypeSize) throws {
-        let title = "The Rise and Fall of Ziggy Stardust and the Spiders from Mars"
+        let title = "The Rise and Fall of Ziggy Stardust and the Spiders from Mars, Live at the Hammersmith Odeon, London, in July 1973"
         #expect(try draw(title, nil, at: size).height > draw("Rumours", nil, at: size).height)
     }
 
