@@ -1275,10 +1275,11 @@ AskKit adds what that framework lacks: a subject that puts one sample, a questio
 fresh domain and engine (`AskEvaluation`), the checks of an answer's shape (`AskExpectation`), and a report
 with a column for each label (`AskEvaluationReport`). What it and `AskEval` both check, the kind, the
 tiles, the card, the grounding and the inventions, is judged in one place (`AskAnswerShape`), so a host
-writes a question once, as an `AskScenario`, and `AskSample(_:)` asks it in a test. The engine is the one the app uses, unchanged. It is
-handed a seam that passes every request on and notes it (`AskRecordingSeam`), and a log that keeps its
-lines (`AskTurnRecorder`). So a requirement added to `AskSession` with a default is passed on by hand in
-two places, `AskGatedSession` and `AskRecordingSession`: the compiler asks for neither.
+writes a question once, as an `AskScenario`, and `AskSample(_:)` asks it in a test. The engine is the one
+the app uses, unchanged. It is handed a seam that passes every request on and notes it
+(`AskRecordingSeam`), and a log that keeps its lines (`AskTurnRecorder`). So a requirement added to
+`AskSession` with a default is passed on by hand in two places, `AskGatedSession` and
+`AskRecordingSession`: the compiler asks for neither.
 
 `AskEval` is compiled into every build, ungated, so a signed build can measure Private Cloud Compute
 from the host's settings: `AskPrivateCloudCard` shows a diagnostics row that runs it when the host

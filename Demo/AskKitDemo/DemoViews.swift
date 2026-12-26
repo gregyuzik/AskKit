@@ -51,7 +51,8 @@ struct DemoTiles: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// Deliberately NOT AskKit's picture arrangement (`AskLayout.tileColumns`).
+    /// Deliberately NOT AskKit's picture arrangement, which a grid given no
+    /// columns has.
     /// That policy sizes banks of *pictures*, one photo or piece of artwork to
     /// a tile, and its grid case lands near 85 pt, which is a square photo and
     /// not a two-line title over a caption. These cards carry text, so they
