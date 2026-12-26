@@ -21,3 +21,13 @@ API breakage: func AskSession.stream(_:) has been removed
 API breakage: func AskAnswering.ask(_:mode:) has been removed
 API breakage: func AskAnswering.ask(_:mode:images:) has been removed
 API breakage: func AskAnswering.ask(_:mode:images:scope:) has been removed
+API breakage: func AskThreadArchive.settleProposal(asked:at:with:) has parameter 0 type change from Swift.String to Foundation.UUID
+API breakage: func AskThreadArchive.settleProposal(asked:at:with:) has parameter 1 type change from Foundation.Date to AskCore.AskProposalOutcome
+API breakage: func AskThreadEntry.settlingProposal(asked:at:with:in:) has parameter 0 type change from Swift.String to Foundation.UUID
+API breakage: func AskThreadEntry.settlingProposal(asked:at:with:in:) has parameter 1 type change from Foundation.Date to AskCore.AskProposalOutcome
+API breakage: func AskThreadEntry.settlingProposal(asked:at:with:in:) has parameter 2 type change from AskCore.AskProposalOutcome to [AskCore.AskThreadEntry<Row>]
+API breakage: func AskThreadStore.settleProposal(asked:at:with:) has parameter 0 type change from Swift.String to Foundation.UUID
+API breakage: func AskThreadStore.settleProposal(asked:at:with:) has parameter 1 type change from Foundation.Date to AskCore.AskProposalOutcome
+API breakage: func AskThreadArchive.settleProposal(asked:at:with:) has been renamed to func settleProposal(of:with:)
+API breakage: func AskThreadEntry.settlingProposal(asked:at:with:in:) has been renamed to func settlingProposal(of:with:in:)
+API breakage: func AskThreadStore.settleProposal(asked:at:with:) has been renamed to func settleProposal(of:with:)
