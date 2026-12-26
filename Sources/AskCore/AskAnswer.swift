@@ -706,12 +706,14 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         return questionKind?.isNumber == true ? [] : mentioned
     }
 
-    static func mentioned(in text: String, among rows: [Row]) -> [Row] {
+    static func mentioned(in text: String, among rows: [Row], locale: Locale = .current) -> [Row] {
         // The prose's punctuation is made plain once, not once per row. The
         // engine asks this of every streamed snapshot of a follow-up until one
         // names a row, against up to `AskCollector.maxThreadRows` rows, so once
         // per row would rework the whole answer two hundred times a snapshot.
-        firstOwnPlaces(of: namedRows(inPlain: plainPunctuation(text), among: rows)).map(\.row)
+        firstOwnPlaces(
+            of: namedRows(inPlain: plainPunctuation(text), among: rows, by: AskTitleComparison(locale))
+        ).map(\.row)
     }
 
     /// Where the prose names each row it names (`mentioned`'s rules): the
@@ -731,7 +733,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// arriving, a place counts only once the text runs on past it, by a
     /// character at least and, where another row's title holds this one's,
     /// by as much as that title and a cut's ellipsis could still take
-    /// (`settles(_:named:inPlain:among:)`).
+    /// (`settles(_:named:inPlain:among:by:)`).
     ///
     /// Empty when the matching's copy of the text (`plainPunctuation`) can't
     /// be lined up with the text character by character: nothing is linked
@@ -742,9 +744,10 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         guard !rows.isEmpty, !text.isEmpty else { return [] }
         let haystack = plainPunctuation(text)
         guard let widths = AskPlainWidths(text, plain: haystack) else { return [] }
-        var places = firstOwnPlaces(of: namedRows(inPlain: haystack, among: rows))
+        let comparison = AskTitleComparison(.current)
+        var places = firstOwnPlaces(of: namedRows(inPlain: haystack, among: rows, by: comparison))
         if whileWriting {
-            places = places.filter { settles($0.place, named: $0.row, inPlain: haystack, among: rows) }
+            places = places.filter { settles($0.place, named: $0.row, inPlain: haystack, among: rows, by: comparison) }
         }
         return places.compactMap { entry in
             widths.characters(of: entry.place.range, in: haystack).map { (entry.row, $0) }
@@ -759,7 +762,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// this one's, as much past the place's start as that title runs, and a
     /// cut's space and ellipsis past it, since only a place that long could
     /// still come to hold it.
-    private static func settles(_ place: Place, named row: Row, inPlain haystack: String, among rows: [Row]) -> Bool {
+    private static func settles(
+        _ place: Place, named row: Row, inPlain haystack: String, among rows: [Row], by comparison: AskTitleComparison
+    ) -> Bool {
         let start = haystack.distance(from: haystack.startIndex, to: place.range.lowerBound)
         let end = haystack.distance(from: haystack.startIndex, to: place.range.upperBound)
         let written = haystack.count
@@ -769,7 +774,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
             guard other.id != row.id else { return longest }
             let holding = needles(for: other.displayTitle).filter { title in
                 title.count > forms.map(\.count).min() ?? 0
-                    && forms.contains { firstMention(of: $0, inPlain: title) != nil }
+                    && forms.contains { firstMention(of: $0, inPlain: title, by: comparison) != nil }
             }
             return max(longest, holding.map(\.count).max() ?? 0)
         }
@@ -781,12 +786,12 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// place it names it: among `rows`, then among `earlier`, the rows only
     /// an earlier turn read.
     private static func namedRows(
-        inPlain haystack: String, among rows: [Row], then earlier: [Row] = []
+        inPlain haystack: String, among rows: [Row], then earlier: [Row] = [], by comparison: AskTitleComparison
     ) -> [(row: Row, places: [Place])] {
         let cuts = cutMarks(inPlain: haystack)
         func named(_ rows: [Row], isEarlier: Bool) -> [(row: Row, places: [Place])] {
             rows.compactMap { row in
-                var places = places(of: row.displayTitle, inPlain: haystack, cuts: cuts)
+                var places = places(of: row.displayTitle, inPlain: haystack, cuts: cuts, by: comparison)
                 for index in places.indices { places[index].isEarlier = isEarlier }
                 return places.isEmpty ? nil : (row, places)
             }
@@ -861,13 +866,15 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
 
     /// Every place the prose, its punctuation made plain, names a title, in
     /// order: whole in any of its forms (`needles(for:)`), or cut short
-    /// before one of the prose's ellipses (`cutMentions(of:at:inPlain:)`).
-    private static func places(of title: String, inPlain haystack: String, cuts: [CutMark]) -> [Place] {
+    /// before one of the prose's ellipses (`cutMentions(of:at:inPlain:by:)`).
+    private static func places(
+        of title: String, inPlain haystack: String, cuts: [CutMark], by comparison: AskTitleComparison
+    ) -> [Place] {
         let forms = needles(for: title)
         var places: [Place] = []
         for form in forms {
-            places += mentions(of: form, inPlain: haystack).map { Place(range: $0) }
-            if !cuts.isEmpty { places += cutMentions(of: form, at: cuts, inPlain: haystack) }
+            places += mentions(of: form, inPlain: haystack, by: comparison).map { Place(range: $0) }
+            if !cuts.isEmpty { places += cutMentions(of: form, at: cuts, inPlain: haystack, by: comparison) }
         }
         return places.sorted { $0.range.lowerBound < $1.range.lowerBound }
     }
@@ -943,7 +950,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         if showsTurn, kind != .superlative { return Array(turn.prefix(maxTiles)) }
         let prose = plainPunctuation(text)
         let turnIDs = Set(turn.map(\.id))
-        let named = namedRows(inPlain: prose, among: turn, then: matches.filter { !turnIDs.contains($0.id) })
+        let named = namedRows(
+            inPlain: prose, among: turn, then: matches.filter { !turnIDs.contains($0.id) }, by: AskTitleComparison(.current)
+        )
         let said = firstOwnPlaces(of: named)
         if kind == .superlative, let first = said.first {
             let end = sentenceEnd(past: first.place, among: named.flatMap(\.places), inPlain: prose)
@@ -1027,28 +1036,31 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// of the two titles sits inside the other, and reading order only between
     /// equals. So "Blue Oxford" is Blue Oxford Shirt, which holds all of it,
     /// and not Blue, read first, which holds four letters of it.
-    static func resolve(_ names: [String], in turn: [Row], then thread: [Row]) -> [Row] {
+    static func resolve(
+        _ names: [String], in turn: [Row], then thread: [Row], locale: Locale = .current
+    ) -> [Row] {
+        let comparison = AskTitleComparison(locale)
         var picked: [Row] = []
         var seen = Set<Row.ID>()
         for raw in names {
             let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { continue }
             func firstExact(in rows: [Row]) -> Row? {
-                rows.first { !seen.contains($0.id) && titleEquals($0.displayTitle, name: name) }
+                rows.first { !seen.contains($0.id) && isTitle($0.displayTitle, named: name, by: comparison) }
             }
             let cut = cutTitle(in: name)
             func firstOnTheStem(in rows: [Row]) -> Row? {
                 guard let cut else { return nil }
-                return rows.first { !seen.contains($0.id) && titleEquals($0.displayTitle, name: String(cut)) }
+                return rows.first { !seen.contains($0.id) && isTitle($0.displayTitle, named: String(cut), by: comparison) }
             }
             func firstCut(in rows: [Row]) -> Row? {
                 guard let cut else { return nil }
-                return rows.first { !seen.contains($0.id) && needles(for: $0.displayTitle).contains { opens($0, with: cut) } }
+                return rows.first { !seen.contains($0.id) && needles(for: $0.displayTitle).contains { opens($0, with: cut, by: comparison) } }
             }
             func nearest(in rows: [Row]) -> Row? {
                 var best: (row: Row, overlap: Int)?
                 for row in rows where !seen.contains(row.id) {
-                    guard let overlap = nearOverlap(row.displayTitle, name: name), overlap > (best?.overlap ?? 0) else { continue }
+                    guard let overlap = nearOverlap(row.displayTitle, name: name, by: comparison), overlap > (best?.overlap ?? 0) else { continue }
                     best = (row, overlap)
                 }
                 return best?.row
@@ -1069,9 +1081,13 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// title read as stored or as a tool's clamp showed it (`needles(for:)`).
     /// The exact half of tile resolution, and what `AskEval` counts as a
     /// title the turn read.
-    static func titleEquals(_ title: String, name: String) -> Bool {
+    static func titleEquals(_ title: String, name: String, locale: Locale = .current) -> Bool {
+        isTitle(title, named: name, by: AskTitleComparison(locale))
+    }
+
+    private static func isTitle(_ title: String, named name: String, by comparison: AskTitleComparison) -> Bool {
         let name = needle(for: name)
-        return needles(for: title).contains { equals($0, name) }
+        return needles(for: title).contains { comparison.equals($0, name) }
     }
 
     /// How much of the model's `name` a row titled `title` shares as a near
@@ -1079,14 +1095,15 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// other when the shorter side is long enough not to be a stray word, and
     /// the length of that shorter side. The title is read in each of its
     /// forms (`needles(for:)`), and the nearest of them counts.
-    static func nearOverlap(_ title: String, name: String) -> Int? {
+    private static func nearOverlap(_ title: String, name: String, by comparison: AskTitleComparison) -> Int? {
         let name = needle(for: name)
         guard !name.isEmpty else { return nil }
         let overlaps = needles(for: title).compactMap { title -> Int? in
             let shorter = min(title.count, name.count)
-            if equals(title, name) { return shorter }
+            if comparison.equals(title, name) { return shorter }
             guard shorter >= wholeWordBelow else { return nil }
-            let inside = firstMention(of: title, inPlain: name) != nil || firstMention(of: name, inPlain: title) != nil
+            let inside = firstMention(of: title, inPlain: name, by: comparison) != nil
+                || firstMention(of: name, inPlain: title, by: comparison) != nil
             return inside ? shorter : nil
         }
         return overlaps.max()
@@ -1103,15 +1120,19 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// not the original; callers use it only to order mentions, never to
     /// slice the original. A place to slice is `mentionSpans`'s, in the
     /// text's own characters.
-    static func mention(of title: String, in text: String) -> Range<String.Index>? {
+    static func mention(of title: String, in text: String, locale: Locale = .current) -> Range<String.Index>? {
         let haystack = plainPunctuation(text)
-        return places(of: title, inPlain: haystack, cuts: cutMarks(inPlain: haystack)).first?.range
+        return places(
+            of: title, inPlain: haystack, cuts: cutMarks(inPlain: haystack), by: AskTitleComparison(locale)
+        ).first?.range
     }
 
     /// The first place a needle is named in prose whose punctuation is
     /// already plain.
-    private static func firstMention(of needle: String, inPlain haystack: String) -> Range<String.Index>? {
-        var places = mentions(of: needle, inPlain: haystack).makeIterator()
+    private static func firstMention(
+        of needle: String, inPlain haystack: String, by comparison: AskTitleComparison
+    ) -> Range<String.Index>? {
+        var places = mentions(of: needle, inPlain: haystack, by: comparison).makeIterator()
         return places.next()
     }
 
@@ -1120,14 +1141,12 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// scans no further. A title shorter than `wholeWordBelow` counts only as
     /// a whole word.
     private static func mentions(
-        of needle: String, inPlain haystack: String
+        of needle: String, inPlain haystack: String, by comparison: AskTitleComparison
     ) -> UnfoldSequence<Range<String.Index>, String.Index> {
         sequence(state: haystack.startIndex) { start in
             guard !needle.isEmpty else { return nil }
-            while start < haystack.endIndex, let range = haystack.range(
-                of: needle, options: [.caseInsensitive, .diacriticInsensitive],
-                range: start..<haystack.endIndex, locale: .current
-            ) {
+            while start < haystack.endIndex,
+                  let range = comparison.range(of: needle, in: haystack, within: start..<haystack.endIndex) {
                 start = range.upperBound
                 if needle.count >= wholeWordBelow || isWholeWord(range, in: haystack) { return range }
             }
@@ -1170,7 +1189,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// more, counting any spaces before the ellipsis as a name's cut counts
     /// them (`cutTitle(in:)`). The place runs to the ellipsis's end, from the
     /// earliest start each ellipsis allows.
-    private static func cutMentions(of needle: String, at cuts: [CutMark], inPlain haystack: String) -> [Place] {
+    private static func cutMentions(
+        of needle: String, at cuts: [CutMark], inPlain haystack: String, by comparison: AskTitleComparison
+    ) -> [Place] {
         guard needle.count > cutTitleFloor else { return [] }
         let head = String(needle.prefix(cutTitleFloor))
         return cuts.compactMap { cut in
@@ -1182,12 +1203,10 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
             // To the ellipsis, not to `end`: a cut just past a space keeps
             // it, so the title's opening can run into the spaces.
             var searchEnd = cut.mark.lowerBound
-            while reach < searchEnd, let found = haystack.range(
-                of: head, options: [.backwards, .caseInsensitive, .diacriticInsensitive],
-                range: reach..<searchEnd, locale: .current
-            ) {
+            while reach < searchEnd,
+                  let found = comparison.range(of: head, in: haystack, .backwards, within: reach..<searchEnd) {
                 let before = found.lowerBound == haystack.startIndex ? nil : haystack[haystack.index(before: found.lowerBound)]
-                if !continuesAWord(before), opens(needle, with: haystack[found.lowerBound..<cut.end]) {
+                if !continuesAWord(before), opens(needle, with: haystack[found.lowerBound..<cut.end], by: comparison) {
                     earliest = found.lowerBound
                 }
                 searchEnd = haystack.index(before: found.upperBound)
@@ -1211,17 +1230,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
 
     /// Whether `cut` opens the title form `needle` and stops short of its
     /// end, blind to case and diacritics.
-    private static func opens(_ needle: String, with cut: some StringProtocol) -> Bool {
-        guard let range = needle.range(
-            of: cut, options: [.anchored, .caseInsensitive, .diacriticInsensitive], locale: .current
-        ) else { return false }
+    private static func opens(_ needle: String, with cut: some StringProtocol, by comparison: AskTitleComparison) -> Bool {
+        guard let range = comparison.range(of: cut, in: needle, .anchored) else { return false }
         return range.upperBound < needle.endIndex
-    }
-
-    /// The same text to the comparison every match makes: blind to case and
-    /// diacritics.
-    private static func equals(_ lhs: String, _ rhs: String) -> Bool {
-        lhs.compare(rhs, options: [.caseInsensitive, .diacriticInsensitive], locale: .current) == .orderedSame
     }
 
     /// The model's name for a row as the matching reads it: trimmed,
