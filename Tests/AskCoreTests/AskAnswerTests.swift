@@ -324,6 +324,17 @@ import Testing
         #expect(Answer.cleanedFollowUps(["**\(fits)**?", "*\(over)*?"]) == ["\(fits)?"])
     }
 
+    /// A chip shows two lines at most, so a long gap would push what comes
+    /// after it off a chip whose tap sends it all the same.
+    @Test(arguments: [" ", "\u{00A0}", "\u{2800}", "\u{3164}"])
+    func aFollowUpHoldsNoLongGap(_ blank: String) {
+        let gapped = "Which is oldest?" + String(repeating: blank, count: 40) + " And who has it?"
+        #expect(Answer.cleanedFollowUps([gapped]) == ["Which is oldest? And who has it?"])
+        #expect(AskReplyReader.savedChips([gapped]) == ["Which is oldest? And who has it?"])
+        // A line break is still a paragraph, not a gap.
+        #expect(Answer.cleanedFollowUps(["Which is oldest?  \n  And who has it?"]).isEmpty)
+    }
+
     @Test func cleaningACleanedFollowUpChangesNothing() {
         // The engine cleans a refine pass's follow-ups, which may be the first
         // answer's, already cleaned.

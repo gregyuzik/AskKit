@@ -402,8 +402,9 @@ nonisolated public enum AskPrompt {
     /// and send an order beside it. A bidi control (U+202A to U+202E, U+2066
     /// to U+2069, the marks U+200E, U+200F and U+061C) draws text in another
     /// order than it is sent. Both are format characters (`Cf`), and every
-    /// format character goes, with two exceptions that spell text people
-    /// write:
+    /// format character goes, as does every other one Unicode has a renderer
+    /// draw nothing for (Default_Ignorable_Code_Point), such as a Hangul
+    /// filler (U+3164), with two exceptions that spell text people write:
     /// - the joiners: ZWJ (U+200D), which joins an emoji sequence such as a
     ///   family, and ZWNJ (U+200C), which Persian and the Indic scripts write
     ///   inside words. A joiner stays after anything but a joiner: two in a
@@ -438,7 +439,7 @@ nonisolated public enum AskPrompt {
                 } else if isJoiner(scalar) {
                     kept = previous.map { !isJoiner($0) } ?? false
                 } else {
-                    kept = scalar.properties.generalCategory != .format
+                    kept = scalar.properties.generalCategory != .format && !scalar.properties.isDefaultIgnorableCodePoint
                 }
                 guard kept else { continue }
                 out.append(scalar)
@@ -446,6 +447,40 @@ nonisolated public enum AskPrompt {
             }
         }
         return String(out)
+    }
+
+    /// `text` with each run of three blanks or more made one space, so a gap
+    /// can't push the words after it out of the composer's lines or a chip's
+    /// while they are still sent. For words neither the reader nor the host
+    /// wrote, an `AskLink`'s question and a model's follow-ups. One blank and
+    /// two are how text is spaced, in every script, and stay as written.
+    ///
+    /// A blank is a space of any width or the empty Braille cell (U+2800),
+    /// with or without a joiner on it. A line break is none: each caller has
+    /// its own rule for one.
+    static func collapsingBlanks(_ text: String) -> String {
+        var out = ""
+        var run = ""
+        func endRun() {
+            out += run.count < 3 ? run : " "
+            run = ""
+        }
+        for character in text {
+            if isBlank(character) {
+                run.append(character)
+            } else {
+                endRun()
+                out.append(character)
+            }
+        }
+        endRun()
+        return out
+    }
+
+    private static func isBlank(_ character: Character) -> Bool {
+        !character.isNewline && character.unicodeScalars.allSatisfy {
+            $0.properties.isWhitespace || $0 == "\u{2800}" || $0.properties.isDefaultIgnorableCodePoint
+        }
     }
 
     /// U+E0020 to U+E007F: the tag letters, digits and symbols, and the
@@ -654,7 +689,7 @@ nonisolated public enum AskPrompt {
     /// cap, and bounding it again changes nothing.
     ///
     /// What the cap keeps of a character can reach forward. A run of Prepend
-    /// scalars, such as Arabic number signs, joins whatever comes next; a
+    /// scalars, such as Malayalam's dot reph, joins whatever comes next; a
     /// ZWJ after an emoji joins the next emoji, a virama the next
     /// consonant, a Hangul leading consonant the next syllable. Kept as cut,
     /// it would swallow the character after it, a character over the cap

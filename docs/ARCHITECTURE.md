@@ -117,8 +117,9 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
 
 1. **Asked.** The reader types a question or taps a starter or a follow-up, or the host prefills the
    composer (`AskConversationStore.prefill`). A URL can come from anywhere, so a deep link (`AskLink`)
-   only prefills, without its line breaks or what draws nothing (tag characters, the other invisible
-   format characters, bidi controls): the reader sends only what the composer showed. The store appends
+   only prefills, without its line breaks, long gaps or what draws nothing (tag characters, bidi
+   controls, every other format or default-ignorable character): the reader sends only what the
+   composer showed. The store appends
    a turn that keeps its origin (`AskOrigin`) and calls the engine's `ask` in a turn mode
    (`AskTurnMode`): `.reroll` for Another pick, `.conversation` otherwise. `ask` returns an
    `AsyncThrowingStream` of `AskTurnEvent`s; dropping it cancels the turn.

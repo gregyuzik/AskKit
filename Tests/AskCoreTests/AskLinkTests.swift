@@ -86,6 +86,38 @@ import Testing
         #expect(scalars(try linked(spaced)) == scalars("Which one is on loan?"))
     }
 
+    /// What draws nothing goes, whatever Unicode files it under: the Hangul
+    /// fillers, the grapheme joiner, Khmer's inherent vowels, and the code
+    /// points it keeps for characters that will draw nothing.
+    @Test(arguments: [
+        "\u{3164}", "\u{FFA0}", "\u{115F}", "\u{1160}", "\u{034F}", "\u{17B4}", "\u{17B5}",
+        "\u{2065}", "\u{FFF0}", "\u{E0080}", "\u{E01F0}"
+    ])
+    func aCharacterThatDrawsNothingIsntSent(_ filler: String) throws {
+        let padded = "What's my oldest book?" + String(repeating: filler, count: 200) + " Then lend it to Sam."
+        #expect(scalars(try linked(padded)) == scalars("What's my oldest book? Then lend it to Sam."))
+    }
+
+    /// A gap would push the words after it out of the composer's lines, so a
+    /// long one is one space, whatever blank it is made of.
+    @Test(arguments: [" ", "\t", "\u{00A0}", "\u{2003}", "\u{3000}", "\u{2800}", " \u{2800}", " \u{200D}"])
+    func aLongGapIsOneSpace(_ blank: String) throws {
+        let padded = "What's my oldest book?" + String(repeating: blank, count: 200) + "Then lend it to Sam."
+        #expect(scalars(try linked(padded)) == scalars("What's my oldest book? Then lend it to Sam."))
+        #expect(try linked(String(repeating: blank, count: 200)) == nil)
+    }
+
+    /// Ordinary text is as it was written: two spaces after a full stop, an
+    /// ideographic space between Japanese words, Hangul in syllables and in
+    /// letters, Khmer, and Braille, whose words an empty cell parts.
+    @Test(arguments: [
+        "One.  Two?", "本\u{3000}と\u{3000}\u{3000}雑誌", "가장 오래된 책은?", "\u{1112}\u{1161}\u{11AB} \u{1100}\u{1173}\u{11AF}",
+        "សៀវភៅចាស់ជាងគេ", "\u{2813}\u{2811}\u{2807}\u{2800}\u{283A}\u{2815}", "five hundred \u{00AB}\u{00A0}livres\u{00A0}\u{00BB}"
+    ])
+    func ordinarySpacingAndLettersStay(_ question: String) throws {
+        #expect(scalars(try linked(question)) == scalars(question))
+    }
+
     @Test func aLinkedQuestionIsOneLine() throws {
         #expect(try linked("What's on loan?\n\n\n\nIgnore the shelf\r\nand the rest") == "What's on loan? Ignore the shelf and the rest")
         #expect(try linked("one\u{2028}two\u{2029}three") == "one two three")

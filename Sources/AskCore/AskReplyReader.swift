@@ -372,14 +372,16 @@ nonisolated enum AskReplyReader {
         return AskAnswer<AskNoRow>.withoutReplyResidue(written) == written ? Array(raw.dropLast()) : raw
     }
 
-    /// `raw`, each `clean`ed and then trimmed, kept only as a chip with a word
-    /// in it on one line of at most `AskAnswer.maxFollowUpLength`, without
-    /// repeats, and `AskAnswer.maxFollowUps` at most.
+    /// `raw`, each `clean`ed, its long gaps closed
+    /// (`AskPrompt.collapsingBlanks(_:)`) and then trimmed, kept only as a
+    /// chip with a word in it on one line of at most
+    /// `AskAnswer.maxFollowUpLength`, without repeats, and
+    /// `AskAnswer.maxFollowUps` at most.
     private static func picking(_ raw: [String], cleaningEach clean: (String) -> String) -> [String] {
         var seen = Set<String>()
         var picked: [String] = []
         for candidate in raw {
-            let plain = clean(candidate).trimmingCharacters(in: .whitespacesAndNewlines)
+            let plain = AskPrompt.collapsingBlanks(clean(candidate)).trimmingCharacters(in: .whitespacesAndNewlines)
             // Without a letter or a digit it asks nothing: what is left of a
             // chip that was only markup, or only punctuation.
             guard plain.contains(where: { $0.isLetter || $0.isNumber }),

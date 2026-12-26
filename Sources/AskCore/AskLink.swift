@@ -20,7 +20,7 @@ nonisolated public enum AskLink {
     /// A link that opens Ask with `question` in the composer, or with an empty
     /// composer when there is no question. The question is made what a link
     /// reads back (`question(from:scheme:)`): what the reader can't see goes,
-    /// its line breaks become spaces, and it is trimmed and clamped to 500
+    /// its line breaks and long gaps become spaces, and it is trimmed and clamped to 500
     /// characters, each held to its first 16 Unicode scalars, as every
     /// question is (`AskPrompt.clampQuestion`). One left empty is left out.
     ///
@@ -58,11 +58,14 @@ nonisolated public enum AskLink {
     /// **Only what the reader can see.** The words are neither the reader's
     /// nor the host's, and the reader sends what the composer shows, so
     /// whatever it wouldn't show goes first: tag characters that spell words
-    /// in no glyph, the other invisible format characters, and bidi controls
+    /// in no glyph, the other characters that draw nothing, and bidi controls
     /// that draw text in another order than it is sent. The joiners and the
     /// variation selectors stay where text puts them, and so do the tags of
     /// England's, Scotland's and Wales's flags. Line breaks become spaces,
-    /// since the composer shows a few lines at a time and a question is one.
+    /// since the composer shows a few lines at a time and a question is one,
+    /// and so does a run of three blanks or more
+    /// (`AskPrompt.collapsingBlanks(_:)`), which would push the words after it
+    /// out of those lines.
     /// Then it is trimmed and clamped to 500 characters, each held to its
     /// first 16 Unicode scalars (`AskPrompt.clampQuestion`), so the limit
     /// counts what is sent.
@@ -74,12 +77,13 @@ nonisolated public enum AskLink {
         return visible.isEmpty ? nil : visible
     }
 
-    /// A question as a link carries it: visible, one line, clamped. Made
-    /// visible again once clamped, so a cut can never leave part of a
-    /// sequence the first pass kept whole.
+    /// A question as a link carries it: visible, one line without long gaps,
+    /// clamped. Made visible again once clamped, so a cut can never leave part
+    /// of a sequence the first pass kept whole, nor bring two gaps together.
     static func visibleQuestion(_ raw: String) -> String {
         let oneLine = AskPrompt.droppingInvisibles(raw).split(whereSeparator: \.isNewline).joined(separator: " ")
-        return AskPrompt.droppingInvisibles(AskPrompt.clampQuestion(oneLine))
+        let clamped = AskPrompt.clampQuestion(AskPrompt.collapsingBlanks(oneLine))
+        return AskPrompt.collapsingBlanks(AskPrompt.droppingInvisibles(clamped))
     }
 
     /// Whether `scheme` can be a URL's scheme: an ASCII letter, then ASCII
