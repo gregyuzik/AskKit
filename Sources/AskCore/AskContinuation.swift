@@ -183,7 +183,9 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
 
     /// The record with its newest exchange's titles widened as `recapTail`
     /// widens them: what a seed or a recap is made from once this
-    /// conversation's session is gone.
+    /// conversation's session is gone. A card's exchange says what the engine
+    /// knew of it as the record was written; what it knows now it adds as it
+    /// reads this (`AskEngine.threadRecord`).
     var recapRecord: [AskRecordedExchange] {
         guard var newest = record.last else { return record }
         newest.tail = newest.tail.widened(with: lastReferent)
