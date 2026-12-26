@@ -43,7 +43,7 @@ nonisolated final class AskLedger: Sendable {
     }
 
     /// Writes `record` at the end of the run's file in `folder`.
-    func keep(_ record: AskRecord, in folder: URL) throws {
+    @concurrent func keep(_ record: AskRecord, in folder: URL) async throws {
         var line = try Self.encoder.encode(record)
         line.append(UInt8(ascii: "\n"))
         try state.withLock { state in
@@ -72,14 +72,20 @@ nonisolated final class AskLedger: Sendable {
 
     static let fileExtension = "jsonl"
 
+    /// The run's file, and `folder` where it isn't there: both for their owner
+    /// alone, since a record holds the prompts and what the app's tools
+    /// returned. A folder that is there already keeps its permissions.
     private static func makeFile(for record: AskRecord, in folder: URL) throws -> URL {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
+        )
         let name = fileName(evaluation: record.evaluation, label: record.label, started: record.started)
         var copy = 1
         while true {
             let file = folder.appending(path: copy == 1 ? "\(name).\(fileExtension)" : "\(name) \(copy).\(fileExtension)")
             do {
                 try Data().write(to: file, options: .withoutOverwriting)
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path(percentEncoded: false))
                 return file
             } catch let error as CocoaError where error.code == .fileWriteFileExists {
                 // Two runs of one label can begin in the same second.
@@ -95,30 +101,54 @@ nonisolated final class AskLedger: Sendable {
         return encoder
     }
 
-    /// The records in `folder`, in the order their runs began and, within a
-    /// run, in the order they finished.
+    /// What a folder of runs holds, and what of it couldn't be read.
+    struct Kept {
+        /// In the order their runs began and, within a run, in the order they
+        /// finished.
+        var records: [AskRecord] = []
+        /// The lines that hold no record.
+        var unreadLines = 0
+        /// The folder or the files that couldn't be read, each with why.
+        var unreadFiles: [String] = []
+    }
+
+    /// What `folder` holds. One that isn't there holds nothing.
     ///
     /// A line that can't be read is left out and counted: the last line of a
-    /// run that was killed can stop half-way through.
-    static func records(in folder: URL) throws -> (records: [AskRecord], unread: Int) {
+    /// run that was killed can stop half-way through. A file that can't be is
+    /// left out and named.
+    static func records(in folder: URL) -> Kept {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970
+        var kept = Kept()
+        func couldNotRead(_ url: URL, _ error: any Error) {
+            kept.unreadFiles.append("“\(url.lastPathComponent)” couldn't be read: \(error.localizedDescription)")
+        }
+
+        var files: [URL] = []
+        do {
+            files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return kept
+        } catch {
+            couldNotRead(folder, error)
+        }
         var records: [AskRecord] = []
-        var unread = 0
-        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == fileExtension }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        for file in files {
-            for line in try Data(contentsOf: file).split(separator: UInt8(ascii: "\n")) {
-                if let record = try? decoder.decode(AskRecord.self, from: line) {
-                    records.append(record)
-                } else {
-                    unread += 1
+        for file in files.filter({ $0.pathExtension == fileExtension }).sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            do {
+                for line in try Data(contentsOf: file).split(separator: UInt8(ascii: "\n")) {
+                    if let record = try? decoder.decode(AskRecord.self, from: line) {
+                        records.append(record)
+                    } else {
+                        kept.unreadLines += 1
+                    }
                 }
+            } catch {
+                couldNotRead(file, error)
             }
         }
-        let sorted = records.enumerated().sorted { ($0.element.started, $0.offset) < ($1.element.started, $1.offset) }
-        return (sorted.map(\.element), unread)
+        kept.records = records.enumerated().sorted { ($0.element.started, $0.offset) < ($1.element.started, $1.offset) }.map(\.element)
+        return kept
     }
 }
 

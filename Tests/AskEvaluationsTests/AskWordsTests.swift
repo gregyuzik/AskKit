@@ -8,7 +8,8 @@ import Testing
 /// What counts as an answer saying something.
 @Suite(.timeLimit(.minutes(1))) struct AskWordsTests {
     /// A word is found as a whole one, whatever its case, its accents and the
-    /// style of its quotation marks.
+    /// style of its quotation marks, and a number whichever space parts its
+    /// thousands.
     @Test(arguments: [
         ("Housekeeping", "You own housekeeping."),
         ("Marquez", "It is by Gabriel García Márquez."),
@@ -19,7 +20,10 @@ import Testing
         ("32", "You paid $32.00 for it."),
         ("32", "Du hast 32,00 € bezahlt."),
         ("1984", "Yes: 1984, by Orwell."),
-        ("12 000", "Cela vaut 12\u{202F}000 euros.".replacingOccurrences(of: "\u{202F}", with: " ")),
+        ("12 000", "Cela vaut 12\u{202F}000 euros."),
+        ("12 000", "Cela vaut 12\u{A0}000 euros."),
+        ("12\u{202F}000", "Cela vaut 12 000 euros."),
+        ("12\u{202F}000", "Cela vaut 12\u{202F}000 euros."),
         ("三体", "你有三体这本书。"),
         ("4", "本は4冊あります。"),
         ("토지", "토지를 읽어 보세요.")
@@ -36,6 +40,8 @@ import Testing
         ("3", "It is worth 3,000."),
         ("3", "It weighs 3.5 kg."),
         ("3", "Cela vaut 3\u{202F}000 euros."),
+        ("2 000", "Cela vaut 12\u{202F}000 euros."),
+        ("12 000", "Cela vaut 12\u{202F}000\u{202F}500 euros."),
         ("000", "It is worth 3,000."),
         ("5", "It weighs 3.5 kg."),
         ("", "Anything at all.")

@@ -65,17 +65,27 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
     /// Every request the turn made of a model, in order. Empty when the app
     /// answered without one.
     public var generations: [Generation] = []
-    /// What the engine logged: why a tier was chosen, a tool group it left
-    /// out, an answer it threw away.
+    /// What the engine logged on this turn and not on every one, such as a
+    /// tool group it left out or an answer it threw away.
     public var log: [String] = []
+    /// The engine's line on the tier it chose, and which could serve. Nil
+    /// where it chose from none, as where the app answered without a model.
+    public var tierChoice: String?
     /// What the answer was held to, and whether it held. Empty for a turn that
     /// says nothing of what it expects.
     public var checks: [Check] = []
 
     /// Every tool call the model made, in order.
     public var toolCalls: [ToolCall] { generations.flatMap(\.toolCalls) }
-    /// The model answered, and every check that applied passed.
-    public var isRight: Bool { outcome == .modelAnswered && checks.allSatisfy { $0.passed != false } }
+    /// The model answered, and every check that applied passed. An answer with
+    /// a check that couldn't be judged isn't right, and isn't wrong either
+    /// (`isUnjudged`).
+    public var isRight: Bool { outcome == .modelAnswered && faults.isEmpty && unjudged.isEmpty }
+    /// The model answered and no check failed, but one couldn't be judged, as
+    /// when Apple's evaluator asks a model to compare an argument and the model
+    /// can't be reached. It says nothing of the model, so a report counts the
+    /// answer as neither right nor wrong.
+    public var isUnjudged: Bool { outcome == .modelAnswered && faults.isEmpty && !unjudged.isEmpty }
 
     /// How a turn ended.
     ///
@@ -161,12 +171,17 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
     nonisolated public struct Check: Codable, Sendable, Equatable {
         /// The check's name, which is its metric's (`AskMetric`).
         public var name: String
-        /// Whether the answer held. Nil for a score.
+        /// Whether the answer held. Nil for a score, and nil with no score for
+        /// a check that couldn't be judged, which counts as neither.
         public var passed: Bool?
         /// The score, for a check of the app's own that gives one.
         public var score: Double?
-        /// What was wrong, or why the score is what it is.
+        /// What was wrong, why the score is what it is, or why it couldn't be
+        /// judged.
         public var reason: String?
+
+        /// It gave no verdict and no score.
+        var isUnjudged: Bool { passed == nil && score == nil }
     }
 }
 
@@ -181,6 +196,22 @@ nonisolated extension AskRecord {
 }
 
 nonisolated extension AskTurnRecord {
+    /// What was wrong with the answer, each with the check that says so.
+    var faults: [String] { said(by: checks.filter { $0.passed == false }) }
+
+    /// What couldn't be judged, each with its check.
+    var unjudged: [String] { said(by: checks.filter(\.isUnjudged)) }
+
+    private func said(by checks: [Check]) -> [String] {
+        checks.map { check in check.reason.map { "\(check.name): \($0)" } ?? check.name }
+    }
+
+    /// How the answer was judged, with why it isn't right.
+    private var verdict: String {
+        if isRight { return "right" }
+        return (isUnjudged ? "not judged. " : "WRONG. ") + (faults + unjudged).joined(separator: "; ")
+    }
+
     var lines: [String] {
         var lines = ["  asked     \(question)"]
         for call in toolCalls {
@@ -205,13 +236,11 @@ nonisolated extension AskTurnRecord {
             ].compactMap(\.self).joined(separator: " · "))
             if !followUps.isEmpty { lines.append("  offered   " + followUps.joined(separator: " · ")) }
         }
-        // The engine logs the tier it chose on every turn, which says nothing
-        // here. What it logs on only some, such as a second try or a tool
-        // group left out, explains the answer.
-        lines += log.filter { !$0.contains(" chosen (servable: ") }.map { "  logged    \($0)" }
+        // Not `tierChoice`, which every turn has and which explains no answer.
+        lines += log.map { "  logged    \($0)" }
         switch outcome {
         case .appAnswered: lines.append("  => from the app, without the model")
-        case .modelAnswered where !checks.isEmpty: lines.append("  => " + (faults.isEmpty ? "right" : "WRONG. \(faults.joined(separator: "; "))"))
+        case .modelAnswered where !checks.isEmpty: lines.append("  => \(verdict)")
         default: break
         }
         return lines

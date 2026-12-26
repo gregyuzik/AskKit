@@ -147,10 +147,14 @@ nonisolated struct ScriptedReply: Sendable {
     var kind: String?
     var tiles: [String] = []
     var followUps: [String] = []
-    /// Thrown in place of the answer.
+    /// Thrown in place of the rest of the answer: what is written of it, if
+    /// anything, comes first.
     var error: (any Error)?
     /// Never ends, until its reader lets it go.
     var hangs = false
+    /// Loses its place in the reply: writes the reply's structure into the
+    /// answer, and no field after it.
+    var losesItsPlace = false
 
     /// Searches the books for `query`, every book without one, and answers.
     static func reading(_ answer: String, searching query: String = "", tiles: [String] = []) -> ScriptedReply {
@@ -242,11 +246,15 @@ nonisolated final class ScriptedSession: AskSession {
         let task = Task {
             do {
                 for call in reply.calls { try await self.call(call.tool, with: call.arguments) }
+                if reply.losesItsPlace {
+                    continuation.yield(AskReplySnapshot(answer: reply.answer + #""}ctrl46```json"#))
+                } else if reply.error == nil || !reply.answer.isEmpty {
+                    continuation.yield(AskReplySnapshot(
+                        answer: reply.answer, questionKind: reply.kind, showsEveryMatch: false, tiles: reply.tiles,
+                        followUps: reply.followUps
+                    ))
+                }
                 if let error = reply.error { throw error }
-                continuation.yield(AskReplySnapshot(
-                    answer: reply.answer, questionKind: reply.kind, showsEveryMatch: false, tiles: reply.tiles,
-                    followUps: reply.followUps
-                ))
                 // Its reader lets it go by ending the stream.
                 if !reply.hangs { continuation.finish() }
             } catch {
