@@ -1134,7 +1134,7 @@ extension CrossPostureTests {
         ]
         #expect(Set(kinds).count == 6)
         #expect(Set(kinds).isSubset(of: AskQuestionKind.all))
-        #expect(AskQuestionKind.showNoTiles == [AskQuestionKind.count, AskQuestionKind.totalValue, AskQuestionKind.yesNo])
+        #expect(AskQuestionKind.numberOrYesNo == [AskQuestionKind.count, AskQuestionKind.totalValue, AskQuestionKind.yesNo])
     }
 
     /// A failure a host's own router hears from its sessions, triaged off any

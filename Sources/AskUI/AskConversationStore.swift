@@ -2282,7 +2282,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     public var offersAnotherPick: Bool {
         guard !isThinking, let last = turns.last, last.failure == nil, last.canAskAgain,
               let answer = last.answer, !answer.isTruncated, !answer.tiles.isEmpty else { return false }
-        if let kind = answer.questionKind, AskQuestionKind.showNoTiles.contains(kind) { return false }
+        if let kind = answer.questionKind, AskQuestionKind.numberOrYesNo.contains(kind) { return false }
         return domain.isRerollable(answer, question: last.question)
     }
 

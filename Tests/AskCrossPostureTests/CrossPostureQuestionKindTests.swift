@@ -18,8 +18,8 @@ import FoundationModels
         let count = AskQuestionKind.count
         #expect(count == AskQuestionKind(rawValue: "count"))
         #expect(count.rawValue == "count" && count.description == "count")
-        #expect(AskQuestionKind.showNoTiles.contains(count))
-        #expect(!AskQuestionKind.showNoTiles.contains(.pick))
+        #expect(AskQuestionKind.numberOrYesNo.contains(count))
+        #expect(!AskQuestionKind.numberOrYesNo.contains(.pick))
         let cuont = AskQuestionKind(rawValue: "cuont")
         #expect(AskQuestionKind.unrecognized(in: [count, cuont]) == [cuont])
     }

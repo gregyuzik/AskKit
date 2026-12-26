@@ -76,18 +76,18 @@ nonisolated public struct AskQuestionKind: RawRepresentable, Hashable, Sendable,
     /// The default a domain gets when it names none.
     public static let `default`: [AskQuestionKind] = [lookup, count, pick, everyMatch, yesNo, other]
 
-    /// The kinds for which a number or a yes or no, not the things, is the
-    /// answer: no basis line, no "Another pick", and no tiles in what a new
-    /// session is told of the answer.
+    /// The kinds whose answer is a number or a yes or no, and not the things:
+    /// no basis line, no "Another pick", and no tiles in what a new session is
+    /// told of the answer.
     ///
-    /// **Not which answers show tiles**, whatever the name says. A count and a
-    /// total show none, and a yes-or-no may show the rows it names, as
+    /// Not which answers show tiles: a count and a total show none, and a
+    /// yes-or-no may show the rows it names, as
     /// `AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)`
     /// decides.
-    public static let showNoTiles: Set<AskQuestionKind> = [count, totalValue, yesNo]
+    public static let numberOrYesNo: Set<AskQuestionKind> = [count, totalValue, yesNo]
 
     /// Whether a number is the answer, a count's or a total's, so no row
-    /// stands under it. Not `showNoTiles`, which holds the yes-or-no too.
+    /// stands under it. Not `numberOrYesNo`, which holds the yes-or-no too.
     var isNumber: Bool { self == .count || self == .totalValue }
 
     /// Anything in a domain's `questionKinds` that this vocabulary doesn't
