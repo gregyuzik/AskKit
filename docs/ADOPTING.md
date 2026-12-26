@@ -52,7 +52,8 @@ a later version adds then goes instead of breaking your build. The open ones are
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
 `AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`,
-`AskPersistence`, `AskPrivateCloudCompute`, `AskFeedback.Sentiment` and `AskArrival.Kind`. A new case in a closed one is a breaking change, allowed in a 0.x minor version.
+`AskPersistence`, `AskPrivateCloudCompute`, `AskFeedback.Sentiment` and `AskArrival.Kind`. A new case in
+a closed one is a breaking change, allowed in a 0.x minor version.
 
 ## The domain
 

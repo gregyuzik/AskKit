@@ -275,7 +275,8 @@ under the scenario's `id` and from its `scope`:
 
 ```swift
 extension LibraryDomain {
-    /// What the app's diagnostics row asks with `AskEval`, and the test below.
+    /// What the app's diagnostics row asks with `AskEval`, and a test with
+    /// `LibraryAnswers.asInTheApp`.
     static let scenarios = [
         AskScenario(
             id: "count", question: "How many books do I own?", expectedKinds: [.count], expectsNoTiles: true
