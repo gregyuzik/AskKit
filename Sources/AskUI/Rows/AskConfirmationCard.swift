@@ -236,6 +236,10 @@ struct AskConfirmationCard: View {
         .buttonStyle(.borderedProminent)
         .tint(accent)
         .disabled(!taps.confirms)
+        // **Its name said outright.** With the spinner over the words, the
+        // button had none while the app worked: two elements in its label, and
+        // the first of them unnamed.
+        .accessibilityLabel(Text(verbatim: proposal.actionLabel))
         .accessibilityIdentifier(AskAccessibility.proposalConfirm)
     }
 

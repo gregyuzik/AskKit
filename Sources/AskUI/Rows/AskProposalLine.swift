@@ -41,9 +41,10 @@ struct AskProposalLine: View {
                 onFocusTaken()
             }
             // The focus landing, not the ask (`AskFailureRow` says how that was
-            // measured). A move that misses claims nothing, as one asked for
-            // while the arrival still draws the line clear might, and the
-            // screen says the line a beat later (`AskUnclaimedEnding`).
+            // measured). A move that misses claims nothing, and the screen
+            // says the line a beat later (`AskUnclaimedEnding`). The arrival
+            // drawing the line clear at first is no reason to miss: SwiftUI
+            // keeps what is at zero opacity in the accessibility tree.
             .onChange(of: isFocused) { _, focused in
                 if focused { onLineFocused() }
             }
