@@ -99,11 +99,6 @@ public actor AskEngine<Domain: AskDomain> {
     /// Whether a session's instructions or prompt prefix were found naming a
     /// tool the session lacks, and logged (`makeSession`), once an engine.
     private var saidLackingTool = false
-    /// The tools of the newest session built that propose a change, by name:
-    /// the ones a request goes on to after a read for a change, under
-    /// `AskDomain.answersAfterFirstCalls`. A domain gives the same groups for
-    /// every session, so they are any session's of this engine.
-    private var proposingTools: Set<String> = []
     private let log: any AskLogSink
     /// What a warm session's age (`warmMaxAge`) and a turn's deadline are
     /// read against, and what the deadline waits on: the continuous clock, or
@@ -2312,7 +2307,7 @@ public actor AskEngine<Domain: AskDomain> {
         if grounding != .notRequired {
             asked.requiresToolCall = requiresToolCall && !appRetrieved
             asked.maximumToolCalls = isPCC ? nil : AskContinuation.onDeviceToolCallsPerRequest
-            asked.toolsAfterFirstCalls = !isPCC && domain.answersAfterFirstCalls ? proposingTools : nil
+            asked.toolsAfterFirstCalls = !isPCC && domain.answersAfterFirstCalls ? box.proposingTools : nil
         }
         // A standalone turn has nowhere to show a card, so its model answers.
         asked.endsAtCard = isConversation
@@ -3065,7 +3060,6 @@ public actor AskEngine<Domain: AskDomain> {
         // disagree about what is registered (`AskToolGroup`).
         let selection = AskToolGroup.selection(domain.toolGroups(context), tier: tier, isConversation: isConversation)
         noteToolLimit(selection, tier: tier)
-        proposingTools = selection.proposing
         let tools = selection.tools
         let seam = self.seam
         let domain = self.domain
@@ -3091,7 +3085,8 @@ public actor AskEngine<Domain: AskDomain> {
             throw AskError.couldNotAnswer
         }
         noteInstructions(text, selection: selection, tier: tier, isConversation: isConversation)
-        guard let made else { return nil }
+        guard var made else { return nil }
+        made.proposingTools = selection.proposing
         // A seam bridging a host's router may answer with another tier's
         // session. The engine runs the turn on the box's tier, and says so
         // here, since tools and instructions were built for the one asked.
