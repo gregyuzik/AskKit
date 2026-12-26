@@ -32,6 +32,13 @@ updates with no change to its code.
 
 ### Fixed
 
+- **A question from Siri or Shortcuts no longer costs the chat its cards.** In an app whose domain sets
+  `answersAfterFirstCalls` and keeps its proposing tools in a `conversationOnly` group, an `answerOnce(_:)` on
+  the screen's engine left the open chat answering a request for a change in words, with no card to confirm,
+  until its next new session.
+- **What became of a card is kept when it lands during the next question.** Confirm a card and ask something at
+  once, and the model went on being told that the change wasn't confirmed, or that nobody knew whether it had
+  worked, for as long as the chat remembered the card.
 - **The question bar in a tab bar slot leaves as an item's page comes in**, where it stood over the page for
   about half a second after the page was up. A push swiped back before the page has settled brings it back.
   It goes with every page AskKit pushes (`askItemDestination`), and with one of the app's own that sets

@@ -1157,7 +1157,9 @@ those an answer's words name. The deadline or a failure after the card is up lea
 Stop takes it with the turn. A host's own session that can't end there is let go of at its first snapshot.
 Apple's session takes the exchange back as it ends, so the next question starts a new one, seeded with the
 record, which says what was offered and what became of it (`AskProposal.told(_:)`). The store tells the
-engine as the reader answers the card (`AskAnswering.noteOutcome(_:of:)`).
+engine as the reader answers the card (`AskAnswering.noteOutcome(_:of:)`). The engine keeps the outcome
+beside the record and adds it as the record is read, so one that lands while the next question is being
+answered isn't lost when that turn writes back the record it began with.
 
 **The seed says it in the tool's output, in place of the receipt, and writes no reply**
 (`AskExchange.telling(_:)`): "Proposed, not done" is untrue once the card is confirmed, and the model wrote

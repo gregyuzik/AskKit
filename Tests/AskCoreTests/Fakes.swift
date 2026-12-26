@@ -275,6 +275,11 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         var toolNeverReturns = false
         /// Tool calls the transcript will report after this generation.
         var toolCallsAfter = 0
+        /// The generation's calls read for a change
+        /// (`AskToolContext.readsForChange()`), which a session that follows
+        /// its request's tool calling answers with one more step, if the
+        /// request names a tool to propose one with.
+        var readsForChange = false
         /// Tool calls the transcript reports that no collector hears of: a
         /// host's own tool, which grounds the turn only through the count.
         var hostToolCalls = 0
@@ -377,14 +382,19 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// held to `calling` as the profile holds the model: a step whose tools
     /// are required calls one, one whose tools are off answers, and one
     /// whose tools are allowed calls one while the script's model `wants`
-    /// more.
-    static func steps(wanting wants: Int, held calling: AskToolCalling) -> (calls: Int, modes: [GenerationOptions.ToolCallingMode?]) {
+    /// more. A step required after a read for a change is offered the
+    /// proposing tools alone (`AskToolCalling.offers(_:)`), so it calls one.
+    static func steps(
+        wanting wants: Int, readingForChange: Bool, held calling: AskToolCalling
+    ) -> (calls: Int, modes: [GenerationOptions.ToolCallingMode?]) {
         var state = calling
+        state.readsForChange = readingForChange
         var modes: [GenerationOptions.ToolCallingMode?] = []
         while true {
             let mode = state.mode
             modes.append(mode)
             guard mode == .required || (mode != .disallowed && state.calls < wants) else { break }
+            if state.calls > 0, let proposing = state.toolsAfterFirstCalls { state.called.formUnion(proposing) }
             state.calls += 1
         }
         return (state.calls, modes)
@@ -516,7 +526,9 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         // The script's tool calls are the ones its model wants: held to a
         // request's tool calling, it makes the ones the profile lets it.
         if let calling = pendingToolCalling.withLock({ held in defer { held = nil }; return held }) {
-            let (calls, modes) = Self.steps(wanting: scripted.toolCallsAfter, held: calling)
+            let (calls, modes) = Self.steps(
+                wanting: scripted.toolCallsAfter, readingForChange: scripted.readsForChange, held: calling
+            )
             scripted.toolCallsAfter = calls
             toolCallingModes.withLock { $0.append(modes) }
         }
@@ -610,8 +622,13 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         return seeds.withLock { $0 }
     }
 
+    /// Where `newestToolEntries()` can be made to wait, as the read a finished
+    /// turn's exchange enters the record with.
+    let newestEntriesHold = TestHold()
+
     func newestToolEntries() async -> [Transcript.Entry]? {
-        keepsNewestEntries.withLock { $0 } ? toolEntries.withLock { $0 } : nil
+        await newestEntriesHold.pass()
+        return keepsNewestEntries.withLock { $0 } ? toolEntries.withLock { $0 } : nil
     }
 
     /// Returns once a held generation is waiting, however long a loaded run
@@ -869,7 +886,8 @@ nonisolated final class FakeBuiltSession: AskSession, @unchecked Sendable {
     }
 
     func newestToolEntries() async -> [Transcript.Entry]? {
-        base.keepsNewestEntries.withLock { $0 } ? toolEntries.withLock { $0 } : nil
+        await base.newestEntriesHold.pass()
+        return base.keepsNewestEntries.withLock { $0 } ? toolEntries.withLock { $0 } : nil
     }
     func tokenCount(of entries: [Transcript.Entry]) async -> Int? { await base.tokenCount(of: entries) }
     func fixedTokenCost(for shape: AskReplyShape) async -> Int? { await base.fixedTokenCost(for: shape) }

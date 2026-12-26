@@ -192,6 +192,66 @@ extension AskEngineTests {
         }
     }
 
+    // MARK: - Whose proposing tools
+
+    /// An on-device engine whose domain answers after its first calls and
+    /// has a tool that proposes a change, in a conversation alone.
+    private func makeProposingEngine() -> (AskEngine<FakeDomain>, FakeDomain, FakeSession) {
+        var domain = FakeDomain()
+        domain.answersAfterFirstCalls = true
+        domain.proposingNames = ["add_record"]
+        let (engine, _, session, _) = makeFollowingEngine(domain: domain)
+        return (engine, domain, session)
+    }
+
+    /// A generation whose one call reads for a change.
+    private func readingForChange(_ text: String) -> FakeSession.Script {
+        var script = wanting(1, text)
+        script.readsForChange = true
+        return script
+    }
+
+    /// **A Siri question leaves the chat its cards**: a session goes on to
+    /// the proposing tools it was built with, whatever session the engine
+    /// built since. The standalone one has none, so its read for a change
+    /// ends its reading; the chat's next question, on the session it kept or
+    /// on the one warmed for it, has to propose.
+    @Test(arguments: [false, true]) func aStandaloneTurnLeavesTheChatsSessionItsProposingTools(isWarm: Bool) async throws {
+        let (engine, _, session) = makeProposingEngine()
+        if isWarm {
+            await engine.prewarm()
+            #expect(await engine.hasWarm)
+        } else {
+            session.script(wanting(1, "Play **Rumours**."))
+            _ = await record(engine.ask("what should I play?"))
+        }
+        session.scripts([readingForChange("**Rumours** isn't lent."), readingForChange("**Rumours** can be lent.")])
+        _ = try await engine.answerOnce("lend Rumours to Sam")
+        _ = await record(engine.ask("lend it to Sam"))
+        #expect(session.toolCallingAsked.withLock { $0 }.suffix(2).map(\.toolsAfterFirstCalls) == [[], ["add_record"]])
+        #expect(session.toolCallingModes.withLock { $0 }.suffix(2) == [
+            [.required, .disallowed], [isWarm ? .required : nil, .required, .disallowed]
+        ])
+    }
+
+    /// **Side by side too**: a turn whose session is built, and that waits on
+    /// the domain's overview while another builds one, asks for its own
+    /// session's tools, not the newest's.
+    @Test(arguments: [AskTurnMode.standalone, .conversation])
+    func aTurnBesideAnotherAsksForItsOwnProposingTools(waiting mode: AskTurnMode) async throws {
+        let (engine, domain, session) = makeProposingEngine()
+        session.script(readingForChange("**Rumours** can be lent."))
+        domain.overviewHold.arm(once: true)
+        let waiting = Task { await record(engine.ask("lend Rumours to Sam", mode: mode)) }
+        await domain.overviewHold.isReached()
+        let beside = await record(engine.ask("lend Go to Sam", mode: mode == .standalone ? .conversation : .standalone))
+        domain.overviewHold.release()
+        #expect(await valueOf(waiting).answer != nil && beside.answer != nil)
+        let ofTheChat: Set<String> = ["add_record"]
+        #expect(session.toolCallingAsked.withLock { $0 }.map(\.toolsAfterFirstCalls)
+            == (mode == .standalone ? [ofTheChat, []] : [[], ofTheChat]))
+    }
+
     // MARK: - Follow-ups on a session that holds the thread's rows
 
     /// **A kept follow-up's model decides whether to call**, in Apple's
