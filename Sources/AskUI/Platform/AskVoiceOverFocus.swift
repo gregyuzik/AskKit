@@ -15,8 +15,8 @@ import SwiftUI
 /// and clears it, from a task as `AskThinkingRow` takes the wait row's focus.
 /// Not watched under VoiceOver: no simulator runs it.
 nonisolated enum AskVoiceOverTarget: Equatable {
-    /// The first screen's headline, after New Chat or once "Don't suggest
-    /// this" has taken its last starter, or the reason in its place on the
+    /// The first screen's headline, after New Chat or once "Don't Suggest
+    /// This" has taken its last starter, or the reason in its place on the
     /// screen that can't serve. The composer's field where the first screen
     /// draws neither: the one with nothing to ask about.
     case headline
