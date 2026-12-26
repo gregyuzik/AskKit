@@ -716,7 +716,7 @@ struct AppleAskSessionTests {
     /// has three run and the other four answered with the limit's line, and
     /// its next step is sent its tools off. The profile turns the tools off
     /// only between steps, so the step's own calls are counted where they
-    /// run (the final rule run: 19 calls in one step, 21.9 s).
+    /// run.
     @Test func aStepsCallsPastTheLimitNeverRunTheTool() async throws {
         let calling = ToolCallingRecorder(wanted: 7, parallel: 7)
         let runs = ToolRuns()

@@ -6,7 +6,7 @@ import Synchronization
 import Testing
 @testable import AskCore
 
-/// **The engine owns the conversation** (plan.md §2B): every exchange the
+/// **The engine owns the conversation** (house rule 6): every exchange the
 /// reader saw enters its record, and a session it can't go on from is
 /// replaced by one it builds and seeds with that record
 /// (`AskSession.seed(_:)`), the referent straight before the question. A

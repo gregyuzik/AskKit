@@ -6,7 +6,7 @@ import Synchronization
 import Testing
 @testable import AskCore
 
-/// **Retrieval before the answer** (plan.md §2A, step 4): under `.retrieval`
+/// **Retrieval before the answer** (house rule 2): under `.retrieval`
 /// and `.toolCall`, a request on a session that has read nothing has to call
 /// a tool before it answers, on either tier, and every on-device request
 /// there may make at most `AskContinuation.onDeviceToolCallsPerRequest`

@@ -242,7 +242,7 @@ public actor AppleModelSeam: AskModelSeam {
         AskTierState(tier: .privateCloud, speaksLanguage: true, unavailability: .notEntitled)
     ]
 
-    /// `AskInferenceHold`, with the hold logged once per process, so a
+    /// `AskInferenceHold`, with the hold logged once per seam, so a
     /// developer wondering why Ask builds nothing finds the reason in the log.
     private func isHeld() -> Bool {
         guard inferenceHeld() else { return false }
@@ -300,7 +300,7 @@ public actor AppleModelSeam: AskModelSeam {
         return !isParked()
     }
 
-    /// `AskDevelopmentPark`, with its reason logged once per process — a
+    /// `AskDevelopmentPark`, with its reason logged once per seam, so a
     /// developer wondering why Ask answers on the device finds it in the log.
     private func isParked() -> Bool {
         guard let reason = AskDevelopmentPark.reason else { return false }
@@ -684,8 +684,8 @@ public actor AppleModelSeam: AskModelSeam {
         }
     }
 
-    /// An on-device session, built off the seam's actor like
-    /// `onDeviceAvailability()`'s read: this reads the model's availability
+    /// An on-device session, built off the seam's actor, as the model's
+    /// availability is read (`systemAvailability()`): this reads the model's availability
     /// again before it builds.
     @concurrent nonisolated private static func makeOnDeviceSession(
         tools: [any Tool], instructions: String

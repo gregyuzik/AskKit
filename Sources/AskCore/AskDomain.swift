@@ -378,7 +378,9 @@ nonisolated public protocol AskDomain: Sendable {
     // MARK: Identity
 
     /// The host's own copy, the Application Support folder the thread is kept
-    /// in, and the log subsystem every AskKit logger writes under.
+    /// in, and the log subsystem the engine and the screen write under. What
+    /// has no domain to ask, such as `AskOffer`'s line, writes under the app's
+    /// bundle identifier.
     var brand: AskBrand { get }
     /// Whether the thread survives the process.
     var persistence: AskPersistence { get }

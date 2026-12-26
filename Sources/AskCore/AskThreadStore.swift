@@ -72,11 +72,13 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
     /// what its reader was shown. A newer build's stamp stays on the entry
     /// as it was read, though AskUI saves a turn it shows again with this
     /// build's, as an entry it makes; a later reader that keeps prose
-    /// differently decides then what an older stamp gets. **A turn with none**, which a build before the
-    /// stamp saved, or one whose stamp this build can't read, is read once
-    /// as it is decoded (`AskReplyReader.readBack(_:)`) and stamped with this
-    /// build's, so the next save keeps what that read left. Every
-    /// entry made in memory carries this build's.
+    /// differently decides then what an older stamp gets.
+    ///
+    /// **A turn with none**, which a build before the stamp saved, or one
+    /// whose stamp this build can't read, is read once as it is decoded
+    /// (`AskReplyReader.readBack(_:)`) and stamped with this build's, so the
+    /// next save keeps what that read left. Every entry made in memory
+    /// carries this build's.
     private(set) var replyReader: Int
 
     /// An entry with each field as given. AskUI writes one for each finished

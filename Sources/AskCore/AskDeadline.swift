@@ -2,12 +2,16 @@ import Foundation
 
 /// Race an async operation against a wall-clock deadline.
 ///
-/// Swift has no built-in timeout combinator. An expiry **abandons** the
-/// operation: it cancels it and returns without waiting for it to stop. The
-/// work under these budgets, such as a provider trickling bytes past its idle
-/// timeout or a model call that hangs, is exactly the work that can't notice
-/// cancellation, and a task-group deadline can only give up as fast as its
-/// children choose to.
+/// An expiry **abandons** the operation: it cancels it and returns without
+/// waiting for it to stop. The work under these budgets, such as a provider
+/// trickling bytes past its idle timeout or a model call that hangs, is
+/// exactly the work that can't notice cancellation.
+///
+/// **Why not a task group**, the standard library's way to race two tasks: it
+/// gives up only as fast as its children choose to. "The task group *always*,
+/// automatically, waits for the completion of all the resulting tasks", and
+/// `cancelAll()` "doesn't interrupt their execution automatically"
+/// (`TaskGroup`, *Structured Concurrency*).
 ///
 /// An abandoned Private Cloud Compute generation keeps spending quota on
 /// Apple's side until it finishes. That is a known cost, documented rather

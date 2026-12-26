@@ -390,9 +390,8 @@ nonisolated package enum AskContinuation {
     ///
     /// **Why the end of the prompt too.** On device the model reads tool
     /// listings in English straight before it answers, and the language is
-    /// otherwise said only at the top of the instructions: in the docs
-    /// probe's arm B, Korean asks were answered in Korean 38 of 48 times
-    /// against main's 48 of 48, one question's first ask 2 of 6. Apple:
+    /// otherwise said only at the top of the instructions, where some
+    /// answers passed it by and came in English. Apple:
     /// "Prompting an on-device foundation model", *Iterate and improve
     /// instruction following*: "Repeat yourself: Try repeating key
     /// instructions at the end of your input to emphasize the importance";
@@ -590,15 +589,12 @@ nonisolated package enum AskContinuation {
     /// off, and the model answers from what they found.
     ///
     /// **Why a limit.** A session that has to call a tool before its first
-    /// answer (`AskToolCallingProfile`) searched one title at a time when
-    /// asked a Japanese follow-up such as "which of those is the oldest": 7
-    /// of 40 such follow-ups made 4 or more calls, one made 22 and took
-    /// 23.3 s (the architecture trial's re-measure of arm Tp). **Why 3:**
-    /// first and next asks alike took a median of one or two calls in
-    /// Japanese and English; the most a first ask made was 4, searching each
-    /// of the demo's four kinds in turn, which this cuts to 3. The rule run
-    /// that judges the whole change measures whether 3 holds, and this is the
-    /// one place it is set.
+    /// answer (`AskToolCallingProfile`) can search one title at a time when
+    /// asked a follow-up such as "which of those is the oldest", for as long
+    /// as the last answer had titles. **Why 3:** a question takes one or two
+    /// calls as a rule, a search and another where the first missed, and one
+    /// more leaves room for a question about several kinds of thing. This is
+    /// the one place it is set.
     ///
     /// **It binds where the calls run** (`AskLimitedTool`): a step's
     /// parallel calls past it never reach the host's tool.
