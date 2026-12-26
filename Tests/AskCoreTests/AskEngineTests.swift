@@ -912,9 +912,9 @@ import Testing
         #expect(try #require(handedDown.answer).tiles.isEmpty)
     }
 
-    /// The deadline keeps a prose answer's words and no tiles, though the
-    /// model had begun its follow-ups, the point after which a full reply's
-    /// tiles are kept.
+    /// The deadline keeps a prose answer's words, its last name as bold as it
+    /// was drawn, and no tiles, though the model had begun its follow-ups, the
+    /// point after which a full reply's tiles are kept.
     @Test func underProseATruncatedAnswerKeepsNoTiles() async throws {
         let clock = TestClock()
         var domain = FakeDomain()
@@ -928,7 +928,7 @@ import Testing
         let recording = await record(engine.ask("q"), advancing: clock, by: .milliseconds(120))
         let answer = try #require(recording.answer)
         #expect(answer.isTruncated)
-        #expect(answer.text == "Play Rumours")
+        #expect(answer.text == "Play **Rumours")
         #expect(answer.tiles.isEmpty)
         #expect(answer.matches.count == FakeRow.six.count)
     }

@@ -432,6 +432,9 @@ extension AskEngineTests {
     /// recap, rather than out of the thread, and the turn says it summarized.
     @Test func anExchangeTheReAsksSeedLeavesOutIsRecapped() async throws {
         let (engine, _, session, log) = makeSeedingEngine()
+        // A window for the seed to be planned against: with none it holds the
+        // whole record.
+        session.script(FakeSession.Script(contextSize: 8_192))
         session.scripts([
             FakeSession.Script(
                 snapshots: [.answering(

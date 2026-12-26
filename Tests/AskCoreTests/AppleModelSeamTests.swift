@@ -409,11 +409,16 @@ import Synchronization
         _ device: ScriptedOnDevice, clock: TestClock = TestClock(), status: AskModelStatus = AskModelStatus(),
         watching model: ObservedModel? = nil, held: Bool = false
     ) -> AppleModelSeam {
-        AppleModelSeam(
+        let watched: (@Sendable () -> SystemLanguageModel.Availability)? = if let model {
+            { model.availability }
+        } else {
+            nil
+        }
+        return AppleModelSeam(
             status: status, privateCloudCompute: .undeclared, gate: AskGenerationGate(), logSubsystem: nil,
             onDeviceAvailability: { await device.availability() },
             onDeviceSupportsLocale: { _ in device.supportsLocale() },
-            watchedOnDevice: model.map { model in { model.availability } },
+            watchedOnDevice: watched,
             now: { clock.now },
             sleep: { try await clock.sleep(for: $0) },
             inferenceHeld: { held }

@@ -8,33 +8,42 @@ import Foundation
 /// reader there owns titles of both kinds, and nothing says which language a
 /// title is in, so a match by either rule is one.
 nonisolated struct AskTitleComparison {
-    /// The locales to compare under, nil for none: one where the two rules
-    /// agree, so the scan of a streamed snapshot reads its prose once.
-    private let locales: [Locale?]
+    /// One way to read two texts as the same: in a locale, or nil for none.
+    private struct Rule {
+        let locale: Locale?
+        var options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+    }
+
+    /// The rules a match may be by: one where the locale's and everyone
+    /// else's agree, so the scan of a streamed snapshot reads its prose once.
+    private let rules: [Rule]
 
     init(_ locale: Locale) {
         let agrees = "I".compare("i", options: .caseInsensitive, locale: locale) == .orderedSame
-        locales = agrees ? [locale] : [locale, nil]
+        // The locale's again with diacritics told apart: a search blind to
+        // them takes the dot off İ before it pairs the cases, so by the first
+        // rule alone "PAZARTESİ" in prose isn't Pazartesi, though comparing
+        // the two whole says it is.
+        rules = agrees ? [Rule(locale: locale)]
+            : [Rule(locale: locale), Rule(locale: nil), Rule(locale: locale, options: .caseInsensitive)]
     }
 
     /// Whether the two are one text.
     func equals(_ lhs: String, _ rhs: String) -> Bool {
-        locales.contains { lhs.compare(rhs, options: Self.options, locale: $0) == .orderedSame }
+        rules.contains { lhs.compare(rhs, options: $0.options, locale: $0.locale) == .orderedSame }
     }
 
     /// The first place `needle` is in `text`, or, searching `.backwards`, the
-    /// last, by either rule.
+    /// last, by any of the rules.
     func range(
         of needle: some StringProtocol, in text: String, _ options: String.CompareOptions = [],
         within bounds: Range<String.Index>? = nil
     ) -> Range<String.Index>? {
-        let found = locales.compactMap {
-            text.range(of: needle, options: options.union(Self.options), range: bounds, locale: $0)
+        let found = rules.compactMap {
+            text.range(of: needle, options: options.union($0.options), range: bounds, locale: $0.locale)
         }
         return options.contains(.backwards)
             ? found.max { $0.lowerBound < $1.lowerBound }
             : found.min { $0.lowerBound < $1.lowerBound }
     }
-
-    private static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
 }
