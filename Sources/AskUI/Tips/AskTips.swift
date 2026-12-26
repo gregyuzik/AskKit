@@ -187,7 +187,7 @@ nonisolated enum AskTipGates {
     /// How long a gate holds open on a screen before the screen writes it
     /// (`AskScreen.settleTipGates()`): past the 12 ms a rebuilt screen took to
     /// hear the keyboard already up, and the 438 ms a cold keyboard's show
-    /// trails the composer's focus (`AskScreen.composerHeldUp`).
+    /// trails the composer's focus (`AskComposerRaise.keyboardWait`).
     static let settling = Duration.milliseconds(500)
 
     /// What a screen settles its gates on (`AskScreen.settleTipGates()`): its

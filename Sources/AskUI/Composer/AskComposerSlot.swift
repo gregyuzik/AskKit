@@ -20,7 +20,7 @@ extension EnvironmentValues {
     /// Each slot sets its own in the environment. Nil where there is no slot.
     @Entry var askComposerSlotTabBar: Binding<Bool?>?
     /// Whether the Ask screen holds its own composer up for a reader typing
-    /// with no keyboard on screen (`AskScreen.composerHeldUp`), which the slot
+    /// with no keyboard on screen (`AskComposerRaise.isHeldUp`), which the slot
     /// empties for (`AskComposerSlotPolicy.showsFace`). The screen reports it.
     /// Each slot sets its own in the environment, and only while the Ask tab
     /// is up. Nil where there is no slot, and on the way out of the tab.
@@ -283,15 +283,15 @@ private struct AskComposerSlot<Domain: AskDomain, Accessory: View>: ViewModifier
 /// padding the screen's state turned off, it went a moment after the slot's
 /// own came, on the face's animation, and the thread slid 56 pt with it.
 ///
-/// A composer held up (`AskScreen.composerHeldUp`) goes down the same way. The
+/// A composer held up (`AskComposerRaise.isHeldUp`) goes down the same way. The
 /// slot is told to take the face back only once the screen has laid the
 /// composer down, so that pass found no composer and no face, and a thread at
 /// its end was left as far short, on the same simulator.
 struct AskSlotSpaceKeeper: ViewModifier {
-    /// Whether the composer rests in the slot (`AskScreen.composerRests`).
+    /// Whether the composer rests in the slot (`AskComposerRaise.rests(inSlot:)`).
     let composerRests: Bool
     /// Whether the composer is up with no keyboard on screen, and the slot
-    /// empty for it (`AskScreen.composerHeldUp`).
+    /// empty for it (`AskComposerRaise.isHeldUp`).
     let composerIsHeldUp: Bool
     /// Whether an item is pushed over the screen, from the push's own update
     /// (`AskScreen.itemIsPushed`).
@@ -586,7 +586,7 @@ nonisolated enum AskComposerSlotPolicy {
     ///
     /// **Out of the way of a composer held up with no keyboard.** Typing on a
     /// hardware keyboard raises the screen's composer with no keyboard coming
-    /// over the slot (`AskScreen.composerHeldUp`), and the face stayed in
+    /// over the slot (`AskComposerRaise.isHeldUp`), and the face stayed in
     /// sight under it: two capsules with one draft, only the upper one taking
     /// typing. Seen on iPhone Duo's outer display, on the 27.1 simulator with
     /// no software keyboard showing. With the slot empty, its inset goes, and

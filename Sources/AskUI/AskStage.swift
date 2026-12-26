@@ -6,8 +6,8 @@ import SwiftUI
 
 // In AskUI's own names, for the doc below: the prose fades through
 // `AskRevealRenderer` and the wait row's phrase through `.contentTransition`.
-// The keyboard's change is `AskScreen`'s `firstScreenMakesRoom`, which
-// `AskKeyboardReader` gives it.
+// The keyboard's change is `AskComposerRaise.isOverKeyboard`, which
+// `AskKeyboardReader` gives the screen.
 
 /// **The one animation key a turn can reach.**
 ///

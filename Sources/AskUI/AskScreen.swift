@@ -75,7 +75,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// The host's row type, which the tiles and the other views are handed.
     public typealias Row = Domain.Row
 
-    @Bindable private var store: AskConversationStore<Domain>
+    private let store: AskConversationStore<Domain>
     /// Everything else the host hands the screen besides its four views, in
     /// one value a modifier carries over whole (`AskScreenConfiguration`).
     private(set) var configuration: AskScreenConfiguration
@@ -120,53 +120,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// id: the pill always means the end, and tapping it twice for the same
     /// last turn has to move the thread both times.
     @State private var jumpRequest = 0
-    /// The composer bar's measured height, so the jump pill and the space under
-    /// the first screen clear the bar as it is now: the field grows to four
-    /// lines. 72 is a placeholder until the bar's first layout is measured.
-    @State private var composerHeight: CGFloat = 72
-
-    /// Whether the bar is showing Done.
-    ///
-    /// **A mirror of `isComposerFocused`, set inside `withAnimation`.** A
-    /// `@FocusState` flip arrives from the system outside any transaction, so
-    /// a toolbar item keyed on it appears and disappears with no animation
-    /// while the bar's own layout animates around it.
-    @State private var showsDoneItem = false
+    /// When the composer is up and when it rests in a host's slot, and what
+    /// the focus and the keyboard move with it. This screen tells it both.
+    @State private var raise = AskComposerRaise()
     /// Whether the screen's bars are in iPhone Duo's strip at the side of the
     /// display rather than along its top (`AskBarStripReader`). False off
     /// iOS, where there is no strip.
     @State private var barsAreInStrip = false
-    /// Whether this screen's own keyboard is up, for the first screen to make
-    /// room for: `firstScreenIsMakingRoom` says where it does, and
-    /// `AskFirstScreen` how.
-    ///
-    /// **Changed by the keyboard reaching the screen (`keyboardMoved(isUp:)`),
-    /// and not mirrored from focus**, which lands 59 to 438 ms before the
-    /// keyboard starts to move and leaves after it has started back. Only for
-    /// this screen's own field: a keyboard raised for a host's field moves
-    /// nothing here but what it covers.
-    ///
-    /// On the thread as well as the first screen: that is what lets New Chat,
-    /// tapped with the keyboard up, build the first screen already making room,
-    /// and what raises the composer out of a host's tab bar slot on either
-    /// screen (`composerRests`). On iOS alone: the Mac has no keyboard to make
-    /// room for, and visionOS draws its own outside the window.
-    @State private var firstScreenMakesRoom = false
-    /// Whether the software keyboard is over the foot of the screen, whichever
-    /// field it is up for (`AskKeyboardReader`). Always false off iOS.
-    @State private var keyboardIsUp = false
-    /// The composer drawn in its place behind a host's slot's face, from the
-    /// focus that brings the keyboard until the keyboard comes: opaque before
-    /// the rise starts, so it comes up whole rather than fading in on the way.
-    @State private var composerAwaitsKeyboard = false
-    /// The composer up for a reader typing with no keyboard on screen (a
-    /// hardware keyboard, Full Keyboard Access, a braille display), where no
-    /// show arrives to raise it out of a host's tab bar slot. Set once focus
-    /// has held 600 ms without a keyboard; `composerRests` has why. The slot
-    /// empties while it's up, so the composer comes up in the face's place
-    /// rather than over it (`askComposerSlotHeldUp`), and it's put down as
-    /// the screen goes.
-    @State private var composerHeldUp = false
     /// Whether the field is in the hierarchy to take a host's request for the
     /// composer: set as the screen's first task delivers a request that was
     /// waiting for it, and cleared as the screen goes. Only from then on does
@@ -332,7 +292,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// Whether the navigation bar minimizes as the reader scrolls down now.
     private var navigationBarMayMinimize: Bool {
         AskNavigationBarMinimization.minimizes(
-            showsDoneItem: showsDoneItem, itemIsPushed: itemIsPushed, threadScrollsItself: threadScrollsItself
+            showsDoneItem: raise.showsDone, itemIsPushed: itemIsPushed, threadScrollsItself: threadScrollsItself
         )
     }
     #endif
@@ -350,8 +310,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// branch on it never changes under a screen (`withComposer(_:)`).
     @Environment(\.askComposerSlotTabBar) private var slotTabBar
     /// Where a host's slot hears that this screen holds its composer up with
-    /// no keyboard on screen (`composerHeldUp`), set in the environment only
-    /// while the Ask tab is up.
+    /// no keyboard on screen (`AskComposerRaise.isHeldUp`), set in the
+    /// environment only while the Ask tab is up.
     @Environment(\.askComposerSlotHeldUp) private var slotHeldUp
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     // Compact height is a phone on its side, where the first screen never
@@ -500,7 +460,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             }
         }
         .background {
-            AskKeyboardReader(window: screenWindow) { keyboardMoved(isUp: $0) } barsRose: { barsRose() }
+            AskKeyboardReader(window: screenWindow) { isUp in
+                raise.keyboardMoved(isUp: isUp, fieldIsFocused: isComposerFocused)
+            } barsRose: {
+                barsRose()
+            }
         }
         #elseif os(visionOS)
         // For the window alone (`screenWindow`): nothing here goes by its
@@ -588,7 +552,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // A trip to an item's page leaves the thread where it was,
                 // though the face leaves the slot under the page.
                 .modifier(AskSlotSpaceKeeper(
-                    composerRests: composerRests, composerIsHeldUp: composerHeldUp, itemIsPushed: itemIsPushed
+                    composerRests: composerRests, composerIsHeldUp: raise.isHeldUp, itemIsPushed: itemIsPushed
                 ))
         }
         #else
@@ -726,7 +690,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // wrong one for a reader mid-question, who needs Done to put the
         // keyboard away and has no use for the tabs until they have.
         // Not seen on the device.
-        .modifier(AskTypingKeepsBarItems(isTyping: showsDoneItem, barsAreInStrip: $barsAreInStrip))
+        .modifier(AskTypingKeepsBarItems(isTyping: raise.showsDone, barsAreInStrip: $barsAreInStrip))
         #endif
         // **The headline takes VoiceOver's focus once the sheet has gone.**
         // Delete All Chats closes the sheet as it empties the thread, and a
@@ -818,11 +782,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             if windowAppearsActive { AskTipGates.Reading().write() }
             settledTipGates = AskTipGates.Reading()
             AskTips.screenDisappeared(screenID, underPushedItem: itemIsPushed)
-            // Focus goes with the screen, and the task that would put a held-up
-            // composer down is cancelled with it. Left up, the composer would
-            // come back raised over a slot that forgot it as the tab went
-            // (`askComposerSlotHeldUp`), two capsules again until the task ran.
-            composerHeldUp = false
+            raise.screenDisappeared()
             takesHostFocus = false
             hostFocusTake = nil
             hostFocusHandedOver = false
@@ -850,7 +810,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // the face's place (`AskComposerSlotPolicy.showsFace`). At once, with no
         // animation, as the composer takes it: the one looks like the other, so
         // nothing has to move.
-        .onChange(of: composerHeldUp) { _, heldUp in
+        .onChange(of: raise.isHeldUp) { _, heldUp in
             guard let slotHeldUp, slotHeldUp.wrappedValue != heldUp else { return }
             slotHeldUp.wrappedValue = heldUp
         }
@@ -950,28 +910,12 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             #endif
         }
         .onChange(of: isComposerFocused) { _, focused in
-            withAnimation(reduceMotion ? .none : AskStage.animation) { showsDoneItem = focused }
-            composerAwaitsKeyboard = focused && composerRests
-            // The reader came to the composer from another field, with the
-            // keyboard up already.
-            if focused, keyboardIsUp, !firstScreenMakesRoom {
-                withAnimation(reduceMotion ? .none : AskStage.animation) { firstScreenMakesRoom = true }
-            }
+            raise.focusChanged(focused, inSlot: composerRestsInSlot, animation: reduceMotion ? .none : AskStage.animation)
         }
         #if os(iOS)
-        // The fallback for raising the composer out of a host's slot
-        // (`composerHeldUp`). Focus was logged 59 to 438 ms before the
-        // keyboard's show, so 600 ms of focus with no show is a reader with no
-        // keyboard on screen. Focus dropping takes it down, keyboard or not.
-        .task(id: showsDoneItem) {
-            guard showsDoneItem else {
-                composerHeldUp = false
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled, showsDoneItem, composerRestsInSlot, !firstScreenMakesRoom else { return }
-            composerHeldUp = true
-        }
+        // The fallback for raising the composer out of a host's slot, where no
+        // keyboard comes to raise it.
+        .task(id: raise.showsDone) { await raise.awaitKeyboard(inSlot: composerRestsInSlot) }
         #endif
         .onChange(of: store.lastTurnID) { _, id in
             // The reader is back from whatever the button before the field
@@ -1281,7 +1225,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// its disclosure and no starter, so the scroll view keeps the column's
     /// middle.
     private var firstScreenIsMakingRoom: Bool {
-        firstScreenMakesRoom && firstScreenHasTwoHalves && !isCompactHeight && !dynamicTypeSize.isAccessibilitySize
+        raise.isOverKeyboard && firstScreenHasTwoHalves && !isCompactHeight && !dynamicTypeSize.isAccessibilitySize
     }
 
     /// The first screen's column, whole or one half of it
@@ -1404,7 +1348,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// the column scrolls anyway.
     private var firstScreenFoldSplit: AskFoldSplit? {
         guard !dynamicTypeSize.isAccessibilitySize else { return nil }
-        let split = foldSplit ?? (isComposerFocused || firstScreenMakesRoom ? heldFoldSplit : nil)
+        let split = foldSplit ?? (isComposerFocused || raise.isOverKeyboard ? heldFoldSplit : nil)
         return AskFirstScreenArrangement.foldSplit(split, hasTwoHalves: firstScreenHasTwoHalves)
     }
 
@@ -1857,47 +1801,12 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     // MARK: - Chrome
 
     /// Whether the composer is down in a host's tab bar slot rather than up in
-    /// this screen's bar.
-    ///
-    /// **Down until this screen's own keyboard is up.** The slot holds the
-    /// composer's face and cannot take typing (`askComposerSlot` has the
-    /// measurements), so the face asks for focus and the composer here takes
-    /// it. The field stays in the bar at no height the whole time, because
-    /// focus goes to a field that exists; it is the keyboard arriving that
-    /// raises it, on the flag the first screen makes room on, so the composer
-    /// comes up with the keyboard and goes back down with it, from the face and
-    /// to it.
-    /// `composerHeldUp` raises it where no keyboard comes.
-    private var composerRests: Bool {
-        composerRestsInSlot && !typingRaisesComposer
-    }
+    /// this screen's bar (`AskComposerRaise.rests(inSlot:)`).
+    private var composerRests: Bool { raise.rests(inSlot: composerRestsInSlot) }
 
-    #if os(iOS)
-    /// The software keyboard came over the foot of the screen, or went. Called
-    /// from inside its animation (`AskKeyboardReader`), so nothing here opens
-    /// one.
-    private func keyboardMoved(isUp: Bool) {
-        keyboardIsUp = isUp
-        composerAwaitsKeyboard = false
-        firstScreenMakesRoom = isUp && isComposerFocused
-    }
-    #endif
-
-    /// The bar's height, for the space the first screen and the jump pill keep
-    /// for it: none while the composer rests in a host's slot with no photo
-    /// waiting over it, since the bar has none then, whatever was measured
-    /// last. The measurement lags a layout pass behind the bar. The composer
-    /// comes up while the Ask tab is away, because the slot goes down with the
-    /// tab, so without this the tab's first layout on its return, and the
-    /// first at launch, would keep space for a composer that isn't there.
+    /// The bar's height as it is now (`AskComposerRaise.barHeight(inSlot:photoWaits:)`).
     private var composerBarHeight: CGFloat {
-        composerRests && store.pendingPhoto == nil ? 0 : composerHeight
-    }
-
-    /// Whether the reader typing here raises the composer out of a host's
-    /// slot: this screen's keyboard is up, or focus has held where none comes.
-    private var typingRaisesComposer: Bool {
-        firstScreenMakesRoom || composerHeldUp
+        raise.barHeight(inSlot: composerRestsInSlot, photoWaits: store.pendingPhoto != nil)
     }
 
     /// The button the face in a host's slot draws before its field: the one
@@ -1914,19 +1823,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         let accessory = slotFaceAccessory
         slotFaceStyle?.holdAccessoryAction(accessory?.action)
         return AskComposerFaceLook(accent: accent, accessory: accessory)
-    }
-
-    /// What an image pasted into the composer's field does (`askPastesPhoto`):
-    /// it waits for the next question as a photo the host's picker returns
-    /// does, through `attachPhoto`, so its chip, its thumbnail over the
-    /// question and the model that reads it are a picked photo's. It has no
-    /// label of the host's, so VoiceOver calls it "Photo attached" and the
-    /// model is told only that a photo is attached, as for any photo a host
-    /// labels with nothing; and it is kept nowhere. Nil for a domain that
-    /// takes no photos, whose field pastes as it always has.
-    private var pastedPhoto: ((CGImage) -> Void)? {
-        guard store.domain.acceptsPhotoAttachments else { return nil }
-        return { image in store.attachPhoto(image, label: "") }
     }
 
     /// Hands the face in a host's slot this screen's accent and accessory
@@ -1954,99 +1850,22 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
     }
 
-    /// The room between the photo waiting for the next question and the
-    /// composer under it.
-    private static var photoChipGap: CGFloat { 8 }
-
     private var composerBar: some View {
-        VStack(spacing: 0) {
-            // The photo waiting for the next question, over the field it goes
-            // with. The gap under it is its own, so the stack adds nothing to
-            // the bar while it's empty.
-            //
-            // It comes and goes on the screen's animation (`conversation`), not
-            // one of its own, so the first screen's column moves with it. The
-            // bar grows up from the composer, which stays where it is.
-            ZStack {
-                if let pending = store.pendingPhoto {
-                    // Its button goes with the photo, so VoiceOver's focus goes
-                    // to the field the photo was waiting over.
-                    AskPhotoChip(pending: pending) {
-                        store.removePhoto()
-                        voiceOverTarget = .field
-                    }
-                        .padding(.bottom, Self.photoChipGap)
-                        .transition(reduceMotion ? AnyTransition(.opacity) : AnyTransition(.blurReplace))
-                }
-            }
-            AskComposer(
-                draft: $store.draft,
-                isFocused: $isComposerFocused,
-                placeholder: store.brand.help,
-                accent: accent,
-                isThinking: store.isThinking,
-                acceptsAttachments: store.domain.acceptsPhotoAttachments,
-                onSend: { store.ask(store.draft) },
-                onStop: { store.stop(byReader: true) },
-                onAttach: onAttach,
-                accessory: composerAccessory,
-                hasPhoto: store.pendingPhoto != nil,
-                onPastePhoto: pastedPhoto
-            )
-            // The field takes VoiceOver's focus after Edit & Resend, after a
-            // tap on the face in a host's slot, once the waiting photo is taken
-            // out, and after New Chat where the first screen has no words to
-            // take it. Not while the composer rests in
-            // the slot, hidden from VoiceOver: the request waits until the
-            // composer comes up.
-            .environment(\.askVoiceOverTarget, composerRests ? nil : $voiceOverTarget)
-            // Its buttons hide by name while it rests (`askComposerRests`).
-            .environment(\.askComposerRests, composerRests)
-            #if os(iOS) || os(visionOS)
-            // A hardware Return asks this window's field whether an input
-            // method is composing, and on iOS the chevron puts the keyboard
-            // away here, as the screen's own ways out do
-            // (`putKeyboardAway()`).
-            .environment(\.askScreenWindow, screenWindow)
-            #endif
-            // Resting in the slot: no height, so the bar adds nothing to the
-            // inset the slot already takes, and nothing to see or touch.
-            // Aligned to its top, so it hangs from the bar's edge behind the
-            // face, and rises from there.
-            .opacity(composerRests && !composerAwaitsKeyboard ? 0 : 1)
-            .frame(height: composerRests ? 0 : nil, alignment: .top)
-            // **Not out of touch while the field has focus.** Hit testing off
-            // turns the text view's `isUserInteractionEnabled` off, and UIKit,
-            // finding it first responder, resigns it and marks it to become
-            // first responder again when it can. The composer goes to rest in
-            // the keyboard's hide, which arrives while the field is still
-            // resigning, so every way the keyboard left marked the field, and
-            // the next time the Ask tab came back UIKit put it back in the
-            // field: the keyboard came up over the tab bar on its own. Traced
-            // in lldb on the demo on the iOS 27.0 simulator, through
-            // `-[UIView _promoteSelfOrDescendantToFirstResponderIfNecessary]`
-            // as the tab bar controller put the tab's view back. Keyed on
-            // focus too, hit testing goes once the field has resigned.
-            .allowsHitTesting(!composerRests || isComposerFocused)
-            // By name both ways, not `askAccessibilityHidden`, whose new
-            // identity at each flip would take the field's focus with it as
-            // the composer rose. The buttons hide by name inside it
-            // (`askComposerRests`).
-            .accessibilityHidden(composerRests)
-        }
-        .padding(.horizontal, composerMargin)
-        .askReadingColumn()
-        .padding(.bottom, composerRests && store.pendingPhoto == nil ? 0 : 6)
-        .disabled(store.composerIsDisabled)
-        // **The composer rising out of a host's slot is the keyboard's to
-        // animate**: the bar is UIKit's, and its new place, height and opacity
-        // are laid out inside the keyboard's animation (`AskKeyboardReader`).
-        // Where no keyboard comes, it takes the face's place at once
-        // (`composerHeldUp`).
-        // A change to the slot itself lands in place: a tab switch takes the
-        // slot down as Ask goes and brings it back as Ask returns, and shows
-        // the tab as it was left.
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
+        #if os(macOS)
+        AskComposerBar(
+            store: store, raise: raise, restsInSlot: composerRestsInSlot,
+            isFocused: $isComposerFocused, voiceOverTarget: $voiceOverTarget,
+            accent: accent, accessory: composerAccessory, onAttach: onAttach,
+            margin: composerMargin, reduceMotion: reduceMotion
+        )
+        #else
+        AskComposerBar(
+            store: store, raise: raise, restsInSlot: composerRestsInSlot,
+            isFocused: $isComposerFocused, voiceOverTarget: $voiceOverTarget,
+            accent: accent, accessory: composerAccessory, onAttach: onAttach,
+            margin: composerMargin, reduceMotion: reduceMotion, window: screenWindow
+        )
+        #endif
     }
 
     /// What the composer keeps between its capsule and the screen's edges.
@@ -2174,7 +1993,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         #if os(iOS)
-        if showsDoneItem {
+        if raise.showsDone {
             ToolbarItem(placement: .topBarLeading) {
                 Button {
                     putKeyboardAway()
@@ -2225,7 +2044,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // animated flip.
         if AskHistoryItem.shows(
             offersHistory: store.offersHistory, listsChats: foldArrangement.listsChats,
-            isTyping: showsDoneItem, barsAreInStrip: barsAreInStrip
+            isTyping: raise.showsDone, barsAreInStrip: barsAreInStrip
         ) {
             ToolbarItem(placement: .primaryAction) {
                 AskHistoryButton(action: openHistory)
@@ -2255,7 +2074,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// screen, nothing the button before the field may have presented
     /// (`holdingTips(_:)`), and no keyboard up for the composer, which takes
     /// half a phone's screen and brings the composer up out of a host's slot
-    /// (`typingRaisesComposer`); and for the thread and the first screen, the
+    /// (`AskComposerRaise.isRaised`); and for the thread and the first screen, the
     /// chats' sheet not up. Delete All Chats' confirmation is the one cover
     /// the screen can't see: it belongs to the button.
     ///
@@ -2264,7 +2083,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// whether or not a view draws it, and one nobody draws would hold the
     /// others back (`AskTips.group`).
     private var tipGates: AskTipGates.Reading {
-        let uncovered = scenePhase == .active && !itemIsPushed && !typingRaisesComposer && !accessoryHoldsTips
+        let uncovered = scenePhase == .active && !itemIsPushed && !raise.isRaised && !accessoryHoldsTips
         let screenUncovered = uncovered && !showsHistory
         return AskTipGates.Reading(
             questionMenu: screenUncovered && newestQuestionOffersItsMenu,
@@ -2320,8 +2139,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     ///
     /// **A screen built mid-change reads a gate open for a moment.** iPhone
     /// Duo opened with the keyboard up builds a new screen, whose
-    /// `firstScreenMakesRoom` starts false and turns true as the keyboard's
-    /// show reaches it, 12 ms later. Written at once, the starter's gate
+    /// `AskComposerRaise.isOverKeyboard` starts false and turns true as the
+    /// keyboard's show reaches it, 12 ms later. Written at once, the starter's gate
     /// opened and closed again, and TipKit kept the tip current after its rule
     /// had failed, up over the keyboard (iPhone Duo simulator, 2026-10-31,
     /// two of two). The views draw a tip only while its settled gate is open
