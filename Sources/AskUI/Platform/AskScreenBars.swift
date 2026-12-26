@@ -7,7 +7,9 @@ import SwiftUI
 /// `.onScrollDown` and `.never` exist nowhere else.
 struct AskScreenBars: ViewModifier {
     let follow: AskScrollFollow
-    let raise: AskComposerRaise
+    /// Whether Done is in the bar (`AskScreen.showsDoneItem`), handed down
+    /// rather than observed for the reason given there.
+    let showsDoneItem: Bool
     let itemIsPushed: Bool
     /// Whether the thread is moving on the screen's own scroll
     /// (`AskScreen.threadScrollsItself`).
@@ -17,7 +19,7 @@ struct AskScreenBars: ViewModifier {
 
     private var mayMinimize: Bool {
         AskNavigationBarMinimization.minimizes(
-            showsDoneItem: raise.showsDone, itemIsPushed: itemIsPushed, threadScrollsItself: threadScrollsItself
+            showsDoneItem: showsDoneItem, itemIsPushed: itemIsPushed, threadScrollsItself: threadScrollsItself
         )
     }
 
@@ -67,7 +69,7 @@ struct AskScreenBars: ViewModifier {
             // wrong one for a reader mid-question, who needs Done to put the
             // keyboard away and has no use for the tabs until they have.
             // Not seen on the device.
-            .toolbarVerticalCompressionBehavior(raise.showsDone ? .prefersToolbarItems : .automatic)
+            .toolbarVerticalCompressionBehavior(showsDoneItem ? .prefersToolbarItems : .automatic)
             .background { AskBarStripReader(barsAreInStrip: $barsAreInStrip) }
     }
 }

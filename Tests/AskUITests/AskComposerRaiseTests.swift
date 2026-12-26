@@ -22,7 +22,7 @@ import Testing
         raise.focusChanged(true, inSlot: true, animation: .default)
         #expect(raise.rests(inSlot: true), "Focus alone raises nothing.")
         #expect(raise.isDrawn(inSlot: true), "Whole before the rise starts, so nothing fades in on the way.")
-        #expect(raise.showsDone)
+        #expect(raise.fieldIsFocused)
 
         raise.keyboardMoved(isUp: true, fieldIsFocused: true)
         #expect(!raise.rests(inSlot: true))
@@ -39,12 +39,12 @@ import Testing
         #expect(raise.rests(inSlot: true))
         #expect(!raise.isDrawn(inSlot: true))
         #expect(!raise.isOverKeyboard)
-        #expect(raise.showsDone, "Done goes with the focus.")
+        #expect(raise.fieldIsFocused)
 
         raise.focusChanged(false, inSlot: true, animation: .default)
         #expect(raise.rests(inSlot: true))
         #expect(!raise.isDrawn(inSlot: true))
-        #expect(!raise.showsDone)
+        #expect(!raise.fieldIsFocused)
     }
 
     /// The composer coming into sight behind the face takes no animation from

@@ -1334,13 +1334,16 @@ follows, so each is tested without a screen:
   screen, or lets it go.
 - `AskTipSurfaces`: when a tip may show, and how long its surface has to hold first.
 
+Done is in the bar on a `@State` of the screen's own and not on `AskComposerRaise`, so it leaves in an
+update after the one that brings back a host's bar item (`AskScreen.showsDoneItem`).
+
 A part of the screen that reads little of its state is a view or a modifier of its own, so a change runs
 that part's body and neither the screen's nor the conversation's, which `AskFoldPanes` builds in its own:
 the composer's bar (`AskComposerBar`), which alone hears a keystroke, the pill (`AskJumpPill`), the
 banners, what a host's slot is told (`AskSlotReports`), what VoiceOver is told (`AskScreenAnnouncements`),
-and the bars (`AskScreenBars`, `AskScreenToolbar`). The
-thread and the first screen stay in `AskScreen`: each reads most of what the screen holds, and the thread's
-scrolls are asked for where its `ScrollViewReader` is.
+and the bars (`AskScreenBars`, `AskScreenToolbar`). The thread and the first screen stay in `AskScreen`:
+each reads most of what the screen holds, and the thread's scrolls are asked for where its
+`ScrollViewReader` is.
 
 ### Stage
 

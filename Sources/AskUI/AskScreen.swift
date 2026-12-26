@@ -170,6 +170,20 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     @State private var ownThreadScrolls = 0
     /// Whether the list of chats is up.
     @State private var showsHistory = false
+    /// Whether the bar is showing Done.
+    ///
+    /// **A mirror of `isComposerFocused`, set inside `withAnimation`.** A
+    /// `@FocusState` flip arrives from the system outside any transaction, so
+    /// a toolbar item keyed on it appears and disappears with no animation
+    /// while the bar's own layout animates around it.
+    ///
+    /// **A `@State`, and not `AskComposerRaise`'s with the rest.** A host can
+    /// have a bar item of its own that comes back as the keyboard goes, as the
+    /// demo's domain switch does. Written to a `@State`, Done leaves in an
+    /// update after the one that brings the host's item, which slides in beside
+    /// it. Written to an `@Observable`, both reach the bar in one, and it
+    /// changes the one item for the other in place.
+    @State private var showsDoneItem = false
     /// When this screen's tips may show, which the button before the field
     /// holds back from its tap on (`AskTipSurfaces.holding(_:)`).
     @State private var tips = AskTipSurfaces()
@@ -555,10 +569,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         #endif
         .toolbar {
             AskScreenToolbar(
-                hasTurns: store.hasTurns, isTyping: raise.showsDone,
+                hasTurns: store.hasTurns, isTyping: showsDoneItem,
                 showsHistory: AskHistoryItem.shows(
                     offersHistory: store.offersHistory, listsChats: foldArrangement.listsChats,
-                    isTyping: raise.showsDone, barsAreInStrip: barsAreInStrip
+                    isTyping: showsDoneItem, barsAreInStrip: barsAreInStrip
                 ),
                 onDone: putKeyboardAway, onHistory: openHistory,
                 onNewChat: { withAnimation(reduceMotion ? .none : AskStage.animation) { store.startOver(from: screenID) } }
@@ -602,8 +616,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
         #if os(iOS)
         .modifier(AskScreenBars(
-            follow: follow, raise: raise, itemIsPushed: itemIsPushed, threadScrollsItself: threadScrollsItself,
-            barsAreInStrip: $barsAreInStrip
+            follow: follow, showsDoneItem: showsDoneItem, itemIsPushed: itemIsPushed,
+            threadScrollsItself: threadScrollsItself, barsAreInStrip: $barsAreInStrip
         ))
         #endif
         // **The headline takes VoiceOver's focus once the sheet has gone.**
@@ -755,12 +769,14 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             #endif
         }
         .onChange(of: isComposerFocused) { _, focused in
-            raise.focusChanged(focused, inSlot: composerRestsInSlot, animation: reduceMotion ? .none : AskStage.animation)
+            let animation: Animation? = reduceMotion ? .none : AskStage.animation
+            withAnimation(animation) { showsDoneItem = focused }
+            raise.focusChanged(focused, inSlot: composerRestsInSlot, animation: animation)
         }
         #if os(iOS)
         // The fallback for raising the composer out of a host's slot, where no
         // keyboard comes to raise it.
-        .task(id: raise.showsDone) { await raise.awaitKeyboard(inSlot: composerRestsInSlot) }
+        .task(id: showsDoneItem) { await raise.awaitKeyboard(inSlot: composerRestsInSlot) }
         #endif
         .onChange(of: store.lastTurnID) { _, id in
             tips.turnChanged()

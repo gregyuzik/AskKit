@@ -4,8 +4,9 @@ import SwiftUI
 
 /// When the screen's composer is up and when it rests in a host's tab bar
 /// slot, and what the screen does as the field takes the focus and the
-/// keyboard comes and goes: the state `AskScreen` draws its composer bar, its
-/// first screen and its Done item from.
+/// keyboard comes and goes: the state `AskScreen` draws its composer bar and
+/// its first screen from. Its Done item is the one thing it draws from a flag
+/// of its own (`AskScreen.showsDoneItem` says why).
 ///
 /// **It hears events and holds what they come to; the screen owns the
 /// focus.** `@FocusState` can live only in a view, so each event is handed
@@ -58,13 +59,9 @@ final class AskComposerRaise {
     /// (`askComposerSlotHeldUp`), and it's put down as the screen goes.
     private(set) var isHeldUp = false
 
-    /// Whether the bar is showing Done.
-    ///
-    /// **A mirror of the field's focus, set inside `withAnimation`.** A
-    /// `@FocusState` flip arrives from the system outside any transaction, so
-    /// a toolbar item keyed on it appears and disappears with no animation
-    /// while the bar's own layout animates around it.
-    private(set) var showsDone = false
+    /// Whether the field has the focus, as last heard. Nothing is drawn from
+    /// it, so nothing observes it.
+    @ObservationIgnored private(set) var fieldIsFocused = false
 
     /// The composer bar's measured height, so the jump pill and the space under
     /// the first screen clear the bar as it is now: the field grows to four
@@ -130,14 +127,14 @@ final class AskComposerRaise {
     // MARK: What it hears
 
     /// The field took the focus, or let it go. `animation` is for what the
-    /// screen moves in answer: the Done item, and the composer and the first
-    /// screen with a keyboard already up.
+    /// screen moves in answer: the composer and the first screen, with a
+    /// keyboard already up.
     func focusChanged(_ isFocused: Bool, inSlot: Bool, animation: Animation?) {
         // Read before the keyboard below raises it: the composer comes up from
         // its place behind the face there too.
         let awaits = isFocused && rests(inSlot: inSlot)
+        fieldIsFocused = isFocused
         withAnimation(animation) {
-            showsDone = isFocused
             if awaits != awaitsKeyboard { appearsAtOnce = true }
             awaitsKeyboard = awaits
             // The reader came to the composer from another field, with the
@@ -157,16 +154,16 @@ final class AskComposerRaise {
     }
 
     /// The fallback for raising the composer out of a host's slot where no
-    /// keyboard comes (`isHeldUp`): run each time `showsDone` changes, and
+    /// keyboard comes (`isHeldUp`): run each time the focus changes, and
     /// cancelled as it changes again. Focus dropping takes the composer down,
     /// keyboard or not.
     func awaitKeyboard(inSlot: Bool) async {
-        guard showsDone else {
+        guard fieldIsFocused else {
             isHeldUp = false
             return
         }
         await wait()
-        guard !Task.isCancelled, showsDone, inSlot, !isOverKeyboard else { return }
+        guard !Task.isCancelled, fieldIsFocused, inSlot, !isOverKeyboard else { return }
         isHeldUp = true
     }
 

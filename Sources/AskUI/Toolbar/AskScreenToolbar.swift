@@ -45,7 +45,7 @@ import SwiftUI
 struct AskScreenToolbar: ToolbarContent {
     /// Whether there is a chat to end.
     let hasTurns: Bool
-    /// Whether the composer has the focus (`AskComposerRaise.showsDone`).
+    /// Whether the composer has the focus (`AskScreen.showsDoneItem`).
     let isTyping: Bool
     /// Whether the History item is there (`AskHistoryItem.shows`).
     let showsHistory: Bool
