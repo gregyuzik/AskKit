@@ -134,7 +134,7 @@ nonisolated struct AskRevealRenderer: TextRenderer {
                     context.draw(run)
                     continue
                 }
-                let age = now - stamp.arrival
+                let age = AskArrivals.age(since: stamp.arrival, at: now)
                 guard age < AskArrivals.fade else {
                     context.draw(run)
                     continue
@@ -196,7 +196,7 @@ nonisolated struct AskRevealRenderer: TextRenderer {
                 }
                 let chunk = chunks[stamp] ?? AskSweptChunk()
                 let span = AskArrivals.stagger(forLength: stamp.length)
-                let age = now - stamp.arrival
+                let age = AskArrivals.age(since: stamp.arrival, at: now)
                 // Settled (including everything on screen once the answer is
                 // finished) draws whole, one call, no slicing.
                 if age < AskArrivals.fade + span {

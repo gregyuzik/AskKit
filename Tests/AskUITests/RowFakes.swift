@@ -51,7 +51,7 @@ import Testing
         onRetry: {}, onStop: {}, onWaitRowFocused: {}, onFailureTakesFocus: {}, onRate: { _ in },
         onCopy: { _ in }, onCopyAnswer: {}, onEdit: {},
         onAskAgain: {}, showsMenuTip: showsMenuTip, evidenceExpansion: .constant(true), onConfirmProposal: {},
-        onHandOffProposal: {}, onDeclineProposal: {}, onProposalOutcomeFocused: {}
+        onHandOffProposal: { true }, onDeclineProposal: {}, onProposalOutcomeFocused: {}
     )
 }
 

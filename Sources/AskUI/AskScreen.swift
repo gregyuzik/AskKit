@@ -1431,8 +1431,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// Bounded by the sweep itself: `AskArrivals.settle(forLength:)` stops
     /// growing at 0.75 s (the 0.5 s longest sweep and the 0.25 s fade), so this
     /// waits at most 0.75 s, and less in practice, since the prose lands a beat
-    /// before the rest. Nothing under Reduce Motion, where there is no sweep
-    /// to wait for.
+    /// before the rest. A clock set back meanwhile adds no more than
+    /// `AskArrivals.mergeAge` to that (`AskArrivals.age(since:at:)`). Nothing
+    /// under Reduce Motion, where there is no sweep to wait for.
     private func waitForChunksToSettle() async {
         guard !reduceMotion, let turn = store.turns.last, turn.isComplete else { return }
         // The same clock the stamps were written against and the same one

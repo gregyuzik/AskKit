@@ -298,12 +298,28 @@ private struct AskItemPathDestination<ID: Hashable & Sendable, Destination: View
     /// path doesn't say what is on it, and not taken for none: a host can push
     /// the Ask screen itself on this path.
     @State private var countInFront = Int.max
+    /// The item the last tap pushed, and the path as that left it.
+    ///
+    /// A path takes the same value twice, so a second tap on a tile, landing
+    /// before the page covers it, would put the page over itself, and Back
+    /// would lead to it again. The same tap with the path as the first left it
+    /// is that second tap. Once the reader or the host has changed the path,
+    /// it opens the item again.
+    @State private var lastPush: (item: AskPushedItem<ID>, path: NavigationPath)?
 
     func body(content: Content) -> some View {
         content
             .navigationDestination(for: AskPushedItem<ID>.self) { AskItemPage(item: $0, destination: destination) }
-            .modifier(AskItemOpening(isPushed: path.count > countInFront, destination: destination) { path.append($0) })
+            .modifier(AskItemOpening(isPushed: path.count > countInFront, destination: destination) { push($0) })
             .onChange(of: path.count, initial: true) { countInFront = min(countInFront, $1) }
+    }
+
+    private func push(_ item: AskPushedItem<ID>) {
+        if let lastPush, lastPush.item == item, lastPush.path == path { return }
+        var pushed = path
+        pushed.append(item)
+        path = pushed
+        lastPush = (item, pushed)
     }
 }
 

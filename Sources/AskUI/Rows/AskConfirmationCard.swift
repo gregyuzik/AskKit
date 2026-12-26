@@ -84,8 +84,9 @@ struct AskConfirmationCard: View {
     /// card rebuilt while the app worked still takes it.
     let awaitsOutcome: Bool
     let onConfirm: () -> Void
-    /// The host's editor is open; the turn records that and nothing more.
-    let onHandOff: () -> Void
+    /// The turn records that the host's editor opens, and nothing more. Says
+    /// whether the card still took the tap: only then does the editor open.
+    let onHandOff: () -> Bool
     let onDecline: () -> Void
     /// The outcome line has been asked to take the focus `awaitsOutcome`
     /// waited for, so the store can let the request go.
@@ -123,9 +124,17 @@ struct AskConfirmationCard: View {
             // No focus to move: the host's editor opens over the thread and
             // takes VoiceOver with it, and a focus set behind it would pull
             // the reader back out.
-            draftOpener(proposal)
-            onHandOff()
+            Self.handOff(proposal, to: draftOpener, recording: onHandOff)
         }
+    }
+
+    /// Open the host's editor for the tap the turn took, and for no other: a
+    /// second one can land before the buttons have gone, and would open the
+    /// editor twice in a host that pushes it or gives it a window. The store
+    /// holds `.perform` to one yes the same way.
+    static func handOff(_ proposal: AskProposal, to opener: AskDraftOpenAction, recording record: () -> Bool) {
+        guard record() else { return }
+        opener(proposal)
     }
 
     var body: some View {

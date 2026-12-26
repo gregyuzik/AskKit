@@ -45,6 +45,18 @@ import Testing
         #expect(AskDateLine.redraws(for: asked) == redraws)
     }
 
+    /// Egypt's clocks go forward at midnight, so the day they do starts at
+    /// one, and the days after it at midnight all the same.
+    @Test func theLineIsDrawnAgainAtMidnightAfterADayThatStartsAtOne() throws {
+        var cairo = Calendar(identifier: .gregorian)
+        cairo.timeZone = try #require(TimeZone(identifier: "Africa/Cairo"))
+        func moment(day: Int, hour: Int) throws -> Date {
+            try #require(cairo.date(from: DateComponents(year: 2026, month: 4, day: day, hour: hour)))
+        }
+        let redraws = [try moment(day: 24, hour: 1), try moment(day: 25, hour: 0), try moment(day: 26, hour: 0)]
+        #expect(AskDateLine.redraws(for: try moment(day: 24, hour: 14), calendar: cairo) == redraws)
+    }
+
     @Test func theFirstDrawHasAnEntryAtOrBeforeTheTurn() throws {
         // A timeline draws with the entry that most closely precedes the moment
         // it appears. The two midnights alone gave it none, and a question

@@ -97,10 +97,11 @@ nonisolated public enum AskArrival {
 
     /// Whether a piece built at `now` arrives, for an answer that ended at
     /// `endedAt`: never for one that has not ended, nor one that ended too long
-    /// ago for this to be its ending.
+    /// ago for this to be its ending, or by a clock set back since
+    /// (`AskArrivals.age(since:at:)`).
     static func isLive(endedAt: TimeInterval?, now: TimeInterval) -> Bool {
         guard let endedAt else { return false }
-        return now - endedAt < liveWindow
+        return AskArrivals.age(since: endedAt, at: now) < liveWindow
     }
 
     /// The curve a piece comes up on. `base` is its wave's, and defaults to

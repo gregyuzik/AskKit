@@ -60,9 +60,12 @@ struct AskDateLine: View {
     /// A timeline draws with the entry that most closely precedes the moment it
     /// appears, so a turn from today reads its time, one from yesterday today's
     /// midnight, and an older one the last midnight, its date.
+    ///
+    /// The start of each day, read for that day: where the clocks go forward at
+    /// midnight, a day starts at one, and days counted on from it would too.
     static func redraws(for date: Date, calendar: Calendar = .current) -> [Date] {
         let day = calendar.startOfDay(for: date)
-        return [0, 1, 2].compactMap { calendar.date(byAdding: .day, value: $0, to: day) }
+        return [0, 1, 2].compactMap { calendar.date(byAdding: .day, value: $0, to: day) }.map(calendar.startOfDay(for:))
     }
 
     /// Whether a date line belongs above `turn`.

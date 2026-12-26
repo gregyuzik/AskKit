@@ -1517,20 +1517,30 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// records that much. `line` is what the card then says, or nil for its
     /// own ("Opened in the app").
     ///
-    /// **The card opens the door, not this.** `AskConfirmationCard` calls
+    /// **The card opens the door, not this.** `AskConfirmationCard` records
+    /// the hand-off here, so the thread keeps what happened, and then calls
     /// `askDraftOpener`, an environment value that `confirmProposal`'s task
-    /// couldn't read, and then calls here so the thread keeps what happened.
-    /// The domain is never asked: there is nothing to perform and nothing to
-    /// fail, so the outcome is recorded at once rather than through a task.
+    /// couldn't read. The domain is never asked: there is nothing to perform
+    /// and nothing to fail, so the outcome is recorded at once rather than
+    /// through a task.
     ///
     /// What the reader then does in the editor never comes back, which is why
     /// the outcome is `handedOff` and not `confirmed`.
     public func handOffProposal(_ turn: Turn, line: String? = nil) {
+        takeHandOff(turn, line: line)
+    }
+
+    /// `handOffProposal(_:line:)`, saying whether the card still took the tap:
+    /// what the card asks before it opens the host's editor, so a second tap
+    /// that lands before its buttons have gone opens nothing.
+    @discardableResult
+    func takeHandOff(_ turn: Turn, line: String? = nil) -> Bool {
         guard let current = self.turn(turn.id), current.answer?.proposal?.kind == .handOff,
-              proposalPhase(for: current)?.takesATap == true else { return }
+              proposalPhase(for: current)?.takesATap == true else { return false }
         // The editor takes the focus, and no line waits for it.
         proposalOutcomeFocus = nil
         recordProposalOutcome(turn.id, .handedOff(line))
+        return true
     }
 
     /// The reader said not now. Nothing is carried out, and the card says so.

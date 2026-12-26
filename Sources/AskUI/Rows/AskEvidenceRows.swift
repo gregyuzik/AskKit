@@ -138,12 +138,36 @@ public struct AskEvidenceRow<Row: AskRow>: View {
 /// the view so the rules can be tested (`AskEvidenceRowsTests`).
 nonisolated enum AskEvidenceRowDetail {
     /// `detail`, or nil where it adds nothing: no words, or words `title`
-    /// already has. An item saved without a name is often called by its
-    /// category, and "Black Outerwear · Outerwear" tells it from nothing.
+    /// already has, whatever their case and accents. An item saved without a
+    /// name is often called by its category, and "Black Outerwear · Outerwear"
+    /// tells it from nothing.
     static func shown(_ detail: String?, beside title: String) -> String? {
         guard let detail = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty,
-              !title.localizedStandardContains(detail) else { return nil }
+              !has(detail, in: title) else { return nil }
         return detail
+    }
+
+    /// Whether `title` has `words` as words of its own and not inside
+    /// another's: "Martin Eden" doesn't say it is Art.
+    private static func has(_ words: String, in title: String) -> Bool {
+        var unread = title.startIndex..<title.endIndex
+        while let found = title.range(
+            of: words, options: [.caseInsensitive, .diacriticInsensitive], range: unread, locale: .current
+        ) {
+            if !areOneWord(title[..<found.lowerBound].last, title[found].first),
+               !areOneWord(title[found].last, title[found.upperBound...].first) { return true }
+            unread = title.index(after: found.lowerBound)..<title.endIndex
+        }
+        return false
+    }
+
+    /// Whether two characters side by side are the middle of a word. Never in
+    /// a script that puts no space between words, where nothing says so.
+    private static func areOneWord(_ left: Character?, _ right: Character?) -> Bool {
+        guard let left, let right else { return false }
+        return [left, right].allSatisfy {
+            ($0.isLetter || $0.isNumber) && !AskMatching.writesWordsWithoutSpaces($0)
+        }
     }
 
     /// A touch target tall (`AskGrowth.touchTarget`), and on the Mac, which
