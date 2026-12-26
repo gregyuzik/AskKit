@@ -54,18 +54,33 @@ nonisolated final class ObservedModel: Observable, Sendable {
     /// caller's own and the watch's, and then each that differs from the last.
     @Test func eachChangeIsReportedOnceAndTheFirstReadingWithThem() async throws {
         let model = ObservedModel(.unavailable(.modelNotReady))
-        let (heard, task) = watch(model)
+        let latest = Mutex<SystemLanguageModel.Availability?>(nil)
+        let reported = Mutex<[SystemLanguageModel.Availability?]>([])
+        let task = Task {
+            await AskModelWatch.run({
+                let availability = model.availability
+                latest.withLock { $0 = availability }
+                return availability
+            }, onChange: {
+                let availability = latest.withLock { $0 }
+                reported.withLock { $0.append(availability) }
+            })
+        }
         defer { task.cancel() }
-        try await spin("the first reading") { heard.recorded == 1 }
+        try await spin("the first reading") { reported.withLock { $0.count } == 1 }
         // Set to what it was: read again, and nothing new.
         let reads = model.reads
         model.availability = .unavailable(.modelNotReady)
         try await spin("the same value to be read again") { model.reads > reads }
         model.availability = .available
-        try await spin("the change") { heard.recorded >= 2 }
+        try await spin("the change") { reported.withLock { $0.last } == .available }
         model.availability = .unavailable(.appleIntelligenceNotEnabled)
-        try await spin("the change after it") { heard.recorded >= 3 }
-        #expect(heard.recorded == 3)
+        try await spin("the change after it") {
+            reported.withLock { $0.last } == .unavailable(.appleIntelligenceNotEnabled)
+        }
+        #expect(reported.withLock { $0 } == [
+            .unavailable(.modelNotReady), .available, .unavailable(.appleIntelligenceNotEnabled)
+        ])
     }
 
     /// A change that comes while the last is being handled isn't lost.
