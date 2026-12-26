@@ -486,6 +486,13 @@ nonisolated public struct AskSessionBox: Sendable {
     /// on-device session says so here, and that generation goes through the
     /// generation gate and the caption names the on-device model.
     public let tier: AskTier
+    /// The session's tools that propose a change, by name: the ones a request
+    /// goes on to after a read for a change, under
+    /// `AskDomain.answersAfterFirstCalls`. The engine sets them as it builds
+    /// the session and reads them here, since each session has its own: a
+    /// standalone one has none (`AskToolGroup.conversationOnly`), and it can be
+    /// built while the chat keeps another.
+    var proposingTools: Set<String> = []
 
     /// A box for `session`, bound to `tier`.
     public init(session: any AskSession, tier: AskTier) {
