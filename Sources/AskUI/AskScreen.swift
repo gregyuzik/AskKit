@@ -1564,7 +1564,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // It runs again as the thread comes back into view, and its
                 // guard moves only a reader `followsGrowth` still holds at the
                 // foot, never one who had scrolled away from it.
-                .task(id: follow.lastTurnHeight) {
+                .modifier(AskFollowTask(follow: follow, key: \.lastTurnHeight) {
                     guard !Task.isCancelled, follow.lastTurnHeight > 0, follow.followsGrowth else { return }
                     await waitForChunksToSettle()
                     // Asked again, because the wait is long enough for a reader
@@ -1573,7 +1573,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     // this screen never does.
                     guard !Task.isCancelled, follow.followsGrowth else { return }
                     glideThread { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
-                }
+                })
                 // **A resize keeps a reader at the foot there**: a phone turned
                 // on its side, a window dragged, iPhone Duo opened or closed.
                 // `AskScrollFollow.geometryChanged(_:at:)` decides who is kept,
@@ -1586,11 +1586,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // the last resize left: beside the glide that brings a new last
                 // turn into view, or, back from a pushed item or another tab,
                 // over a reader who may be anywhere in the thread.
-                .task(id: follow.footRequests) {
+                .modifier(AskFollowTask(follow: follow, key: \.footRequests) {
                     guard follow.keepsFootThroughResize, follow.isScrollable else { return }
                     follow.endGlide()
                     scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
-                }
+                })
                 // **An answered card leaves the thread at its end**
                 // (`AskScrollFollow.cardAnswered()`), and an opening chat is
                 // kept at its own. Instant, and from `onChange` where the
@@ -1598,9 +1598,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // task's scroll could come a frame after the card moved. To the
                 // stack's bottom, for an opening chat's foot may not be built
                 // (`askThreadEnd`).
-                .onChange(of: follow.endRequests) { _, _ in
+                .modifier(AskFollowChange(follow: follow, key: \.endRequests) {
                     scrollThreadItself { proxy.scrollTo(askThreadEnd, anchor: .bottom) }
-                }
+                })
                 .onChange(of: jumpRequest) { _, _ in
                     // The stack's bottom, not the foot inside it:
                     // `askThreadEnd` has the trace.

@@ -92,4 +92,31 @@ struct AskThreadGliding: ViewModifier {
     }
 }
 
+/// A task that starts again each time one of the follow's counts changes.
+///
+/// **A modifier, so the count is read in its body and not the thread's.** A
+/// key is read where `task(id:)` is written: there, every line an answer
+/// gained would build the thread's scroll view again.
+struct AskFollowTask<Key: Equatable>: ViewModifier {
+    let follow: AskScrollFollow
+    let key: KeyPath<AskScrollFollow, Key>
+    let action: @MainActor () async -> Void
+
+    func body(content: Content) -> some View {
+        content.task(id: follow[keyPath: key]) { await action() }
+    }
+}
+
+/// What to do in the update that changes one of the follow's counts, read here
+/// for the reason `AskFollowTask` gives.
+struct AskFollowChange<Key: Equatable>: ViewModifier {
+    let follow: AskScrollFollow
+    let key: KeyPath<AskScrollFollow, Key>
+    let action: @MainActor () -> Void
+
+    func body(content: Content) -> some View {
+        content.onChange(of: follow[keyPath: key]) { action() }
+    }
+}
+
 #endif
