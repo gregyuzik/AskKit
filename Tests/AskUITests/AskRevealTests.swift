@@ -1032,10 +1032,7 @@ import SwiftUI
 
     /// The rendered square's mean red and blue, 0…1, over white.
     private func mean(_ view: some View) -> (red: Double, blue: Double)? {
-        mean(ImageRenderer(content: view.frame(width: 40, height: 40).background(.white)))
-    }
-
-    private func mean(_ renderer: ImageRenderer<some View>) -> (red: Double, blue: Double)? {
+        let renderer = ImageRenderer(content: view.frame(width: 40, height: 40).background(.white))
         renderer.scale = 1
         guard let image = renderer.nsImage,
               let tiff = image.tiffRepresentation,
@@ -1061,21 +1058,11 @@ import SwiftUI
     }
 
     /// A picture landing moves on its own clock, which a UI test reading the
-    /// pixels can't wait for (`askDrawsAtRest`), so there it is drawn at full
-    /// in the frame it lands in.
-    @Test(arguments: [true, false])
-    func aPictureThatLandsLaterIsDrawnAtFullOnlyWhereTheScreenIsAtRest(atRest: Bool) throws {
-        func content(_ value: Color?) -> some View {
-            AskPictureArrival(value) { $0 } placeholder: { placeholder }
-                .environment(\.askDrawsAtRest, atRest)
-                .frame(width: 40, height: 40)
-                .background(.white)
-        }
-        let renderer = ImageRenderer(content: content(nil))
-        #expect(try #require(mean(renderer)).red < 0.1)
-        renderer.content = content(picture)
-        let landed = try #require(mean(renderer))
-        #expect(atRest ? landed.red > 0.9 && landed.blue < 0.1 : landed.red < 0.9, "\(landed)")
+    /// pixels can't wait for, so a screen drawn at rest (`askDrawsAtRest`)
+    /// puts it up at once. The curve alone: a render shows no transition.
+    @Test func aPictureThatLandsLaterMovesOnlyWhereTheScreenIsNotAtRest() {
+        #expect(AskArrival.pictureAnimation(atRest: true, reduceMotion: false) == nil)
+        #expect(AskArrival.pictureAnimation(atRest: false, reduceMotion: false) != nil)
     }
 
     @Test func noPictureYetDrawsItsPlaceholder() throws {

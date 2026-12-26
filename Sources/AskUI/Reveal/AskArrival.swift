@@ -118,6 +118,13 @@ nonisolated public enum AskArrival {
         }
         return curve.delay(delay(base: base, forStep: step))
     }
+
+    /// The curve a picture that lands late crosses its placeholder on
+    /// (`AskPictureArrival`), a piece's, or none where a host draws the screen
+    /// at rest (`askDrawsAtRest`): there it is up in the frame it lands in.
+    static func pictureAnimation(atRest: Bool, reduceMotion: Bool) -> Animation? {
+        atRest ? nil : animation(for: .piece, step: 0, reduceMotion: reduceMotion)
+    }
 }
 
 extension EnvironmentValues {

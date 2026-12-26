@@ -87,25 +87,23 @@ private final class Written {
     /// **But a tap runs the newest closure**, as the composer's own button
     /// does. A host's holds what its body read, here the shelf a scan goes to,
     /// and the button it is on draws the same for every shelf.
-    @Test func aTapOnTheFacesButtonRunsWhatTheScreensNewestPassWasHanded() {
+    ///
+    /// The style alone. That `AskScreen` hands it over on every pass can't be
+    /// drawn here: a whole screen brings up `NSApplication`, and
+    /// `ImageRenderer` then draws the system's buttons for every test after it.
+    @Test func aTapOnTheFacesButtonRunsTheActionHandedOverLast() {
         let style = AskComposerFaceStyle()
-        let store = makeStore(asker: ScriptedAsker())
         var scanned: [String] = []
-        func screen(shelf: String) -> some View {
-            AskScreen(store: store, composerAccessory: AskComposerAccessory(
-                systemImage: "barcode.viewfinder", label: Text(verbatim: "Scan"), identifier: "scan"
-            ) { scanned.append(shelf) })
-                .environment(\.askComposerSlotFaceStyle, style)
-        }
-        let renderer = ImageRenderer(content: screen(shelf: "Jazz"))
-        _ = renderer.cgImage
+        style.holdAccessoryAction { scanned.append("Jazz") }
         style.runAccessory()
         let written = Written { _ = (style.accent, style.accessory) }
-        renderer.content = screen(shelf: "Folk")
-        _ = renderer.cgImage
+        style.holdAccessoryAction { scanned.append("Folk") }
         style.runAccessory()
         #expect(scanned == ["Jazz", "Folk"])
-        #expect(!written.wasWritten, "and the face drew nothing again for it")
+        #expect(!written.wasWritten, "and the face draws nothing again for it")
+        style.holdAccessoryAction(nil)
+        style.runAccessory()
+        #expect(scanned == ["Jazz", "Folk"], "with no button there is nothing to run")
     }
 }
 
