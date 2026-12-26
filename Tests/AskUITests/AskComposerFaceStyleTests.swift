@@ -83,6 +83,30 @@ private final class Written {
                 == AskComposerFaceLook(accent: .blue, accessory: .leading(nil, acceptsAttachments: true, onAttach: {}))
         )
     }
+
+    /// **But a tap runs the newest closure**, as the composer's own button
+    /// does. A host's holds what its body read, here the shelf a scan goes to,
+    /// and the button it is on draws the same for every shelf.
+    @Test func aTapOnTheFacesButtonRunsWhatTheScreensNewestPassWasHanded() {
+        let style = AskComposerFaceStyle()
+        let store = makeStore(asker: ScriptedAsker())
+        var scanned: [String] = []
+        func screen(shelf: String) -> some View {
+            AskScreen(store: store, composerAccessory: AskComposerAccessory(
+                systemImage: "barcode.viewfinder", label: Text(verbatim: "Scan"), identifier: "scan"
+            ) { scanned.append(shelf) })
+                .environment(\.askComposerSlotFaceStyle, style)
+        }
+        let renderer = ImageRenderer(content: screen(shelf: "Jazz"))
+        _ = renderer.cgImage
+        style.runAccessory()
+        let written = Written { _ = (style.accent, style.accessory) }
+        renderer.content = screen(shelf: "Folk")
+        _ = renderer.cgImage
+        style.runAccessory()
+        #expect(scanned == ["Jazz", "Folk"])
+        #expect(!written.wasWritten, "and the face drew nothing again for it")
+    }
 }
 
 #endif

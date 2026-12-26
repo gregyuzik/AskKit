@@ -1633,7 +1633,8 @@ in the screen's own bar.
   screen's accent, opens that screen's picker, raises its composer and hides only under it, and a tap on
   it asks that screen through the slot, never through the store. In a newly opened window the face draws
   the app's accent, with no accessory button, until the screen appears, then follows the screen's accent
-  and accessory button as they change.
+  and accessory button as they change. What the button does it takes from every pass of the screen, as the
+  composer's own does, so a host's closure is never an old one.
 
 **A host's request for the composer.** `prefill(_:scope:send:)` without sending, and `focusComposer()`,
 put the reader in the composer of the one window they are in; every window shows the store's draft.

@@ -781,7 +781,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .task(id: tipSettling) { await settleTipGates() }
         // A host's accent can change on screen, such as one that dims with
         // its window, and so can its accessory button.
-        .onChange(of: AskComposerFaceLook(accent: accent, accessory: slotFaceAccessory)) { _, _ in
+        .onChange(of: slotFaceLook) { _, _ in
             writeSlotFaceStyle()
         }
         // An item's page takes the face out of the slot as it comes in, rather
@@ -1867,6 +1867,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .leading(composerAccessory, acceptsAttachments: store.domain.acceptsPhotoAttachments, onAttach: onAttach)
     }
 
+    /// What the face in a host's slot draws of this screen, handing it on the
+    /// way what its button does now: read on every pass of the body, so a tap
+    /// on the face runs the closure the composer's own button would
+    /// (`AskComposerFaceStyle`).
+    private var slotFaceLook: AskComposerFaceLook {
+        let accessory = slotFaceAccessory
+        slotFaceStyle?.holdAccessoryAction(accessory?.action)
+        return AskComposerFaceLook(accent: accent, accessory: accessory)
+    }
+
     /// What an image pasted into the composer's field does (`askPastesPhoto`):
     /// it waits for the next question as a photo the host's picker returns
     /// does, through `attachPhoto`, so its chip, its thumbnail over the
@@ -1881,8 +1891,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     }
 
     /// Hands the face in a host's slot this screen's accent and accessory
-    /// button, action and all: as the screen appears, and whenever
-    /// what the face draws of them changes (`AskComposerFaceLook`).
+    /// button: as the screen appears, and whenever what the face draws of
+    /// them changes (`AskComposerFaceLook`).
     private func writeSlotFaceStyle() {
         slotFaceStyle?.update(accent: accent, accessory: slotFaceAccessory)
     }
