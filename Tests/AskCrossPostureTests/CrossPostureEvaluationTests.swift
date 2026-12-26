@@ -90,10 +90,9 @@ import Testing
     @Test func aScenarioIsASampleWithoutThePosture() {
         let scenario = AskScenario(id: "lend", question: "Lend 1984 to Sam.", expectsProposal: true, expectsGrounding: true)
         let sample = AskSample(scenario, group: "loans", locale: nil, isHeldOut: false) { $0.onlyIfRead = ["1984"] }
-        var expected = AskExpectation(scenario)
+        let expected = AskExpectation(scenario)
         #expect(expected.card == .anyOffered && expected.grounding == true && expected.onlyIfRead.isEmpty)
-        expected.onlyIfRead = ["1984"]
-        #expect(sample.id == "lend" && sample.turns.map(\.expectation) == [expected])
+        #expect(sample.id == "lend" && sample.turns.map(\.expectation?.onlyIfRead) == [["1984"]])
         #expect([AskMetric.onlyIfRead, AskMetric.grounding].map(\.name) == ["Invents nothing", "Grounding"])
     }
 

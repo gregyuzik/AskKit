@@ -200,10 +200,14 @@ import Testing
         let expected = AskExpectation(names: ["1984"], tiles: .noTiles, card: "lend", kinds: [.count])
         var kept = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(expected)) as? [String: Any])
         #expect(kept["grounding"] == nil && kept["titlesToRead"] == nil)
-        #expect(try JSONDecoder().decode(AskExpectation.self, from: JSONSerialization.data(withJSONObject: kept)) == expected)
+        func read() throws -> AskExpectation {
+            try JSONDecoder().decode(AskExpectation.self, from: JSONSerialization.data(withJSONObject: kept))
+        }
+        let before = try read()
+        #expect(before.names == ["1984"] && before.tiles == .noTiles && before.card == "lend" && before.kinds == [.count])
+        #expect(before.grounding == nil && before.onlyIfRead.isEmpty)
         kept["titlesToRead"] = ["1984"]
-        let read = try JSONDecoder().decode(AskExpectation.self, from: JSONSerialization.data(withJSONObject: kept))
-        #expect(read.onlyIfRead == ["1984"])
+        #expect(try read().onlyIfRead == ["1984"])
     }
 
     // MARK: Language

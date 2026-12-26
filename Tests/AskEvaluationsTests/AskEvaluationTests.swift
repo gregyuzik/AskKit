@@ -71,7 +71,7 @@ import Testing
 
     /// A question of the app's own (`AskScenario`), what the model replies to
     /// it, and whether that reply is right.
-    struct InBoth: Sendable, CustomTestStringConvertible {
+    nonisolated struct InBoth: Sendable, CustomTestStringConvertible {
         let scenario: AskScenario
         let reply: @Sendable () -> ScriptedReply
         let isRight: Bool
@@ -157,9 +157,10 @@ import Testing
         #expect(sample.id == "orwell" && sample.group == "facts" && sample.isHeldOut && sample.locale?.identifier == "en_GB")
         let turn = try #require(sample.turns.first)
         #expect(sample.turns.count == 1 && turn.question == scenario.question && turn.scope == "books" && turn.mode == .conversation)
-        #expect(turn.expectation == AskExpectation(
-            names: ["1984"], onlyIfRead: ["1984"], tiles: .noTiles, card: .notOffered, kinds: [.lookup], grounding: true
-        ))
+        let expected = try #require(turn.expectation)
+        #expect(expected.names == ["1984"] && expected.onlyIfRead == ["1984"] && expected.says.isEmpty && expected.never.isEmpty)
+        #expect(expected.tiles == .noTiles && expected.card == .notOffered && expected.kinds == [.lookup] && expected.grounding == true)
+        #expect(expected.tools.isEmpty && expected.language == nil)
     }
 
     // MARK: - The ways to ask
