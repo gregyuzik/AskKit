@@ -127,22 +127,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// display rather than along its top (`AskBarStripReader`). False off
     /// iOS, where there is no strip.
     @State private var barsAreInStrip = false
-    /// Whether the field is in the hierarchy to take a host's request for the
-    /// composer: set as the screen's first task delivers a request that was
-    /// waiting for it, and cleared as the screen goes. Only from then on does
-    /// the window coming to the front deliver a request (`windowAppearsActive`),
-    /// so that never focuses a field that isn't there yet, or one a tab switch
-    /// has taken away.
-    @State private var takesHostFocus = false
-    /// The host's request this screen took last, and when, for its window
-    /// losing the active appearance just after to hand it on
-    /// (`AskHostFocusHandOver`). Nil once handed on, and as the screen goes.
-    @State private var hostFocusTake: AskHostFocusTake?
-    /// Whether this screen has handed a host's request on and its field still
-    /// holds the focus it took for it: the field lets it go once another
-    /// window's screen takes the request, and keeps it if this window comes
-    /// back to the front and takes it again.
-    @State private var hostFocusHandedOver = false
+    /// What this screen does with a host's request for the composer: takes it
+    /// in the window the reader is in, and hands it to the window they turn
+    /// out to be in.
+    @State private var hostFocus = AskHostFocus()
     #if os(iOS) || os(visionOS)
     /// The window this screen is in, where its composer looks for an input
     /// method's marked text (`askScreenWindow`), and which on iOS the
@@ -729,8 +717,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             guard !Task.isCancelled else { return }
             // After a suspension, so the field is in the hierarchy to take it:
             // a request made before this screen existed is still waiting.
-            takesHostFocus = true
-            deliverComposerFocus(store.composerFocusRequest)
+            deliverComposerFocus(hostFocus.screenIsReady(isInFront: windowAppearsActive, store: store))
             // Arms the warm session too, rather than making one: it is made as
             // a question begins, since a warm session on Private Cloud Compute
             // costs a request of the reader's daily quota.
@@ -783,9 +770,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             settledTipGates = AskTipGates.Reading()
             AskTips.screenDisappeared(screenID, underPushedItem: itemIsPushed)
             raise.screenDisappeared()
-            takesHostFocus = false
-            hostFocusTake = nil
-            hostFocusHandedOver = false
+            hostFocus.screenDisappeared()
             Task { [screenID] in await store.screenDisappeared(screenID) }
         }
         // The slot's face is under the keyboard while the composer is raised,
@@ -841,25 +826,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             voiceOverTarget = .headline
         }
         .onChange(of: store.composerFocusRequest) { taken, request in
-            // A request this screen handed on went to another window's screen
-            // (taken by a claim that wasn't this screen's), so the field here
-            // lets go of the focus the earlier request gave it.
-            if request == nil, hostFocusHandedOver, taken != hostFocusTake?.request {
-                letHandedOverFocusGo()
-            }
-            deliverComposerFocus(request)
+            deliverComposerFocus(hostFocus.requestChanged(
+                from: taken, to: request, isInFront: windowAppearsActive, fieldIsFocused: isComposerFocused, store: store
+            ))
         }
-        // A host's request no screen took, because no window on the store was
-        // in front as it was made, goes to the window that comes to the front:
-        // a launch with the app not yet in front, the Mac's app in the
-        // background, the host's own window in front with no Ask screen in it,
-        // or a request handed on by the screen whose window this one has just
-        // taken the front from (`AskHostFocusHandOver`), which is what this
-        // window losing it starts.
         .onChange(of: windowAppearsActive) { _, active in
-            guard active else { return handHostFocusOver() }
-            guard takesHostFocus else { return }
-            deliverComposerFocus(store.composerFocusRequest)
+            guard active else { return hostFocus.windowWentBack(fieldIsFocused: isComposerFocused, store: store) }
+            deliverComposerFocus(hostFocus.windowCameToFront(store: store))
         }
         // The face in this window's slot was tapped: the field here takes
         // focus, and the keyboard coming raises the composer over the face.
@@ -1730,50 +1703,17 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         Task { await store.deleteThread(summary) }
     }
 
-    /// A host asked for the composer (`AskConversationStore.prefill` without
-    /// sending, or `focusComposer()`): the field takes focus, so the draft
-    /// waits with the keyboard up (on the Mac, with key focus), and the thread
-    /// stays where it is. No animation of its own; the keyboard brings its own.
+    /// Gives the field the focus a host's request for the composer comes to, or
+    /// takes it back once another window's screen has the request
+    /// (`AskHostFocus`). Nil leaves it where it is. No animation of its own;
+    /// the keyboard brings its own.
     ///
-    /// **This screen takes it only in the window the reader is in**
-    /// (`windowAppearsActive`), and only if no other screen has taken it
-    /// first (`AskConversationStore.claimComposerFocus(_:)`). The screen in
-    /// every window on the store hears the request; ARCHITECTURE.md, "A host's
-    /// request for the composer", says why only one takes it. A request this
-    /// screen leaves waits, for another window's screen, a screen that
-    /// appears, or this window coming to the front.
-    private func deliverComposerFocus(_ request: UUID?) {
-        guard let request, windowAppearsActive, store.claimComposerFocus(request) else { return }
-        hostFocusTake = AskHostFocusTake(request: request, at: .now)
-        hostFocusHandedOver = false
-        isComposerFocused = true
-    }
-
-    /// This window stopped appearing active just after its screen took a
-    /// host's request, so the tap that made the request was most likely in
-    /// another window, which comes to the front only after the tap's action
-    /// has run (`AskHostFocusHandOver`): ask again, for the screen there. The
-    /// field keeps its focus until another screen takes the request.
-    private func handHostFocusOver() {
-        guard AskHostFocusHandOver.handsOver(hostFocusTake, now: .now, fieldIsFocused: isComposerFocused) else {
-            return
-        }
-        hostFocusTake = nil
-        hostFocusHandedOver = true
-        store.repostComposerFocus()
-    }
-
-    /// The screen in the window in front took the request this screen handed
-    /// on: the field here lets its focus go, or this window would keep a
-    /// focused field and a Done with the keyboard in another.
-    ///
-    /// **The binding, not `putKeyboardAway()`.** The keyboard is the other
-    /// window's now, so there's no hide here for the write to fall outside
-    /// of, which is all a resign on the next turn is for.
-    private func letHandedOverFocusGo() {
-        hostFocusHandedOver = false
-        guard isComposerFocused, !windowAppearsActive else { return }
-        isComposerFocused = false
+    /// **The binding, not `putKeyboardAway()`, where it takes it back.** The
+    /// keyboard is the other window's by then, so there's no hide here for the
+    /// write to fall outside of, which is all a resign on the next turn is for.
+    private func deliverComposerFocus(_ focus: Bool?) {
+        guard let focus else { return }
+        isComposerFocused = focus
     }
 
     /// Puts the composer's keyboard away (`AskKeyboard.putAway`): a turn
