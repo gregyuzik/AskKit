@@ -562,6 +562,8 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// folder in Application Support and its log subsystem.
     public let brand: AskBrand
 
+    /// The Ask log, under the host's subsystem (`AskBrand.logSubsystem`).
+    @ObservationIgnored private let logger: Logger
     @ObservationIgnored private let engine: any AskAnswering<Row>
     @ObservationIgnored private let thread: any AskThreadFile<Row>
     @ObservationIgnored private let archive: any AskChatArchive<Row>
@@ -785,6 +787,7 @@ public final class AskConversationStore<Domain: AskDomain> {
     ) {
         self.domain = domain
         self.brand = domain.brand
+        logger = Logger(subsystem: domain.brand.logSubsystem, category: "ask")
         self.engine = engine
         let thread = thread ?? AskThreadStore<Row>(
             appDirectory: domain.brand.appDirectory, logSubsystem: domain.brand.logSubsystem
@@ -800,7 +803,7 @@ public final class AskConversationStore<Domain: AskDomain> {
         let place = domain.persistence == .thread ? thread.fileURL?.standardizedFileURL.path(percentEncoded: false) : nil
         censusPlace = place
         if let place, storeCensus.withLock({ $0.arrive(place) }) {
-            Logger(subsystem: domain.brand.logSubsystem, category: "ask").fault("""
+            logger.fault("""
                 a second AskConversationStore is alive over the Ask thread in \
                 \(domain.brand.appDirectory, privacy: .public) — one store per app: two write the same \
                 thread and earlier chats, and the last save wins
@@ -1026,8 +1029,7 @@ public final class AskConversationStore<Domain: AskDomain> {
                 // `AskTriage.tag` reads the case name by reflection, where
                 // `String(describing:)` would materialize SDK prose that can
                 // quote model output.
-                Logger(subsystem: self.brand.logSubsystem, category: "ask")
-                    .error("a turn failed with an untriaged error: \(AskTriage.tag(for: error), privacy: .public)")
+                self.logger.error("a turn failed with an untriaged error: \(AskTriage.tag(for: error), privacy: .public)")
                 self.fail(id, with: .couldNotAnswer)
             }
             // What the engine keeps now that the turn is over, read before the
@@ -1418,7 +1420,7 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// of a chat that has ended. Nothing waits for the domain: New Chat and
     /// an earlier chat opening go ahead while it works, so a perform that
     /// never returns holds up no chat. It is asked off the main actor
-    /// (`perform(_:of:logSubsystem:)`).
+    /// (`perform(_:of:logger:)`).
     ///
     /// A yes given again, on a card whose last one failed, retires what came
     /// of that one (`lateProposalOutcomes`): the turn read back while this
@@ -1453,17 +1455,16 @@ public final class AskConversationStore<Domain: AskDomain> {
         // A thread kept for the process only has no quit to outlive.
         let saving = keepsThread ? saveTheYes() : nil
         let run = UUID()
-        proposalTasks[run] = Task { [domain, brand, engine] in
+        proposalTasks[run] = Task { [domain, logger, engine] in
             // Here rather than in a task of its own, so it lands before what
             // came of it does.
             await engine.noteOutcome(.performing, of: proposal)
             let outcome: AskProposalOutcome
             if let saving, await !saving.value {
-                Logger(subsystem: brand.logSubsystem, category: "ask")
-                    .error("a proposal's yes could not be saved with its chat, so it was not carried out")
+                logger.error("a proposal's yes could not be saved with its chat, so it was not carried out")
                 outcome = .failed(nil)
             } else {
-                outcome = await Self.perform(proposal, of: domain, logSubsystem: brand.logSubsystem)
+                outcome = await Self.perform(proposal, of: domain, logger: logger)
             }
             await self.settleProposal(of: id, diskTurn, with: outcome)
             self.proposalTasks[run] = nil
@@ -1498,7 +1499,7 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// what came of it: the domain's line, an `AskProposalFailure`'s, or a
     /// failure with no words of its own for any other error.
     @concurrent nonisolated private static func perform(
-        _ proposal: AskProposal, of domain: Domain, logSubsystem: String
+        _ proposal: AskProposal, of domain: Domain, logger: Logger
     ) async -> AskProposalOutcome {
         do {
             return .confirmed(try await domain.perform(proposal))
@@ -1508,8 +1509,7 @@ public final class AskConversationStore<Domain: AskDomain> {
             // Never the error's own words; `AskProposalFailure` says why. The
             // tag, so the log can tell a host's own fault from one it meant
             // to report.
-            Logger(subsystem: logSubsystem, category: "ask")
-                .error("a proposal failed with an error it didn't explain: \(AskTriage.tag(for: error), privacy: .public)")
+            logger.error("a proposal failed with an error it didn't explain: \(AskTriage.tag(for: error), privacy: .public)")
             return .failed(nil)
         }
     }
@@ -1751,27 +1751,7 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// nil (`startOver()`): that screen's composer takes the focus for the
     /// new chat, or every screen's for the host's (`threadEndOrigin`).
     func startOver(from screen: UUID?) {
-        // The turn in flight first, as opening an earlier chat settles it, so
-        // the chat is filed with it and comes back whole. Before the read, it
-        // is a question waiting for the read, and it goes with the chat.
-        settleTurnInFlight(byReader: true)
-        chatRequests &+= 1
-        emptyComposer(from: screen)
-        // After the saved thread is read. Before it, the chat on screen is
-        // still empty: New Chat would file nothing, clear a thread the reader
-        // never saw, and the read landing afterwards would put it back. Queued
-        // rather than waiting on the read beside whatever else does, so a
-        // question asked after it is asked after it.
-        guard hasRestored || !keepsThread else {
-            queueChatChange { store in
-                await store.restoration().value
-                store.endThread(filing: true)
-                await store.resetEngine()
-            }
-            return
-        }
-        endThread(filing: true)
-        queueChatChange { await $0.resetEngine() }
+        endTheChat(from: screen, filing: true)
     }
 
     /// Delete All Chats: forget the earlier chats, and the one on screen,
@@ -1788,39 +1768,58 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// (`startOver(from:)`).
     func deleteAllThreads(from screen: UUID?) {
         guard offersHistory else { return }
+        endTheChat(from: screen, filing: false)
+    }
+
+    /// End the chat on screen, for New Chat, or for Delete All Chats where it
+    /// isn't `filing`: the screen at the tap, before the saved thread is read
+    /// as after, then the disk, then the engine.
+    private func endTheChat(from screen: UUID?, filing: Bool) {
+        // The turn in flight first, as opening an earlier chat settles it, so
+        // the chat is filed with it and comes back whole. Before the read, it
+        // is a question waiting for the read, and it goes with the chat.
         settleTurnInFlight(byReader: true)
         chatRequests &+= 1
-        emptyComposer(from: screen)
-        // After the saved thread is read, for `startOver`'s reason: the read
-        // landing afterwards would put back a chat the reader deleted.
-        guard hasRestored else {
+        emptyTheComposer()
+        isThinking = false
+        forgetWhatTheChatLeft()
+        // Named for the screen that asked, ahead of the bump the screens hear.
+        threadEndOrigin = screen
+        threadGeneration += 1
+        // After the saved thread is read. Before it, the chat on screen is
+        // still empty: New Chat would file nothing and clear a thread the
+        // reader never saw, and the read landing afterwards would put it back,
+        // or put back a chat Delete All Chats deleted. Queued rather than
+        // waiting on the read beside whatever else does, so a question asked
+        // after it is asked after it.
+        guard hasRestored || !keepsThread else {
             queueChatChange { store in
                 await store.restoration().value
-                store.endThread(filing: false)
+                store.endThread(filing: filing)
                 await store.resetEngine()
             }
             return
         }
-        endThread(filing: false)
+        endThread(filing: filing)
         queueChatChange { await $0.resetEngine() }
     }
 
-    /// The composer and what the screen keeps of the chat besides its turns,
-    /// put back the way a new chat opens: at the tap, before the saved thread
-    /// is read as after. Named for the screen that asked, ahead of the bump
-    /// the screens hear (`threadEndOrigin`).
-    private func emptyComposer(from screen: UUID?) {
+    private func emptyTheComposer() {
         draft = ""
         pendingPhoto = nil
-        isThinking = false
+    }
+
+    /// What the store keeps of a chat besides its turns, let go as the chat
+    /// leaves the screen, whatever takes its place: what the reader passed
+    /// over, the turn that last ended, the card waiting to speak, and the
+    /// question the quota refused.
+    private func forgetWhatTheChatLeft() {
         declinedStarters = []
         declinedFollowUps = []
         lastTerminalTurn = nil
         lastTerminalTurnEndedAt = nil
         proposalOutcomeFocus = nil
         quotaRefusal = nil
-        threadEndOrigin = screen
-        threadGeneration += 1
     }
 
     /// End the thread on screen, once it has been read: its turns go, filed
@@ -1983,8 +1982,7 @@ public final class AskConversationStore<Domain: AskDomain> {
             // chat can't be written there either.
             heldThread = held
             if !filed {
-                Logger(subsystem: brand.logSubsystem, category: "ask")
-                    .error("a chat New Chat ended could not be filed, and waits to be filed while the thread's place is held")
+                logger.error("a chat New Chat ended could not be filed, and waits to be filed while the thread's place is held")
                 oweFiling(outgoing)
             }
             watchForProtectedData()
@@ -2007,14 +2005,12 @@ public final class AskConversationStore<Domain: AskDomain> {
                 await loadHistory(settling: settle)
                 return
             }
-            Logger(subsystem: brand.logSubsystem, category: "ask")
-                .error("a chat New Chat ended could not be filed or set aside, and is kept as the thread")
+            logger.error("a chat New Chat ended could not be filed or set aside, and is kept as the thread")
         } else {
             // On disk nowhere: the place is empty, or holds an older save of
             // this chat or what is owed a delete. The chat waits here to be
             // filed.
-            Logger(subsystem: brand.logSubsystem, category: "ask")
-                .error("a chat New Chat ended could not be filed or written, and waits to be filed")
+            logger.error("a chat New Chat ended could not be filed or written, and waits to be filed")
             oweFiling(outgoing)
             // Holding the place would keep what is owed a delete in it, for a
             // later write to set aside.
@@ -2207,8 +2203,7 @@ public final class AskConversationStore<Domain: AskDomain> {
         // A turn ends once. An engine that answers and then throws breaks the
         // stream's contract, and its answer stays without a failure under it.
         guard let failing = turn(id), !failing.isComplete else {
-            Logger(subsystem: brand.logSubsystem, category: "ask")
-                .error("a turn that had ended failed again: \(AskTriage.tag(for: error), privacy: .public)")
+            logger.error("a turn that had ended failed again: \(AskTriage.tag(for: error), privacy: .public)")
             return
         }
         // A refused or ungrounded failure has somewhere to go: the coaching,
@@ -2300,8 +2295,7 @@ public final class AskConversationStore<Domain: AskDomain> {
         let fresh = try? await AskDeadline.run(domain.turnDeadline) { await Self.overview(of: domain) }
         guard let fresh else {
             guard !Task.isCancelled else { return }
-            Logger(subsystem: brand.logSubsystem, category: "ask")
-                .error("the domain's overview did not return within its turn deadline, so the last one read stands")
+            logger.error("the domain's overview did not return within its turn deadline, so the last one read stands")
             // Before any read has landed, the first screen waits no longer: it
             // opens as on a library it knows nothing of, never one it calls
             // empty (`AskStage.firstScreenIsKnown`).
@@ -3005,7 +2999,7 @@ public final class AskConversationStore<Domain: AskDomain> {
                     // Refused again after a filing that took, the chat is in
                     // two places, on screen and in that filing, until it is
                     // filed next, which replaces that filing.
-                    Logger(subsystem: brand.logSubsystem, category: "ask").error("""
+                    logger.error("""
                         the chat on screen could not be filed\(filing == nil ? "" : " again", privacy: .public), \
                         so an earlier chat did not open
                         """)
@@ -3059,16 +3053,8 @@ public final class AskConversationStore<Domain: AskDomain> {
         // newer than the chat chosen: a question asked meanwhile, which waits
         // for the open and which Stop gives back with its scope and photo, or
         // words typed or prefilled while the chat opened.
-        if composerRevision == composerAtTheTap {
-            draft = ""
-            pendingPhoto = nil
-        }
-        declinedStarters = []
-        declinedFollowUps = []
-        lastTerminalTurn = nil
-        lastTerminalTurnEndedAt = nil
-        proposalOutcomeFocus = nil
-        quotaRefusal = nil
+        if composerRevision == composerAtTheTap { emptyTheComposer() }
+        forgetWhatTheChatLeft()
         openedChatID = summary.id
         // **The list changes with the screen**, to what `loadHistory()` reads
         // once the writes below land: the chat opened off it, and the one it
