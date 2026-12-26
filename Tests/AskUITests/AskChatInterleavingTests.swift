@@ -331,6 +331,35 @@ import Testing
         #expect(setAsideFiles(in: folder.folder).count == 2)
     }
 
+    /// A turn asked while a thread that couldn't be read holds the place is
+    /// filed beside it, under an ID of its own that each turn files over and
+    /// the list leaves out. New Chat while that filing is out ends the ID's
+    /// use. Taken back once the filing lands, it would leave the ended chat
+    /// off the list and have the next one written over it.
+    @Test func newChatAsATurnIsFiledBesideAHeldThreadGivesTheNextChatAFilingOfItsOwn() async throws {
+        let folder = try privateFolder()
+        defer { makeWritable(folder.thread, folder.folder); try? FileManager.default.removeItem(at: folder.folder) }
+        let (store, files) = store(in: folder)
+        #expect(await files.threadOnDisk.save([earlierEntry("On screen last time", at: 1_000_000)]))
+        try setMode(0o000, folder.thread)
+        await store.restoreIfNeeded()
+        #expect(store.readFailed)
+        // The thread keeps the place through New Chat too.
+        files.refuse(.setAside)
+
+        let filing = files.hold(.after(.fileProvisionally))
+        store.ask("Anything from 1969?")
+        await filing.isParked()
+        store.startOver()
+        filing.release()
+        await store.flushPersistence()
+        #expect(store.history.map(\.title) == ["Anything from 1969?"], "the ended chat is off the list")
+
+        await ask("Which is the oldest?", of: store, over: files)
+        #expect(await filed(files).sorted { $0[0] < $1[0] } == [["Anything from 1969?"], ["Which is the oldest?"]])
+        #expect(store.history.map(\.title) == ["Anything from 1969?"], "the chat on screen is listed beside itself")
+    }
+
     /// Protected data comes back while the launch's read is out: the word
     /// waits for the read, which may be about to find the thread locked, and
     /// reads it again. Dropped, the notice would stay until the screen next
