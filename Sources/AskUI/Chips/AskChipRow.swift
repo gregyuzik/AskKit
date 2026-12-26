@@ -166,8 +166,8 @@ public struct AskChipRow: View {
 
     /// What a bank's chips sit on.
     enum Surface: Equatable {
-        /// Interactive glass, in a glass group of the bank's own: the first
-        /// screen's starters, over nothing that is glass.
+        /// Glass, in a glass group of the bank's own: the first screen's
+        /// starters, over nothing that is glass.
         case glass
         /// A fill: the thread's banks, on content that scrolls under the
         /// glass bar and behind the glass composer. On visionOS the same as
@@ -286,11 +286,12 @@ public struct AskChipRow: View {
                 // frame. On visionOS the capsule is a fill on the window's
                 // glass (`askGlass`), which answers no gaze of its own.
                 .askHoverEffect(in: outline)
-                // **Inside the surface, not outside it.** Interactive
-                // glass takes the touches under it for its own press
-                // effect, so a menu attached outside the capsule never
-                // sees the long press: pressed in the smoke suite, the
-                // starter was asked instead of offering to turn it down.
+                // **Inside the surface, not outside it.** While the
+                // starters' glass was interactive, it took the touches
+                // under it for its own press effect, and a menu attached
+                // outside the capsule never saw the long press: pressed in
+                // the smoke suite, the starter was asked instead of
+                // offering to turn it down.
                 .modifier(AskChipDeclineMenu(starter: starter, outline: outline, onDecline: declines))
                 // Glass takes the chip's id in this bank's own namespace,
                 // so it stays the chip's own as the chips around it
@@ -413,15 +414,14 @@ nonisolated enum AskChipOutline {
     }
 }
 
-/// What a chip sits on (`AskChipRow.Surface`): interactive glass that
-/// materializes and morphs within its bank, or a fill.
+/// What a chip sits on (`AskChipRow.Surface`): glass that materializes and
+/// morphs within its bank, or a fill.
 ///
 /// **The fill is the system's tertiary fill**, which is what `askGlass` draws
 /// for plain glass on visionOS, so a bank in the thread reads the same there
 /// and here. The chip's words stay `.primary`, which holds far more than 4.5:1
-/// on it in either appearance. A `.plain` button on a fill has no press effect
-/// beyond the label's own dimming, where interactive glass flexes under the
-/// finger.
+/// on it in either appearance. On both, a press shows as a `.plain` button's
+/// does, by the label's own dimming.
 private struct AskChipSurface<ID: Hashable & Sendable>: ViewModifier {
     let surface: AskChipRow.Surface
     let outline: RoundedRectangle

@@ -1128,7 +1128,8 @@ thread, and the filing goes once that write took and every one of its turns deco
     them off the list too.
 
 `.perLaunch` keeps the thread for the process only, and removes the feedback attachments the launch
-before left.
+before left. Chats saved while the domain was `.thread` stay on disk: only the host knows it has moved for
+good, so it deletes them, with `AskConversationStore.deleteSavedChats()`.
 
 **The files are the store's alone.** `AskThreadStore`, `AskThreadArchive` and `AskFeedbackAttachments`
 read and write only for `AskConversationStore`, with `package` reads and writes: the rules above live
@@ -1312,7 +1313,8 @@ and persists, restores and archives the thread.
   draft's empty-to-non-empty edge: typed, or put back by Edit & Resend or by a Stop before it was asked.
   A prefill isn't that edge, since a link can come from anywhere, but the reader's first edit of it is.
   Opening the screen warms nothing, as a Private Cloud Compute warm spends a request of the reader's
-  daily quota. The engine holds a prewarm to the domain's turn deadline and drops one for a chat that has
+  daily quota; it lets the store warm, once the tiers' state is read and however long the overview takes.
+  The engine holds a prewarm to the domain's turn deadline and drops one for a chat that has
   said nothing that lands after the last screen has gone; one window closing doesn't release the warm
   another's questions will take, and a warm for a kept chat stays while it is kept. On the device the
   engine also warms on its own, as a turn ends and as a chat opens from history
@@ -1576,10 +1578,11 @@ a held one's repeats are handled as its press, so it sends once. While an input 
 for Japanese, Chinese or Korean, a hardware Return goes to it to confirm the conversion and sends
 nothing, whatever the draft, the turn or Shift: the draft holds the marked text too (measured on the iOS
 27.2 simulator), so a Return that sent would send the reading unconverted. SwiftUI shows no field's
-marked text, so the composer asks UIKit and AppKit as the Return comes in (`AskMarkedText`): on iOS, the
-first responder in the screen's window (`AskScreenWindow`); on the Mac, the active input context's
-client. On visionOS, and on iOS for a composer a host draws outside `AskScreen`, which has no window to
-ask, nothing is asked and a Return is routed as above. Not yet watched with an input method on a device.
+marked text, so the composer asks UIKit and AppKit as the Return comes in (`AskMarkedText`): on iOS and
+visionOS, the first responder in the screen's window (`AskScreenWindow`); on the Mac, the active input
+context's client. A composer a host draws outside `AskScreen` on iOS or visionOS has no window to ask, so
+nothing is asked and a Return is routed as above. Not yet watched with an input method on a device, nor
+on visionOS at all.
 ⌘Return sends, ⌘. stops and ⇧⌘N is New Chat; ⌘Return is the circle's keyboard shortcut, which that check
 doesn't see. On the Mac and iPad, `AskCommands` in the host's `.commands` puts New Chat, Earlier Chats
 (`AskHistoryCommand`), Send and Stop in the File
@@ -1638,7 +1641,8 @@ in the screen's own bar.
   screen's accent, opens that screen's picker, raises its composer and hides only under it, and a tap on
   it asks that screen through the slot, never through the store. In a newly opened window the face draws
   the app's accent, with no accessory button, until the screen appears, then follows the screen's accent
-  and accessory button as they change.
+  and accessory button as they change. What the button does it takes from every pass of the screen, as the
+  composer's own does, so a host's closure is never an old one.
 
 **A host's request for the composer.** `prefill(_:scope:send:)` without sending, and `focusComposer()`,
 put the reader in the composer of the one window they are in; every window shows the store's draft.

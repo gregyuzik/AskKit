@@ -1,10 +1,11 @@
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 public import SwiftUI
 public import UIKit
 
 /// Reports the height of the window the screen is in, for the first screen to
 /// arrange itself by (`AskFirstScreen.isSideBySide`), and keeps that window
-/// for the keyboard (`AskScreenWindow`).
+/// for the keyboard and the composer's Return (`AskScreenWindow`). On
+/// visionOS only the window is wanted.
 ///
 /// **UIKit, because nothing in SwiftUI gives a height the keyboard leaves
 /// alone.** A view behind the screen that ignored every safe area, the
@@ -68,10 +69,10 @@ struct AskWindowHeightReader: UIViewRepresentable {
 }
 
 /// The window an `AskScreen` is in, as `AskWindowHeightReader`'s probe finds
-/// it: what the keyboard's reader lays out (`AskKeyboardReader`), where the
-/// screen puts its keyboard away (`AskKeyboard.putAway(_:in:)`), and where its
-/// composer looks for the first responder's marked text as a hardware Return
-/// comes in (`AskMarkedText`).
+/// it: what the keyboard's reader lays out (`AskKeyboardReader`) and where the
+/// screen puts its keyboard away (`AskKeyboard.putAway(_:in:)`), both on iOS
+/// alone, and where its composer looks for the first responder's marked text
+/// as a hardware Return comes in (`AskMarkedText`).
 ///
 /// **A reference**, so each reads the window as it is when the keyboard moves
 /// or a key comes in, and nothing redraws on it. **Weak**, because the window holds

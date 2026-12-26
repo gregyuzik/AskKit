@@ -68,7 +68,7 @@ struct AskProposalLine: View {
                 bundle: #bundle,
                 comment: "Line over the card under an Ask answer that offers to do something in the app's own form, while the card waits for the reader. The argument is the label of the card's button, in the app's words, such as Add or Edit. Choose, and not tap or click: the reader may be on iPhone, Mac or Apple Vision Pro."
             )
-        default:
+        case .perform:
             String(
                 localized: "Nothing changes until you choose “\(button)”.",
                 bundle: #bundle,

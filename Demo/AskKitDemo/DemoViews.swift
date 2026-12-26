@@ -23,6 +23,19 @@ struct DemoMark: View {
     }
 }
 
+extension DemoRow {
+    /// What it is and its year, under its title: on its tile, on its page and
+    /// on the intent's card.
+    ///
+    /// **The middle dot is for the eye.** Read with punctuation on, VoiceOver
+    /// would say "middle dot" on every tile, so it hears the two with a pause
+    /// between, as AskKit's wait row does.
+    var detail: Text {
+        Text(verbatim: "\(kind.scope) · \(yearText)")
+            .accessibilityLabel(Text(verbatim: "\(kind.scope), \(yearText)"))
+    }
+}
+
 /// The rows an answer stood on, as the tiles under it.
 ///
 /// A title card rather than a photo: the demo owns no images, and the grid's job
@@ -68,13 +81,9 @@ struct DemoTiles: View {
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             // The deemphasized gray: on the card's fill over white, 4.88:1 in
             // light where `.secondary` is 3.25:1 (`askDeemphasizedText`).
-            Text(verbatim: "\(row.kind.scope) · \(row.yearText)")
+            row.detail
                 .font(.caption)
                 .askDeemphasizedText()
-                // The middle dot is for the eye. Read with punctuation on,
-                // VoiceOver would say "middle dot" on every tile, so it hears
-                // the two with a pause between, as AskKit's wait row does.
-                .accessibilityLabel(Text(verbatim: "\(row.kind.scope), \(row.yearText)"))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)

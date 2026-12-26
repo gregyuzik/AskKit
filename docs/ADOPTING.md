@@ -122,14 +122,15 @@ model answers as if they held nothing.
 **The search is written once.** `search(_:context:)` runs the tool's own code, so the grounded retry reads
 and records the rows the tool would have.
 
-**On device, a first answer calls a tool before it is written.** Under `.retrieval` and `.toolCall`, a
-request on an on-device session that has read nothing has to call one of the session's tools before it
-answers, and every request there makes at most three calls. Any of the tools meets it, a proposing
-tool too, and that call grounds the answer as any call does: count, in your eval, which tool a session's
-first call goes to. A call that reads nothing grounds an answer of none, so a search that matches nothing
-reads the whole shelf and says so, as the README's sample does. The demo's returned nothing for words its
-rows lack, and a Japanese question about records before 1975, searched as "1975", was answered "none" 9
-of 9 times; reading the whole shelf, it named records 6 of 6.
+**A first answer calls a tool before it is written.** Under `.retrieval` and `.toolCall`, a request on a
+session that has read nothing has to call one of the session's tools before it answers, on the device and
+on Private Cloud Compute alike. The limit is the device's alone: every request there makes at most three
+calls. Any of the tools meets it, a proposing tool too, and that call grounds the answer as any call does:
+count, in your eval, which tool a session's first call goes to. A call that reads nothing grounds an
+answer of none, so a search that matches nothing reads the whole shelf and says so, as the README's sample
+does. The demo's returned nothing for words its rows lack, and a Japanese question about records before
+1975, searched as "1975", was answered "none" 9 of 9 times; reading the whole shelf, it named records 6 of
+6.
 
 **Where one read answers the question, stop the model at it.** The on-device model often calls again
 after a read that answered the question, and the rows it adds reach the answer and its tiles. Return true
@@ -583,6 +584,7 @@ struct AskLibraryIntent: LongRunningIntent, CancellableIntent {
     static let title: LocalizedStringResource = "Ask My Library"
     static let description = IntentDescription("Answers a question about the books you own.")
     static let supportedModes: IntentModes = .background
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(
         title: "Question",
@@ -649,8 +651,14 @@ init() {
   process runs it ("Control where intents run", in Apple's "Adopting App Intents to support system
   experiences"). It may ask the extension, which has no `AppShortcutsProvider`, and then tapping an item's
   tile in Shortcuts adds nothing.
-- **The rest is yours**: the title, the phrases, `authenticationPolicy`, how much of the answer Siri reads,
-  and asking again for a blank question, which `answerOnce(_:for:)` fails at once without asking a model.
+- **Say who may ask.** An answer is about the reader's own things, and App Intents' default,
+  `.alwaysAllowed`, runs an intent on a locked device: anyone near it could ask Siri and hear one.
+  `.requiresAuthentication` has the device unlocked first. When the question is asked on one device and
+  answered on another, either one unlocked will do, so where your data can't be read while its device is
+  locked, take `.requiresLocalDeviceAuthentication`. Leave the default only for an app whose answers
+  anyone may hear.
+- **The rest is yours**: the title, the phrases, how much of the answer Siri reads, and asking again for a
+  blank question, which `answerOnce(_:for:)` fails at once without asking a model.
 
 The card is on iOS, macOS and visionOS, and `answerOnce(_:for:)` on watchOS too.
 
@@ -722,7 +730,10 @@ A turn is written when it ends, never while it streams. Writes are atomic, off t
 from backup, and under complete file protection except on a Mac, where they keep the system's default
 class, readable from the first unlock until restart
 ([Persistence and history](ARCHITECTURE.md#persistence-and-history) says why, and which builds count).
-`persistence: .perLaunch` keeps the thread for the process only.
+`persistence: .perLaunch` keeps the thread for the process only. An app that saved chats under `.thread`
+and moves to `.perLaunch` leaves those files on the device, where no screen shows or deletes them: call
+`AskConversationStore.deleteSavedChats()` at launch. It deletes them all, leaves the chat on screen alone
+and returns whether they are gone, which they may not be on a locked device; with none left it does nothing.
 
 **What a turn sends to Private Cloud Compute.** On the device, nothing leaves it. On Private Cloud
 Compute a turn sends your instructions, your tools' definitions and AskKit's reply schema; the prompt

@@ -208,8 +208,9 @@ nonisolated final class AskLockTurns: Sendable {
         var isRunning = false
         /// The lock between two samples, and until when it may be kept.
         var kept: (lock: AskEvaluationLock.Held, until: ContinuousClock.Instant)?
-        /// The run's own samples that wait for the file, asked at the same
-        /// time as the one that has it.
+        /// The run's own samples that wait for the file. Apple's framework
+        /// puts one after another; a caller that puts several through at once
+        /// (`AskEvaluation.subject(from:)`) has them wait for each other.
         var waiting = 0
     }
 

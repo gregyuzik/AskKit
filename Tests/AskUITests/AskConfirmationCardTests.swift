@@ -35,6 +35,31 @@ import Testing
         #expect(handOff.declines)
     }
 
+    /// A host's editor, counting what it is asked to open.
+    @MainActor private final class Editor: AskDraftRouter {
+        private(set) var opened: [AskProposal] = []
+        func open(_ proposal: AskProposal) { opened.append(proposal) }
+    }
+
+    /// **The editor opens for the tap the turn took, and only for it.** A
+    /// second tap can land before the buttons have gone, and a host that
+    /// pushes its editor, or gives it a window, would open two.
+    @Test @MainActor func aHandOffTappedTwiceOpensTheEditorOnce() async throws {
+        let add = AskProposal(kind: .handOff, title: "Add Kind of Blue", actionLabel: "Add")
+        let store = makeStore(asker: ScriptedAsker(.init(events: [
+            .tier(.privateCloud), .answer(AskAnswer(text: "Not in your library.", proposal: add))
+        ])))
+        store.ask("Add Kind of Blue")
+        await settle(store)
+        let turn = try #require(store.turns.last)
+        let editor = Editor()
+        for _ in 0..<2 {
+            AskConfirmationCard.handOff(add, to: AskDraftOpenAction(editor)) { store.takeHandOff(turn) }
+        }
+        #expect(editor.opened == [add])
+        #expect(store.proposalPhase(for: turn) == .handedOff(nil))
+    }
+
     /// While the app carries it out, neither: the store ignores a decline
     /// then too (`AskConversationStore.declineProposal`).
     @Test func nothingTakesATapWhileTheAppCarriesItOut() {

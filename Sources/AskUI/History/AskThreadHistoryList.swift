@@ -39,6 +39,9 @@ struct AskThreadHistoryList: View {
     }
 
     var body: some View {
+        // Read once: each read of it searches every chat again, and each row
+        // asks which chat is first.
+        let earlier = earlier
         List {
             if let current, matches(current) {
                 Section {
@@ -80,11 +83,11 @@ struct AskThreadHistoryList: View {
             }
         }
         .accessibilityIdentifier(AskAccessibility.historyList)
-        .overlay { emptyState }
+        .overlay { emptyState(earlier: earlier) }
     }
 
     @ViewBuilder
-    private var emptyState: some View {
+    private func emptyState(earlier: [AskThreadSummary]) -> some View {
         if current == nil, history.isEmpty {
             AskNoChatsView()
         } else if !query.isEmpty, earlier.isEmpty, current.map(matches) != true {

@@ -20,7 +20,10 @@
 # Standalone: ./scripts/check-shell.sh
 set -u
 
-cd "$(git rev-parse --show-toplevel)" || exit 1
+# Outside a repository, or in one git refuses, git prints nothing, and `cd ""`
+# succeeds.
+top=$(git rev-parse --show-toplevel) || exit 1
+cd "$top" || exit 1
 
 if ! command -v shellcheck >/dev/null 2>&1; then
     if [ -n "${CI:-}" ]; then
@@ -51,6 +54,13 @@ done < <(git ls-files -z '*.sh'; printf '%s\0' scripts/git-hooks/pre-push)
 
 if [ "${#skipped[@]}" -gt 0 ]; then
     echo "check-shell: skipped (zsh, unsupported by shellcheck): ${skipped[*]}" >&2
+fi
+
+# The hook is named here, and this script is tracked: with fewer than those two,
+# git listed nothing.
+if [ "$checked" -lt 2 ]; then
+    echo "check-shell: FAILED — $checked shell files found, so git couldn't list them" >&2
+    exit 1
 fi
 
 if [ "$fail" -ne 0 ]; then

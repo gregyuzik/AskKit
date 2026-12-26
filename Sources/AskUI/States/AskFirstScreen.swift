@@ -649,7 +649,7 @@ public struct AskFirstScreen<Mark: View>: View {
                 // item and only while the screen has the bank uncovered.
                 //
                 // **A popover on the heading, not on a chip and not drawn
-                // in the column.** The chips are interactive glass, and a
+                // in the column.** The chips are glass, and a
                 // popover tip on a button in glass never presented (Compact,
                 // iPhone Duo and iPhone 18 Pro simulators, 2026-10-31). Drawn
                 // as a view in an overlay instead, the tip was a layer

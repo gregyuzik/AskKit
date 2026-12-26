@@ -402,7 +402,11 @@ struct AskComposerFace<Domain: AskDomain>: View {
     }
 
     private func accessoryButton(_ accessory: AskComposerAccessory) -> some View {
-        Button(action: accessory.action) {
+        // The screen's newest action, never the one `accessory` was written
+        // with (`AskComposerFaceStyle.runAccessory()`).
+        Button {
+            style.runAccessory()
+        } label: {
             Image(systemName: accessory.systemImage)
                 .font(.body)
                 .frame(width: glyph, height: glyph)
@@ -793,6 +797,12 @@ nonisolated enum AskComposerSlotContent: Equatable {
 /// sees no change there, and the screen's writes draw again only the face,
 /// which reads them in its body. A value would be a new one on every pass,
 /// and the accessory's action is a closure, which never compares equal.
+///
+/// **The button's action is handed over on every pass of the screen, and
+/// heard by nothing.** A host's closure can hold a value its body read, such
+/// as the shelf a scan goes to, and written only when the button draws
+/// differently, a tap here would run an old one where the composer's own
+/// button runs the newest.
 @MainActor
 @Observable
 final class AskComposerFaceStyle {
@@ -801,19 +811,31 @@ final class AskComposerFaceStyle {
     /// The button before the field, the screen's
     /// (`AskComposerAccessory.leading`), or none.
     private(set) var accessory: AskComposerAccessory?
+    /// What the button does now, as the screen's newest pass built it. Not
+    /// observed: what it holds changing redraws nothing.
+    @ObservationIgnored private var accessoryAction: (() -> Void)?
 
     /// The screen's accent and accessory button, as it draws them now.
     func update(accent: Color, accessory: AskComposerAccessory?) {
         self.accent = accent
         self.accessory = accessory
     }
+
+    /// Hold `action` for the button from here on, or nothing for no button.
+    func holdAccessoryAction(_ action: (() -> Void)?) {
+        accessoryAction = action
+    }
+
+    /// A tap on the button.
+    func runAccessory() {
+        accessoryAction?()
+    }
 }
 
 /// What the face draws of a screen's style, for the screen to tell when it
 /// changes: the accent, and the accessory button's glyph, words and
 /// identifier. Not its action, a closure, which can't be compared: the
-/// screen writes the action with the rest as it appears and at each change of
-/// these.
+/// screen hands that over on every pass (`AskScreen.slotFaceLook`).
 nonisolated struct AskComposerFaceLook: Equatable {
     var accent: Color
     var systemImage: String?

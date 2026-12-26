@@ -648,11 +648,13 @@ final class AskScrollFollow {
         if holdsFoot(at: now), atFoot, scrollable, distance > 0 {
             footRequests += 1
         }
-        // Set last: the request above, and the step set aside before it, read
-        // whether the sample before this one answered the resize.
+        // An opening chat rests at the thread's end while its rows are
+        // measured, so each sample that finds it anywhere else asks again.
         if isOpening(at: now), scrollable, !isReaderScrolling, abs(geometry.distanceFromContentFoot) > 1 {
             endRequests += 1
         }
+        // Set last: the foot's request above, and the step set aside before
+        // it, read whether the sample before this one answered the resize.
         resizeAnswered = !scrollable || (distance <= 0 && geometry.distanceFromContentFoot >= -1)
         newestQuestionMoved()
     }

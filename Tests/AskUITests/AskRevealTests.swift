@@ -185,6 +185,23 @@ import Testing
         #expect(AskArrivals.merged([settled], at: 1e12) == [settled])
     }
 
+    /// **A clock set back leaves no ink waiting for it.** The stamp is then an
+    /// hour ahead of every frame, and read as an age it would keep the words
+    /// undrawn, the timeline running and the store's wait asleep until the
+    /// clock caught up.
+    @Test func inkStampedByAClockSetBackSinceHasLongBeenDrawn() {
+        let chunk = AskRevealChunk(length: 160, arrival: 5000)
+        let setBack: TimeInterval = 5000 - 3600
+        #expect(!AskArrivals.isRevealing([chunk], at: setBack))
+        #expect(AskArrivals.timeUntilSettled([chunk], at: setBack) == 0)
+        #expect(AskArrivals.merged([chunk], at: setBack) == [.settled(length: 160)])
+        // A frame drawn a tick behind the stamp still has its ink to draw in.
+        let behind: TimeInterval = 5000 - 1.0 / 60
+        #expect(AskArrivals.isRevealing([chunk], at: behind))
+        #expect(AskArrivals.timeUntilSettled([chunk], at: behind) > AskArrivals.settle(forLength: 160))
+        #expect(AskArrivals.merged([chunk], at: behind) == [chunk])
+    }
+
     @Test func inlineMarkdownRendersAndStructureDoesNot() {
         #expect(String(parsed("a **bold** name").characters) == "a bold name")
         #expect(String(parsed("- one\n- two").characters) == "- one\n- two")
@@ -378,6 +395,8 @@ import Testing
         (Optional(1000.0), 1000.7, true),
         (Optional(1000.0), 1000 + AskArrival.liveWindow, false),
         (Optional(1000.0), 1300.0, false),
+        // The clock set back since it ended.
+        (Optional(5000.0), 1400.0, false),
         (nil, 1000.0, false)
     ] as [(TimeInterval?, TimeInterval, Bool)])
     func aPieceArrivesOnlyNearItsEnding(endedAt: TimeInterval?, now: TimeInterval, arrives: Bool) {
@@ -500,6 +519,18 @@ import SwiftUI
         )
         // A real difference, not a rounding one.
         #expect(fresh - settled > 0.01, "the difference must be visible")
+    }
+
+    /// Swept or faded, ink stamped by a clock set back since is drawn whole.
+    @Test(arguments: [true, false])
+    func inkStampedByAClockSetBackSinceIsDrawnWhole(staggers: Bool) throws {
+        let arrival: TimeInterval = 5000
+        let text = AskReveal.text(AskArrivals.parse(prose), chunks: [AskRevealChunk(length: prose.count, arrival: arrival)])
+        func drawn(at now: TimeInterval) throws -> Double {
+            try #require(bands(text, now: now) { AskRevealRenderer(now: $0, blurs: false, staggers: staggers, caret: nil) }?.first)
+        }
+        #expect(try drawn(at: arrival - 3600) == drawn(at: arrival + 5))
+        #expect(try drawn(at: arrival - 1.0 / 60) > drawn(at: arrival + 5), "a frame a tick behind the stamp draws nothing yet")
     }
 
     @Test func aChunksLengthIsHowMuchOfTheProseItHoldsBack() throws {
@@ -1025,6 +1056,14 @@ import SwiftUI
     @Test func aPictureThereWhenItIsBuiltIsDrawnAtRest() throws {
         let drawn = try #require(mean(AskPictureArrival(picture) { $0 } placeholder: { placeholder }))
         #expect(drawn.red > 0.9 && drawn.blue < 0.1)
+    }
+
+    /// A picture landing moves on its own clock, which a UI test reading the
+    /// pixels can't wait for, so a screen drawn at rest (`askDrawsAtRest`)
+    /// puts it up at once. The curve alone: a render shows no transition.
+    @Test func aPictureThatLandsLaterMovesOnlyWhereTheScreenIsNotAtRest() {
+        #expect(AskArrival.pictureAnimation(atRest: true, reduceMotion: false) == nil)
+        #expect(AskArrival.pictureAnimation(atRest: false, reduceMotion: false) != nil)
     }
 
     @Test func noPictureYetDrawsItsPlaceholder() throws {

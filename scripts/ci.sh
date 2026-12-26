@@ -10,8 +10,9 @@
 #                    and count keys, the code README.md, docs/ADOPTING.md
 #                    and docs/EVALUATING.md show against its files in
 #                    Tests/AskCrossPostureTests, and the project file's
-#   test             `swift test`, cold, with a minimum pass count and a
-#                    warning check
+#   test             `swift test`, cold, with a minimum pass count, a warning
+#                    check and the compiler's localized keys against the
+#                    catalogs
 #   api              the public API against the newest release tag, less the
 #                    breaks .github/api-breakage-allowlist.txt lists
 #   build-ios-tests  the package's tests, built for an iPhone 18 Pro simulator
@@ -36,7 +37,8 @@
 #
 # Logs, the cold builds' scratch and DerivedData go under $ASKKIT_CI_WORK: by
 # default $RUNNER_TEMP/askkit-ci on CI and ${TMPDIR}askkit-ci elsewhere. A step
-# that fails names the log to read.
+# that fails names the log to read. Runs at once, of one checkout or of two,
+# write the same logs there: give each an ASKKIT_CI_WORK of its own.
 #
 # The iOS steps build and test for the simulator whose UDID is in $ASKKIT_SIM,
 # such as the seat a hold printed, or else for one named iPhone 18 Pro. With a
@@ -108,9 +110,9 @@ else
   work="${work%/}/askkit-ci"
 fi
 work=${work%/}
-# `test` deletes a directory under this path, so it has to be absolute and at
-# least two levels deep: an empty or mistyped variable can't aim that at
-# something this script doesn't own.
+# The cold builds' folders are made and deleted under this path, so it has to be
+# absolute and at least two levels deep: an empty or mistyped variable can't aim
+# that at something this script doesn't own.
 case "$work" in
   /?*/?*) ;;
   *) fail "ASKKIT_CI_WORK has to be an absolute path two levels deep or more, not '$work'" ;;
@@ -118,6 +120,17 @@ esac
 derived="$work/derived"
 logs="$work/logs"
 mkdir -p "$logs"
+
+# A folder of this run's own for a cold build, in the caller's `scratch`, gone
+# when the script exits. Every checkout's runs share $work, and two that built
+# in one folder failed as the second emptied it under the first (`rm: Directory
+# not empty`).
+scratches=()
+trap 'rm -rf ${scratches[@]+"${scratches[@]}"}' EXIT
+make_scratch() { # name
+  scratch=$(mktemp -d "$work/$1.XXXXXX")
+  scratches+=("$scratch")
+}
 
 # Runs a command with its output in a log. On CI the output streams too, since
 # the job's console is the only place anyone reads it. Elsewhere it stays in the
@@ -220,7 +233,8 @@ step_checks() {
   # which reads catalogs alone and which CI can't run. A host's checks never
   # read a package's source, so what AskKit's code asks of its catalogs is
   # checked here: each lookup in its own target's bundle and catalog, both
-  # catalogs there, and a count key varying by plural.
+  # catalogs there, a count key varying by plural, "this device" by device, and
+  # no key nobody looks up.
   say "String lookups and count keys"
   python3 -I scripts/check-strings.py || fail "scripts/check-strings.py found problems in the strings (above)"
   # README.md's Adopt section shows ReadmeDomain.swift and
@@ -287,7 +301,7 @@ project_files() {
 # the tests that ran, a skipped one included. And a warning in a test file shows
 # up only in this output, so it is scanned.
 #
-# Cold, on a scratch path of its own, every time, for the incremental-build
+# Cold, on a scratch path of its own (`make_scratch`), for the incremental-build
 # reason `warnings_in` gives. It takes about 20 seconds while the package has no
 # dependencies.
 #
@@ -304,19 +318,27 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 2,455 (AskCoreTests 1,277, AskUITests 956, AskCrossPostureTests 138,
-#   AskEvaluationsTests 78, AskReadmeApproachableTests 6).
+#   in: 2,504 (AskCoreTests 1,277, AskUITests 995, AskCrossPostureTests 139,
+#   AskEvaluationsTests 87, AskReadmeApproachableTests 6).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 3,077. The gate's record holds it, and the
+#   runs' count less the skipped: 3,160. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=2455
-SWIFT_TEST_FLOOR=3077
+SWIFT_TEST_FUNCTIONS_FLOOR=2504
+SWIFT_TEST_FLOOR=3160
+
+# The keys the compiler extracted, against the catalogs: with the type of each
+# value a key carries, which scripts/check-strings.py can't read in the source.
+compiled_keys() { # scratch log
+  python3 -I scripts/check-strings.py --compiled "$1" ||
+    fail "the keys the package looks up aren't in its catalogs as the compiler writes them (above) — $2"
+}
+
 step_test() {
-  local scratch="$work/coldtest" log="$logs/swift-test.log" events="$logs/swift-test.events.jsonl"
+  local scratch log="$logs/swift-test.log" events="$logs/swift-test.events.jsonl"
   local ran left passed per floor host stream=()
-  rm -rf "$scratch"
+  make_scratch test
   floor=$(sed -nE 's/.*\.macOS\("([0-9.]+)"\).*/\1/p' Package.swift | head -n 1)
   host=$(sw_vers -productVersion)
   if [ "${GITHUB_ACTIONS:-}" = true ] && [ -n "$floor" ] && [ "$host" != "$floor" ] &&
@@ -328,6 +350,7 @@ step_test() {
       exit 1
     fi
     no_warnings "$log" "from swift build --build-tests" || exit 1
+    compiled_keys "$scratch" "$log"
     echo "::warning title=Package tests built, not run::This runner's macOS $host is under AskKit's macOS $floor floor, so the test bundles can't load. The push gate runs them; CI does once the runner image reaches macOS $floor."
     return 0
   fi
@@ -367,6 +390,7 @@ step_test() {
   say "$ran tests run"
   [ -z "${PREPUSH_LIB:-}" ] || say "$passed tests passed, each argument of a parameterized test apart"
   no_warnings "$log" "from swift test" || exit 1
+  compiled_keys "$scratch" "$log"
   tests_passed "$passed"
 }
 
@@ -395,10 +419,7 @@ step_test() {
 # baseline's belong to a released tree built with a newer Xcode, so they aren't
 # this change's to fix. Cold, because the digester keeps the baseline it dumped
 # for a tag in its scratch and reuses it, and one an older Xcode dumped isn't
-# the next one's to compare with. It takes about 30 seconds. Each run builds in
-# a scratch folder of its own, gone when the script exits: two runs that shared
-# one failed as the second emptied it under the first (`rm: Directory not
-# empty`).
+# the next one's to compare with. It takes about 30 seconds.
 step_api() {
   local allowlist=.github/api-breakage-allowlist.txt scratch log="$logs/api.log"
   local bad baseline breaks
@@ -415,9 +436,7 @@ step_api() {
   fi
   baseline=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null) ||
     fail "no release tag (v*) in HEAD's history to compare the API with: fetch the tags (git fetch --tags), and the history, which a shallow clone lacks (on CI, fetch-depth: 0)"
-  api_scratch=$(mktemp -d "$work/api.XXXXXX")
-  trap 'rm -rf "$api_scratch"' EXIT
-  scratch=$api_scratch
+  make_scratch api
   say "public API against $baseline"
   if logged "$log" swift package --scratch-path "$scratch" diagnose-api-breaking-changes "$baseline" \
       --breakage-allowlist-path "$PWD/$allowlist"; then
@@ -511,15 +530,15 @@ ios_sim() {
 # a known issue as an expected failure, not a pass. One floor a way of counting,
 # as `step_test`'s:
 # - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
-#   test function once: 2,399.
+#   test function once: 2,456.
 # - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart:
-#   3,020.
+#   3,110.
 # Like `step_test`'s, both leave no room and move with the tests.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
-IOS_TEST_FUNCTIONS_FLOOR=2399
-IOS_TEST_FLOOR=3020
+IOS_TEST_FUNCTIONS_FLOOR=2456
+IOS_TEST_FLOOR=3110
 step_build_ios_tests() { # simulator
   local log="$logs/build-ios-tests.log"
   say "AskKit-Package tests, built for iPhone 18 Pro ($1)"

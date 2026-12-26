@@ -14,11 +14,15 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 Menu icons and AskKit's quieter text are easier to read, most of all in dark mode and in an app that sets
 text colors of its own. The question bar in a tab bar slot leaves with the page a tap opens, and an app can
-say in its own words that it couldn't read its data. The new API is an addition: a host that uses none of it
+say in its own words that it couldn't read its data. A Siri question leaves the open chat its cards, and an
+evaluation no longer counts an answer it couldn't judge as right. The new API is an addition: a host that uses none of it
 updates with no change to its code.
 
 ### Added
 
+- **`AskEvaluations`: what a run couldn't judge.** `AskTurnRecord.isUnjudged` is true for an answer with no
+  fault found and a check that couldn't be made, and `AskEvaluationReport.Tally.unjudged` counts them.
+- **`AskTurnRecord.tierChoice`: the engine's line on the tier it chose**, which was one of the lines in `log`.
 - **`AskError.couldNotReadData`: a tool can say that the app's own data couldn't be read.** Throw it from a
   tool, from `search(_:context:)` or from `deterministicAnswer(for:)`, and the question fails with Try Again
   under it. A tool that says it found nothing instead has the model tell the reader that they own nothing.
@@ -29,9 +33,52 @@ updates with no change to its code.
 - **`AskScreen.quietTextColor(_:)`: the color of the screen's quieter text**, for a screen on a colored
   ground. AskKit's gray is measured on white, black and the system's grays, and on a pink like #F2A6A6 it is
   3.5:1. With no color the text is that gray, as before.
+- **`AskConversationStore.deleteSavedChats()`: delete the chats an earlier version of the app saved.** For an
+  app whose domain moved from `AskPersistence.thread` to `.perLaunch`: the chats saved before stayed on the
+  device with no screen to show or delete them. It says whether every one is gone. On a domain that keeps its
+  chats it deletes nothing, since Delete All Chats is the reader's there.
+- **`AskCommands` on iPad**: New Chat, Send, Stop and the newest turn's Copy Question, Copy Answer, Edit &
+  Resend and Ask Again are in the File menu of iPad's menu bar, as they are on the Mac. A host that wrapped its
+  `.commands` in `#if os(macOS)` widens it to `#if os(iOS) || os(macOS)`.
+- **Earlier Chats in the menu bar**, under New Chat: it opens the focused window's list. It is disabled in an
+  app that keeps no chats, and while the list is on screen beside iPhone Duo's fold.
+
+### Changed
+
+- **An answer an evaluation couldn't judge is neither right nor wrong.** A `tools` expectation can ask a model
+  to compare an argument (`.naturalLanguage`), and where that model failed the check counted as passed. Now
+  `AskTurnRecord.isRight` is false for such an answer, its metric is ignored, so no rate counts it, and the
+  report says "not judged" and gives the reason under its table. A check of your own that throws still fails
+  the answer.
+- **A run's records are for you alone to read.** They hold whole prompts and what your tools returned, so
+  `AskEvaluations` makes their folder and files readable by their owner only. A folder that is there already
+  keeps its permissions.
+- **A link in an answer is underlined wherever color alone wouldn't do.** Where the app's accent is under 4.5:1
+  on the screen's ground, as the system blue is on white, a name that opens its row is drawn in the answer's own
+  color and underlined. An accent that passes keeps its color, and is underlined under Button Shapes,
+  Differentiate Without Color and Increase Contrast.
+- **A row behind the evidence line is never cut.** Its detail goes under its title where one line doesn't hold
+  both, at every text size, and a long title wraps.
+- **Menu items and buttons share one style of capitals in English**: Copy Question, Copy Answer, Ask Again,
+  Don't Suggest This, Earlier Chats, Current Chat, Show Options, Not Now and Jump to Latest. A UI test that
+  finds one by its old English label no longer does; find it by its identifier (`AskAccessibility`).
 
 ### Fixed
 
+- **Translations agree with each other and with Apple's terms.** On a Mac, the line that Private Cloud Compute
+  isn't available says "this Mac" in every language, and wording is corrected in 21 of them.
+- **A number is found in an answer whichever space parts its thousands.** "12 000" typed with an ordinary space
+  never matched an answer that wrote it with a no-break one, as French and other languages do.
+- **`ASK_EVAL_ONLY` takes a question with a comma in it**, and setting `AskEvaluationRun.runs` under 1 asks
+  once, as making a run with such a count did already.
+- **A report names the records it couldn't read**, a file or the whole folder, where it left them out and gave
+  its totals as if they had never been there.
+- **An evaluation of a sample with a `locale` opens every request for that locale**, the follow-ups' own
+  request included, and a turn that starts over no longer counts the rows it read before.
+- **docs/ADOPTING.md says who may ask an App Intent.** App Intents' default runs one on a locked device, so an
+  intent that answers about the reader's own things sets `authenticationPolicy`. It also says that a first
+  answer has to call a tool on Private Cloud Compute too: only the limit of three calls is the device's alone.
+- **README.md's sample conversion keeps the digits it is given.** 1234.567 km came to "1.23457e+06 m".
 - **A question from Siri or Shortcuts no longer costs the chat its cards.** In an app whose domain sets
   `answersAfterFirstCalls` and keeps its proposing tools in a `conversationOnly` group, an `answerOnce(_:)` on
   the screen's engine left the open chat answering a request for a change in words, with no card to confirm,
@@ -54,6 +101,50 @@ updates with no change to its code.
 - **Quieter text holds 4.5:1 in light mode in three more places**: the date of the open chat beside iPhone
   Duo's fold, on its wash of the accent; the line under "No earlier chats"; and the detail of an
   `AskSnippetRow` on a Siri or Shortcuts card, which was 3.44:1 on white.
+- **A yes, a no or a thumb given to a saved answer as the app opens is kept.** Until the engine had taken the
+  chat's last turns, what the reader did to a card on screen wasn't saved, and the next launch asked again.
+- **The first question of a launch is warmed for while a slow `overview` is still out.** The model's session was
+  warmed once the overview had been read, so in an app whose overview takes a while, a reader who typed at once
+  got no warm.
+- **An earlier chat deleted just after New Chat ends it stays deleted, and tapped, it opens.** Where the chat
+  had been opened while the device couldn't write to its storage, its row in the list named a chat that isn't
+  on disk until the list was read again: deleted, the chat came back, and tapped, it looked gone.
+- **New Chat after a chat that couldn't be read no longer leaves the new one unsaved** when that chat's file had
+  already gone.
+- **A tile or a card tapped twice before its page comes in opens one page.** The second tap pushed the item
+  again (`askItemDestination(for:path:destination:)`), or opened the app's editor again.
+- **The button on the question bar in a tab bar slot runs the action the app passed last.** It ran the one from
+  before, where the action changed and its symbol didn't.
+- **On visionOS, Return while an input method is composing goes to the input method**, as on iPhone, iPad and
+  the Mac. Typing Japanese, Chinese or Korean on a hardware keyboard, it could send the text unconverted.
+- **A photo pasted into the question that can't be read says so**, where the paste did nothing. A pasted photo
+  is also read with its long side at 4,096 pixels at most, so a small file with huge dimensions can't take the
+  device's memory.
+- **An answer's text no longer waits for the clock when the clock is set back.** Text that had just come in
+  stayed invisible until the clock caught up.
+- **Dates such as "Yesterday" change at the start of the day** where daylight saving begins at midnight and the
+  day starts at one.
+- **An item's detail shows when its title only holds it inside another word**: "Martin Eden" no longer hides
+  "Art".
+- **`askDrawsAtRest` draws a picture that lands late at full strength**, as it does everything else, where a UI
+  test could catch it fading in.
+- **VoiceOver's focus goes on when the control it was on goes.** Jump to Latest takes it to what the newest
+  turn has to read, Don't Suggest This to the chip beside the one it took, and Remove photo to the question's
+  field. New Chat where Ask can't serve takes it to the reason, not to a disabled field.
+- **VoiceOver hears what only the screen said**: that an answer is a card waiting for a yes, where it heard
+  "Answer ready"; that a saved chat couldn't be opened; that a photo has been attached; and that a question or
+  an answer has been copied. Where the caption naming what answers is an item of its own in the bar, it says
+  what it names: "Answering: On device".
+- **A card's confirm button keeps its name for VoiceOver while the app works**, where it had none until the action
+  was over.
+- **A card whose outcome isn't known says so**: "Can't tell whether this was done", where it stood with no
+  buttons and no line after the app quit in the middle of the action.
+- **A question, a chat's title and a Siri or Shortcuts card read right to left in an Arabic or Hebrew app**
+  when their first word is a Latin name, as the answer already did.
+- **The thumbs under an answer take `quietTextColor(_:)`**, as the line beside them does.
+- **A date in the list of chats starts with a capital** where it stands alone: "Yesterday".
+- **The mark between an evidence row's title and its detail is the language's own**, a full-width dot in
+  Japanese.
 
 ## [0.11.0] - 2026-12-21
 
