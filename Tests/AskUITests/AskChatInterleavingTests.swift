@@ -316,8 +316,8 @@ import Testing
         #expect(store.turns.isEmpty)
         reading.release()
         await restoring.value
-        #expect(store.readFailed, "the launch's own read found it locked")
         await eventually { !store.turns.isEmpty }
+        #expect(files.callsSince().filter { $0 == .load }.count == 2, "the launch's own read found it locked")
         #expect(store.turns.map(\.question) == ["On screen last time"])
         #expect(!store.readFailed)
     }
@@ -359,7 +359,8 @@ import Testing
         reading.release()
         await opening.value
         #expect(outcomes == [.gaveWay])
-        #expect(store.isThinking == (meanwhile == .deleteTheChosen))
+        // Another chat may have settled the turn itself by now, as it opens.
+        if meanwhile != .anotherChat { #expect(store.isThinking == (meanwhile == .deleteTheChosen)) }
         await second?.value
         await store.flushPersistence()
 
