@@ -835,7 +835,7 @@ final class AskComposerFaceStyle {
 /// What the face draws of a screen's style, for the screen to tell when it
 /// changes: the accent, and the accessory button's glyph, words and
 /// identifier. Not its action, a closure, which can't be compared: the
-/// screen hands that over on every pass (`AskScreen.slotFaceLook`).
+/// screen hands that over on every pass (`AskSlotReports`).
 nonisolated struct AskComposerFaceLook: Equatable {
     var accent: Color
     var systemImage: String?

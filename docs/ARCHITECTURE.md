@@ -1322,6 +1322,25 @@ and persists, restores and archives the thread.
 - **Shape.** It publishes the thread's shape apart from its contents, so a streaming answer re-renders
   one row, not the screen: measured, one turn went from 44 screen bodies to 5.
 
+### The screen's parts
+
+`AskScreen` arranges the thread, the first screens and the bars, and owns what only a view can: the
+composer's focus, VoiceOver's, the scroll view's reader and the panes beside a fold. What it does with
+three things that happen to it is worked out in types of their own, which take events and say what
+follows, so each is tested without a screen:
+- `AskComposerRaise`: when the composer is up and when it rests in a host's slot, from the field's focus,
+  the keyboard, and no keyboard where one was due.
+- `AskHostFocus`: whether the field takes a host's request for the composer, hands it to another window's
+  screen, or lets it go.
+- `AskTipSurfaces`: when a tip may show, and how long its surface has to hold first.
+
+A part of the screen that reads little of its state is a view or a modifier of its own, so a change runs
+that part's body and not the whole screen's: the composer's bar (`AskComposerBar`), which alone hears a
+keystroke, the pill (`AskJumpPill`), the banners, what a host's slot is told (`AskSlotReports`), what
+VoiceOver is told (`AskScreenAnnouncements`), and the bars (`AskScreenBars`, `AskScreenToolbar`). The
+thread and the first screen stay in `AskScreen`: each reads most of what the screen holds, and the thread's
+scrolls are asked for where its `ScrollViewReader` is.
+
 ### Stage
 
 `AskStage` is the one animation key a turn can reach. It changes only with the thread's shape: a turn

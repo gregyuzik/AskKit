@@ -227,7 +227,7 @@ struct AskQuestionBubble: View {
                 // comes and goes behind the bubble (`askPopoverTip`), so the
                 // bubble keeps its identity as it becomes the newest or stops
                 // being it. Scrolled from between the bars, the bubble takes
-                // the tip with it (`AskScreen.tipGates`).
+                // the tip with it (`AskTipSurfaces.gates(of:)`).
                 //
                 // **Above or below, whichever has room**, on iOS and
                 // visionOS (`menuTipSide`).
