@@ -6,8 +6,7 @@
   `nonisolated`, `@Sendable` closures and `Sendable` values.
 - **`nonisolated` everywhere public.** Every public enum, struct, protocol and extension in AskCore is
   `nonisolated`, the `AskDomain` defaults extension included, and so is anything internal that runs off
-  the main actor: statics read there, and types used there, such as `NetworkReachability` in
-  `AppleModelSeam.swift`. Without it a public type's conformances are the main actor's
+  the main actor: statics read there, and types used there, such as `AskNetworkReachability`. Without it a public type's conformances are the main actor's
   (`InferIsolatedConformances`), and an off-main decode can't use its `Codable`. The exceptions are the
   actors, and `AskModelStatus`, which is `@MainActor @Observable` on purpose.
 - **Only one target can catch it.** The other test targets share the posture. `AskCrossPostureTests` has

@@ -9,7 +9,7 @@ import Synchronization
 /// reads it before each step of the request, so the mode can change inside
 /// one request, after a tool call, which `GenerationOptions.toolCallingMode`
 /// can't: a request asked `.required` that way calls tools until the turn's
-/// deadline (the architecture trial's arm T, 23 and 26 calls and no answer).
+/// deadline, and never answers.
 ///
 /// `AppleAskSession` writes a new one before each request, from
 /// `AskGenerationRequest.requiresToolCall`, `maximumToolCalls` and
@@ -80,9 +80,7 @@ nonisolated extension SessionPropertyValues {
 ///
 /// **Why the limit binds here, and not in the profile.** The profile turns a
 /// request's tools off only between steps, and a step's parallel calls all
-/// run: in the final rule run 33 of 314 asks passed the limit of 3, with a
-/// median of 4 calls, and one English follow-up made 19 in one step and took
-/// 21.9 s.
+/// run, so one step can pass any limit the profile sets.
 ///
 /// **Why the calls are counted here, and not in the session property.** A
 /// step's parallel calls reach the profile's `onToolCall` at once, and an
@@ -278,7 +276,7 @@ nonisolated struct AskLimitedTool<Base: Tool>: Tool {
 /// mode from `required` to `allowed` after the first tool call, which lets
 /// the model produce a final response", with `RecipeDynamicProfile`'s
 /// `Profile { … }.toolCallingMode(toolCallCount < 1 ? .required : .allowed)`
-/// and `.onToolCall { toolCallCount += 1 }`. Two departures, each measured:
+/// and `.onToolCall { toolCallCount += 1 }`. Two departures:
 /// the calls are counted in `budget`, not the session property (parallel
 /// calls lost increments), and the request's limit turns the mode to
 /// `.disallowed`, the page's other exit ("changing the mode dynamically").
@@ -287,11 +285,9 @@ nonisolated struct AskLimitedTool<Base: Tool>: Tool {
 ///
 /// **Why a profile.** Under `.retrieval` and `.toolCall` a fresh session's
 /// first answer used to be written before anything was read, then thrown
-/// away and asked again with rows the app found (the grounded retry), about
-/// 8 s for a Japanese question. A request that has to call a tool before it
-/// answers is grounded by the time it writes, at 0.58× that time in Japanese
-/// and 0.95× in English, 60 of 60 first asks grounded and ended by themselves
-/// (the architecture trial's arm Tp and its re-measure).
+/// away and asked again with rows the app found (the grounded retry), two
+/// generations for one answer. A request that has to call a tool before it
+/// answers is grounded by the time it writes, in one.
 ///
 /// **On both tiers.** `model` is the tier's, as Apple's Origami sample builds
 /// every mode from one `DynamicProfile` and picks the model per profile

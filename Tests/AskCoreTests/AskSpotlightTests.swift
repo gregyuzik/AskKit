@@ -213,6 +213,19 @@ nonisolated private let notWorking = "The search isn't working right now, so wha
         #expect(await context.collector.rows.map(\.id) == ["b1", "b2"])
     }
 
+    /// An item the app no longer has is left out of the count wherever it is
+    /// in the list, past the last row shown too.
+    @Test func anItemGonePastTheLastRowShownIsNotCounted() async throws {
+        let context = AskToolContext<FakeRow>(collector: AskCollector(), relay: AskActivityRelay(), rowLimit: 1, tier: .onDevice, isConversation: true)
+        var items = AskSpotlightItems("books") { found in
+            found.id.hasPrefix("gone") ? nil : FakeRow(id: found.id, displayTitle: found.title)
+        }
+        items.index = standIn.index(["": [hit("b1", "One"), hit("gone1", "Gone"), hit("b2", "Two"), hit("gone2", "Gone too")]])
+        let said = try await AskSpotlightTool(items, context: context).call(arguments: AskSpotlightQuery(words: []))
+        #expect(said == "Total found: 2.\nOne\n(1 more, not shown)")
+        #expect(await context.collector.rows.map(\.id) == ["b1"])
+    }
+
     // MARK: - The arguments
 
     /// The schema offers only what the app's items can be searched by.
@@ -283,6 +296,18 @@ nonisolated private let notWorking = "The search isn't working right now, so wha
     /// "records" is in no record's words: the kind says it already.
     @Test func aWordThatRepeatsTheKindIsLeftOut() {
         #expect(search(AskSpotlightQuery(words: ["Records", "record", " jazz ", "", "any"], kind: "record")).words == ["jazz"])
+    }
+
+    /// An app with one kind has no kind to choose, so "books" comes as a word,
+    /// and no book has it among its own.
+    @Test func aWordThatRepeatsTheOnlyKindIsLeftOut() {
+        let items = AskSpotlightItems("books", kinds: ["Book": "app.books"])
+        let search = AskSpotlightSearch(AskSpotlightQuery(words: ["books", "jazz"]), of: items)
+        #expect(search.words == ["jazz"])
+        #expect(search.filters == [#"domainIdentifier == "app.books""#])
+        #expect(AskSpotlightSearch(AskSpotlightQuery(words: ["Book"]), of: items).words.isEmpty)
+        // Of two kinds, one only named in the words is still looked for.
+        #expect(self.search(AskSpotlightQuery(words: ["books"])).words == ["books"])
     }
 
     /// Only a model not held to the schema can write one, and it is still
@@ -394,6 +419,18 @@ nonisolated private let notWorking = "The search isn't working right now, so wha
         }
         #expect(await !Shelf(hung).overview().isEmpty)
         #expect(await !Shelf(StandIn().index { _, _ in throw CocoaError(.featureUnsupported) }).overview().isEmpty)
+    }
+
+    /// An item the app no longer has is nothing to ask about.
+    @Test func theOverviewLeavesOutWhatTheAppNoLongerHas() async {
+        var shelf = Shelf(StandIn().index([:]))
+        var items = AskSpotlightItems<AskSpotlightRow>("books", row: { $0.id == "gone" ? nil : $0 })
+        items.index = StandIn().index(["": [hit("gone", "Gone")]])
+        shelf.spotlight = items
+        #expect(await shelf.overview().isEmpty)
+        items.index = StandIn().index(["": [hit("gone", "Gone"), hit("b1", "One")]])
+        shelf.spotlight = items
+        #expect(await shelf.overview().total == 1)
     }
 
     /// Items in English are looked for in English, by the tool and by the

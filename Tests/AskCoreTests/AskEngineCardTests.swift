@@ -504,7 +504,7 @@ nonisolated private struct ScriptedSeam: AskModelSeam {
             model: model, tools: [ScriptedSearch(), CardOffer(context: context)], instructions: instructions
         )
         return AskSessionBox(session: AppleAskSession(
-            session: AppleModelSeam.revertingOnFailure(session), toolCalls: toolCalls,
+            session: session, toolCalls: toolCalls,
             contextSize: 8192, answerCap: nil, planCap: nil
         ) { LanguageModelSession(model: model, instructions: $0) }, tier: tier)
     }

@@ -25,8 +25,12 @@ nonisolated struct AskSpotlightSearch {
         // schema can write, is still something to look for.
         let words = query.words + (kind == nil && asked != Self.anyKind ? [asked] : [])
         // "records" is in no record's words, and the filter says it already.
+        // An app with one kind offers no choice of it, and every search is of
+        // that kind.
         var seen: Set<String> = ["", Self.anyKind]
-        if let kind { seen.formUnion([folded(kind.name), folded(kind.name) + "s"]) }
+        if let kind = kind ?? (kinds.count == 1 ? kinds.first : nil) {
+            seen.formUnion([folded(kind.name), folded(kind.name) + "s"])
+        }
         self.words = words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { seen.insert(folded($0)).inserted }
 
         let order = query.order.flatMap(AskSpotlightOrder.init) ?? .bestMatch

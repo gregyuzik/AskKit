@@ -137,6 +137,12 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     /// starts a new session seeded with `record` (`AskSession.seed(_:)`),
     /// or with a recap of it, rather than building on this one.
     var needsFreshSession: Bool
+    /// Whether the session's transcript ends at the thread's newest answer,
+    /// so a verdict on that answer can take the transcript along
+    /// (`AskEngine.recordFeedback(_:isLatestTurn:)`). Not the same as going
+    /// on: a reply that reached its token cap is on a session no question
+    /// goes on on, and it is that session's last.
+    var holdsItsAnswer: Bool
     /// What the last answer was about, as the DOMAIN reads it: tiles for one
     /// domain, tiles or else the rows its prose names for another. A
     /// follow-up's "those" resolves against exactly this list, so it is stored
@@ -154,6 +160,7 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
         record: [AskRecordedExchange] = [],
         appRetrieved: Bool = false,
         needsFreshSession: Bool = false,
+        holdsItsAnswer: Bool = true,
         lastReferent: [String] = []
     ) {
         self.tier = tier
@@ -165,6 +172,7 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
         self.record = record
         self.appRetrieved = appRetrieved
         self.needsFreshSession = needsFreshSession
+        self.holdsItsAnswer = holdsItsAnswer
         self.lastReferent = lastReferent
     }
 
@@ -345,30 +353,14 @@ nonisolated package enum AskContinuation {
             .joined(separator: ", ")
     }
 
-    /// The prompt a follow-up sends: the question, and the titles the last
-    /// answer was about, so "which of those…" has a list behind it rather
-    /// than an inference. A kept session's follow-up sends it, and so does a
-    /// seeded session's first (`AskSession.seed(_:)`), the referent straight
-    /// before the question. Its head (`followUpPromptHead(referentTitles:)`)
-    /// is built apart, so whatever is built from the opening alone, such as
-    /// a prewarm's prefix, can't drift from the prompt. On device the engine
-    /// ends it with the answer language (`languageLine(_:tier:)`).
-    static func followUpPrompt(question: String, referentTitles: [String]) -> String {
-        followUpPromptHead(referentTitles: referentTitles) + AskPrompt.fencedQuestion(question)
-    }
-
-    /// A follow-up prompt's opening, known before its question is: the line
-    /// naming the titles the last answer was about (`referentLine(_:)`), or
-    /// nothing when it named none.
-    static func followUpPromptHead(referentTitles: [String]) -> String {
-        referentLine(referentTitles) ?? ""
-    }
-
     /// Everything a follow-up's prompt sends ahead of its fenced question, a
     /// kept session's and a seeded one's alike: the recap of what a seed
     /// left out, then `lead` (the photo lines, the scope's line and "Another
-    /// pick"'s steer, the turn's own), then the head
-    /// (`followUpPromptHead(referentTitles:)`).
+    /// pick"'s steer, the turn's own), then, straight before the question, the
+    /// titles the last answer was about (`referentLine(_:)`), so "which of
+    /// those…" has a list behind it rather than an inference. The engine
+    /// follows it with the fenced question and, on device, the answer language
+    /// (`languageLine(_:tier:)`).
     ///
     /// **One builder for the prompt and its prewarm.** `AskEngine` builds a
     /// follow-up's prompt with it, and the warm builds the prefix it passes
@@ -380,7 +372,7 @@ nonisolated package enum AskContinuation {
     /// eagerly and reduce latency for the future request"
     /// (`LanguageModelSession.prewarm(promptPrefix:)`).
     static func followUpPromptOpening(recap: String?, lead: String, referentTitles: [String]) -> String {
-        (recap ?? "") + lead + followUpPromptHead(referentTitles: referentTitles)
+        (recap ?? "") + lead + (referentLine(referentTitles) ?? "")
     }
 
     /// What every prompt an on-device session streams ends with when the
@@ -390,9 +382,8 @@ nonisolated package enum AskContinuation {
     ///
     /// **Why the end of the prompt too.** On device the model reads tool
     /// listings in English straight before it answers, and the language is
-    /// otherwise said only at the top of the instructions: in the docs
-    /// probe's arm B, Korean asks were answered in Korean 38 of 48 times
-    /// against main's 48 of 48, one question's first ask 2 of 6. Apple:
+    /// otherwise said only at the top of the instructions, where some
+    /// answers passed it by and came in English. Apple:
     /// "Prompting an on-device foundation model", *Iterate and improve
     /// instruction following*: "Repeat yourself: Try repeating key
     /// instructions at the end of your input to emphasize the importance";
@@ -427,7 +418,7 @@ nonisolated package enum AskContinuation {
     /// the planner's alone, so only the planner takes it.
     ///
     /// **One line for both sessions**: a follow-up's prompt opens with it too
-    /// (`followUpPromptHead(referentTitles:)`). It names the titles and
+    /// (`followUpPromptOpening(recap:lead:referentTitles:)`). It names the titles and
     /// nothing more: what a word like "those" in the question refers to is
     /// the model's to read from it.
     static func referentLine(_ titles: [String]) -> String? {
@@ -590,15 +581,12 @@ nonisolated package enum AskContinuation {
     /// off, and the model answers from what they found.
     ///
     /// **Why a limit.** A session that has to call a tool before its first
-    /// answer (`AskToolCallingProfile`) searched one title at a time when
-    /// asked a Japanese follow-up such as "which of those is the oldest": 7
-    /// of 40 such follow-ups made 4 or more calls, one made 22 and took
-    /// 23.3 s (the architecture trial's re-measure of arm Tp). **Why 3:**
-    /// first and next asks alike took a median of one or two calls in
-    /// Japanese and English; the most a first ask made was 4, searching each
-    /// of the demo's four kinds in turn, which this cuts to 3. The rule run
-    /// that judges the whole change measures whether 3 holds, and this is the
-    /// one place it is set.
+    /// answer (`AskToolCallingProfile`) can search one title at a time when
+    /// asked a follow-up such as "which of those is the oldest", for as long
+    /// as the last answer had titles. **Why 3:** a question takes one or two
+    /// calls as a rule, a search and another where the first missed, and one
+    /// more leaves room for a question about several kinds of thing. This is
+    /// the one place it is set.
     ///
     /// **It binds where the calls run** (`AskLimitedTool`): a step's
     /// parallel calls past it never reach the host's tool.

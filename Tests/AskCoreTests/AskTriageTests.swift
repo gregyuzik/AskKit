@@ -364,6 +364,14 @@ import Testing
         #expect(AskTriage.askError(from: offline, tier: .privateCloud) == .model(tag: "ToolCallError(NSURLErrorDomain#-1009)"))
     }
 
+    /// A generation the host's hold stopped says what a session the hold
+    /// kept from being built says (`AskInferenceHold`), and stays retryable.
+    @Test func aHeldGenerationCouldNotBeAnswered() {
+        for tier in [AskTier.onDevice, .privateCloud] {
+            #expect(AskTriage.askError(from: AskInferenceHold.HeldError(), tier: tier) == .couldNotAnswer)
+        }
+    }
+
     /// A cancellation, bare or inside a tool's failure, is a stop.
     @Test func aCancellationReadsAsAStop() {
         #expect(AskTriage.askError(from: CancellationError(), tier: .privateCloud) == .stopped)

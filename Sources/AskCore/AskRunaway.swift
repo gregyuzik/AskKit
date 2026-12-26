@@ -9,8 +9,7 @@ import Foundation
 /// **What a runaway is.** The on-device model writes a reply, takes a field
 /// for finished, closes it with `」` or `,` where the reply closes it with
 /// `"`, writes the reply's `]}` and its end-of-turn token as text, and runs on
-/// to the cap, about 20 s, on tokens nothing reads. Measured in #145's runs,
-/// nearly all in Japanese, it takes one of two shapes:
+/// to the cap on tokens nothing reads. It takes one of two shapes:
 ///
 /// - **It cycles.** The snapshots keep coming, each with the reply's
 ///   structure in the field the model is writing: `}ctrl46}ctrl46…` after
@@ -19,15 +18,13 @@ import Foundation
 ///   about 60 tokens in.
 /// - **It stalls.** The snapshots stop, mid-sentence, for the rest of the
 ///   cap, and the structure arrives only with the cap's last snapshot. It
-///   runs on to the cap. A stop by the clock is no longer made: on device a
-///   first answer is held to a tool call (`AskToolCallingProfile`), the one
-///   generation a stall stop lost nothing in, and the final rule run's 314
-///   asks per arm made none (`final/result.md`).
+///   runs on to the cap. No clock stops it: that would lose nothing only in
+///   a generation the turn throws away, and on device a first answer is held
+///   to a tool call (`AskToolCallingProfile`), so there is none.
 ///
-/// **Stopping one ends the generation.** Letting the stream go cancels it,
-/// measured on device: the SDK's stream returns at once, the next generation
-/// starts at its usual speed, and the session rolls the stopped exchange back
-/// out of its transcript, prompt, tool calls and all, within 200 ms. So a
+/// **Stopping one ends the generation.** Letting the stream go cancels it:
+/// the SDK's stream returns at once, and the session then rolls the stopped
+/// exchange back out of its transcript, prompt, tool calls and all. So a
 /// stopped turn's session no longer holds the turn the reader saw, and the
 /// next question starts a new session seeded with the engine's record of the
 /// thread (`AskConversation.needsFreshSession`, `AskSession.seed(_:)`).

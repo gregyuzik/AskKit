@@ -128,12 +128,16 @@ nonisolated enum AskStoredFile {
     /// A file's bytes, read whole, or `CocoaError(.fileReadTooLarge)` for a
     /// file past `maxBytes`, refused before a byte of it is read. A missing
     /// file throws `fileReadNoSuchFile` (260), as `Data(contentsOf:)` does.
+    ///
+    /// The size is that of the file the read opens: `attributesOfItem` gives
+    /// a symbolic link's own, a few bytes whatever it leads to.
     static func contents(of file: URL) throws -> Data {
-        let attributes = try FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))
+        let opened = file.resolvingSymlinksInPath()
+        let attributes = try FileManager.default.attributesOfItem(atPath: opened.path(percentEncoded: false))
         if let size = (attributes[.size] as? NSNumber)?.intValue, size > maxBytes {
             throw CocoaError(.fileReadTooLarge)
         }
-        return try Data(contentsOf: file)
+        return try Data(contentsOf: opened)
     }
 
     /// The names in `folder`: none for a folder that isn't there, and nil for

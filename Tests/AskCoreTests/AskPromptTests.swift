@@ -1160,8 +1160,14 @@ import Testing
         #expect(AskReplyReader.partial("The _") == "The")
     }
 
-    @Test func partialsDropAnUnclosedOpener() {
-        #expect(AskReplyReader.partial("The **Abbey") == "The Abbey")
+    /// A name being written keeps its opening mark, which the screen draws
+    /// bold from the first letter. One that opens no name goes.
+    @Test func partialsKeepTheOpenerOfANameBeingWritten() {
+        #expect(AskReplyReader.partial("The **Abbey") == "The **Abbey")
+        #expect(AskReplyReader.partial("The **Abbey*") == "The **Abbey")
+        #expect(AskReplyReader.partial("The **Abbey**") == "The **Abbey")
+        #expect(AskReplyReader.partial("The **Abbey\nRoad") == "The **Abbey\nRoad")
+        #expect(AskReplyReader.partial("The** Abbey") == "The Abbey")
     }
 
     @Test func partialsKeepAClosedPair() {
