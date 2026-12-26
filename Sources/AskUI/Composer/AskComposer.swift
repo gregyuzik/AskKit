@@ -283,9 +283,10 @@ public struct AskComposer: View {
     /// (`AskContrast.ground(isLight:tint:)`), white at half strength is
     /// 3.86:1 on yellow (#FFD60A), 4.03:1 on mint (#63E6E2) and 4.42:1 on cyan
     /// (#64D2FF); their tints go to 0.43, 0.45 and 0.49. Every dark accent
-    /// keeps half, as every accent does in light mode, where black on the
-    /// lightest tint is over 10:1. visionOS keeps half: its tint is a faint
-    /// fill on the window's glass (`AskGlass.visionTintOpacity`).
+    /// keeps half, as every accent does in light mode, where black is 5.28:1
+    /// on the darkest tint there is, a black accent's. visionOS keeps half:
+    /// its tint is a faint fill on the window's glass
+    /// (`AskGlass.visionTintOpacity`).
     static func tint(for accent: AskContrast.RGB, isLight: Bool) -> Double {
         #if os(visionOS)
         tint
