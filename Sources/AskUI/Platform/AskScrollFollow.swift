@@ -276,7 +276,7 @@ final class AskScrollFollow {
     /// (`threadAppeared(lastTurn:streaming:at:)`), so its coming back into
     /// view isn't taken for an arrival. Ignored by observation for
     /// `lastGeometry`'s reason.
-    @ObservationIgnored private var arrivedTurn: UUID?
+    @ObservationIgnored private var arrivedTurn: AskShownTurn?
 
     /// When a chat read back or opened last appeared, until something else
     /// moves the thread (`isOpening(at:)`). Ignored by observation for
@@ -827,8 +827,9 @@ final class AskScrollFollow {
     /// lays out may arrive before this does, with the foot already moved.
     ///
     /// A follow that has seen no turn arrive is a new screen's, or one New
-    /// Chat replaced, so a thread opened again from the chats goes to its end
-    /// as before.
+    /// Chat replaced. And a chat opened again from the chats is another
+    /// showing of its last turn (`AskShownTurn`), whatever this follow last
+    /// saw, so it goes to its end as any chat opened does.
     ///
     /// **Told what is streaming, because the screen may be built mid-stream.**
     /// One store can stand behind a screen in each of several windows, and a
@@ -844,7 +845,7 @@ final class AskScrollFollow {
     /// `opens` says the last turn came with its answer, a chat read back or
     /// opened rather than a question just asked (`isOpening(at:)`).
     func threadAppeared(
-        lastTurn: UUID, streaming: Bool, opens: Bool = false,
+        lastTurn: AskShownTurn, streaming: Bool, opens: Bool = false,
         at now: TimeInterval = Date.timeIntervalSinceReferenceDate
     ) -> Bool {
         if lastTurn == arrivedTurn, !leftFollowingAStream {

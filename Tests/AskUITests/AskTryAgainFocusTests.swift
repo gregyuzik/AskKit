@@ -30,14 +30,14 @@ import Testing
         #expect(failed.turn.hasContent)
         #expect(failed.turn.offersRetry(isNewest: true, whileThinking: store.isThinking))
 
-        let request = AskWaitRowFocus.retrying(failed.turn, after: failed.previous)
+        let request = AskWaitRowFocus.retrying(failed.turn, after: failed.previous, showing: store.showing)
         store.retry(failed.turn)
 
         let asked = try #require(store.pairedTurns.last)
         #expect(asked.turn.id != failed.turn.id)
         #expect(asked.previous?.id == failed.turn.id, "the failed turn kept its place")
         #expect(asked.turn.showsWaitRow)
-        #expect(AskWaitRowFocus.takes(request, firstTurn: false, after: asked.previous?.id))
+        #expect(AskWaitRowFocus.takes(request, firstTurn: false, after: asked.previous?.id, showing: store.showing))
         store.stop()
     }
 
@@ -61,14 +61,14 @@ import Testing
         #expect(!failed.turn.hasContent)
         #expect(failed.turn.offersRetry(isNewest: true, whileThinking: store.isThinking))
 
-        let request = AskWaitRowFocus.retrying(failed.turn, after: failed.previous)
+        let request = AskWaitRowFocus.retrying(failed.turn, after: failed.previous, showing: store.showing)
         store.retry(failed.turn)
 
         let asked = try #require(store.pairedTurns.last)
         #expect(store.turns.map(\.id) == [answered.id, asked.turn.id], "the re-ask took the failed turn's place")
         #expect(asked.previous?.id == answered.id)
         #expect(asked.turn.showsWaitRow)
-        #expect(AskWaitRowFocus.takes(request, firstTurn: false, after: asked.previous?.id))
+        #expect(AskWaitRowFocus.takes(request, firstTurn: false, after: asked.previous?.id, showing: store.showing))
         store.stop()
     }
 
@@ -83,10 +83,10 @@ import Testing
         drewProse.write("Going by what you own,", at: 0)
         drewProse.failure = AskTurn<UIRow>.Failure(message: "Couldn't answer that.", isRetryable: true)
 
-        #expect(AskWaitRowFocus.retrying(drewNothing, after: earlier) == AskWaitRowFocus(after: earlier.id))
-        #expect(AskWaitRowFocus.retrying(drewNothing, after: nil) == AskWaitRowFocus(after: nil))
-        #expect(AskWaitRowFocus.retrying(drewProse, after: earlier) == AskWaitRowFocus(after: drewProse.id))
-        #expect(AskWaitRowFocus.retrying(drewProse, after: nil) == AskWaitRowFocus(after: drewProse.id))
+        #expect(AskWaitRowFocus.retrying(drewNothing, after: earlier, showing: 1) == AskWaitRowFocus(after: earlier.id, showing: 1))
+        #expect(AskWaitRowFocus.retrying(drewNothing, after: nil, showing: 1) == AskWaitRowFocus(after: nil, showing: 1))
+        #expect(AskWaitRowFocus.retrying(drewProse, after: earlier, showing: 1) == AskWaitRowFocus(after: drewProse.id, showing: 1))
+        #expect(AskWaitRowFocus.retrying(drewProse, after: nil, showing: 1) == AskWaitRowFocus(after: drewProse.id, showing: 1))
     }
 }
 

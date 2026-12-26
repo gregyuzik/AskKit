@@ -1,3 +1,5 @@
+import Foundation
+
 /// The forms `AskOnDiskFormatTests` pins, as a build of AskKit wrote them.
 ///
 /// JSON kept in Swift rather than in `.json` files beside the tests: a file a
@@ -8,6 +10,10 @@ nonisolated enum AskOnDiskFormatFixtures {
     /// `ask-thread.json` holding three turns, and a filing under `threads/`
     /// holding the same: one answered, one failed, one handed to the app,
     /// each stamped with the reader that read it (`AskThreadEntry.replyReader`).
+    ///
+    /// As builds before turns were saved with their ids wrote it, which is how
+    /// installs still hold it. A build since writes the same and each turn's
+    /// `id` (`threadIDs`), so what it writes is this with those put in.
     static let thread = #"""
     [
       {
@@ -94,8 +100,39 @@ nonisolated enum AskOnDiskFormatFixtures {
     ]
     """#
 
+    /// The ids `thread`'s turns have as this build writes them: ids of their
+    /// own, as a turn asked in it has.
+    static let threadIDs = [
+        "4C1D0F0E-6B0B-4F5E-9C37-2B8A5D1E7F60", "A7E3B9C2-51D4-4E8F-8B26-0C9D3F7A1E54", "0F8D6C3A-92B7-4A1C-A5E0-7D4B2F9E6C18"
+    ]
+
+    /// The ids they have where the file holds none (`AskTurnID`), worked out
+    /// apart from AskKit's code. A copy one build read is joined with a copy
+    /// another reads, so these never change.
+    static let threadDerivedIDs = [
+        "1B24D0A5-FFF0-8CB2-8AA3-8B0890277A6A", "99EFF5CC-A944-8DF2-9CD1-952B9D9B5128", "69D69BCA-A714-8704-98C0-A59F649DEB5E"
+    ]
+
+    /// And the ids of `olderThread`'s turns, which have no date: their words
+    /// give them.
+    static let olderThreadDerivedIDs = ["CECBA895-16DE-84C8-927C-4C220FCF1D4A", "7CC6D078-57C4-8BCD-A48C-90FB7E365860"]
+
+    /// And of `proposalInFlight`'s one turn.
+    static let proposalInFlightDerivedIDs = ["2BDFBE38-E6D1-8C31-88E0-D36CCA0BA9F9"]
+
+    /// The JSON objects of `fixture`, a thread's turns, with `ids` put in where
+    /// given, one a turn: what a build that saves turns with their ids writes
+    /// where an earlier one wrote `fixture`.
+    static func turns(of fixture: String, ids: [Any] = []) throws -> [[String: Any]] {
+        var turns = try JSONSerialization.jsonObject(with: Data(fixture.utf8)) as? [[String: Any]] ?? []
+        for (index, id) in ids.enumerated() { turns[index]["id"] = id }
+        return turns
+    }
+
     /// `threads/index.json`: the chats filed, newest first, and those whose
-    /// deletion hasn't taken yet.
+    /// deletion hasn't taken yet. A build that saves turns with their ids
+    /// writes a filing's first and last beside these keys (`firstTurn`,
+    /// `lastTurn`), and none for a summary that has none, as here.
     static let index = #"""
     {
       "deleted": ["F1E2D3C4-B5A6-4978-8695-A4B3C2D1E0F9"],

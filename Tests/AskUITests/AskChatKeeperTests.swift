@@ -158,7 +158,7 @@ import Testing
         let screen = Screen()
         let keeper = keeper(over: files, in: folder)
         keeper.save(from: screen)
-        #expect(await keeper.saveTheYes(to: AskDiskTurn(question: "", askedAt: .now), from: screen)?.value == false)
+        #expect(await keeper.saveTheYes(to: UUID(), from: screen)?.value == false)
         #expect(files.callsSince().isEmpty)
         #expect(await keeper.restore(onto: screen).map(\.question) == [first.question])
         #expect(screen.questions == [first.question])
@@ -200,13 +200,13 @@ import Testing
         defer { try? FileManager.default.removeItem(at: folder.folder) }
         let screen = Screen()
         let (keeper, files) = await readKeeper(in: folder, onto: screen)
-        let askedAt = Date(timeIntervalSince1970: 3_000_000)
-        let turn = AskDiskTurn(question: "Can I lend it to Sam?", askedAt: askedAt)
-        screen.show([AskThreadEntry(
-            question: turn.question, text: "It is on your shelf.",
+        let asked = AskThreadEntry<UIRow>(
+            question: "Can I lend it to Sam?", text: "It is on your shelf.",
             answer: AskAnswer(text: "It is on your shelf.", proposal: AskProposal(title: "Lend it", actionLabel: "Lend")),
-            tier: .privateCloud, askedAt: askedAt, proposalOutcome: .performing
-        )])
+            tier: .privateCloud, askedAt: Date(timeIntervalSince1970: 3_000_000), proposalOutcome: .performing
+        )
+        let turn = asked.id
+        screen.show([asked])
         #expect(await keeper.saveTheYes(to: turn, from: screen)?.value == true)
         files.refuse(.file)
         files.refuse(.save)
@@ -235,7 +235,7 @@ import Testing
         let keeper = keeper(over: files, in: folder, keepsChats: { keepsChats })
         #expect(await keeper.restore(onto: screen).isEmpty)
         keeper.save(from: screen)
-        #expect(keeper.saveTheYes(to: AskDiskTurn(question: "", askedAt: .now), from: screen) == nil)
+        #expect(keeper.saveTheYes(to: UUID(), from: screen) == nil)
         await keeper.loadHistory()
         keeper.end(screen, filing: true)
         await keeper.persisting?.value

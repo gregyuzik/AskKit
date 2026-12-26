@@ -303,6 +303,10 @@ nonisolated enum AskChatsPaneRows {
     /// activated would go. A chat's first question, and the moment it was
     /// asked, go with it through a filing and an open, and a question's date
     /// is to the fraction of a second, so no other chat has it.
+    ///
+    /// **By that date, and not by the turn's id**, which an index written
+    /// before turns were saved with their ids doesn't have: the row of a chat
+    /// it lists would change as the chat is opened, whose turns do.
     enum Identity: Hashable {
         /// A chat by when its first question was asked.
         case chat(Date)
@@ -346,8 +350,8 @@ nonisolated enum AskChatsPaneRows {
     /// **One row a chat.** The list leaves out the earlier chat on screen as
     /// it opens, but a filing an interrupted write left behind stays listed
     /// until a read joins it. A filing of the chat on screen, under its id or
-    /// as the same first question asked at the same moment, is left out, and
-    /// the chat on screen is the one listed.
+    /// opening with the same turn, is left out, and the chat on screen is the
+    /// one listed.
     static func ordered(current: AskThreadSummary?, history: [AskThreadSummary]) -> [AskThreadSummary] {
         guard let current else { return history }
         let earlier = history.filter { !isFiling($0, of: current) }
@@ -355,12 +359,10 @@ nonisolated enum AskChatsPaneRows {
         return Array(earlier[..<index]) + [current] + Array(earlier[index...])
     }
 
-    /// Whether `filing` is a filing of the chat on screen: its id, or its
-    /// first question asked at the same moment.
+    /// Whether `filing` is a filing of the chat on screen: its id, or the turn
+    /// it opened with.
     private static func isFiling(_ filing: AskThreadSummary, of current: AskThreadSummary) -> Bool {
-        guard filing.id != current.id else { return true }
-        guard let startedAt = filing.startedAt else { return false }
-        return startedAt == current.startedAt && filing.title == current.title
+        filing.id == current.id || filing.opensWithTheSameTurn(as: current)
     }
 }
 

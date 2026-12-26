@@ -137,6 +137,30 @@ import Testing
     }
 }
 
+/// The id a turn keeps on disk, which is what a turn is known by once its chat
+/// has been left and opened again (`AskThreadEntry.id`).
+@Suite(.hangBackstop) struct AskTurnSavedIDTests {
+    @Test func aTurnReadBackIsTheTurnThatWasSaved() throws {
+        let turn = AskTurn<UIRow>(question: "What did I listen to?", origin: .typed)
+        #expect(turn.entry.id == turn.id)
+        let saved = try JSONDecoder().decode(AskThreadEntry<UIRow>.self, from: JSONEncoder().encode(turn.entry))
+        #expect(AskTurn(entry: saved).id == turn.id)
+        // Two turns asked alike are two turns.
+        #expect(AskTurn<UIRow>(question: "What did I listen to?", origin: .typed).id != turn.id)
+    }
+
+    /// A turn saved with no date has an id only its words give, which another
+    /// chat's turn can share, so on screen it gets one of its own.
+    @Test func aTurnWithNoDateGetsAnIDOfItsOwn() {
+        let entry = AskThreadEntry<UIRow>(question: "What do I own?", text: "Three records.", answer: nil)
+        #expect(entry.id == AskThreadEntry<UIRow>(question: "What do I own?", text: "Three records.", answer: nil).id)
+        let turn = AskTurn(entry: entry)
+        #expect(turn.id != entry.id)
+        #expect(turn.id != AskTurn(entry: entry).id)
+        #expect(turn.entry.id == turn.id)
+    }
+}
+
 /// The comparison the thread skips a row on.
 ///
 /// `AskTurn ==` is the thread's skip contract, not a convenience: the thread
@@ -180,14 +204,25 @@ import Testing
         #expect(before != moved)
     }
 
+    /// A turn read back has the id of the turn that was asked, and not what
+    /// was let go with it: the row draws its photo from the pixels, and a
+    /// question morphs out of a chip by its origin.
+    @Test func aTurnReadBackIsAChangeTheThreadCanSee() {
+        for asked in [
+            AskTurn<UIRow>(question: "What is this?", origin: .typed, photo: AskQuestionPhoto(label: "A sleeve"), photoImage: onePixel()),
+            AskTurn<UIRow>(question: "What did I listen to?", origin: .starter)
+        ] {
+            let readBack = AskTurn(entry: asked.entry)
+            #expect(readBack.id == asked.id)
+            #expect(readBack != asked)
+        }
+    }
+
     /// Every stored property there is, so that adding one fails here rather than
-    /// quietly joining the five the comparison leaves out.
-    ///
-    /// Those five are `question`, `origin`, `askedAt` and `photoImage`, which
-    /// are fixed when the turn is made, so its `id` stands for them, and
-    /// `parsed`, which moves only when `text` moves; `AskTurn ==` carries the
-    /// reasoning. Everything else in this list is compared, and a name arriving
-    /// here is a decision to make, not a line to add.
+    /// quietly joining `parsed`, the one the comparison leaves out: it moves
+    /// only when `text` moves, and `AskTurn ==` carries the reasoning.
+    /// Everything else in this list is compared, and a name arriving here is a
+    /// decision to make, not a line to add.
     @Test func everyStoredPropertyIsAccountedFor() {
         let found = Set(Mirror(reflecting: turn()).children.compactMap(\.label))
 

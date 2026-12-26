@@ -13,8 +13,8 @@ nonisolated public struct AskThreadSummary: Codable, Sendable, Equatable, Identi
     public let id: UUID
     /// The chat's first question: what a reader remembers a chat by.
     public let title: String
-    /// When that first question was asked. With the title, what makes two
-    /// filings of one chat the same chat.
+    /// When that first question was asked. Two filings of one chat have the
+    /// same.
     public let startedAt: Date?
     /// When the chat's newest question was asked. The list is newest first by
     /// it.
@@ -22,14 +22,32 @@ nonisolated public struct AskThreadSummary: Codable, Sendable, Equatable, Identi
     /// How many turns the chat holds. A filed chat keeps at most
     /// `AskThreadStore.maxPersistedTurns`.
     public let turnCount: Int
+    /// The ids of the turn the chat opened with and of its newest, which tell
+    /// two filings of one chat from two chats (`isSameChat(as:)`). Nil in an
+    /// index written before turns were saved with their ids, or by an earlier
+    /// build since, and in a summary a host makes.
+    package let firstTurn: UUID?
+    package let lastTurn: UUID?
 
     /// A summary with each field as given.
     public init(id: UUID, title: String, startedAt: Date?, updatedAt: Date, turnCount: Int) {
+        self.init(
+            id: id, title: title, startedAt: startedAt, updatedAt: updatedAt, turnCount: turnCount,
+            firstTurn: nil, lastTurn: nil
+        )
+    }
+
+    /// The same, of a chat whose first and last turns are known.
+    package init(
+        id: UUID, title: String, startedAt: Date?, updatedAt: Date, turnCount: Int, firstTurn: UUID?, lastTurn: UUID?
+    ) {
         self.id = id
         self.title = title
         self.startedAt = startedAt
         self.updatedAt = updatedAt
         self.turnCount = turnCount
+        self.firstTurn = firstTurn
+        self.lastTurn = lastTurn
     }
 
     /// Decodes a summary field by field: every field but the id has a
@@ -41,6 +59,10 @@ nonisolated public struct AskThreadSummary: Codable, Sendable, Equatable, Identi
         startedAt = try container.decodeIfPresent(Date.self, forKey: .startedAt)
         updatedAt = try container.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
         turnCount = try container.decodeIfPresent(Int.self, forKey: .turnCount) ?? 0
+        // `try?`: a damaged id is one the index lacks, and never costs the
+        // list a rebuild.
+        firstTurn = (try? container.decodeIfPresent(UUID.self, forKey: .firstTurn)) ?? nil
+        lastTurn = (try? container.decodeIfPresent(UUID.self, forKey: .lastTurn)) ?? nil
     }
 
     /// The summary a chat's own entries give.
@@ -51,7 +73,9 @@ nonisolated public struct AskThreadSummary: Codable, Sendable, Equatable, Identi
             title: first.question,
             startedAt: first.askedAt,
             updatedAt: entries.last?.askedAt ?? fallbackDate,
-            turnCount: entries.count
+            turnCount: entries.count,
+            firstTurn: first.id,
+            lastTurn: entries.last?.id
         )
     }
 
@@ -61,18 +85,38 @@ nonisolated public struct AskThreadSummary: Codable, Sendable, Equatable, Identi
     /// The second is how a chat past `AskThreadStore.maxPersistedTurns` is
     /// known. Each filing keeps only its newest turns, so the turn it opened
     /// with is trimmed away as it grows, while the turn the last filing ended
-    /// on is still there. A turn's date is to the fraction of a second, so no
-    /// other chat holds it.
+    /// on is still there.
     ///
-    /// Never for a chat with no date on its first question. Two chats can open
-    /// with the same starter, and filing them as one chat would overwrite one
-    /// with the other.
+    /// Never for a chat with no date on its first question. A turn with none
+    /// has only its words to be known by, and two chats can open with the same
+    /// starter: taken for one chat, one would be filed over the other.
     package func isSameChat<Row: AskRow>(as entries: [AskThreadEntry<Row>]) -> Bool {
         guard let startedAt else { return false }
         return entries.contains { entry in
             guard let askedAt = entry.askedAt else { return false }
-            return (askedAt == startedAt && entry.question == title) || askedAt == updatedAt
+            func isNamed(by id: UUID?) -> Bool { Self.names(id, entry.id, derived: entry.derivedID) }
+            return (askedAt == startedAt && entry.question == title && isNamed(by: firstTurn))
+                || (askedAt == updatedAt && isNamed(by: lastTurn))
         }
+    }
+
+    /// Whether `other` is a summary of the same chat: it opened with the same
+    /// turn. Never for a chat with no date on its first question
+    /// (`isSameChat(as:)`).
+    package func opensWithTheSameTurn(as other: AskThreadSummary) -> Bool {
+        guard let startedAt, startedAt == other.startedAt, title == other.title else { return false }
+        guard let turn = other.firstTurn else { return true }
+        return Self.names(firstTurn, turn, derived: AskTurnID.derived(question: title, askedAt: startedAt, text: ""))
+    }
+
+    /// Whether `id`, which this summary holds for the turn asked at a moment,
+    /// can be `turn`, asked at the same one: it is that id, or one of the two
+    /// is no id of the turn's own. `derived` is the id the turn has where its
+    /// file holds none (`AskThreadEntry.isSameTurn(as:)`), and an index that
+    /// names no turn has only the moment to go by.
+    private static func names(_ id: UUID?, _ turn: UUID, derived: UUID) -> Bool {
+        guard let id else { return true }
+        return id == turn || id == derived || turn == derived
     }
 }
 
@@ -127,10 +171,11 @@ nonisolated enum AskArchiveMerge: Equatable, Sendable {
 /// `threads/<id>.json` per chat in the same format, and `threads/index.json`
 /// naming them.
 ///
-/// **A chat is known by its turns, not by an id anyone has to remember.**
-/// Filing the same chat again (the same first question, asked at the same
-/// moment, or for a chat too long to keep whole, the turn its last filing ended
-/// on) replaces its earlier filing. So the store files the current chat on New
+/// **A chat is known by its turns, not by an id of its own anyone has to
+/// remember.** Filing the same chat again (the one that opened with the same
+/// turn, or for a chat too long to keep whole, the one that still holds the
+/// turn its last filing ended on, `AskThreadSummary.isSameChat(as:)`) replaces
+/// its earlier filing. So the store files the current chat on New
 /// Chat without tracking where it came from, and there is no id beside the
 /// current thread to drift out of step with it: every write that could be
 /// interrupted leaves a duplicate at worst, and the next filing replaces it.
@@ -427,8 +472,8 @@ public actor AskThreadArchive<Row: AskRow> {
     /// can, and the filing with them (`endProvisional(removing:)`), or their
     /// chat is filed over it (`fileTheChatOnScreen(_:at:sparing:)`). Until
     /// then the list holds one chat past the cap. Filed under the caller's id,
-    /// not found by its turns: a first turn asked again is asked at another
-    /// moment, and would be a chat anew to `isSameChat`.
+    /// not found by its turns: a first turn asked again is another turn, and
+    /// would be a chat anew to `isSameChat`.
     @discardableResult
     package func fileProvisionally(_ entries: [AskThreadEntry<Row>], as id: UUID, at now: Date = .now) -> AskThreadSummary? {
         guard !entries.isEmpty else { return nil }
@@ -448,9 +493,8 @@ public actor AskThreadArchive<Row: AskRow> {
     }
 
     /// Write what came of a proposal into the filing that holds the turn it
-    /// was made on, asked `question` at `askedAt`, in place of the
-    /// `.performing` it was filed with (`AskThreadEntry.settlingProposal`),
-    /// and say whether a filing took it.
+    /// was made on, `id`, in place of the `.performing` it was filed with
+    /// (`AskThreadEntry.settlingProposal`), and say whether a filing took it.
     ///
     /// How a perform that outlasts its chat on screen, ended by New Chat or by
     /// an earlier chat opened in its place, still reaches the card: the chat
@@ -464,7 +508,7 @@ public actor AskThreadArchive<Row: AskRow> {
     /// one out (`AskThreadStore.encodeEntries(_:logger:)`): kept, it would
     /// refuse the outcome every write.
     @discardableResult
-    package func settleProposal(asked question: String, at askedAt: Date, with outcome: AskProposalOutcome) -> Bool {
+    package func settleProposal(of id: UUID, with outcome: AskProposalOutcome) -> Bool {
         var settledAny = false
         // Every filing, not only those whose listed dates span the turn: a
         // list written before its chat's last filing names older dates, and a
@@ -474,7 +518,7 @@ public actor AskThreadArchive<Row: AskRow> {
         for summary in readIndex().threads where !pendingDeletions.contains(summary.id) {
             guard let url = url(for: summary.id), case let read = contents(of: url), read.droppedRows == 0,
                   case .thread(let entries, dropped: 0) = read.read,
-                  let settled = AskThreadEntry.settlingProposal(asked: question, at: askedAt, with: outcome, in: entries)
+                  let settled = AskThreadEntry.settlingProposal(of: id, with: outcome, in: entries)
             else { continue }
             do {
                 try write(AskThreadStore<Row>.encodeEntries(settled, logger: logger), to: url)

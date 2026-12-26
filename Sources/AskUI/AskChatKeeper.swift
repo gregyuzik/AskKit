@@ -41,15 +41,6 @@ protocol AskChatScreen<Row>: AnyObject {
     func settleForAnEarlierChat() -> Bool
 }
 
-/// A turn as its chat's file knows it: its question, and when it was asked
-/// to the fraction of a second, as `AskThreadEntry.merging` knows one. A
-/// turn read back gets an `id` of its own, so this is what still names a
-/// turn once its chat has ended and opened again.
-nonisolated struct AskDiskTurn: Hashable {
-    let question: String
-    let askedAt: Date
-}
-
 /// Keeps the reader's chats: the thread on screen in its file, the earlier
 /// ones in theirs and on the history list, and what the disk refused until it
 /// takes it.
@@ -255,7 +246,7 @@ final class AskChatKeeper<Row: AskRow> {
     // MARK: What came of a proposal, off the screen
 
     /// What came of the proposals whose turn had left the screen when their
-    /// perform returned, by their turn as the disk knows it.
+    /// perform returned, by their turn's id, which the turn keeps on disk.
     ///
     /// Written into the filing that holds the turn, and kept here as well, so
     /// a chat read back before that write lands, or from a copy it didn't
@@ -269,7 +260,7 @@ final class AskChatKeeper<Row: AskRow> {
     /// its write landed or not, since only it covers a copy the write missed.
     /// Only a failure is ever followed by another yes: a card that says done
     /// takes no tap.
-    @ObservationIgnored private var lateProposalOutcomes: [AskDiskTurn: AskProposalOutcome] = [:]
+    @ObservationIgnored private var lateProposalOutcomes: [UUID: AskProposalOutcome] = [:]
 
     // MARK: The host's
 
@@ -372,7 +363,7 @@ final class AskChatKeeper<Row: AskRow> {
     /// reader marked, this yes included, and a save queued behind a filing
     /// runs before the next one (`open`), so for an open the check is a
     /// backstop.
-    func saveTheYes(to turn: AskDiskTurn, from screen: any AskChatScreen<Row>) -> Task<Bool, Never>? {
+    func saveTheYes(to turn: UUID, from screen: any AskChatScreen<Row>) -> Task<Bool, Never>? {
         lateProposalOutcomes[turn] = nil
         guard keepsChats else { return nil }
         let ends = threadEnds
@@ -688,7 +679,7 @@ final class AskChatKeeper<Row: AskRow> {
     /// Delete All Chats leaves nothing to write it into, which is what the
     /// reader asked for, but a copy it couldn't delete yet, which takes it
     /// and goes when its owed delete does (`retryOwedWrites`).
-    func settle(_ outcome: AskProposalOutcome, of turn: AskDiskTurn, for screen: any AskChatScreen<Row>) async {
+    func settle(_ outcome: AskProposalOutcome, of turn: UUID, for screen: any AskChatScreen<Row>) async {
         lateProposalOutcomes[turn] = outcome
         guard keepsChats else { return }
         await queueWrite(for: screen) { keeper, _ in await keeper.writeLateOutcome(outcome, for: turn) }.value
@@ -702,12 +693,12 @@ final class AskChatKeeper<Row: AskRow> {
     /// read whatever `heldThread` says: a New Chat tapped while this waits in
     /// the write queue clears it at the tap, and moves what it held only
     /// once this has run (`AskThreadStore.settleProposal`).
-    private func writeLateOutcome(_ outcome: AskProposalOutcome, for turn: AskDiskTurn) async {
+    private func writeLateOutcome(_ outcome: AskProposalOutcome, for turn: UUID) async {
         filingsOwed = filingsOwed.map { chat in
-            AskThreadEntry.settlingProposal(asked: turn.question, at: turn.askedAt, with: outcome, in: chat) ?? chat
+            AskThreadEntry.settlingProposal(of: turn, with: outcome, in: chat) ?? chat
         }
-        await archive.settleProposal(asked: turn.question, at: turn.askedAt, with: outcome)
-        await thread.settleProposal(asked: turn.question, at: turn.askedAt, with: outcome)
+        await archive.settleProposal(of: turn, with: outcome)
+        await thread.settleProposal(of: turn, with: outcome)
     }
 
     /// `entries`, read back, with what came of a proposal this process
@@ -715,9 +706,7 @@ final class AskChatKeeper<Row: AskRow> {
     /// (`lateProposalOutcomes`).
     private func withLateOutcomes(_ entries: [AskThreadEntry<Row>]) -> [AskThreadEntry<Row>] {
         lateProposalOutcomes.reduce(entries) { entries, late in
-            AskThreadEntry.settlingProposal(
-                asked: late.key.question, at: late.key.askedAt, with: late.value, in: entries
-            ) ?? entries
+            AskThreadEntry.settlingProposal(of: late.key, with: late.value, in: entries) ?? entries
         }
     }
 
@@ -1179,14 +1168,12 @@ final class AskChatKeeper<Row: AskRow> {
     /// opening is filing (`open`): each ended turn's verdict, and what its
     /// card says came of its proposal.
     private struct ReadersMarks: Equatable {
-        let question: String
-        let askedAt: Date?
+        let id: UUID
         let feedback: AskFeedback.Sentiment?
         let proposalOutcome: AskProposalOutcome?
 
         init(_ turn: AskThreadEntry<Row>) {
-            question = turn.question
-            askedAt = turn.askedAt
+            id = turn.id
             feedback = turn.feedback
             proposalOutcome = turn.proposalOutcome
         }

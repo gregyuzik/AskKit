@@ -73,9 +73,8 @@ import Testing
         )
         let other = try #require(await archive.archive(chat(["Anything from 1969?"], from: Date(timeIntervalSince1970: 3_000_000))))
         let summary = try #require(await archive.archive(entries))
-        let askedAt = try #require(entries[1].askedAt)
 
-        #expect(await archive.settleProposal(asked: "Can I lend Rumours?", at: askedAt, with: .confirmed("Lent.")))
+        #expect(await archive.settleProposal(of: entries[1].id, with: .confirmed("Lent.")))
         guard case .thread(let read, 0) = await archive.entries(for: summary.id) else {
             Issue.record("the filing reads back whole")
             return
@@ -84,8 +83,8 @@ import Testing
         // The list is as it was, and so is every other chat.
         #expect(await archive.summaries().map(\.id) == [other.id, summary.id])
         // Settled, there is no perform left out to write over.
-        #expect(await !archive.settleProposal(asked: "Can I lend Rumours?", at: askedAt, with: .failed(nil)))
-        #expect(await !archive.settleProposal(asked: "Not asked", at: askedAt, with: .declined))
+        #expect(await !archive.settleProposal(of: entries[1].id, with: .failed(nil)))
+        #expect(await !archive.settleProposal(of: UUID(), with: .declined))
     }
 
     @Test func theChatAskedInLastIsListedFirst() async throws {
@@ -649,7 +648,7 @@ import Testing
         let filed = file(for: summary.id, in: directory)
         let written = try withARowANewerBuildWrote(in: filed)
 
-        #expect(await archive.settleProposal(asked: "Can I lend Two?", at: asked, with: .confirmed("Lent.")) == false)
+        #expect(await archive.settleProposal(of: entries[1].id, with: .confirmed("Lent.")) == false)
         #expect(try Data(contentsOf: filed) == written)
     }
 
@@ -681,11 +680,14 @@ import Testing
             .appending(path: "askkit-archive-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let archive = AskThreadArchive<RatedRow>(appDirectory: "unused", directory: directory)
-        let summary = try #require(await archive.archive(ratedChat(unwritable)))
+        var entries = ratedChat(unwritable)
+        for index in entries.indices { entries[index].id = UUID() }
+        let summary = try #require(await archive.archive(entries))
         guard case .thread(let read, 0) = await archive.entries(for: summary.id) else {
             Issue.record("the filing reads back whole")
             return
         }
+        #expect(read.map(\.id) == entries.map(\.id), "written without the row, a turn keeps its own id")
         #expect(read.map(\.question) == ["Which records?", "Can I lend Two?"])
         #expect(read.first?.answer?.tiles.map(\.id) == ["1"])
         #expect(read.last?.answer?.text == "Two.")
@@ -712,8 +714,7 @@ import Testing
         turns[1]["answer"] = answer
         try JSONSerialization.data(withJSONObject: turns).write(to: filed)
 
-        let askedAt = try #require(entries[1].askedAt)
-        #expect(await archive.settleProposal(asked: "Can I lend Two?", at: askedAt, with: .confirmed("Lent.")))
+        #expect(await archive.settleProposal(of: entries[1].id, with: .confirmed("Lent.")))
         guard case .thread(let read, 0) = await archive.entries(for: summary.id) else {
             Issue.record("the filing reads back whole")
             return

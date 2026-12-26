@@ -1109,11 +1109,10 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// lazy row made again, still takes it.
     private(set) var proposalOutcomeFocus: UUID?
 
-    /// The proposals this process is carrying out, by their turn as the disk
-    /// knows it. A turn read back while its perform is out, its chat opened
-    /// again, reads as carrying it out (`readBack`), not as an outcome nobody
-    /// knows, and takes no tap.
-    @ObservationIgnored private(set) var performingProposals: Set<AskDiskTurn> = []
+    /// The turns whose proposals this process is carrying out. A turn read
+    /// back while its perform is out, its chat opened again, reads as carrying
+    /// it out (`readBack`), not as an outcome nobody knows, and takes no tap.
+    @ObservationIgnored private(set) var performingProposals: Set<UUID> = []
 
     /// What the card under this turn's answer shows, or nil for no card: the
     /// answer proposed nothing, or the turn failed.
@@ -1185,14 +1184,14 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
               proposal.kind != .handOff,
               proposalPhase(for: current)?.takesATap == true else { return }
         let id = turn.id
-        let diskTurn = AskDiskTurn(current)
-        performingProposals.insert(diskTurn)
+        let confirmed = shown(id)
+        performingProposals.insert(id)
         update(id) { turn in
             turn.isPerformingProposal = true
             turn.proposalOutcome = .performing
         }
         proposalOutcomeFocus = awaitingTheOutcome ? id : nil
-        let saving = keeper.saveTheYes(to: diskTurn, from: self)
+        let saving = keeper.saveTheYes(to: id, from: self)
         Task { [domain, logger, engine] in
             // Here rather than in a task of its own, so it lands before what
             // came of it does.
@@ -1204,7 +1203,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
             } else {
                 outcome = await Self.perform(proposal, of: domain, logger: logger)
             }
-            await self.settleProposal(of: id, diskTurn, with: outcome)
+            await self.settleProposal(of: confirmed, with: outcome)
         }
     }
 
@@ -1285,21 +1284,21 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// chat has ended since. Lost there, it would leave the filed card
     /// offering the action again, and a second yes would carry it out twice.
     ///
-    /// Where the turn that made it has left the screen, the keeper keeps it
-    /// for a copy the write misses, until the turn's next yes retires it
-    /// (`AskChatKeeper.settle(_:of:for:)`). The write is queued here, before
-    /// the reader can give that yes, so it lands before the yes is saved and
-    /// never over it.
-    private func settleProposal(of id: UUID, _ diskTurn: AskDiskTurn, with outcome: AskProposalOutcome) async {
-        performingProposals.remove(diskTurn)
-        let leftTheScreen = turn(id) == nil
-        if let onScreen = turns.first(where: { AskDiskTurn($0) == diskTurn && $0.proposalOutcome == .performing }) {
-            recordProposalOutcome(onScreen.id, outcome)
-        }
+    /// Where its chat has left the screen since the yes, opened again or not,
+    /// the keeper keeps it for a copy the write misses, until the turn's next
+    /// yes retires it (`AskChatKeeper.settle(_:of:for:)`): the filing a chat
+    /// was opened from can still hold the yes. The write is queued here,
+    /// before the reader can give that next yes, so it lands before that one
+    /// is saved and never over it.
+    private func settleProposal(of confirmed: AskShownTurn, with outcome: AskProposalOutcome) async {
+        let id = confirmed.id
+        performingProposals.remove(id)
+        let leftTheScreen = !stillShows(confirmed)
+        if turn(id)?.proposalOutcome == .performing { recordProposalOutcome(id, outcome) }
         // Its chat ended while the domain worked (New Chat, or an earlier chat
         // opened in its place), filed with the turn waiting on this.
         guard leftTheScreen else { return }
-        await keeper.settle(outcome, of: diskTurn, for: self)
+        await keeper.settle(outcome, of: id, for: self)
     }
 
     private func recordProposalOutcome(_ id: UUID, _ outcome: AskProposalOutcome) {
@@ -1320,7 +1319,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// process still is (`performingProposals`).
     private func readBack(_ entry: AskThreadEntry<Row>) -> Turn {
         var turn = Turn(entry: entry, couldNotReadDataLine: domain.couldNotReadDataLine)
-        if turn.proposalOutcome == .performing, performingProposals.contains(AskDiskTurn(turn)) {
+        if turn.proposalOutcome == .performing, performingProposals.contains(turn.id) {
             turn.isPerformingProposal = true
         }
         return turn
@@ -1939,7 +1938,8 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         guard offersHistory, let ended = shape.ended else { return nil }
         return AskThreadSummary(
             id: currentChatID, title: ended.title, startedAt: ended.startedAt,
-            updatedAt: ended.updatedAt, turnCount: ended.count
+            updatedAt: ended.updatedAt, turnCount: ended.count,
+            firstTurn: ended.first, lastTurn: ended.last
         )
     }
 
@@ -2079,9 +2079,11 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         /// (`currentSummary`). Nil until one has.
         var ended: Ended?
 
-        /// The first ended turn's question and when it was asked, when the
-        /// last was, and how many have ended.
+        /// The first ended turn, its question and when it was asked, the last
+        /// and when it was, and how many have ended.
         struct Ended: Equatable {
+            var first: UUID
+            var last: UUID
             var title: String
             var startedAt: Date
             var updatedAt: Date
@@ -2097,8 +2099,12 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
             lastTier = turns.last?.tier
             for turn in turns where turn.isComplete {
                 if ended == nil {
-                    ended = Ended(title: turn.question, startedAt: turn.askedAt, updatedAt: turn.askedAt, count: 1)
+                    ended = Ended(
+                        first: turn.id, last: turn.id, title: turn.question,
+                        startedAt: turn.askedAt, updatedAt: turn.askedAt, count: 1
+                    )
                 } else {
+                    ended?.last = turn.id
                     ended?.updatedAt = turn.askedAt
                     ended?.count += 1
                 }
@@ -2130,7 +2136,30 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// The newest turn's identity: the key the thread's follow and its scroll
     /// to the end start on. Read this rather than `turns.last?.id`, for
     /// `hasTurns`'s reason.
+    ///
+    /// The same turn has the same id in its chat opened again, so what has to
+    /// start over then reads `lastShownTurn`.
     public var lastTurnID: UUID? { shape.ids.last }
+
+    /// How many times a chat has taken the screen, an empty one included: one
+    /// more each time a chat is put up in place of what was there (`show(_:)`).
+    /// A turn asked, and the saved thread's turns or its filing's joining the
+    /// chat there, leave it as it is.
+    private(set) var showing = 0
+
+    /// The turn `id` as this showing of its chat has it.
+    func shown(_ id: UUID) -> AskShownTurn { AskShownTurn(id: id, showing: showing) }
+
+    /// Whether `turn` is still on screen as it was: its chat hasn't left since,
+    /// opened again or not.
+    func stillShows(_ turn: AskShownTurn) -> Bool {
+        turn.showing == showing && self.turn(turn.id) != nil
+    }
+
+    /// The newest turn, as this showing of its chat has it: what the thread's
+    /// follow starts on, so a chat opened again is gone to the end of as any
+    /// chat opened is.
+    var lastShownTurn: AskShownTurn? { lastTurnID.map(shown) }
 
     /// Whether the newest turn has ended with words in it, so its question's
     /// menu holds Copy answer: what the question's tip waits for
@@ -2306,6 +2335,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     var endedTurns: [AskThreadEntry<Row>] { turns.filter(\.isComplete).map(\.entry) }
 
     func show(_ entries: [AskThreadEntry<Row>]) {
+        showing += 1
         turns = entries.map(readBack)
     }
 
@@ -2315,18 +2345,16 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     }
 
     /// The screen's own turns keep what a turn read back lacks: their photos'
-    /// pixels and their scopes. Found by question and date, as `entries` may
-    /// leave one out, a failure Try Again replaced.
+    /// pixels and their scopes. Found by id, which a join leaves each of them,
+    /// as `entries` may leave one out, a failure Try Again replaced.
     func join(_ entries: [AskThreadEntry<Row>]) {
         var kept = turns.filter(\.isComplete)
         turns = entries.map { entry in
-            guard let index = kept.firstIndex(where: {
-                $0.entry.question == entry.question && $0.entry.askedAt == entry.askedAt
-            }) else { return readBack(entry) }
+            guard let index = kept.firstIndex(where: { $0.id == entry.id }) else { return readBack(entry) }
             var next = kept.remove(at: index)
             next.proposalOutcome = entry.proposalOutcome
             next.isPerformingProposal = entry.proposalOutcome == .performing
-                && performingProposals.contains(AskDiskTurn(next))
+                && performingProposals.contains(next.id)
             next.feedback = entry.feedback
             return next
         }
@@ -2360,10 +2388,17 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     }
 }
 
-extension AskDiskTurn {
-    init(_ turn: AskTurn<some AskRow>) {
-        self.init(question: turn.question, askedAt: turn.askedAt)
-    }
+/// A turn as one showing of its chat has it (`AskConversationStore.showing`):
+/// what the screen keeps of a turn for as long as its chat is up.
+///
+/// **A turn's id outlives that.** It is saved with the turn, so a chat left and
+/// opened again has the turns it had, and what was kept by the id alone would
+/// still hold: the thread would be taken for one coming back into view and not
+/// be gone to the end of, and a line about an ending would be spoken over the
+/// chat read back.
+nonisolated struct AskShownTurn: Hashable, Sendable {
+    let id: UUID
+    let showing: Int
 }
 
 /// What came of the reader's choice of an earlier chat

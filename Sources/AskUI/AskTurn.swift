@@ -71,8 +71,10 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
         }
     }
 
-    /// The turn's identity: new for every turn made, a turn read back from
-    /// disk included.
+    /// The turn's identity: new for every turn asked, and saved with it
+    /// (`AskThreadEntry.id`), so a turn read back is the turn it was, in the
+    /// chat on screen again or in another launch. One read from an entry with
+    /// no date gets a new one at each read, as it gets a new date.
     public let id: UUID
     /// The question, as asked.
     public let question: String
@@ -312,7 +314,7 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// and the reveal's timing, and so does the coaching, which the store
     /// derives again.
     public var entry: AskThreadEntry<Row> {
-        AskThreadEntry(
+        var entry = AskThreadEntry(
             question: question,
             text: text,
             answer: answer,
@@ -328,11 +330,13 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
             photo: photo,
             answerSawPhoto: answerSawPhoto
         )
+        entry.id = id
+        return entry
     }
 
     /// A turn read back from disk. Already settled: no chunks, so the renderer
-    /// draws every run at full opacity whatever the clock says. It gets an id
-    /// of its own and reads as `.typed`, with no pixels and no scope.
+    /// draws every run at full opacity whatever the clock says. It keeps the
+    /// entry's id and reads as `.typed`, with no pixels and no scope.
     public init(entry: AskThreadEntry<Row>) {
         self.init(entry: entry, couldNotReadDataLine: nil)
     }
@@ -340,7 +344,10 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// The same, for the store, which has the domain and so its line for a
     /// failed read (`AskDomain.couldNotReadDataLine`).
     init(entry: AskThreadEntry<Row>, couldNotReadDataLine: String?) {
-        id = UUID()
+        // With no date, the entry's id is only what its words give
+        // (`AskThreadEntry.id`), which a turn of another chat can share: from
+        // here on this one is dated and has an id of its own.
+        id = entry.askedAt == nil ? UUID() : entry.id
         question = entry.question
         origin = .typed
         askedAt = entry.askedAt ?? .now
@@ -430,23 +437,25 @@ nonisolated extension AskTurn: Equatable {
     /// row draws from that this leaves out is a row that goes on drawing the old
     /// value. Add a stored property, add it here.
     ///
-    /// Five are left out on purpose:
+    /// **One is left out on purpose**: `parsed`, which moves only when `text`
+    /// or `answer` does. `write(_:at:isWhole:)` sets it with `text`, and reads
+    /// the same words again only for the answer's own text, as `settle(_:at:)`
+    /// sets `answer`; `init(entry:)` is the only other writer. Comparing an
+    /// `AttributedString` on every row of every snapshot to learn what those
+    /// two have already said would be the expensive half of the work this
+    /// comparison exists to skip.
     ///
-    /// - `question`, `origin`, `askedAt` and `photoImage`, which are `let`s,
-    ///   fixed when the turn is made, so `id` stands for them. The other
-    ///   `let`s, `photo` and `scope`, are compared anyway.
-    /// - `parsed`, which moves only when `text` or `answer` does:
-    ///   `write(_:at:isWhole:)` sets it with `text`, and reads the same words
-    ///   again only for the answer's own text, as `settle(_:at:)` sets
-    ///   `answer`. `init(entry:)` is the only other writer. Comparing an
-    ///   `AttributedString` on every row of every snapshot to learn what those
-    ///   two have already said would be the expensive half of the work this
-    ///   comparison exists to skip.
+    /// **`id` stands for none of the others**, the ones fixed as the turn is
+    /// made included: a turn read back has the id of the turn that was asked,
+    /// and not its photo's pixels, its scope or its origin.
     ///
     /// `AskTurnEqualityTests` lists every stored property, so a new one fails
     /// it until someone decides which side of this line it's on.
     public static func == (lhs: AskTurn<Row>, rhs: AskTurn<Row>) -> Bool {
         lhs.id == rhs.id
+            && lhs.question == rhs.question
+            && lhs.origin == rhs.origin
+            && lhs.askedAt == rhs.askedAt
             && lhs.text == rhs.text
             && lhs.rowsRead == rhs.rowsRead
             && lhs.answer == rhs.answer
@@ -460,6 +469,7 @@ nonisolated extension AskTurn: Equatable {
             && lhs.proposalOutcome == rhs.proposalOutcome
             && lhs.isPerformingProposal == rhs.isPerformingProposal
             && lhs.photo == rhs.photo
+            && lhs.photoImage === rhs.photoImage
             && lhs.scope == rhs.scope
             && lhs.answerSawPhoto == rhs.answerSawPhoto
             && lhs.chunks == rhs.chunks

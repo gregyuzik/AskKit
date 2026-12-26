@@ -426,6 +426,7 @@ extension CrossPostureTests {
         let kept = try JSONEncoder().encode([entry])
         let read = try JSONDecoder().decode([AskThreadEntry<CrossPosturePlainRow>].self, from: kept)
         #expect(read == [entry])
+        #expect(read.map(\.id) == [entry.id])
     }
 
     /// A deadline raced from a host's own nonisolated code, as it might bound

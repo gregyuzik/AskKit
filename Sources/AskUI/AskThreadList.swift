@@ -24,7 +24,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
     let follow: AskScrollFollow
     /// Held on the screen and not here or on the row: the screen outlives a
     /// thread the rows are rebuilt for.
-    @Binding var expandedEvidence: Set<UUID>
+    @Binding var expandedEvidence: Set<AskShownTurn>
     /// Whether the thread's first turn takes VoiceOver's focus on its wait
     /// row: a starter tapped on the first screen, which goes as the thread
     /// takes its place, with focus to wherever the system put it. Held by the
@@ -100,7 +100,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 offersFeedback: store.offersFeedback,
                 proposalPhase: store.proposalPhase(for: pair.turn),
                 awaitsProposalOutcome: store.proposalOutcomeFocus == pair.turn.id,
-                isEvidenceExpanded: expandedEvidence.contains(pair.turn.id),
+                isEvidenceExpanded: expandedEvidence.contains(store.shown(pair.turn.id)),
                 focusesWaitRow: isLast && focusesWaitRow(after: pair.previous?.id),
                 takesNewestFocus: isLast && voiceOverTarget == .newestTurn,
                 accent: accent,
@@ -113,11 +113,11 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 answerFooter: answerFooter,
                 buildersToken: buildersToken,
                 onFollowUp: {
-                    waitRowFocus = AskWaitRowFocus(after: pair.turn.id)
+                    waitRowFocus = AskWaitRowFocus(after: pair.turn.id, showing: store.showing)
                     store.ask($0.text, origin: .followUp)
                 },
                 onCoaching: {
-                    waitRowFocus = AskWaitRowFocus(after: pair.turn.id)
+                    waitRowFocus = AskWaitRowFocus(after: pair.turn.id, showing: store.showing)
                     store.ask($0)
                 },
                 // A follow-up turned down is the starter tip's action too:
@@ -130,14 +130,14 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                     if store.followUps.isEmpty, !store.offersAnotherPick { voiceOverTarget = .newestTurn }
                 },
                 onRerollPick: {
-                    waitRowFocus = AskWaitRowFocus(after: pair.turn.id)
+                    waitRowFocus = AskWaitRowFocus(after: pair.turn.id, showing: store.showing)
                     store.rerollPick(pair.turn)
                 },
                 // The turn as the row was last built with it, which is the
                 // turn as it stands: the row compares its text and its
                 // failure, so a turn that changes is a row built again.
                 onRetry: {
-                    waitRowFocus = AskWaitRowFocus.retrying(pair.turn, after: pair.previous)
+                    waitRowFocus = AskWaitRowFocus.retrying(pair.turn, after: pair.previous, showing: store.showing)
                     store.retry(pair.turn)
                 },
                 onStop: { store.stop(byReader: true) },
@@ -177,7 +177,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                     guard pair.turn.id == store.lastTurnID else { return }
                     follow.questionPlaced(frame, of: pair.turn.id)
                 },
-                evidenceExpansion: $expandedEvidence[contains: pair.turn.id],
+                evidenceExpansion: $expandedEvidence[contains: store.shown(pair.turn.id)],
                 // The card's own yes and not now wait on the outcome for
                 // VoiceOver's focus; a host's control confirming leaves it.
                 // The follow hears first, while the thread is as it was
@@ -228,7 +228,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
     }
 
     private func focusesWaitRow(after previous: UUID?) -> Bool {
-        AskWaitRowFocus.takes(waitRowFocus, firstTurn: firstWaitRowFocus, after: previous)
+        AskWaitRowFocus.takes(waitRowFocus, firstTurn: firstWaitRowFocus, after: previous, showing: store.showing)
     }
 
     /// The answer's words as they stand when the reader asks for them, and
@@ -275,6 +275,11 @@ extension AskTurn {
 /// after: nil for the thread's first (`AskThreadList.waitRowFocus`).
 struct AskWaitRowFocus: Equatable {
     let after: UUID?
+    /// Which showing of a chat the control was pressed in
+    /// (`AskConversationStore.showing`): a request left waiting as the reader
+    /// opened another chat is over, though its own, opened again, has the turn
+    /// it names.
+    let showing: Int
 
     /// Whether the wait row of the turn after `previous` takes VoiceOver's
     /// focus: the thread's first turn's where `firstTurn` asks for it (a
@@ -284,10 +289,10 @@ struct AskWaitRowFocus: Equatable {
     /// previous`, a nil request would match the thread's first turn, whose
     /// `previous` is nil too, and every first question would take the focus
     /// from the field it was typed in.
-    static func takes(_ request: AskWaitRowFocus?, firstTurn: Bool, after previous: UUID?) -> Bool {
+    static func takes(_ request: AskWaitRowFocus?, firstTurn: Bool, after previous: UUID?, showing: Int) -> Bool {
         if previous == nil, firstTurn { return true }
         guard let request else { return false }
-        return request.after == previous
+        return request == AskWaitRowFocus(after: previous, showing: showing)
     }
 
     /// What Try Again under `failed` asks for, `previous` being the turn
@@ -307,8 +312,8 @@ struct AskWaitRowFocus: Equatable {
     /// A press that asked nothing would leave a request naming the kept turn,
     /// and the next question typed below it would take the focus from the
     /// field it was typed in.
-    static func retrying<Row: AskRow>(_ failed: AskTurn<Row>, after previous: AskTurn<Row>?) -> AskWaitRowFocus {
-        AskWaitRowFocus(after: failed.hasContent ? failed.id : previous?.id)
+    static func retrying<Row: AskRow>(_ failed: AskTurn<Row>, after previous: AskTurn<Row>?, showing: Int) -> AskWaitRowFocus {
+        AskWaitRowFocus(after: failed.hasContent ? failed.id : previous?.id, showing: showing)
     }
 }
 

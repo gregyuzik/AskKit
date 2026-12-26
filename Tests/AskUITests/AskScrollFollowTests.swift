@@ -337,7 +337,7 @@ import Testing
         // `ownGrowthWindow` and then let the answer write itself below the
         // composer, with no pill, until the turn ended.
         let follow = AskScrollFollow()
-        #expect(follow.threadAppeared(lastTurn: UUID(), streaming: true, at: 100))
+        #expect(follow.threadAppeared(lastTurn: Self.shown(), streaming: true, at: 100))
         follow.geometryChanged(Self.sample(distanceFromContentFoot: AskScrollFollow.restingTrailingSpace), at: 100)
         follow.lastTurnHeightChanged(Self.readable + 400, at: 105)
         #expect(follow.followsGrowth(at: 105))
@@ -355,7 +355,7 @@ import Testing
         // A thread read back from disk or opened from the chats lands through
         // its first measurements, and what grows after that is the reader's.
         let follow = AskScrollFollow()
-        #expect(follow.threadAppeared(lastTurn: UUID(), streaming: false, at: 100))
+        #expect(follow.threadAppeared(lastTurn: Self.shown(), streaming: false, at: 100))
         follow.geometryChanged(Self.sample(distanceFromContentFoot: AskScrollFollow.restingTrailingSpace), at: 100)
         follow.lastTurnHeightChanged(Self.readable + 400, at: 100.3)
         #expect(follow.followsGrowth(at: 100.3))
@@ -367,16 +367,21 @@ import Testing
         // the follow last heard of doesn't outlive the turn it belonged to.
         let follow = onAPhone(at: 100)
         follow.streamingChanged(true, at: 100)
-        #expect(follow.threadAppeared(lastTurn: UUID(), streaming: false, at: 110))
+        #expect(follow.threadAppeared(lastTurn: Self.shown(), streaming: false, at: 110))
         #expect(!follow.followsGrowth(at: 110 + AskScrollFollow.ownGrowthWindow))
     }
 
     // MARK: - The thread coming back into view
 
+    /// A last turn, as a showing of its chat has it.
+    private static func shown(_ id: UUID = UUID(), in showing: Int = 1) -> AskShownTurn {
+        AskShownTurn(id: id, showing: showing)
+    }
+
     /// A thread with a turn this follow saw arrive, a reader up it at an
     /// earlier answer, far enough for the pill, and the thread gone out of
     /// view: as a reader who scrolled up and tapped a tile leaves it.
-    private func aReaderUpTheThread(of turn: UUID, streaming: Bool = false, at now: TimeInterval) -> AskScrollFollow {
+    private func aReaderUpTheThread(of turn: AskShownTurn, streaming: Bool = false, at now: TimeInterval) -> AskScrollFollow {
         let follow = AskScrollFollow()
         #expect(follow.threadAppeared(lastTurn: turn, streaming: streaming, at: now))
         follow.geometryChanged(Self.sample(distanceFromContentFoot: AskScrollFollow.restingTrailingSpace), at: now)
@@ -390,7 +395,7 @@ import Testing
     /// A thread with a turn this follow saw arrive, the reader at its foot,
     /// gone out of view with `streaming` saying whether an answer was being
     /// written as it went.
-    private func aReaderAtTheFoot(of turn: UUID, streaming: Bool, at now: TimeInterval) -> AskScrollFollow {
+    private func aReaderAtTheFoot(of turn: AskShownTurn, streaming: Bool, at now: TimeInterval) -> AskScrollFollow {
         let follow = AskScrollFollow()
         #expect(follow.threadAppeared(lastTurn: turn, streaming: streaming, at: now))
         follow.geometryChanged(Self.sample(distanceFromContentFoot: AskScrollFollow.restingTrailingSpace), at: now)
@@ -404,7 +409,7 @@ import Testing
         // its end, the reader who had scrolled up to an earlier answer came
         // back to the foot, the follow latched there and the pill gone.
         for streaming in [false, true] {
-            let turn = UUID()
+            let turn = Self.shown()
             let follow = aReaderUpTheThread(of: turn, streaming: streaming, at: 100)
             #expect(!follow.threadAppeared(lastTurn: turn, streaming: streaming, at: 120))
             #expect(!follow.isAtFoot)
@@ -416,8 +421,8 @@ import Testing
     @Test func aNewLastTurnIsSentToItsEnd() {
         // A question asked while the thread was out of view, or as it came
         // back, is an arrival like any other.
-        let follow = aReaderUpTheThread(of: UUID(), at: 100)
-        #expect(follow.threadAppeared(lastTurn: UUID(), streaming: true, at: 120))
+        let follow = aReaderUpTheThread(of: Self.shown(), at: 100)
+        #expect(follow.threadAppeared(lastTurn: Self.shown(), streaming: true, at: 120))
         #expect(follow.isAtFoot)
         #expect(!follow.isFar)
         #expect(!follow.showsJumpPill)
@@ -427,9 +432,21 @@ import Testing
         // New Chat replaces the follow (`AskScreen`), so the same chat
         // opened again from the chats, its last turn the one the old follow
         // saw arrive, is an arrival again.
-        let turn = UUID()
+        let turn = Self.shown()
         _ = aReaderUpTheThread(of: turn, at: 100)
         #expect(AskScrollFollow().threadAppeared(lastTurn: turn, streaming: false, at: 120))
+    }
+
+    /// A chat left for another and opened again, out of view the while, has
+    /// the last turn this follow saw arrive, and is a chat opened all the
+    /// same: another showing of it.
+    @Test func aChatOpenedAgainGoesToItsEnd() {
+        let turn = Self.shown(in: 1)
+        let follow = aReaderUpTheThread(of: turn, at: 100)
+        #expect(follow.threadAppeared(lastTurn: Self.shown(turn.id, in: 3), streaming: false, opens: true, at: 120))
+        #expect(follow.isAtFoot)
+        #expect(!follow.showsJumpPill)
+        #expect(follow.isOpening(at: 120))
     }
 
     @Test func aSettledThreadComingBackIsNoMoveOfItsOwn() {
@@ -437,7 +454,7 @@ import Testing
         // return isn't the thread's doing: a card the reader at the foot opens
         // just after it grows in place, and nothing it grows reports a pill to
         // a reader up the thread.
-        let turn = UUID()
+        let turn = Self.shown()
         let atTheFoot = aReaderAtTheFoot(of: turn, streaming: false, at: 100)
         #expect(!atTheFoot.threadAppeared(lastTurn: turn, streaming: false, at: 120))
         atTheFoot.lastTurnHeightChanged(Self.readable + 400, at: 120.2)
@@ -455,7 +472,7 @@ import Testing
         // settled last answer, then a tile, holds the latch with the foot
         // below the composer. Sent to its end, the thread took the card up
         // under the bar (`whatTheReaderOpensInASettledTurnDoesNotMoveTheThread`).
-        let turn = UUID()
+        let turn = Self.shown()
         let follow = AskScrollFollow()
         #expect(follow.threadAppeared(lastTurn: turn, streaming: true, at: 100))
         follow.geometryChanged(Self.sample(distanceFromContentFoot: AskScrollFollow.restingTrailingSpace), at: 100)
@@ -474,7 +491,7 @@ import Testing
         // as the thread comes back, far past the follow's window, and with the
         // latch holding there is no pill: left where it was, the answer's end
         // sat under the composer with nothing to say so.
-        let turn = UUID()
+        let turn = Self.shown()
         let stillStreaming = aReaderAtTheFoot(of: turn, streaming: true, at: 100)
         #expect(stillStreaming.threadAppeared(lastTurn: turn, streaming: true, at: 130))
         stillStreaming.lastTurnHeightChanged(Self.readable + 400, at: 131)
@@ -506,7 +523,7 @@ import Testing
         // Told only that nothing streams now, that reader's pill would take
         // the settled rule, and at 250 pt there would be none, with the turn's
         // end under the composer.
-        let turn = UUID()
+        let turn = Self.shown()
         let room = AskScrollFollow.restingTrailingSpace
         let follow = AskScrollFollow()
         #expect(follow.threadAppeared(lastTurn: turn, streaming: true, at: 100))
@@ -844,7 +861,7 @@ import Testing
     @Test func aChatOpeningIsKeptAtItsEndAsItsRowsAreMeasured() {
         let now: TimeInterval = 100
         let follow = onAPhone(at: now)
-        #expect(follow.threadAppeared(lastTurn: UUID(), streaming: false, opens: true, at: now))
+        #expect(follow.threadAppeared(lastTurn: Self.shown(), streaming: false, opens: true, at: now))
         #expect(follow.isOpening(at: now))
 
         follow.geometryChanged(Self.sample(distanceFromContentFoot: 0, contentHeight: 1704), at: now + 0.01)
@@ -861,18 +878,18 @@ import Testing
         let off = Self.sample(distanceFromContentFoot: 200)
         // A hand takes it at once, and so does a question, which glides.
         let held = onAPhone(at: now)
-        _ = held.threadAppeared(lastTurn: UUID(), streaming: false, opens: true, at: now)
+        _ = held.threadAppeared(lastTurn: Self.shown(), streaming: false, opens: true, at: now)
         held.scrollPhaseChanged(.tracking, at: now + 0.1)
         held.geometryChanged(off, at: now + 0.1)
         #expect(held.endRequests == 0)
 
         let asked = onAPhone(at: now)
-        _ = asked.threadAppeared(lastTurn: UUID(), streaming: false, opens: true, at: now)
-        _ = asked.threadAppeared(lastTurn: UUID(), streaming: true, at: now + 0.1)
+        _ = asked.threadAppeared(lastTurn: Self.shown(), streaming: false, opens: true, at: now)
+        _ = asked.threadAppeared(lastTurn: Self.shown(), streaming: true, at: now + 0.1)
         #expect(!asked.isOpening(at: now + 0.1))
 
         let left = onAPhone(at: now)
-        _ = left.threadAppeared(lastTurn: UUID(), streaming: false, opens: true, at: now)
+        _ = left.threadAppeared(lastTurn: Self.shown(), streaming: false, opens: true, at: now)
         left.geometryChanged(off, at: now + AskScrollFollow.ownGrowthWindow + 0.1)
         #expect(left.endRequests == 0)
     }
@@ -1352,7 +1369,7 @@ import Testing
         #expect(turned.keepsFootThroughResize(at: 100.24))
 
         let opened = AskScrollFollow()
-        _ = opened.threadAppeared(lastTurn: UUID(), streaming: false, opens: true, at: 100)
+        _ = opened.threadAppeared(lastTurn: Self.shown(), streaming: false, opens: true, at: 100)
         opened.geometryChanged(Self.overAMinimizedBar, at: 100.1)
         let asked = opened.endRequests
         opened.geometryChanged(Self.overAnOpenBar(Self.overAMinimizedBar), at: 100.2)
