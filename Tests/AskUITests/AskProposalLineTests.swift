@@ -71,13 +71,14 @@ import Testing
     // MARK: - VoiceOver
 
     /// The line takes the wait row's focus, so it is heard before the card.
+    /// Where it doesn't, the screen says the same words.
     @Test func theLineTakesTheWaitRowsFocus() {
         var turn = AskTurn<UIRow>(question: "Turn on the daily pick.", origin: .typed)
         turn.settle(card(), at: 0)
         #expect(AskWaitRowHandoff.successor(hadFocus: true, leaving: turn, showsProposalLine: true) == .card)
         #expect(AskWaitRowHandoff.successor(hadFocus: false, leaving: turn, showsProposalLine: true) == nil)
         #expect(AskWaitRowHandoff.successor(hadFocus: true, leaving: turn) == nil)
-        #expect(AskAnnouncement.terminal(for: turn) == "Answer ready")
+        #expect(AskAnnouncement.terminal(for: turn) == AskProposalLine.words(for: Self.turnOn))
     }
 
     // MARK: - What the engine is told

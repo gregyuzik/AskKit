@@ -16,14 +16,17 @@ import SwiftUI
 @nonexhaustive
 nonisolated public enum AskProseLinkLook: Hashable, Sendable {
     /// The platform's, and the default. On iOS and the Mac, where the prose
-    /// sits on an opaque ground, the screen's accent, underlined under Button
-    /// Shapes, as a link in text is there. On visionOS, whose windows are
+    /// sits on an opaque ground, the screen's accent, as a link in text is
+    /// there, underlined under Button Shapes, Differentiate Without Color and
+    /// Increase Contrast. An accent under 4.5:1 on the system's ground, white
+    /// or a dark window's gray, is too faint for text, so the links look as
+    /// `prose` draws them in that appearance. On visionOS, whose windows are
     /// glass, the system's primary color, always underlined.
     case automatic
 
     /// The prose's own color, always underlined, on every platform: for a
-    /// host whose accent is close to its prose's color, or faint against its
-    /// ground. The link's contrast is the prose's, and the underline marks it
+    /// host whose accent is close to its prose's color, or faint against a
+    /// ground of its own. The link's contrast is the prose's, and the underline marks it
     /// without relying on color ("Color", Inclusive color, in the Human
     /// Interface Guidelines). The prose's color is its foreground style, so a
     /// host that sets one above the screen gets its links in it too.

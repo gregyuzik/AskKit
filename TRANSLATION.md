@@ -145,6 +145,11 @@ typed, glue. "Private Cloud Compute", a name, and `%@%@`, the reveal renderer's 
 `"shouldTranslate": false`. If `-exportLocalizations` runs, it adds an empty key and a bare `%@`: mark
 them the same way, since it recreates them if deleted.
 
+**English capitals.** An item in a menu, a button with words on it and a heading in the list of chats take
+title style ("Copy Answer", "Not Now"). The chips and the line over them, the lines, the hints and what
+only VoiceOver says take sentence style. Where a key was first written the other way, the catalog's `en`
+value carries the capitals, and the key and its translations stay as they are.
+
 **The typographic apostrophe**, `’` (U+2019), in English and the Latin-script locales (`Sur l’appareil`,
 `Ayarlar’dan`), and in Hebrew the *geresh* `׳` (U+05F3), not a quotation mark (`צ׳אט חדש`). The keys
 keep the ASCII `'` that code and translations hang on, so an `en` value differs from its key there.

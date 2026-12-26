@@ -78,7 +78,7 @@ struct AskThreadHistoryList: View {
                         )
                     }
                 } header: {
-                    Text("Earlier chats", bundle: #bundle, comment: "The reader's earlier Ask chats: the toolbar button that lists them, and the heading above them in that list.")
+                    AskHistoryButton.title
                 }
             }
         }
@@ -152,12 +152,15 @@ struct AskChatRowLabel: View {
     var wash: Color?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// The app's language, which a title written in it reads in the direction
+    /// of, as the question it came from does (`AskWritingDirection`).
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            // The reader's own words, or `shownTitle`'s: verbatim, never looked
-            // up as a key.
-            Text(verbatim: summary.shownTitle)
+            // The reader's own words, or `shownTitle`'s: an `AttributedString`,
+            // never looked up as a key.
+            Text(AskWritingDirection.directed(summary.shownTitle, in: locale))
                 .fontWeight(isOpen ? .semibold : nil)
                 .foregroundStyle(.primary)
                 .lineLimit(Self.titleLineLimit(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize))
@@ -176,11 +179,16 @@ struct AskChatRowLabel: View {
     }
 
     /// When a chat was last asked, relative to the moment it is read:
-    /// "2 minutes ago", "yesterday", "last week".
+    /// "2 minutes ago", "Yesterday", "Last week".
+    ///
+    /// **Capitalized as a line of its own**, which it is, as the thread's
+    /// "Yesterday" is (`AskDateLine`). Of Foundation's contexts only the
+    /// beginning of a sentence does that: a list item's leaves "yesterday" in
+    /// lower case.
     ///
     /// **To the minute, never the second.** With seconds, the row of a chat
     /// just asked counts them for its first minute, redrawn every half
-    /// second beside the answer the reader is reading. So it reads "this
+    /// second beside the answer the reader is reading. So it reads "This
     /// minute" until it reads "1 minute ago", and changes at most once a
     /// minute after.
     static func lastAsked(
@@ -191,7 +199,8 @@ struct AskChatRowLabel: View {
             anchor: date,
             allowedFields: [.year, .month, .week, .day, .hour, .minute],
             presentation: .named,
-            locale: locale
+            locale: locale,
+            capitalizationContext: .beginningOfSentence
         )
     }
 
@@ -260,14 +269,11 @@ nonisolated enum AskChatOpening {
         )
     }
 
-    /// Posts the line at high priority, which only an `AttributedString`
-    /// carries. At default priority VoiceOver can speak over it what takes
+    /// Posts the line at high priority. At default priority VoiceOver can speak over it what takes
     /// the focus next, the History button as the sheet goes, as it speaks a
     /// refocused button over a terminal announcement (`AskScreen`).
     @MainActor static func announce(_ summary: AskThreadSummary) {
-        var spoken = AttributedString(line(for: summary))
-        spoken.accessibilitySpeechAnnouncementPriority = .high
-        AccessibilityNotification.Announcement(spoken).post()
+        AskSpeech.announce(line(for: summary), priority: .high)
     }
 }
 

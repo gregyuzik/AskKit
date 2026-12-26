@@ -4,8 +4,9 @@ import AskCore
 public import Foundation
 
 /// When the screen speaks an ending that a line on the thread may have spoken
-/// first, apart from the view so it can be tested: a failure, whose line
-/// VoiceOver reads as its focus lands there from the wait row, and what came
+/// first, apart from the view so it can be tested: a failure or a card that is
+/// the whole answer, whose line VoiceOver reads as its focus lands there from
+/// the wait row, and what came
 /// of a proposal, whose line on the card VoiceOver reads as its focus lands
 /// there after the reader's yes or not now (`AskSpeechLedger`).
 ///
@@ -13,7 +14,7 @@ public import Foundation
 /// Each line claims its ending as VoiceOver's focus lands on it, which is a
 /// task and a move of VoiceOver's own after the ending: the line asks for the
 /// focus once it is in the accessibility tree (`AskFailureRow`,
-/// `AskConfirmationCard`). Claimed a main-actor turn after the ending, as the
+/// `AskProposalLine`, `AskConfirmationCard`). Claimed a main-actor turn after the ending, as the
 /// screen claimed a failure before, the screen spoke a failure line that was
 /// about to take the focus, and VoiceOver read it again as the focus landed.
 /// Left to the lines alone, as a proposal's outcome was, a move that missed
@@ -21,8 +22,8 @@ public import Foundation
 /// and speaks what no line has claimed: a second window's screen finds it
 /// claimed too.
 ///
-/// **Every other ending at once.** No line claims an answer's ending, so a
-/// wait would only make it late.
+/// **Every other ending at once.** No line claims the ending of an answer with
+/// words of its own, so a wait would only make it late.
 nonisolated enum AskUnclaimedEnding {
     /// How long the screen leaves a line to claim its ending.
     ///
@@ -35,10 +36,11 @@ nonisolated enum AskUnclaimedEnding {
     static let beat: Duration = .seconds(1)
 
     /// How long the screen waits before it speaks `turn`'s ending: a beat for
-    /// a failure, whose line may take VoiceOver's focus and claim it, and none
-    /// for any other ending, which no line claims.
+    /// a failure or a card that is the whole answer, whose line may take
+    /// VoiceOver's focus and claim it, and none for any other ending, which no
+    /// line claims.
     static func wait<Row: AskRow>(before turn: AskTurn<Row>) -> Duration {
-        turn.failure == nil ? .zero : beat
+        turn.failure != nil || turn.answer?.isCard == true ? beat : .zero
     }
 
     /// What the screen watches of a proposal's outcome: the store's newest

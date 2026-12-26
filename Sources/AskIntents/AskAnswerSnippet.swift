@@ -40,6 +40,7 @@ nonisolated public struct AskAnswerSnippet<Row: AskRow, RowContent: View>: View 
     private let rows: [Row]
     private let content: (Row) -> RowContent
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.locale) private var locale
 
     /// A glance, not the list: the app is the list.
     static var rowLimit: Int { 3 }
@@ -65,7 +66,9 @@ nonisolated public struct AskAnswerSnippet<Row: AskRow, RowContent: View>: View 
 
     @MainActor private func card(showing count: Int) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(words).frame(maxWidth: .infinity, alignment: .leading)
+            // In the direction of the language they're written in, as the Ask
+            // screen draws them (`AskWritingDirection`).
+            Text(AskWritingDirection.directed(words, in: locale)).frame(maxWidth: .infinity, alignment: .leading)
             if count > 0 {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(rows.prefix(count)) { content($0) }

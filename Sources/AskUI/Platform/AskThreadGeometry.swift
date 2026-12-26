@@ -38,7 +38,7 @@ nonisolated struct AskThreadGeometry: Equatable {
     /// **`insetTop` is the term that is easy to miss.** Without it, a thread
     /// sitting exactly at its foot reports the height of its navigation bar,
     /// 116 pt, which is past `AskScrollFollow.followWithin`: the follow never
-    /// engages and the "Jump to latest" pill never goes away. Measured on the
+    /// engages and the "Jump to Latest" pill never goes away. Measured on the
     /// demo: `content=713 container=670 offset=-116 insetTop=116`.
     ///
     /// **The Mac has the same shape**, so the term belongs on both platforms.

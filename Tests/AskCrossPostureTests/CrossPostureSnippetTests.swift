@@ -95,6 +95,39 @@ import Testing
         #expect(picture.height < 80)
     }
 
+    /// **The words read in the direction of the language they're written in**,
+    /// as they do on the Ask screen: in an Arabic or Hebrew app, right to left
+    /// when they open on a Latin name, and left to right when they are wholly
+    /// English. Each is the picture of the same words with the direction set
+    /// by hand, and not of the ones left to SwiftUI, which goes by the name.
+    @Test(arguments: [
+        (words: "GitHub — انقطاع كبير منذ ساعتين. المتأثرة: Actions, Pages.", language: "ar", readsRightToLeft: true),
+        ("GitHub – תקלה חמורה, נמשך כבר שעתיים. מושפעים: Actions, Pages.", "he", true),
+        ("GitHub: a major outage for two hours. Affected: Actions, Pages.", "ar", false)
+    ])
+    @MainActor func itsWordsReadInTheirLanguagesDirection(
+        words: String, language: String, readsRightToLeft: Bool
+    ) throws {
+        func pixels(_ view: some View) throws -> Data {
+            let renderer = ImageRenderer(
+                content: view
+                    .frame(width: 402)
+                    .environment(\.locale, Locale(identifier: language))
+                    .environment(\.layoutDirection, .rightToLeft)
+            )
+            renderer.scale = 1
+            return try #require(renderer.cgImage?.dataProvider?.data as Data?)
+        }
+        var directed = AttributedString(words)
+        directed.writingDirection = .rightToLeft
+        let snippet = try pixels(AskAnswerSnippet(AskAnswer<ShelfBook>(text: words, matches: [], tiles: [])) { Text($0.id) })
+        func card(_ text: Text) throws -> Data {
+            try pixels(text.frame(maxWidth: .infinity, alignment: .leading).padding())
+        }
+        #expect(try snippet == card(Text(readsRightToLeft ? directed : AttributedString(words))))
+        #expect(try snippet != card(Text(readsRightToLeft ? AttributedString(words) : directed)))
+    }
+
     #if !os(visionOS)
     /// A row's detail reads at 4.5:1 on a light card, where the system's
     /// secondary is 3.44:1 on iOS and 3.95:1 on the Mac, and on a dark one. It

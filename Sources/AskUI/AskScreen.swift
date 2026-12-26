@@ -248,11 +248,14 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// headline's request for the sheet to make as it goes: made while the
     /// sheet is still closing, the focus goes nowhere.
     @State private var headlineAwaitsSheet = false
-    #if os(macOS)
-    /// What the menu bar's Copy question, Copy answer, Edit & Resend and Ask again call
-    /// (`AskNewestTurnCommand`): one object for the screen's life, so the
-    /// value handed up compares equal until what it says changes.
+    #if os(iOS) || os(macOS)
+    /// What the menu bar's Copy Question, Copy Answer, Edit & Resend and Ask
+    /// Again call (`AskNewestTurnCommand`): one object for the screen's life,
+    /// so the value handed up compares equal until what it says changes.
     @State private var newestTurnActions = AskNewestTurnActions()
+    /// What the menu bar's Earlier Chats calls (`AskHistoryCommand`), one
+    /// object for the screen's life as well.
+    @State private var historyActions = AskHistoryActions()
     #endif
     /// Whether the thread's first turn takes VoiceOver's focus on its wait
     /// row: set as a starter on the first screen is tapped, since the first
@@ -641,7 +644,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
         #endif
         .toolbar { toolbarItems }
-        #if os(macOS)
+        #if os(iOS) || os(macOS)
         // What the menu bar's items for the newest turn act on (`AskCommands`),
         // for the window this screen is in: flags from the thread's shape,
         // which this body reads already, and closures that look the turn up
@@ -660,6 +663,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     AskNewestTurn.askAgain(in: store)
                 }
             )
+        ))
+        // And its Earlier Chats, this window's list.
+        .focusedSceneValue(\.askHistory, AskHistoryCommand(
+            offersHistory: store.offersHistory, listsChats: foldArrangement.listsChats,
+            actions: historyActions.holding(show: openHistory)
         ))
         #endif
         // The screen's own scroll lets the bar go a beat after its last step
@@ -1009,10 +1017,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // `AskAnnouncement`'s for the turn the store says ended, looked up by
         // its id rather than taken from `turns.last`.
         //
-        // **Once for the app, and not over a failure line VoiceOver is
-        // reading** (`AskSpeechLedger`): a failure a beat later, and only if
-        // its line hasn't claimed it as VoiceOver's focus landed there from
-        // the wait row, and every other ending a main-actor turn later
+        // **Once for the app, and not over a line VoiceOver is reading**
+        // (`AskSpeechLedger`): a failure, or a card that is the whole answer,
+        // a beat later, and only if its line hasn't claimed it as VoiceOver's
+        // focus landed there from the wait row, and every other ending a
+        // main-actor turn later
         // (`AskUnclaimedEnding`). A second window's screen finds it claimed.
         .onChange(of: store.lastTerminalTurn) { _, ended in
             guard let ended, let turn = store.turns.first(where: { $0.id == ended }),
@@ -1026,7 +1035,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     // VoiceOver speaks the refocused send button over this —
                     // the announcement house rule 8 asks for, lost to the
                     // focus change that follows it.
-                    announce: { Self.announce(line, priority: .high) }
+                    announce: { AskSpeech.announce(line, priority: .high) }
                 )
             }
         }
@@ -1039,9 +1048,23 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // gone, with the reset or the chat, and a question has failed on the
         // quota again (`AskSpeechLedger`).
         .onChange(of: store.showsQuotaBanner, initial: true) { _, shows in
-            guard shows else { return AskSpeech.ledger.forget(.quotaReached) }
-            guard AskSpeech.ledger.claim(.quotaReached) else { return }
-            Self.announce(AskQuotaBanner.line(resetDate: store.status.resetDate), priority: .low)
+            guard AskSpeech.ledger.claim(.quotaReached, while: shows) else { return }
+            AskSpeech.announce(AskQuotaBanner.line(resetDate: store.status.resetDate), priority: .low)
+        }
+        // And so does the banner over a first screen whose saved chat couldn't
+        // be read: without it, a reader who can't see the banner finds their
+        // chat gone and nothing to say why.
+        .onChange(of: store.showsUnreadableThreadNotice, initial: true) { _, shows in
+            guard AskSpeech.ledger.claim(.unreadableThread, while: shows) else { return }
+            AskSpeech.announce(AskUnreadableThreadBanner.line, priority: .low)
+        }
+        // **A photo that comes to wait in the composer is said once**, picked,
+        // pasted or put back by Edit & Resend: it lands over the field, where
+        // the reader's focus isn't. At high priority, since a picker closing or
+        // the field taking the focus is spoken at the same moment.
+        .onChange(of: store.pendingPhoto?.id) { _, id in
+            guard let id, AskSpeech.ledger.claim(.photoAttached(id)) else { return }
+            AskSpeech.announce(AskPhotoChip.attached, priority: .high)
         }
         // **What came of a proposal the reader waited on is spoken once: by
         // the card, or here a beat later where the card's line didn't take
@@ -1071,7 +1094,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     stands: { store.turns.contains { $0.proposalOutcome.flatMap(AskAnnouncement.proposal) == outcome.line } },
                     // `.high`, as an ending is: the focus the line missed went
                     // somewhere VoiceOver is reading.
-                    announce: { Self.announce(outcome.line, priority: .high) }
+                    announce: { AskSpeech.announce(outcome.line, priority: .high) }
                 )
             }
         }
@@ -1280,12 +1303,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             onDecline: { starter in
                 AskStarterDeclineTip().invalidate(reason: .actionPerformed)
                 withAnimation(reduceMotion ? .none : AskStage.animation) { store.decline(starter) }
+                // The chip beside it takes VoiceOver's focus (`AskChipRow`),
+                // and the words over the bank where it was the last.
+                if store.availableStarters.isEmpty { voiceOverTarget = .headline }
             },
             mark: mark
         )
         .environment(\.askFirstScreenPart, part)
         .environment(\.askFirstScreenMargin, firstScreenMargin)
-        // The headline takes VoiceOver's focus after New Chat.
+        // The headline, or the reason Ask can't serve, takes VoiceOver's focus
+        // after New Chat.
         .environment(\.askVoiceOverTarget, $voiceOverTarget)
         // The nothing-to-ask button is filled with the host's accent, and its
         // label judged on it (`AskFirstScreen.actionAccent`).
@@ -1626,6 +1653,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     follow: follow,
                     expandedEvidence: $expandedEvidence,
                     firstWaitRowFocus: $starterFocusesWaitRow,
+                    voiceOverTarget: $voiceOverTarget,
                     accent: accent,
                     spectrum: spectrum,
                     morph: chipMorph,
@@ -1741,7 +1769,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// holding the question to edit.
     ///
     /// One of the question's menu, so its tip goes (`AskQuestionMenuTip`):
-    /// from the menu, VoiceOver's action or the Mac's menu bar, which all
+    /// from the menu, VoiceOver's action or the menu bar, which all
     /// come here.
     private func editAndResend(_ turn: AskTurn<Row>) {
         AskQuestionMenuTip().invalidate(reason: .actionPerformed)
@@ -1941,7 +1969,12 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // bar grows up from the composer, which stays where it is.
             ZStack {
                 if let pending = store.pendingPhoto {
-                    AskPhotoChip(pending: pending, onRemove: { store.removePhoto() })
+                    // Its button goes with the photo, so VoiceOver's focus goes
+                    // to the field the photo was waiting over.
+                    AskPhotoChip(pending: pending) {
+                        store.removePhoto()
+                        voiceOverTarget = .field
+                    }
                         .padding(.bottom, Self.photoChipGap)
                         .transition(reduceMotion ? AnyTransition(.opacity) : AnyTransition(.blurReplace))
                 }
@@ -1961,8 +1994,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 onPastePhoto: pastedPhoto
             )
             // The field takes VoiceOver's focus after Edit & Resend, after a
-            // tap on the face in a host's slot, and after New Chat where the
-            // first screen has no headline. Not while the composer rests in
+            // tap on the face in a host's slot, once the waiting photo is taken
+            // out, and after New Chat where the first screen has no words to
+            // take it. Not while the composer rests in
             // the slot, hidden from VoiceOver: the request waits until the
             // composer comes up.
             .environment(\.askVoiceOverTarget, composerRests ? nil : $voiceOverTarget)
@@ -2071,7 +2105,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     }
     #endif
 
-    /// Whether "Jump to latest" shows: when the follow says so, on the thread
+    /// Whether "Jump to Latest" shows: when the follow says so, on the thread
     /// alone. After New Chat from a thread scrolled up a screen, the pill
     /// would float over the first screen as a button that does nothing, for
     /// VoiceOver too.
@@ -2086,6 +2120,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             AskJumpToLatestPill {
                 follow.jumped()
                 jumpRequest += 1
+                // The pill goes as it is pressed, and VoiceOver's focus with
+                // it, to wherever the system put it.
+                voiceOverTarget = .newestTurn
             }
             // Measured, not a constant: the field grows to four lines
             // (`.lineLimit(1...4)` at `.font(.body)`), and a padding tuned to
@@ -2191,12 +2228,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             isTyping: showsDoneItem, barsAreInStrip: barsAreInStrip
         ) {
             ToolbarItem(placement: .primaryAction) {
-                AskHistoryButton {
-                    Task { await store.loadHistory() }
-                    showsHistory = true
-                }
+                AskHistoryButton(action: openHistory)
             }
         }
+    }
+
+    /// Opens the list of earlier chats, from the bar's button or the menu bar's
+    /// item.
+    private func openHistory() {
+        Task { await store.loadHistory() }
+        showsHistory = true
     }
 
     private var newChatButton: some View {
@@ -2303,7 +2344,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     }
 
     /// Whether the newest question is whole between the bars, over an answer
-    /// that has ended with words in it, so its menu holds Copy answer, and
+    /// that has ended with words in it, so its menu holds Copy Answer, and
     /// nothing is being asked. From the thread's shape and the follow, never
     /// from `turns`, which would tie the screen to every streamed word.
     ///
@@ -2338,17 +2379,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     // MARK: - Accessibility
 
-    /// Posts `line` for VoiceOver at `priority`, which rides only on an
-    /// `AttributedString`.
-    private static func announce(
-        _ line: String,
-        priority: AttributeScopes.AccessibilityAttributes.AnnouncementPriorityAttribute.AnnouncementPriority
-    ) {
-        var spoken = AttributedString(line)
-        spoken.accessibilitySpeechAnnouncementPriority = priority
-        AccessibilityNotification.Announcement(spoken).post()
-    }
-
     /// Copy the reader's own question, or the answer to it, so it doesn't
     /// travel. A question is the reader's own words about their own library,
     /// and an answer is a model's words about it: both are about what the
@@ -2364,9 +2394,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// follows off Universal Clipboard. AppKit has no expiry to set, so there
     /// it stays until something else is copied.
     ///
-    /// Copy question and Copy answer are two of the question's menu, so its tip goes
+    /// Copy Question and Copy Answer are two of the question's menu, so its tip goes
     /// here (`AskQuestionMenuTip`), whichever of the menu, VoiceOver's actions
-    /// or the Mac's menu bar the copy came from.
+    /// or the menu bar the copy came from.
     private func copy(_ text: String) {
         AskQuestionMenuTip().invalidate(reason: .actionPerformed)
         #if os(macOS)
@@ -2381,6 +2411,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             ]
         )
         #endif
+        // At high priority, over the bubble VoiceOver reads again as its menu
+        // closes.
+        AskSpeech.announce(AskAnnouncement.copied, priority: .high)
     }
 }
 
@@ -2769,11 +2802,12 @@ extension AskScreen {
     /// Sets how the names an answer's prose links look (`AskProseLinkLook`).
     ///
     /// `.automatic`, the default, draws them in the screen's accent on iOS
-    /// and the Mac, underlined under Button Shapes, and in the system's
-    /// primary color on visionOS, always underlined. `.prose` draws them in
-    /// the prose's own color, always underlined, on every platform: for an
-    /// accent close to the prose's color, or faint against the screen's
-    /// ground. The prose has links only where the host sets an
+    /// and the Mac, underlined where the reader's settings ask for more than
+    /// color, and as `.prose` does where the accent falls under text's 4.5:1
+    /// on white or on a dark window; and in the system's primary color on
+    /// visionOS, always underlined. `.prose` draws them in the prose's own
+    /// color, always underlined, on every platform: for an accent close to
+    /// the prose's color, or faint against a ground of the host's own. The prose has links only where the host sets an
     /// `askItemOpener`. A change redraws the links on screen, and the
     /// modifiers that set the host's views keep it, so it can be named before
     /// or after them.
@@ -2787,8 +2821,9 @@ extension AskScreen {
     }
 
     /// Sets the color of the screen's quieter text, for a screen on a ground
-    /// of the host's own: the lines under an answer, the wait's, the first
-    /// screen's sentences and the chats beside iPhone Duo's fold.
+    /// of the host's own: the lines under an answer and the thumbs beside them,
+    /// the wait's, the first screen's sentences and the chats beside iPhone
+    /// Duo's fold.
     ///
     /// Nil, the default, is AskKit's own gray, measured to read at 4.5:1 or
     /// better on white, black and the system's grays (`askDeemphasizedText()`).

@@ -6,7 +6,7 @@ import Testing
 
 @testable import AskUI
 
-/// What the question's "Copy answer" puts on the pasteboard: the answer as the
+/// What the question's "Copy Answer" puts on the pasteboard: the answer as the
 /// reader reads it (`AskTurn.drawnText`), not the model's markdown. The
 /// pasteboard call itself is the screen's own (`AskScreen.copy`), which these
 /// don't reach; they pin the words handed to it.

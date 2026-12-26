@@ -26,7 +26,7 @@ public struct AskHistoryButton: View {
     public var body: some View {
         Button(action: action) {
             Label {
-                title
+                Self.title
             } icon: {
                 Image(systemName: "clock.arrow.trianglehead.counterclockwise.rotate.90")
             }
@@ -35,14 +35,16 @@ public struct AskHistoryButton: View {
         // What Voice Control answers to: the label, and "History", what a
         // clock in a bar is called.
         .accessibilityInputLabels([
-            title,
-            Text("History", bundle: #bundle, comment: "Voice Control name for the toolbar button that lists the reader's earlier Ask chats, beside its label 'Earlier chats'.")
+            Self.title,
+            Text("History", bundle: #bundle, comment: "Voice Control name for the toolbar button that lists the reader's earlier Ask chats, beside its label 'Earlier Chats'.")
         ])
         .accessibilityIdentifier(AskAccessibility.history)
     }
 
-    private var title: Text {
-        Text("Earlier chats", bundle: #bundle, comment: "The reader's earlier Ask chats: the toolbar button that lists them, and the heading above them in that list.")
+    /// The button's name, the menu bar's (`AskCommands`) and the heading's over
+    /// the chats it lists.
+    static var title: Text {
+        Text("Earlier chats", bundle: #bundle, comment: "The reader's earlier Ask chats: the toolbar button that lists them, the menu bar item that does the same, and the heading above them in that list.")
     }
 }
 
@@ -67,5 +69,56 @@ nonisolated enum AskHistoryItem {
         return !(isTyping && barsAreInStrip)
     }
 }
+
+#if os(iOS) || os(macOS)
+/// What the menu bar's Earlier Chats acts on (`AskCommands`): the list of the
+/// focused window's screen, which the screen hands up with
+/// `focusedSceneValue`.
+///
+/// **A flag and an object, and no closure**, as the composer's Send and Stop
+/// are (`AskComposerCommand` says why).
+struct AskHistoryCommand: Equatable {
+    /// Whether there is a list to open: the domain keeps its chats, and they
+    /// aren't on screen already in the pane beside iPhone Duo's fold.
+    let isOffered: Bool
+    let actions: AskHistoryActions
+
+    init(offersHistory: Bool, listsChats: Bool, actions: AskHistoryActions) {
+        isOffered = offersHistory && !listsChats
+        self.actions = actions
+    }
+
+    /// Opens the list, as the toolbar's button does.
+    func show() {
+        actions.show()
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.isOffered == rhs.isOffered && lhs.actions === rhs.actions
+    }
+}
+
+/// The screen's way to its list as the menu bar calls it
+/// (`AskHistoryCommand`), handed the closure as each pass of the screen's body
+/// builds it. Not observable, and nothing reads it in a body.
+final class AskHistoryActions {
+    private var shows: () -> Void = {}
+
+    /// This, holding `show` from here on.
+    func holding(show: @escaping () -> Void) -> AskHistoryActions {
+        shows = show
+        return self
+    }
+
+    func show() {
+        shows()
+    }
+}
+
+extension FocusedValues {
+    /// The focused window's list of earlier chats (`AskHistoryCommand`).
+    @Entry var askHistory: AskHistoryCommand?
+}
+#endif
 
 #endif

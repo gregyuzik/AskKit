@@ -240,7 +240,7 @@ nonisolated enum AskAnswerSource: Equatable {
 /// From the top, it shows:
 /// - a dot and a sentence for the state (`AskPrivateCloudState`), once the
 ///   mirror has heard from its seam (`AskPrivateCloudState.of(_:)`);
-/// - "Show options", once the day's quota is spent, where Apple offers a way
+/// - "Show Options", once the day's quota is spent, where Apple offers a way
 ///   to ask for more;
 /// - a line on where answers come from, in agreement with the state
 ///   (`AskAnswerSource`);
@@ -253,7 +253,7 @@ public struct AskPrivateCloudCard: View {
     /// The host's word on the developer rows, or nil to follow
     /// `AskDiagnostics.isEnabled` (`showsDiagnostics(_:)`).
     private let diagnosticsChoice: Bool?
-    /// What "Show options" does: the store's route to a higher limit.
+    /// What "Show Options" does: the store's route to a higher limit.
     private let onShowOptions: @Sendable () async -> Void
     private let onRunEval: (@Sendable () async -> String)?
     /// The store's own list of the feedback attachments, read through the
@@ -343,7 +343,7 @@ public struct AskPrivateCloudCard: View {
                 .buttonBorderShape(.capsule)
                 // The label is the tint, and the system blue on the style's
                 // gray is under 4.5:1 in both appearances; `.primary` is what
-                // the confirmation card's "Not now" wears on the same gray,
+                // the confirmation card's "Not Now" wears on the same gray,
                 // for the same reason, and the fill still marks it a button.
                 .tint(.primary)
                 .accessibilityIdentifier(AskAccessibility.privateCloudShowOptions)

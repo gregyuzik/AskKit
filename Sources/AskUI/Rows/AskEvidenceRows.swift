@@ -68,7 +68,6 @@ public struct AskEvidenceRow<Row: AskRow>: View {
 
     @Environment(\.askItemOpener) private var opener
     @Environment(\.accessibilityShowBorders) private var showsBorders
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The room over and under the words, which sets a row apart from the next
     /// where they are taller than a touch target. It grows with them.
     @ScaledMetric(relativeTo: .footnote) private var margin: CGFloat = 4
@@ -105,29 +104,34 @@ public struct AskEvidenceRow<Row: AskRow>: View {
         }
     }
 
-    /// The title and the detail on one line, sharing its width, and at the
-    /// accessibility sizes one under the other, where a phone's width holds
-    /// too little of either.
+    /// The title and the detail on one line where it holds both, and one under
+    /// the other where it doesn't, each on as many lines as it takes.
+    ///
+    /// **Nothing here is cut.** This is the list a reader checks an answer
+    /// against, and a row whose item can't be opened has nowhere else to show
+    /// the rest of a long title. Cut at one line, titles went as the text grew.
     private var words: some View {
-        let isStacked = dynamicTypeSize.isAccessibilitySize
-        let layout = isStacked
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 5))
-        return layout {
-            Text(verbatim: row.displayTitle)
+        ViewThatFits(in: .horizontal) {
             if let detail {
-                if !isStacked {
+                let separator = AskLineParts.separator
+                HStack(alignment: .firstTextBaseline, spacing: separator.spacing) {
+                    Text(verbatim: row.displayTitle)
                     // Punctuation, not words: read out, the row would be "Navy
                     // Blazer, middle dot, Outerwear".
-                    Text(verbatim: "·")
+                    Text(verbatim: separator.mark)
                         .accessibilityHidden(true)
+                    Text(verbatim: detail)
                 }
-                Text(verbatim: detail)
+                .lineLimit(1)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: row.displayTitle)
+                if let detail { Text(verbatim: detail) }
             }
         }
+        .multilineTextAlignment(.leading)
         .font(.footnote)
         .askDeemphasizedText()
-        .lineLimit(isStacked ? nil : 1)
         .padding(.vertical, margin)
         .frame(maxWidth: .infinity, minHeight: AskEvidenceRowDetail.minimumHeight, alignment: .leading)
         .accessibilityElement(children: .combine)

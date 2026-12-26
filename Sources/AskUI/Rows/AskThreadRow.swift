@@ -73,6 +73,9 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     /// turn Try Again, a follow-up, a coaching starter or Another pick started
     /// (`AskThreadList.waitRowFocus`).
     let focusesWaitRow: Bool
+    /// Whether what the turn has to read takes VoiceOver's focus: the newest
+    /// turn, after Jump to Latest (`AskVoiceOverTarget.newestTurn`).
+    var takesNewestFocus = false
     let accent: Color
     /// The host's spectrum, which the caret is drawn in (`AskSpectrum`).
     var spectrum: AskSpectrum?
@@ -106,11 +109,14 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     let onStop: () -> Void
     /// The wait row has taken the focus `focusesWaitRow` asked for.
     let onWaitRowFocused: () -> Void
-    /// VoiceOver's focus has landed on the failure line, which VoiceOver
-    /// reads as it lands, so the screen announces nothing more
+    /// The turn has handed on the focus `takesNewestFocus` asked for.
+    var onNewestFocusTaken: () -> Void = {}
+    /// VoiceOver's focus has landed on the line that says how the turn ended,
+    /// the failure line or the one over a card that is the whole answer, which
+    /// VoiceOver reads as it lands, so the screen announces nothing more
     /// (`AskSpeechLedger`): from the wait row, going as the turn ended before
     /// a word, or the reader's own swipe.
-    let onFailureTakesFocus: () -> Void
+    let onEndingHeard: () -> Void
     let onRate: (AskFeedback.Sentiment) -> Void
     let onCopy: (String) -> Void
     /// Copies the answer's words as they stand when it runs, which is what a
@@ -154,7 +160,8 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     /// takes the focus the prose had.
     @AccessibilityFocusState private var proseHasVoiceOver: Bool
     /// Who takes VoiceOver's focus from the wait row or the prose that had it
-    /// as it went, until they have (`AskWaitRowHandoff`).
+    /// as it went, or from the pill that sent the reader here, until they have
+    /// (`AskWaitRowHandoff`).
     @State private var waitRowHandoff: AskWaitRowHandoff?
     /// How the host opens a row: what a link in the prose opens with, as a
     /// tile does. Left out of the comparison: it is the host's one router
@@ -184,6 +191,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
             && lhs.awaitsProposalOutcome == rhs.awaitsProposalOutcome
             && lhs.isEvidenceExpanded == rhs.isEvidenceExpanded
             && lhs.focusesWaitRow == rhs.focusesWaitRow
+            && lhs.takesNewestFocus == rhs.takesNewestFocus
             && lhs.showsMenuTip == rhs.showsMenuTip
             && lhs.accent == rhs.accent
             && lhs.spectrum == rhs.spectrum
@@ -427,7 +435,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                     onRetry: onRetry,
                     onCoaching: onCoaching,
                     onFocusTaken: { waitRowHandoff = nil },
-                    onLineFocused: onFailureTakesFocus
+                    onLineFocused: onEndingHeard
                 )
                 .askArrival(evidenceStep + 1, as: .line)
             }
@@ -450,16 +458,20 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                     if showsProposalLine {
                         AskProposalLine(
                             proposal: proposal, takesFocus: waitRowHandoff == .card,
-                            onFocusTaken: { waitRowHandoff = nil }
+                            onFocusTaken: { waitRowHandoff = nil },
+                            onLineFocused: onEndingHeard
                         )
                     }
                     AskConfirmationCard(
                         proposal: proposal, phase: proposalPhase, accent: accent,
-                        awaitsOutcome: awaitsProposalOutcome,
+                        awaitsOutcome: awaitsProposalOutcome || waitRowHandoff == .outcome,
                         onConfirm: onConfirmProposal,
                         onHandOff: onHandOffProposal,
                         onDecline: onDeclineProposal,
-                        onOutcomeFocused: onProposalOutcomeFocused,
+                        onOutcomeFocused: {
+                            if waitRowHandoff == .outcome { waitRowHandoff = nil }
+                            onProposalOutcomeFocused()
+                        },
                         onOutcomeHeard: onProposalOutcomeHeard
                     )
                 }
@@ -493,6 +505,18 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                 : AskWaitRowHandoff.successor(
                     hadFocus: waitRowHasVoiceOver, leaving: turn, showsProposalLine: showsProposalLine
                 )
+        }
+        // **And a reader who jumped here takes it on what the turn has to
+        // read.** The request is the screen's, since the pill that made it is
+        // outside the thread and the row may not be built yet. In a task, for
+        // the row a scroll has only now built.
+        .task(id: takesNewestFocus) {
+            guard takesNewestFocus else { return }
+            waitRowHandoff = AskWaitRowHandoff.landing(
+                on: turn, showsProposalLine: showsProposalLine,
+                drawsOutcome: proposalPhase.map { AskConfirmationOutcomeFocus.requested(awaitsOutcome: true, arriving: $0) } ?? false
+            )
+            onNewestFocusTaken()
         }
     }
 
@@ -615,9 +639,10 @@ extension AskTurn {
     }
 }
 
-/// Who takes VoiceOver's focus from a wait row that had it as it went, or
-/// from the prose a restart takes away (`AskThreadRow.waitRowHandoff`), apart
-/// from the view so it can be tested.
+/// Who takes VoiceOver's focus from a wait row that had it as it went, from
+/// the prose a restart takes away, or from a control outside the turn that
+/// sent the reader to it (`AskThreadRow.waitRowHandoff`), apart from the view
+/// so it can be tested.
 ///
 /// **The element that replaces the one that went, in reading order.** For the
 /// wait row, the first word's prose, or, for a turn that ended without one,
@@ -631,6 +656,8 @@ nonisolated enum AskWaitRowHandoff: Equatable {
     /// The line over the card, where the card is the whole answer
     /// (`AskProposalLine`): the reader hears it, then the card.
     case card
+    /// The card's own line, once it has been answered: what came of it.
+    case outcome
     /// The wait row, back on a turn that restarted, which took away the prose
     /// that had the focus.
     case waitRow
@@ -649,6 +676,24 @@ nonisolated enum AskWaitRowHandoff: Equatable {
         if !turn.text.isEmpty { return .prose }
         if showsProposalLine { return .card }
         return turn.failure == nil ? nil : .failure
+    }
+
+    /// Who takes the focus where the reader has come to `turn`, the thread's
+    /// newest, from a control that went as they pressed it
+    /// (`AskVoiceOverTarget.newestTurn`): the wait row while it stands, or what
+    /// would have taken its place, or the outcome a card that was the whole
+    /// answer has come to (`drawsOutcome`). Nil for a turn with none of them,
+    /// such as a card the app is still carrying out.
+    ///
+    /// **Never the question.** A long answer leaves its question off the top of
+    /// the screen, and the focus there would scroll the thread back up from
+    /// the end the reader asked for.
+    static func landing<Row: AskRow>(
+        on turn: AskTurn<Row>, showsProposalLine: Bool = false, drawsOutcome: Bool = false
+    ) -> Self? {
+        if turn.showsWaitRow { return .waitRow }
+        return successor(hadFocus: true, leaving: turn, showsProposalLine: showsProposalLine)
+            ?? (drawsOutcome ? .outcome : nil)
     }
 
     /// Who takes the focus when the wait row comes back to `turn`, as a
@@ -678,7 +723,7 @@ nonisolated enum AskWaitRowHandoff: Equatable {
 /// menu changes.
 ///
 /// **So no closure here may hold a value that goes on changing.** A bubble
-/// SwiftUI skips keeps the closures it was built with, and "Copy answer" built
+/// SwiftUI skips keeps the closures it was built with, and "Copy Answer" built
 /// over `turn.text` would copy the first words of an answer finished long
 /// since. `onCopyAnswer` looks the words up when it runs; the others read only
 /// what the turn fixed when it was asked: its question, photo and scope.

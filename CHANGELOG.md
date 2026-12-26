@@ -37,6 +37,11 @@ updates with no change to its code.
   app whose domain moved from `AskPersistence.thread` to `.perLaunch`: the chats saved before stayed on the
   device with no screen to show or delete them. It says whether every one is gone. On a domain that keeps its
   chats it deletes nothing, since Delete All Chats is the reader's there.
+- **`AskCommands` on iPad**: New Chat, Send, Stop and the newest turn's Copy Question, Copy Answer, Edit &
+  Resend and Ask Again are in the File menu of iPad's menu bar, as they are on the Mac. A host that wrapped its
+  `.commands` in `#if os(macOS)` widens it to `#if os(iOS) || os(macOS)`.
+- **Earlier Chats in the menu bar**, under New Chat: it opens the focused window's list. It is disabled in an
+  app that keeps no chats, and while the list is on screen beside iPhone Duo's fold.
 
 ### Changed
 
@@ -48,6 +53,15 @@ updates with no change to its code.
 - **A run's records are for you alone to read.** They hold whole prompts and what your tools returned, so
   `AskEvaluations` makes their folder and files readable by their owner only. A folder that is there already
   keeps its permissions.
+- **A link in an answer is underlined wherever color alone wouldn't do.** Where the app's accent is under 4.5:1
+  on the screen's ground, as the system blue is on white, a name that opens its row is drawn in the answer's own
+  color and underlined. An accent that passes keeps its color, and is underlined under Button Shapes,
+  Differentiate Without Color and Increase Contrast.
+- **A row behind the evidence line is never cut.** Its detail goes under its title where one line doesn't hold
+  both, at every text size, and a long title wraps.
+- **Menu items and buttons share one style of capitals in English**: Copy Question, Copy Answer, Ask Again,
+  Don't Suggest This, Earlier Chats, Current Chat, Show Options, Not Now and Jump to Latest. A UI test that
+  finds one by its old English label no longer does; find it by its identifier (`AskAccessibility`).
 
 ### Fixed
 
@@ -114,6 +128,23 @@ updates with no change to its code.
   "Art".
 - **`askDrawsAtRest` draws a picture that lands late at full strength**, as it does everything else, where a UI
   test could catch it fading in.
+- **VoiceOver's focus goes on when the control it was on goes.** Jump to Latest takes it to what the newest
+  turn has to read, Don't Suggest This to the chip beside the one it took, and Remove photo to the question's
+  field. New Chat where Ask can't serve takes it to the reason, not to a disabled field.
+- **VoiceOver hears what only the screen said**: that an answer is a card waiting for a yes, where it heard
+  "Answer ready"; that a saved chat couldn't be opened; that a photo has been attached; and that a question or
+  an answer has been copied. Where the caption naming what answers is an item of its own in the bar, it says
+  what it names: "Answering: On device".
+- **A card's confirm button keeps its name for VoiceOver while the app works**, where it had none until the action
+  was over.
+- **A card whose outcome isn't known says so**: "Can't tell whether this was done", where it stood with no
+  buttons and no line after the app quit in the middle of the action.
+- **A question, a chat's title and a Siri or Shortcuts card read right to left in an Arabic or Hebrew app**
+  when their first word is a Latin name, as the answer already did.
+- **The thumbs under an answer take `quietTextColor(_:)`**, as the line beside them does.
+- **A date in the list of chats starts with a capital** where it stands alone: "Yesterday".
+- **The mark between an evidence row's title and its detail is the language's own**, a full-width dot in
+  Japanese.
 
 ## [0.11.0] - 2026-12-21
 

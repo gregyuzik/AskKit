@@ -14,8 +14,6 @@ import Testing
 /// the typographic one (`TRANSLATION.md`). An `en` value that differs from its
 /// key is how the catalog says so.
 @Suite(.hangBackstop) struct AskEnglishCatalogTests {
-    private static let notOnThisDevice = "Private Cloud Compute isn't available on this device."
-
     private static var english: Bundle {
         guard let url = Bundle.module.url(forResource: "en", withExtension: "lproj"),
               let bundle = Bundle(url: url)
@@ -32,19 +30,25 @@ import Testing
         return table.keys.sorted()
     }
 
+    /// The line that varies by device.
+    private static let notOnThisDevice = "Private Cloud Compute isn't available on this device."
+
     @Test func everyKeyWithAnApostropheReadsWithTheTypographicOne() {
-        // The line that varies by device is the next test's: on a Mac its
-        // words differ from the key's beyond the apostrophe.
-        let apostrophed = Self.keys.filter { $0.contains("'") && $0 != Self.notOnThisDevice }
-        #expect(apostrophed.count >= 8, "the table was found, and it is not empty")
+        // Two lines differ from their keys beyond the apostrophe, and each has
+        // a test of its own below: the one that names the device, and a menu
+        // item in title style.
+        let apostrophed = Self.keys.filter {
+            $0.contains("'") && $0 != Self.notOnThisDevice && $0 != "Don't suggest this"
+        }
+        #expect(apostrophed.count >= 9, "the table was found, and it is not empty")
         for key in apostrophed {
             let line = String(localized: String.LocalizationValue(key), bundle: Self.english)
             #expect(line == key.replacingOccurrences(of: "'", with: "\u{2019}"), "\(key)")
         }
     }
 
-    /// The Mac says "this Mac" where the other devices say "this device"; the
-    /// variation is the catalog's, and `other` is what everything else reads.
+    /// The Mac says "this Mac" where the other devices say "this device", as
+    /// AskCore's lines do.
     @Test func theMacNamesItself() {
         let line = String(localized: String.LocalizationValue(Self.notOnThisDevice), bundle: Self.english)
         #if os(macOS)
@@ -52,6 +56,17 @@ import Testing
         #else
         #expect(line == "Private Cloud Compute isn\u{2019}t available on this device.")
         #endif
+    }
+
+    /// **The menu items share one style of capitals**, title style, beside
+    /// "New Chat" and "Edit & Resend" in the same menu (`TRANSLATION.md`).
+    @Test(arguments: [
+        ("Copy question", "Copy Question"), ("Copy answer", "Copy Answer"), ("Ask again", "Ask Again"),
+        ("Don't suggest this", "Don\u{2019}t Suggest This"), ("Earlier chats", "Earlier Chats"),
+        ("Show options", "Show Options"), ("Not now", "Not Now")
+    ])
+    func aMenuItemReadsInTitleStyle(key: String, item: String) {
+        #expect(String(localized: String.LocalizationValue(key), bundle: Self.english) == item)
     }
 
     @Test func noEnglishLineHoldsATypewriterApostrophe() {
