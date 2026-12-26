@@ -1285,12 +1285,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             onDecline: { starter in
                 AskStarterDeclineTip().invalidate(reason: .actionPerformed)
                 withAnimation(reduceMotion ? .none : AskStage.animation) { store.decline(starter) }
+                // The chip beside it takes VoiceOver's focus (`AskChipRow`),
+                // and the words over the bank where it was the last.
+                if store.availableStarters.isEmpty { voiceOverTarget = .headline }
             },
             mark: mark
         )
         .environment(\.askFirstScreenPart, part)
         .environment(\.askFirstScreenMargin, firstScreenMargin)
-        // The headline takes VoiceOver's focus after New Chat.
+        // The headline, or the reason Ask can't serve, takes VoiceOver's focus
+        // after New Chat.
         .environment(\.askVoiceOverTarget, $voiceOverTarget)
         // The nothing-to-ask button is filled with the host's accent, and its
         // label judged on it (`AskFirstScreen.actionAccent`).
@@ -1623,6 +1627,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     follow: follow,
                     expandedEvidence: $expandedEvidence,
                     firstWaitRowFocus: $starterFocusesWaitRow,
+                    voiceOverTarget: $voiceOverTarget,
                     accent: accent,
                     spectrum: spectrum,
                     morph: chipMorph,
@@ -1928,7 +1933,12 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // bar grows up from the composer, which stays where it is.
             ZStack {
                 if let pending = store.pendingPhoto {
-                    AskPhotoChip(pending: pending, onRemove: { store.removePhoto() })
+                    // Its button goes with the photo, so VoiceOver's focus goes
+                    // to the field the photo was waiting over.
+                    AskPhotoChip(pending: pending) {
+                        store.removePhoto()
+                        voiceOverTarget = .field
+                    }
                         .padding(.bottom, Self.photoChipGap)
                         .transition(reduceMotion ? AnyTransition(.opacity) : AnyTransition(.blurReplace))
                 }
@@ -1948,8 +1958,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 onPastePhoto: pastedPhoto
             )
             // The field takes VoiceOver's focus after Edit & Resend, after a
-            // tap on the face in a host's slot, and after New Chat where the
-            // first screen has no headline. Not while the composer rests in
+            // tap on the face in a host's slot, once the waiting photo is taken
+            // out, and after New Chat where the first screen has no words to
+            // take it. Not while the composer rests in
             // the slot, hidden from VoiceOver: the request waits until the
             // composer comes up.
             .environment(\.askVoiceOverTarget, composerRests ? nil : $voiceOverTarget)
@@ -2071,6 +2082,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             AskJumpToLatestPill {
                 follow.jumped()
                 jumpRequest += 1
+                // The pill goes as it is pressed, and VoiceOver's focus with
+                // it, to wherever the system put it.
+                voiceOverTarget = .newestTurn
             }
             // Measured, not a constant: the field grows to four lines
             // (`.lineLimit(1...4)` at `.font(.body)`), and a padding tuned to

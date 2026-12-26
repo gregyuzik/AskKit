@@ -294,12 +294,13 @@ struct AskTilesBuilderTurnTests {
         @Namespace private var morph
         @State private var expanded: Set<UUID> = []
         @State private var firstWaitRowFocus = false
+        @State private var voiceOverTarget: AskVoiceOverTarget?
 
         var body: some View {
             VStack(alignment: .leading) {
                 AskThreadList(
                     store: store, follow: follow, expandedEvidence: $expanded,
-                    firstWaitRowFocus: $firstWaitRowFocus,
+                    firstWaitRowFocus: $firstWaitRowFocus, voiceOverTarget: $voiceOverTarget,
                     accent: .blue, morph: morph,
                     mark: { _ in EmptyView() }, tiles: tiles,
                     evidenceDisclosure: { _ in EmptyView() }, answerFooter: { _ in EmptyView() },
@@ -447,12 +448,14 @@ struct AskThreadRowBuildersTokenTests {
         _ token: AskBuildersToken?,
         morph: Namespace.ID,
         focusesWaitRow: Bool = false,
+        takesNewestFocus: Bool = false,
         spectrum: AskSpectrum? = nil,
         showsMenuTip: Bool = false
     ) -> AskThreadRow<UIDomain, EmptyView, EmptyView, EmptyView, EmptyView> {
         threadRow(
             turn, morph: morph, token: token,
-            focusesWaitRow: focusesWaitRow, spectrum: spectrum, showsMenuTip: showsMenuTip
+            focusesWaitRow: focusesWaitRow, takesNewestFocus: takesNewestFocus,
+            spectrum: spectrum, showsMenuTip: showsMenuTip
         )
     }
 
@@ -484,6 +487,15 @@ struct AskThreadRowBuildersTokenTests {
         let morph = try drawnNamespace()
         #expect(row(nil, morph: morph, focusesWaitRow: true) != row(nil, morph: morph))
         #expect(row(nil, morph: morph, focusesWaitRow: true) == row(nil, morph: morph, focusesWaitRow: true))
+    }
+
+    /// Jump to latest sends VoiceOver's focus to the newest turn, whose row has
+    /// most likely not changed in any other way: skipped, it would never hear
+    /// of it (`AskVoiceOverTarget.newestTurn`).
+    @Test func beingJumpedToRedrawsTheRow() throws {
+        let morph = try drawnNamespace()
+        #expect(row(nil, morph: morph, takesNewestFocus: true) != row(nil, morph: morph))
+        #expect(row(nil, morph: morph, takesNewestFocus: true) == row(nil, morph: morph, takesNewestFocus: true))
     }
 
     /// The question's menu tip coming to the newest turn, or going from it,

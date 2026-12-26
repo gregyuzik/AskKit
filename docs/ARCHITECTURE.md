@@ -1733,7 +1733,13 @@ what it is.
   nowhere. So the screen leaves a request (`AskVoiceOverTarget`, `AskWaitRowFocus`) for that element to
   take once there; a question asked drops one still waiting.
   - New Chat and Delete All Chats send it to the first screen's headline in the window that asked, a
-    host's `startOver()` or `deleteAllThreads()` to every window's, and to the field where none shows.
+    host's `startOver()` or `deleteAllThreads()` to every window's: to the reason where Ask can't serve,
+    and to the field where there is nothing to ask about.
+  - Jump to latest sends it to what the newest turn has to read (`AskWaitRowHandoff.landing`): the wait
+    row, the prose, the line over its card or the card's outcome, or the failure line. Never the
+    question, which a long answer leaves over the top of the screen.
+  - "Don't suggest this" sends it to the chip beside the one it took (`AskChipFocus`) or, after the last,
+    to the newest turn or the first screen's headline. Taking the waiting photo out sends it to the field.
   - A turn begun from a control that goes as it starts (a starter, a chip, Another pick, Try Again)
     sends it to the new turn's wait row (for Try Again under the prose a failed turn kept, the wait row
     of the question asked below it); a typed question leaves it with the reader.

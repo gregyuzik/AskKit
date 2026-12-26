@@ -81,6 +81,34 @@ import Testing
         #expect(AskWaitRowHandoff.successor(hadFocus: true, leaving: wordless) == nil)
     }
 
+    // MARK: A reader who comes to the turn
+
+    /// **Jump to latest goes as it is pressed**, and the newest turn takes the
+    /// focus on the first thing it has to read: the wait row, the words, the
+    /// line over a card, the failure.
+    @Test func aReaderWhoJumpsToATurnLandsOnWhatItHasToRead() {
+        #expect(AskWaitRowHandoff.landing(on: waiting()) == .waitRow)
+        #expect(AskWaitRowHandoff.landing(on: written()) == .prose)
+        var answered = written()
+        answered.settle(AskAnswer(text: "Going by what you own, Kind of Blue.", matches: [UIRow("Kind of Blue")]), at: 1)
+        #expect(AskWaitRowHandoff.landing(on: answered) == .prose)
+        #expect(AskWaitRowHandoff.landing(on: failedBeforeAWord()) == .failure)
+        #expect(AskWaitRowHandoff.landing(on: restarted()) == .waitRow)
+    }
+
+    /// A card that is the whole answer has AskKit's line over it while it
+    /// waits, and its own line once it has been answered. One the app is still
+    /// carrying out has neither, and nothing is asked of it.
+    @Test func aReaderWhoJumpsToACardLandsOnItsLine() {
+        var card = waiting()
+        card.settle(
+            AskAnswer(text: "", matches: [], proposal: AskProposal(title: "Turn on alerts", actionLabel: "Turn On")), at: 0
+        )
+        #expect(AskWaitRowHandoff.landing(on: card, showsProposalLine: true) == .card)
+        #expect(AskWaitRowHandoff.landing(on: card, drawsOutcome: true) == .outcome)
+        #expect(AskWaitRowHandoff.landing(on: card) == nil)
+    }
+
     // MARK: A restart
 
     /// What `.restarted` does to the turn: the words go, and the turn is
