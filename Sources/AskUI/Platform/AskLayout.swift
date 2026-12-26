@@ -84,6 +84,12 @@ nonisolated public enum AskLayout {
     /// zero or less, which a host can pass, would scale the columns to
     /// nothing: a bank of 0 pt columns draws nothing at all. An aspect that isn't a
     /// finite number counts as square.
+    ///
+    /// **For tiles that are pictures.** The widths are the same at every text
+    /// size, so words in a tile get no more room as they grow: a name that fits
+    /// a column at the default size is a few letters at the largest. A tile
+    /// with words in it wants columns that widen with the text, as
+    /// `AskDefaultTiles` has of its own.
     public static func tileColumns(for count: Int, tallestAspect: CGFloat = 1, spacing: CGFloat = 8) -> AskTileColumns {
         let scale = tallestAspect.isFinite ? min(1, max(narrowestAspect, tallestAspect)) : 1
         return switch count {
@@ -122,6 +128,30 @@ nonisolated enum AskGrowth {
         #else
         44
         #endif
+    }
+}
+
+/// Two short parts of one line, such as what the wait row's turn is doing and
+/// how much it has read, or an evidence row's title and its detail.
+///
+/// **The mark between them is the catalog's**, so a language with one of its
+/// own uses it: Japanese puts a full-width dot there, with no spaces.
+nonisolated enum AskLineParts {
+    /// `first` and `second` as one string.
+    static func joined(_ first: String, _ second: String) -> String {
+        String(
+            localized: "\(first) · \(second)",
+            bundle: #bundle,
+            comment: "Two short parts of one line on the Ask screen: what the answer is doing, such as \"Searching your records\", then how many of the reader's own items it has read so far, such as \"12 read\"; or one of those items, such as \"Navy Blazer\", then a short detail, such as \"Outerwear\". The middle dot only separates the two; use the separator your language puts between two short parts of one line."
+        )
+    }
+
+    /// The mark alone, and the space on each side of it, for two parts drawn
+    /// as views of their own.
+    static var separator: (mark: String, spacing: CGFloat) {
+        let joint = joined("", "")
+        let mark = joint.trimmingCharacters(in: .whitespaces)
+        return (mark, mark == joint ? 0 : 5)
     }
 }
 

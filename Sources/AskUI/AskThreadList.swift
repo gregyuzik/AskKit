@@ -146,9 +146,10 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                     firstWaitRowFocus = false
                 },
                 onNewestFocusTaken: { voiceOverTarget = nil },
-                // Claimed for the failure line as VoiceOver's focus lands on
-                // it, which is when VoiceOver reads it (`AskSpeechLedger`).
-                onFailureTakesFocus: { _ = AskSpeech.ledger.claim(.ending(pair.turn.id)) },
+                // Claimed for the failure line, or the line over a card, as
+                // VoiceOver's focus lands on it, which is when VoiceOver reads
+                // it (`AskSpeechLedger`).
+                onEndingHeard: { _ = AskSpeech.ledger.claim(.ending(pair.turn.id)) },
                 onRate: { store.rate(pair.turn, $0) },
                 onCopy: onCopy,
                 onCopyAnswer: { copyAnswer(of: pair.turn.id) },

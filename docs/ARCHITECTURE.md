@@ -1725,9 +1725,12 @@ what it is.
 - **Every terminal state is announced** at high priority (`AskAnnouncement`), once however many windows
   show the store: an answer, one the deadline or its token cap cut short, one the reader stopped ("You stopped this
   answer", the line it shows), a failure, and an answer to a question whose photo no model saw
-  ("Answer ready. It read your words only."). A failure, whose line may take VoiceOver's focus from the
-  wait row, waits a beat, about a second, and is announced only if no line has claimed it
-  (`AskUnclaimedEnding`).
+  ("Answer ready. It read your words only."). An answer that is its card alone is heard as the line over
+  the card, which says that nothing changes until the reader chooses. That and a failure, whose lines may
+  take VoiceOver's focus from the wait row, wait a beat, about a second, and are announced only if no
+  line has claimed them (`AskUnclaimedEnding`).
+- **What changes away from the reader's focus is said once too**: the banners as they arrive, at low
+  priority, and, at high, a photo that comes to wait in the composer and a question or answer copied.
 - **VoiceOver's focus follows what the reader did.** The control tapped often goes with the tap, and the
   element that should take the focus is often not yet in the accessibility tree, where a focus set goes
   nowhere. So the screen leaves a request (`AskVoiceOverTarget`, `AskWaitRowFocus`) for that element to

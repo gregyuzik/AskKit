@@ -1014,10 +1014,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // `AskAnnouncement`'s for the turn the store says ended, looked up by
         // its id rather than taken from `turns.last`.
         //
-        // **Once for the app, and not over a failure line VoiceOver is
-        // reading** (`AskSpeechLedger`): a failure a beat later, and only if
-        // its line hasn't claimed it as VoiceOver's focus landed there from
-        // the wait row, and every other ending a main-actor turn later
+        // **Once for the app, and not over a line VoiceOver is reading**
+        // (`AskSpeechLedger`): a failure, or a card that is the whole answer,
+        // a beat later, and only if its line hasn't claimed it as VoiceOver's
+        // focus landed there from the wait row, and every other ending a
+        // main-actor turn later
         // (`AskUnclaimedEnding`). A second window's screen finds it claimed.
         .onChange(of: store.lastTerminalTurn) { _, ended in
             guard let ended, let turn = store.turns.first(where: { $0.id == ended }),
@@ -1031,7 +1032,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     // VoiceOver speaks the refocused send button over this —
                     // the announcement house rule 8 asks for, lost to the
                     // focus change that follows it.
-                    announce: { Self.announce(line, priority: .high) }
+                    announce: { AskSpeech.announce(line, priority: .high) }
                 )
             }
         }
@@ -1044,9 +1045,23 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // gone, with the reset or the chat, and a question has failed on the
         // quota again (`AskSpeechLedger`).
         .onChange(of: store.showsQuotaBanner, initial: true) { _, shows in
-            guard shows else { return AskSpeech.ledger.forget(.quotaReached) }
-            guard AskSpeech.ledger.claim(.quotaReached) else { return }
-            Self.announce(AskQuotaBanner.line(resetDate: store.status.resetDate), priority: .low)
+            guard AskSpeech.ledger.claim(.quotaReached, while: shows) else { return }
+            AskSpeech.announce(AskQuotaBanner.line(resetDate: store.status.resetDate), priority: .low)
+        }
+        // And so does the banner over a first screen whose saved chat couldn't
+        // be read: without it, a reader who can't see the banner finds their
+        // chat gone and nothing to say why.
+        .onChange(of: store.showsUnreadableThreadNotice, initial: true) { _, shows in
+            guard AskSpeech.ledger.claim(.unreadableThread, while: shows) else { return }
+            AskSpeech.announce(AskUnreadableThreadBanner.line, priority: .low)
+        }
+        // **A photo that comes to wait in the composer is said once**, picked,
+        // pasted or put back by Edit & Resend: it lands over the field, where
+        // the reader's focus isn't. At high priority, since a picker closing or
+        // the field taking the focus is spoken at the same moment.
+        .onChange(of: store.pendingPhoto?.id) { _, id in
+            guard let id, AskSpeech.ledger.claim(.photoAttached(id)) else { return }
+            AskSpeech.announce(AskPhotoChip.attached, priority: .high)
         }
         // **What came of a proposal the reader waited on is spoken once: by
         // the card, or here a beat later where the card's line didn't take
@@ -1076,7 +1091,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     stands: { store.turns.contains { $0.proposalOutcome.flatMap(AskAnnouncement.proposal) == outcome.line } },
                     // `.high`, as an ending is: the focus the line missed went
                     // somewhere VoiceOver is reading.
-                    announce: { Self.announce(outcome.line, priority: .high) }
+                    announce: { AskSpeech.announce(outcome.line, priority: .high) }
                 )
             }
         }
@@ -2337,17 +2352,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     // MARK: - Accessibility
 
-    /// Posts `line` for VoiceOver at `priority`, which rides only on an
-    /// `AttributedString`.
-    private static func announce(
-        _ line: String,
-        priority: AttributeScopes.AccessibilityAttributes.AnnouncementPriorityAttribute.AnnouncementPriority
-    ) {
-        var spoken = AttributedString(line)
-        spoken.accessibilitySpeechAnnouncementPriority = priority
-        AccessibilityNotification.Announcement(spoken).post()
-    }
-
     /// Copy the reader's own question, or the answer to it, so it doesn't
     /// travel. A question is the reader's own words about their own library,
     /// and an answer is a model's words about it: both are about what the
@@ -2380,6 +2384,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             ]
         )
         #endif
+        // At high priority, over the bubble VoiceOver reads again as its menu
+        // closes.
+        AskSpeech.announce(AskAnnouncement.copied, priority: .high)
     }
 }
 
@@ -2787,8 +2794,9 @@ extension AskScreen {
     }
 
     /// Sets the color of the screen's quieter text, for a screen on a ground
-    /// of the host's own: the lines under an answer, the wait's, the first
-    /// screen's sentences and the chats beside iPhone Duo's fold.
+    /// of the host's own: the lines under an answer and the thumbs beside them,
+    /// the wait's, the first screen's sentences and the chats beside iPhone
+    /// Duo's fold.
     ///
     /// Nil, the default, is AskKit's own gray, measured to read at 4.5:1 or
     /// better on white, black and the system's grays (`askDeemphasizedText()`).

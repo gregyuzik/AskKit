@@ -437,7 +437,7 @@ nonisolated extension EnvironmentValues {
 }
 
 /// What `askDeemphasizedText()` draws, on `wash` where there is one.
-nonisolated private struct AskDeemphasizedForeground: ShapeStyle {
+nonisolated struct AskDeemphasizedForeground: ShapeStyle {
     let wash: Color?
 
     func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {

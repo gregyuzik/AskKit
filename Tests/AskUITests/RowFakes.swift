@@ -49,7 +49,7 @@ import Testing
         evidenceDisclosure: { _ in disclosure() }, answerFooter: { _ in footer() },
         buildersToken: token,
         onFollowUp: { _ in }, onCoaching: { _ in }, onDecline: { _ in }, onRerollPick: {},
-        onRetry: {}, onStop: {}, onWaitRowFocused: {}, onFailureTakesFocus: {}, onRate: { _ in },
+        onRetry: {}, onStop: {}, onWaitRowFocused: {}, onEndingHeard: {}, onRate: { _ in },
         onCopy: { _ in }, onCopyAnswer: {}, onEdit: {},
         onAskAgain: {}, showsMenuTip: showsMenuTip, evidenceExpansion: .constant(true), onConfirmProposal: {},
         onHandOffProposal: {}, onDeclineProposal: {}, onProposalOutcomeFocused: {}

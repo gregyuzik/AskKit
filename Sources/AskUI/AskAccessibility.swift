@@ -1,5 +1,6 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
+import Accessibility
 public import AskCore
 public import Foundation
 
@@ -180,6 +181,11 @@ nonisolated public enum AskAccessibility {
 /// who cannot see that note would otherwise hear "ready" and take the photo to
 /// have been read.
 ///
+/// An answer that is its card alone says what AskKit's line over the card does
+/// (`AskProposalLine`), and not "ready": nothing has happened yet, and a
+/// reader who can't see the card would otherwise not learn that it waits for
+/// their yes.
+///
 /// It says nothing for a turn still in flight: a wait row isn't an ending, and
 /// announcing one would interrupt the reader mid-question.
 nonisolated public enum AskAnnouncement {
@@ -202,17 +208,32 @@ nonisolated public enum AskAnnouncement {
                     comment: "Note under an Ask answer that was cut short before it finished: by the time limit, or by a stop the reader didn't ask for."
                 )
         }
+        // What waits for the reader outranks "ready", and stands beside the
+        // photo's line, which is about something else.
+        let card = turn.answer.flatMap { $0.isCard ? $0.proposal : nil }.map { AskProposalLine.words(for: $0) }
         if turn.answeredWithoutPhoto {
-            return String(
+            let ready = String(
                 localized: "Answer ready. It read your words only.",
                 bundle: #bundle,
                 comment: "Spoken by VoiceOver when an Ask answer has finished arriving for a question the reader asked with a photo, and what answered did not see the photo: the app answering on its own, without a model. Says in speech what the note under the question says on screen (\"This answer read your words only.\"). \"It\" is the answer; \"your words\" are the words the reader typed."
             )
+            return AskSentences.joined(ready, card ?? "")
         }
-        return String(
+        return card ?? String(
             localized: "Answer ready",
             bundle: #bundle,
             comment: "Spoken by VoiceOver when an Ask answer has finished arriving."
+        )
+    }
+
+    /// The line once the reader has copied their question or its answer, from
+    /// the question's menu, a VoiceOver action or the menu bar: the pasteboard
+    /// changes and nothing on screen does.
+    static var copied: String {
+        String(
+            localized: "Copied",
+            bundle: #bundle,
+            comment: "Spoken by VoiceOver once the reader has copied their own Ask question, or the answer to it, to the clipboard. Nothing on screen says so."
         )
     }
 
@@ -289,15 +310,16 @@ nonisolated public struct AskProposalAnnouncement: Equatable, Sendable {
 ///
 /// **A line VoiceOver reads as its focus lands claims what it says then, and
 /// not when the move is asked for.** A wait row that goes while it has the
-/// focus hands it to the failure line (`AskWaitRowHandoff`), and the card moves
+/// focus hands it to the failure line or to the line over a card that is the
+/// whole answer (`AskWaitRowHandoff`), and the card moves
 /// it to its outcome line after the reader's yes or not now
 /// (`AskConfirmationCard`). VoiceOver reads each line as the focus lands, so an
 /// announcement of the same words would be heard twice, or cut into that
 /// reading. Claimed when the move was asked for, a move that missed left the
 /// ending claimed and never spoken (house rule 8). Claimed as it lands, it
 /// would come after a claim the screen made as the turn ended, so the screen
-/// waits a beat before it speaks a failure or an outcome the reader waited
-/// on, and speaks only what no line has claimed by then
+/// waits a beat before it speaks a failure, a card or an outcome the reader
+/// waited on, and speaks only what no line has claimed by then
 /// (`AskUnclaimedEnding`): a line that takes the focus is read once.
 nonisolated struct AskSpeechLedger {
     /// Something VoiceOver is told once.
@@ -307,6 +329,13 @@ nonisolated struct AskSpeechLedger {
         /// The quota banner's line, once each time the banner arrives
         /// (`AskConversationStore.showsQuotaBanner`).
         case quotaReached
+        /// The line over the first screen when the saved chat couldn't be read
+        /// (`AskConversationStore.showsUnreadableThreadNotice`), as the quota
+        /// banner's is.
+        case unreadableThread
+        /// A photo that has come to wait in the composer, by its own id
+        /// (`AskPendingPhoto`).
+        case photoAttached(UUID)
         /// What came of a proposal, by its announcement
         /// (`AskConversationStore.proposalAnnouncement`), which is new for each
         /// outcome: a failure retried on the same card is a line of its own.
@@ -338,7 +367,18 @@ nonisolated struct AskSpeechLedger {
         return true
     }
 
-    /// Lets `line` be spoken again: the quota's, once its banner has gone.
+    /// Whether a banner's `line` is to be spoken now, as the banner comes
+    /// (`shows`) or goes: once each time it arrives, however many screens show
+    /// it.
+    mutating func claim(_ line: Line, while shows: Bool) -> Bool {
+        guard shows else {
+            forget(line)
+            return false
+        }
+        return claim(line)
+    }
+
+    /// Lets `line` be spoken again: a banner's, once it has gone.
     mutating func forget(_ line: Line) {
         claimed.removeAll { $0 == line }
     }
@@ -348,6 +388,17 @@ nonisolated struct AskSpeechLedger {
 /// every announcement.
 @MainActor enum AskSpeech {
     static var ledger = AskSpeechLedger()
+
+    /// Posts `line` for VoiceOver at `priority`, which rides only on an
+    /// `AttributedString`.
+    static func announce(
+        _ line: String,
+        priority: AttributeScopes.AccessibilityAttributes.AnnouncementPriorityAttribute.AnnouncementPriority
+    ) {
+        var spoken = AttributedString(line)
+        spoken.accessibilitySpeechAnnouncementPriority = priority
+        AccessibilityNotification.Announcement(spoken).post()
+    }
 }
 
 #endif

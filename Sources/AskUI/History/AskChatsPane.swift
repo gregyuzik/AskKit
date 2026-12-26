@@ -244,7 +244,7 @@ private struct AskQuietIconButtonStyle: ButtonStyle {
             // inside.
             .padding(AskBareButtonShape.ringInset)
             .askButtonShapeRing(.capsule, showsBorders: showsBorders)
-            .foregroundStyle(.secondary)
+            .askDeemphasizedText()
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)
             .askHoverEffect(in: .circle)

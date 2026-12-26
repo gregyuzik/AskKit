@@ -111,11 +111,12 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     let onWaitRowFocused: () -> Void
     /// The turn has handed on the focus `takesNewestFocus` asked for.
     var onNewestFocusTaken: () -> Void = {}
-    /// VoiceOver's focus has landed on the failure line, which VoiceOver
-    /// reads as it lands, so the screen announces nothing more
+    /// VoiceOver's focus has landed on the line that says how the turn ended,
+    /// the failure line or the one over a card that is the whole answer, which
+    /// VoiceOver reads as it lands, so the screen announces nothing more
     /// (`AskSpeechLedger`): from the wait row, going as the turn ended before
     /// a word, or the reader's own swipe.
-    let onFailureTakesFocus: () -> Void
+    let onEndingHeard: () -> Void
     let onRate: (AskFeedback.Sentiment) -> Void
     let onCopy: (String) -> Void
     /// Copies the answer's words as they stand when it runs, which is what a
@@ -434,7 +435,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                     onRetry: onRetry,
                     onCoaching: onCoaching,
                     onFocusTaken: { waitRowHandoff = nil },
-                    onLineFocused: onFailureTakesFocus
+                    onLineFocused: onEndingHeard
                 )
                 .askArrival(evidenceStep + 1, as: .line)
             }
@@ -457,7 +458,8 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                     if showsProposalLine {
                         AskProposalLine(
                             proposal: proposal, takesFocus: waitRowHandoff == .card,
-                            onFocusTaken: { waitRowHandoff = nil }
+                            onFocusTaken: { waitRowHandoff = nil },
+                            onLineFocused: onEndingHeard
                         )
                     }
                     AskConfirmationCard(

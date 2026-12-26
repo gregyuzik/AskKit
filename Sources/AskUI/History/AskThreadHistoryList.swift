@@ -266,14 +266,11 @@ nonisolated enum AskChatOpening {
         )
     }
 
-    /// Posts the line at high priority, which only an `AttributedString`
-    /// carries. At default priority VoiceOver can speak over it what takes
+    /// Posts the line at high priority. At default priority VoiceOver can speak over it what takes
     /// the focus next, the History button as the sheet goes, as it speaks a
     /// refocused button over a terminal announcement (`AskScreen`).
     @MainActor static func announce(_ summary: AskThreadSummary) {
-        var spoken = AttributedString(line(for: summary))
-        spoken.accessibilitySpeechAnnouncementPriority = .high
-        AccessibilityNotification.Announcement(spoken).post()
+        AskSpeech.announce(line(for: summary), priority: .high)
     }
 }
 
