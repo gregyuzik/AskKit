@@ -134,7 +134,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     /// callbacks, since `isEvidenceExpanded` carries its value.
     let evidenceExpansion: Binding<Bool>
     let onConfirmProposal: () -> Void
-    let onHandOffProposal: () -> Void
+    let onHandOffProposal: () -> Bool
     let onDeclineProposal: () -> Void
     /// The proposal's outcome line has asked for the focus
     /// `awaitsProposalOutcome` waited for.

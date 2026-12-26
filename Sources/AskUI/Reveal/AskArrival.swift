@@ -97,10 +97,11 @@ nonisolated public enum AskArrival {
 
     /// Whether a piece built at `now` arrives, for an answer that ended at
     /// `endedAt`: never for one that has not ended, nor one that ended too long
-    /// ago for this to be its ending.
+    /// ago for this to be its ending, or by a clock set back since
+    /// (`AskArrivals.age(since:at:)`).
     static func isLive(endedAt: TimeInterval?, now: TimeInterval) -> Bool {
         guard let endedAt else { return false }
-        return now - endedAt < liveWindow
+        return AskArrivals.age(since: endedAt, at: now) < liveWindow
     }
 
     /// The curve a piece comes up on. `base` is its wave's, and defaults to
@@ -116,6 +117,13 @@ nonisolated public enum AskArrival {
         case .piece: .smooth(duration: 0.4)
         }
         return curve.delay(delay(base: base, forStep: step))
+    }
+
+    /// The curve a picture that lands late crosses its placeholder on
+    /// (`AskPictureArrival`), a piece's, or none where a host draws the screen
+    /// at rest (`askDrawsAtRest`): there it is up in the frame it lands in.
+    static func pictureAnimation(atRest: Bool, reduceMotion: Bool) -> Animation? {
+        atRest ? nil : animation(for: .piece, step: 0, reduceMotion: reduceMotion)
     }
 }
 

@@ -33,6 +33,10 @@ updates with no change to its code.
 - **`AskScreen.quietTextColor(_:)`: the color of the screen's quieter text**, for a screen on a colored
   ground. AskKit's gray is measured on white, black and the system's grays, and on a pink like #F2A6A6 it is
   3.5:1. With no color the text is that gray, as before.
+- **`AskConversationStore.deleteSavedChats()`: delete the chats an earlier version of the app saved.** For an
+  app whose domain moved from `AskPersistence.thread` to `.perLaunch`: the chats saved before stayed on the
+  device with no screen to show or delete them. It says whether every one is gone. On a domain that keeps its
+  chats it deletes nothing, since Delete All Chats is the reader's there.
 
 ### Changed
 
@@ -83,6 +87,33 @@ updates with no change to its code.
 - **Quieter text holds 4.5:1 in light mode in three more places**: the date of the open chat beside iPhone
   Duo's fold, on its wash of the accent; the line under "No earlier chats"; and the detail of an
   `AskSnippetRow` on a Siri or Shortcuts card, which was 3.44:1 on white.
+- **A yes, a no or a thumb given to a saved answer as the app opens is kept.** Until the engine had taken the
+  chat's last turns, what the reader did to a card on screen wasn't saved, and the next launch asked again.
+- **The first question of a launch is warmed for while a slow `overview` is still out.** The model's session was
+  warmed once the overview had been read, so in an app whose overview takes a while, a reader who typed at once
+  got no warm.
+- **An earlier chat deleted just after New Chat ends it stays deleted, and tapped, it opens.** Where the chat
+  had been opened while the device couldn't write to its storage, its row in the list named a chat that isn't
+  on disk until the list was read again: deleted, the chat came back, and tapped, it looked gone.
+- **New Chat after a chat that couldn't be read no longer leaves the new one unsaved** when that chat's file had
+  already gone.
+- **A tile or a card tapped twice before its page comes in opens one page.** The second tap pushed the item
+  again (`askItemDestination(for:path:destination:)`), or opened the app's editor again.
+- **The button on the question bar in a tab bar slot runs the action the app passed last.** It ran the one from
+  before, where the action changed and its symbol didn't.
+- **On visionOS, Return while an input method is composing goes to the input method**, as on iPhone, iPad and
+  the Mac. Typing Japanese, Chinese or Korean on a hardware keyboard, it could send the text unconverted.
+- **A photo pasted into the question that can't be read says so**, where the paste did nothing. A pasted photo
+  is also read with its long side at 4,096 pixels at most, so a small file with huge dimensions can't take the
+  device's memory.
+- **An answer's text no longer waits for the clock when the clock is set back.** Text that had just come in
+  stayed invisible until the clock caught up.
+- **Dates such as "Yesterday" change at the start of the day** where daylight saving begins at midnight and the
+  day starts at one.
+- **An item's detail shows when its title only holds it inside another word**: "Martin Eden" no longer hides
+  "Art".
+- **`askDrawsAtRest` draws a picture that lands late at full strength**, as it does everything else, where a UI
+  test could catch it fading in.
 
 ## [0.11.0] - 2026-12-21
 

@@ -730,7 +730,10 @@ A turn is written when it ends, never while it streams. Writes are atomic, off t
 from backup, and under complete file protection except on a Mac, where they keep the system's default
 class, readable from the first unlock until restart
 ([Persistence and history](ARCHITECTURE.md#persistence-and-history) says why, and which builds count).
-`persistence: .perLaunch` keeps the thread for the process only.
+`persistence: .perLaunch` keeps the thread for the process only. An app that saved chats under `.thread`
+and moves to `.perLaunch` leaves those files on the device, where no screen shows or deletes them: call
+`AskConversationStore.deleteSavedChats()` at launch. It deletes them all, leaves the chat on screen alone
+and returns whether they are gone, which they may not be on a locked device; with none left it does nothing.
 
 **What a turn sends to Private Cloud Compute.** On the device, nothing leaves it. On Private Cloud
 Compute a turn sends your instructions, your tools' definitions and AskKit's reply schema; the prompt

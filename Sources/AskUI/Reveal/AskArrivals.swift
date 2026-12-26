@@ -166,7 +166,7 @@ nonisolated enum AskArrivals {
     static func merged(_ chunks: [AskRevealChunk], at now: TimeInterval) -> [AskRevealChunk] {
         var end = 0
         var length = 0
-        while end < chunks.count, chunks[end].isSettled || now - chunks[end].arrival >= mergeAge {
+        while end < chunks.count, age(since: chunks[end].arrival, at: now) >= mergeAge {
             length += chunks[end].length
             end += 1
         }
@@ -301,11 +301,25 @@ nonisolated enum AskArrivals {
         }
     }
 
+    /// How long before `now` something landed at `arrival`, both read from
+    /// the device's clock.
+    ///
+    /// **Infinite once the clock has been set back behind it.** Taken as it
+    /// comes, the age would be negative by as much, an hour say: the ink would
+    /// stay undrawn, and everything that waits for it would wait, until the
+    /// clock caught up. Read as long since drawn, it is drawn whole at once. A
+    /// stamp ahead by less than `mergeAge` is as likely a frame drawn behind
+    /// the clock, whose ink has yet to start.
+    static func age(since arrival: TimeInterval, at now: TimeInterval) -> TimeInterval {
+        let age = now - arrival
+        return age > -mergeAge ? age : .infinity
+    }
+
     /// Whether any chunk is still fading at `now`. Each chunk is measured
     /// against its own sweep, since a long one is still drawing when a short
     /// one that landed with it has finished.
     static func isRevealing(_ chunks: [AskRevealChunk], at now: TimeInterval) -> Bool {
-        chunks.contains { now - $0.arrival < settle(forLength: $0.length) }
+        chunks.contains { age(since: $0.arrival, at: now) < settle(forLength: $0.length) }
     }
 
     /// How long from `now` until the last of these chunks has finished drawing,
@@ -317,7 +331,7 @@ nonisolated enum AskArrivals {
     /// full part-way through the very drawing-in this file exists to give it.
     static func timeUntilSettled(_ chunks: [AskRevealChunk], at now: TimeInterval) -> TimeInterval {
         chunks.reduce(0) { longest, chunk in
-            max(longest, chunk.arrival + settle(forLength: chunk.length) - now)
+            max(longest, settle(forLength: chunk.length) - age(since: chunk.arrival, at: now))
         }
     }
 }

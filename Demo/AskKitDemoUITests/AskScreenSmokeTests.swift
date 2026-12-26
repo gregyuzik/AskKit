@@ -2220,6 +2220,42 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(pending.waitForNonExistence(timeout: uiTimeout), "and has left the composer.")
     }
 
+    /// A picture pasted into the field waits over it as a picked one does, and
+    /// one that can't be read says so and attaches nothing.
+    ///
+    /// The menu's own label, on purpose: the system's Paste carries no
+    /// identifier of AskKit's. This suite runs in English.
+    @MainActor
+    func testAPastedPhotoAttachesAndOneThatCannotBeReadSaysSo() {
+        let app = launch(with: [DemoLaunchArgument.photos])
+        let field = app.textFields[Ids.field]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
+        let paste = app.menuItems["Paste"]
+        let pending = element(Ids.pendingPhoto, in: app)
+
+        // Words under a picture's type: what a damaged picture comes to.
+        UIPasteboard.general.setData(Data("no picture".utf8), forPasteboardType: "public.png")
+        field.press(forDuration: 1.2)
+        XCTAssertTrue(paste.waitForExistence(timeout: uiTimeout), "The field offers to paste a picture.")
+        paste.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: uiTimeout), "One that can't be read says so,")
+        XCTAssertFalse(pending.exists, "and attaches nothing.")
+        alert.buttons.firstMatch.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: uiTimeout))
+
+        UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        }
+        field.press(forDuration: 1.2)
+        XCTAssertTrue(paste.waitForExistence(timeout: uiTimeout))
+        paste.tap()
+        XCTAssertTrue(pending.waitForExistence(timeout: uiTimeout), "One that can be read waits over the field.")
+    }
+
     // MARK: Under an answer
 
     /// A pick says why, and offers another. Typed rather than tapped: no
