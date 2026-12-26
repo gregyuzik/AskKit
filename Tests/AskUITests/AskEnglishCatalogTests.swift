@@ -30,15 +30,32 @@ import Testing
         return table.keys.sorted()
     }
 
-    /// Whatever else the value changes, such as a menu item's capitals.
+    /// The line that varies by device.
+    private static let notOnThisDevice = "Private Cloud Compute isn't available on this device."
+
     @Test func everyKeyWithAnApostropheReadsWithTheTypographicOne() {
-        let apostrophed = Self.keys.filter { $0.contains("'") }
+        // Two lines differ from their keys beyond the apostrophe, and each has
+        // a test of its own below: the one that names the device, and a menu
+        // item in title style.
+        let apostrophed = Self.keys.filter {
+            $0.contains("'") && $0 != Self.notOnThisDevice && $0 != "Don't suggest this"
+        }
         #expect(apostrophed.count >= 9, "the table was found, and it is not empty")
         for key in apostrophed {
             let line = String(localized: String.LocalizationValue(key), bundle: Self.english)
-            let typographic = key.replacingOccurrences(of: "'", with: "\u{2019}")
-            #expect(line.compare(typographic, options: .caseInsensitive) == .orderedSame, "\(key)")
+            #expect(line == key.replacingOccurrences(of: "'", with: "\u{2019}"), "\(key)")
         }
+    }
+
+    /// The Mac says "this Mac" where the other devices say "this device", as
+    /// AskCore's lines do.
+    @Test func theMacNamesItself() {
+        let line = String(localized: String.LocalizationValue(Self.notOnThisDevice), bundle: Self.english)
+        #if os(macOS)
+        #expect(line == "Private Cloud Compute isn\u{2019}t available on this Mac.")
+        #else
+        #expect(line == "Private Cloud Compute isn\u{2019}t available on this device.")
+        #endif
     }
 
     /// **The menu items share one style of capitals**, title style, beside
