@@ -78,7 +78,7 @@ nonisolated enum DemoLaunchArgument {
     static let holdTurn = "-askHoldTurn"
 
     /// Open an Ask link at launch: the argument after this flag is
-    /// `askkitdemo://ask?q=…` (`DemoLink.askLink(question:)`). It goes through
+    /// `askkitdemo://ask?q=…` (`DemoLink.askLink(question:to:)`). It goes through
     /// the router a link the system opens goes through, so a UI test covers
     /// `AskLink` as well as `AskConversationStore.prefill(_:)` — and, like
     /// every entry point, it never sends.
@@ -144,7 +144,7 @@ nonisolated enum DemoLaunchArgument {
     /// to know where a launch opens. The library is still a switch away.
     /// `resetThread`, `freshHistory`, `scriptedAnswer`, `prefill` and `fold`
     /// work with the assistant as they do with the library; `photos`, `tabs`,
-    /// `slot`, `push` and `emptyLibrary`, which are about the library's
+    /// `slot`, `hostField` and `emptyLibrary`, which are about the library's
     /// screen, do nothing there.
     static let assistant = "-askAssistant"
 
@@ -229,16 +229,32 @@ nonisolated enum DemoAppearance: String, Sendable {
 
 /// The demo's URL scheme: `askkitdemo://ask?q=…` opens with the question in the
 /// composer, through `AskLink`. Declared in `AskKitDemo/Info.plist` as well.
+///
+/// A link can say which of the demo's two domains it is for, in a query item of
+/// the demo's own beside `AskLink`'s, which reads only its own.
 nonisolated enum DemoLink {
     static let scheme = "askkitdemo"
+    private static let domainItem = "domain"
+
+    /// `url`, opening on `choice` whichever domain is on screen.
+    static func link(_ url: URL, to choice: DemoDomainChoice) -> URL {
+        url.appending(queryItems: [URLQueryItem(name: domainItem, value: choice.rawValue)])
+    }
+
+    /// The domain `url` is for, or nil when it names none of the demo's.
+    static func domain(of url: URL) -> DemoDomainChoice? {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == domainItem }?.value
+            .flatMap(DemoDomainChoice.init(rawValue:))
+    }
 
     /// `askkitdemo://ask?q=…`, with everything but letters and digits
     /// percent-encoded. The UI-test bundle does not import AskCore, so this is
     /// `AskLink.url` spelled out — and stricter, for the launch-argument split
     /// `DemoLaunchArgument.prefill` describes.
-    static func askLink(question: String) -> String {
+    static func askLink(question: String, to choice: DemoDomainChoice? = nil) -> String {
         let encoded = question.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        return "\(scheme)://ask?q=\(encoded)"
+        return "\(scheme)://ask?q=\(encoded)" + (choice.map { "&\(domainItem)=\($0.rawValue)" } ?? "")
     }
 }
 
@@ -259,6 +275,10 @@ nonisolated enum DemoDomainChoice: String, CaseIterable, Sendable {
     case library
     /// The assistant, with no rows of its own (`DemoAssistantDomain`).
     case assistant
+
+    /// What the switch is called where only its symbol shows: what it chooses,
+    /// not what is chosen.
+    static let switchName = "Ask About"
 
     /// The name in the menu. "Your Things" for the library, after the first
     /// screen's "Ask about your things", and not "Library", which is the
@@ -300,8 +320,8 @@ nonisolated enum DemoAccessibility {
     /// The bar's menu that switches domains on iOS and iPadOS, and the
     /// toolbar's pop-up that does on the Mac (`DemoDomainSwitch`).
     static let domainMenu = "demo.domainMenu"
-    /// The settings button in the bar, on both domains (`ContentView`,
-    /// `DemoAssistantView`), which opens the settings card.
+    /// The settings button in the bar, on both domains (`DemoSettingsItem`),
+    /// which opens the settings card.
     static let settings = "demo.settings"
     /// One reminder in the settings card's Reminders section
     /// (`DemoReminderSection`).

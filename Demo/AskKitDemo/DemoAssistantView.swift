@@ -17,18 +17,6 @@ struct DemoAssistantView: View {
     /// over at launch.
     let host: DemoHost
 
-    @State private var showsSettings = false
-
-    /// Leading on the phone, as `ContentView.settingsPlacement` says, and
-    /// secondary on the Mac, which has no top bar to lead.
-    private var hostItemPlacement: ToolbarItemPlacement {
-        #if os(macOS)
-        .secondaryAction
-        #else
-        .topBarLeading
-        #endif
-    }
-
     var body: some View {
         NavigationStack {
             AskScreen(store: ask.store, accent: .accentColor, spectrum: .aurora)
@@ -41,33 +29,14 @@ struct DemoAssistantView: View {
                 // Done takes its place while the keyboard is up
                 // (`DemoDomainSwitch`).
                 .modifier(DemoDomainSwitch(host: host))
-                .toolbar {
-                    ToolbarItem(placement: hostItemPlacement) {
-                        Button {
-                            showsSettings = true
-                        } label: {
-                            Label {
-                                Text(verbatim: "Ask settings")
-                            } icon: {
-                                Image(systemName: "gearshape")
-                            }
-                        }
-                        .symbolRenderingMode(.monochrome)
-                        .accessibilityIdentifier(DemoAccessibility.settings)
-                    }
-                }
-                .sheet(isPresented: $showsSettings) {
-                    DemoSettings(ask: ask) {
-                        DemoReminderSection(list: ask.domain.reminders)
-                    }
-                }
+                .modifier(DemoSettingsItem(host: host))
         }
-        .onOpenURL { ask.open($0) }
+        .onOpenURL { host.open($0) }
         // The link handed over at launch, once a launch, as `ContentView`
         // takes it.
         .task {
             guard let url = host.takeLaunchLink() else { return }
-            ask.open(url)
+            host.open(url)
         }
     }
 }

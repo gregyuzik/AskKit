@@ -10,6 +10,10 @@ struct AskDemoIntent: LongRunningIntent, CancellableIntent {
     static let title: LocalizedStringResource = "Ask the Demo"
     static let description = IntentDescription("Ask about the thirty things in the demo's library.")
     static let supportedModes: IntentModes = .background
+    /// Only for whoever can unlock the device. The answer is about the reader's
+    /// own things, said aloud and drawn on a card, and App Intents' default,
+    /// `.alwaysAllowed`, runs an intent on a locked device for anyone who asks.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(
         title: "Question",
@@ -30,7 +34,7 @@ struct AskDemoIntent: LongRunningIntent, CancellableIntent {
             value: answer.plainText,
             dialog: IntentDialog(full: "\(answer.plainText)", supporting: ""),
             view: AskAnswerSnippet(answer) { row in
-                AskSnippetRow(row.title, detail: Text(verbatim: "\(row.kind.scope) · \(row.year)"), opens: row.askLink) {
+                AskSnippetRow(row.title, detail: row.detail, opens: row.askLink) {
                     Image(systemName: row.kind.symbol)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.fill.tertiary)
@@ -41,8 +45,11 @@ struct AskDemoIntent: LongRunningIntent, CancellableIntent {
 }
 
 private extension DemoRow {
-    /// The composer with a question about this row in it.
-    var askLink: URL? { AskLink.url(scheme: DemoLink.scheme, question: "Tell me about \(title)") }
+    /// The library's composer with a question about this row in it, whichever
+    /// domain the demo was left on.
+    var askLink: URL? {
+        AskLink.url(scheme: DemoLink.scheme, question: "Tell me about \(title)").map { DemoLink.link($0, to: .library) }
+    }
 }
 
 private extension DemoRow.Kind {
