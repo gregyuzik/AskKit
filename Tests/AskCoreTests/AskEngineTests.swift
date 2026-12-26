@@ -841,10 +841,10 @@ import Testing
         #expect(try #require(tiled.answer).tiles.map(\.displayTitle) == ["Rumours", "Abbey Road"])
     }
 
-    /// A session that streams the full reply whatever it is asked for, as
-    /// `AskSession`'s default does for one written before reply shapes: the
-    /// model's kind, its every-match and its tiles reach the engine, and a
-    /// prose domain's answer still has none of them. Its follow-ups are kept.
+    /// A session that streams the full reply whatever it is asked for, as one
+    /// of a host's own may (`AskSession.stream(_:)`): the model's kind, its
+    /// every-match and its tiles reach the engine, and a prose domain's answer
+    /// still has none of them. Its follow-ups are kept.
     @Test func underProseASessionStreamingTheFullReplyStillShowsNoTiles() async throws {
         var domain = FakeDomain()
         domain.replyShape = .prose
@@ -856,9 +856,8 @@ import Testing
             showsEveryMatch: true, followUps: ["Which is older?", "What else?"]
         ))
         let recording = await record(engine.ask("which do I own?"))
-        // The default answered the shaped stream: the session's own shaped
-        // stream was never asked, and its full one was, once.
-        #expect(session.shapes.withLock { $0 }.isEmpty)
+        // The full reply was streamed, once, for the prose the engine asked for.
+        #expect(session.shapes.withLock { $0 } == [.full])
         #expect(session.prompts.withLock { $0 }.count == 1)
         let answer = try #require(recording.answer)
         #expect(answer.tiles.isEmpty)
@@ -1097,7 +1096,7 @@ import Testing
     /// fresh one with the recap, as after any failed follow-up. The deadline
     /// passes on a `TestClock` once the second question has been asked, which
     /// the engine stamps before it asks: what this pins is a deadline expiring
-    /// on a stream that was asked with all of it left. `silenceCools` pins
+    /// on a stream that was asked with all of it left. `AskSilentGeneration.cools` pins
     /// where the half falls.
     @Test func aPrivateCloudStreamThatSaysNothingUntilTheDeadlineCoolsTheTier() async throws {
         let clock = TestClock()
@@ -1184,7 +1183,7 @@ import Testing
             _ tier: AskTier = .privateCloud, retried: Bool = false, heard: Bool = false,
             askedAfter elapsed: Duration?
         ) -> Bool {
-            AskEngine<FakeDomain>.silenceCools(
+            AskSilentGeneration.cools(
                 tier: tier, retried: retried, heard: heard,
                 askedAt: elapsed.map { started + $0 }, started: started, deadline: deadline
             )
@@ -2659,9 +2658,9 @@ import Testing
 
     @Test func onlyAnotherPickRunsHotter() {
         for mode in [AskTurnMode.conversation, .standalone] {
-            #expect(AskEngine<FakeDomain>.temperature(for: mode) == 0.4)
+            #expect(mode.temperature == 0.4)
         }
-        #expect(AskEngine<FakeDomain>.temperature(for: .reroll) == 0.8)
+        #expect(AskTurnMode.reroll.temperature == 0.8)
     }
 
     @Test func theRerollSteerFencesWhatTheLastAnswerChose() {
@@ -2844,6 +2843,33 @@ import Testing
         let fresh = await record(engine.ask("fresh"))
         let prompt = session.prompts.withLock { $0 }.last ?? ""
         // A first turn: the prefix, and nothing of the chat that ended.
+        #expect(prompt.hasPrefix("PREFIX"))
+        #expect(!prompt.contains("Rumours"))
+        #expect(fresh.summarizedCount == 0)
+    }
+
+    @Test func aFirstAnswerFiledAsItsChatEndsLeavesTheNextChatNothing() async throws {
+        // New Chat once the chat's first answer is on screen, while the engine
+        // still reads the exchange for its record. The conversation that read
+        // ends in was the ended chat's, and kept, the next chat's first
+        // question would go on with it.
+        let domain = FakeDomain()
+        let (engine, seam, _) = makeEngine(domain: domain)
+        let session = seam.session(for: .privateCloud)
+        session.script(grounded("First.", tiles: ["Rumours"]))
+        // Run once the answer is out, ahead of that read.
+        domain.referentHook.set { session.newestEntriesHold.arm(once: true) }
+        let first = Task { await record(engine.ask("first")) }
+        await session.newestEntriesHold.isReached()
+        // Not for the next chat's answer, whose read nothing lets go.
+        domain.referentHook.set {}
+        await engine.reset()
+        session.newestEntriesHold.release()
+        _ = await first.value
+
+        session.script(grounded("Fresh."))
+        let fresh = await record(engine.ask("fresh"))
+        let prompt = session.prompts.withLock { $0 }.last ?? ""
         #expect(prompt.hasPrefix("PREFIX"))
         #expect(!prompt.contains("Rumours"))
         #expect(fresh.summarizedCount == 0)
@@ -4364,30 +4390,6 @@ import Testing
         #expect(session.imageLabels.withLock { $0 } == [["Blue record sleeve"], []])
     }
 
-    @Test func aWordsOnlySessionRefusesAPhotoRatherThanDroppingIt() async throws {
-        let session = WordsOnlySession()
-        var failure: (any Error)?
-        do {
-            for try await _ in session.stream(
-                prompt: "p", images: [testPhoto()], temperature: 0.4,
-                reasoningLevel: nil, includeSchemaInPrompt: true
-            ) {}
-        } catch {
-            failure = error
-        }
-        #expect(failure as? AskError == .photosNotSupported)
-
-        // With no photo, the default is the words-only stream.
-        var snapshots = 0
-        for try await _ in session.stream(
-            prompt: "p", images: [], temperature: 0.4,
-            reasoningLevel: nil, includeSchemaInPrompt: true
-        ) {
-            snapshots += 1
-        }
-        #expect(snapshots == 1)
-    }
-
     // MARK: - One deadline, one triage
 
     @Test func aHandedDownTurnsRawFailureIsTriaged() async throws {
@@ -4411,7 +4413,7 @@ import Testing
     }
 
     @Test func aStreamFailureIsLoggedOnce() async {
-        // `stream` logs a raw SDK error as it triages it, so `turn` must not
+        // The generation logs a raw SDK error as it triages it, so the turn must not
         // log it a second time, as the `AskError` it has become.
         struct VendorSpecificFailure: Error {}
         let (engine, seam, log) = makeEngine(states: [

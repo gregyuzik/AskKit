@@ -71,11 +71,11 @@ import UIKit
 ///   and as it refreshes, and the follow-up chips show only while it is
 ///   true.
 ///
-/// Seven members are required: `ask(_:mode:)`, `stop()`, `reset()`,
-/// `prewarm()`, `refreshStatus()`, `status` and `hasKeptConversation`. The
-/// rest have defaults for an engine with none of what they're for: photos,
-/// scopes, a limit-increase route, a warm session to drop, a thread to resume,
-/// what became of a card and a feedback attachment.
+/// Seven members are required: `ask(_:mode:images:scope:)`, `stop()`,
+/// `reset()`, `prewarm()`, `refreshStatus()`, `status` and
+/// `hasKeptConversation`. The rest have defaults for an engine with none of
+/// what they're for: a limit-increase route, a warm session to drop, a thread
+/// to resume, what became of a card and a feedback attachment.
 nonisolated public protocol AskAnswering<Row>: Sendable {
     /// The domain's row type, which the turn's events carry.
     associatedtype Row: AskRow
@@ -83,20 +83,14 @@ nonisolated public protocol AskAnswering<Row>: Sendable {
     /// Ask a question, streaming the turn's events. The store asks one turn at
     /// a time: before it asks again, it settles the turn on screen and lets
     /// that turn's stream go.
-    func ask(_ question: String, mode: AskTurnMode) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error>
-    /// Ask a question the reader attached photos to. Defaulted: an engine
-    /// that reads no photos asks without them when there are none, and fails
-    /// a question that has one with `AskError.photosNotSupported` rather than
-    /// answering as though it had seen it.
-    func ask(
-        _ question: String,
-        mode: AskTurnMode,
-        images: [AskImageAttachment]
-    ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error>
-    /// Ask a question a host asked from one part of what the app holds
-    /// (`AskConversationStore.prefill(_:scope:send:)`). Defaulted: an engine
-    /// that reads no scopes asks without one, and the question still stands
-    /// on its own words.
+    ///
+    /// `images` are the photos the reader attached. An engine that reads none
+    /// fails a question that has one with `AskError.photosNotSupported`,
+    /// rather than answer as though it had seen it. `scope` is the part of
+    /// what the app holds a host asked the question from
+    /// (`AskConversationStore.prefill(_:scope:send:)`), or nil. An engine that
+    /// reads no scopes asks without it, since the question stands on its own
+    /// words.
     func ask(
         _ question: String,
         mode: AskTurnMode,
@@ -177,29 +171,6 @@ nonisolated public protocol AskAnswering<Row>: Sendable {
 }
 
 nonisolated extension AskAnswering {
-    /// Asks without photos, and fails a question that has one with
-    /// `AskError.photosNotSupported`.
-    public func ask(
-        _ question: String,
-        mode: AskTurnMode,
-        images: [AskImageAttachment]
-    ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error> {
-        guard images.isEmpty else {
-            return AsyncThrowingStream { $0.finish(throwing: AskError.photosNotSupported) }
-        }
-        return ask(question, mode: mode)
-    }
-
-    /// Asks without the scope.
-    public func ask(
-        _ question: String,
-        mode: AskTurnMode,
-        images: [AskImageAttachment],
-        scope: String?
-    ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error> {
-        ask(question, mode: mode, images: images)
-    }
-
     /// Does nothing. An engine with no route to offer leaves
     /// `status.hasLimitIncreaseSuggestion` false, so Show options never
     /// shows.
@@ -218,8 +189,8 @@ nonisolated extension AskAnswering {
     public func recordFeedback(_ feedback: AskFeedback, isLatestTurn: Bool) async -> Data? { nil }
 }
 
-/// `AskEngine` meets every requirement with a member of its own, photos and
-/// scope included, so none of the defaults apply to it.
+/// `AskEngine` meets every requirement with a member of its own, so none of the
+/// defaults apply to it.
 extension AskEngine: AskAnswering {}
 
 /// The Ask thread: the turns, the turn in flight, and the draft in the composer.

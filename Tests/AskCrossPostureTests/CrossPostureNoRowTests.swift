@@ -222,12 +222,7 @@ private struct NoRowSession: AskSession {
 
     let clock: NoRowClockTool?
 
-    func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         AsyncThrowingStream { continuation in
             let task = Task { [clock] in
                 do {

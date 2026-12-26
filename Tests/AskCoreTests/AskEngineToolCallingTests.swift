@@ -477,21 +477,6 @@ extension AskEngineTests {
         #expect(recording.readsBackAsDrawn(on: .onDevice))
     }
 
-    /// **A host's session written before requests streams as it did**:
-    /// `AskSession.stream(_:)`'s default passes the words on and asks the
-    /// model nothing of its tools, so the fake hears no request at all, and
-    /// the grounded retry runs.
-    @Test func aHostsSessionWrittenBeforeRequestsStreamsAsBefore() async throws {
-        let (engine, seam, session, _) = makeFollowingEngine()
-        seam.buildsShapelessSessions.withLock { $0 = true }
-        session.scripts([wanting(0, "From nothing."), wanting(0, "Play **Rumours**.")])
-        let recording = await record(engine.ask("what should I play?"))
-        #expect(recording.answer?.text == "Play **Rumours**.")
-        #expect(session.toolCallingAsked.withLock { $0 }.isEmpty)
-        #expect(session.planCalls.withLock { $0 } == 1)
-        #expect(recording.readsBackAsDrawn(on: .onDevice))
-    }
-
     /// **Private Cloud Compute is held to a call with no limit**, its
     /// session built from the same profile, so its answer from nothing is
     /// grounded as it is written and no planner runs; a domain whose answers

@@ -209,7 +209,7 @@ extension AskDomainDefaultsTests {
         #expect(await Self.overviewAsked(of: BareRowlessDomain()) == .empty)
     }
 
-    /// The grounded retry's search, asked as `plannedPrompt` asks it: it
+    /// The grounded retry's search, asked as `AskAppSearch` asks it: it
     /// fails the turn as ungrounded, and records nothing on the way.
     @Test func aRowlessDomainsSearchFailsAsUngrounded() async {
         let collector = AskCollector<AskNoRow>()

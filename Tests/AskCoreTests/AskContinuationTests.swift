@@ -273,9 +273,10 @@ import Testing
     @Test func theTailKeepsOnlyTheLastFew() {
         var conversation = AskConversation(
             tier: .onDevice,
-            box: AskSessionBox(session: FakeSession(), tier: .onDevice),
-            collector: AskCollector<FakeRow>(),
-            relay: AskActivityRelay()
+            open: AskOpenSession(
+                box: AskSessionBox(session: FakeSession(), tier: .onDevice), answerLanguage: nil,
+                collector: AskCollector<FakeRow>(), relay: AskActivityRelay()
+            )
         )
         for entry in tail(10) { conversation.remember(AskRecordedExchange(restoring: entry, shape: .full)) }
         #expect(conversation.tail.count == AskContinuation.recapDepth)
@@ -441,9 +442,10 @@ import Testing
         ))
         var conversation = AskConversation(
             tier: .onDevice,
-            box: AskSessionBox(session: FakeSession(), tier: .onDevice),
-            collector: AskCollector<FakeRow>(),
-            relay: AskActivityRelay(),
+            open: AskOpenSession(
+                box: AskSessionBox(session: FakeSession(), tier: .onDevice), answerLanguage: nil,
+                collector: AskCollector<FakeRow>(), relay: AskActivityRelay()
+            ),
             lastReferent: ["Go"]
         )
         conversation.remember(newest)

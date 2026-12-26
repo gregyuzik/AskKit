@@ -96,27 +96,16 @@ nonisolated public struct AskThreadTail: Sendable, Equatable {
 /// collector each turn records into, and what has been said.
 nonisolated struct AskConversation<Row: AskRow>: Sendable {
     let tier: AskTier
-    let box: AskSessionBox
-    /// The language `box`'s session's instructions tell it to answer in
-    /// (`AskModelSeam.answerLanguage(for:)`), nil where the seam named none,
-    /// which every on-device prompt on it restates at its end
-    /// (`AskContinuation.languageLine(_:tier:)`). Read where the session is
-    /// built (`AskEngine.makeSession`) and carried with its box, on the
-    /// conversation and the warm, so a session taken up later is read as it
-    /// was built.
-    let answerLanguage: String?
-    let collector: AskCollector<Row>
-    /// The relay THIS session's tools were built around. It can't be minted per
-    /// turn: the tool set is fixed for the session's life, so a fresh relay is
-    /// one no tool holds and a follow-up's wait row goes silent.
-    let relay: AskActivityRelay
-    var turns: Int
+    /// The session, which can run on another tier (`AskOpenSession.tier`),
+    /// where a host's seam answered with one.
+    let open: AskOpenSession<Row>
+    var turns = 0
     /// What the thread has said, newest last, capped at
     /// `AskContinuation.recapDepth`: each exchange as a recap tells it and as
     /// a seed writes it (`AskRecordedExchange`). A cut reply enters it, by
     /// `AskContinuation.entersTail(tier:prose:)`; a runaway's text never
     /// does, since each reply is the one the reader was shown.
-    var record: [AskRecordedExchange]
+    var record: [AskRecordedExchange] = []
     /// The record as a recap tells it. Each exchange holds its tiles' titles;
     /// `recapTail` widens the newest.
     var tail: [AskThreadTail] { record.map(\.tail) }
@@ -129,52 +118,26 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     /// searching. A follow-up it answers from those rows, calling no tool and
     /// naming no row the thread has read, would otherwise be discarded as
     /// ungrounded.
-    var appRetrieved: Bool
+    var appRetrieved = false
     /// A turn on this session failed, the deadline gave up on a generation
     /// that may still be writing on it, or an on-device reply ran away, to
     /// its cap or to a stop that rolled the turn back out of the transcript
     /// (`AskRunaway`), so its transcript can't be trusted: the next question
     /// starts a new session seeded with `record` (`AskSession.seed(_:)`),
     /// or with a recap of it, rather than building on this one.
-    var needsFreshSession: Bool
+    var needsFreshSession = false
     /// Whether the session's transcript ends at the thread's newest answer,
     /// so a verdict on that answer can take the transcript along
     /// (`AskEngine.recordFeedback(_:isLatestTurn:)`). Not the same as going
     /// on: a reply that reached its token cap is on a session no question
     /// goes on on, and it is that session's last.
-    var holdsItsAnswer: Bool
+    var holdsItsAnswer = true
     /// What the last answer was about, as the DOMAIN reads it: tiles for one
     /// domain, tiles or else the rows its prose names for another. A
     /// follow-up's "those" resolves against exactly this list, so it is stored
     /// rather than re-derived from the tail, where the engine records only the
     /// tiles' titles.
-    var lastReferent: [String]
-
-    init(
-        tier: AskTier,
-        box: AskSessionBox,
-        answerLanguage: String? = nil,
-        collector: AskCollector<Row>,
-        relay: AskActivityRelay,
-        turns: Int = 0,
-        record: [AskRecordedExchange] = [],
-        appRetrieved: Bool = false,
-        needsFreshSession: Bool = false,
-        holdsItsAnswer: Bool = true,
-        lastReferent: [String] = []
-    ) {
-        self.tier = tier
-        self.box = box
-        self.answerLanguage = answerLanguage
-        self.collector = collector
-        self.relay = relay
-        self.turns = turns
-        self.record = record
-        self.appRetrieved = appRetrieved
-        self.needsFreshSession = needsFreshSession
-        self.holdsItsAnswer = holdsItsAnswer
-        self.lastReferent = lastReferent
-    }
+    var lastReferent: [String] = []
 
     mutating func remember(_ entry: AskRecordedExchange) {
         record = AskContinuation.appending(entry, to: record)
@@ -198,6 +161,46 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
         guard var newest = record.last else { return record }
         newest.tail = newest.tail.widened(with: lastReferent)
         return record.dropLast() + [newest]
+    }
+
+    /// Whether this can carry the next question on `tier`: the rule a kept
+    /// conversation continues by (`AskContinuation.shouldContinue`), and not
+    /// due to roll over (`shouldRollOver`). One predicate, so a turn and the
+    /// warm ahead of it never disagree about which session the next question
+    /// runs on.
+    func canGoOn(
+        on tier: AskTier, deadline: ContinuousClock.Instant, setup: AskEngineSetup<some AskDomain>
+    ) async -> Bool {
+        guard AskContinuation.shouldContinue(
+            keptTier: self.tier,
+            servable: [tier],
+            turns: turns,
+            maxTurns: setup.domain.maxTurns(for: tier),
+            needsFreshSession: needsFreshSession
+        ) else { return false }
+        return !(await shouldRollOver(deadline: deadline, clock: setup.clock))
+    }
+
+    /// Whether the next turn should roll this over rather than waiting for
+    /// the overflow: the last response's input and output — the transcript
+    /// the next request starts from — against the window, by the rule of the
+    /// model the session runs on
+    /// (`AskContinuation.shouldRollOver(usedTokens:contextSize:tier:)`).
+    ///
+    /// Both are read inside the turn's deadline. One that runs out of it
+    /// reads as a tier that couldn't say, and the turn count decides alone,
+    /// as that rule says: with the deadline gone there is no time to start a
+    /// session over either, and the follow-up fails at once, leaving the
+    /// session to be started fresh.
+    private func shouldRollOver(deadline: ContinuousClock.Instant, clock: AskClock) async -> Bool {
+        let session = open.session
+        let usage = await AskDeadline.read(until: deadline, on: clock) { await session.usage() } ?? nil
+        let size = await AskDeadline.read(until: deadline, on: clock) { await session.contextSize() } ?? nil
+        return AskContinuation.shouldRollOver(
+            usedTokens: usage.flatMap { ($0.inputTokens ?? 0) + ($0.outputTokens ?? 0) },
+            contextSize: size,
+            tier: open.tier
+        )
     }
 }
 
@@ -320,6 +323,10 @@ nonisolated package enum AskContinuation {
     /// mid-generation throws away everything the model has written, and the
     /// re-ask starts from nothing.
     static let rolloverFraction = 0.75
+
+    /// `AskEngine.restartFloor`, which says what it is for and why ten
+    /// seconds, for the parts of a turn that are handed no engine.
+    static let restartFloor: Duration = .seconds(10)
 
     /// Whether a kept conversation may carry this question.
     ///

@@ -215,49 +215,15 @@ nonisolated struct AskRecordingSession: AskSession {
     /// instructions and the tools are the session's, the same every time.
     let request: AskTurnRecord.Generation
 
-    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        relay(base.stream(request), prompt: request.prompt, images: request.images)
-    }
-
-    func stream(
-        prompt: String, images: [AskImageAttachment], temperature: Double, reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool, shape: AskReplyShape
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        relay(base.stream(
-            prompt: prompt, images: images, temperature: temperature, reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt, shape: shape
-        ), prompt: prompt, images: images)
-    }
-
-    func stream(
-        prompt: String, images: [AskImageAttachment], temperature: Double, reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        relay(base.stream(
-            prompt: prompt, images: images, temperature: temperature, reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt
-        ), prompt: prompt, images: images)
-    }
-
-    func stream(
-        prompt: String, temperature: Double, reasoningLevel: AskReasoningLevel?, includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        relay(base.stream(
-            prompt: prompt, temperature: temperature, reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt
-        ), prompt: prompt, images: [])
-    }
-
-    /// Passes `snapshots` on, then notes the tool calls behind them.
+    /// Passes the snapshots on, then notes the tool calls behind them.
     ///
-    /// The stream is made by the caller, in the task that reads it, because
-    /// that is where `AppleAskSession` looks for the generation gate it runs
-    /// under. The calls are read as each stream ends, since a session keeps
-    /// only its newest request's.
-    private func relay(
-        _ snapshots: AsyncThrowingStream<AskReplySnapshot, any Error>, prompt: String, images: [AskImageAttachment]
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        let index = begin(.answer, prompt: prompt, images: images)
+    /// The stream is made here, in the task that reads it, because that is
+    /// where `AppleAskSession` looks for the generation gate it runs under.
+    /// The calls are read as each stream ends, since a session keeps only its
+    /// newest request's.
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        let snapshots = base.stream(request)
+        let index = begin(.answer, prompt: request.prompt, images: request.images)
         let (passedOn, continuation) = AsyncThrowingStream<AskReplySnapshot, any Error>.makeStream()
         let relay = Task {
             do {

@@ -59,27 +59,6 @@ import Testing
         #expect(request["maxItems"] as? Int == reply["maxItems"] as? Int)
     }
 
-    /// A session written before reply shapes streams its full reply for
-    /// either shape, and refuses a photo as it always has.
-    @Test func theDefaultStreamsTheFullReplyWhateverTheShape() async throws {
-        for shape in [AskReplyShape.full, .prose] {
-            var snapshots: [AskReplySnapshot] = []
-            for try await snapshot in WordsOnlySession().stream(
-                prompt: "q", images: [], temperature: 0.4, reasoningLevel: nil,
-                includeSchemaInPrompt: true, shape: shape
-            ) {
-                snapshots.append(snapshot)
-            }
-            #expect(snapshots.map(\.answer) == ["Words."])
-        }
-        await #expect(throws: AskError.photosNotSupported) {
-            for try await _ in WordsOnlySession().stream(
-                prompt: "q", images: [testPhoto()], temperature: 0.4, reasoningLevel: nil,
-                includeSchemaInPrompt: true, shape: .prose
-            ) {}
-        }
-    }
-
     /// A refine pass's session passes the shape it was asked for on to the
     /// turn's session, behind the generation gate.
     @Test func theGatedSessionPassesTheShapeOn() async throws {
@@ -88,8 +67,7 @@ import Testing
         let gated = AskGatedSession(base: base, seam: seam, onDevice: true) {}
         var snapshots: [AskReplySnapshot] = []
         for try await snapshot in gated.stream(
-            prompt: "q", images: [], temperature: 0.4, reasoningLevel: nil,
-            includeSchemaInPrompt: false, shape: .prose
+            AskGenerationRequest(prompt: "q", temperature: 0.4, includeSchemaInPrompt: false, shape: .prose)
         ) {
             snapshots.append(snapshot)
         }

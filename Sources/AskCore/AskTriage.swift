@@ -172,7 +172,7 @@ nonisolated public enum AskTriage {
 
     /// Whether a transcript entry is a prompt with a picture in it: one of
     /// the attachments a photo question puts after its words
-    /// (`AskSession.stream(prompt:images:…)`).
+    /// (`AskGenerationRequest.images`).
     static func carriesAPhoto(_ entry: Transcript.Entry) -> Bool {
         guard case .prompt(let prompt) = entry else { return false }
         return prompt.segments.contains { segment in

@@ -36,16 +36,6 @@ import AskUI
         #expect(AskTurn(entry: turn.entry).origin == .typed)
     }
 
-    /// The defaulted `ask`s of an engine of a host's own, asked off any actor
-    /// as the store asks them, pass the mode on to the one it writes.
-    @Test func aHostsEngineHearsTheModeThroughTheDefaults() async throws {
-        let status = await MainActor.run { AskModelStatus() }
-        let engine = TurnModeEngine(status: status)
-        for try await _ in engine.ask("What else?", mode: .reroll, images: []) {}
-        for try await _ in engine.ask("How many?", mode: .standalone, images: [], scope: "albums") {}
-        #expect(engine.modes.withLock { $0 } == [.reroll, .standalone])
-    }
-
     /// A host's own button asking Another pick through the store: its engine
     /// runs the question as a reroll, not as a typed question.
     @MainActor
@@ -100,7 +90,9 @@ private final class TurnModeEngine: AskAnswering {
         self.status = status
     }
 
-    func ask(_ question: String, mode: AskTurnMode) -> AsyncThrowingStream<AskTurnEvent<TurnModeRow>, any Error> {
+    func ask(
+        _ question: String, mode: AskTurnMode, images: [AskImageAttachment], scope: String?
+    ) -> AsyncThrowingStream<AskTurnEvent<TurnModeRow>, any Error> {
         modes.withLock { $0.append(mode) }
         return AsyncThrowingStream { $0.finish() }
     }
