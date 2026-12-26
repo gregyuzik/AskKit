@@ -74,7 +74,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     /// (`AskThreadList.waitRowFocus`).
     let focusesWaitRow: Bool
     /// Whether what the turn has to read takes VoiceOver's focus: the newest
-    /// turn, after Jump to latest (`AskVoiceOverTarget.newestTurn`).
+    /// turn, after Jump to Latest (`AskVoiceOverTarget.newestTurn`).
     var takesNewestFocus = false
     let accent: Color
     /// The host's spectrum, which the caret is drawn in (`AskSpectrum`).
@@ -723,7 +723,7 @@ nonisolated enum AskWaitRowHandoff: Equatable {
 /// menu changes.
 ///
 /// **So no closure here may hold a value that goes on changing.** A bubble
-/// SwiftUI skips keeps the closures it was built with, and "Copy answer" built
+/// SwiftUI skips keeps the closures it was built with, and "Copy Answer" built
 /// over `turn.text` would copy the first words of an answer finished long
 /// since. `onCopyAnswer` looks the words up when it runs; the others read only
 /// what the turn fixed when it was asked: its question, photo and scope.

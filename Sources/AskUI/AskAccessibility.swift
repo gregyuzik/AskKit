@@ -64,7 +64,7 @@ nonisolated public enum AskAccessibility {
     public static let done = "ask.done"
     /// Try Again, under a failure on the newest turn that can be asked again.
     public static let retry = "ask.retry"
-    /// The pill: "Jump to latest", shown when the newest text is out of view.
+    /// The pill: "Jump to Latest", shown when the newest text is out of view.
     public static let jumpToLatest = "ask.jumpToLatest"
     /// The starters' bank on the first screen. The three chip banks have
     /// identifiers of their own, so a UI test's "tap a chip" query names the
@@ -119,7 +119,7 @@ nonisolated public enum AskAccessibility {
     public static let proposalLine = "ask.proposal.line"
     /// The card's action.
     public static let proposalConfirm = "ask.proposal.confirm"
-    /// The card's Not now.
+    /// The card's Not Now.
     public static let proposalDecline = "ask.proposal.decline"
     /// The line that says what came of the card: in place of its buttons once
     /// there is nothing left to tap, or above them while a failure offers the
@@ -135,13 +135,13 @@ nonisolated public enum AskAccessibility {
     public static let photoUnread = "ask.photo.unread"
     /// The composer's text field.
     public static let field = "ask.field"
-    /// The question's menu, on its long press: Copy.
+    /// The question's menu, on its long press: Copy Question.
     public static let questionCopy = "ask.question.copy"
-    /// The question's menu: Copy answer, once the answer has words.
+    /// The question's menu: Copy Answer, once the answer has words.
     public static let questionCopyAnswer = "ask.question.copyAnswer"
     /// The question's menu: Edit & Resend.
     public static let questionEdit = "ask.question.edit"
-    /// The question's menu: Ask again.
+    /// The question's menu: Ask Again.
     public static let questionAskAgain = "ask.question.askAgain"
     /// The evidence line under an answer: "From N items", the domain's own
     /// words, or "Not from this app's data". A disclosure where the host
@@ -151,16 +151,16 @@ nonisolated public enum AskAccessibility {
     /// The list that line opens (`AskEvidenceRows`): one element that contains
     /// the rows.
     public static let evidenceRows = "ask.evidence.rows"
-    /// "Don't suggest this", on a starter's or a follow-up's long press.
+    /// "Don't Suggest This", on a starter's or a follow-up's long press.
     public static let declineSuggestion = "ask.chip.decline"
     /// "Try asking", the heading over the first screen's starters.
     public static let tryAsking = "ask.tryAsking"
     /// The nothing-to-ask screen's button, where the host gives it one.
     public static let nothingAction = "ask.nothingAction"
-    /// "Show options" on the banner over the thread once a question has
+    /// "Show Options" on the banner over the thread once a question has
     /// failed on Private Cloud Compute's spent daily quota.
     public static let quotaShowOptions = "ask.quota.showOptions"
-    /// `AskPrivateCloudCard`'s "Show options", once the quota is spent.
+    /// `AskPrivateCloudCard`'s "Show Options", once the quota is spent.
     public static let privateCloudShowOptions = "ask.privateCloud.showOptions"
     /// `AskPrivateCloudCard`'s evaluation run, with diagnostics on.
     public static let privateCloudRunEval = "ask.privateCloud.runEval"
@@ -250,8 +250,9 @@ nonisolated public enum AskAnnouncement {
 
     /// What came of a proposal, as the card says it and VoiceOver speaks it:
     /// the app's own line where it gave one. Nil for a perform that hasn't
-    /// returned (`AskProposalOutcome.performing`): nothing has come of it yet,
-    /// and a card read back with it says nothing it can't know.
+    /// returned (`AskProposalOutcome.performing`): nothing has come of it yet.
+    /// A card read back with it, and nothing carrying it out, says that nobody
+    /// knows (`AskProposalPhase.outcomeUnknown`).
     public static func proposal(_ outcome: AskProposalOutcome) -> String? {
         switch outcome {
         case .confirmed(let line):
@@ -281,6 +282,18 @@ nonisolated public enum AskAnnouncement {
         case .performing:
             nil
         }
+    }
+
+    /// The card's line where the reader confirmed and nothing says what came
+    /// of it (`AskProposalPhase.outcomeUnknown`). It claims neither way: the
+    /// action may have run before the app quit, or an outcome a newer build
+    /// wrote may be one this build can't read.
+    static var outcomeUnknown: String {
+        String(
+            localized: "Can't tell whether this was done",
+            bundle: #bundle,
+            comment: "Line on the card under an Ask answer when the reader confirmed what the answer offered, and the app quit before it could record whether it was done. It may or may not have been. \"This\" is what the card offers, such as adding a reminder. Also read by VoiceOver."
+        )
     }
 }
 

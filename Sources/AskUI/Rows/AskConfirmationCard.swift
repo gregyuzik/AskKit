@@ -10,7 +10,7 @@ public import SwiftUI
 /// `switch` over it takes `@unknown default`.
 @nonexhaustive
 nonisolated public enum AskProposalPhase: Equatable, Sendable {
-    /// Waiting for the reader: the action, and Not now.
+    /// Waiting for the reader: the action, and Not Now.
     case awaiting
     /// The reader confirmed and the app is carrying it out.
     case performing
@@ -32,7 +32,7 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
     /// asked to carry it out and quit before it said, so the turn was read
     /// back with the perform still out (`AskProposalOutcome.performing`). It
     /// takes no tap, since confirmed again it could be done twice, and the
-    /// card draws the proposal alone, with no buttons and no line.
+    /// card says that it can't tell.
     case outcomeUnknown
 
     /// Whether the card's buttons do anything.
@@ -60,7 +60,7 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
 /// environment to read it from. For the same reason the enabling test is here
 /// too: `AskProposalPhase.takesATap` can't see whether a host wired an opener,
 /// so a hand-off with nowhere to go has its action disabled rather than
-/// offering a tap that does nothing. Not now stays live: saying no needs
+/// offering a tap that does nothing. Not Now stays live: saying no needs
 /// nowhere to go (`AskConfirmationTaps`).
 ///
 /// **Content, so `AskAnswerCard`**: a fill and a hairline, never glass.
@@ -71,8 +71,7 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
 /// the thread under them. They leave rather than fade: a button at zero
 /// opacity is still in the accessibility tree, and VoiceOver still lands on
 /// it. Only a failure that offers the action again adds a line, and only on
-/// the newest turn, at the foot of the thread. A card whose outcome is unknown
-/// has neither, and is read back that way rather than settling into it.
+/// the newest turn, at the foot of the thread.
 struct AskConfirmationCard: View {
     let proposal: AskProposal
     let phase: AskProposalPhase
@@ -138,7 +137,7 @@ struct AskConfirmationCard: View {
                 if let status {
                     statusLabel(status.line, systemImage: status.systemImage)
                         .frame(minHeight: buttonsHeight, alignment: .leading)
-                } else if Self.drawsButtons(for: phase) {
+                } else {
                     buttons
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
                 }
@@ -262,8 +261,7 @@ struct AskConfirmationCard: View {
         Self.status(for: phase)
     }
 
-    /// The line a phase draws in place of the buttons, or nil while they stay
-    /// or where it has none.
+    /// The line a phase draws in place of the buttons, or nil while they stay.
     static func status(for phase: AskProposalPhase) -> (line: String, systemImage: String)? {
         let outcome: (AskProposalOutcome, String)
         switch phase {
@@ -273,18 +271,12 @@ struct AskConfirmationCard: View {
         case .handedOff(let line): outcome = (.handedOff(line), "arrow.up.forward.app")
         case .declined, .notDone: outcome = (.declined, "minus.circle")
         case .failed(let line, canRetry: false): outcome = (.failed(line), "exclamationmark.triangle")
-        // No line it can say: none of the card's is true of an outcome
-        // nobody knows, and one saying so is a string still to be written.
-        case .awaiting, .performing, .failed, .outcomeUnknown: return nil
+        // In place of the buttons, which even switched off would read as
+        // something the reader could still do.
+        case .outcomeUnknown: return (AskAnnouncement.outcomeUnknown, "questionmark.circle")
+        case .awaiting, .performing, .failed: return nil
         }
         return AskAnnouncement.proposal(outcome.0).map { ($0, outcome.1) }
-    }
-
-    /// Whether a phase with no line draws the buttons: every one but an
-    /// outcome nobody knows, which draws the proposal alone. Its buttons,
-    /// even switched off, would read as something the reader could still do.
-    static func drawsButtons(for phase: AskProposalPhase) -> Bool {
-        phase != .outcomeUnknown
     }
 
     /// One element whose label is the line alone: SF Symbols carry names of
@@ -323,14 +315,13 @@ nonisolated enum AskConfirmationOutcomeFocus {
     /// Whether `phase`, which the card is at, is the outcome of a yes or a not
     /// now the reader gave on it and is waiting on (`awaitsOutcome`).
     ///
-    /// **Every phase but the two that wait, and an outcome nobody knows, draws
-    /// an outcome line** (`AskConfirmationCard.status(for:)`, or the line
-    /// above the buttons of a failure that offers the action again), so a
+    /// **Every phase but the two that wait draws an outcome line**
+    /// (`AskConfirmationCard.status(for:)`, or the line above the buttons of a failure that offers the action again), so a
     /// request made here always has a line to take it. Made for a phase that
     /// drew none, it would sit until the next one did and take the focus from
     /// wherever the reader had gone.
     static func requested(awaitsOutcome: Bool, arriving phase: AskProposalPhase) -> Bool {
-        awaitsOutcome && phase != .performing && phase != .awaiting && phase != .outcomeUnknown
+        awaitsOutcome && phase != .performing && phase != .awaiting
     }
 }
 
@@ -341,7 +332,7 @@ nonisolated struct AskConfirmationTaps: Equatable {
     /// somewhere to go. A `.perform` always has the domain; a `.handOff` has
     /// only the editor the host wired (`askDraftOpener`).
     let confirms: Bool
-    /// Not now: whenever the card takes a tap. **Never on the host's opener.**
+    /// Not Now: whenever the card takes a tap. **Never on the host's opener.**
     /// Switched off with the action, a hand-off with nowhere to go would leave
     /// the reader nothing to tap, not even to say no.
     let declines: Bool

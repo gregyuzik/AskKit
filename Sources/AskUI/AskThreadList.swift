@@ -154,7 +154,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 onCopy: onCopy,
                 onCopyAnswer: { copyAnswer(of: pair.turn.id) },
                 onEdit: { onEdit(pair.turn) },
-                // Ask again is the one item of the question's menu that never
+                // Ask Again is the one item of the question's menu that never
                 // passes through the screen, so its tip goes here; the screen
                 // retires it for the other three (`AskScreen.copy(_:)`).
                 onAskAgain: {

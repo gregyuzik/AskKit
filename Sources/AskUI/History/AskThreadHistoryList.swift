@@ -75,7 +75,7 @@ struct AskThreadHistoryList: View {
                         )
                     }
                 } header: {
-                    Text("Earlier chats", bundle: #bundle, comment: "The reader's earlier Ask chats: the toolbar button that lists them, and the heading above them in that list.")
+                    AskHistoryButton.title
                 }
             }
         }

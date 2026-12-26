@@ -83,7 +83,7 @@ import Testing
 
     // MARK: A reader who comes to the turn
 
-    /// **Jump to latest goes as it is pressed**, and the newest turn takes the
+    /// **Jump to Latest goes as it is pressed**, and the newest turn takes the
     /// focus on the first thing it has to read: the wait row, the words, the
     /// line over a card, the failure.
     @Test func aReaderWhoJumpsToATurnLandsOnWhatItHasToRead() {

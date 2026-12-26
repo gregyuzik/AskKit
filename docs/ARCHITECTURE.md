@@ -1200,7 +1200,7 @@ wherever that is when it returns: on screen, in its chat opened again (whose car
 until then), in an ended chat's filing, or in the copy New Chat kept of a chat the archive refused, set
 aside beside the thread or held in its place. A turn is known there by its question and when it was asked,
 as a join knows one, since one read back gets a new identity. A card read back with its yes still out and
-nothing in the process carrying it out, as after an app quit, takes no tap and draws the proposal alone,
+nothing in the process carrying it out, as after an app quit, takes no tap and says that it can't tell,
 since its outcome is unknown and confirmed again it could be done twice. So does one whose outcome this
 build can't decode, such as a case a later AskKit wrote.
 
@@ -1290,7 +1290,7 @@ and persists, restores and archives the thread.
   question would wait with its turn already off the thread, and a second Stop could leave it in neither
   the thread nor the composer. So after a Stop, Try Again comes once the engine has heard it. A turn that
   failed before drawing anything gives its place to the re-ask; one that drew prose keeps it, with the
-  re-ask below. Ask again asks the question as a new turn over the thread as it stands. Another pick
+  re-ask below. Ask Again asks the question as a new turn over the thread as it stands. Another pick
   rerolls a pick: its origin, `.reroll`, is asked as `AskTurnMode.reroll`, as is a host's
   `ask(_:origin: .reroll)`, leaving the composer's draft, photo and scope where they are, as a chip
   does. Edit & Resend puts a question back in the composer.
@@ -1457,7 +1457,7 @@ language is marked right to left (`AskWritingDirection`, in the prose, the quest
 title, the follow-ups, the basis line and an App Intent's snippet); the rest are left to SwiftUI.
 NaturalLanguage can't name the primary language of such a paragraph: it calls vultyr's Arabic and
 Hebrew ones English at a probability of 1.00. The mark is an attribute, never a bidi character, since
-chunks, links, VoiceOver and Copy answer count characters. The caret goes after the glyph the reading
+chunks, links, VoiceOver and Copy Answer count characters. The caret goes after the glyph the reading
 ends on, as its run reads, which in an Arabic paragraph ending inside the English it quotes is mid-line,
 where the next word lands.
 
@@ -1509,7 +1509,7 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
   grows, but only while the reader is at the foot (within 80 pt of the last turn's end, a latch only the
   reader scrolling up clears) and only for the thread's own growth: a card the reader opens in a settled
   answer grows in place, and the thread stays put.
-- **The pill.** "Jump to latest" appears when the newest text is out of view: past the follow boundary
+- **The pill.** "Jump to Latest" appears when the newest text is out of view: past the follow boundary
   while an answer streams or new text is below, and after 400 pt of scrolling away on a settled thread.
 - **Resizes.** A resize (a turned phone, a dragged window, iPhone Duo moving between its displays) is
   never the reader's doing, so a reader at the foot when one starts is there when it ends. A turned
@@ -1566,7 +1566,7 @@ ran them out over its rim.
 **A photo alone sends.** With a photo waiting, the arrow, a hardware Return, ⌘Return and the face in a
 host's slot all send it with the field empty. In the thread the photo is the question, with no bubble
 under it, and the list of chats calls a chat that began so "Photo". Read back from disk it has no pixels
-and no words, so it offers no Try Again, Ask again, Edit & Resend or Another pick.
+and no words, so it offers no Try Again, Ask Again, Edit & Resend or Another pick.
 
 **Keys.** The software keyboard's Return inserts a newline, and the arrow sends. A hardware Return sends
 and Shift-Return inserts a newline; with nothing to send or a turn in flight a Return types nothing, and
@@ -1579,11 +1579,12 @@ first responder in the screen's window (`AskScreenWindow`); on the Mac, the acti
 client. On visionOS, and on iOS for a composer a host draws outside `AskScreen`, which has no window to
 ask, nothing is asked and a Return is routed as above. Not yet watched with an input method on a device.
 ⌘Return sends, ⌘. stops and ⇧⌘N is New Chat; ⌘Return is the circle's keyboard shortcut, which that check
-doesn't see. On the Mac, `AskCommands` in the host's `.commands` puts New Chat, Send and Stop in the File
-menu, acting on the focused window's composer, then Copy question, Copy answer, Edit & Resend and Ask again, the
+doesn't see. On the Mac and iPad, `AskCommands` in the host's `.commands` puts New Chat, Earlier Chats
+(`AskHistoryCommand`), Send and Stop in the File
+menu, acting on the focused window's composer, then Copy Question, Copy Answer, Edit & Resend and Ask Again, the
 items of a question's menu (`AskQuestionBubble`), acting on the newest turn of the focused window's
-thread, which its screen hands up (`AskNewestTurnCommand`). Those four have no shortcuts: ⌘C is the
-system's Copy.
+thread, which its screen hands up (`AskNewestTurnCommand`). Those four and Earlier Chats have no
+shortcuts: ⌘C is the system's Copy.
 
 **The circle** at the field's trailing end changes with the state:
 
@@ -1685,7 +1686,7 @@ keyboard a tap gave it (`AskKeyboard`).
   and the reader comes back to another place.
 - **The quota banner** over the thread says when Private Cloud Compute has spent its daily quota and when
   it resets, in the settings card's words: a reset later today as its time, one on a later day as its day
-  and time, one already past not at all. "Show options" opens Apple's route to a higher limit, where
+  and time, one already past not at all. "Show Options" opens Apple's route to a higher limit, where
   there is one. It shows only once a question in the chat has failed on the quota
   (`AskConversationStore.showsQuotaBanner`): Private Cloud Compute was asked and refused it, or was held
   as spent and asked nothing (§2, step 5), a turn the device handed over included. A quota spent while
@@ -1706,7 +1707,7 @@ keyboard a tap gave it (`AskKeyboard`).
 ### Tips
 
 Three tips point at what the screen keeps behind a long press, a shortcut menu or a swipe
-(`AskTips.swift`): the menu on a question, whose Copy answer copies a whole answer in one tap; "Don't suggest this"
+(`AskTips.swift`): the menu on a question, whose Copy Answer copies a whole answer in one tap; "Don't Suggest This"
 on a starter; and deleting one chat. AskKit never calls `Tips.configure`, so a host that configures
 TipKit gets them beside its own, and one that doesn't sees none. One shows at a time, the first that
 applies (`AskTips.group`), and only while its surface is on screen with nothing over it: `AskScreen`
@@ -1738,10 +1739,10 @@ what it is.
   - New Chat and Delete All Chats send it to the first screen's headline in the window that asked, a
     host's `startOver()` or `deleteAllThreads()` to every window's: to the reason where Ask can't serve,
     and to the field where there is nothing to ask about.
-  - Jump to latest sends it to what the newest turn has to read (`AskWaitRowHandoff.landing`): the wait
+  - Jump to Latest sends it to what the newest turn has to read (`AskWaitRowHandoff.landing`): the wait
     row, the prose, the line over its card or the card's outcome, or the failure line. Never the
     question, which a long answer leaves over the top of the screen.
-  - "Don't suggest this" sends it to the chip beside the one it took (`AskChipFocus`) or, after the last,
+  - "Don't Suggest This" sends it to the chip beside the one it took (`AskChipFocus`) or, after the last,
     to the newest turn or the first screen's headline. Taking the waiting photo out sends it to the field.
   - A turn begun from a control that goes as it starts (a starter, a chip, Another pick, Try Again)
     sends it to the new turn's wait row (for Try Again under the prose a failed turn kept, the wait row
@@ -1805,7 +1806,7 @@ what it is.
   `AskContrast.swift`, `AskSpectrum.swift` and `AskComposer.swift`, and at each button that wears
   `.tint(.primary)`; how the demo's UI suite runs Apple's audit on the real pixels, and what it lets
   through, is in `AskScreenSmokeTests.swift`.
-- **Copying.** The question's Copy question and Copy answer, from its menu or the Mac's menu bar, stay on the
+- **Copying.** The question's Copy Question and Copy Answer, from its menu or the menu bar, stay on the
   device, since either can quote the reader's data: `.localOnly` on iOS and visionOS, expiring after
   120 s, and `prepareForNewContents(with: .currentHostOnly)` on the Mac, with no expiry. An answer's
   prose is selectable: on iOS a long press selects a word and raises the system's Copy, Look Up and
@@ -2227,7 +2228,7 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   every model.
 - **pane**: one side of the fold when the screen splits there (`AskFoldPanes`): the leading pane, which
   is the chats pane once the reader has a chat, or the conversation pane, trailing.
-- **pill**: the "Jump to latest" button (`AskJumpToLatestPill`).
+- **pill**: the "Jump to Latest" button (`AskJumpToLatestPill`).
 - **proposal**: an action a tool offers (`AskProposal`), which the app carries out, or hands to its own
   editor, only once the reader confirms its card, which in a conversation is the whole answer.
 - **question kind**: what kind of question the model says it answered (`AskQuestionKind`), one of

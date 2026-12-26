@@ -38,7 +38,7 @@ import Testing
         #expect(AskComposerReturn.of(shift: false, draft: "", isThinking: true, isComposing: false, hasPhoto: true) == .nothing)
         #expect(AskComposerFaceAction.of(isThinking: false, draft: "", hasPhoto: true) == .send)
         #expect(AskComposerFaceAction.of(isThinking: true, draft: "", hasPhoto: true) == .stop)
-        #if os(macOS)
+        #if os(iOS) || os(macOS)
         #expect(AskComposerCommand(isThinking: false, draft: "", hasPhoto: true, isEnabled: true, actions: AskComposerActions()).sends)
         #expect(!AskComposerCommand(isThinking: false, draft: "", hasPhoto: true, isEnabled: false, actions: AskComposerActions()).sends)
         #endif
@@ -146,7 +146,7 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
     }
 }
 
-#if os(macOS)
+#if os(iOS) || os(macOS)
 /// What the composer hands the menu bar: a value that changes only when Send
 /// or Stop turns on or off, so `AskCommands` isn't rebuilt on every keystroke.
 @Suite(.hangBackstop) @MainActor struct AskComposerCommandTests {

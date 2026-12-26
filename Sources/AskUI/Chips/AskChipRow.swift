@@ -88,7 +88,7 @@ public struct AskChipRow: View {
     @Namespace private var glass
     /// VoiceOver's focus on one of the chips.
     @AccessibilityFocusState private var focusedChip: AskChipFocus?
-    /// The chip that takes VoiceOver's focus once "Don't suggest this" has
+    /// The chip that takes VoiceOver's focus once "Don't Suggest This" has
     /// taken the one that had it, until it has.
     @State private var chipToFocus: AskChipFocus?
     /// The app's language: a starter written in it reads in its direction,
@@ -121,7 +121,7 @@ public struct AskChipRow: View {
     ///     once tapped (`AskChipMorph`), or nil for chips that don't travel.
     ///   - leading: A chip that isn't a question, drawn first.
     ///   - onTap: What a tap on a chip does, handed its starter.
-    ///   - onDecline: "Don't suggest this" on a chip's long press, and as a
+    ///   - onDecline: "Don't Suggest This" on a chip's long press, and as a
     ///     VoiceOver action, handed its starter. Nil for a bank whose chips
     ///     can't be passed over: the coaching pair is the reader's way out,
     ///     not a suggestion.
@@ -200,7 +200,7 @@ public struct AskChipRow: View {
             }
     }
 
-    /// "Don't suggest this", or nil for a bank whose chips can't be passed
+    /// "Don't Suggest This", or nil for a bank whose chips can't be passed
     /// over.
     ///
     /// **VoiceOver's focus goes to the chip beside it**, where the chip that
@@ -441,7 +441,7 @@ private struct AskChipSurface<ID: Hashable & Sendable>: ViewModifier {
             content
                 // Not `.interactive`, though a chip is pressed: with a chip's
                 // menu open over another chip, interactive glass took the tap
-                // on "Don't suggest this" as a press of its own, and the item
+                // on "Don't Suggest This" as a press of its own, and the item
                 // did nothing (Apple's FB22054300, found in vultyr).
                 .askGlass(.regular, in: outline)
                 .askGlassID(id, in: namespace)
@@ -456,7 +456,7 @@ private struct AskChipSurface<ID: Hashable & Sendable>: ViewModifier {
     }
 }
 
-/// "Don't suggest this" on a chip: a long-press menu item, and the same thing
+/// "Don't Suggest This" on a chip: a long-press menu item, and the same thing
 /// as a named VoiceOver action, since a long press isn't a gesture every
 /// reader can make.
 ///

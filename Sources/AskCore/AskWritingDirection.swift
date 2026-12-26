@@ -37,7 +37,7 @@ package import Foundation
 /// (`anEnglishParagraphNamingAnArabicRowReadsRightToLeft`).
 ///
 /// **An attribute, never a character.** Chunk lengths, link spans, the
-/// VoiceOver value and its links rotor, and Copy answer all count the
+/// VoiceOver value and its links rotor, and Copy Answer all count the
 /// prose's characters, so no bidi mark goes in. The others Apple documents
 /// don't fit: a `languageIdentifier`, which `contentBased`'s page lists among
 /// its sources, moves nothing (measured on SDK 27, macOS), and

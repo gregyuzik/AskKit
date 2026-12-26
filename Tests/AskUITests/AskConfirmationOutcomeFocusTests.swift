@@ -15,7 +15,7 @@ import Testing
         .declined,
         .failed(nil, canRetry: false), .failed("Couldn't save it.", canRetry: false),
         .failed(nil, canRetry: true), .failed("Couldn't save it.", canRetry: true),
-        .notDone
+        .notDone, .outcomeUnknown
     ]
 
     /// Every outcome a reader's yes or not now waited on asks for the focus.
@@ -26,11 +26,10 @@ import Testing
     }
 
     /// The card still waiting on the reader, or on the app, has no outcome
-    /// yet, and one read back with its perform still out has no line to say.
+    /// yet.
     @Test func aPhaseThatIsNotAnOutcomeAsksForNothing() {
         #expect(!AskConfirmationOutcomeFocus.requested(awaitsOutcome: true, arriving: .awaiting))
         #expect(!AskConfirmationOutcomeFocus.requested(awaitsOutcome: true, arriving: .performing))
-        #expect(!AskConfirmationOutcomeFocus.requested(awaitsOutcome: true, arriving: .outcomeUnknown))
     }
 
     /// **An outcome the reader didn't wait on leaves their focus where it is**:
@@ -46,7 +45,7 @@ import Testing
     /// no line, it would stand until some later phase drew one and then move
     /// the reader's focus without a tap.
     @Test func everyPhaseThatAsksForTheFocusDrawsALineToTakeIt() {
-        let phases: [AskProposalPhase] = outcomes + [.awaiting, .performing, .outcomeUnknown]
+        let phases: [AskProposalPhase] = outcomes + [.awaiting, .performing]
         for phase in phases where AskConfirmationOutcomeFocus.requested(awaitsOutcome: true, arriving: phase) {
             var drawsALine = AskConfirmationCard.status(for: phase) != nil
             // A failure that offers the action again keeps the buttons and

@@ -2,7 +2,7 @@
 
 public import SwiftUI
 
-/// The "Jump to latest" pill: a glass capsule offering to take the reader
+/// The "Jump to Latest" pill: a glass capsule offering to take the reader
 /// back to the newest text when it is out of view. `AskScreen` decides when
 /// it shows.
 public struct AskJumpToLatestPill: View {

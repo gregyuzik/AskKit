@@ -248,11 +248,14 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// headline's request for the sheet to make as it goes: made while the
     /// sheet is still closing, the focus goes nowhere.
     @State private var headlineAwaitsSheet = false
-    #if os(macOS)
-    /// What the menu bar's Copy question, Copy answer, Edit & Resend and Ask again call
-    /// (`AskNewestTurnCommand`): one object for the screen's life, so the
-    /// value handed up compares equal until what it says changes.
+    #if os(iOS) || os(macOS)
+    /// What the menu bar's Copy Question, Copy Answer, Edit & Resend and Ask
+    /// Again call (`AskNewestTurnCommand`): one object for the screen's life,
+    /// so the value handed up compares equal until what it says changes.
     @State private var newestTurnActions = AskNewestTurnActions()
+    /// What the menu bar's Earlier Chats calls (`AskHistoryCommand`), one
+    /// object for the screen's life as well.
+    @State private var historyActions = AskHistoryActions()
     #endif
     /// Whether the thread's first turn takes VoiceOver's focus on its wait
     /// row: set as a starter on the first screen is tapped, since the first
@@ -637,7 +640,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         }
         #endif
         .toolbar { toolbarItems }
-        #if os(macOS)
+        #if os(iOS) || os(macOS)
         // What the menu bar's items for the newest turn act on (`AskCommands`),
         // for the window this screen is in: flags from the thread's shape,
         // which this body reads already, and closures that look the turn up
@@ -656,6 +659,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     AskNewestTurn.askAgain(in: store)
                 }
             )
+        ))
+        // And its Earlier Chats, this window's list.
+        .focusedSceneValue(\.askHistory, AskHistoryCommand(
+            offersHistory: store.offersHistory, listsChats: foldArrangement.listsChats,
+            actions: historyActions.holding(show: openHistory)
         ))
         #endif
         // The screen's own scroll lets the bar go a beat after its last step
@@ -1758,7 +1766,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// holding the question to edit.
     ///
     /// One of the question's menu, so its tip goes (`AskQuestionMenuTip`):
-    /// from the menu, VoiceOver's action or the Mac's menu bar, which all
+    /// from the menu, VoiceOver's action or the menu bar, which all
     /// come here.
     private func editAndResend(_ turn: AskTurn<Row>) {
         AskQuestionMenuTip().invalidate(reason: .actionPerformed)
@@ -2082,7 +2090,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     }
     #endif
 
-    /// Whether "Jump to latest" shows: when the follow says so, on the thread
+    /// Whether "Jump to Latest" shows: when the follow says so, on the thread
     /// alone. After New Chat from a thread scrolled up a screen, the pill
     /// would float over the first screen as a button that does nothing, for
     /// VoiceOver too.
@@ -2205,12 +2213,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             isTyping: showsDoneItem, barsAreInStrip: barsAreInStrip
         ) {
             ToolbarItem(placement: .primaryAction) {
-                AskHistoryButton {
-                    Task { await store.loadHistory() }
-                    showsHistory = true
-                }
+                AskHistoryButton(action: openHistory)
             }
         }
+    }
+
+    /// Opens the list of earlier chats, from the bar's button or the menu bar's
+    /// item.
+    private func openHistory() {
+        Task { await store.loadHistory() }
+        showsHistory = true
     }
 
     private var newChatButton: some View {
@@ -2317,7 +2329,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     }
 
     /// Whether the newest question is whole between the bars, over an answer
-    /// that has ended with words in it, so its menu holds Copy answer, and
+    /// that has ended with words in it, so its menu holds Copy Answer, and
     /// nothing is being asked. From the thread's shape and the follow, never
     /// from `turns`, which would tie the screen to every streamed word.
     ///
@@ -2367,9 +2379,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// follows off Universal Clipboard. AppKit has no expiry to set, so there
     /// it stays until something else is copied.
     ///
-    /// Copy question and Copy answer are two of the question's menu, so its tip goes
+    /// Copy Question and Copy Answer are two of the question's menu, so its tip goes
     /// here (`AskQuestionMenuTip`), whichever of the menu, VoiceOver's actions
-    /// or the Mac's menu bar the copy came from.
+    /// or the menu bar the copy came from.
     private func copy(_ text: String) {
         AskQuestionMenuTip().invalidate(reason: .actionPerformed)
         #if os(macOS)

@@ -450,7 +450,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// The failure it guards: unless `AskScrollFollow` knows a resize, a frame
     /// after the new width the scroll view steps 117pt up the thread, the step
     /// reads as the reader's, and the newest answer comes out of the turn below
-    /// the window with "Jump to latest" offering the way back.
+    /// the window with "Jump to Latest" offering the way back.
     @MainActor
     func testAThreadAtItsFootStaysThereOnItsSide() throws {
         try requireXCUIDeviceToTurnTheDevice()
@@ -2064,7 +2064,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(title.waitForNonExistence(timeout: uiTimeout), "Back leaves the page.", file: file, line: line)
     }
 
-    /// Copy question, Copy answer, Edit & Resend and Ask again reach a reader's touch
+    /// Copy Question, Copy Answer, Edit & Resend and Ask Again reach a reader's touch
     /// through the question bubble's menu and nowhere else in AskUI (VoiceOver
     /// has them as the bubble's actions too), and the question's tip tells the
     /// reader to open it. The bubble's words were selectable once, and a long
@@ -2090,7 +2090,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(
             copy.waitForExistence(timeout: uiTimeout) || askAgain.waitForExistence(timeout: uiTimeout),
             "A long press on the question bubble must reach the context menu — it is the only "
-            + "touch entry point to Copy question, Copy answer, Edit & Resend and Ask again anywhere in AskUI."
+            + "touch entry point to Copy Question, Copy Answer, Edit & Resend and Ask Again anywhere in AskUI."
         )
     }
 
@@ -3093,7 +3093,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     }
 
     /// The line over the card, and its two buttons: the confirm button's words on the host's accent
-    /// and "Not now" on its gray, and every other check on the thread around
+    /// and "Not Now" on its gray, and every other check on the thread around
     /// them, in a call of their own (`auditTheThread`).
     ///
     /// **The confirm button's words are black on the demo's accent**, the
@@ -3101,7 +3101,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// 3.23:1 in dark, to black's 5.97:1 and 6.49:1 (`AskOnAccentLabel`). The
     /// audit read white there as "nearly passed", and passes black in both
     /// appearances, so it lets nothing through on the card: the confirm
-    /// button and "Not now" are held to it as they are.
+    /// button and "Not Now" are held to it as they are.
     @MainActor
     private func auditTheConfirmationCard(in appearance: DemoAppearance) throws {
         let app = launchScripted(DemoLaunchArgument.appearance, appearance.rawValue, DemoLaunchArgument.drawsAtRest)
@@ -3208,12 +3208,12 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     }
 
     /// The answer's prose selects with the system's own menu, and the
-    /// question's menu still holds Copy answer.
+    /// question's menu still holds Copy Answer.
     ///
     /// `AskAnswerProse` asks for `.textSelection(.enabled)`, and on iOS a long
     /// press on it selects a word and raises the system's edit menu, with Copy,
     /// Look Up and Translate for that word or a range the reader drags out.
-    /// The prose has no menu of AskKit's: Copy answer, which copies the whole
+    /// The prose has no menu of AskKit's: Copy Answer, which copies the whole
     /// answer in one tap, is on the question's (`AskQuestionBubble`).
     ///
     /// **Found by the menu's own element type.** The edit menu's Copy is a
@@ -3243,8 +3243,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         element(Ids.question, in: app).press(forDuration: 1.2)
         XCTAssertTrue(app.buttons[Ids.questionCopy].waitForExistence(timeout: uiTimeout),
                       "A long press on the question brings up its menu.")
-        XCTAssertTrue(app.buttons[Ids.questionCopyAnswer].exists, "Copy answer is in it.")
-        XCTAssertTrue(app.buttons[Ids.questionAskAgain].exists, "And Ask again.")
+        XCTAssertTrue(app.buttons[Ids.questionCopyAnswer].exists, "Copy Answer is in it.")
+        XCTAssertTrue(app.buttons[Ids.questionAskAgain].exists, "And Ask Again.")
         XCTAssertFalse(systemCopy.exists, "The question's Copy is AskKit's button, not the system's menu item.")
         tapTheNavigationBar(of: app)
         XCTAssertTrue(app.buttons[Ids.questionCopy].waitForNonExistence(timeout: uiTimeout))

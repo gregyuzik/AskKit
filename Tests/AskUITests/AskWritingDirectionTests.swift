@@ -105,7 +105,7 @@ nonisolated enum DirectionSamples {
     // MARK: - What counts characters
 
     /// Chunk lengths, link spans, the VoiceOver value and its rotor, and
-    /// Copy answer all count the prose's characters: no mark goes in.
+    /// Copy Answer all count the prose's characters: no mark goes in.
     @Test(arguments: [(DirectionSamples.arabic, DirectionSamples.ar), (DirectionSamples.hebrew, DirectionSamples.he), (DirectionSamples.english, DirectionSamples.ar)])
     func theCharactersStayAsTheyAre(prose: String, locale: Locale) {
         let parsed = AskArrivals.parse(prose)

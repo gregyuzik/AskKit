@@ -68,7 +68,7 @@ struct AskAnswerProse: View {
     ///   - onFocusTaken: Called once the prose has taken it.
     ///   - onStop: Stops the turn while the prose is being written:
     ///     VoiceOver's Magic Tap on it.
-    ///   - onCopy: Copies the answer's words: VoiceOver's Copy answer action
+    ///   - onCopy: Copies the answer's words: VoiceOver's Copy Answer action
     ///     on it.
     ///   - links: The rows the prose names, or nil to draw it with no links,
     ///     as where the host has no opener.
@@ -171,7 +171,7 @@ struct AskAnswerProse: View {
         // Translate, for that word or a range the reader drags out: the
         // demo's `testAnAnswersProseSelectsWithTheSystemsMenu`, on an iPhone
         // simulator. macOS and visionOS haven't been driven. The prose has
-        // no menu of AskKit's: Copy answer, which copies the whole answer in
+        // no menu of AskKit's: Copy Answer, which copies the whole answer in
         // one tap, is on the question's (`AskQuestionBubble`), and VoiceOver
         // has it here too (below).
         .textSelection(.enabled)
@@ -187,7 +187,7 @@ struct AskAnswerProse: View {
         .accessibilityTextContentType(.narrative)
         .accessibilityIdentifier(AskAccessibility.answer)
         .accessibilityFocused($isFocused)
-        // **The question's Copy answer here too.** A VoiceOver or Switch
+        // **The question's Copy Answer here too.** A VoiceOver or Switch
         // Control reader who has just heard the answer would otherwise go
         // back up to the question bubble for it (`AskQuestionBubble`).
         .accessibilityActions {

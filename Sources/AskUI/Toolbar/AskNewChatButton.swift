@@ -31,7 +31,7 @@ public struct AskNewChatButton: View {
             action()
         } label: {
             Label {
-                Text("New Chat", bundle: #bundle, comment: "Toolbar button, and the Mac menu item, shortcut ⇧⌘N, that ends the Ask conversation and starts an empty one.")
+                Text("New Chat", bundle: #bundle, comment: "Toolbar button, and the menu bar item, shortcut ⇧⌘N, that ends the Ask conversation and starts an empty one.")
             } icon: {
                 Image(systemName: "square.and.pencil")
             }

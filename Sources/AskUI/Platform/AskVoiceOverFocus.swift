@@ -3,7 +3,7 @@
 import SwiftUI
 
 /// Where `AskScreen` sends VoiceOver's focus after a tap that takes away the
-/// element that had it: New Chat takes the thread, Jump to latest its own
+/// element that had it: New Chat takes the thread, Jump to Latest its own
 /// pill, and Edit & Resend puts the reader back in the composer from a menu
 /// that closes.
 ///
@@ -24,7 +24,7 @@ nonisolated enum AskVoiceOverTarget: Equatable {
     /// host's slot, or the waiting photo taken out.
     case field
     /// What the thread's newest turn has to read (`AskWaitRowHandoff.landing`),
-    /// after Jump to latest or once "Don't suggest this" has taken the last
+    /// after Jump to Latest or once "Don't Suggest This" has taken the last
     /// chip under it. The turn's row takes it, once the thread has built it.
     case newestTurn
 }

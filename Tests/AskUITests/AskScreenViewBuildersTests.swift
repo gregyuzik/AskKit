@@ -489,7 +489,7 @@ struct AskThreadRowBuildersTokenTests {
         #expect(row(nil, morph: morph, focusesWaitRow: true) == row(nil, morph: morph, focusesWaitRow: true))
     }
 
-    /// Jump to latest sends VoiceOver's focus to the newest turn, whose row has
+    /// Jump to Latest sends VoiceOver's focus to the newest turn, whose row has
     /// most likely not changed in any other way: skipped, it would never hear
     /// of it (`AskVoiceOverTarget.newestTurn`).
     @Test func beingJumpedToRedrawsTheRow() throws {

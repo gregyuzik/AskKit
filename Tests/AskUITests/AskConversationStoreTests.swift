@@ -578,7 +578,7 @@ import Testing
         #expect(store.turns.first?.text == "You own three", "Try Again took back the prose the turn had drawn")
         #expect(store.turns.first?.failure != nil)
         #expect(store.turns.last?.answer?.text == "You own three records.")
-        // Re-asked the way it was first asked, below it, as Ask again asks.
+        // Re-asked the way it was first asked, below it, as Ask Again asks.
         #expect(store.turns.map(\.origin) == [.starter, .starter])
         let onDisk = await AskThreadStore<UIRow>(appDirectory: "unused", url: url).load().entries
         #expect(onDisk.map(\.text) == ["You own three", "You own three records."])
@@ -3199,7 +3199,7 @@ import Testing
         #expect(store.proposalPhase(for: turn) == nil)
     }
 
-    // MARK: - Earlier chats
+    // MARK: - Earlier Chats
 
     /// What an earlier chat's opening told the list it was chosen from, in
     /// order, and the questions on screen as each was told.

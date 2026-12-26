@@ -73,7 +73,7 @@ public struct AskComposer: View {
     /// outside the screen.
     @Environment(\.askScreenWindow) private var screenWindow
     #endif
-    #if os(macOS)
+    #if os(iOS) || os(macOS)
     /// What the menu bar's Send and Stop call (`AskComposerCommand`): one
     /// object for the composer's life, so the value handed up compares equal
     /// until what it says changes.
@@ -237,7 +237,7 @@ public struct AskComposer: View {
         // corners keep that radius, concentric with the circles at the
         // bottom corners (`AskComposerMetrics.corner`).
         .askGlass(.tint(capsuleTint), in: .rect(cornerRadius: corner, style: .circular))
-        #if os(macOS)
+        #if os(iOS) || os(macOS)
         // What the menu bar's Send and Stop act on (`AskCommands`), for the
         // window this composer is in. The same actions object every pass,
         // holding this pass's closures, so the value changes only when
@@ -446,7 +446,7 @@ public struct AskComposer: View {
         if !hasQuestion {
             return Text("Write a question", bundle: #bundle, comment: "VoiceOver label for the Ask composer's button while the field is empty — it takes the reader to the field to type a question, and sends nothing.")
         }
-        return Text("Send", bundle: #bundle, comment: "VoiceOver label for the Ask composer's send button; and the Mac menu item, shortcut ⌘↩, that sends the question.")
+        return Text("Send", bundle: #bundle, comment: "VoiceOver label for the Ask composer's send button; and the menu bar item, shortcut ⌘↩, that sends the question.")
     }
 
     /// Send, or stop, or put the keyboard away. An empty field with no photo
@@ -566,20 +566,21 @@ extension View {
 
 /// Words the composer and its face in the slot share.
 enum AskComposerWords {
-    /// The stop square's name for Voice Control beside "Cancel", and the Mac
-    /// menu item that stops a turn (`AskCommands`).
+    /// The stop square's name for Voice Control beside "Cancel", and the menu
+    /// bar item that stops a turn (`AskCommands`).
     static var stop: Text {
-        Text("Stop", bundle: #bundle, comment: "Voice Control name for the Ask composer's stop button while a question is being answered, beside its VoiceOver label 'Cancel'; and the Mac menu item, shortcut ⌘., that stops the answer being written.")
+        Text("Stop", bundle: #bundle, comment: "Voice Control name for the Ask composer's stop button while a question is being answered, beside its VoiceOver label 'Cancel'; and the menu bar item, shortcut ⌘., that stops the answer being written.")
     }
 
     /// What VoiceOver calls the field, on the composer and on the face, and
-    /// one of the names Voice Control answers to there.
+    /// one of the names Voice Control answers to there; and the reader's own
+    /// question in the thread (`AskQuestionBubble`).
     static var yourQuestion: Text {
-        Text("Your question", bundle: #bundle, comment: "VoiceOver label for the Ask composer's text field.")
+        Text("Your question", bundle: #bundle, comment: "VoiceOver label for the reader's own question in the Ask composer and thread.")
     }
 }
 
-#if os(macOS)
+#if os(iOS) || os(macOS)
 /// What the composer in the focused window can do, for the menu bar's Send
 /// and Stop (`AskCommands`): a value the composer hands up with
 /// `focusedSceneValue`, so the menu acts on the window it is in and reads no

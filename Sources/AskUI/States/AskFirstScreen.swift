@@ -347,7 +347,7 @@ public struct AskFirstScreen<Mark: View>: View {
     ///   - nothingToAskAction: The nothing-to-ask screen's button, its label
     ///     and what it does (`AskNothingToAskAction`). Nil, the default, for
     ///     no button.
-    ///   - onDecline: "Don't suggest this" on a starter, handed the starter.
+    ///   - onDecline: "Don't Suggest This" on a starter, handed the starter.
     ///     Nil for no such action.
     ///   - mark: The host's mark, handed whether it is lit: lit on the ready
     ///     screen and unlit on the other two (`AskScreen.mark(_:)`). The
@@ -644,7 +644,7 @@ public struct AskFirstScreen<Mark: View>: View {
                 // starters from the top of the screen.
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(AskAccessibility.tryAsking)
-                // "Don't suggest this" is behind a long press, so a tip says
+                // "Don't Suggest This" is behind a long press, so a tip says
                 // so (`AskStarterDeclineTip`), only where the chips have the
                 // item and only while the screen has the bank uncovered.
                 //

@@ -16,7 +16,7 @@ public import SwiftUI
 ///   opens in place in an answer that has settled, such as a host's card or
 ///   the rows behind an evidence line, grows the turn where it stands, and
 ///   the thread stays where the reader left it (`followsGrowth(at:)`).
-/// - When the newest text is out of view, a "Jump to latest" pill says so,
+/// - When the newest text is out of view, a "Jump to Latest" pill says so,
 ///   and the reader decides. While something streams, that is any distance
 ///   past the follow boundary; on a settled thread it takes a deliberate
 ///   scroll away (`showsJumpPill`).

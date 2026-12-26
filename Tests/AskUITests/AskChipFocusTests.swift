@@ -5,7 +5,7 @@ import Testing
 
 @testable import AskUI
 
-/// Which chip takes VoiceOver's focus from one "Don't suggest this" takes away
+/// Which chip takes VoiceOver's focus from one "Don't Suggest This" takes away
 /// (`AskChipFocus`). The focus itself isn't reachable from a test: these pin
 /// the chip that is asked, and the bank asks it once it has been drawn again.
 @Suite(.hangBackstop) struct AskChipFocusTests {
