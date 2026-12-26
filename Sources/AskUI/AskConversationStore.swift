@@ -6,12 +6,6 @@ public import CoreGraphics
 public import Foundation
 public import Observation
 import os
-import Synchronization
-#if os(iOS) || os(visionOS)
-// For `UIApplication.ProtectedDataDidBecomeAvailableMessage`, the moment a
-// thread a locked device couldn't read, or write, can be tried again.
-import UIKit
-#endif
 
 /// What the store needs from an engine: `AskEngine`, or an engine of a host's
 /// own, such as a scripted one for previews and tests.
