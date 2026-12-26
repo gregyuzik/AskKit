@@ -1127,13 +1127,13 @@ thread, and the filing goes once that write took and every one of its turns deco
 before left. Chats saved while the domain was `.thread` stay on disk: only the host knows it has moved for
 good, so it deletes them, with `AskConversationStore.deleteSavedChats()`.
 
-**The files are the store's alone.** `AskThreadStore`, `AskThreadArchive` and `AskFeedbackAttachments`
-read and write only for `AskConversationStore`, with `package` reads and writes: the rules above live
-in its keeper (`AskChatKeeper`), and a host's own `clear()` could delete a chat's only copy. A host builds the three only
-to hand them to the store, to keep the files in a folder of its own; it lists the chats through the
-store's `history`, and the attachments are shared from the settings card's diagnostics row. A widget
-reading the chats from an App Group folder decodes `threads/<id>.json` as `[AskThreadEntry<Row>]`,
-which is public and `Codable`.
+**The files are the store's alone.** `AskThreadStore`, `AskThreadArchive` and `AskFeedbackAttachments` read
+and write only for `AskConversationStore`, with `package` reads and writes: the rules above live in its keeper
+(`AskChatKeeper`), and a host's own `clear()` could delete a chat's only copy. A host builds the three only to
+hand them to the store, to keep the files in a folder of its own; it lists the chats through the store's
+`history`, and the attachments are shared from the settings card's diagnostics row. A widget reading the chats
+from an App Group folder decodes `threads/<id>.json` as `[AskThreadEntry<Row>]`, which is public and
+`Codable`.
 
 ### Proposals
 
@@ -1298,7 +1298,8 @@ and says when a chat is saved, ended or opened, which its keeper does.
   list and the keeper's flags change together between two awaits, and the reader can act only at one.
   Each await in the keeper is a file being read or written, or the queue ahead (and, for a verdict's
   attachment, the engine), and what the reader can do there (New Chat, Delete All Chats, a delete, another
-  chat) decides what the keeper reads again after it. `AskChatInterleavingTests` holds a file still at one (`HeldFiles`) and acts.
+  chat) decides what the keeper reads again after it. `AskChatInterleavingTests` holds a file still at one
+  (`HeldFiles`) and acts.
 - **Re-asking.** Try Again re-asks only the newest failed turn, leaving the draft alone, and isn't
   offered while a question waits to be asked, which is newer though it has no turn yet, or while the
   chat changes (the queue under Order, Stop's word to the engine included): asked again then, the
