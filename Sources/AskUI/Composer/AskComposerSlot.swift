@@ -53,7 +53,7 @@ extension EnvironmentValues {
     /// Whether `AskScreen`'s composer rests in a host's slot right now, at no
     /// height and no opacity and hidden from VoiceOver, with the face standing
     /// in for it. The composer hides its buttons by name while it does
-    /// (`AskComposer`). False for a composer a host draws itself.
+    /// (`AskComposer`). False outside the screen.
     @Entry var askComposerRests = false
 }
 

@@ -1,7 +1,7 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
-public import AskCore
-public import Foundation
+import AskCore
+import Foundation
 import SwiftUI
 
 // In AskUI's own names, for the doc below: the prose fades through
@@ -34,21 +34,21 @@ import SwiftUI
 /// with that move, such as Done arriving in the bar, is on the same spring
 /// (`animation`). All of it changes as the keyboard or the focus does, so no
 /// stream reaches it.
-nonisolated public struct AskStage: Equatable, Sendable {
+nonisolated struct AskStage: Equatable, Sendable {
     /// Every turn on the thread, so an insertion or a New Chat is a change.
-    public let turns: [UUID]
+    let turns: [UUID]
     /// Whether the last turn has written anything yet: the frame the wait row
     /// gives way to prose.
-    public let lastHasText: Bool
+    let lastHasText: Bool
     /// Whether the last turn is done: the frame the tiles and the evidence
     /// line arrive. The follow-ups wait for `isThinking` to fall, once the
     /// stream behind the answer has ended.
-    public let lastIsComplete: Bool
+    let lastIsComplete: Bool
     /// Whether a turn is in flight at all.
-    public let isThinking: Bool
+    let isThinking: Bool
     /// Which screen shows: the thread, or one of the first screens. A change
     /// here is a whole-screen swap and wants its own transition.
-    public let phase: Phase
+    let phase: Phase
     /// Whether `phase` can pick the first screen yet. False until the
     /// model's state has been read (`AskModelStatus.hasHeardFromSeam`, or the
     /// engine's first refresh returning), while a mirror nobody has published
@@ -64,14 +64,10 @@ nonisolated public struct AskStage: Equatable, Sendable {
     /// waited for no longer: the first screen opens as on a library it knows
     /// nothing of, which is never one it calls empty. A thread with turns is
     /// always known.
-    public let firstScreenIsKnown: Bool
+    let firstScreenIsKnown: Bool
 
     /// Which screen shows: the thread, or one of the three first screens.
-    ///
-    /// **Open** (`@nonexhaustive`): a later version may add a case, so a host's
-    /// `switch` over it takes `@unknown default`.
-    @nonexhaustive
-    nonisolated public enum Phase: Equatable, Sendable {
+    nonisolated enum Phase: Equatable, Sendable {
         /// The thread has turns.
         case thread
         /// Nothing asked yet, and something to ask about.

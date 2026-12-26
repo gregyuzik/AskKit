@@ -27,7 +27,7 @@ nonisolated struct AskFirstScreenRoom: Equatable {
     }
 
     /// The room, read from the half that only informs. Nil where the column is
-    /// in no scroll view, as a host may draw it.
+    /// in no scroll view, as where a preview or a test draws it alone.
     init?(about proxy: GeometryProxy) {
         guard let shown = proxy.bounds(of: .scrollView(axis: .vertical)), let column = proxy.bounds(of: Self.column)
         else { return nil }

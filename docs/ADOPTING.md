@@ -46,14 +46,13 @@ An enum that grows is open (`@nonexhaustive`): a `switch` over one needs `@unkno
 a later version adds then goes instead of breaking your build. The open ones are `AskError`,
 `AskUnavailability`, `AskTier`, `AskActivity`, `AskTurnEvent`, `AskReasoningLevel`, `AskGrounding`,
 `AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome`, `AskOutcome.Miss` and
-`AskSpotlightField`; in AskUI `AskOrigin`, `AskStage.Phase`, `AskProposalPhase`, `AskPrivateCloudState`
-and `AskProseLinkLook`; and in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and
+`AskSpotlightField`; in AskUI `AskOrigin`, `AskProposalPhase`, `AskPrivateCloudState` and
+`AskProseLinkLook`; and in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and
 `AskTurnRecord.Generation.Purpose`.
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
 `AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`,
-`AskPersistence`, `AskPrivateCloudCompute`, `AskFeedback.Sentiment`, `AskChipRow.Kind` and
-`AskArrival.Kind`. A new case in a closed one is a breaking change, allowed in a 0.x minor version.
+`AskPersistence`, `AskPrivateCloudCompute`, `AskFeedback.Sentiment` and `AskArrival.Kind`. A new case in a closed one is a breaking change, allowed in a 0.x minor version.
 
 ## The domain
 

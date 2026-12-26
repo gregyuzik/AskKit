@@ -1,23 +1,23 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
 import AskCore
-public import SwiftUI
+import SwiftUI
 
 /// The "Jump to Latest" pill: a glass capsule offering to take the reader
 /// back to the newest text when it is out of view. `AskScreen` decides when
 /// it shows.
-public struct AskJumpToLatestPill: View {
+struct AskJumpToLatestPill: View {
     private let action: () -> Void
 
     /// Creates the pill.
     ///
     /// - Parameter action: What a tap does, such as scrolling the thread to
     ///   its end.
-    public init(action: @escaping () -> Void) {
+    init(action: @escaping () -> Void) {
         self.action = action
     }
 
-    public var body: some View {
+    var body: some View {
         Button(action: action) {
             // A `Label` rather than a hand-built `HStack`: it hides the icon
             // from VoiceOver for free, which is what the arrow needs, since

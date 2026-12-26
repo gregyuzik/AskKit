@@ -27,8 +27,7 @@ import AppKit
 ///   (`askScreenWindow`), if it is a text input with a marked range. SwiftUI's
 ///   vertical-axis field is a `UITextView` underneath: measured on the iOS
 ///   27.2 simulator, in a window, its text view takes
-///   `setMarkedText(_:selectedRange:)` and reports the range. A composer a
-///   host draws outside `AskScreen` has no window to ask.
+///   `setMarkedText(_:selectedRange:)` and reports the range.
 /// - **macOS:** the active input context's client, which is the key window's
 ///   first responder, the field editor of the field the Return reached.
 ///

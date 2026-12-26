@@ -1,7 +1,7 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
-public import AskCore
-public import SwiftUI
+import AskCore
+import SwiftUI
 
 /// A bank of chips, each a question to ask with a tap: the first screen's
 /// starters, the follow-ups under an answer, or the coaching pair under a
@@ -19,17 +19,12 @@ public import SwiftUI
 /// **A bank in the thread is a fill, not glass** (`Surface`), on iOS and the
 /// Mac: it scrolls under the glass bar and behind the glass composer, and glass
 /// can't sample glass, the reason the question bubble is a fill
-/// (`AskQuestionBubble`). The first screen's starters, and a host's own bank,
-/// stay glass.
-public struct AskChipRow: View {
+/// (`AskQuestionBubble`). The first screen's starters stay glass.
+struct AskChipRow: View {
 
     /// Which bank a chip came from. It decides the hint VoiceOver reads on the
     /// chip, and nothing else.
-    ///
-    /// Usable from any context, on the main actor or off it: a kind can be
-    /// compared, hashed, made from its raw value and sent anywhere, which
-    /// `AskCrossPostureTests` pins.
-    public enum Kind: String, Sendable {
+    enum Kind {
         /// A starter: on the first screen, or in the coaching pair.
         case starter
         /// A follow-up under an answer.
@@ -40,39 +35,17 @@ public struct AskChipRow: View {
     /// ahead of its words. It is drawn first and inside the same glass group,
     /// so it sits with the questions beside it rather than as a second bank of
     /// one.
-    ///
-    /// **Isolation.** An action is main-actor isolated, as the views it goes
-    /// in are: build it on the main actor, and read its fields and run it
-    /// there. That isolation makes it `Sendable`, so once built it can be held
-    /// anywhere, a host's own `Sendable` value included, which
-    /// `AskCrossPostureTests` pins.
-    public struct Action {
+    struct Action {
         /// The chip's words.
-        public let title: Text
+        let title: Text
         /// The SF Symbol drawn ahead of the words.
-        public let systemImage: String
+        let systemImage: String
         /// What VoiceOver says the chip does.
-        public let hint: Text
+        let hint: Text
         /// The chip's accessibility identifier.
-        public let identifier: String
+        let identifier: String
         /// What a tap does.
-        public let perform: () -> Void
-
-        /// Creates a chip that isn't a question.
-        ///
-        /// - Parameters:
-        ///   - title: The chip's words.
-        ///   - systemImage: The SF Symbol drawn ahead of the words.
-        ///   - hint: What VoiceOver says the chip does.
-        ///   - identifier: The chip's accessibility identifier.
-        ///   - perform: What a tap does.
-        public init(title: Text, systemImage: String, hint: Text, identifier: String, perform: @escaping () -> Void) {
-            self.title = title
-            self.systemImage = systemImage
-            self.hint = hint
-            self.identifier = identifier
-            self.perform = perform
-        }
+        let perform: () -> Void
     }
 
     private let starters: [AskStarter]
@@ -120,28 +93,13 @@ public struct AskChipRow: View {
     ///   - morph: The namespace a chip shares with the question it becomes
     ///     once tapped (`AskChipMorph`), or nil for chips that don't travel.
     ///   - leading: A chip that isn't a question, drawn first.
+    ///   - surface: What the chips sit on: glass on the first screen, a fill in
+    ///     the thread.
     ///   - onTap: What a tap on a chip does, handed its starter.
     ///   - onDecline: "Don't Suggest This" on a chip's long press, and as a
     ///     VoiceOver action, handed its starter. Nil for a bank whose chips
     ///     can't be passed over: the coaching pair is the reader's way out,
     ///     not a suggestion.
-    public init(
-        starters: [AskStarter],
-        kind: Kind,
-        identifier: String = AskAccessibility.starters,
-        alignment: HorizontalAlignment = .leading,
-        morph: Namespace.ID? = nil,
-        leading: Action? = nil,
-        onTap: @escaping (AskStarter) -> Void,
-        onDecline: ((AskStarter) -> Void)? = nil
-    ) {
-        self.init(
-            starters: starters, kind: kind, identifier: identifier, alignment: alignment,
-            morph: morph, leading: leading, surface: .glass, onTap: onTap, onDecline: onDecline
-        )
-    }
-
-    /// A bank on `surface`: the thread's own, on a fill.
     init(
         starters: [AskStarter],
         kind: Kind,
@@ -149,7 +107,7 @@ public struct AskChipRow: View {
         alignment: HorizontalAlignment = .leading,
         morph: Namespace.ID? = nil,
         leading: Action? = nil,
-        surface: Surface,
+        surface: Surface = .glass,
         onTap: @escaping (AskStarter) -> Void,
         onDecline: ((AskStarter) -> Void)? = nil
     ) {
@@ -175,7 +133,7 @@ public struct AskChipRow: View {
         case fill
     }
 
-    public var body: some View {
+    var body: some View {
         bank
             // **A container, said outright.** The smoke suite reaches a chip
             // as `ask.starters`'s first button, so the identifier has to name

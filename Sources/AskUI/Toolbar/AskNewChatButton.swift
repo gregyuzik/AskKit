@@ -1,14 +1,14 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
 import AskCore
-public import SwiftUI
+import SwiftUI
 
 /// New Chat, in the toolbar where a chat app keeps it.
 ///
 /// **`.symbolRenderingMode(.monochrome)` is load-bearing.** Without it a
 /// `Label`'s icon renders black on glass: a toolbar button that disappears
 /// against a light background and reads as a smudge against a dark one.
-public struct AskNewChatButton: View {
+struct AskNewChatButton: View {
     private let isEnabled: Bool
     private let action: () -> Void
     /// Bumped by this button's own action, so the haptic fires on the tap.
@@ -20,12 +20,12 @@ public struct AskNewChatButton: View {
     ///   - isEnabled: Whether the button can be tapped, such as while the
     ///     thread has a turn (`store.hasTurns`).
     ///   - action: What a tap does, such as starting the thread over.
-    public init(isEnabled: Bool, action: @escaping () -> Void) {
+    init(isEnabled: Bool, action: @escaping () -> Void) {
         self.isEnabled = isEnabled
         self.action = action
     }
 
-    public var body: some View {
+    var body: some View {
         Button {
             taps += 1
             action()
