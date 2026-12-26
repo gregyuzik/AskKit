@@ -80,6 +80,8 @@ has one method to change (below); any other updates with no change to its code.
   from its first letter, where the mark and the name used to come together once the name was finished. AskUI
   draws it bold as it is written. If your app draws partials itself, close an open `**` at the end of its
   line, or draw the text from `.answer` alone.
+- **Typing a question builds the question bar and nothing around it.** Each letter also built the first screen
+  or the chat's scroll view again.
 
 ### Fixed
 
