@@ -2848,6 +2848,33 @@ import Testing
         #expect(fresh.summarizedCount == 0)
     }
 
+    @Test func aFirstAnswerFiledAsItsChatEndsLeavesTheNextChatNothing() async throws {
+        // New Chat once the chat's first answer is on screen, while the engine
+        // still reads the exchange for its record. The conversation that read
+        // ends in was the ended chat's, and kept, the next chat's first
+        // question would go on with it.
+        let domain = FakeDomain()
+        let (engine, seam, _) = makeEngine(domain: domain)
+        let session = seam.session(for: .privateCloud)
+        session.script(grounded("First.", tiles: ["Rumours"]))
+        // Run once the answer is out, ahead of that read.
+        domain.referentHook.set { session.newestEntriesHold.arm(once: true) }
+        let first = Task { await record(engine.ask("first")) }
+        await session.newestEntriesHold.isReached()
+        // Not for the next chat's answer, whose read nothing lets go.
+        domain.referentHook.set {}
+        await engine.reset()
+        session.newestEntriesHold.release()
+        _ = await first.value
+
+        session.script(grounded("Fresh."))
+        let fresh = await record(engine.ask("fresh"))
+        let prompt = session.prompts.withLock { $0 }.last ?? ""
+        #expect(prompt.hasPrefix("PREFIX"))
+        #expect(!prompt.contains("Rumours"))
+        #expect(fresh.summarizedCount == 0)
+    }
+
     @Test func aStoppedTurnLeavesTheThreadsRecapForTheNextQuestion() async throws {
         // Stop drops the session, whose transcript now ends partway through a
         // generation. What the thread said stays: the screen still shows it,

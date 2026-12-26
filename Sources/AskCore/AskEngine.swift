@@ -1125,6 +1125,9 @@ public actor AskEngine<Domain: AskDomain> {
                 lastReferent: domain.referent(from: generated.answer)
             )
             kept.remember(await generation.exchange(of: generated, appRetrieved: answered.appRetrieved))
+            // Asked again, as `goOn` asks after its own: New Chat can end the
+            // chat while the exchange is read.
+            guard isCurrent(turn.chat) else { return }
             conversation = kept
             // The restored record lives on in this conversation's own now.
             restoredRecord = []
