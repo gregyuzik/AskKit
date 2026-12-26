@@ -11,7 +11,7 @@ import Synchronization
 /// The engine is the app's own, unchanged. It is handed a seam that passes
 /// everything on to the real one and notes it on the way
 /// (`AskRecordingSeam`), and a log that keeps its lines.
-nonisolated final class AskTurnRecorder: AskLogSink {
+nonisolated final class AskTurnRecorder: AskReasonedLogSink {
     /// What a turn did, as it was taken down.
     struct Notes: Sendable {
         var generations: [AskTurnRecord.Generation] = []
@@ -21,6 +21,10 @@ nonisolated final class AskTurnRecorder: AskLogSink {
         var outputs: [Transcript.ToolOutput] = []
         var stats: AskTurnStats?
         var log: [String] = []
+        /// The line on the tier the turn runs on, which every turn has.
+        var tierChoice: String?
+        /// The line that says the instructions name a tool the session lacks.
+        var missingTool: String?
     }
 
     private struct State {
@@ -113,6 +117,17 @@ nonisolated final class AskTurnRecorder: AskLogSink {
         state.withLock { $0.notes.log.append(line) }
     }
 
+    func routing(_ line: String, reason: AskRoutingReason) {
+        state.withLock { state in
+            switch reason {
+            case .tierChosen: state.notes.tierChoice = line
+            case .missingTool:
+                state.notes.missingTool = line
+                state.notes.log.append(line)
+            }
+        }
+    }
+
     func discard(_ discard: AskDiscard) {
         let said = discard.text.isEmpty ? "" : ": \(discard.text)"
         state.withLock { $0.notes.log.append("threw an answer away, \(discard.reason.rawValue)\(said)") }
@@ -123,7 +138,8 @@ nonisolated final class AskTurnRecorder: AskLogSink {
 nonisolated struct AskRecordingSeam: AskModelSeam {
     let base: any AskModelSeam
     let recorder: AskTurnRecorder
-    /// Whose phone or Mac the question is asked on (`AskSample.locale`).
+    /// Whose phone or Mac the question is asked on (`AskSample.locale`). The
+    /// engine has it too, for the instructions' opening.
     let locale: Locale?
 
     var status: AskModelStatus { base.status }
@@ -146,7 +162,6 @@ nonisolated struct AskRecordingSeam: AskModelSeam {
     }
 
     func makeSession(tier: AskTier, tools: [any Tool], instructions: String) async throws -> AskSessionBox? {
-        let instructions = await opened(instructions, for: tier)
         guard let box = try await base.makeSession(tier: tier, tools: tools, instructions: instructions) else { return nil }
         let request = AskTurnRecord.Generation(
             purpose: .answer, tier: box.tier, instructions: instructions, tools: tools.map(\.name), prompt: ""
@@ -177,24 +192,14 @@ nonisolated struct AskRecordingSeam: AskModelSeam {
         // question is answered.
         return await base.answerLanguage(for: tier)
         #else
+        // Only AskKit's own seam can be asked for another locale. An app's is
+        // taken to write the language: `AskModelSeam` has no such question.
         if let apple = base as? AppleModelSeam { return await apple.answerLanguage(for: tier, locale: locale) }
         return AppleModelSeam.languageName(for: locale)
         #endif
     }
 
     private static func isEnglish(_ locale: Locale) -> Bool { locale.language.languageCode?.identifier == "en" }
-
-    /// `instructions` opened for the reader's locale. The engine opened them
-    /// for the one the tests run in, the only one it knows
-    /// (`AskPrompt.instructions(_:answerLanguage:locale:)`).
-    private func opened(_ instructions: String, for tier: AskTier) async -> String {
-        guard let locale else { return instructions }
-        let language = await answerLanguage(for: tier)
-        let opening = AskPrompt.instructions("", answerLanguage: language)
-        let text = opening.isEmpty ? instructions
-            : String(instructions.trimmingPrefix(opening).drop { $0.isNewline })
-        return AskPrompt.instructions(text, answerLanguage: language, locale: locale)
-    }
 }
 
 /// A session, with each request it is sent and each tool call it makes taken

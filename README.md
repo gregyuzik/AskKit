@@ -404,7 +404,7 @@ nonisolated struct ConvertDistance: Tool {
             }
             let amount = arguments.amount
             let result = Measurement(value: amount, unit: from).converted(to: to).value
-            let reply = String(format: "%g %@ = %g %@", amount, from.symbol, result, to.symbol)
+            let reply = String(format: "%.10g %@ = %.10g %@", amount, from.symbol, result, to.symbol)
             return (reply, report: nil)
         }
     }

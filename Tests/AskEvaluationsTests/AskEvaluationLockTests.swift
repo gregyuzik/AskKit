@@ -100,8 +100,8 @@ import Testing
     }
 
     /// The domain is made once the lock is the sample's, and not while it
-    /// waits: the samples of a run start together, and an app's domains can
-    /// share a library that isn't safe to open twice at once.
+    /// waits: an app's domains can share a library that isn't safe to open
+    /// twice at once, and the process it waits for can have it open.
     @Test func theDomainIsMadeUnderTheLock() async throws {
         let lock = lock
         let sample = AskSample("How many books do I own?", expecting: AskExpectation(says: ["4"]))

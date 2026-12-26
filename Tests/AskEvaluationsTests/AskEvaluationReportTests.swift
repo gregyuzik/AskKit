@@ -63,6 +63,51 @@ import Testing
         }
     }
 
+    /// A check nothing could judge says nothing of the answer: not that it was
+    /// right, and not that the model was wrong. The report says so, and why.
+    @Test func aCheckThatCouldntBeJudgedIsNoVerdict() async throws {
+        func record(_ checks: AskTurnRecord.Check...) -> AskRecord {
+            var turn = Self.turn(seconds: 1)
+            turn.checks = checks
+            return Self.record(Self.count, "main", turn)
+        }
+        let says = AskTurnRecord.Check(name: "Says", passed: true)
+        let idle = AskTurnRecord.Check(name: "Tools", reason: "couldn't be judged: timeout")
+        let unjudged = record(says, idle)
+        let wrong = record(.init(name: "Says", passed: false, reason: "doesn't say “4”"), idle)
+        let right = record(says, .init(name: "Tools", passed: true))
+        #expect(!unjudged.turns[0].isRight && unjudged.turns[0].isUnjudged)
+        #expect(!wrong.turns[0].isUnjudged && right.turns[0].isRight && !right.turns[0].isUnjudged)
+
+        let verdicts = AskVerdicts(ownChecks: [], groups: ["counts"])
+        func metrics(_ record: AskRecord) async throws -> [Metric] {
+            try await verdicts.metrics(subject: ModelSubject(value: record), input: Self.count)
+        }
+        let found = try await metrics(unjudged)
+        for metric in [AskMetric.right, AskMetric.right(in: "counts"), AskMetric.tools] {
+            #expect(found[metric]?.value == .ignore, "\(metric.name)")
+            #expect(found[metric]?.rationale?.contains("couldn't be judged: timeout") == true, "\(metric.name)")
+        }
+        #expect(found[AskMetric.says]?.value == .passing && found[AskMetric.answered]?.value == .passing)
+        // What another check found wrong is still wrong.
+        #expect(try await metrics(wrong)[AskMetric.right]?.value == .failing)
+        #expect(try await metrics(right)[AskMetric.right]?.value == .passing)
+
+        let report = AskEvaluationReport(records: [unjudged, right, wrong])
+        let tally = report.tally("main")
+        #expect(tally.right == 1 && tally.wrong == 1 && tally.unjudged == 1)
+        #expect(tally.asked == 2 && tally.passRate == 0.5 && tally.medianSeconds == 1)
+        let rows = report.description.split(separator: "\n")
+        #expect(rows.contains { $0.hasPrefix("| count ") && $0.contains("| 1/2 · 1 not judged · 1.0 s ") }, "\(report)")
+        #expect(rows.contains { $0.hasPrefix("| Check: Tools ") && $0.contains("| 1/1 · 2 not judged ") }, "\(report)")
+        #expect(report.description.contains("2 × Tools: couldn't be judged: timeout"), "\(report)")
+        #expect(unjudged.lines.last == "  => not judged. Tools: couldn't be judged: timeout")
+        #expect(wrong.lines.last == "  => WRONG. Says: doesn't say “4”; Tools: couldn't be judged: timeout")
+        // Nothing but such answers is no rate, not a good one.
+        let idleOnly = AskEvaluationReport(records: [unjudged])
+        #expect(idleOnly.tally("main").passRate == nil && !idleOnly.description.contains("%"), "\(idleOnly)")
+    }
+
     /// A model that was asked nothing has no pass rate, not a good one.
     @Test func aRunNothingServedHasNoRate() {
         let report = AskEvaluationReport(records: [Self.record(Self.count, "main", Self.turn(.notRun, error: "appleIntelligenceOff"))])
@@ -227,6 +272,42 @@ import Testing
         #expect(report.description.hasSuffix("1 line couldn't be read"), "\(report)")
     }
 
+    /// A file that can't be read is named with why, and the others are read.
+    @Test func aFileThatCantBeReadIsNamed() async throws {
+        let scripted = try await Scripted([Self.count]) { _ in .reading("You own 4.") }
+        _ = try await scripted.record(of: Self.count)
+        // A folder reads as no file does, whoever runs the test.
+        try FileManager.default.createDirectory(
+            at: scripted.folder.url.appending(path: "A run.jsonl"), withIntermediateDirectories: true
+        )
+        let report = AskEvaluationReport(folder: scripted.folder.url)
+        #expect(report.records.count == 1)
+        #expect(report.description.contains("“A run.jsonl” couldn't be read: "), "\(report)")
+    }
+
+    /// A folder that is there and can't be read isn't one with nothing in it.
+    @Test func aFolderThatCantBeReadIsNotAnEmptyOne() throws {
+        let folder = TestFolder()
+        try folder.make()
+        let file = folder.url.appending(path: "a file")
+        try Data().write(to: file)
+        let report = AskEvaluationReport(folder: file)
+        #expect(report.description.contains("“a file” couldn't be read: "), "\(report)")
+        #expect(!report.description.contains("No question has finished"), "\(report)")
+    }
+
+    /// A record holds whole prompts and what the tools returned, so what a run
+    /// makes is its owner's alone.
+    @Test func whatARunKeepsIsItsOwnersAlone() async throws {
+        let scripted = try await Scripted([Self.count]) { _ in .reading("You own 4.") }
+        _ = try await scripted.record(of: Self.count)
+        func permissions(_ url: URL) throws -> Int? {
+            try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.posixPermissions] as? Int
+        }
+        #expect(try permissions(scripted.folder.url) == 0o700)
+        #expect(try permissions(try #require(try scripted.folder.files().first)) == 0o600)
+    }
+
     @Test func aFolderWithNothingInItSaysSo() {
         let nowhere = URL(filePath: "/nowhere/at/all")
         #expect(AskEvaluationReport(folder: nowhere).description == "No question has finished in /nowhere/at/all")
@@ -246,7 +327,8 @@ import Testing
     @Test func aTurnIsWrittenOutAsItEnds() async throws {
         let wrong = AskSample("How many novels do I own?", expecting: AskExpectation(says: ["3"]))
         let scripted = try await Scripted([wrong]) { _ in .reading("You own 4.", searching: "1984") }
-        let lines = try await scripted.record(of: wrong).lines
+        let record = try await scripted.record(of: wrong)
+        let lines = record.lines
         #expect(lines.prefix(5) == [
             "“How many novels do I own?”",
             "  asked     How many novels do I own?",
@@ -255,6 +337,10 @@ import Testing
             "  answered  You own 4."
         ])
         #expect(lines.last == "  => WRONG. Says: doesn't say “3”", "\(lines)")
+        // The tier it chose is in the record, and on no line: every turn has
+        // one.
+        #expect(record.turns[0].tierChoice?.hasPrefix("onDevice chosen") == true)
+        #expect(record.turns[0].log.isEmpty && !lines.contains { $0.hasPrefix("  logged") }, "\(lines)")
     }
 }
 

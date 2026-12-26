@@ -12,13 +12,14 @@ nonisolated enum DemoPhoto {
     /// it again for a thread read back from disk.
     static let reference = "demo.sleeve"
 
-    /// Drawn off the main actor, the way `AskDomain.photoThumbnail(for:)` asks
-    /// a host to read a photo back.
+    /// Drawn off the main actor, the way a host decodes a photo the reader
+    /// picked, and the way `AskDomain.photoThumbnail(for:)` asks it to read one
+    /// back.
     @concurrent static func drawn() async -> CGImage? {
         draw()
     }
 
-    static func draw() -> CGImage? {
+    private static func draw() -> CGImage? {
         let side = 480
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(

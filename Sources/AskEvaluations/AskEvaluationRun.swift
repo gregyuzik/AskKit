@@ -14,7 +14,7 @@ public import Foundation
 /// |---|---|
 /// | `ASK_EVAL` | The label. Without it nothing is asked. |
 /// | `ASK_EVAL_RUNS` | How many times each question is asked. 1 without it. |
-/// | `ASK_EVAL_ONLY` | The ids or groups to ask, with commas between them. |
+/// | `ASK_EVAL_ONLY` | The ids or groups to ask, with commas between them. One with a comma of its own is written as it is. |
 /// | `ASK_EVAL_HELD_OUT` | `1` asks the held-out questions, and no others. |
 /// | `ASK_EVAL_OUT` | The folder the results are kept in. |
 ///
@@ -26,8 +26,8 @@ nonisolated public struct AskEvaluationRun: Sendable {
     public var label: String?
     /// How many times each question is asked. The model doesn't answer the
     /// same way twice, so one asking says little: a question it gets right
-    /// four times in five looks right, or wrong, by luck.
-    public var runs: Int
+    /// four times in five looks right, or wrong, by luck. Never fewer than 1.
+    public var runs: Int { didSet { runs = max(1, runs) } }
     /// The ids or groups of the only samples to ask, or empty for all.
     public var only: [String]
     /// Whether the held-out samples are asked, in place of the rest
@@ -58,12 +58,29 @@ nonisolated public struct AskEvaluationRun: Sendable {
         self.init(
             label: value("ASK_EVAL"),
             runs: value("ASK_EVAL_RUNS").flatMap(Int.init) ?? 1,
-            only: value("ASK_EVAL_ONLY").map { list in
-                list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            } ?? [],
+            only: value("ASK_EVAL_ONLY").map(Self.names) ?? [],
             asksHeldOut: value("ASK_EVAL_HELD_OUT") != nil,
             folder: value("ASK_EVAL_OUT").map { URL(filePath: ($0 as NSString).expandingTildeInPath, directoryHint: .isDirectory) }
         )
+    }
+
+    /// The names in a list with commas between them.
+    private static func names(in list: String) -> [String] {
+        list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// Whether the run asks `sample`: held out or not as `asksHeldOut` says,
+    /// and named in `only`, by its id or its group, where that names any.
+    ///
+    /// An id is the sample's question unless the test gives another, so it can
+    /// hold a comma, which the environment's list was split on. It is named
+    /// there when all its parts are, one after another.
+    func asks(_ sample: AskSample) -> Bool {
+        guard sample.isHeldOut == asksHeldOut else { return false }
+        return only.isEmpty || [sample.id, sample.group].compactMap(\.self).contains { name in
+            let parts = Self.names(in: name)
+            return only.contains(name) || (!parts.isEmpty && only.contains(parts))
+        }
     }
 
     /// The run this process's environment asks for.

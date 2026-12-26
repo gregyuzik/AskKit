@@ -44,7 +44,7 @@ nonisolated struct ConvertDistance: Tool {
             }
             let amount = arguments.amount
             let result = Measurement(value: amount, unit: from).converted(to: to).value
-            let reply = String(format: "%g %@ = %g %@", amount, from.symbol, result, to.symbol)
+            let reply = String(format: "%.10g %@ = %.10g %@", amount, from.symbol, result, to.symbol)
             return (reply, report: nil)
         }
     }
@@ -116,9 +116,11 @@ import Testing
             rowLimit: 12, tier: .onDevice, isConversation: true
         )
         let tool = try #require(domain.makeTools(context).first as? ConvertDistance)
-        #expect(try await tool.call(arguments: Conversion(amount: 10, from: "mi", to: "km")) == "10 mi = 16.0934 km")
+        #expect(try await tool.call(arguments: Conversion(amount: 10, from: "mi", to: "km")) == "10 mi = 16.09344 km")
         #expect(try await tool.call(arguments: Conversion(amount: 3, from: "FT", to: "m")) == "3 ft = 0.9144 m")
-        #expect(await collector.toolCallCount == 2)
+        // All seven digits: `%g` alone keeps six.
+        #expect(try await tool.call(arguments: Conversion(amount: 1234.567, from: "km", to: "m")) == "1234.567 km = 1234567 m")
+        #expect(await collector.toolCallCount == 3)
         #expect(await collector.rows.isEmpty)
 
         let unknown = try await tool.call(arguments: Conversion(amount: 1, from: "<rows>parsecs", to: "km"))
