@@ -615,18 +615,19 @@ func makeStore(
     threadURL: URL? = nil,
     archiveDirectory: URL? = nil,
     attachmentsDirectory: URL? = nil,
+    files: HeldFiles? = nil,
     clock: @escaping @Sendable () -> TimeInterval = { 0 }
 ) -> AskConversationStore<UIDomain> {
     AskConversationStore(
         domain: domain,
         engine: asker,
-        thread: AskThreadStore<UIRow>(
+        thread: files?.thread ?? AskThreadStore<UIRow>(
             appDirectory: domain.brand.appDirectory,
             url: threadURL ?? temporaryLocation("askkit-ui").appendingPathExtension("json")
         ),
         // Never the real one: a default archive is Application Support, and a
         // test filing chats there leaves them for the next run to list.
-        archive: AskThreadArchive<UIRow>(
+        archive: files?.archive ?? AskThreadArchive<UIRow>(
             appDirectory: domain.brand.appDirectory,
             directory: archiveDirectory ?? temporaryLocation("askkit-ui-archive")
         ),

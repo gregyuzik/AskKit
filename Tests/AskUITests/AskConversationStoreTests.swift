@@ -2636,13 +2636,16 @@ import Testing
     /// A store whose one answer offers `proposal`, or `lendBook` when none is
     /// given.
     private func offeringStore(
-        domain: UIDomain = UIDomain(), threadURL: URL? = nil, archiveDirectory: URL? = nil, proposal: AskProposal? = nil
+        domain: UIDomain = UIDomain(), threadURL: URL? = nil, archiveDirectory: URL? = nil, proposal: AskProposal? = nil,
+        files: HeldFiles? = nil
     ) async throws -> (AskConversationStore<UIDomain>, AskTurn<UIRow>) {
         let asker = ScriptedAsker(.init(events: [
             .tier(.privateCloud),
             .answer(AskAnswer(text: "The Peregrine is on your shelf.", proposal: proposal ?? Self.lendBook))
         ]))
-        let store = makeStore(domain: domain, asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let store = makeStore(
+            domain: domain, asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory, files: files
+        )
         store.ask("Can I lend The Peregrine to Sam?")
         await settle(store)
         return (store, try #require(store.turns.last))
@@ -2812,12 +2815,14 @@ import Testing
     /// perform that makes a network call, which the reader outruns with New
     /// Chat.
     private func slowOfferingStore(
-        threadURL: URL, archiveDirectory: URL
+        threadURL: URL, archiveDirectory: URL, files: HeldFiles? = nil
     ) async throws -> (UIDomain, AskConversationStore<UIDomain>, AskTurn<UIRow>) {
         var domain = UIDomain()
         domain.persistenceMode = .thread
         domain.performed.parks.withLock { $0 = true }
-        let (store, turn) = try await offeringStore(domain: domain, threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let (store, turn) = try await offeringStore(
+            domain: domain, threadURL: threadURL, archiveDirectory: archiveDirectory, files: files
+        )
         return (domain, store, turn)
     }
 
@@ -2959,7 +2964,10 @@ import Testing
         let folder = try privateFolder()
         defer { makeWritable(folder.archive, folder.folder); try? FileManager.default.removeItem(at: folder.folder) }
         try FileManager.default.createDirectory(at: folder.archive, withIntermediateDirectories: true)
-        let (domain, store, turn) = try await slowOfferingStore(threadURL: folder.thread, archiveDirectory: folder.archive)
+        let files = HeldFiles(thread: folder.thread, archive: folder.archive)
+        let (domain, store, turn) = try await slowOfferingStore(
+            threadURL: folder.thread, archiveDirectory: folder.archive, files: files
+        )
         store.confirmProposal(turn)
         await domain.performed.isParked()
         await store.flushPersistence()
@@ -2969,9 +2977,7 @@ import Testing
         await store.flushPersistence()
         try setMode(0o755, folder.folder)
 
-        let writing = Park()
-        writing.parks.withLock { $0 = true }
-        store.whileWritingALateOutcome = { await writing.wait() }
+        let writing = files.hold(.before(.settleInArchive))
         domain.performed.release()
         await writing.isParked()
         store.startOver()
@@ -3313,6 +3319,16 @@ import Testing
         domain.persistenceMode = .thread
         let store = makeStore(domain: domain, asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory)
         return (store, AskThreadArchive<UIRow>(appDirectory: "unused", directory: archiveDirectory))
+    }
+
+    /// The same, over files the test can hold still (`HeldFiles`).
+    private func holdingStore(
+        asker: ScriptedAsker, threadURL: URL, archiveDirectory: URL
+    ) -> (AskConversationStore<UIDomain>, AskThreadArchive<UIRow>, HeldFiles) {
+        var domain = UIDomain()
+        domain.persistenceMode = .thread
+        let files = HeldFiles(thread: threadURL, archive: archiveDirectory)
+        return (makeStore(domain: domain, asker: asker, files: files), files.archiveOnDisk, files)
     }
 
     /// A private folder holding the thread, with the archive in it, as an
@@ -4402,7 +4418,7 @@ import Testing
             try? FileManager.default.removeItem(at: threadURL)
             try? FileManager.default.removeItem(at: archiveDirectory)
         }
-        let (store, archive) = keepingStore(asker: answeringAsker(), threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let (store, archive, files) = holdingStore(asker: answeringAsker(), threadURL: threadURL, archiveDirectory: archiveDirectory)
         let earlier = try #require(await archive.archive([earlierEntry("Which records do I own?")]))
         store.ask("Anything from 1969?")
         await settle(store)
@@ -4410,9 +4426,7 @@ import Testing
 
         // New Chat, tapped while the chat on screen is filed, takes the
         // open's place, and says what came of it itself.
-        let filing = Park()
-        filing.parks.withLock { $0 = true }
-        store.whileFilingTheChatOnScreen = { await filing.wait() }
+        let filing = files.hold(.before(.file))
         let reports = OpenReports(store)
         let opening = Task { await store.openThread(earlier, reporting: reports.note) }
         await filing.isParked()
@@ -4466,16 +4480,14 @@ import Testing
             try? FileManager.default.removeItem(at: threadURL)
             try? FileManager.default.removeItem(at: archiveDirectory)
         }
-        let (store, archive) = keepingStore(asker: answeringAsker(), threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let (store, archive, files) = holdingStore(asker: answeringAsker(), threadURL: threadURL, archiveDirectory: archiveDirectory)
         let earlier = try #require(await archive.archive([earlierEntry("Which records do I own?")]))
         store.ask("Anything from 1969?")
         await settle(store)
         await store.flushPersistence()
         try setMode(0o500, archiveDirectory)
 
-        let filing = Park()
-        filing.parks.withLock { $0 = true }
-        store.whileFilingTheChatOnScreen = { await filing.wait() }
+        let filing = files.hold(.before(.file))
         let reports = OpenReports(store)
         let opening = Task { await store.openThread(earlier, reporting: reports.note) }
         await filing.isParked()
@@ -4500,7 +4512,7 @@ import Testing
             try? FileManager.default.removeItem(at: threadURL)
             try? FileManager.default.removeItem(at: archiveDirectory)
         }
-        let (store, archive) = keepingStore(asker: answeringAsker(), threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let (store, archive, files) = holdingStore(asker: answeringAsker(), threadURL: threadURL, archiveDirectory: archiveDirectory)
         let opened = try #require(await archive.archive([earlierEntry("Which records do I own?")]))
         let beside = try #require(await archive.archive([earlierEntry("What have I lent out?", at: 2_000_000)]))
         store.ask("Anything from 1969?")
@@ -4508,20 +4520,26 @@ import Testing
         await store.flushPersistence()
         await store.loadHistory()
 
-        let filing = Park()
-        filing.parks.withLock { $0 = true }
-        store.whileFilingTheChatOnScreen = { await filing.wait() }
+        // A thumb's save, held at the disk, is ahead of the open's filing in
+        // the write queue: the open has read the chat chosen, and its filing
+        // waits its turn.
+        let read = files.hold(.after(.entries))
         let reports = OpenReports(store)
         let opening = Task { await store.openThread(opened, reporting: reports.note) }
-        await filing.isParked()
+        await read.isParked()
+        let saving = files.hold(.before(.save))
+        store.rate(try #require(store.turns.last), .positive)
+        await saving.isParked()
+        read.release()
+        await Task.yield()
         // The delete takes its row off the list at the tap, and its removal
-        // waits behind the parked filing (`deleteThread`), so it is awaited
-        // once the filing goes on.
+        // waits behind the filing (`deleteThread`), so it is awaited once the
+        // filing goes on.
         let deleted = deletesTheOneOpening ? opened : beside
         let deleting = Task { await store.deleteThread(deleted) }
         await yieldUntil { !store.history.contains { $0.id == deleted.id } }
         try #require(!store.history.contains { $0.id == deleted.id })
-        filing.release()
+        saving.release()
         await opening.value
         await deleting.value
         await store.flushPersistence()
@@ -5117,7 +5135,7 @@ import Testing
         // the hand-off again.
         let folder = try privateFolder()
         defer { try? FileManager.default.removeItem(at: folder.folder) }
-        let (store, archive) = keepingStore(
+        let (store, archive, files) = holdingStore(
             asker: ScriptedAsker(.init(events: [
                 .tier(.privateCloud),
                 .answer(AskAnswer(text: "Kind of Blue isn't on your shelf.", proposal: Self.addRecord))
@@ -5131,9 +5149,7 @@ import Testing
         await store.flushPersistence()
         let answered = try #require(store.turns.last)
 
-        let filing = Park()
-        filing.parks.withLock { $0 = true }
-        store.whileFilingTheChatOnScreen = { await filing.wait() }
+        let filing = files.hold(.before(.file))
         let opening = Task { await store.openThread(earlier) }
         await filing.isParked()
         store.rate(answered, .positive)
@@ -5168,7 +5184,7 @@ import Testing
             try? FileManager.default.removeItem(at: archiveDirectory)
         }
         let asker = ScriptedAsker(.init(events: [.tier(.privateCloud), .answer(.of("Abbey Road."))]))
-        let (store, archive) = keepingStore(asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let (store, archive, files) = holdingStore(asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory)
         let oldest = try #require(await archive.archive([earlierEntry("Which records do I own?", at: 1_000_000)]))
         _ = try #require(await archive.archive([earlierEntry("Anything by Fleetwood Mac?", at: 2_000_000)]))
         await store.restoreIfNeeded()
@@ -5181,9 +5197,7 @@ import Testing
         let before = rows()
         #expect(before.map(\.summary.title) == ["Anything from 1969?", "Anything by Fleetwood Mac?", "Which records do I own?"])
 
-        let filing = Park()
-        filing.parks.withLock { $0 = true }
-        store.whileFilingTheChatOnScreen = { await filing.wait() }
+        let filing = files.hold(.before(.file))
         let drawn = ObservationLog { rows().map(\.id) }
         let opening = Task { await store.openThread(oldest) }
         await filing.isParked()
@@ -5229,7 +5243,7 @@ import Testing
             try? FileManager.default.removeItem(at: archiveDirectory)
         }
         let asker = ScriptedAsker(.init(events: [.tier(.privateCloud), .answer(.of("Abbey Road."))]))
-        let (store, archive) = keepingStore(asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let (store, archive, files) = holdingStore(asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory)
         let earlier = try #require(await archive.archive([earlierEntry("Which records do I own?", at: 1_000_000)]))
         await store.restoreIfNeeded()
         store.ask("Anything from 1969?")
@@ -5238,9 +5252,7 @@ import Testing
         await store.loadHistory()
         let answered = try #require(store.turns.last)
 
-        let filing = Park()
-        filing.parks.withLock { $0 = true }
-        store.whileFilingTheChatOnScreen = { await filing.wait() }
+        let filing = files.hold(.before(.file))
         let opening = Task { await store.openThread(earlier) }
         await filing.isParked()
         store.rate(answered, .positive)
@@ -5272,7 +5284,7 @@ import Testing
             try? FileManager.default.removeItem(at: archiveDirectory)
         }
         let asker = ScriptedAsker(.init(events: [.tier(.privateCloud), .answer(.of("Abbey Road."))]))
-        let (store, archive) = keepingStore(asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let (store, archive, files) = holdingStore(asker: asker, threadURL: threadURL, archiveDirectory: archiveDirectory)
         let earlier = try #require(await archive.archive([earlierEntry("Which records do I own?", at: 1_000_000)]))
         await store.restoreIfNeeded()
         store.ask("Anything from 1969?")
@@ -5281,12 +5293,8 @@ import Testing
         await store.loadHistory()
         let answered = try #require(store.turns.last)
 
-        let filing = Park()
-        filing.parks.withLock { $0 = true }
-        store.whileFilingTheChatOnScreen = { await filing.wait() }
-        let written = Park()
-        written.parks.withLock { $0 = true }
-        store.afterFilingTheChatOnScreen = { await written.wait() }
+        let filing = files.hold(.before(.file))
+        let written = files.hold(.after(.file))
         let opening = Task { await store.openThread(earlier) }
         await filing.isParked()
         store.rate(answered, .positive)
@@ -5321,7 +5329,7 @@ import Testing
         // holding what came of it.
         let folder = try privateFolder()
         defer { try? FileManager.default.removeItem(at: folder.folder) }
-        let (store, archive) = keepingStore(
+        let (store, archive, files) = holdingStore(
             asker: ScriptedAsker(.init(events: [
                 .tier(.privateCloud),
                 .answer(AskAnswer(text: "The Peregrine is on your shelf.", proposal: Self.lendBook))
@@ -5335,9 +5343,7 @@ import Testing
         await store.flushPersistence()
         let answered = try #require(store.turns.last)
 
-        let filing = Park()
-        filing.parks.withLock { $0 = true }
-        store.whileFilingTheChatOnScreen = { await filing.wait() }
+        let filing = files.hold(.before(.file))
         let opening = Task { await store.openThread(earlier) }
         await filing.isParked()
         store.confirmProposal(answered)

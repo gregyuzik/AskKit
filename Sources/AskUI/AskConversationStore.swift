@@ -563,8 +563,8 @@ public final class AskConversationStore<Domain: AskDomain> {
     public let brand: AskBrand
 
     @ObservationIgnored private let engine: any AskAnswering<Row>
-    @ObservationIgnored private let thread: AskThreadStore<Row>
-    @ObservationIgnored private let archive: AskThreadArchive<Row>
+    @ObservationIgnored private let thread: any AskThreadFile<Row>
+    @ObservationIgnored private let archive: any AskChatArchive<Row>
     /// The chat on screen's identity in the history list. Only the list reads
     /// it, and only to tell its rows apart.
     @ObservationIgnored private let currentChatID = UUID()
@@ -769,7 +769,8 @@ public final class AskConversationStore<Domain: AskDomain> {
         )
     }
 
-    /// The same, with the reveal measured on `clock`. For tests.
+    /// The same, with the reveal measured on `clock`, and with files of a
+    /// test's own in front of the real ones (`AskThreadFile`).
     ///
     /// **Not public.** The views measure the reveal against the wall clock
     /// (`Date.timeIntervalSinceReferenceDate`), so a store on any other clock
@@ -777,8 +778,8 @@ public final class AskConversationStore<Domain: AskDomain> {
     init(
         domain: Domain,
         engine: any AskAnswering<Row>,
-        thread: AskThreadStore<Row>? = nil,
-        archive: AskThreadArchive<Row>? = nil,
+        thread: (any AskThreadFile<Row>)? = nil,
+        archive: (any AskChatArchive<Row>)? = nil,
         feedbackAttachments: AskFeedbackAttachments? = nil,
         clock: @escaping @Sendable () -> TimeInterval
     ) {
@@ -1607,7 +1608,6 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// the write queue clears it at the tap, and moves what it held only
     /// once this has run (`AskThreadStore.settleProposal`).
     private func writeLateOutcome(_ outcome: AskProposalOutcome, for diskTurn: DiskTurn) async {
-        await whileWritingALateOutcome?()
         filingsOwed = filingsOwed.map { chat in
             AskThreadEntry.settlingProposal(asked: diskTurn.question, at: diskTurn.askedAt, with: outcome, in: chat) ?? chat
         }
@@ -2479,7 +2479,7 @@ public final class AskConversationStore<Domain: AskDomain> {
         defer { if heldThread == nil, !writesAreOwed { stopWatchingForProtectedData() } }
         // Before the list is read, so a thread set aside on an earlier launch
         // that reads now is in it.
-        await thread.recoverSetAside(into: archive)
+        await thread.recoverSetAside(into: archive.files)
         await loadHistory()
         guard turns.isEmpty else { return }
         switch await thread.load() {
@@ -2617,7 +2617,7 @@ public final class AskConversationStore<Domain: AskDomain> {
         let id = heldTurnsFiling ?? UUID()
         heldTurnsFiling = id
         let ends = threadEnds
-        let filed = await archive.fileProvisionally(entries, as: id) != nil
+        let filed = await archive.fileProvisionally(entries, as: id, at: .now) != nil
         saveOwed = !filed
         guard filed else {
             watchForProtectedData()
@@ -2683,7 +2683,7 @@ public final class AskConversationStore<Domain: AskDomain> {
         }
         var stillOwed: [[AskThreadEntry<Row>]] = []
         for chat in filingsOwed {
-            let filed = await archive.archive(chat) != nil
+            let filed = await archive.archive(chat, at: .now) != nil
             if !filed { stillOwed.append(chat) }
         }
         if stillOwed.count != filingsOwed.count {
@@ -2785,25 +2785,6 @@ public final class AskConversationStore<Domain: AskDomain> {
     func flushPersistence() async {
         await persisting?.value
     }
-
-    /// Awaited as an earlier chat opening files the chat on screen, before
-    /// the archive writes it (`open`). For tests: a slow disk leaves the
-    /// reader that window to tap in, and nothing else holds the archive
-    /// still. Nil, and skipped, everywhere else.
-    @ObservationIgnored var whileFilingTheChatOnScreen: (@MainActor () async -> Void)?
-
-    /// Awaited once the archive has written that filing, before the open
-    /// hears of it (`open`). For tests, as `whileFilingTheChatOnScreen` is: a
-    /// request made then finds the chat filed and still on screen. Nil, and
-    /// skipped, everywhere else.
-    @ObservationIgnored var afterFilingTheChatOnScreen: (@MainActor () async -> Void)?
-
-    /// Awaited as what came of a proposal is written into the copies of its
-    /// chat kept off screen, before any of them is (`writeLateOutcome`). For
-    /// tests, as `whileFilingTheChatOnScreen` is: a New Chat tapped in that
-    /// window changes what holds the thread's place before its own writes
-    /// move it. Nil, and skipped, everywhere else.
-    @ObservationIgnored var whileWritingALateOutcome: (@MainActor () async -> Void)?
 
     // MARK: - Earlier chats
 
@@ -3012,10 +2993,8 @@ public final class AskConversationStore<Domain: AskDomain> {
                 // its place files the chat itself, or, for its chat deleted,
                 // leaves the chat on screen as it was, kept nowhere else yet.
                 let attempt: FilingAttempt = await queueWrite { [archive, toFile] store in
-                    await store.whileFilingTheChatOnScreen?()
                     guard request == store.chatRequests, store.openingChatID == summary.id else { return .gaveWay }
-                    let filed = await archive.fileTheChatOnScreen(toFile, at: .now, sparing: summary.id)
-                    await store.afterFilingTheChatOnScreen?()
+                    let filed = await archive.fileTheChatOnScreen(toFile, at: .now, sparing: summary.id, anew: UUID())
                     return filed.map(FilingAttempt.filed) ?? .refused
                 }.value
                 switch attempt {
