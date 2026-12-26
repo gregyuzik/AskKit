@@ -137,6 +137,12 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
     /// starts a new session seeded with `record` (`AskSession.seed(_:)`),
     /// or with a recap of it, rather than building on this one.
     var needsFreshSession: Bool
+    /// Whether the session's transcript ends at the thread's newest answer,
+    /// so a verdict on that answer can take the transcript along
+    /// (`AskEngine.recordFeedback(_:isLatestTurn:)`). Not the same as going
+    /// on: a reply that reached its token cap is on a session no question
+    /// goes on on, and it is that session's last.
+    var holdsItsAnswer: Bool
     /// What the last answer was about, as the DOMAIN reads it: tiles for one
     /// domain, tiles or else the rows its prose names for another. A
     /// follow-up's "those" resolves against exactly this list, so it is stored
@@ -154,6 +160,7 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
         record: [AskRecordedExchange] = [],
         appRetrieved: Bool = false,
         needsFreshSession: Bool = false,
+        holdsItsAnswer: Bool = true,
         lastReferent: [String] = []
     ) {
         self.tier = tier
@@ -165,6 +172,7 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
         self.record = record
         self.appRetrieved = appRetrieved
         self.needsFreshSession = needsFreshSession
+        self.holdsItsAnswer = holdsItsAnswer
         self.lastReferent = lastReferent
     }
 

@@ -18,13 +18,13 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     ///
     /// It can hold inline Markdown, since the answer guide asks the model for
     /// names in bold, and AskUI draws it. `plainText` is the words alone.
-    public let text: String
+    public internal(set) var text: String
     /// The rows behind the answer, each once, in the order they were read:
     /// the rows this turn's tools read, or, for a follow-up that read none,
     /// every row read on this session, up to `AskCollector.maxThreadRows`
     /// (`AskCollector.groundingRows`). A turn the reader stopped keeps the
     /// rows it had read by then.
-    public let matches: [Row]
+    public internal(set) var matches: [Row]
     /// The rows shown as tiles. For a model's answer, what its question's
     /// kind, its list of titles and its prose come to
     /// (`tiles(named:for:showsEveryMatch:text:matches:turnMatches:)`): the
@@ -36,7 +36,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// keeps them as a finished one does. A deterministic answer's, and a
     /// refine pass's, are the domain's. Whoever chose them, the engine hands
     /// out at most `maxTiles`.
-    public let tiles: [Row]
+    public internal(set) var tiles: [Row]
     /// Up to two questions offered as the next thing to ask, cleaned to plain
     /// text (`cleanedFollowUps(_:)`), except a deterministic answer's, which
     /// are the domain's with only their duplicates dropped. Empty for a
@@ -46,14 +46,14 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// has the ones a request of their own gave it (`AskFollowUpsRequest`),
     /// or none where that failed. An engine of a host's own gives them as it
     /// chooses, and AskUI shows and saves them so.
-    public let followUps: [String]
+    public internal(set) var followUps: [String]
     /// What kind of question this was, normalized to the domain's vocabulary
     /// (`AskDomain.questionKinds`), or nil when there is none, as for a
     /// truncated answer. It decides "no tiles for a count"
     /// (`tiles(named:for:showsEveryMatch:text:matches:turnMatches:)`): a list
     /// of English cues would decide nothing in the other 24 languages (house
     /// rule 7).
-    public let questionKind: AskQuestionKind?
+    public internal(set) var questionKind: AskQuestionKind?
     /// The answer ended part-way: the turn's deadline cut the stream, the
     /// model's reply reached its token cap (`AskReplySnapshot.reachedTokenCap`)
     /// in its prose with nothing to say the model had ended it, which the SDK
@@ -81,23 +81,23 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// finished answer with no kind or tiles, which the model never began.
     /// Neither gets a refine pass, and either one left with no follow-ups
     /// asks for them on their own (`followUps`).
-    public let isTruncated: Bool
+    public internal(set) var isTruncated: Bool
     /// The domain's factual sentence about why the answer chose what it shows
     /// (`AskDomain.basis(for:)`), never sentiment, never a percentage. Asked
     /// only of an answer that shows tiles and isn't a count, a total or a
     /// yes-or-no; nil for no line.
-    public let basis: String?
+    public internal(set) var basis: String?
     /// What a tool also knew about this turn: the data a card under the
     /// answer draws from, recorded through `AskCollector.record(payload:)`,
     /// or given to the initializer of an answer the domain builds itself,
     /// which encode it as JSON, and read back with `payload(as:)`. Persisted
     /// with the thread.
-    public let payload: Data?
+    public internal(set) var payload: Data?
     /// What the answer offers to do, which happens only if the reader confirms
     /// it on the card under the answer. Recorded by a tool through
     /// `AskCollector.record(proposal:)`. Persisted with the thread. In a
     /// conversation an answer with one has no `text`: the card is the answer.
-    public let proposal: AskProposal?
+    public internal(set) var proposal: AskProposal?
     /// What grounded the answer, as the turn's stats log it: a tool call, the
     /// app's search, the thread's rows on a follow-up, or nothing
     /// (`AskGrounding.nothing`), which the engine writes only under a policy
@@ -112,7 +112,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// attributed as a model's answer with that grounding would be. A refine
     /// pass's answer that leaves it nil keeps the first answer's. Persisted
     /// with the thread.
-    public let grounding: AskGrounding?
+    public internal(set) var grounding: AskGrounding?
 
     /// An answer with each field as given and no payload. The engine builds
     /// one per turn; a domain builds one for a deterministic answer
@@ -265,13 +265,17 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         return AskPayloadCoding.decode(type, from: payload)
     }
 
+    /// This answer with one field changed: a copy, so a field added later is
+    /// carried by every change here without being named in it.
+    private func setting<Value>(_ field: WritableKeyPath<Self, Value>, to value: Value) -> Self {
+        var copy = self
+        copy[keyPath: field] = value
+        return copy
+    }
+
     /// This answer with a different basis line.
     public func replacing(basis newBasis: String?) -> AskAnswer<Row> {
-        AskAnswer(
-            text: text, matches: matches, tiles: tiles, followUps: followUps,
-            questionKind: questionKind, isTruncated: isTruncated, basis: newBasis, encodedPayload: payload,
-            proposal: proposal, grounding: grounding
-        )
+        setting(\.basis, to: newBasis)
     }
 
     /// This answer carrying `payload` in place of whatever it carried,
@@ -285,11 +289,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// This answer with a payload already JSON, or none: the engine's, which
     /// keeps the first answer's payload under a refined one that has none.
     func replacing(encodedPayload newPayload: Data?) -> AskAnswer<Row> {
-        AskAnswer(
-            text: text, matches: matches, tiles: tiles, followUps: followUps,
-            questionKind: questionKind, isTruncated: isTruncated, basis: basis, encodedPayload: newPayload,
-            proposal: proposal, grounding: grounding
-        )
+        setting(\.payload, to: newPayload)
     }
 
     /// Whether the answer is its card alone, with no words: what a turn that
@@ -300,50 +300,30 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
 
     /// This answer with a different proposal.
     public func replacing(proposal newProposal: AskProposal?) -> AskAnswer<Row> {
-        AskAnswer(
-            text: text, matches: matches, tiles: tiles, followUps: followUps,
-            questionKind: questionKind, isTruncated: isTruncated, basis: basis, encodedPayload: payload,
-            proposal: newProposal, grounding: grounding
-        )
+        setting(\.proposal, to: newProposal)
     }
 
     /// This answer with a different record of what grounded it: a refine
     /// pass's, to say its own answer rests on something else.
     public func replacing(grounding newGrounding: AskGrounding?) -> AskAnswer<Row> {
-        AskAnswer(
-            text: text, matches: matches, tiles: tiles, followUps: followUps,
-            questionKind: questionKind, isTruncated: isTruncated, basis: basis, encodedPayload: payload,
-            proposal: proposal, grounding: newGrounding
-        )
+        setting(\.grounding, to: newGrounding)
     }
 
     /// This answer with different follow-ups: the engine's, once it has
     /// cleaned a refine pass's.
     func replacing(followUps newFollowUps: [String]) -> AskAnswer<Row> {
-        AskAnswer(
-            text: text, matches: matches, tiles: tiles, followUps: newFollowUps,
-            questionKind: questionKind, isTruncated: isTruncated, basis: basis, encodedPayload: payload,
-            proposal: proposal, grounding: grounding
-        )
+        setting(\.followUps, to: newFollowUps)
     }
 
     /// This answer with different prose: one an earlier build saved, as the
     /// thread reads it back (`AskReplyReader.readBack(_:)`).
     func replacing(text newText: String) -> AskAnswer<Row> {
-        AskAnswer(
-            text: newText, matches: matches, tiles: tiles, followUps: followUps,
-            questionKind: questionKind, isTruncated: isTruncated, basis: basis, encodedPayload: payload,
-            proposal: proposal, grounding: grounding
-        )
+        setting(\.text, to: newText)
     }
 
     /// This answer with different tiles.
     func replacing(tiles newTiles: [Row]) -> AskAnswer<Row> {
-        AskAnswer(
-            text: text, matches: matches, tiles: newTiles, followUps: followUps,
-            questionKind: questionKind, isTruncated: isTruncated, basis: basis, encodedPayload: payload,
-            proposal: proposal, grounding: grounding
-        )
+        setting(\.tiles, to: newTiles)
     }
 
     /// This answer with only the rows `isKept` keeps, in `matches` and
@@ -351,16 +331,10 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// the rows that no longer decode (`salvagedRows`): how a write leaves out
     /// a row that won't encode (`AskThreadStore.encodeEntries(_:logger:)`).
     func keepingRows(where isKept: (Row) -> Bool) -> (answer: AskAnswer<Row>, dropped: Int) {
-        let keptMatches = matches.filter(isKept)
-        let keptTiles = tiles.filter(isKept)
-        let dropped = matches.count - keptMatches.count + tiles.count - keptTiles.count
-        guard dropped > 0 else { return (self, 0) }
-        let answer = AskAnswer(
-            text: text, matches: keptMatches, tiles: keptTiles, followUps: followUps,
-            questionKind: questionKind, isTruncated: isTruncated, basis: basis, encodedPayload: payload,
-            proposal: proposal, grounding: grounding
-        )
-        return (answer, dropped)
+        var kept = self
+        kept.matches.removeAll { !isKept($0) }
+        kept.tiles.removeAll { !isKept($0) }
+        return (kept, matches.count - kept.matches.count + tiles.count - kept.tiles.count)
     }
 
     /// This answer with no more than `maxTiles` tiles, the first ones kept:

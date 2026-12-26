@@ -424,6 +424,43 @@ extension AskEngineTests {
         #expect(next.readsBackAsDrawn(on: .onDevice))
     }
 
+    /// **What the re-ask's new session has no room for is recapped.** An
+    /// ungrounded runaway on a seeded session is seeded into another with what
+    /// the first held (`aStoppedAnswerIsSeededIntoANewSessionForTheReAsk`),
+    /// and the stopped answer takes room of its own: two long answers don't
+    /// fit an on-device seed, so the older goes into the re-ask's prompt as a
+    /// recap, rather than out of the thread, and the turn says it summarized.
+    @Test func anExchangeTheReAsksSeedLeavesOutIsRecapped() async throws {
+        let (engine, _, session, log) = makeSeedingEngine()
+        session.scripts([
+            FakeSession.Script(
+                snapshots: [.answering(
+                    Self.longAnswer + "One.", kind: .pick, tiles: [], followUps: ["Which?", "And th"], reachedTokenCap: true
+                )],
+                toolCallsAfter: 1
+            ),
+            FakeSession.Script(
+                snapshots: [.answering(Self.longAnswer + "Two.」}ctrl46```json")], hangsAfterSnapshots: true
+            ),
+            FakeSession.Script(snapshots: [.answering("From the search.")])
+        ])
+        _ = await record(engine.ask("first?"))
+        await engine.settledWarm()
+        let recording = await record(engine.ask("second?"))
+        await engine.settledWarm()
+        #expect(recording.answer?.text == "From the search.")
+        #expect(log.routings.withLock { $0 }.contains("onDevice seeded a new session with the answer it stopped before re-asking"))
+        let prompts = session.prompts.withLock { $0 }
+        try #require(prompts.count == 3)
+        let reseeded = try #require(session.seededRecords.withLock { $0 }.first { $0.afterGenerations == 2 }?.record)
+        #expect(reseeded.map(\.prompt) == [prompts[1]], "the stopped answer alone fits")
+        #expect(!prompts[1].contains("<previous_question>"), "the first seed held the whole thread")
+        #expect(prompts[2].contains("<previous_question>first?</previous_question>"))
+        #expect(!prompts[2].contains("<previous_question>second?</previous_question>"))
+        #expect(recording.summarizedCount == 1)
+        #expect(recording.readsBackAsDrawn(on: .onDevice))
+    }
+
     // MARK: - The reply's schema with a session's first request
 
     /// **The reply's schema goes with a session's first request alone**, on

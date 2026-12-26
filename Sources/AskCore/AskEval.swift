@@ -274,12 +274,16 @@ nonisolated public struct AskEval<Domain: AskDomain>: Sendable {
         // after the first would run as a follow-up of the one before it.
         await engine.reset()
         let started = ContinuousClock().now
+        // What this scenario's turn cost, read once its stream ends.
+        let turn = AskDrawn<Domain.Row>()
         var answered = false
         do {
             // On the thread, as the reader's typed question runs, with the
             // scope the app would send it with: a shelf's question is left in
             // the composer, and the reader sends it.
-            for try await event in engine.ask(scenario.question, mode: .conversation, images: [], scope: scenario.scope) {
+            for try await event in engine.ask(
+                scenario.question, mode: .conversation, images: [], scope: scenario.scope, drawn: turn
+            ) {
                 switch event {
                 case .tier(let tier):
                     outcome.tier = tier
@@ -326,7 +330,7 @@ nonisolated public struct AskEval<Domain: AskDomain>: Sendable {
         // The engine's count, not the tools' activity: a tool says what it is
         // doing however its domain likes, and counting `.searching` would read
         // 0 for a domain whose tools report `.custom`.
-        if let stats = await engine.lastTurnStats { outcome.toolCalls = stats.toolCalls }
+        if let stats = turn.stats { outcome.toolCalls = stats.toolCalls }
         return outcome
     }
 
