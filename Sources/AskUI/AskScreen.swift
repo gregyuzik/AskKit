@@ -380,7 +380,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     ///
     /// The banners scroll in half the height at the accessibility sizes,
     /// where they would otherwise take the thread's (`AskScreenBanners`).
-    private var conversation: some View {
+    ///
+    /// **Built in `AskFoldPanes`' body, not in this one's**, so what is read
+    /// here runs that again and not the screen's modifiers. Internal for the
+    /// test of what that is (`AskThreadShapeTests`).
+    var conversation: some View {
         withComposer(
             AskScreenBanners {
                 AskQuotaNotice(store: store, reduceMotion: reduceMotion)

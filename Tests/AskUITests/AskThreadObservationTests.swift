@@ -49,15 +49,18 @@ import Testing
         #expect(tally.heard <= 8, "thirty snapshots, and heard \(tally.heard) times")
     }
 
-    /// **A keystroke draws the composer's bar and not the screen.** The bar is
-    /// a view of its own (`AskComposerBar`), since the field's binding reads
-    /// the draft where it is made: made in the screen's body, each character
-    /// ran all of it.
-    @Test func aKeystrokeIsNotHeardByTheScreensBody() async {
+    /// **A keystroke builds the composer's bar and not what is around it.** The
+    /// bar is a view of its own (`AskComposerBar`), since the field's binding
+    /// reads the draft where it is made: made in the conversation, each
+    /// character built the first screen or the thread's scroll view again.
+    @Test func aKeystrokeIsNotHeardByTheConversation() async {
         let store = makeStore(asker: ScriptedAsker())
         await store.restoreIfNeeded()
         let screen = AskScreen(store: store)
-        let tally = ObservationLog { _ = screen.body }
+        let tally = ObservationLog {
+            _ = screen.body
+            _ = screen.conversation
+        }
         store.draft = "W"
         store.draft = "Wh"
         await Task.yield()
@@ -65,7 +68,7 @@ import Testing
 
         store.attachPhoto(flatPicture(width: 4, height: 4), label: "A cover")
         await yieldUntil { tally.heard > 0 }
-        #expect(tally.heard == 1, "What the body does read is heard.")
+        #expect(tally.heard == 1, "What the conversation does read is heard.")
     }
 
     /// **Nothing `AskScreen.body` reads of the store hears each snapshot.**

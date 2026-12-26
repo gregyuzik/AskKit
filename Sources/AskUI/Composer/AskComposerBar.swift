@@ -7,9 +7,10 @@ import SwiftUI
 /// composer, with the photo waiting for the next question over it, up in its
 /// place or at rest in a host's tab bar slot (`AskComposerRaise`).
 ///
-/// **A view of its own, so a keystroke draws the bar and nothing else.** The
-/// field's binding reads the draft where it is made, and made in the screen's
-/// body it would draw the whole screen again with every character.
+/// **A view of its own, so a keystroke builds the bar and nothing else.** The
+/// field's binding reads the draft where it is made, and made beside the
+/// thread (`AskScreen.conversation`) it would build the thread's scroll view or
+/// the first screen again with every character.
 struct AskComposerBar<Domain: AskDomain>: View {
     @Bindable var store: AskConversationStore<Domain>
     let raise: AskComposerRaise
