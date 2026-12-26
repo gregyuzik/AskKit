@@ -1270,7 +1270,9 @@ follow-up chips. Scenarios run one after another, and `table(_:)` ends with
 framework runs the loop, computes the averages and saves the result ([EVALUATING.md](EVALUATING.md)).
 AskKit adds what that framework lacks: a subject that puts one sample, a question or a chat, through a
 fresh domain and engine (`AskEvaluation`), the checks of an answer's shape (`AskExpectation`), and a report
-with a column for each label (`AskEvaluationReport`). The engine is the one the app uses, unchanged. It is
+with a column for each label (`AskEvaluationReport`). What it and `AskEval` both check, the kind, the
+tiles, the card, the grounding and the inventions, is judged in one place (`AskAnswerShape`), so a host
+writes a question once, as an `AskScenario`, and `AskSample(_:)` asks it in a test. The engine is the one the app uses, unchanged. It is
 handed a seam that passes every request on and notes it (`AskRecordingSeam`), and a log that keeps its
 lines (`AskTurnRecorder`). So a requirement added to `AskSession` with a default is passed on by hand in
 two places, `AskGatedSession` and `AskRecordingSession`: the compiler asks for neither.

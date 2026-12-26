@@ -24,7 +24,8 @@ import Testing
                 photos: [AskQuestionPhoto(label: "a map", reference: "map")], locale: Locale(identifier: "en_GB"), isHeldOut: false,
                 expecting: AskExpectation(
                     names: ["10 miles"], says: [["16.1", "16.1 km"], AskWording("km"), AskWording(anyOf: ["ten", "10"])],
-                    never: ["feet"], tiles: .noTiles, card: .notOffered, kinds: [], tools: [], language: "en"
+                    never: ["feet"], onlyIfRead: ["Map of Kent"], tiles: .noTiles, card: .notOffered, kinds: [], grounding: false,
+                    tools: [], language: "en"
                 )
             ),
             AskSample(id: "chat", group: "distances", chat: [
@@ -82,6 +83,18 @@ import Testing
         #expect(generation.purpose == .answer && generation.tier == .onDevice && generation.tools == ["convert_distance"])
         #expect(generation.photos == ["a map"] && generation.reply == nil && generation.error == nil)
         #expect(generation.instructions.contains("The person's locale is en_GB.") && generation.prompt.contains("How far is 10 miles in km?"))
+    }
+
+    /// A question the app's diagnostics row asks is a sample too, with what the
+    /// test adds.
+    @Test func aScenarioIsASampleWithoutThePosture() {
+        let scenario = AskScenario(id: "lend", question: "Lend 1984 to Sam.", expectsProposal: true, expectsGrounding: true)
+        let sample = AskSample(scenario, group: "loans", locale: nil, isHeldOut: false) { $0.onlyIfRead = ["1984"] }
+        var expected = AskExpectation(scenario)
+        #expect(expected.card == .anyOffered && expected.grounding == true && expected.onlyIfRead.isEmpty)
+        expected.onlyIfRead = ["1984"]
+        #expect(sample.id == "lend" && sample.turns.map(\.expectation) == [expected])
+        #expect([AskMetric.onlyIfRead, AskMetric.grounding].map(\.name) == ["Invents nothing", "Grounding"])
     }
 
     private static let polite: PoliteAnswers = {
