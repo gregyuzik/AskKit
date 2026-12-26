@@ -1,9 +1,10 @@
-#if os(iOS) || os(macOS) || os(visionOS)
+package import Foundation
 
-import Foundation
-
-/// Each paragraph of an answer laid out in the direction of the language it
-/// is written in.
+/// Each paragraph of an answer, a question or a chat's title laid out in the
+/// direction of the language it is written in.
+///
+/// Here in AskCore, `package`, because the Ask screen and `AskIntents`'
+/// snippet both draw an answer's words and neither links the other.
 ///
 /// **What SwiftUI leaves open.** A `Text` takes its writing direction from
 /// `Text.WritingDirectionStrategy.contentBased` unless told otherwise: "the
@@ -28,10 +29,12 @@ import Foundation
 /// outnumbers the Arabic around it. A paragraph with none of the app's
 /// letters keeps SwiftUI's default, so an answer written wholly in English
 /// reads left to right in an Arabic app; and an app whose language reads left
-/// to right has nothing changed. One case reads the other way: an English
-/// answer in an Arabic app that names a row titled in Arabic lays that
-/// paragraph out right to left, as only the language the turn was told to
-/// answer in could tell apart (`anEnglishParagraphNamingAnArabicRowReadsRightToLeft`).
+/// to right has nothing changed. The reader's own question, and the chat it
+/// titles, are held to the same rule: asked in Arabic, it opens on a Latin name
+/// as easily. One case reads the other way: an English answer in an Arabic app
+/// that names a row titled in Arabic lays that paragraph out right to left, as
+/// only the language the turn was told to answer in could tell apart
+/// (`anEnglishParagraphNamingAnArabicRowReadsRightToLeft`).
 ///
 /// **An attribute, never a character.** Chunk lengths, link spans, the
 /// VoiceOver value and its links rotor, and Copy answer all count the
@@ -40,12 +43,12 @@ import Foundation
 /// its sources, moves nothing (measured on SDK 27, macOS), and
 /// `writingDirection(strategy: .layoutBased)` would lay the whole answer out
 /// one way, a paragraph quoted wholly in English included.
-nonisolated enum AskWritingDirection {
+package nonisolated enum AskWritingDirection {
 
     /// `text` with each paragraph that holds a letter of `locale`'s language
     /// marked right to left, where that language reads right to left; the
     /// characters unchanged. Anywhere else, `text` as it is.
-    static func directed(_ text: AttributedString, in locale: Locale) -> AttributedString {
+    package static func directed(_ text: AttributedString, in locale: Locale) -> AttributedString {
         guard locale.language.characterDirection == .rightToLeft,
               let letters = locale.exemplarCharacterSet else { return text }
         // Offsets first, then the writes, each index taken afresh: a write
@@ -72,6 +75,9 @@ nonisolated enum AskWritingDirection {
         }
         return directed
     }
-}
 
-#endif
+    /// `directed(_:in:)` for words with no markup of their own.
+    package static func directed(_ words: String, in locale: Locale) -> AttributedString {
+        directed(AttributedString(words), in: locale)
+    }
+}

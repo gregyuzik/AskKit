@@ -207,7 +207,7 @@ public struct AskChipRow: View {
                 Button {
                     onTap(starter)
                 } label: {
-                    Text(AskWritingDirection.directed(AttributedString(starter.text), in: locale))
+                    Text(AskWritingDirection.directed(starter.text, in: locale))
                         .font(.subheadline)
                         // **Wraps rather than truncates.** A starter is a
                         // whole question. Held to one line, it would put
