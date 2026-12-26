@@ -353,8 +353,8 @@ public actor AskThreadArchive<Row: AskRow> {
     /// File the chat on screen as `fileTheChatOnScreen(_:at:sparing:)` does,
     /// under `anew` where it takes no filing's place: the id a caller listed
     /// the chat under before the write, as New Chat lists the chat it ends
-    /// (`AskConversationStore.endThread(filing:)`). Never an id filed already:
-    /// a filing of the chat that doesn't read whole would be written over.
+    /// (AskUI's `AskChatKeeper.end(_:filing:)`). Never an id filed already: a
+    /// filing of the chat that doesn't read whole would be written over.
     @discardableResult
     package func fileTheChatOnScreen(
         _ entries: [AskThreadEntry<Row>], at now: Date, sparing spared: UUID?, anew: UUID

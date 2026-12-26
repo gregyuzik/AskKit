@@ -607,18 +607,20 @@ func makeStore(
     threadURL: URL? = nil,
     archiveDirectory: URL? = nil,
     attachmentsDirectory: URL? = nil,
+    files: HeldFiles? = nil,
+    diagnosticsAreEnabled: @escaping () -> Bool = { AskDiagnostics.isEnabled },
     clock: @escaping @Sendable () -> TimeInterval = { 0 }
 ) -> AskConversationStore<UIDomain> {
     AskConversationStore(
         domain: domain,
         engine: asker,
-        thread: AskThreadStore<UIRow>(
+        thread: files?.thread ?? AskThreadStore<UIRow>(
             appDirectory: domain.brand.appDirectory,
             url: threadURL ?? temporaryLocation("askkit-ui").appendingPathExtension("json")
         ),
         // Never the real one: a default archive is Application Support, and a
         // test filing chats there leaves them for the next run to list.
-        archive: AskThreadArchive<UIRow>(
+        archive: files?.archive ?? AskThreadArchive<UIRow>(
             appDirectory: domain.brand.appDirectory,
             directory: archiveDirectory ?? temporaryLocation("askkit-ui-archive")
         ),
@@ -626,6 +628,7 @@ func makeStore(
             appDirectory: domain.brand.appDirectory,
             directory: attachmentsDirectory ?? temporaryLocation("askkit-ui-feedback")
         ),
+        diagnosticsAreEnabled: diagnosticsAreEnabled,
         clock: clock
     )
 }
@@ -649,6 +652,26 @@ func settle(_ store: AskConversationStore<UIDomain>, sourceLocation: SourceLocat
     while store.isThinking {
         guard !Task.isCancelled else { return stoppedWaiting(at: sourceLocation) }
         await nextWrite { _ = store.isThinking }
+    }
+}
+
+extension AskConversationStore {
+    /// Wait for every write queued so far.
+    func flushPersistence() async {
+        await keeper.persisting?.value
+    }
+
+    /// Wait for the verdicts on their way to the engine, and for the removal
+    /// of an ended chat's attachments.
+    func flushFeedback() async {
+        await keeper.feedbackTask?.value
+    }
+
+    /// Wait for every confirmed proposal to be carried out, and what came of
+    /// each written: its write is queued as it leaves `performingProposals`.
+    func flushProposal() async {
+        await eventually { performingProposals.isEmpty }
+        await flushPersistence()
     }
 }
 
