@@ -2,7 +2,7 @@
   "sourceLanguage" : "en",
   "strings" : {
     "%@ · %@" : {
-      "comment" : "The Ask wait row's live line: what the turn is doing, such as \"Searching your records\", then how many of the reader's own items it has read so far, such as \"12 read\". The middle dot only separates the two; use the separator your language puts between two short parts of one line.",
+      "comment" : "Two short parts of one line on the Ask screen: what the answer is doing, such as \"Searching your records\", then how many of the reader's own items it has read so far, such as \"12 read\"; or one of those items, such as \"Navy Blazer\", then a short detail, such as \"Outerwear\". The middle dot only separates the two; use the separator your language puts between two short parts of one line.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -1670,6 +1670,9 @@
         }
       }
     },
+    "Answering: %@" : {
+      "comment" : "Spoken by VoiceOver for the caption in the Ask screen's bar that names what is answering the reader's questions. The value is \"On device\" or \"Private Cloud Compute\"."
+    },
     "Answers come from Apple's Private Cloud Compute." : {
       "comment" : "Settings explanation under the Ask status line, when the on-device model can't answer here (Apple Intelligence off, still downloading, or not writing the app's language) and Apple's Private Cloud Compute answers every question instead. Private Cloud Compute is Apple's product name and stays in English.",
       "localizations" : {
@@ -2130,7 +2133,7 @@
       }
     },
     "Ask again" : {
-      "comment" : "Menu item that asks the same Ask question over, for a different answer; and the Mac menu item, in the File menu, that asks the newest question over.",
+      "comment" : "Menu item that asks the same Ask question over, for a different answer; and the menu bar item, in the File menu, that asks the newest question over.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -2154,6 +2157,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erneut fragen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask Again"
           }
         },
         "es" : {
@@ -2721,6 +2730,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "提出這個後續問題"
+          }
+        }
+      }
+    },
+    "Can't tell whether this was done" : {
+      "comment" : "Line on the card under an Ask answer when the reader confirmed what the answer offered, and the app quit before it could record whether it was done. It may or may not have been. \"This\" is what the card offers, such as adding a reminder. Also read by VoiceOver.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t tell whether this was done"
           }
         }
       }
@@ -3321,8 +3341,11 @@
         }
       }
     },
+    "Copied" : {
+      "comment" : "Spoken by VoiceOver once the reader has copied their own Ask question, or the answer to it, to the clipboard. Nothing on screen says so."
+    },
     "Copy answer" : {
-      "comment" : "Menu item that copies the answer to the reader's Ask question to the clipboard; and the Mac menu item, in the File menu, that copies the newest answer.",
+      "comment" : "Menu item that copies the answer to the reader's Ask question to the clipboard; and the menu bar item, in the File menu, that copies the newest answer.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -3346,6 +3369,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Antwort kopieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Answer"
           }
         },
         "es" : {
@@ -3471,7 +3500,7 @@
       }
     },
     "Copy question" : {
-      "comment" : "Menu item that copies the reader's own Ask question to the clipboard; and the Mac menu item, in the File menu, that copies the newest question.",
+      "comment" : "Menu item that copies the reader's own Ask question to the clipboard; and the menu bar item, in the File menu, that copies the newest question.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -3495,6 +3524,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frage kopieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Question"
           }
         },
         "es" : {
@@ -3948,6 +3983,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aktueller Chat"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current Chat"
           }
         },
         "es" : {
@@ -4847,7 +4888,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Don’t suggest this"
+            "value" : "Don’t Suggest This"
           }
         },
         "es" : {
@@ -5122,7 +5163,7 @@
       }
     },
     "Earlier chats" : {
-      "comment" : "The reader's earlier Ask chats: the toolbar button that lists them, and the heading above them in that list.",
+      "comment" : "The reader's earlier Ask chats: the toolbar button that lists them, the menu bar item that does the same, and the heading above them in that list.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -5146,6 +5187,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Frühere Chats"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Earlier Chats"
           }
         },
         "es" : {
@@ -5420,7 +5467,7 @@
       }
     },
     "Edit & Resend" : {
-      "comment" : "Menu item that puts the reader's Ask question back in the composer to change and send again; and the Mac menu item, in the File menu, that does it to the newest question.",
+      "comment" : "Menu item that puts the reader's Ask question back in the composer to change and send again; and the menu bar item, in the File menu, that does it to the newest question.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -7117,7 +7164,7 @@
       }
     },
     "History" : {
-      "comment" : "Voice Control name for the toolbar button that lists the reader's earlier Ask chats, beside its label 'Earlier chats'.",
+      "comment" : "Voice Control name for the toolbar button that lists the reader's earlier Ask chats, beside its label 'Earlier Chats'.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -7590,6 +7637,12 @@
             "value" : "Zum Neuesten"
           }
         },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jump to Latest"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7713,7 +7766,7 @@
       }
     },
     "New Chat" : {
-      "comment" : "Toolbar button, and the Mac menu item, shortcut ⇧⌘N, that ends the Ask conversation and starts an empty one.",
+      "comment" : "Toolbar button, and the menu bar item, shortcut ⇧⌘N, that ends the Ask conversation and starts an empty one.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -8488,6 +8541,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht jetzt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
           }
         },
         "es" : {
@@ -10121,7 +10180,7 @@
       }
     },
     "Photo attached" : {
-      "comment" : "What VoiceOver calls the photo waiting above the Ask composer to go with the reader's next question, and a photo above a question when the app gave it no description.",
+      "comment" : "What VoiceOver calls the photo waiting above the Ask composer to go with the reader's next question, and a photo above a question when the app gave it no description. Also spoken by VoiceOver as the photo is attached.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -12535,7 +12594,7 @@
       }
     },
     "Send" : {
-      "comment" : "VoiceOver label for the Ask composer's send button; and the Mac menu item, shortcut ⌘↩, that sends the question.",
+      "comment" : "VoiceOver label for the Ask composer's send button; and the menu bar item, shortcut ⌘↩, that sends the question.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -12708,6 +12767,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Optionen anzeigen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Options"
           }
         },
         "es" : {
@@ -13131,7 +13196,7 @@
       }
     },
     "Stop" : {
-      "comment" : "Voice Control name for the Ask composer's stop button while a question is being answered, beside its VoiceOver label 'Cancel'; and the Mac menu item, shortcut ⌘., that stops the answer being written.",
+      "comment" : "Voice Control name for the Ask composer's stop button while a question is being answered, beside its VoiceOver label 'Cancel'; and the menu bar item, shortcut ⌘., that stops the answer being written.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -15676,7 +15741,7 @@
       }
     },
     "Your last chat couldn't be opened. It's been kept, and will come back if it can be read later." : {
-      "comment" : "Banner over the empty Ask screen when the chat saved on the device could not be read on this launch.",
+      "comment" : "Banner over the empty Ask screen when the chat saved on the device could not be read on this launch. Also spoken by VoiceOver.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {

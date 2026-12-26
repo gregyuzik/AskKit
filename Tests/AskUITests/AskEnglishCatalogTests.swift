@@ -30,13 +30,26 @@ import Testing
         return table.keys.sorted()
     }
 
+    /// Whatever else the value changes, such as a menu item's capitals.
     @Test func everyKeyWithAnApostropheReadsWithTheTypographicOne() {
         let apostrophed = Self.keys.filter { $0.contains("'") }
         #expect(apostrophed.count >= 9, "the table was found, and it is not empty")
         for key in apostrophed {
             let line = String(localized: String.LocalizationValue(key), bundle: Self.english)
-            #expect(line == key.replacingOccurrences(of: "'", with: "\u{2019}"), "\(key)")
+            let typographic = key.replacingOccurrences(of: "'", with: "\u{2019}")
+            #expect(line.compare(typographic, options: .caseInsensitive) == .orderedSame, "\(key)")
         }
+    }
+
+    /// **The menu items share one style of capitals**, title style, beside
+    /// "New Chat" and "Edit & Resend" in the same menu (`TRANSLATION.md`).
+    @Test(arguments: [
+        ("Copy question", "Copy Question"), ("Copy answer", "Copy Answer"), ("Ask again", "Ask Again"),
+        ("Don't suggest this", "Don\u{2019}t Suggest This"), ("Earlier chats", "Earlier Chats"),
+        ("Show options", "Show Options"), ("Not now", "Not Now")
+    ])
+    func aMenuItemReadsInTitleStyle(key: String, item: String) {
+        #expect(String(localized: String.LocalizationValue(key), bundle: Self.english) == item)
     }
 
     @Test func noEnglishLineHoldsATypewriterApostrophe() {
