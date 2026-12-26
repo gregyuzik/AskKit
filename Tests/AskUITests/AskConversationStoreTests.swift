@@ -3795,6 +3795,32 @@ import Testing
         #expect(try setAsideFiles(in: folder).map { try Data(contentsOf: $0) } == [unreadable])
     }
 
+    /// **A place with nothing in it is held by nothing.** A thread that
+    /// couldn't be read can leave its place before New Chat sets it aside, as
+    /// it does when a read again moves it at the same moment. Held all the
+    /// same, the place would keep every later chat out of it and no earlier
+    /// one would open.
+    @Test func aThreadGoneFromItsPlaceAsNewChatEndsItHoldsItForNoLaterChat() async throws {
+        let (folder, threadURL, archiveDirectory) = try privateFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        await AskThreadStore<UIRow>(appDirectory: "unused", url: threadURL).save([earlierEntry("On screen last time")])
+        try setMode(0o000, threadURL)
+        let (store, archive) = keepingStore(asker: answeringAsker(), threadURL: threadURL, archiveDirectory: archiveDirectory)
+        let earlier = try #require(await archive.archive([earlierEntry("Which records do I own?")]))
+        await store.restoreIfNeeded()
+        #expect(store.readFailed)
+        try FileManager.default.removeItem(at: threadURL)
+
+        store.startOver()
+        store.ask("Anything from 1969?")
+        await settle(store)
+        await store.flushPersistence()
+        #expect(await entriesOnDisk(threadURL) == ["Anything from 1969?"])
+
+        await store.openThread(earlier)
+        #expect(store.turns.map(\.question) == ["Which records do I own?"])
+    }
+
     @Test func aThreadThatCouldNotBeReadIsNotWrittenOverByAnEarlierChat() async throws {
         let (folder, threadURL, archiveDirectory) = try privateFolder()
         defer {
@@ -3969,6 +3995,43 @@ import Testing
         await store.restoreIfNeeded()
         await store.flushFeedback()
         #expect(await left.urls().isEmpty)
+    }
+
+    /// A domain moved from `.thread` to `.perLaunch` shows none of the chats
+    /// it saved before, so the host is what deletes them: the thread, the
+    /// files set aside beside it and the earlier chats, and not the chat on
+    /// screen.
+    @Test func aDomainThatKeepsNoChatsCanDeleteTheOnesItSavedBefore() async throws {
+        let folder = try privateFolder()
+        defer { makeWritable(folder.folder); try? FileManager.default.removeItem(at: folder.folder) }
+        let thread = AskThreadStore<UIRow>(appDirectory: "unused", url: folder.thread)
+        await thread.save([earlierEntry("Set aside")])
+        #expect(await thread.setAside())
+        await thread.save([earlierEntry("On screen last time")])
+        let archive = AskThreadArchive<UIRow>(appDirectory: "unused", directory: folder.archive)
+        await archive.archive([earlierEntry("Which records do I own?")])
+        let store = makeStore(asker: answeringAsker(), threadURL: folder.thread, archiveDirectory: folder.archive)
+        await store.restoreIfNeeded()
+        store.ask("Anything from 1969?")
+        await settle(store)
+        #expect(await entriesOnDisk(folder.thread) == ["On screen last time"], "nothing on screen says they are there")
+
+        try setMode(0o500, folder.folder)
+        #expect(await !store.deleteSavedChats(), "the disk refused, and nothing said so")
+        try setMode(0o755, folder.folder)
+        #expect(await store.deleteSavedChats())
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.folder.path(percentEncoded: false)).isEmpty)
+        #expect(store.turns.map(\.question) == ["Anything from 1969?"])
+        #expect(await store.deleteSavedChats(), "nothing is left")
+    }
+
+    @Test func aDomainThatKeepsItsChatsLeavesThemToDeleteAllChats() async throws {
+        let folder = try privateFolder()
+        defer { try? FileManager.default.removeItem(at: folder.folder) }
+        let (store, archive) = keepingStore(asker: answeringAsker(), threadURL: folder.thread, archiveDirectory: folder.archive)
+        await archive.archive([earlierEntry("Which records do I own?")])
+        #expect(await !store.deleteSavedChats())
+        #expect(await archive.summaries().map(\.title) == ["Which records do I own?"])
     }
 
     @Test func aVerdictBeforeTheReadKeepsItsAttachmentAndLastLaunchsGo() async throws {
@@ -4542,6 +4605,44 @@ import Testing
         await store.refresh()
         await store.flushPersistence()
         #expect(await entriesOnDisk(folder.thread) == ["Which records do I own?"])
+    }
+
+    /// **The row New Chat lists stands for the chat, wherever it is filed.**
+    /// An earlier chat whose filing stayed on disk is filed over it, under an
+    /// id the list didn't know, and a delete or an open of the row drawn
+    /// before the list is read again has to reach that filing: by the row's
+    /// id alone, the chat deleted would come back, and the one opened would
+    /// look gone.
+    @Test(arguments: [true, false])
+    func theRowOfAnEarlierChatNewChatEndsReachesTheFilingItKept(deletes: Bool) async throws {
+        let folder = try privateFolder()
+        let archiveDirectory = temporaryLocation("askkit-open-unsaved-row")
+        defer {
+            makeWritable(folder.folder)
+            try? FileManager.default.removeItem(at: folder.folder)
+            try? FileManager.default.removeItem(at: archiveDirectory)
+        }
+        let (store, archive) = keepingStore(asker: answeringAsker(), threadURL: folder.thread, archiveDirectory: archiveDirectory)
+        let earlier = try #require(await archive.archive([earlierEntry("Which records do I own?")]))
+        await store.restoreIfNeeded()
+        try setMode(0o500, folder.folder)
+        await store.openThread(earlier)
+        await store.flushPersistence()
+        #expect(await archive.summaries().map(\.id) == [earlier.id], "its filing is its only copy on disk")
+
+        store.startOver()
+        let row = try #require(store.history.first)
+        let listed = ObservationLog { store.history.map(\.title) }
+        if deletes {
+            await store.deleteThread(row)
+            #expect(store.history.isEmpty)
+            #expect(await archive.summaries().isEmpty)
+            #expect(listed.values.allSatisfy(\.isEmpty), "the chat deleted never came back on the list")
+        } else {
+            await store.openThread(row)
+            #expect(store.turns.map(\.question) == ["Which records do I own?"])
+            #expect(await archive.summaries().map(\.id) == [earlier.id])
+        }
     }
 
     @Test func anEarlierChatWithTurnsThatDidNotDecodeOpensAndKeepsItsFiling() async throws {

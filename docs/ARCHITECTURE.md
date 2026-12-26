@@ -1128,7 +1128,8 @@ thread, and the filing goes once that write took and every one of its turns deco
     them off the list too.
 
 `.perLaunch` keeps the thread for the process only, and removes the feedback attachments the launch
-before left.
+before left. Chats saved while the domain was `.thread` stay on disk: only the host knows it has moved for
+good, so it deletes them, with `AskConversationStore.deleteSavedChats()`.
 
 **The files are the store's alone.** `AskThreadStore`, `AskThreadArchive` and `AskFeedbackAttachments`
 read and write only for `AskConversationStore`, with `package` reads and writes: the rules above live

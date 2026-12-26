@@ -640,6 +640,13 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// (`endThread(filing:)`) whatever a read finds, until `endingWrites`
     /// has the archive's answer, filed or not.
     @ObservationIgnored private var filingsUnderWay: [FilingUnderWay] = []
+    /// What the archive filed a chat New Chat ended as, by the id the list
+    /// gave it, where the two differ (`listTheChatEnded`): the chat was an
+    /// earlier one, its filing still on disk because it couldn't be written as
+    /// the thread, and the list left that filing out while it was on screen.
+    /// A row drawn before the list was read again is deleted, or opened, as
+    /// the chat it stands for.
+    @ObservationIgnored private var filedElsewhere: [UUID: AskThreadSummary] = [:]
     /// The earlier chats deleted whose removal waits behind the writes
     /// before it, which the list leaves out until it lands (`deleteThread`).
     @ObservationIgnored private var removalsUnderWay: Set<UUID> = []
@@ -1862,7 +1869,9 @@ public final class AskConversationStore<Domain: AskDomain> {
     ) -> UUID? {
         // The id the archive files it under (`fileTheChatOnScreen`): a
         // filing of the chat, listed or the one an open made, then the turns
-        // filed beside a held thread, then the one it is given.
+        // filed beside a held thread, then the one it is given. A guess only
+        // for an earlier chat whose filing stayed on disk while it was on
+        // screen, which the list left out: `endingWrites` says where it went.
         let id = history.first { $0.isSameChat(as: outgoing) }?.id ?? filedByAnOpen ?? filedBeside ?? anew
         let kept = Array(outgoing.suffix(AskThreadStore<Row>.maxPersistedTurns))
         guard let summary = AskThreadSummary.of(kept, id: id, fallbackDate: .now) else { return nil }
@@ -1935,7 +1944,9 @@ public final class AskConversationStore<Domain: AskDomain> {
         // this one may have found its own held thread wouldn't move, and held
         // it again.
         var held = tapped ?? heldThread
-        let filed = outgoing.isEmpty ? true : await archive.fileTheChatOnScreen(outgoing, at: .now, sparing: nil, anew: anew) != nil
+        let filing = outgoing.isEmpty ? nil : await archive.fileTheChatOnScreen(outgoing, at: .now, sparing: nil, anew: anew)
+        let filed = outgoing.isEmpty || filing != nil
+        if let filing, let listed, filing.id != listed { filedElsewhere[listed] = filing }
         // The turns filed beside a thread that couldn't be read are in this
         // filing now, which took their filing's place in the same write.
         // Where it failed, theirs stays, an ordinary filing from here on, so
@@ -1954,7 +1965,7 @@ public final class AskConversationStore<Domain: AskDomain> {
             heldThread = nil
             if placeHoldsDeleted { watchForProtectedData() }
         }
-        if held != nil, await !thread.setAside() {
+        if held != nil, await !freeTheThreadsPlace() {
             // Still in the thread's place, and still nowhere else, so the
             // chat can't be written there either.
             heldThread = held
@@ -1967,8 +1978,6 @@ public final class AskConversationStore<Domain: AskDomain> {
             await loadHistory(settling: settle)
             return
         }
-        // Moved aside, so the place is free, whoever held it.
-        if held != nil { heldThread = nil }
         if filed {
             // Cleared already, or owed, when what is owed a delete held it.
             if held == nil, !placeHoldsDeleted, await !thread.clear() {
@@ -2605,16 +2614,17 @@ public final class AskConversationStore<Domain: AskDomain> {
         return true
     }
 
-    /// Set aside the chat that holds the thread's place because New Chat
-    /// couldn't file it, for a later launch to file
+    /// Set aside what holds the thread's place, a chat New Chat couldn't file
+    /// or a thread that couldn't be read, for a later launch to file
     /// (`AskThreadStore.recoverSetAside`), and say whether the place is free.
     private func freeTheThreadsPlace() async -> Bool {
         if await thread.setAside() {
             heldThread = nil
             return true
         }
-        // Gone already, if New Chat couldn't write it at all: nothing holds
-        // the place.
+        // Gone already: New Chat couldn't write the chat at all, or a read
+        // again moved the thread as the chat ended (`rereadHeldThread`).
+        // Nothing holds the place.
         if case .empty = await thread.load() {
             heldThread = nil
             return true
@@ -2719,8 +2729,11 @@ public final class AskConversationStore<Domain: AskDomain> {
             persist()
         case .unreadable:
             // Read now, and not a thread: set aside as a launch would set it
-            // aside. Still locked, it waits on.
-            guard await thread.setAsideIfNotAThread() else { return }
+            // aside. Still locked, it waits on. The chat ended as it moved
+            // leaves the place to that end's own writes, which may hold it for
+            // a chat that is nowhere else (`HeldThread.unfiled`).
+            let ends = threadEnds
+            guard await thread.setAsideIfNotAThread(), threadEnds == ends else { return }
             heldThread = nil
             persist()
         }
@@ -2819,9 +2832,10 @@ public final class AskConversationStore<Domain: AskDomain> {
         // The earlier chat on screen is `openedChatID`.
         let summaries = await archive.summaries()
         settle()
+        let removed = removalsUnderWay.union(removalsUnderWay.compactMap { filedElsewhere[$0]?.id })
         history = withFilingsUnderWay(summaries.filter {
             $0.id != openedChatID && $0.id != heldTurnsFiling && $0.id != filingOfTheChatOnScreen
-                && !removalsUnderWay.contains($0.id)
+                && !removed.contains($0.id)
         })
     }
 
@@ -2896,6 +2910,12 @@ public final class AskConversationStore<Domain: AskDomain> {
         // queue, not this one, and may still be about to hold the place for a
         // chat they couldn't file or move (`endingWrites`).
         await persisting?.value
+        // New Chat's writes have run too, and filed the chat this row stands
+        // for under another id than the row's.
+        if let filed = filedElsewhere[summary.id] {
+            if openingChatID == summary.id { openingChatID = filed.id }
+            return await open(filed, request: request, composerAtTheTap: composerAtTheTap, reporting: report)
+        }
         // Still the reader's last request: nothing asked for since, and the
         // chat not deleted from the list meanwhile (`openingChatID`).
         func isLive() -> Bool { request == chatRequests && openingChatID == summary.id }
@@ -3229,8 +3249,31 @@ public final class AskConversationStore<Domain: AskDomain> {
         filingsUnderWay.removeAll { $0.summary.id == summary.id }
         removalsUnderWay.insert(summary.id)
         await queueWrite { [archive] store in
-            await archive.remove(summary.id)
+            // Read here, once New Chat's writes have said where it was filed.
+            await archive.remove(store.filedElsewhere[summary.id]?.id ?? summary.id)
             await store.loadHistory { _ = store.removalsUnderWay.remove(summary.id) }
+        }.value
+    }
+
+    /// Delete every chat an earlier version of the app saved, on a domain
+    /// that keeps none now: one moved from `AskPersistence.thread` to
+    /// `.perLaunch`, whose chats would otherwise stay on the device with no
+    /// screen to show or delete them. The chat on screen, which is on disk
+    /// nowhere, and its feedback attachments stay.
+    ///
+    /// Says whether every one is gone. False when the disk refused some, as a
+    /// locked device does; call it again then, or at every launch, since with
+    /// nothing saved it only looks. False as well, with nothing deleted, on a
+    /// domain that keeps its chats: Delete All Chats is the reader's there
+    /// (`deleteAllThreads()`).
+    @discardableResult
+    public func deleteSavedChats() async -> Bool {
+        guard !keepsThread else { return false }
+        return await queueWrite { [archive, thread] _ in
+            let filed = await archive.removeAll()
+            let left = await thread.removeEverySetAside()
+            let cleared = await thread.clear()
+            return filed && left.isEmpty && cleared
         }.value
     }
 

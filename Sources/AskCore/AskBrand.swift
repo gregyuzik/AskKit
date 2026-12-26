@@ -239,6 +239,8 @@ nonisolated public enum AskPersistence: String, Sendable, Equatable {
     /// every turn and restored on launch: a chat is expected to still be
     /// there. New Chat files it with the earlier chats (`AskThreadArchive`).
     case thread
-    /// Kept for the process only.
+    /// Kept for the process only. Chats an earlier version of the app saved
+    /// under `thread` stay on disk until the host deletes them, with AskUI's
+    /// `AskConversationStore.deleteSavedChats()`.
     case perLaunch
 }
