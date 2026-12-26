@@ -304,7 +304,7 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 2,455 (AskCoreTests 1,277 AskUITests 956, AskCrossPostureTests 138,
+#   in: 2,455 (AskCoreTests 1,277, AskUITests 956, AskCrossPostureTests 138,
 #   AskEvaluationsTests 78, AskReadmeApproachableTests 6).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
