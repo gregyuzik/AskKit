@@ -53,7 +53,7 @@ import Testing
     @Test func everyMembersWordIsPinned() {
         #expect(AskQuestionKind.all.map(\.rawValue) == Self.words)
         #expect(AskQuestionKind.default == [.lookup, .count, .pick, .everyMatch, .yesNo, .other])
-        #expect(AskQuestionKind.showNoTiles == [.count, .totalValue, .yesNo])
+        #expect(AskQuestionKind.numberOrYesNo == [.count, .totalValue, .yesNo])
     }
 
     /// A misspelling can only be built on purpose now, with

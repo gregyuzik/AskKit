@@ -12,6 +12,12 @@ nonisolated package enum AskMatching {
         AskAnswer<AskNoRow>.titleEquals(title, name: name)
     }
 
+    /// Whether `text` names the title, whole or cut short before an ellipsis
+    /// (`AskAnswer.mention(of:in:locale:)`).
+    static func isNamed(_ title: String, in text: String) -> Bool {
+        AskAnswer<AskNoRow>.mention(of: title, in: text) != nil
+    }
+
     /// `text` with its typographic quotation marks, dashes and ellipses made
     /// plain (`AskAnswer.plainPunctuation(_:)`).
     package static func plainPunctuation(_ text: String) -> String {

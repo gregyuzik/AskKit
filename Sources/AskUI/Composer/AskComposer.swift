@@ -1,13 +1,12 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
 import AskCore
-public import SwiftUI
+import SwiftUI
 
 /// The Ask composer: a text field and its circle on a glass capsule, tinted
 /// with the host's accent at up to half strength, lighter than the question
 /// bubble's fill of it, so the place you type and the thing you typed read as
-/// one.
-/// `AskScreen` draws one in its bottom bar.
+/// one. `AskScreen` draws one in its bottom bar.
 ///
 /// The field grows from one line to four, and the capsule with it, its
 /// corners keeping the radius they have at one line
@@ -22,15 +21,11 @@ public import SwiftUI
 /// Return with nothing to send, or with a turn in flight, types nothing. A
 /// Return while an input method is composing, typing Japanese, Chinese or
 /// Korean, goes to the input method to confirm its conversion, and sends
-/// nothing: on the Mac, and on iOS and visionOS in `AskScreen`.
+/// nothing.
 /// ⌘Return presses the circle; while a turn is in flight the shortcut is ⌘.
 /// instead, which stops it. The software keyboard's return key inserts a
 /// newline.
-///
-/// **Isolation.** A composer is main-actor isolated, as the views it goes in
-/// are: build it on the main actor. That isolation makes it `Sendable`, so
-/// once built it can be held anywhere, which `AskCrossPostureTests` pins.
-public struct AskComposer: View {
+struct AskComposer: View {
     /// The host's hint about what to ask: the field's VoiceOver hint, never
     /// drawn.
     private let hint: String
@@ -44,8 +39,8 @@ public struct AskComposer: View {
     private let onAttach: (() -> Void)?
     private let accessory: AskComposerAccessory?
     /// What an image pasted into the field does (`askPastesPhoto`): `AskScreen`
-    /// attaches it, for a domain that takes photos. Nil in a composer a host
-    /// builds, whose field pastes text alone.
+    /// attaches it, for a domain that takes photos. Nil for a field that pastes
+    /// text alone.
     private let onPastePhoto: ((CGImage) -> Void)?
 
     @Binding private var draft: String
@@ -69,8 +64,7 @@ public struct AskComposer: View {
     #if os(iOS) || os(visionOS)
     /// The window `AskScreen` is in, where a hardware Return asks whether an
     /// input method is composing and, on iOS, the chevron puts the keyboard
-    /// away (`askScreenWindow`, `isComposing`): nil for a composer a host
-    /// draws outside the screen.
+    /// away (`askScreenWindow`, `isComposing`).
     @Environment(\.askScreenWindow) private var screenWindow
     #endif
     #if os(iOS) || os(macOS)
@@ -116,7 +110,10 @@ public struct AskComposer: View {
     ///     photo button passed here (`AskComposerAccessory.photo(_:)`) shows
     ///     for a domain that takes no photos too: pass `onAttach` instead for
     ///     one that shows only where the domain takes them.
-    public init(
+    ///   - hasPhoto: Whether a photo waits to be sent with the question.
+    ///   - onPastePhoto: What an image pasted into the field does. Nil for a
+    ///     field that pastes text alone.
+    init(
         draft: Binding<String>,
         isFocused: FocusState<Bool>.Binding,
         placeholder: String,
@@ -126,32 +123,9 @@ public struct AskComposer: View {
         onSend: @escaping () -> Void,
         onStop: @escaping () -> Void,
         onAttach: (() -> Void)? = nil,
-        accessory: AskComposerAccessory? = nil
-    ) {
-        self.init(
-            draft: draft, isFocused: isFocused, placeholder: placeholder,
-            accent: accent, isThinking: isThinking,
-            acceptsAttachments: acceptsAttachments, onSend: onSend, onStop: onStop,
-            onAttach: onAttach, accessory: accessory, hasPhoto: false, onPastePhoto: nil
-        )
-    }
-
-    /// The composer `AskScreen` draws, with whether a photo waits to be sent
-    /// (`hasPhoto`) and what an image pasted into its field does
-    /// (`onPastePhoto`).
-    init(
-        draft: Binding<String>,
-        isFocused: FocusState<Bool>.Binding,
-        placeholder: String,
-        accent: Color,
-        isThinking: Bool,
-        acceptsAttachments: Bool,
-        onSend: @escaping () -> Void,
-        onStop: @escaping () -> Void,
-        onAttach: (() -> Void)?,
-        accessory: AskComposerAccessory?,
-        hasPhoto: Bool,
-        onPastePhoto: ((CGImage) -> Void)?
+        accessory: AskComposerAccessory? = nil,
+        hasPhoto: Bool = false,
+        onPastePhoto: ((CGImage) -> Void)? = nil
     ) {
         _draft = draft
         _isFocused = isFocused
@@ -198,8 +172,7 @@ public struct AskComposer: View {
 
     /// Whether an input method is composing in the field (`AskMarkedText`),
     /// asked as a hardware Return comes in: on iOS and visionOS in the
-    /// screen's window, so never for a composer a host draws outside the
-    /// screen; on the Mac of the active input context.
+    /// screen's window, on the Mac of the active input context.
     private var isComposing: Bool {
         #if os(macOS)
         AskMarkedText.isComposing
@@ -208,7 +181,7 @@ public struct AskComposer: View {
         #endif
     }
 
-    public var body: some View {
+    var body: some View {
         HStack(alignment: .bottom, spacing: 6) {
             if let leadingAccessory {
                 accessoryButton(leadingAccessory)

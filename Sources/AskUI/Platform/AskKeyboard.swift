@@ -69,11 +69,10 @@ import UIKit
 /// responder at the call, the binding decides alone.
 ///
 /// **Where there is no window, the binding is written on that same turn**:
-/// a composer a host draws outside `AskScreen`, and a screen whose probe
-/// hasn't joined a window yet, where no keyboard can have come up. That is
-/// the first of the two alternatives above, and it resigns this field and no
-/// other. Nothing here reaches
-/// for `UIApplication.shared`, which an app extension can't use.
+/// on a screen whose probe hasn't joined a window yet, where no keyboard can
+/// have come up. That is the first of the two alternatives above, and it
+/// resigns this field and no other. Nothing here reaches for
+/// `UIApplication.shared`, which an app extension can't use.
 ///
 /// The recordings above were of the action sent to no target, from
 /// `DispatchQueue.main.async`. A main-actor `Task` is queued on the same main

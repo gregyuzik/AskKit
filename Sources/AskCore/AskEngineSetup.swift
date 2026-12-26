@@ -75,7 +75,7 @@ nonisolated struct AskEngineSetup<Domain: AskDomain>: Sendable {
     /// `kind` is the question's, for a truncated answer, which keeps none.
     func basis(for answer: AskAnswer<Row>, of kind: AskQuestionKind? = nil) -> String? {
         guard !answer.tiles.isEmpty else { return nil }
-        if let kind = kind ?? answer.questionKind, AskQuestionKind.showNoTiles.contains(kind) { return nil }
+        if let kind = kind ?? answer.questionKind, AskQuestionKind.numberOrYesNo.contains(kind) { return nil }
         return domain.basis(for: answer)
     }
 

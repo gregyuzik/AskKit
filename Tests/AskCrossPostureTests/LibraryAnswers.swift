@@ -67,6 +67,26 @@ extension LibraryAnswers {
     ]
 }
 
+extension LibraryDomain {
+    /// What the app's diagnostics row asks with `AskEval`, and a test with
+    /// `LibraryAnswers.asInTheApp`.
+    static let scenarios = [
+        AskScenario(
+            id: "count", question: "How many books do I own?", expectedKinds: [.count], expectsNoTiles: true
+        ),
+        AskScenario(
+            id: "author", question: "Which of my books is by Ursula K. Le Guin?", expectedTitles: ["The Dispossessed"],
+            expectsGrounding: true
+        )
+    ]
+}
+
+extension LibraryAnswers {
+    static let asInTheApp = AskEvaluation(
+        "Library, as in the app", samples: LibraryDomain.scenarios.map { AskSample($0) }
+    ) { _ in LibraryDomain() }
+}
+
 extension LibraryAnswers {
     static let everyWay: AskEvaluation<LibraryDomain> = {
         var evaluation = AskEvaluation("Library, every way", samples: samples) { _ in LibraryDomain() }

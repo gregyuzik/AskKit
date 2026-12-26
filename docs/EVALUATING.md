@@ -92,9 +92,11 @@ so is an answer in another language than the question's.
 | `names` | What the answer names, in its words or on a tile. |
 | `says` | What its words say. `["shelf B", ["4", "four"]]` is "shelf B", and either "4" or "four". |
 | `never` | What neither its words nor a tile may hold. |
+| `onlyIfRead` | Titles its words may name only where it read them. Naming one it never read is an invention. |
 | `tiles` | Which tiles show, and how many: `.exactly("1984")`, `.some(of: […])`, `.noTiles`. |
-| `card` | Which confirmation card it offers, by name. In a chat the card is the whole answer, with no words for `names` or `says` to check. |
+| `card` | Which confirmation card it offers, by name, or `.anyOffered`. In a chat the card is the whole answer, with no words for `names` or `says` to check. |
 | `kinds` | Which question kinds are right. |
+| `grounding` | `true`: a tool, your search or the thread's rows ground it. `false`: nothing does, as for "thanks". |
 | `tools` | Which tools it calls, with which arguments, and which it must not, as Apple's `TrajectoryExpectation`. |
 | `language` | Which language the answer and its follow-ups are in. |
 
@@ -267,6 +269,37 @@ results go where `~` points, so set `ASK_EVAL_OUT` in a script that does that.
 | Runs in | a test | your app, from a diagnostics row ([Optional pieces](ADOPTING.md#optional-pieces)) |
 | Measures | the on-device model | the model that serves, Private Cloud Compute included |
 | Use it to | change a wording, a guide or a tool, and compare | check Private Cloud Compute in a signed build |
+
+**A question you ask in both is written once**, as the app's `AskScenario`. `AskSample(_:)` asks it in a test,
+under the scenario's `id` and from its `scope`:
+
+```swift
+extension LibraryDomain {
+    /// What the app's diagnostics row asks with `AskEval`, and a test with
+    /// `LibraryAnswers.asInTheApp`.
+    static let scenarios = [
+        AskScenario(
+            id: "count", question: "How many books do I own?", expectedKinds: [.count], expectsNoTiles: true
+        ),
+        AskScenario(
+            id: "author", question: "Which of my books is by Ursula K. Le Guin?", expectedTitles: ["The Dispossessed"],
+            expectsGrounding: true
+        )
+    ]
+}
+
+extension LibraryAnswers {
+    static let asInTheApp = AskEvaluation(
+        "Library, as in the app", samples: LibraryDomain.scenarios.map { AskSample($0) }
+    ) { _ in LibraryDomain() }
+}
+```
+
+One set of checks reads both, so an answer wrong in the app is wrong in the test: its kind, its tiles, its card,
+what grounds it, and a title in `expectedTitles` that it names and never read. The test also checks the answer's
+language. `AskEval` notes which of the titles an answer names and holds it to none, since a reader's library may
+hold none of them. Your test knows its library, so add what the answer has to say there:
+`AskSample(scenario) { $0.names = ["The Dispossessed"] }`.
 
 Private Cloud Compute refuses a process that isn't an app, a test's among them
 ([why](ARCHITECTURE.md#private-cloud-computes-context-gate)), so no test can measure it.

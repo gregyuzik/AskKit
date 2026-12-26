@@ -16,6 +16,9 @@ import Foundation
 /// answer: whatever it misses is on `AskOutcome.misses` and costs the scenario
 /// `isGood`. The titles
 /// are read for `named` and `invented`, and only an invented one costs it.
+///
+/// A host's tests can ask the same question of the on-device model: AskEvaluations
+/// makes an `AskSample` of a scenario, and holds the answer to the same shape.
 nonisolated public struct AskScenario: Sendable, Identifiable {
     /// The scenario's name in the table.
     public let id: String
@@ -78,6 +81,15 @@ nonisolated public struct AskScenario: Sendable, Identifiable {
         self.expectsNoTiles = expectsNoTiles
         self.expectsProposal = expectsProposal
         self.expectsGrounding = expectsGrounding
+    }
+
+    /// What the answer is held to, as AskEvaluations holds one to an
+    /// `AskExpectation`.
+    package var shape: AskAnswerShape {
+        AskAnswerShape(
+            kinds: expectedKinds, mostTiles: expectsNoTiles ? 0 : nil, offersCard: expectsProposal,
+            isGrounded: expectsGrounding, onlyIfRead: expectedTitles
+        )
     }
 }
 
@@ -295,25 +307,13 @@ nonisolated public struct AskEval<Domain: AskDomain>: Sendable {
                     outcome.rowsRead = answer.matches.count
                     outcome.tiles = answer.tiles.count
                     outcome.questionKind = answer.questionKind
-                    let titles = answer.matches.map(\.displayTitle)
-                    outcome.named = scenario.expectedTitles.filter {
-                        AskAnswer<Domain.Row>.mention(of: $0, in: answer.text) != nil
-                    }
-                    // A title the prose names that the turn never read. The
-                    // tiles cannot invent — they resolve against rows — so this
-                    // is a scan of the prose against everything read. Read
-                    // means the same title to `AskAnswer.titleEquals`, which
-                    // is blind to case, diacritics and typographic
-                    // punctuation, so a curly apostrophe or a capital is not
-                    // an invention; a title only inside one it read still is.
-                    outcome.invented = scenario.expectedTitles
-                        .filter { expected in
-                            !titles.contains { AskAnswer<Domain.Row>.titleEquals($0, name: expected) }
-                        }
-                        .filter { AskAnswer<Domain.Row>.mention(of: $0, in: answer.text) != nil }
+                    outcome.named = scenario.expectedTitles.filter { AskMatching.isNamed($0, in: answer.text) }
+                    outcome.invented = scenario.shape.invented(
+                        in: answer.text, read: answer.matches.map(\.displayTitle)
+                    )
                     outcome.proposed = answer.proposal != nil
                     outcome.grounding = answer.grounding
-                    outcome.misses = Self.misses(of: outcome, against: scenario)
+                    outcome.misses = Self.misses(of: answer, against: scenario.shape)
                 case .partial, .rowsRead, .summarized, .refining, .activity, .activityEnded:
                     break
                 }
@@ -334,25 +334,23 @@ nonisolated public struct AskEval<Domain: AskDomain>: Sendable {
         return outcome
     }
 
-    /// Where an answer differs from its scenario's shape. Each check runs only
-    /// when the scenario asks for it, so a scenario that asks for none misses
-    /// nothing.
-    private static func misses(of outcome: AskOutcome, against scenario: AskScenario) -> [AskOutcome.Miss] {
+    /// Where an answer differs from its scenario's shape.
+    private static func misses(of answer: AskAnswer<Domain.Row>, against shape: AskAnswerShape) -> [AskOutcome.Miss] {
         var misses: [AskOutcome.Miss] = []
-        if !scenario.expectedKinds.isEmpty, !scenario.expectedKinds.contains(where: { $0 == outcome.questionKind }) {
-            misses.append(.kind(expected: scenario.expectedKinds, got: outcome.questionKind))
+        if !shape.allows(kind: answer.questionKind) {
+            misses.append(.kind(expected: shape.kinds, got: answer.questionKind))
         }
-        if scenario.expectsNoTiles, outcome.tiles > 0 {
-            misses.append(.tiles(outcome.tiles))
+        if !shape.allowsAsMany(as: answer.tiles.count) {
+            misses.append(.tiles(answer.tiles.count))
         }
-        if let expectsProposal = scenario.expectsProposal, expectsProposal != outcome.proposed {
-            misses.append(expectsProposal ? .noProposal : .unexpectedProposal)
+        if !shape.allows(card: answer.proposal?.kind.rawValue) {
+            misses.append(answer.proposal == nil ? .noProposal : .unexpectedProposal)
         }
-        // What really grounded it: nil for an answer that recorded nothing and
-        // for one nothing grounded alike.
-        let grounding = outcome.grounding.flatMap { $0 == .nothing ? nil : $0 }
-        if let expectsGrounding = scenario.expectsGrounding, expectsGrounding != (grounding != nil) {
-            misses.append(grounding.map(AskOutcome.Miss.unexpectedGrounding) ?? .noGrounding)
+        if !shape.allows(grounding: answer.grounding) {
+            // An answer that recorded nothing, and one nothing grounded, are
+            // alike.
+            let source = answer.grounding.flatMap { $0 == .nothing ? nil : $0 }
+            misses.append(source.map(AskOutcome.Miss.unexpectedGrounding) ?? .noGrounding)
         }
         return misses
     }

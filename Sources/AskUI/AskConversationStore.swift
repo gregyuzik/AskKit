@@ -292,7 +292,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// and a flag would only be one. Not for an earlier chat opened
     /// (`openThread(_:)`), which is there to be read: on a phone the keyboard
     /// would come up over it.
-    public private(set) var threadGeneration = 0
+    private(set) var threadGeneration = 0
     /// The screen whose New Chat or Delete All bumped `threadGeneration` last,
     /// or nil where the host called `startOver()` or `deleteAllThreads()`
     /// itself, as the Mac's menu bar item does. Only that screen takes the
@@ -313,7 +313,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// ready" at launch, for an answer the reader read the day before. It is
     /// set only where a turn ends: its answer landing, its failure, or a stop
     /// that keeps its prose.
-    public private(set) var lastTerminalTurn: UUID?
+    private(set) var lastTerminalTurn: UUID?
 
     /// When `lastTerminalTurn` ended, on `clock`, written in the same mutation
     /// (`noteTerminal`) so the pieces built in the frame a turn ends read the
@@ -377,7 +377,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
 
     /// What the app knows about the library right now, for the first screen and
     /// the starters. Read again by `refresh()`.
-    public private(set) var overview = AskOverview.empty
+    private(set) var overview = AskOverview.empty
     /// Whether `overview` has been read yet. Until it has, every library reads
     /// as empty, and the stage says the first screen isn't known yet
     /// (`AskStage.firstScreenIsKnown`).
@@ -402,7 +402,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// The starters and coaching the reader has asked or passed over, by id:
     /// they don't come back in this thread. A follow-up passed over is kept
     /// apart (`declinedFollowUps`).
-    public private(set) var declinedStarters: Set<String> = []
+    private(set) var declinedStarters: Set<String> = []
     /// The follow-ups the reader passed over, by their words: they don't come
     /// back in this thread. Apart from `declinedStarters`, whose ids are the
     /// host's, such as a slug ("vinyl"): in one set, a follow-up worded as a
@@ -413,7 +413,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// it has begun: a question asked in between waits for it. The turns are
     /// on screen a moment sooner, and what the reader does to one is saved
     /// from then on (`AskChatKeeper.save(from:)`).
-    public private(set) var hasRestored = false
+    private(set) var hasRestored = false
     /// A host's request to put the reader in the composer: made by
     /// `prefill(_:scope:send:)` or `focusComposer()`, and taken by one screen,
     /// which focuses its field (`claimComposerFocus(_:)`).
@@ -430,9 +430,13 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// after (`AskHostFocusHandOver`). ARCHITECTURE.md, "A host's request for
     /// the composer", says why not every screen. The draft stays the store's:
     /// every window shows it.
-    public private(set) var composerFocusRequest: UUID?
+    private(set) var composerFocusRequest: UUID?
     /// The reader's earlier chats, newest first: what the history list shows
     /// under the chat on screen. Always empty on a domain that keeps no chats.
+    ///
+    /// A list of a host's own reads them again with `loadHistory()`, shows
+    /// `currentSummary` for the chat on screen, and opens or deletes one with
+    /// `openThread(_:)` or `deleteThread(_:)`.
     public var history: [AskThreadSummary] { keeper.history }
 
     /// The domain this thread asks about.
@@ -615,7 +619,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     // MARK: - Asking
 
     /// The photo waiting in the composer for the reader's next question.
-    public private(set) var pendingPhoto: AskPendingPhoto? {
+    private(set) var pendingPhoto: AskPendingPhoto? {
         didSet { composerRevision &+= 1 }
     }
 
@@ -679,7 +683,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     }
 
     /// Take the waiting photo back out of the composer.
-    public func removePhoto() {
+    func removePhoto() {
         pendingPhoto = nil
     }
 
@@ -887,7 +891,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// Pass over a chip: it doesn't come back in this thread. A follow-up on
     /// offer is passed over by its words, and any other chip by its id
     /// (`declinedFollowUps`).
-    public func decline(_ starter: AskStarter) {
+    func decline(_ starter: AskStarter) {
         if followUps.contains(starter) {
             declinedFollowUps.insert(starter.text)
         } else {
@@ -925,7 +929,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// read back from disk has neither its pixels nor its scope, so its
     /// question goes on the words alone, and the thread says so under it when
     /// a photo went with it.
-    public func retry(_ turn: Turn) {
+    func retry(_ turn: Turn) {
         guard !questionWaits, !isChangingChat, let last = turns.last, last.id == turn.id, last.failure != nil,
               last.canAskAgain else {
             return
@@ -937,14 +941,14 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// Ask again: the same question over the thread as it stands, as a new
     /// turn asked as `.followUp`. The reader wants a different answer, not
     /// the failed one retried.
-    public func askAgain(_ turn: Turn) {
+    func askAgain(_ turn: Turn) {
         start(turn.question, origin: .followUp, photo: turn.photo, image: turn.photoImage, scope: turn.scope)
     }
 
     /// "Another pick": the question again, over the thread as it stands, for
     /// something other than what the answer chose. The engine runs it hotter
     /// and tells the model what not to choose again.
-    public func rerollPick(_ turn: Turn) {
+    func rerollPick(_ turn: Turn) {
         start(turn.question, origin: .reroll, photo: turn.photo, image: turn.photoImage, scope: turn.scope)
     }
 
@@ -1926,7 +1930,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
 
     /// Whether this domain keeps chats to go back to. A per-launch domain
     /// forgets a chat with the process, so there is nothing to list.
-    public var offersHistory: Bool { keeper.keepsChats }
+    var offersHistory: Bool { keeper.keepsChats }
 
     /// The chat on screen as the history list shows it, above the earlier
     /// ones: the turns New Chat would file. Nil until one of them has ended.
@@ -2142,7 +2146,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// reach (`AskStage`), and which first screen shows, if any. It changes
     /// with the thread's shape, with a turn starting or ending, and with
     /// which first screen applies, never with a snapshot's words alone.
-    public var stage: AskStage {
+    var stage: AskStage {
         AskStage.of(
             turnIDs: shape.ids, lastHasText: shape.lastHasText,
             lastIsComplete: shape.lastIsComplete, isThinking: isThinking,
@@ -2197,7 +2201,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     }
 
     /// The reason nothing can serve, or nil while something can.
-    public var unavailability: AskUnavailability? { status.unavailability }
+    var unavailability: AskUnavailability? { status.unavailability }
 
     /// Which tier the caption names: the one answering the turn in flight, and
     /// otherwise the one that would answer next.
@@ -2219,7 +2223,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// the saved thread to be read or the chat to change, the store is
     /// thinking, but the newest turn on screen belongs to another chat, and
     /// its tier says nothing about the question waiting.
-    public var captionTier: AskTier? {
+    var captionTier: AskTier? {
         guard isThinking, !shape.ids.isEmpty, !shape.lastIsComplete else { return status.nextTier }
         return shape.lastTier ?? status.nextTier
     }
@@ -2258,7 +2262,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// `hasKeptConversation`.** With no conversation kept and no tail for a
     /// recap, a chip's "which of those…" would reach a model with nothing to
     /// resolve "those" against.
-    public var followUps: [AskStarter] {
+    var followUps: [AskStarter] {
         guard let last = turns.last, last.isComplete, last.failure == nil else { return [] }
         guard hasKeptConversation else { return [] }
         // A follow-up the reader said not to suggest stays gone for the thread,
@@ -2279,10 +2283,10 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// or one handed down to the other tier) carries the recap and the steer.
     /// An answer the domain gave without a model offers it too, and the
     /// domain's own answer decides what comes back.
-    public var offersAnotherPick: Bool {
+    var offersAnotherPick: Bool {
         guard !isThinking, let last = turns.last, last.failure == nil, last.canAskAgain,
               let answer = last.answer, !answer.isTruncated, !answer.tiles.isEmpty else { return false }
-        if let kind = answer.questionKind, AskQuestionKind.showNoTiles.contains(kind) { return false }
+        if let kind = answer.questionKind, AskQuestionKind.numberOrYesNo.contains(kind) { return false }
         return domain.isRerollable(answer, question: last.question)
     }
 
@@ -2292,7 +2296,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// Mac's included, once StoreKit has said so (`AskDiagnostics.isTestFlight`),
     /// or a host that turns it on (`AskDiagnostics.enabledByApp`). A verdict
     /// keeps the session's feedback attachment only while it holds (`rate`).
-    public var offersFeedback: Bool { diagnosticsAreEnabled() }
+    var offersFeedback: Bool { diagnosticsAreEnabled() }
     @ObservationIgnored private let diagnosticsAreEnabled: () -> Bool
 
     /// Whether the newest turn's prose is still drawing in at `now`. The turns

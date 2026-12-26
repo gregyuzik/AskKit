@@ -20,6 +20,15 @@ nonisolated public struct AskExpectation: Codable, Sendable {
     public var says: [AskWording]
     /// What neither the words nor a tile may hold.
     public var never: [String]
+    /// Titles the words may name only where the turn read them. Naming one it
+    /// never read is an invention.
+    public var onlyIfRead: [String] {
+        get { titlesToRead ?? [] }
+        set { titlesToRead = newValue.isEmpty ? nil : newValue }
+    }
+    /// Nil with none, so that a record kept by a version without it is still
+    /// read (`AskEvaluationReport`).
+    private var titlesToRead: [String]?
     /// The tiles under the answer.
     public var tiles: Tiles
     /// The confirmation card it offers. In a conversation the card is the
@@ -28,6 +37,11 @@ nonisolated public struct AskExpectation: Codable, Sendable {
     /// The question kinds that are right, when the kind matters
     /// (`AskDomain.questionKinds`).
     public var kinds: [AskQuestionKind]
+    /// Whether something grounds the answer (`AskAnswer.grounding`): `true`
+    /// where a tool, the app's search or the thread's rows should, and `false`
+    /// for a question to answer from the conversation alone, such as "thanks"
+    /// to a domain that keeps such answers (`AskGroundingPolicy.notRequired`).
+    public var grounding: Bool?
     /// The tool calls a right answer is made from, in Apple's words for them.
     /// With more than one, any of them will do. The calls of this turn alone
     /// are read, not those of the turns before it.
@@ -44,9 +58,11 @@ nonisolated public struct AskExpectation: Codable, Sendable {
         names: [AskWording] = [],
         says: [AskWording] = [],
         never: [String] = [],
+        onlyIfRead: [String] = [],
         tiles: Tiles = Tiles(),
         card: Card = .notOffered,
         kinds: [AskQuestionKind] = [],
+        grounding: Bool? = nil,
         tools: [TrajectoryExpectation] = [],
         language: String? = nil
     ) {
@@ -56,8 +72,34 @@ nonisolated public struct AskExpectation: Codable, Sendable {
         self.tiles = tiles
         self.card = card
         self.kinds = kinds
+        self.grounding = grounding
         self.tools = tools
         self.language = language
+        self.onlyIfRead = onlyIfRead
+    }
+
+    /// What `scenario` expects, for a question `AskEval` asks in the app too.
+    ///
+    /// An answer is held to its kinds, tiles, card and grounding, and to
+    /// inventing none of its titles, as it is there. `AskEval` only notes which
+    /// of the titles an answer names. Where it has to name one, add that to
+    /// `names`: your tests know what the library holds.
+    public init(_ scenario: AskScenario) {
+        self.init(
+            onlyIfRead: scenario.expectedTitles,
+            tiles: scenario.expectsNoTiles ? .noTiles : Tiles(),
+            card: scenario.expectsProposal.map { $0 ? .anyOffered : .notOffered } ?? .unchecked,
+            kinds: scenario.expectedKinds,
+            grounding: scenario.expectsGrounding
+        )
+    }
+
+    /// The parts `AskEval` checks too, checked as it checks them.
+    var shape: AskAnswerShape {
+        AskAnswerShape(
+            kinds: kinds, fewestTiles: tiles.fewest, mostTiles: tiles.most, offersCard: card.isOffered,
+            cardName: card.name, isGrounded: grounding, onlyIfRead: onlyIfRead
+        )
     }
 
     /// The tiles an answer may show. Titles are compared without case, accents
@@ -109,8 +151,24 @@ nonisolated public struct AskExpectation: Codable, Sendable {
         case notOffered
         /// The card `AskEvaluation.cardName` gives this name.
         case offered(String)
+        /// A card, whichever it is.
+        case anyOffered
         /// Any card, or none.
         case unchecked
+
+        /// Whether there should be a card, or nil where either will do.
+        var isOffered: Bool? {
+            switch self {
+            case .notOffered: false
+            case .offered, .anyOffered: true
+            case .unchecked: nil
+            }
+        }
+
+        /// The only card that will do, or nil for any.
+        var name: String? {
+            if case .offered(let name) = self { name } else { nil }
+        }
 
         public init(stringLiteral name: String) {
             self = .offered(name)

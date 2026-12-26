@@ -13,12 +13,15 @@ nonisolated struct AskChecks {
     let turn: AskTurnRecord
     let expectation: AskExpectation
 
+    /// The part of `expectation` that `AskEval` checks too.
+    private let shape: AskAnswerShape
     /// The answer's words, without the Markdown around them.
     private let words: String
 
     init(_ turn: AskTurnRecord, against expectation: AskExpectation) {
         self.turn = turn
         self.expectation = expectation
+        shape = expectation.shape
         words = AskAnswer<AskNoRow>(text: turn.text).plainText
     }
 
@@ -32,9 +35,11 @@ nonisolated struct AskChecks {
             names.map { check(AskMetric.names, $0) },
             says.map { check(AskMetric.says, $0) },
             never.map { check(AskMetric.never, $0) },
+            onlyIfRead.map { check(AskMetric.onlyIfRead, $0) },
             tiles.map { check(AskMetric.tiles, $0) },
             card.map { check(AskMetric.card, $0) },
             kind.map { check(AskMetric.kind, $0) },
+            grounding.map { check(AskMetric.grounding, $0) },
             language(locale: locale).map { check(AskMetric.language, $0) }
         ].compactMap(\.self)
     }
@@ -69,6 +74,11 @@ nonisolated struct AskChecks {
         }
     }
 
+    private var onlyIfRead: [String]? {
+        guard !shape.onlyIfRead.isEmpty else { return nil }
+        return shape.invented(in: turn.text, read: turn.rowsRead).map { "names “\($0)” and never read it" }
+    }
+
     private var tiles: [String]? {
         let expected = expectation.tiles
         guard expected != AskExpectation.Tiles() else { return nil }
@@ -80,10 +90,10 @@ nonisolated struct AskChecks {
             let strangers = turn.tiles.filter { tile in !only.contains { AskMatching.isTitle(tile, named: $0) } }
             if !strangers.isEmpty { faults.append("shows \(Self.list(strangers, "and"))") }
         }
-        if turn.tiles.count < expected.fewest {
+        if !shape.allowsAsFew(as: turn.tiles.count) {
             faults.append("shows \(Self.count(turn.tiles)), at least \(expected.fewest) expected")
         }
-        if let most = expected.most, turn.tiles.count > most {
+        if let most = expected.most, !shape.allowsAsMany(as: turn.tiles.count) {
             faults.append("shows \(Self.count(turn.tiles)), at most \(most) expected")
         }
         return faults
@@ -92,21 +102,22 @@ nonisolated struct AskChecks {
     /// Says nothing of an answer that offered no card and wasn't meant to: in
     /// an app with no cards it would pass every time, and say nothing.
     private var card: [String]? {
-        switch expectation.card {
-        case .unchecked: nil
-        case .notOffered: turn.card.map { ["offers the card \($0.name)"] }
-        case .offered(let name):
-            switch turn.card {
-            case nil: ["offers no card, \(name) expected"]
-            case let card?: card.name == name ? [] : ["offers the card \(card.name), \(name) expected"]
-            }
-        }
+        guard let isExpected = shape.offersCard, isExpected || turn.card != nil else { return nil }
+        guard !shape.allows(card: turn.card?.name) else { return [] }
+        let offers = turn.card.map { "offers the card \($0.name)" } ?? "offers no card"
+        return [isExpected ? "\(offers), \(shape.cardName ?? "one") expected" : offers]
     }
 
     private var kind: [String]? {
-        guard !expectation.kinds.isEmpty else { return nil }
-        if let kind = turn.kind, expectation.kinds.contains(kind) { return [] }
-        return ["taken for \(turn.kind?.rawValue ?? "no kind"), \(Self.list(expectation.kinds.map(\.rawValue))) expected"]
+        guard !shape.kinds.isEmpty else { return nil }
+        guard !shape.allows(kind: turn.kind) else { return [] }
+        return ["taken for \(turn.kind?.rawValue ?? "no kind"), \(Self.list(shape.kinds.map(\.rawValue))) expected"]
+    }
+
+    private var grounding: [String]? {
+        guard let isExpected = shape.isGrounded else { return nil }
+        guard !shape.allows(grounding: turn.grounding) else { return [] }
+        return [isExpected ? "nothing grounds it" : "grounded by \(turn.grounding?.rawValue ?? "nothing"), nothing expected"]
     }
 
     /// Nil where the answer's language can't be told, or the question's, when

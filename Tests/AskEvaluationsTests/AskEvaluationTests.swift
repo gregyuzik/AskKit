@@ -67,6 +67,102 @@ import Testing
         #expect(turn.isRight)
     }
 
+    // MARK: - A question the app asks too
+
+    /// A question of the app's own (`AskScenario`), what the model replies to
+    /// it, and whether that reply is right.
+    nonisolated struct InBoth: Sendable, CustomTestStringConvertible {
+        let scenario: AskScenario
+        let reply: @Sendable () -> ScriptedReply
+        let isRight: Bool
+
+        var testDescription: String { scenario.id }
+
+        init(_ scenario: AskScenario, isRight: Bool, _ reply: @escaping @Sendable () -> ScriptedReply) {
+            self.scenario = scenario
+            self.reply = reply
+            self.isRight = isRight
+        }
+    }
+
+    nonisolated private static let loan = (tool: "lend_book", arguments: #"{"title": "1984", "to": "Sam"}"#)
+
+    /// One question, written once: `AskEval` in the app and `AskEvaluation` in
+    /// a test find the same answer right, and the same one wrong.
+    @Test(arguments: [
+        InBoth(.init(id: "nothing asked", question: "Which books do I own?"), isRight: true) {
+            .reading("You own 1984 and Housekeeping.", tiles: ["1984"])
+        },
+        InBoth(.init(id: "right kind", question: "How many books do I own?", expectedKinds: [.count]), isRight: true) {
+            var reply = ScriptedReply.reading("You own four books.")
+            reply.kind = "count"
+            return reply
+        },
+        InBoth(.init(id: "wrong kind", question: "How many books do I own?", expectedKinds: [.count]), isRight: false) {
+            var reply = ScriptedReply.reading("You own four books.")
+            reply.kind = "lookup"
+            return reply
+        },
+        InBoth(.init(id: "no tiles", question: "Which books do I own?", expectsNoTiles: true), isRight: true) {
+            .reading("You own four books.")
+        },
+        InBoth(.init(id: "a tile too many", question: "Which books do I own?", expectsNoTiles: true), isRight: false) {
+            .reading("You own Housekeeping.", tiles: ["Housekeeping"])
+        },
+        InBoth(.init(id: "a card", question: "Lend 1984 to Sam.", expectsProposal: true), isRight: true) {
+            ScriptedReply(calls: [loan], answer: "Confirm it.")
+        },
+        InBoth(.init(id: "no card", question: "Lend 1984 to Sam.", expectsProposal: true), isRight: false) {
+            .reading("You own 1984.")
+        },
+        InBoth(.init(id: "a card nobody asked for", question: "Do I own 1984?", expectsProposal: false), isRight: false) {
+            ScriptedReply(calls: [loan], answer: "Confirm it.")
+        },
+        InBoth(.init(id: "either will do", question: "Lend 1984 to Sam."), isRight: true) {
+            ScriptedReply(calls: [loan], answer: "Confirm it.")
+        },
+        InBoth(.init(id: "grounded", question: "Do I own 1984?", expectsGrounding: true), isRight: true) {
+            .reading("You own 1984.")
+        },
+        InBoth(.init(id: "grounded for nothing", question: "Do I own 1984?", expectsGrounding: false), isRight: false) {
+            .reading("You own 1984.")
+        },
+        InBoth(.init(id: "read", question: "Do I own 1984?", expectedTitles: ["1984", "Persuasion"]), isRight: true) {
+            .reading("You own 1984.")
+        },
+        InBoth(.init(id: "invented", question: "Do I own 1984?", expectedTitles: ["1984", "Persuasion"]), isRight: false) {
+            .reading("You own 1984 and Persuasion.")
+        }
+    ])
+    func theAppAndTheTestAgree(_ both: InBoth) async throws {
+        let sample = AskSample(both.scenario)
+        let scripted = try await Scripted([sample]) { _ in both.reply() }
+        let turn = try #require(try await scripted.record(of: sample).turns.first)
+        #expect(turn.isRight == both.isRight, "\(turn.checks)")
+
+        let outcome = await AskEval(domain: ShelfDomain(), seam: scripted.seam).run(both.scenario)
+        #expect(outcome.isGood == both.isRight, "\(outcome.misses) \(outcome.invented)")
+        // The same question in the same words, from the same place.
+        #expect(outcome.failure == nil && outcome.rowsRead == turn.rowsRead.count)
+    }
+
+    /// The scenario's question, id and scope go with it, and the test adds
+    /// what it alone knows.
+    @Test func aScenarioIsASampleOfTheSameQuestion() throws {
+        let scenario = AskScenario(
+            id: "orwell", question: "What is there by Orwell?", scope: "books", expectedKinds: [.lookup],
+            expectedTitles: ["1984"], expectsNoTiles: true, expectsProposal: false, expectsGrounding: true
+        )
+        let sample = AskSample(scenario, group: "facts", locale: Locale(identifier: "en_GB"), isHeldOut: true) { $0.names = ["1984"] }
+        #expect(sample.id == "orwell" && sample.group == "facts" && sample.isHeldOut && sample.locale?.identifier == "en_GB")
+        let turn = try #require(sample.turns.first)
+        #expect(sample.turns.count == 1 && turn.question == scenario.question && turn.scope == "books" && turn.mode == .conversation)
+        let expected = try #require(turn.expectation)
+        #expect(expected.names == ["1984"] && expected.onlyIfRead == ["1984"] && expected.says.isEmpty && expected.never.isEmpty)
+        #expect(expected.tiles == .noTiles && expected.card == .notOffered && expected.kinds == [.lookup] && expected.grounding == true)
+        #expect(expected.tools.isEmpty && expected.language == nil)
+    }
+
     // MARK: - The ways to ask
 
     /// The same words asked another way are another question, and are called

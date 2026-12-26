@@ -434,7 +434,7 @@ nonisolated struct DemoDomain: AskDomain {
 
     /// Why these tiles, in the demo's plainest terms: which shelves, which
     /// years. The engine asks only of an answer that shows tiles and isn't a
-    /// count, a total or a yes or no (`AskQuestionKind.showNoTiles`), so this
+    /// count, a total or a yes or no (`AskQuestionKind.numberOrYesNo`), so this
     /// never has to decide that for itself. The shelves are joined as the
     /// reader's locale joins a list, never with an English ", ".
     func basis(for answer: AskAnswer<DemoRow>) -> String? {

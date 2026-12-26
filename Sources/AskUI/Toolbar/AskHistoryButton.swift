@@ -1,7 +1,7 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
 import AskCore
-public import SwiftUI
+import SwiftUI
 
 /// The reader's earlier chats, beside New Chat: the way back to a chat New
 /// Chat put away.
@@ -10,20 +10,18 @@ public import SwiftUI
 /// (`AskConversationStore.offersHistory`). Monochrome for the reason
 /// `AskNewChatButton` gives: without it, a `Label`'s icon renders black on
 /// glass.
-public struct AskHistoryButton: View {
+struct AskHistoryButton: View {
     private let action: () -> Void
 
     /// Creates the button.
     ///
-    /// - Parameter action: What a tap does. `AskScreen` loads the earlier
-    ///   chats and presents a list of its own. A host's own list loads them
-    ///   with `AskConversationStore.loadHistory()`, reads `history`, and opens
-    ///   or deletes one with `openThread(_:)` or `deleteThread(_:)`.
-    public init(action: @escaping () -> Void) {
+    /// - Parameter action: What a tap does: `AskScreen` loads the earlier
+    ///   chats and presents its list of them.
+    init(action: @escaping () -> Void) {
         self.action = action
     }
 
-    public var body: some View {
+    var body: some View {
         Button(action: action) {
             Label {
                 Self.title

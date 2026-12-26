@@ -222,6 +222,63 @@ import Testing
 
     // MARK: - Held to the scenario's shape
 
+    /// What a scenario asks of an answer's shape, and what an answer brings.
+    struct ShapeCase: Sendable, CustomTestStringConvertible {
+        var kinds: [AskQuestionKind] = []
+        var noTiles = false
+        var proposal: Bool?
+        var kind: AskQuestionKind?
+        var tiles: [String] = []
+        var offers = false
+        /// The misses as the table spells them, which a host reads.
+        let misses: [String]
+
+        var testDescription: String {
+            "kinds \(kinds) noTiles \(noTiles) proposal \(String(describing: proposal)) against "
+                + "\(kind?.rawValue ?? "no kind"), \(tiles.count) tiles, \(offers ? "a card" : "no card")"
+        }
+    }
+
+    /// Every verdict on a kind, on tiles and on a card, in the words the table
+    /// gives it. `AskChecksTests.theShapeAnAnswerIsHeldTo` holds
+    /// AskEvaluations to the same answers.
+    @Test(arguments: [
+        // Kinds: none listed asks for nothing.
+        ShapeCase(misses: []),
+        ShapeCase(kind: .lookup, misses: []),
+        ShapeCase(kinds: [.lookup, .pick], kind: .pick, misses: []),
+        ShapeCase(kinds: [.lookup, .pick], kind: .count, misses: ["KIND count, expected lookup or pick"]),
+        ShapeCase(kinds: [.count], misses: ["KIND none, expected count"]),
+        // Tiles: any number, unless there should be none.
+        ShapeCase(tiles: ["Rumours", "Kind of Blue"], misses: []),
+        ShapeCase(noTiles: true, misses: []),
+        ShapeCase(noTiles: true, tiles: ["Rumours"], misses: ["1 TILES, expected none"]),
+        ShapeCase(noTiles: true, tiles: ["Rumours", "Kind of Blue"], misses: ["2 TILES, expected none"]),
+        // A card: nil asks for neither.
+        ShapeCase(offers: true, misses: []),
+        ShapeCase(proposal: true, offers: true, misses: []),
+        ShapeCase(proposal: true, misses: ["NO CARD, expected one"]),
+        ShapeCase(proposal: false, misses: []),
+        ShapeCase(proposal: false, offers: true, misses: ["CARD, expected none"]),
+        // All three at once, in the table's order.
+        ShapeCase(
+            kinds: [.count], noTiles: true, proposal: true, kind: .lookup, tiles: ["Rumours"],
+            misses: ["KIND lookup, expected count", "1 TILES, expected none", "NO CARD, expected one"]
+        )
+    ])
+    func theShapeAnAnswerIsHeldTo(_ shape: ShapeCase) async {
+        let (eval, seam) = makeEval()
+        var script = grounded("On your shelf.", kind: shape.kind, tiles: shape.tiles)
+        if shape.offers { script.proposal = AskProposal(title: "Mark it as lent", actionLabel: "Mark as lent") }
+        seam.session(for: .privateCloud).script(script)
+        let outcome = await eval.run(AskScenario(
+            id: "shape", question: "q", expectedKinds: shape.kinds, expectsNoTiles: shape.noTiles, expectsProposal: shape.proposal
+        ))
+        #expect(outcome.failure == nil && outcome.tiles == shape.tiles.count && outcome.proposed == shape.offers)
+        #expect(outcome.misses.map(\.line) == shape.misses)
+        #expect(outcome.isGood == shape.misses.isEmpty)
+    }
+
     @Test func aKindOutsideTheScenariosListIsAMiss() async {
         // A count answered as a lookup misses, even when it names nothing it
         // had not read.

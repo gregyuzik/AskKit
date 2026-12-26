@@ -143,7 +143,7 @@ nonisolated public struct AskExchange: Sendable, Equatable {
     /// writes none (`AskRecordedExchange.init(restoring:shape:)`): a seed
     /// reads the same whether or not the app relaunched.
     static func shown<Row: AskRow>(_ answer: AskAnswer<Row>, showsEveryMatch: Bool) -> AskReplySnapshot {
-        let writesNoTiles = answer.questionKind.map(AskQuestionKind.showNoTiles.contains) == true
+        let writesNoTiles = answer.questionKind.map(AskQuestionKind.numberOrYesNo.contains) == true
         return AskReplySnapshot(
             answer: answer.text,
             questionKind: answer.questionKind?.rawValue,
@@ -202,11 +202,11 @@ nonisolated struct AskRecordedExchange: Sendable {
     /// no rows.
     ///
     /// **A count, a total or a yes-or-no writes no tiles**
-    /// (`AskQuestionKind.showNoTiles`): the titles its tail holds can be the
+    /// (`AskQuestionKind.numberOrYesNo`): the titles its tail holds can be the
     /// rows its prose named, which the store widened it with for the recap.
     /// Whether it showed every match isn't kept, so it reads as not.
     init(restoring tail: AskThreadTail, shape: AskReplyShape) {
-        let showedNoTiles = tail.questionKind.map { AskQuestionKind.showNoTiles.contains(AskQuestionKind(rawValue: $0)) }
+        let showedNoTiles = tail.questionKind.map { AskQuestionKind.numberOrYesNo.contains(AskQuestionKind(rawValue: $0)) }
         self.init(
             tail: tail,
             exchange: AskExchange(

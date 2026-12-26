@@ -743,7 +743,7 @@ nonisolated public protocol AskDomain: Sendable {
     /// sentiment, never a percentage. Nil for no line, which is the default.
     ///
     /// Asked only of an answer that shows tiles and whose kind isn't in
-    /// `AskQuestionKind.showNoTiles`. Resolve it against your own bundle, for
+    /// `AskQuestionKind.numberOrYesNo`. Resolve it against your own bundle, for
     /// the reason `phrase(for:)` gives.
     func basis(for answer: AskAnswer<Row>) -> String?
 

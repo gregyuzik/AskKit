@@ -1,7 +1,7 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
 import Accessibility
-public import AskCore
+import AskCore
 public import Foundation
 
 /// Accessibility identifiers for the Ask screen.
@@ -188,11 +188,11 @@ nonisolated public enum AskAccessibility {
 ///
 /// It says nothing for a turn still in flight: a wait row isn't an ending, and
 /// announcing one would interrupt the reader mid-question.
-nonisolated public enum AskAnnouncement {
+nonisolated enum AskAnnouncement {
 
     /// The line for `turn`'s ending, or nil when there is no turn or it is
     /// still in flight. A failure is heard as its `message`.
-    public static func terminal<Row: AskRow>(for turn: AskTurn<Row>?) -> String? {
+    static func terminal<Row: AskRow>(for turn: AskTurn<Row>?) -> String? {
         guard let turn, turn.isComplete else { return nil }
         if let failure = turn.failure { return failure.message }
         if turn.answer?.isTruncated == true {
@@ -253,7 +253,7 @@ nonisolated public enum AskAnnouncement {
     /// returned (`AskProposalOutcome.performing`): nothing has come of it yet.
     /// A card read back with it, and nothing carrying it out, says that nobody
     /// knows (`AskProposalPhase.outcomeUnknown`).
-    public static func proposal(_ outcome: AskProposalOutcome) -> String? {
+    static func proposal(_ outcome: AskProposalOutcome) -> String? {
         switch outcome {
         case .confirmed(let line):
             line ?? String(

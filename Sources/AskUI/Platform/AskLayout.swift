@@ -38,7 +38,7 @@ nonisolated public enum AskLayout {
     ///
     /// A ceiling, not a quota. A host whose domain has fewer questions to ask
     /// shows fewer, and no filler is invented to reach the number.
-    public static var starterBank: Int {
+    static var starterBank: Int {
         #if os(macOS) || os(visionOS)
         8
         #else
@@ -90,7 +90,7 @@ nonisolated public enum AskLayout {
     /// a column at the default size is a few letters at the largest. A tile
     /// with words in it wants columns that widen with the text, as
     /// `AskDefaultTiles` has of its own.
-    public static func tileColumns(for count: Int, tallestAspect: CGFloat = 1, spacing: CGFloat = 8) -> AskTileColumns {
+    static func tileColumns(for count: Int, tallestAspect: CGFloat = 1, spacing: CGFloat = 8) -> AskTileColumns {
         let scale = tallestAspect.isFinite ? min(1, max(narrowestAspect, tallestAspect)) : 1
         return switch count {
         case 1: .adaptive(minimum: 150 * scale, maximum: 160 * scale, spacing: spacing)
@@ -183,7 +183,7 @@ nonisolated enum AskSentences {
 extension View {
     /// Centers this in the available width, no wider than the reading measure
     /// (`AskLayout.readingWidth`).
-    public func askReadingColumn() -> some View {
+    func askReadingColumn() -> some View {
         frame(maxWidth: AskLayout.readingWidth)
             .frame(maxWidth: .infinity)
     }

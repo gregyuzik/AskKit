@@ -17,8 +17,9 @@ VoiceOver follows what changes on the Ask screen, links in an answer can be read
 iPad's menu bar has Ask's commands. Menu icons and AskKit's quieter text are easier to read in dark mode and in
 an app that sets text colors of its own. What a reader does to a card is kept, as a chat opens and during the
 next question, and a Siri question leaves the open chat its cards. An evaluation no longer counts an answer it
-couldn't judge as right. The new API is an addition. A host that wrote a session or an engine of its own
-has one method to change (below); any other updates with no change to its code.
+couldn't judge as right. A host that wrote a session or an engine of its own has one method to change, and one
+that names `AskQuestionKind.showNoTiles` or a piece of the screen has that to change (all below); any other
+updates with no change to its code.
 
 ### Added
 
@@ -44,6 +45,16 @@ has one method to change (below); any other updates with no change to its code.
   `.commands` in `#if os(macOS)` widens it to `#if os(iOS) || os(macOS)`.
 - **Earlier Chats in the menu bar**, under New Chat: it opens the focused window's list. It is disabled in an
   app that keeps no chats, and while the list is on screen beside iPhone Duo's fold.
+- **`AskEvaluations`: a question you ask in the app and in a test is written once.** `AskSample(_:)` makes a
+  sample of an `AskScenario`, the question `AskEval` asks in the app, with its `id`, its `scope` and what it
+  expects, and `AskExpectation(_:)` makes the expectation alone. The same checks judge both, so an answer that is
+  wrong in the app is wrong in the test. Add what only the test knows:
+  `AskSample(scenario) { $0.names = ["The Dispossessed"] }`.
+- **`AskExpectation.grounding`, `AskExpectation.onlyIfRead` and `AskExpectation.Card.anyOffered`**: whether
+  something grounds the answer, titles it may name only where it read them, and a card, whichever it is. A
+  scenario could ask for each of these already. The first two have metrics, `AskMetric.grounding` and
+  `AskMetric.onlyIfRead`. An expectation that sets none of them is checked as before, and a call to
+  `AskExpectation`'s initializer compiles as it is.
 
 ### Changed
 
@@ -82,6 +93,28 @@ has one method to change (below); any other updates with no change to its code.
   line, or draw the text from `.answer` alone.
 - **Typing a question builds the question bar and nothing around it.** Each letter also built the first screen
   or the chat's scroll view again.
+- **The pieces `AskScreen` is built from are internal now (breaking).** An app customizes the screen with its
+  builders and modifiers, and public, each piece kept the screen from changing. An app that names none of these
+  changes nothing. Gone from the public API, with what to use instead:
+  - the views `AskComposer`, `AskChipRow`, `AskFirstScreen`, `AskNewChatButton`, `AskHistoryButton`,
+    `AskJumpToLatestPill` and `AskTierCaption`, and the modifiers `askTierCaption(_:)` and
+    `askReadingColumn()`: use `AskScreen`, or for the last `frame(maxWidth: AskLayout.readingWidth)`. For New
+    Chat of your own, a button that calls `startOver()` and is enabled while `hasTurns`; for the chats, a list
+    of `history` and `currentSummary`; for the tier's name in a bar, `status.nextTier` in your own words.
+  - `AskLayout.starterBank` and `AskLayout.tileColumns(for:tallestAspect:spacing:)`: `AskTileGrid` lays
+    pictures out in those columns unless you give it columns of your own.
+  - `AskAnnouncement`, `AskStage` and `AskPendingPhoto`: AskKit tells VoiceOver how a turn ended. For a card
+    your own control confirms, speak `proposalAnnouncement`.
+  - of `AskConversationStore`: `threadGeneration`, `lastTerminalTurn`, `overview`, `declinedStarters`,
+    `hasRestored`, `composerFocusRequest`, `pendingPhoto`, `removePhoto()`, `decline(_:)`, `retry(_:)`,
+    `askAgain(_:)`, `rerollPick(_:)`, `offersHistory`, `stage`, `unavailability`, `captionTier`, `followUps`,
+    `offersAnotherPick` and `offersFeedback`. Read `status` for `unavailability` and the tier,
+    `availableStarters` for what `declinedStarters` left out, and your domain for `overview()`. To ask a turn's
+    question again, call `ask(_:origin:)` with it.
+- **`AskQuestionKind.showNoTiles` is `AskQuestionKind.numberOrYesNo` (breaking).** The set is the same: a count,
+  a total and a yes-or-no. The old name said what it no longer decides, since a yes-or-no can show tiles.
+- **A tile with a button style of your own (`AskItemLink(id:style:)`) keeps its type in a grid.** The whole link
+  was an `AnyView`. It looks, presses and reads to VoiceOver as it did.
 
 ### Fixed
 
