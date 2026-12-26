@@ -1049,6 +1049,16 @@ A domain whose `persistence` is `.thread` (the default) keeps the thread in
   again, and a chat set aside put back with its filing write an answer without the rows that didn't
   decode, as the screen shows it; only a proposal's late outcome leaves a filing holding such a row as
   it is, and the card reads back with the outcome unknown.
+- **A turn keeps its id.** Each is saved with the `UUID` it was asked with (`AskThreadEntry.id`), and a
+  turn read back has it, so the turn is the same one in every copy of its chat, on screen again and at
+  the next launch. Files written before turns were saved with their ids hold none, and an earlier build
+  that saves a chat again drops them, since it writes only the keys it knows. A turn with none, or one
+  that isn't a UUID, gets the id its question and its date give (`AskTurnID`), the same at every read
+  and in every build: two copies with no ids agree, and a copy with none is matched with one that has
+  them by the id that one's own question and date give (`AskThreadEntry.isSameTurn(as:)`). Several turns
+  of one file under one id each get that id too, so no turn is taken for another. A turn with no date,
+  as in files from before 0.1.0, has its words alone to go by; two chats can open with the same
+  ones, so it never tells which chat it is in, and it gets an id of its own as it is put on screen.
 - **Read once, and stamped.** Every turn is saved with the stamp of the reply reader that read it
   (`AskThreadEntry.replyReader`, `AskReplyReader.version`), and a stamped turn reads back as it was saved,
   whatever it holds: the engine read its prose and follow-ups as the model wrote them (step 7 and 9 of
@@ -1095,6 +1105,10 @@ New Chat files the finished turns into `AskThreadArchive`:
 - at most 50 chats, the oldest going first, never the chat just filed;
 - the chat files are the record, and every read of the index adds any chat file it doesn't name;
 - a filing it can't read whole is never replaced: the chat is filed beside it;
+- a chat is known by its turns, so nothing beside the thread says which filing is its own: a filing is
+  this chat's where the chat holds the turn it opened with, or the turn it ended on, whose ids the index
+  lists (`AskThreadSummary.isSameChat(as:)`). An index an earlier build wrote lists no ids, and those two
+  turns' dates tell;
 - New Chat and an open file the chat on screen in one write, which takes a provisional filing's place; an
   open files it again, each filing replacing the last, while the reader marks it meanwhile (a verdict,
   a card's answer).
@@ -1102,13 +1116,19 @@ New Chat files the finished turns into `AskThreadArchive`:
 The History button lists these chats, opens one, and deletes one or all. A chat deleted while it opens
 opens nothing, and the chat on screen stays as it was.
 
+**A chat opened again opens as any chat does**, though its turns have the ids they had: at its end, with
+its evidence rows closed, nothing drawn in and nothing announced. So what the screen keeps for a turn
+while its chat is up, it keeps by the turn and by which showing of a chat that is (`AskShownTurn`,
+`AskConversationStore.showing`), and never by the id alone.
+
 **One chat in two places is joined.** A New Chat whose clear failed, or an open cut short, leaves the
 chat in both the thread and a filing. A thread read at launch or again is joined with a filing of the
 same chat, as is the chat on screen when that filing is opened: every turn either copy holds, in the
 order asked, but a failed turn the other copy asked again, each turn both hold keeping what either
 settled, such as a proposal's outcome or a verdict (a perform still out counts as further than a
-failure, which may be the attempt before the reader confirmed again). The join is written as the
-thread, and the filing goes once that write took and every one of its turns decoded.
+failure, which may be the attempt before the reader confirmed again), and the id the thread or the
+screen has it by. The join is written as the thread, and the filing goes once that write took and every
+one of its turns decoded.
 
 **The only copy is never what gets deleted.**
 - New Chat clears the thread only once the chat is filed; a clear that fails then is owed, like Delete
@@ -1213,11 +1233,10 @@ the thread back. `perform` runs off the main actor and nothing waits for it, so 
 chat opening go ahead while it runs, even if it never returns. Its outcome is written onto the turn
 wherever that is when it returns: on screen, in its chat opened again (whose card shows it under way
 until then), in an ended chat's filing, or in the copy New Chat kept of a chat the archive refused, set
-aside beside the thread or held in its place. A turn is known there by its question and when it was asked,
-as a join knows one, since one read back gets a new identity. A card read back with its yes still out and
-nothing in the process carrying it out, as after an app quit, takes no tap and says that it can't tell,
-since its outcome is unknown and confirmed again it could be done twice. So does one whose outcome this
-build can't decode, such as a case a later AskKit wrote.
+aside beside the thread or held in its place. The turn has the same id in each of them. A card read
+back with its yes still out and nothing in the process carrying it out, as after an app quit, takes no
+tap and says that it can't tell, since its outcome is unknown and confirmed again it could be done twice.
+So does one whose outcome this build can't decode, such as a case a later AskKit wrote.
 
 ### An answer for an App Intent
 
