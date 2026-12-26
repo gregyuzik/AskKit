@@ -622,8 +622,13 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         return seeds.withLock { $0 }
     }
 
+    /// Where `newestToolEntries()` can be made to wait, as the read a finished
+    /// turn's exchange enters the record with.
+    let newestEntriesHold = TestHold()
+
     func newestToolEntries() async -> [Transcript.Entry]? {
-        keepsNewestEntries.withLock { $0 } ? toolEntries.withLock { $0 } : nil
+        await newestEntriesHold.pass()
+        return keepsNewestEntries.withLock { $0 } ? toolEntries.withLock { $0 } : nil
     }
 
     /// Returns once a held generation is waiting, however long a loaded run
@@ -881,7 +886,8 @@ nonisolated final class FakeBuiltSession: AskSession, @unchecked Sendable {
     }
 
     func newestToolEntries() async -> [Transcript.Entry]? {
-        base.keepsNewestEntries.withLock { $0 } ? toolEntries.withLock { $0 } : nil
+        await base.newestEntriesHold.pass()
+        return base.keepsNewestEntries.withLock { $0 } ? toolEntries.withLock { $0 } : nil
     }
     func tokenCount(of entries: [Transcript.Entry]) async -> Int? { await base.tokenCount(of: entries) }
     func fixedTokenCost(for shape: AskReplyShape) async -> Int? { await base.fixedTokenCost(for: shape) }

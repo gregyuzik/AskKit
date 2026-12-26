@@ -180,6 +180,117 @@ extension AskEngineTests {
             == "A card offered this: Lend Rumours to Sam (Lend). \(says)")
     }
 
+    /// What a seed says of `lend` once it is done.
+    private static let done = "A card offered this: Lend Rumours to Sam (Lend). It was confirmed and is done. Lent to Sam."
+
+    /// The reader's yes to `lend`, and what came of it.
+    private func confirmTheCard(on engine: AskEngine<FakeDomain>) async {
+        await engine.noteOutcome(.performing, of: Self.lend)
+        await engine.noteOutcome(.confirmed("Lent to Sam"), of: Self.lend)
+    }
+
+    /// `question`'s turn, whose generation on `session` is held once it has
+    /// drawn until the card's outcome has landed and `then` has run.
+    private func ask(
+        _ question: String, of engine: AskEngine<FakeDomain>, holding session: FakeSession,
+        then: () async -> Void = {}
+    ) async throws -> TurnRecording {
+        let turn = Task { await record(engine.ask(question)) }
+        try await session.generationIsHeld()
+        await confirmTheCard(on: engine)
+        await then()
+        session.releaseGeneration()
+        return await valueOf(turn)
+    }
+
+    /// A generation that has drawn "Two." and is held there.
+    private func held() -> FakeSession.Script {
+        var script = grounded("Two.")
+        script.holdsAfterSnapshots = true
+        return script
+    }
+
+    /// **An outcome that lands while the next question is being answered
+    /// is kept**, whether that turn runs on a new session or on a kept one:
+    /// what the turn writes back as it ends is the record as it found it. The
+    /// session made for the question after it says the card is done.
+    @Test(arguments: [1, 2]) func anOutcomeMidTurnReachesTheNextSeed(turnsASession: Int) async throws {
+        var domain = FakeDomain()
+        domain.maxTurnsOverride = turnsASession
+        let (engine, session, _) = makeDeviceEngine(domain: domain)
+        let isKept = turnsASession == 2
+        session.scripts([offers()] + (isKept ? [grounded("Six.")] : []) + [held()])
+        _ = await record(engine.ask("Lend Rumours to Sam."))
+        if isKept { _ = await record(engine.ask("How many records do I own?")) }
+        await engine.settledWarm()
+        let seeds = session.seededRecords.withLock { $0 }.count
+        #expect(session.seededRecords.withLock { $0 }.last?.record.first?.reply.answer == Self.waiting)
+
+        #expect(try await ask("How many books?", of: engine, holding: session).answer?.text == "Two.")
+        await engine.settledWarm()
+        let seeded = session.seededRecords.withLock { $0 }
+        #expect(seeded.count == seeds + 1, "the turn took the session it was warmed, and the next question's is new")
+        #expect(seeded.last?.record.map(\.reply.answer) == [Self.done] + (isKept ? ["Six."] : []) + ["Two."])
+    }
+
+    /// **A hand-down carries it too**: the thread's record, taken as the turn
+    /// began, goes along to the next tier, and into what that tier's turn
+    /// leaves, answered or stopped.
+    @Test(arguments: [false, true]) func anOutcomeMidTurnGoesDownWithAHandDown(isStopped: Bool) async throws {
+        var domain = FakeDomain()
+        domain.maxTurnsOverride = 1
+        let (engine, seam, _) = makeEngine(domain: domain)
+        let (cloud, device) = (seam.session(for: .privateCloud), seam.session(for: .onDevice))
+        for session in [cloud, device] { session.seeds.withLock { $0 = true } }
+        cloud.scripts([offers(), FakeSession.Script(error: AskError.privateCloudUnreachable, holdsAfterSnapshots: true)])
+        device.script(held())
+        _ = await record(engine.ask("Lend Rumours to Sam."))
+
+        let turn = Task { await record(engine.ask("How many books?")) }
+        try await cloud.generationIsHeld()
+        await confirmTheCard(on: engine)
+        cloud.releaseGeneration()
+        try await device.generationIsHeld()
+        // The device alone serves from here, so the turn's end warms there.
+        seam.set([.serving(.onDevice)])
+        if isStopped { await engine.stop() }
+        device.releaseGeneration()
+        let recording = await valueOf(turn)
+        #expect(recording.restarts == [.onDevice] && (recording.error is CancellationError) == isStopped)
+        await engine.settledWarm()
+        #expect(device.seededRecords.withLock { $0 }.map { $0.record.map(\.reply.answer) } == [[Self.done], [Self.done, "Two."]])
+    }
+
+    /// **A stopped turn keeps it**: what the thread said stays, with what
+    /// became of its card and the words the reader saw.
+    @Test func anOutcomeMidTurnOutlivesAStop() async throws {
+        let (engine, session, _) = makeDeviceEngine()
+        session.scripts([offers(), held()])
+        _ = await record(engine.ask("Lend Rumours to Sam."))
+        let stopped = try await ask("How many books?", of: engine, holding: session) { await engine.stop() }
+        #expect(stopped.error is CancellationError)
+        await engine.settledWarm()
+        #expect(session.seededRecords.withLock { $0 }.last?.record.map(\.reply.answer) == [Self.done, "Two."])
+    }
+
+    /// **The card's own turn, before it has ended**: the card is on the
+    /// reader's screen while the engine still reads the exchange for its
+    /// record, which doesn't hold the card yet.
+    @Test func anOutcomeAheadOfTheCardsOwnRecordIsKept() async throws {
+        let domain = FakeDomain()
+        let (engine, session, _) = makeDeviceEngine(domain: domain)
+        session.script(offers())
+        // Run once the answer is out, ahead of that read.
+        domain.referentHook.set { session.newestEntriesHold.arm(once: true) }
+        let turn = Task { await record(engine.ask("Lend Rumours to Sam.")) }
+        await session.newestEntriesHold.isReached()
+        await confirmTheCard(on: engine)
+        session.newestEntriesHold.release()
+        #expect(await valueOf(turn).answer?.proposal == Self.lend)
+        await engine.settledWarm()
+        #expect(session.seededRecords.withLock { $0 }.last?.record.map(\.reply.answer) == [Self.done])
+    }
+
     /// Where the card's exchange has its tool calls, the output that offered
     /// it says what became of it, and goes on saying it once the exchange is
     /// an older one, whose rows are dropped.

@@ -122,6 +122,12 @@ public actor AskEngine<Domain: AskDomain> {
     /// thread rows a seeded session carries on from (`AskCollector.carry`).
     /// Nil for a thread read back from disk, whose rows went with its process.
     private var restoredCollector: AskCollector<Row>?
+    /// What became of the chat's cards, each by its proposal's id, as last
+    /// told (`noteOutcome(_:of:)`). Kept beside the record and applied as it
+    /// is read (`threadRecord`), not written into it as they land: a turn holds
+    /// a copy of the record across its generation and writes that back as it
+    /// ends, over anything written meanwhile. New Chat drops them.
+    private var cardOutcomes: [AskProposal.ID: AskProposalOutcome] = [:]
     /// Which chat the thread's state belongs to. `reset()` moves it on, and a
     /// turn begun in an earlier chat writes nothing back: not its session and
     /// not its recap, which the next chat's first question would otherwise
@@ -407,9 +413,13 @@ public actor AskEngine<Domain: AskDomain> {
 
     /// What the thread has said, as the next new session carries it on: the
     /// kept conversation's record, or the one a dropped session or a thread
-    /// read back left.
+    /// read back left, each card's exchange saying what became of it
+    /// (`cardOutcomes`). Whatever tells a model the record reads it here.
     private var threadRecord: [AskRecordedExchange] {
-        conversation?.recapRecord ?? restoredRecord
+        (conversation?.recapRecord ?? restoredRecord).map { exchange in
+            guard let card = exchange.tail.card, let outcome = cardOutcomes[card.id] else { return exchange }
+            return exchange.settled(card, with: outcome)
+        }
     }
 
     /// Start a warm (`warmThread`) in a task of the engine's own, which a
@@ -608,6 +618,7 @@ public actor AskEngine<Domain: AskDomain> {
         warm = nil
         restoredRecord = []
         restoredCollector = nil
+        cardOutcomes = [:]
     }
 
     /// Carry a thread read back from disk into the next session: its last
@@ -636,7 +647,7 @@ public actor AskEngine<Domain: AskDomain> {
         let record = tail.suffix(AskContinuation.recapDepth).map {
             AskRecordedExchange(restoring: $0, shape: replyShape)
         }
-        if !record.isEmpty, restoredCollector == nil, record.map(\.tail) == restoredRecord.map(\.tail) {
+        if !record.isEmpty, restoredCollector == nil, record.map(\.tail) == threadRecord.map(\.tail) {
             if warmsBetweenTurns, warming == nil, warm == nil { startWarm(.resume) }
             return
         }
@@ -649,14 +660,14 @@ public actor AskEngine<Domain: AskDomain> {
 
     /// What became of a card the thread put up, so what the model reads of that
     /// turn from the next new session on is true: that this was offered, and
-    /// whether it was done. Ignored for a card the engine's record doesn't
-    /// hold.
+    /// whether it was done. One that lands while a turn is in flight is told
+    /// from the next session on too, that turn's own card included. Ignored
+    /// for a card the engine's record doesn't hold.
     public func noteOutcome(_ outcome: AskProposalOutcome, of proposal: AskProposal) {
-        guard threadRecord.contains(where: { $0.tail.card?.id == proposal.id }) else { return }
-        if let record = conversation?.record {
-            conversation?.record = record.map { $0.settled(proposal, with: outcome) }
-        }
-        restoredRecord = restoredRecord.map { $0.settled(proposal, with: outcome) }
+        // A turn's card is on the reader's screen before the turn has put its
+        // exchange in the record.
+        guard inFlight != nil || threadRecord.contains(where: { $0.tail.card?.id == proposal.id }) else { return }
+        cardOutcomes[proposal.id] = outcome
         // The warm was seeded with the record as it was.
         warm = nil
         if warmsBetweenTurns, inFlight == nil { startWarm(.turnEnd) }
@@ -1005,7 +1016,7 @@ public actor AskEngine<Domain: AskDomain> {
         // either path the first attempt takes gives it up before a hand-down
         // can ask: a kept session is dropped with it, and a fresh one drops the
         // kept session before it streams.
-        let threadRecord = mode.joinsThread ? (conversation?.recapRecord ?? restoredRecord) : []
+        let threadRecord = mode.joinsThread ? self.threadRecord : []
         let threadCollector = mode.joinsThread ? (conversation?.collector ?? restoredCollector) : nil
         // What the turn has on the reader's screen: the prose and the rows its
         // attempt has sent since the last `.restarted`.
@@ -1445,7 +1456,7 @@ public actor AskEngine<Domain: AskDomain> {
         // a recap of it. The record survives the session it was said on, and
         // a thread read back from disk carries the one it had before this
         // process began.
-        let carried = mode.joinsThread ? (conversation?.recapRecord ?? restoredRecord) : []
+        let carried = mode.joinsThread ? threadRecord : []
         let carriedRows = mode.joinsThread ? (conversation?.collector ?? restoredCollector) : nil
         let carriedTail = carried.map(\.tail)
         // The session goes before the new one is built, and the record it
