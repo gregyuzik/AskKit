@@ -353,30 +353,14 @@ nonisolated package enum AskContinuation {
             .joined(separator: ", ")
     }
 
-    /// The prompt a follow-up sends: the question, and the titles the last
-    /// answer was about, so "which of those…" has a list behind it rather
-    /// than an inference. A kept session's follow-up sends it, and so does a
-    /// seeded session's first (`AskSession.seed(_:)`), the referent straight
-    /// before the question. Its head (`followUpPromptHead(referentTitles:)`)
-    /// is built apart, so whatever is built from the opening alone, such as
-    /// a prewarm's prefix, can't drift from the prompt. On device the engine
-    /// ends it with the answer language (`languageLine(_:tier:)`).
-    static func followUpPrompt(question: String, referentTitles: [String]) -> String {
-        followUpPromptHead(referentTitles: referentTitles) + AskPrompt.fencedQuestion(question)
-    }
-
-    /// A follow-up prompt's opening, known before its question is: the line
-    /// naming the titles the last answer was about (`referentLine(_:)`), or
-    /// nothing when it named none.
-    static func followUpPromptHead(referentTitles: [String]) -> String {
-        referentLine(referentTitles) ?? ""
-    }
-
     /// Everything a follow-up's prompt sends ahead of its fenced question, a
     /// kept session's and a seeded one's alike: the recap of what a seed
     /// left out, then `lead` (the photo lines, the scope's line and "Another
-    /// pick"'s steer, the turn's own), then the head
-    /// (`followUpPromptHead(referentTitles:)`).
+    /// pick"'s steer, the turn's own), then, straight before the question, the
+    /// titles the last answer was about (`referentLine(_:)`), so "which of
+    /// those…" has a list behind it rather than an inference. The engine
+    /// follows it with the fenced question and, on device, the answer language
+    /// (`languageLine(_:tier:)`).
     ///
     /// **One builder for the prompt and its prewarm.** `AskEngine` builds a
     /// follow-up's prompt with it, and the warm builds the prefix it passes
@@ -388,7 +372,7 @@ nonisolated package enum AskContinuation {
     /// eagerly and reduce latency for the future request"
     /// (`LanguageModelSession.prewarm(promptPrefix:)`).
     static func followUpPromptOpening(recap: String?, lead: String, referentTitles: [String]) -> String {
-        (recap ?? "") + lead + followUpPromptHead(referentTitles: referentTitles)
+        (recap ?? "") + lead + (referentLine(referentTitles) ?? "")
     }
 
     /// What every prompt an on-device session streams ends with when the
@@ -434,7 +418,7 @@ nonisolated package enum AskContinuation {
     /// the planner's alone, so only the planner takes it.
     ///
     /// **One line for both sessions**: a follow-up's prompt opens with it too
-    /// (`followUpPromptHead(referentTitles:)`). It names the titles and
+    /// (`followUpPromptOpening(recap:lead:referentTitles:)`). It names the titles and
     /// nothing more: what a word like "those" in the question refers to is
     /// the model's to read from it.
     static func referentLine(_ titles: [String]) -> String? {

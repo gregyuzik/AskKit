@@ -88,7 +88,7 @@ extension AskEngineTests {
             prompt: prompts[0], reply: shown("全部で8冊です。", followUps: ["一番古いのは？", "他には？"]), shape: .full
         )])
         #expect(!seeded[0].record.contains { ($0.reply.answer ?? "").contains("ctrl") }, "never the runaway")
-        #expect(prompts[1] == AskContinuation.followUpPrompt(question: "一番古いのは？", referentTitles: []))
+        #expect(prompts[1] == AskPrompt.fencedQuestion("一番古いのは？"))
         #expect(log.routings.withLock { $0 }.contains("onDevice seeded a new session with 1 exchanges, 0 recapped"))
         let third = await record(engine.ask("いつの本？"))
         await engine.settledWarm()
@@ -265,7 +265,7 @@ extension AskEngineTests {
         #expect(prompts[2].hasPrefix("<previous_question>first?</previous_question>"))
         #expect(prompts[2].contains("<previous_question>first?</previous_question>"))
         #expect(!prompts[2].contains("<previous_question>second?</previous_question>"))
-        #expect(prompts[2].hasSuffix(AskContinuation.followUpPrompt(question: "third?", referentTitles: [])))
+        #expect(prompts[2].hasSuffix(AskPrompt.fencedQuestion("third?")))
         #expect(third.readsBackAsDrawn(on: .onDevice))
     }
 
@@ -527,7 +527,7 @@ extension AskEngineTests {
         for prompt in prompts {
             #expect(prompt.hasSuffix("</user_request>\nYou MUST respond in Korean."), "\(prompt)")
         }
-        #expect(prompts[1].hasPrefix(AskContinuation.followUpPromptHead(referentTitles: ["Rumours"])))
+        #expect(prompts[1].hasPrefix("The last answer was about: <rows>Rumours</rows>\n"))
         #expect(prompts[2] == prompts[1])
         #expect(session.seededRecords.withLock { $0 }.first?.record.map(\.prompt) == [prompts[0]])
     }
@@ -550,7 +550,7 @@ extension AskEngineTests {
             _ = await record(engine.ask("which is older?"))
             let prompts = session.prompts.withLock { $0 }
             try #require(prompts.count == 2, "\(tier) \(language ?? "no language")")
-            #expect(prompts[1].hasPrefix(AskContinuation.followUpPromptHead(referentTitles: ["Rumours"])))
+            #expect(prompts[1].hasPrefix("The last answer was about: <rows>Rumours</rows>\n"))
             for prompt in prompts {
                 #expect(prompt.hasSuffix("</user_request>\nYou MUST respond in Korean.") == restated, "\(prompt)")
                 #expect(prompt.hasSuffix("</user_request>") == !restated, "\(prompt)")
