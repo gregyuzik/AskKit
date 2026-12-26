@@ -83,6 +83,41 @@ import Testing
         #expect(store.history.map(\.title) == (newChat ? ["Anything from 1969?"] : []))
     }
 
+    /// A yes is carried out only once it is on disk with its chat still on
+    /// screen. Its save is out as the chat ends: it lands, and the end's own
+    /// writes follow it, so nothing here can say the yes is kept, and the
+    /// domain is never asked. The filed card says it couldn't be done, and
+    /// Delete All Chats leaves no card.
+    @Test(arguments: [true, false])
+    func aYesWhoseChatEndsAsItIsSavedIsNeverCarriedOut(newChat: Bool) async throws {
+        let folder = try privateFolder()
+        defer { try? FileManager.default.removeItem(at: folder.folder) }
+        var domain = UIDomain()
+        domain.persistenceMode = .thread
+        let files = HeldFiles(thread: folder.thread, archive: folder.archive)
+        let store = makeStore(domain: domain, asker: ScriptedAsker(.init(events: [
+            .tier(.privateCloud),
+            .answer(AskAnswer(
+                text: "It is on your shelf.", proposal: AskProposal(title: "Mark it as lent", actionLabel: "Mark as lent")
+            ))
+        ])), files: files)
+        await ask("Can I lend The Peregrine to Sam?", of: store, over: files)
+
+        let saving = files.hold(.before(.save))
+        store.confirmProposal(try #require(store.turns.last))
+        await saving.isParked()
+        if newChat { store.startOver() } else { store.deleteAllThreads() }
+        saving.release()
+        await store.flushProposal()
+        #expect(domain.performed.proposals.isEmpty, "a yes no chat on disk holds was carried out")
+        var outcomes: [AskProposalOutcome?] = []
+        for chat in await files.archiveOnDisk.summaries() {
+            outcomes += await files.archiveOnDisk.entries(for: chat.id).entries.map(\.proposalOutcome)
+        }
+        #expect(outcomes == (newChat ? [.failed(nil)] : []))
+        #expect(await entriesOnDisk(folder.thread).isEmpty)
+    }
+
     /// A launch joins the thread with a filing of the same chat, and writes
     /// the join after every write before it. The chat ended by then, New Chat
     /// has filed it over that filing, and the join writes nothing.
