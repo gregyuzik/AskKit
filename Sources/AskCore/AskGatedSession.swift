@@ -21,67 +21,6 @@ nonisolated struct AskGatedSession: AskSession {
     /// generation gate.
     let onGeneration: @Sendable () -> Void
 
-    func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        let base = self.base
-        return gated {
-            base.stream(
-                prompt: prompt,
-                temperature: temperature,
-                reasoningLevel: reasoningLevel,
-                includeSchemaInPrompt: includeSchemaInPrompt
-            )
-        }
-    }
-
-    func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        let base = self.base
-        return gated {
-            base.stream(
-                prompt: prompt,
-                images: images,
-                temperature: temperature,
-                reasoningLevel: reasoningLevel,
-                includeSchemaInPrompt: includeSchemaInPrompt
-            )
-        }
-    }
-
-    /// Passed on with its shape: the default would stream the full reply
-    /// whatever a pass asked for.
-    func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool,
-        shape: AskReplyShape
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        let base = self.base
-        return gated {
-            base.stream(
-                prompt: prompt,
-                images: images,
-                temperature: temperature,
-                reasoningLevel: reasoningLevel,
-                includeSchemaInPrompt: includeSchemaInPrompt,
-                shape: shape
-            )
-        }
-    }
-
-    /// Passed on with its tool calling: the default would ask the session
-    /// underneath for none.
     func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         let base = self.base
         return gated { base.stream(request) }

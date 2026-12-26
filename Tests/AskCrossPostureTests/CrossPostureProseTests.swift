@@ -30,19 +30,6 @@ import Testing
         #expect(reply.followUps == ["And in Tokyo?", "What day is it?"])
     }
 
-    /// The shaped stream's default, asked off any actor of a session that
-    /// writes only the words-only stream: that stream, for either shape.
-    @Test func theShapedStreamsDefaultIsAskedWithoutThePosture() async throws {
-        let session: any AskSession = FullReplySession()
-        var answers: [String?] = []
-        for try await snapshot in session.stream(
-            prompt: "q", images: [], temperature: 0.4, reasoningLevel: nil, includeSchemaInPrompt: true, shape: .prose
-        ) {
-            answers.append(snapshot.answer)
-        }
-        #expect(answers == [FullReplySession.answer])
-    }
-
     /// A prose domain's turn, from a session that streams the full reply with
     /// a kind and a tile: the answer keeps its words and its follow-ups, says
     /// `other`, and shows nothing.
@@ -92,19 +79,14 @@ private struct ProseDomain: AskDomain {
 /// A sink that bridges none of the lines.
 private struct ProseQuietSink: AskLogSink {}
 
-/// A session written before reply shapes, with only the members `AskSession`
-/// has no default for: it streams the full reply, a kind and a tile included,
-/// whatever shape it is asked for.
+/// A session with only the members `AskSession` has no default for, which
+/// streams the full reply, a kind and a tile included, whatever shape it is
+/// asked for.
 private struct FullReplySession: AskSession {
     static let answer = "It is 14:05 in Lisbon."
     static let followUps = ["And in Tokyo?", "What day is it?"]
 
-    func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         AsyncThrowingStream { continuation in
             continuation.yield(AskReplySnapshot(
                 answer: Self.answer, questionKind: AskQuestionKind.count.rawValue, showsEveryMatch: true,
@@ -135,7 +117,7 @@ private struct FullReplySession: AskSession {
     }
 }
 
-/// A seam serving the device's tier with a session written before shapes.
+/// A seam serving the device's tier with a session that knows no shapes.
 private struct ProseSeam: AskModelSeam {
     let status: AskModelStatus
 

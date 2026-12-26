@@ -164,7 +164,7 @@ nonisolated final class AskToolCallBudget: Sendable {
             guard outputs.count == step.count else { return }
             let prompt = entries.lastIndex { if case .prompt = $0 { true } else { false } } ?? entries.startIndex
             throw AskCardIsUp(
-                toolEntries: AppleAskSession.toolEntries(of: entries[prompt...]) + outputs.map(Transcript.Entry.toolOutput)
+                toolEntries: AskTranscript.toolEntries(of: entries[prompt...]) + outputs.map(Transcript.Entry.toolOutput)
             )
         }
     }

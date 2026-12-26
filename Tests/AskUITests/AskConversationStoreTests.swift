@@ -2086,27 +2086,6 @@ import Testing
         #expect(store.turns.last?.scope == "records")
     }
 
-    @Test func aScopedQuestionStillReachesAnEngineThatKnowsNoScopes() async {
-        let store = AskConversationStore(
-            domain: UIDomain(),
-            engine: WordsOnlyAsker(),
-            thread: AskThreadStore<UIRow>(
-                appDirectory: "AskKitUITests",
-                url: temporaryLocation("askkit-words-scope").appendingPathExtension("json")
-            ),
-            archive: AskThreadArchive<UIRow>(
-                appDirectory: "AskKitUITests", directory: temporaryLocation("askkit-words-scope-archive")
-            ),
-            feedbackAttachments: AskFeedbackAttachments(
-                appDirectory: "AskKitUITests", directory: temporaryLocation("askkit-words-scope-feedback")
-            )
-        )
-        store.prefill("What should I play?", scope: "records", send: true)
-        await settle(store)
-        #expect(store.turns.last?.answer?.text == "Words.")
-        #expect(store.turns.last?.failure == nil)
-    }
-
     // MARK: - Another pick
 
     @Test func aPickWithTilesOffersAnotherPick() async throws {

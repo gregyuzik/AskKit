@@ -368,15 +368,12 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     /// one `AppleAskSession` builds from `AskToolCallingProfile` does. False
     /// by default, as a host's session that can't is.
     let followsToolCalling = Mutex(false)
-    /// The tool calling each request asked, in order: one entry a request
-    /// that came in by `stream(_:)`, whether or not this session follows it.
+    /// The tool calling each request asked, in order, whether or not this
+    /// session follows it.
     let toolCallingAsked = Mutex<[AskToolCalling]>([])
     /// Each generation's tool calling, step by step, as the profile gives it
     /// to the model: one entry a generation of a session that follows it.
     let toolCallingModes = Mutex<[[GenerationOptions.ToolCallingMode?]]>([])
-    /// The tool calling the next generation is held to, handed from
-    /// `stream(_:)` to the generation it starts.
-    private let pendingToolCalling = Mutex<AskToolCalling?>(nil)
 
     /// The tool calls a generation makes, and the mode of each of its steps,
     /// held to `calling` as the profile holds the model: a step whose tools
@@ -400,81 +397,32 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         return (state.calls, modes)
     }
 
-    /// The request's generation, held to its tool calling where this session
-    /// follows it.
+    /// The labels of the photos each generation was sent, in order — empty for
+    /// a generation sent none.
+    let imageLabels = Mutex<[[String]]>([])
+    /// The reply shape each generation asked for, in order.
+    let shapes = Mutex<[AskReplyShape]>([])
+
     func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         stream(request, on: nil)
     }
 
-    /// The request's generation on `build`, one session `FakeSeam` built, or
-    /// on this one used directly.
-    func stream(_ request: AskGenerationRequest, on build: FakeBuiltSession?) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+    /// The scripted generation in the shape asked for, held to its tool calling
+    /// where this session follows it, on `build`, one session `FakeSeam`
+    /// built, or on this one used directly. A prose reply has no kind and no
+    /// tiles, as `AppleAskSession`'s doesn't, so each snapshot goes out
+    /// without them, whatever the script wrote, and with the token cap it set.
+    func stream(
+        _ request: AskGenerationRequest, on build: FakeBuiltSession?
+    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         let calling = AskToolCalling(
             requiresToolCall: request.requiresToolCall, maximumToolCalls: request.maximumToolCalls,
             toolsAfterFirstCalls: request.toolsAfterFirstCalls
         )
         toolCallingAsked.withLock { $0.append(calling) }
-        if followsToolCalling.withLock({ $0 }) { pendingToolCalling.withLock { $0 = calling } }
-        return stream(
-            prompt: request.prompt, images: request.images, temperature: request.temperature,
-            reasoningLevel: request.reasoningLevel, includeSchemaInPrompt: request.includeSchemaInPrompt,
-            shape: request.shape, on: build
-        )
-    }
-
-    func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(
-            prompt: prompt, images: [], temperature: temperature,
-            reasoningLevel: reasoningLevel, includeSchemaInPrompt: includeSchemaInPrompt
-        )
-    }
-
-    /// The labels of the photos each generation was sent, in order — empty for
-    /// a generation sent none.
-    let imageLabels = Mutex<[[String]]>([])
-    /// The reply shape each generation asked for, in order. A generation that
-    /// came in by a stream with no shape, as `AskSession`'s default sends one,
-    /// adds nothing here.
-    let shapes = Mutex<[AskReplyShape]>([])
-
-    /// The scripted generation in the shape asked for. A prose reply has no
-    /// kind and no tiles, as `AppleAskSession`'s doesn't, so each snapshot
-    /// goes out without them, whatever the script wrote, and with the token
-    /// cap it set.
-    func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool,
-        shape: AskReplyShape
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(
-            prompt: prompt, images: images, temperature: temperature, reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt, shape: shape, on: nil
-        )
-    }
-
-    func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool,
-        shape: AskReplyShape,
-        on build: FakeBuiltSession?
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        shapes.withLock { $0.append(shape) }
-        let full = stream(
-            prompt: prompt, images: images, temperature: temperature,
-            reasoningLevel: reasoningLevel, includeSchemaInPrompt: includeSchemaInPrompt, on: build
-        )
-        guard shape == .prose else { return full }
+        shapes.withLock { $0.append(request.shape) }
+        let full = generation(request, held: followsToolCalling.withLock { $0 } ? calling : nil, on: build)
+        guard request.shape == .prose else { return full }
         let (prose, continuation) = AsyncThrowingStream<AskReplySnapshot, any Error>.makeStream()
         let task = Task {
             do {
@@ -492,40 +440,22 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         return prose
     }
 
-    func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(
-            prompt: prompt, images: images, temperature: temperature, reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt, on: nil
-        )
-    }
-
     /// The scripted generation, logged here for every build of the tier and,
     /// on `build`, kept as that session's own: its prompt, its transcript's
     /// tool calls and its newest tool entries.
-    func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool,
-        on build: FakeBuiltSession?
+    private func generation(
+        _ request: AskGenerationRequest, held calling: AskToolCalling?, on build: FakeBuiltSession?
     ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        build?.prompts.withLock { $0.append(prompt) }
-        imageLabels.withLock { $0.append(images.map(\.label)) }
-        prompts.withLock { $0.append(prompt) }
-        schemaFlags.withLock { $0.append(includeSchemaInPrompt) }
-        reasoningLevels.withLock { $0.append(reasoningLevel) }
-        temperatures.withLock { $0.append(temperature) }
+        build?.prompts.withLock { $0.append(request.prompt) }
+        imageLabels.withLock { $0.append(request.images.map(\.label)) }
+        prompts.withLock { $0.append(request.prompt) }
+        schemaFlags.withLock { $0.append(request.includeSchemaInPrompt) }
+        reasoningLevels.withLock { $0.append(request.reasoningLevel) }
+        temperatures.withLock { $0.append(request.temperature) }
         var scripted = queued.withLock { $0.isEmpty ? nil : $0.removeFirst() } ?? state.withLock { $0 }
         // The script's tool calls are the ones its model wants: held to a
         // request's tool calling, it makes the ones the profile lets it.
-        if let calling = pendingToolCalling.withLock({ held in defer { held = nil }; return held }) {
+        if let calling {
             let (calls, modes) = Self.steps(
                 wanting: scripted.toolCallsAfter, readingForChange: scripted.readsForChange, held: calling
             )
@@ -805,35 +735,6 @@ nonisolated final class FakeBuiltSession: AskSession, @unchecked Sendable {
         self.index = index
     }
 
-    func stream(
-        prompt: String, temperature: Double, reasoningLevel: AskReasoningLevel?, includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        base.stream(
-            prompt: prompt, images: [], temperature: temperature, reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt, on: self
-        )
-    }
-
-    func stream(
-        prompt: String, images: [AskImageAttachment], temperature: Double, reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        base.stream(
-            prompt: prompt, images: images, temperature: temperature, reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt, on: self
-        )
-    }
-
-    func stream(
-        prompt: String, images: [AskImageAttachment], temperature: Double, reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool, shape: AskReplyShape
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        base.stream(
-            prompt: prompt, images: images, temperature: temperature, reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt, shape: shape, on: self
-        )
-    }
-
     func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         base.stream(request, on: self)
     }
@@ -899,77 +800,17 @@ nonisolated struct FakeSearchArguments: Sendable {
     var query: String
 }
 
-/// A session that writes the words-only stream and leaves the photo stream to
-/// `AskSession`'s default, as a session built outside AskKit may.
-nonisolated struct WordsOnlySession: AskSession {
-    func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        AsyncThrowingStream { continuation in
-            continuation.yield(AskReplySnapshot(
-                answer: "Words.", questionKind: nil, showsEveryMatch: nil, tiles: nil, followUps: nil
-            ))
-            continuation.finish()
-        }
-    }
-
-    func plan<Arguments: Generable & Sendable>(
-        _ type: Arguments.Type, instructions: String, prompt: String
-    ) async throws -> Arguments {
-        throw AskError.couldNotAnswer
-    }
-
-    func toolCallCount() async -> Int { 0 }
-    func usage() async -> AskUsage? { nil }
-    func contextSize() async -> Int? { nil }
-
-    func respond<Content: Generable & Sendable>(
-        _ type: Content.Type,
-        images: [AskImageAttachment],
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?
-    ) async throws -> Content {
-        throw AskError.couldNotAnswer
-    }
-
-    func prewarm(promptPrefix: String) async {}
-}
-
-/// A `FakeSession` behind a session written before reply shapes, as one
-/// built outside AskKit may be: it passes on every member but the shaped
-/// stream and the request's, so `AskSession`'s defaults answer those, the
-/// script's kind and tiles reach the engine whatever shape it asked for, and
-/// no tool calling it asked reaches the fake.
+/// A `FakeSession` behind a session that knows no reply shapes, as one built
+/// outside AskKit may: it streams the full reply whatever shape it is asked
+/// for, so the script's kind and tiles reach the engine, and passes on every
+/// other member.
 nonisolated struct ShapelessSession: AskSession {
     let base: FakeBuiltSession
 
-    func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        base.stream(
-            prompt: prompt, temperature: temperature,
-            reasoningLevel: reasoningLevel, includeSchemaInPrompt: includeSchemaInPrompt
-        )
-    }
-
-    func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        base.stream(
-            prompt: prompt, images: images, temperature: temperature,
-            reasoningLevel: reasoningLevel, includeSchemaInPrompt: includeSchemaInPrompt
-        )
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+        var full = request
+        full.shape = .full
+        return base.stream(full)
     }
 
     func plan<Arguments: Generable & Sendable>(
@@ -1045,8 +886,7 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
     /// tier's session.
     let boxesAs = Mutex<[AskTier: AskTier]>([:])
     /// Whether `makeSession` hands back each tier's session behind a
-    /// `ShapelessSession`, which leaves the shaped stream to `AskSession`'s
-    /// default.
+    /// `ShapelessSession`, which streams the full reply for any shape.
     let buildsShapelessSessions = Mutex(false)
     /// The instructions each session was built with: Apple's opening for the
     /// answer language, which the engine adds, then the domain's words.

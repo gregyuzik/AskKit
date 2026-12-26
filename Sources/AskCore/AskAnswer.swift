@@ -732,7 +732,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// enough after it that no later text can change it: a character at
     /// least, so a name at the end is whole and a short title a whole word
     /// (`wholeWordBelow`), as the engine reads a partial
-    /// (`partialNamesAThreadRow`); and, for each other row whose title holds
+    /// (`AskVerdict.latches`); and, for each other row whose title holds
     /// this one's, as much past the place's start as that title runs, and a
     /// cut's space and ellipsis past it, since only a place that long could
     /// still come to hold it.

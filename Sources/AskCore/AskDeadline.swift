@@ -98,7 +98,7 @@ nonisolated public enum AskDeadline {
     /// begun only to be abandoned would go on running. Nor for a caller
     /// already cancelled, which throws `CancellationError` at once: a warm a
     /// question has stopped would otherwise still write its seed or send its
-    /// request (`AskEngine.warmThread`).
+    /// request (`AskWarmer`).
     static func run<T: Sendable>(
         until deadline: ContinuousClock.Instant,
         on clock: AskClock,
@@ -112,6 +112,21 @@ nonisolated public enum AskDeadline {
         }
         guard timerWait(remaining) != nil else { return try await race(operation, against: nil) }
         return try await race(operation) { try? await clock.sleep(deadline) }
+    }
+
+    /// One of a session's own reads, such as its transcript's tool calls,
+    /// its usage or its window, inside the turn's deadline: nil once the
+    /// deadline has passed, or when the caller lets go.
+    ///
+    /// The session is the host's when its seam builds its own, and a read
+    /// that never returns would otherwise hold the turn in flight past any
+    /// deadline and any Stop, and every question after it.
+    static func read<T: Sendable>(
+        until deadline: ContinuousClock.Instant,
+        on clock: AskClock,
+        _ read: @escaping @Sendable () async -> T
+    ) async -> T? {
+        try? await run(until: deadline, on: clock, read)
     }
 }
 

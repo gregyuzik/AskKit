@@ -17,8 +17,8 @@ VoiceOver follows what changes on the Ask screen, links in an answer can be read
 iPad's menu bar has Ask's commands. Menu icons and AskKit's quieter text are easier to read in dark mode and in
 an app that sets text colors of its own. What a reader does to a card is kept, as a chat opens and during the
 next question, and a Siri question leaves the open chat its cards. An evaluation no longer counts an answer it
-couldn't judge as right. The new API is an addition: a host that uses none of it updates with no change to its
-code.
+couldn't judge as right. The new API is an addition. A host that wrote a session or an engine of its own
+has one method to change (below); any other updates with no change to its code.
 
 ### Added
 
@@ -47,6 +47,18 @@ code.
 
 ### Changed
 
+- **A session of your own has one `stream` to write (breaking).** `AskSession` had four, each with a default
+  that dropped what the next one carried. `stream(_:)` is the one the engine calls, and the only one now. In
+  a type that conforms to `AskSession`, replace `stream(prompt:temperature:reasoningLevel:includeSchemaInPrompt:)`,
+  or the form with `images` or `shape`, with `stream(_ request: AskGenerationRequest)`, and read
+  `request.prompt`, `request.temperature` and the rest from it. A session that takes no photo now fails one
+  itself, with `AskError.photosNotSupported` where `request.images` isn't empty, which the default did for
+  it. `AppleAskSession`'s other three forms are gone too: call `stream(AskGenerationRequest(prompt:temperature:includeSchemaInPrompt:))`.
+- **An engine of your own has one `ask` to write (breaking).** In a type that conforms to `AskAnswering`, replace
+  `ask(_:mode:)` and `ask(_:mode:images:)` with `ask(_:mode:images:scope:)`, the one the store calls. An engine
+  that reads no photos fails a question that has one with `AskError.photosNotSupported`, and one that reads no
+  scopes ignores `scope`. `AskEngine` keeps its shorter forms, so a host that asks AskKit's own engine changes
+  nothing.
 - **An answer an evaluation couldn't judge is neither right nor wrong.** A `tools` expectation can ask a model
   to compare an argument (`.naturalLanguage`), and where that model failed the check counted as passed. Now
   `AskTurnRecord.isRight` is false for such an answer, its metric is ignored, so no rate counts it, and the
@@ -176,6 +188,8 @@ code.
   what counts.
 - **The two follow-up questions AskKit asks for on their own quote the question and the answer as data**, in
   the fences every other prompt uses. When that request fails, the log says so.
+- **New Chat as a chat's first answer lands starts a new chat.** Tapped in the moment the answer was being filed,
+  it cleared the screen, and the next question still went on with the old conversation.
 
 ## [0.11.0] - 2026-12-21
 

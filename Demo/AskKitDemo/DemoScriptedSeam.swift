@@ -91,9 +91,7 @@ nonisolated private final class DemoScriptedSession: AskSession {
         self.tools = tools
     }
 
-    func stream(
-        prompt: String, temperature: Double, reasoningLevel: AskReasoningLevel?, includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         let reply = Self.replies[requests.next() % Self.replies.count]
         entries.withLock { $0 = [] }
         let (snapshots, continuation) = AsyncThrowingStream<AskReplySnapshot, any Error>.makeStream()

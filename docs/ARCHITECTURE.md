@@ -115,6 +115,22 @@ seeded one's grounded retry plans.
 
 The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the store and screen step 11.
 
+**The actor holds the thread; the work is values it awaits.** `AskEngine` keeps the conversation, its
+record, the warms and the turn in flight, and chooses the tier. What it hands out is
+`AskEngineSetup` (the domain, the seam, the log, the clock) and `AskEngineTurn` (the question and its
+deadline), and nothing it hands them to can write the thread:
+
+| Type | What it does |
+|---|---|
+| `AskGeneration` | One prompt on one session: streams it, judges it and answers, with tiles, follow-ups and the refine pass |
+| `AskVerdict` | What grounds an answer, and what the policy keeps, asked of each partial and of the finished prose |
+| `AskFreshAttempt` | A question on a new session: the seed or the recap, the first prompt, and the grounded retry (`AskAppSearch`) |
+| `AskSessionMaker` | Builds a session with its tools and instructions, and has `AskDomainChecks` check them |
+| `AskSeeder` | Plans what of the record fits a new session, and writes it there |
+| `AskWarmer` | The next question's session made ready ahead of it, which `AskWarms` keeps |
+
+Each runs on the engine's actor, its caller's, so it can interleave with the engine only where it awaits.
+
 1. **Asked.** The reader types a question or taps a starter or a follow-up, or the host prefills the
    composer (`AskConversationStore.prefill`). A URL can come from anywhere, so a deep link (`AskLink`)
    only prefills, without its line breaks, long gaps or what draws nothing (tag characters, bidi
@@ -498,10 +514,10 @@ its `noteFailure` are as before.
 **The reply's shape.** Every generation streams through `AskSession.stream(_:)` in the domain's
 `replyShape`, the same on every turn of a session, since a follow-up isn't sent the schema again.
 `AppleAskSession` streams `AskReply` for `.full` and `AskProseReply` for `.prose`, static `@Generable`
-schemas sharing their `answer` and `followUps` guides. A session built outside AskKit without its own
-shaped stream gets a default streaming the full reply for either shape; the engine reads only a prose
-turn's answer and follow-ups, so its answers are the same, without the saving. By the on-device model's
-count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 337 tokens and `AskProseReply`'s
+schemas sharing their `answer` and `followUps` guides. A session built outside AskKit may stream the
+full reply for either shape: the engine reads only a prose turn's answer and follow-ups, so its answers
+are the same, without the saving. By the on-device model's count
+(`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 337 tokens and `AskProseReply`'s
 124, so a prose session's first request saves 213. Every guide is a short phrase ("Managing the context
 window", *Use tool calling efficiently*: "Limit tool descriptions and @Guide annotations to short
 phrases"), and the constraints carry the rules: `.anyOf` the question kinds, `.count` the two chips,
@@ -930,7 +946,7 @@ func toolGroups(_ context: AskToolContext<Book>) -> [AskToolGroup] {
 }
 ```
 
-As it builds a session (`AskEngine.makeSession`), the engine keeps the groups for the session's tier,
+As it builds a session (`AskSessionMaker`), the engine keeps the groups for the session's tier,
 leaves out the conversation-only ones outside a conversation, and on device keeps the first and each
 later one that keeps the session at five tools or under, so a smaller group after one that didn't fit
 may still be kept (house rule 3). It hands the seam the kept groups' tools, and the domain's

@@ -76,18 +76,6 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
     /// The scope each question was asked in, in order — nil for none.
     let scopes = Mutex<[String?]>([])
 
-    func ask(_ question: String, mode: AskTurnMode) -> AsyncThrowingStream<AskTurnEvent<UIRow>, any Error> {
-        ask(question, mode: mode, images: [], scope: nil)
-    }
-
-    func ask(
-        _ question: String,
-        mode: AskTurnMode,
-        images: [AskImageAttachment]
-    ) -> AsyncThrowingStream<AskTurnEvent<UIRow>, any Error> {
-        ask(question, mode: mode, images: images, scope: nil)
-    }
-
     func ask(
         _ question: String,
         mode: AskTurnMode,
@@ -527,16 +515,20 @@ nonisolated struct UISearchArguments: Sendable {
     var query: String
 }
 
-/// An engine that reads no photos and no scopes: only the seven members
-/// `AskAnswering` requires, so photos, scopes and everything else take the
-/// protocol's defaults.
+/// An engine that reads no photos, with only the seven members `AskAnswering`
+/// requires: it fails a question that has one, as the protocol says to.
 nonisolated final class WordsOnlyAsker: AskAnswering, @unchecked Sendable {
     typealias Row = UIRow
 
     private let inner = ScriptedAsker(.init(events: [.tier(.privateCloud), .answer(AskAnswer<UIRow>(text: "Words."))]))
 
-    func ask(_ question: String, mode: AskTurnMode) -> AsyncThrowingStream<AskTurnEvent<UIRow>, any Error> {
-        inner.ask(question, mode: mode)
+    func ask(
+        _ question: String, mode: AskTurnMode, images: [AskImageAttachment], scope: String?
+    ) -> AsyncThrowingStream<AskTurnEvent<UIRow>, any Error> {
+        guard images.isEmpty else {
+            return AsyncThrowingStream { $0.finish(throwing: AskError.photosNotSupported) }
+        }
+        return inner.ask(question, mode: mode, images: images, scope: scope)
     }
 
     func stop() async {}
