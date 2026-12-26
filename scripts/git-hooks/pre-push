@@ -54,7 +54,7 @@
 #   6. ci.sh demo            (the demo's three apps and its UI tests, built)
 #   7. ci.sh build-ios-tests (the package's tests, built for an iPhone seat)
 #      ci.sh build-ui-smoke  (the demo's UI tests, built for it)
-# Nothing runs on a simulator (below). Steps 2 to 7 need PREPUSH_LIB. A cache
+# Nothing runs on a simulator (below). Steps 2 and 7 need PREPUSH_LIB. A cache
 # may skip 3 to 7, never the checks. A
 # change to THIS file reaches no compiler, but it decides what passing means,
 # so a cache has to count it as a change to the tree. The release tag `api`
@@ -64,7 +64,9 @@
 #
 # Bypass with `git push --no-verify` (sparingly — fix the underlying issue).
 
-cd "$(git rev-parse --show-toplevel)" || exit 1
+# `cd ""` succeeds, so git's failure has to end it here.
+top=$(git rev-parse --show-toplevel) || exit 1
+cd "$top" || exit 1
 
 # Docs-only: paths that can't reach a compiler. Without this a one-line
 # AGENTS.md edit costs a dozen xcodebuilds, which is slow enough to train

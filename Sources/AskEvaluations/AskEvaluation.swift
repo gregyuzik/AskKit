@@ -56,7 +56,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
 
     /// The picture behind a photo a sample sends. Reads the file at the
     /// photo's `reference` unless you say otherwise.
-    public var photo: @Sendable (AskQuestionPhoto) async throws -> CGImage = { try AskEvaluation.file(behind: $0) }
+    public var photo: @Sendable (AskQuestionPhoto) async throws -> CGImage = { try await AskEvaluation.file(behind: $0) }
 
     /// The seam to the model. AskKit's own, with Private Cloud Compute left
     /// out, unless you say otherwise: hand in the app's to measure another
@@ -69,9 +69,8 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     /// its turns. Call what you are handed once.
     ///
     /// For what a sample needs in place before it and put away after it, such
-    /// as a task-local value the app's tools read, or a folder to delete. The
-    /// samples start together and wait for the `lock` inside it, so it runs
-    /// for several at once.
+    /// as a task-local value the app's tools read, or a folder to delete. A
+    /// sample waits for the `lock` inside it.
     public var around: @Sendable (AskSample, @Sendable () async throws -> Void) async throws -> Void = { _, ask in
         try await ask()
     }
@@ -102,9 +101,12 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     ///   - domain: makes the domain a sample is asked of. Called once for each
     ///     asking, so give each one fresh data, with the date fixed where the
     ///     app's answers depend on it: an answer to "what did I add this
-    ///     month?" is only right on one day. Called under the `lock`, so one
-    ///     sample's domain is made and asked before the next one's is made;
-    ///     without a lock, several can be made at once.
+    ///     month?" is only right on one day. Apple's framework puts one
+    ///     sample after another ("An evaluation is a loop", in "Evaluating
+    ///     language model responses"), so one sample's domain is made and
+    ///     asked before the next one's is made. It is called under the
+    ///     `lock`, so no other process that takes the lock has one open
+    ///     either.
     public init(
         _ name: String,
         samples: [AskSample],
@@ -119,10 +121,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
 
     /// The samples this run asks, once each.
     public var questions: [AskSample] {
-        samples.filter { sample in
-            sample.isHeldOut == run.asksHeldOut
-                && (run.only.isEmpty || run.only.contains { $0 == sample.id || $0 == sample.group })
-        }
+        samples.filter(run.asks)
     }
 
     /// Whether a run was asked for, and has a question of this evaluation's to
@@ -159,7 +158,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     /// were asked for. A run that stops half-way has then asked each of them
     /// about as often.
     public var dataset: ArrayLoader<AskSample> {
-        ArrayLoader(samples: (1...max(1, run.runs)).flatMap { number in
+        ArrayLoader(samples: (1...run.runs).flatMap { number in
             questions.map { sample in
                 var sample = sample
                 sample.run = number
@@ -194,7 +193,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         }
 
         let record = AskRecord(evaluation: name, label: run.name, started: ledger.started, sample: sample, turns: turns)
-        keep(record)
+        await keep(record)
         try stopIfNothingCanServe(record)
         return ModelSubject(value: record, transcript: transcript)
     }
@@ -239,8 +238,8 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
             output("\(name): waiting, since another evaluation has the on-device model (\(lock.file.path(percentEncoded: false))). "
                 + "If `lockf` started this one on that file, it is waiting for itself: start it without `lockf`.")
         } _: {
-            // The samples start together, so one that came before this in the
-            // queue can have stopped the run since.
+            // Apple's framework puts one sample after another, and another
+            // caller may not: one can have stopped the run while this waited.
             try throwIfStopped()
             return try await ask(sample, photos: photos)
         }
@@ -258,7 +257,9 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     private func makeEngine(
         domain: Domain, seam: any AskModelSeam, recorder: AskTurnRecorder, locale: Locale?
     ) -> AskEngine<Domain> {
-        AskEngine(domain: domain, seam: AskRecordingSeam(base: seam, recorder: recorder, locale: locale), log: recorder)
+        AskEngine(
+            domain: domain, seam: AskRecordingSeam(base: seam, recorder: recorder, locale: locale), log: recorder, locale: locale
+        )
     }
 
     /// Puts the sample through a domain and an engine of its own. Under the
@@ -290,7 +291,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
             try Task.checkCancellation()
             let notes = await recorder.take()
             var record = takenDown(turn, asked, notes)
-            try failIfAToolIsMissing(record, sample)
+            try failIfAToolIsMissing(notes, sample)
             transcript = Self.transcript(of: record, notes)
             if let answer = asked.answer {
                 if let expectation = turn.expectation {
@@ -326,7 +327,12 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         do {
             for try await event in engine.ask(turn.question, mode: turn.mode, images: images, scope: turn.scope) {
                 switch event {
-                case .tier(let tier), .restarted(let tier): asked.tier = tier
+                case .tier(let tier): asked.tier = tier
+                case .restarted(let tier):
+                    asked.tier = tier
+                    // The rows go with the attempt that read them, as they do
+                    // on screen (`AskTurnEvent.restarted`).
+                    asked.rowsRead = []
                 case .rowsRead(let rows): asked.rowsRead = rows
                 case .answer(let answer): asked.answer = answer
                 default: break
@@ -343,6 +349,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         var record = AskTurnRecord(question: turn.question, outcome: .threw)
         record.generations = notes.generations
         record.log = notes.log
+        record.tierChoice = notes.tierChoice
         record.seconds = asked.duration / .seconds(1)
         record.secondsToFirstWord = notes.stats?.timeToFirstWord.map { $0 / .seconds(1) }
         record.tier = asked.tier
@@ -401,10 +408,8 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     /// instructions name a tool the session wasn't given. The model calls it,
     /// and spends the turn failing, so every number after that would measure
     /// the mistake.
-    private func failIfAToolIsMissing(_ record: AskTurnRecord, _ sample: AskSample) throws {
-        // The engine says it only in its log (`AskEngine.noteInstructions`).
-        // `AskEvaluationTests` fails when these words are no longer its own.
-        guard let line = record.log.first(where: { $0.contains("lacks: the model calls a tool it isn't given") }) else { return }
+    private func failIfAToolIsMissing(_ notes: AskTurnRecorder.Notes, _ sample: AskSample) throws {
+        guard let line = notes.missingTool else { return }
         let reason = "“\(sample.id)” stopped the run: \(line)"
         ledger.stop(reason)
         Issue.record("\(name): \(reason)")
@@ -454,9 +459,9 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         return ledger.stopped == nil
     }
 
-    private func keep(_ record: AskRecord) {
+    private func keep(_ record: AskRecord) async {
         do {
-            try ledger.keep(record, in: run.folder)
+            try await ledger.keep(record, in: run.folder)
         } catch {
             Issue.record(error, "\(name): the record of “\(record.sample.id)” couldn't be kept in \(run.folder.path(percentEncoded: false))")
         }
@@ -485,7 +490,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
 
     /// The picture in the file a photo refers to, turned the way up it was
     /// taken.
-    private static func file(behind photo: AskQuestionPhoto) throws -> CGImage {
+    @concurrent private static func file(behind photo: AskQuestionPhoto) async throws -> CGImage {
         guard let path = photo.reference else { throw CocoaError(.fileNoSuchFile) }
         let file = URL(filePath: path)
         let options: [CFString: Any] = [

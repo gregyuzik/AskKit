@@ -59,4 +59,4 @@ What a change has to pass: `CONTRIBUTING.md`. Deeper notes: `.claude/references/
 - **iPhone Duo.** Lay out by size class and measured size, never by idiom or orientation. Testing on a
   Duo simulator: `iphone-duo.md`.
 - **App Intents.** To try `AskIntents`, install the demo and run its action, "Ask the Demo"
-  (`DemoAskIntent.swift`), from the Shortcuts app.
+  (`AskDemoIntent.swift`), from the Shortcuts app.
