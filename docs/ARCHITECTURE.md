@@ -248,7 +248,8 @@ The store runs step 1, the engine (`AskEngine`, an actor) steps 2 to 10, the sto
      finished; every field it never reached is written empty, never left out. The re-ask runs on a new
      session seeded with it: with the exchange rolled out, the rows the re-ask carries would follow
      nothing of the model's own, and on device the model copies rows it meets so (#114; 2 of 10 such
-     re-asks in #145's first run). A session that can't be seeded gets a re-ask, on the session it has,
+     re-asks in #145's first run). An older exchange that seed has no room for, now that the stopped one
+     takes some, is recapped in the re-ask's prompt. A session that can't be seeded gets a re-ask, on the session it has,
      that carries the recap, steer and photo the first prompt did.
 8. **The grounding verdict.** Every policy judges grounded by that test; the domain's `grounding` decides
    what becomes of a stream that ends ungrounded:
@@ -412,7 +413,8 @@ A transport failure cools Private Cloud Compute for 60 s, as does a generation t
 through the half or more of the turn's deadline it was given ([the hand-down](#the-hand-down)), a rate
 limit naming its reset cools it until then, and a spent quota holds it until the day's reset; no hold is
 ever shortened or runs past a day, whatever date the tier gave. The holds and the availability cache run
-on the monotonic clock, so changing the device's clock moves none of them. Sessions are built off the
+on the monotonic clock, so changing the device's clock moves none of them, and the mirror is refreshed as
+each hold lifts. Sessions are built off the
 main actor, with on-device replies capped at 1,024 tokens and the grounded retry's plan at 256, and a
 session on either tier with a tool to call, on a model that calls tools, is built from a profile that
 holds a request to the tool calling the engine asks (`AskToolCallingProfile`, below).
@@ -1269,7 +1271,9 @@ reviewer.
 
 The same switch turns on the feedback thumbs under answers. Either thumb on the latest turn of a kept
 conversation saves the session's feedback attachment locally (`AskFeedbackAttachments`, the newest 10
-kept), only while the switch is on, a host's own `rate(_:_:)` included. It leaves the device only by an
+kept), only while the switch is on, a host's own `rate(_:_:)` included. An answer whose session no longer
+ends at it has none: a card's and a stopped runaway's, which the session rolled back, and one the deadline
+cut (`AskConversation.holdsItsAnswer`). It leaves the device only by an
 explicit share, and goes with its chat: at New Chat, Delete All Chats, an earlier chat opening in its
 place, or a `.perLaunch` domain's next launch.
 
