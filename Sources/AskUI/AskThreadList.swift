@@ -175,7 +175,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 // the newest.
                 onQuestionPlaced: { frame in
                     guard pair.turn.id == store.lastTurnID else { return }
-                    follow.questionPlaced(frame, of: pair.turn.id)
+                    follow.questionPlaced(frame, of: store.shown(pair.turn.id))
                 },
                 evidenceExpansion: $expandedEvidence[contains: store.shown(pair.turn.id)],
                 // The card's own yes and not now wait on the outcome for

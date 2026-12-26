@@ -1810,7 +1810,7 @@ import Testing
 
     @Test func theNewestQuestionIsInViewOnceItSaysWhereItIs() {
         let follow = AskScrollFollow()
-        let turn = UUID()
+        let turn = AskShownTurn(id: UUID(), showing: 1)
         follow.geometryChanged(Self.atTop(), at: 100)
         #expect(follow.questionInView == nil, "nothing has said where it is")
 
@@ -1831,7 +1831,7 @@ import Testing
     /// Rejected designs).
     @Test func aQuestionALongAnswerPushedOffTheTopIsOutOfView() {
         let follow = AskScrollFollow()
-        let turn = UUID()
+        let turn = AskShownTurn(id: UUID(), showing: 1)
         // The question at 1200 pt, its answer running to the content's foot
         // at 3000, and the thread at that foot.
         follow.geometryChanged(
@@ -1846,13 +1846,31 @@ import Testing
     /// moves on to it, and until it does, the one before isn't taken for it.
     @Test func inViewNamesTheTurnSoTheNextQuestionIsNotTakenForTheLast() {
         let follow = AskScrollFollow()
-        let earlier = UUID()
+        let earlier = AskShownTurn(id: UUID(), showing: 1)
         follow.geometryChanged(Self.atTop(), at: 100)
         follow.questionPlaced(CGRect(x: 200, y: 8, width: 150, height: 44), of: earlier)
-        let newest = UUID()
+        let newest = AskShownTurn(id: UUID(), showing: 1)
         #expect(follow.questionInView != newest)
         follow.questionPlaced(CGRect(x: 200, y: 400, width: 150, height: 44), of: newest)
         #expect(follow.questionInView == newest)
+    }
+
+    /// A chat left with its newest question in view and opened again has the
+    /// same newest turn, and opens at its end, which a long answer puts below
+    /// the question. Until the bubble says where it is now, where it was as
+    /// the chat was left isn't taken for it, or the tip would come to a
+    /// question that isn't on screen.
+    @Test func aChatOpenedAgainWaitsForItsQuestionToSayWhereItIs() {
+        let follow = AskScrollFollow()
+        let left = AskShownTurn(id: UUID(), showing: 1)
+        follow.geometryChanged(Self.atTop(), at: 100)
+        follow.questionPlaced(CGRect(x: 200, y: 8, width: 150, height: 44), of: left)
+        #expect(follow.questionInView == left)
+
+        let openedAgain = AskShownTurn(id: left.id, showing: 2)
+        #expect(follow.questionInView != openedAgain)
+        follow.questionPlaced(CGRect(x: 200, y: 8, width: 150, height: 44), of: openedAgain)
+        #expect(follow.questionInView == openedAgain)
     }
 }
 
