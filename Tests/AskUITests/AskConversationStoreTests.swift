@@ -5918,7 +5918,7 @@ import Testing
             store.startOver()
             await store.flushPersistence()
         }
-        #expect(store.filingsOwed.isEmpty)
+        #expect(store.keeper.filingsOwed.isEmpty)
     }
 
     @Test func aQuestionAskedWhileAnEarlierChatIsAskedForIsAskedOnIt() async throws {
