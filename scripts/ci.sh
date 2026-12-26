@@ -10,8 +10,9 @@
 #                    and count keys, the code README.md, docs/ADOPTING.md
 #                    and docs/EVALUATING.md show against its files in
 #                    Tests/AskCrossPostureTests, and the project file's
-#   test             `swift test`, cold, with a minimum pass count and a
-#                    warning check
+#   test             `swift test`, cold, with a minimum pass count, a warning
+#                    check and the compiler's localized keys against the
+#                    catalogs
 #   api              the public API against the newest release tag, less the
 #                    breaks .github/api-breakage-allowlist.txt lists
 #   build-ios-tests  the package's tests, built for an iPhone 18 Pro simulator
@@ -232,7 +233,8 @@ step_checks() {
   # which reads catalogs alone and which CI can't run. A host's checks never
   # read a package's source, so what AskKit's code asks of its catalogs is
   # checked here: each lookup in its own target's bundle and catalog, both
-  # catalogs there, and a count key varying by plural.
+  # catalogs there, a count key varying by plural, and no key nobody looks
+  # up.
   say "String lookups and count keys"
   python3 -I scripts/check-strings.py || fail "scripts/check-strings.py found problems in the strings (above)"
   # README.md's Adopt section shows ReadmeDomain.swift and
@@ -325,6 +327,13 @@ project_files() {
 #   gate fails a run under it.
 SWIFT_TEST_FUNCTIONS_FLOOR=2449
 SWIFT_TEST_FLOOR=3067
+# The keys the compiler extracted, against the catalogs: with the type of each
+# value a key carries, which scripts/check-strings.py can't read in the source.
+compiled_keys() { # scratch log
+  python3 -I scripts/check-strings.py --compiled "$1" ||
+    fail "the keys the package looks up aren't in its catalogs as the compiler writes them (above) — $2"
+}
+
 step_test() {
   local scratch log="$logs/swift-test.log" events="$logs/swift-test.events.jsonl"
   local ran left passed per floor host stream=()
@@ -340,6 +349,7 @@ step_test() {
       exit 1
     fi
     no_warnings "$log" "from swift build --build-tests" || exit 1
+    compiled_keys "$scratch" "$log"
     echo "::warning title=Package tests built, not run::This runner's macOS $host is under AskKit's macOS $floor floor, so the test bundles can't load. The push gate runs them; CI does once the runner image reaches macOS $floor."
     return 0
   fi
@@ -379,6 +389,7 @@ step_test() {
   say "$ran tests run"
   [ -z "${PREPUSH_LIB:-}" ] || say "$passed tests passed, each argument of a parameterized test apart"
   no_warnings "$log" "from swift test" || exit 1
+  compiled_keys "$scratch" "$log"
   tests_passed "$passed"
 }
 

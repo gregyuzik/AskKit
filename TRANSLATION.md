@@ -31,8 +31,8 @@ too, and the check never reads it.
 ## What the checks enforce
 
 The shared checker grades the catalogs in the maintainers' push gate, which CI doesn't run.
-`scripts/check-strings.py`, in `scripts/ci.sh checks`, grades the count keys' forms and the source, in
-CI and the push gate alike. Each runs its own self-test first, then fails on any of these.
+`scripts/check-strings.py` grades the count keys' forms and the source in `scripts/ci.sh checks`, and
+the keys the compiler wrote in `scripts/ci.sh test`, in CI and the push gate alike. Each runs its own self-test first, then fails on any of these.
 
 **A unit that isn't `"state": "translated"` with a value.** `needs_review`, the extractor's default, is
 evidence that nobody translated the string, and an empty value renders as nothing. A locale a catalog
@@ -79,9 +79,12 @@ around one, `%1$@%#@items@`, moving the count into a `substitutions` entry with 
 `%#@items@` through that entry, so it still catches a swapped number or type, and reports a reference
 the localization doesn't declare.
 
-**Thai's `[tt]` flag on the wrong placeholder.** `%[tt]@` (numbered `%2$[tt]@`) goes on a `%@` holding
-a name against Thai text, and Foundation spaces a Latin value. The check reads it as a `%@` and refuses
-`[tt]` on a number or before the position.
+**The `[tt]` flag on the wrong placeholder.** `%[tt]@` (numbered `%2$[tt]@`) goes on a `%@` holding a
+name or a technical term, in the four locales whose guides ask for it. In Thai it goes where the name
+sits against Thai text, and Foundation spaces a Latin value. In ja, zh-Hans and zh-Hant Foundation puts
+quotation marks around a value in the locale's own script and leaves a Latin one bare, so it never goes
+inside marks the string already has. The check reads it as a `%@` and refuses `[tt]` on a number or
+before the position.
 
 **The source, read from the other side.** A literal looked up with `bundle: #bundle` must be in its own
 target's catalog. A localized literal with no bundle fails, as does a scan that finds no `#bundle`
@@ -90,10 +93,25 @@ literal at all, which would leave the check blind. A literal counts as a lookup 
 and modifiers that take a `LocalizedStringKey`, wrapped in `LocalizedStringKey("…")` or not), as
 `.searchable`'s `prompt:` and as an element of `.accessibilityInputLabels`' array.
 
+**A key the compiler writes otherwise.** An `Int` in the source is `%lld` in its key and a `String` is
+`%@`, and a catalog with the other one is never found, so the reader gets the English. The source doesn't
+say which a value is, so `scripts/ci.sh test` checks the keys the compiler extracted from the build it
+tested, each against its own target's catalog.
+
+**A key nobody looks up.** One that no string literal in its catalog's target spells fails. One marked
+`"shouldTranslate": false` may be there for Xcode's export (below), and doesn't.
+
 ## What the checks can't see
 
-**A key made away from its lookup.** A `LocalizedStringKey` held in a variable and passed in later, or
-a literal in a call `LOOKUP` doesn't name, isn't read: its bundle and catalog entry go unchecked.
+**The bundle of a key made away from its lookup.** A `LocalizedStringKey` held in a variable and passed
+in later, or a literal in a call `LOOKUP` doesn't name, isn't read as a lookup, so nobody checks that it
+names `#bundle`.
+
+**An argument's type, on another platform.** The tests' build is a Mac's. A key that only iOS or visionOS
+compiles passes with either `%@` or `%lld`, whatever the value is.
+
+**A key whose words are used for something else.** A string literal that spells it keeps it from counting
+as unused, though that literal looks nothing up.
 
 **The right-to-left mark.** A Hebrew or Arabic value that opens with a Latin name, as many open with
 `Apple Intelligence` or `Private Cloud Compute`, starts with U+200F: a paragraph takes the direction of
