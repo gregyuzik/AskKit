@@ -550,15 +550,18 @@ nonisolated final class WordsOnlyAsker: AskAnswering, @unchecked Sendable {
 }
 
 /// One opaque pixel, for the paths that need a `CGImage` and never look at it.
-func onePixel() -> CGImage {
+func onePixel() -> CGImage { flatPicture(width: 1, height: 1) }
+
+/// An opaque picture of one color, for a test that reads its size.
+func flatPicture(width: Int, height: Int) -> CGImage {
     // `unsafe`: `data:` is a raw pointer even when nil, and nil has Core Graphics allocate the buffer.
     let context = unsafe CGContext(
-        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0,
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
         space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast)
     )
     context?.setFillColor(red: 0.2, green: 0.3, blue: 0.5, alpha: 1)
-    context?.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
-    guard let image = context?.makeImage() else { preconditionFailure("a one-pixel bitmap always makes an image") }
+    context?.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    guard let image = context?.makeImage() else { preconditionFailure("a flat bitmap always makes an image") }
     return image
 }
 

@@ -26,20 +26,26 @@ nonisolated struct AskPastedImage: Transferable {
         }
     }
 
-    /// The image upright, at its full size, decoded off the main actor.
+    /// The longest side a pasted image keeps, in pixels: what AskEvaluations
+    /// reads a sample's photo at.
+    static let longestSide = 4_096
+
+    /// The image upright, decoded off the main actor, at its full size or
+    /// with its long side at `longestSide`, whichever is smaller.
     ///
     /// **Upright**: ImageIO's `kCGImageSourceCreateThumbnailWithTransform`
     /// turns it "to match the image's orientation", so a camera photo
-    /// doesn't arrive on its side. **Full size**: with no
-    /// `kCGImageSourceThumbnailMaxPixelSize`, the image source "creates the
-    /// thumbnail using the image's full size", which is what a picked photo
-    /// is: AskKit limits neither, and the on-device model reads either for 67
-    /// to 195 tokens, whatever its size (`AskSeedCosts.onDeviceTurnReserve`).
+    /// doesn't arrive on its side. **Limited**, because what is pasted can
+    /// come from anywhere, and a small file can name dimensions whose pixels
+    /// no device has the memory for. The limit costs the answer nothing: the
+    /// on-device model reads an image for 67 to 195 tokens, whatever its size
+    /// (`AskSeedCosts.onDeviceTurnReserve`).
     @concurrent static func decode(_ data: Data) async -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: longestSide
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
