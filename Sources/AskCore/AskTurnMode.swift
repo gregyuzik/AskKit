@@ -22,6 +22,15 @@ nonisolated public enum AskTurnMode: Sendable, Equatable {
     /// turn that joins it continues the kept conversation, keeps what it
     /// says for the next, and waits for the turn in flight.
     public var joinsThread: Bool { self != .standalone }
+
+    /// The sampling temperature the turn runs at.
+    ///
+    /// 0.4 for every question, the temperature grounding was measured at.
+    /// "Another pick" is the one turn that wants a different answer to the
+    /// same question, and at 0.4 the first choice tends to come straight back:
+    /// the steer says what to avoid, and 0.8 gives the model room to find
+    /// something else.
+    var temperature: Double { self == .reroll ? 0.8 : 0.4 }
 }
 
 #endif

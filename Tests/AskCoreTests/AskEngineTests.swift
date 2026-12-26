@@ -1096,7 +1096,7 @@ import Testing
     /// fresh one with the recap, as after any failed follow-up. The deadline
     /// passes on a `TestClock` once the second question has been asked, which
     /// the engine stamps before it asks: what this pins is a deadline expiring
-    /// on a stream that was asked with all of it left. `silenceCools` pins
+    /// on a stream that was asked with all of it left. `AskSilentGeneration.cools` pins
     /// where the half falls.
     @Test func aPrivateCloudStreamThatSaysNothingUntilTheDeadlineCoolsTheTier() async throws {
         let clock = TestClock()
@@ -1183,7 +1183,7 @@ import Testing
             _ tier: AskTier = .privateCloud, retried: Bool = false, heard: Bool = false,
             askedAfter elapsed: Duration?
         ) -> Bool {
-            AskEngine<FakeDomain>.silenceCools(
+            AskSilentGeneration.cools(
                 tier: tier, retried: retried, heard: heard,
                 askedAt: elapsed.map { started + $0 }, started: started, deadline: deadline
             )
@@ -2658,9 +2658,9 @@ import Testing
 
     @Test func onlyAnotherPickRunsHotter() {
         for mode in [AskTurnMode.conversation, .standalone] {
-            #expect(AskEngine<FakeDomain>.temperature(for: mode) == 0.4)
+            #expect(mode.temperature == 0.4)
         }
-        #expect(AskEngine<FakeDomain>.temperature(for: .reroll) == 0.8)
+        #expect(AskTurnMode.reroll.temperature == 0.8)
     }
 
     @Test func theRerollSteerFencesWhatTheLastAnswerChose() {
@@ -4386,7 +4386,7 @@ import Testing
     }
 
     @Test func aStreamFailureIsLoggedOnce() async {
-        // `stream` logs a raw SDK error as it triages it, so `turn` must not
+        // The generation logs a raw SDK error as it triages it, so the turn must not
         // log it a second time, as the `AskError` it has become.
         struct VendorSpecificFailure: Error {}
         let (engine, seam, log) = makeEngine(states: [
