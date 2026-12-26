@@ -22,7 +22,7 @@ public import SwiftUI
 /// Return with nothing to send, or with a turn in flight, types nothing. A
 /// Return while an input method is composing, typing Japanese, Chinese or
 /// Korean, goes to the input method to confirm its conversion, and sends
-/// nothing: on the Mac, and on iOS in `AskScreen`.
+/// nothing: on the Mac, and on iOS and visionOS in `AskScreen`.
 /// ⌘Return presses the circle; while a turn is in flight the shortcut is ⌘.
 /// instead, which stops it. The software keyboard's return key inserts a
 /// newline.
@@ -66,11 +66,11 @@ public struct AskComposer: View {
     /// Whether the reader has Button Shapes on, which rings the accessory
     /// button's glyph (`AskBareButtonShape`).
     @Environment(\.accessibilityShowBorders) private var showsBorders
-    #if os(iOS)
-    /// The window `AskScreen` is in, where the chevron puts the keyboard away
-    /// and a hardware Return asks whether an input method is composing
-    /// (`askScreenWindow`, `isComposing`): nil for a composer a host draws
-    /// outside the screen.
+    #if os(iOS) || os(visionOS)
+    /// The window `AskScreen` is in, where a hardware Return asks whether an
+    /// input method is composing and, on iOS, the chevron puts the keyboard
+    /// away (`askScreenWindow`, `isComposing`): nil for a composer a host
+    /// draws outside the screen.
     @Environment(\.askScreenWindow) private var screenWindow
     #endif
     #if os(macOS)
@@ -197,16 +197,14 @@ public struct AskComposer: View {
     }
 
     /// Whether an input method is composing in the field (`AskMarkedText`),
-    /// asked as a hardware Return comes in: on iOS in the screen's window,
-    /// so never for a composer a host draws outside the screen; on the Mac
-    /// of the active input context; on visionOS not at all.
+    /// asked as a hardware Return comes in: on iOS and visionOS in the
+    /// screen's window, so never for a composer a host draws outside the
+    /// screen; on the Mac of the active input context.
     private var isComposing: Bool {
-        #if os(iOS)
-        AskMarkedText.isComposing(in: screenWindow?.window)
-        #elseif os(macOS)
+        #if os(macOS)
         AskMarkedText.isComposing
         #else
-        false
+        AskMarkedText.isComposing(in: screenWindow?.window)
         #endif
     }
 

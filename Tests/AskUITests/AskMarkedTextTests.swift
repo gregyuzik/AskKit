@@ -1,13 +1,13 @@
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
 
 import Testing
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import UIKit
 #endif
 
 @testable import AskUI
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// What the composer asks UIKit before a hardware Return sends: whether the
 /// focused text input in the screen's window holds an input method's marked
 /// text (`AskMarkedText`).

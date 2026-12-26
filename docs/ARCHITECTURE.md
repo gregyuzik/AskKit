@@ -1572,10 +1572,11 @@ a held one's repeats are handled as its press, so it sends once. While an input 
 for Japanese, Chinese or Korean, a hardware Return goes to it to confirm the conversion and sends
 nothing, whatever the draft, the turn or Shift: the draft holds the marked text too (measured on the iOS
 27.2 simulator), so a Return that sent would send the reading unconverted. SwiftUI shows no field's
-marked text, so the composer asks UIKit and AppKit as the Return comes in (`AskMarkedText`): on iOS, the
-first responder in the screen's window (`AskScreenWindow`); on the Mac, the active input context's
-client. On visionOS, and on iOS for a composer a host draws outside `AskScreen`, which has no window to
-ask, nothing is asked and a Return is routed as above. Not yet watched with an input method on a device.
+marked text, so the composer asks UIKit and AppKit as the Return comes in (`AskMarkedText`): on iOS and
+visionOS, the first responder in the screen's window (`AskScreenWindow`); on the Mac, the active input
+context's client. A composer a host draws outside `AskScreen` on iOS or visionOS has no window to ask, so
+nothing is asked and a Return is routed as above. Not yet watched with an input method on a device, nor
+on visionOS at all.
 ⌘Return sends, ⌘. stops and ⇧⌘N is New Chat; ⌘Return is the circle's keyboard shortcut, which that check
 doesn't see. On the Mac, `AskCommands` in the host's `.commands` puts New Chat, Send and Stop in the File
 menu, acting on the focused window's composer, then Copy question, Copy answer, Edit & Resend and Ask again, the

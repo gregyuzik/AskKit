@@ -183,13 +183,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// window's screen takes the request, and keeps it if this window comes
     /// back to the front and takes it again.
     @State private var hostFocusHandedOver = false
-    #if os(iOS)
-    /// The window this screen is in, which the keyboard's reader lays out
-    /// (`AskKeyboardReader`) and the screen and its composer's chevron put the
-    /// keyboard away in (`putKeyboardAway()`,
-    /// `askScreenWindow`): this screen's and not the key window, which with
-    /// two scenes up can be another's. Found by the probe that reads
-    /// `windowHeight`.
+    #if os(iOS) || os(visionOS)
+    /// The window this screen is in, where its composer looks for an input
+    /// method's marked text (`askScreenWindow`), and which on iOS the
+    /// keyboard's reader lays out (`AskKeyboardReader`) and the screen and its
+    /// composer's chevron put the keyboard away in (`putKeyboardAway()`): this
+    /// screen's and not the key window, which with two scenes up can be
+    /// another's. Found by the probe that reads `windowHeight`.
     @State private var screenWindow = AskScreenWindow()
     #endif
     /// The height of the window this screen is in, for the first screen to
@@ -499,6 +499,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .background {
             AskKeyboardReader(window: screenWindow) { keyboardMoved(isUp: $0) } barsRose: { barsRose() }
         }
+        #elseif os(visionOS)
+        // For the window alone (`screenWindow`): nothing here goes by its
+        // height.
+        .background { AskWindowHeightReader(window: screenWindow) { _ in } }
         #endif
         // Below the bar, so the composer is inside the Stage transaction. Above
         // it, the bar's contents are outside every animation scope on the
@@ -1957,9 +1961,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             .environment(\.askVoiceOverTarget, composerRests ? nil : $voiceOverTarget)
             // Its buttons hide by name while it rests (`askComposerRests`).
             .environment(\.askComposerRests, composerRests)
-            #if os(iOS)
-            // The chevron puts the keyboard away in this screen's window, as
-            // the screen's own ways out do (`putKeyboardAway()`).
+            #if os(iOS) || os(visionOS)
+            // A hardware Return asks this window's field whether an input
+            // method is composing, and on iOS the chevron puts the keyboard
+            // away here, as the screen's own ways out do
+            // (`putKeyboardAway()`).
             .environment(\.askScreenWindow, screenWindow)
             #endif
             // Resting in the slot: no height, so the bar adds nothing to the
