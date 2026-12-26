@@ -224,6 +224,62 @@ import Testing
         }
     }
 
+    /// What the screen draws of `text`: each character with whether it is
+    /// bold.
+    private static func drawn(_ text: String, isWriting: Bool) -> [Drawn] {
+        let parsed = AskMarkdown.parse(text, isWriting: isWriting).parsed
+        return parsed.runs.flatMap { run in
+            parsed.characters[run.range].map {
+                Drawn(character: $0, isBold: run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true)
+            }
+        }
+    }
+
+    private nonisolated struct Drawn: Equatable {
+        let character: Character
+        let isBold: Bool
+    }
+
+    /// **A name is bold from its first letter, and nothing drawn moves**: each
+    /// snapshot of an answer, read and then drawn, is the start of what the
+    /// whole answer draws, its bold included.
+    @Test(arguments: [
+        "Reach for the **Dovetail Saw** first, then **Go**.",
+        "Two: **Kind of Blue**, and **Blue**",
+        "**Rumours**\nis the one, and **Tusk** after it."
+    ])
+    func aPartialDrawsTheStartOfTheWholeAnswer(_ answer: String) {
+        let whole = Self.drawn(answer, isWriting: false)
+        for length in 1...answer.count {
+            let partial = AskReplyReader.partial(String(answer.prefix(length)))
+            #expect(whole.starts(with: Self.drawn(partial, isWriting: true)), "\(answer.prefix(length)) drew \(partial)")
+        }
+    }
+
+    /// **A stopped or cut answer reads back as it was drawn**: the last
+    /// partial draws alike while it is written and once it is whole, as a
+    /// chat read back from disk draws it.
+    @Test func thePartialSavedDrawsAsItWasDrawn() {
+        let texts = Self.texts(600, seed: 209) + ["Reach for the **Dovetail", "The **Abbey\nRoad", "5 ** 3", "Take the **"]
+        for text in texts {
+            let partial = AskReplyReader.partial(text)
+            #expect(
+                Self.drawn(partial, isWriting: false) == Self.drawn(partial, isWriting: true),
+                "\"\(partial)\" reads back another way"
+            )
+        }
+    }
+
+    /// Bold a line break follows ends with its line, so the words already
+    /// drawn in bold stay bold and a key the model wrote inside them is read
+    /// as it was.
+    @Test func aNameTheLineEndsStaysAsItWasDrawn() {
+        let name = AskReplyReader.partial("Two.\n**questionKind: one")
+        let after = AskReplyReader.partial("Two.\n**questionKind: one\nand more")
+        #expect(name == "Two.\n**questionKind: one")
+        #expect(Self.drawn(after, isWriting: true).starts(with: Self.drawn(name, isWriting: true)))
+    }
+
     /// **A read reads once**: the finished cut and the partial's leave what
     /// they kept as it was, and what the engine keeps of a finished reply, a
     /// truncated one and a partial is as a turn an earlier build saved reads

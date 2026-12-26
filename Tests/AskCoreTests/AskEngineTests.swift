@@ -824,7 +824,7 @@ import Testing
         let recording = await record(engine.ask("what should I play?"))
         #expect(recording.error == nil)
         #expect(session.shapes.withLock { $0 } == [.prose])
-        #expect(recording.partials == ["Play Rumours", "Play **Rumours** or **Abbey Road**."])
+        #expect(recording.partials == ["Play **Rumours", "Play **Rumours** or **Abbey Road**."])
         #expect(recording.rowsReadEvents.last?.count == FakeRow.six.count)
         let answer = try #require(recording.answer)
         #expect(answer.tiles.isEmpty)

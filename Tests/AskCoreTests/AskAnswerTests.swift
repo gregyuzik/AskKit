@@ -247,10 +247,12 @@ import Testing
     @Test func plainTextOfAnAnswerStoppedInsideANameLosesItsAsterisks() {
         #expect(Answer(text: "Reach for the **Dovetail").plainText == "Reach for the Dovetail")
         #expect(Answer(text: "最旧的是**《三体").plainText == "最旧的是《三体")
+        // A name ends with its line, whatever is written under it.
+        #expect(Answer(text: "one **two\nthree").plainText == "one two\nthree")
     }
 
     /// Asterisks that open nothing are the writer's own.
-    @Test(arguments: ["2**10 is 1024", "5 ** 3", "Rated 5*", "**", "A ** that a line\nbreak follows", "one **two\nthree"])
+    @Test(arguments: ["2**10 is 1024", "5 ** 3", "Rated 5*", "**", "A ** that a line\nbreak follows"])
     func plainTextKeepsAsterisksThatAreNotBold(text: String) {
         #expect(Answer(text: text).plainText == text)
     }

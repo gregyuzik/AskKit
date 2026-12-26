@@ -37,11 +37,14 @@ nonisolated enum AskReplyReader {
     ///   `」` or a `,`, held back until what follows decides, as is the space
     ///   at the end, which waits for the word after it
     ///   (`AskReplyResidue.prose(_:finished:)`).
-    /// - **An emphasis marker.** In `**bol`, the dangling `**` renders as two
-    ///   asterisks that vanish on the next snapshot. So, after that cut, a
-    ///   trailing run of `*` or `_` goes, opener or closer, and then the last
-    ///   `**` if it is left unpaired. A lone `*` or `_` opener earlier in the
-    ///   text stays.
+    /// - **An emphasis marker.** A trailing run of `*` or `_` is an opener
+    ///   with nothing in it yet, or half of a closer, and would draw as
+    ///   asterisks that vanish on the next snapshot, so after that cut it
+    ///   goes. A `**` left open with words after it stays where the screen
+    ///   draws them in bold (`AskMarkdown.drawsBoldLeftOpen(in:)`), so a name
+    ///   is bold from its first letter, and one the answer was stopped in
+    ///   reads back as it was drawn. Any other goes. A lone `*` or `_` opener
+    ///   earlier in the text stays.
     ///
     /// Both keep the drawn text prefix-monotone, as the reveal renderer's
     /// arrival stamps assume and house rule 5 asks.
@@ -63,7 +66,7 @@ nonisolated enum AskReplyReader {
             // nothing after it yet, or the first half of a closer. Neither is
             // drawable.
             while let last = next.last, last == "*" || last == "_" { next.removeLast() }
-            next = withoutAnOpenBold(next)
+            next = withoutAnUndrawableBold(next)
             guard next != out else { return out }
             out = next
         }
@@ -71,10 +74,10 @@ nonisolated enum AskReplyReader {
 
     /// A finished field's prose: without what the reply's structure left
     /// after it (`AskReplyResidue.prose(_:finished:)`), and, where that cut
-    /// more than space, without a `**` the cut left open, as its partials
-    /// drew it, since its partner went with the cut
-    /// (`You own **Abbey Road」}**`). So the finished prose begins with the
-    /// last partial drawn.
+    /// more than space, with a `**` whose partner went with the cut
+    /// (`You own **Abbey Road」}**`) kept or dropped as its partials had it
+    /// (`partial(_:)`). So the finished prose begins with the last partial
+    /// drawn.
     ///
     /// **The two run again until neither changes anything**, as a partial's
     /// do: the `**` can be all that parted a mark from the structure after it
@@ -85,7 +88,7 @@ nonisolated enum AskReplyReader {
         while true {
             let prose = AskReplyResidue.prose(out, finished: true)
             let cut = out.dropFirst(prose.count)
-            let next = cut.allSatisfy(\.isWhitespace) ? prose : withoutAnOpenBold(prose)
+            let next = cut.allSatisfy(\.isWhitespace) ? prose : withoutAnUndrawableBold(prose)
             guard next != out else { return out }
             out = next
         }
@@ -120,13 +123,13 @@ nonisolated enum AskReplyReader {
     }
 
     /// `text` without its last `**` where an odd number means one is still
-    /// open, so the words after it draw as plain text, not after two
-    /// asterisks, until its partner arrives.
-    private static func withoutAnOpenBold(_ text: String) -> String {
+    /// open and the screen wouldn't draw what follows it in bold
+    /// (`AskMarkdown.drawsBoldLeftOpen(in:)`), so its two asterisks never show.
+    private static func withoutAnUndrawableBold(_ text: String) -> String {
+        guard text.components(separatedBy: "**").count.isMultiple(of: 2), !AskMarkdown.drawsBoldLeftOpen(in: text),
+              let range = text.range(of: "**", options: .backwards) else { return text }
         var out = text
-        if out.components(separatedBy: "**").count % 2 == 0, let range = out.range(of: "**", options: .backwards) {
-            out.removeSubrange(range)
-        }
+        out.removeSubrange(range)
         return out
     }
 

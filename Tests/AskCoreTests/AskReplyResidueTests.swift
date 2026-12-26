@@ -183,11 +183,12 @@ import Testing
         #expect(AskReplyReader.partial("Para.\nquestion is") == "Para.\nquestion is")
     }
 
-    /// A finished answer the cut parted from a `**`'s partner loses the one
-    /// left open, as its partials did. One the cut didn't touch is as the
-    /// model wrote it.
-    @Test func aFinishedAnswerLosesABoldTheCutLeftOpen() {
-        #expect(AskReplyReader.finished("You own **Abbey Road」}**") == "You own Abbey Road")
+    /// A finished answer the cut parted from a `**`'s partner keeps the one
+    /// left open where it draws as bold and loses it elsewhere, as its
+    /// partials did. One the cut didn't touch is as the model wrote it.
+    @Test func aFinishedAnswerKeepsABoldTheCutLeftOpenOnlyWhereItDraws() {
+        #expect(AskReplyReader.finished("You own **Abbey Road」}**") == "You own **Abbey Road")
+        #expect(AskReplyReader.finished("You own ** three」}**") == "You own  three")
         #expect(AskReplyReader.finished("You own **Abbey Road**」}") == "You own **Abbey Road**")
         #expect(AskReplyReader.finished("You own **Abbey Road") == "You own **Abbey Road")
         #expect(AskReplyReader.finished("You own *Rumours*.  ") == "You own *Rumours*.")
@@ -213,7 +214,7 @@ import Testing
         #expect(AskReplyReader.partial("I have three, **") == "I have three")
         #expect(AskReplyReader.partial("知りたいですか？」**") == "知りたいですか？")
         #expect(AskReplyReader.partial("知りたいですか？」**}ctrl46") == "知りたいですか？")
-        #expect(AskReplyReader.partial("I have three, **rare") == "I have three, rare")
+        #expect(AskReplyReader.partial("I have three, **rare") == "I have three, **rare")
     }
 
     /// **A partial is as the cut leaves it**, so a truncated answer, its last
@@ -303,11 +304,11 @@ import Testing
     }
 
     /// The partial drawn is cut where the reply's structure begins, then
-    /// loses a dangling emphasis marker, so a `**` the cut left open is never
-    /// drawn as two asterisks.
+    /// loses a dangling emphasis marker, so the `**` after the structure
+    /// goes with it and the one before it still opens a name.
     @Test func aPartialIsCutBeforeItsEmphasisIsTrimmed() {
         #expect(AskReplyReader.partial(Self.closedThenSeparated) == "どの**本**が最も人気があるか知りたいですか？")
-        #expect(AskReplyReader.partial("You own **Abbey Road」}**") == "You own Abbey Road")
+        #expect(AskReplyReader.partial("You own **Abbey Road」}**") == "You own **Abbey Road")
     }
 
     // MARK: - The decided cut

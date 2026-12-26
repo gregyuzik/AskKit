@@ -1442,9 +1442,11 @@ reaches the turns on screen only when the host names it too (`AskScreen.builders
 **The reveal** draws prose in as it streams. `AskArrivals` splits the text into chunks by what each
 snapshot added, and `AskRevealRenderer`, a `TextRenderer`, sweeps each up out of a blur with a caret,
 glyph by glyph in the order of their characters, which is reading order: right to left in Hebrew and
-Arabic. A name the answer is still writing in bold is bold from its first letter
-(`AskMarkdown.closingBold(in:isWriting:)`): drawn as `**Dove` until its closing mark came, it wrapped
-its line again and faded in twice. The sweep takes 5 ms a character, 80 ms to 0.5 s a chunk: the on-device model was measured
+Arabic. A name the answer is still writing in bold is bold from its first letter: the reply reader keeps
+its opening mark (`AskReplyReader.partial(_:)`), and the parse closes it at the end of its line
+(`AskMarkdown.closingBold(in:isWriting:)`). Drawn as `**Dove` until its closing mark came, or in plain
+type, it would wrap its line again and fade in twice. An answer stopped inside a name is saved with the
+mark, so it reads back as it was drawn. The sweep takes 5 ms a character, 80 ms to 0.5 s a chunk: the on-device model was measured
 streaming 162 characters over 819 ms, so ink never trails text a slower tier would show later anyway. A
 chunk settles after 0.33 s, up to 0.75 s for a long one, and chunks older than 0.8 s merge: unmerged, a
 1,584-character answer in 317 snapshots ended at 285 chunks. The reveal only paints, never holding text
