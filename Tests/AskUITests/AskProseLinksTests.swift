@@ -152,16 +152,74 @@ import Testing
         #expect(uncolored[uncoloredRuns[0].range].swiftUI.underlineStyle == .single)
     }
 
-    @Test func theAutomaticLinkIsTheAccentOnAnOpaqueGroundAndUnderlinedInThePrimaryOnGlass() {
-        for showsButtonShapes in [false, true] {
-            let opaque = AskProseLinks.look(.automatic, accent: .red, showsButtonShapes: showsButtonShapes, onGlass: false)
-            #expect(opaque.color == .red)
-            #expect(opaque.underlined == showsButtonShapes, "Button Shapes underlines it")
-            // On glass the accent goes, whatever it is, and the underline
-            // marks the link with or without Button Shapes.
-            let glass = AskProseLinks.look(.automatic, accent: .red, showsButtonShapes: showsButtonShapes, onGlass: true)
-            #expect(glass.color == .primary)
-            #expect(glass.underlined)
+    /// The links' look with none of the reader's settings on, but for those
+    /// named.
+    private func look(
+        _ look: AskProseLinkLook,
+        accent: Color,
+        isLight: Bool = true,
+        showsButtonShapes: Bool = false,
+        differentiatesWithoutColor: Bool = false,
+        increasesContrast: Bool = false,
+        onGlass: Bool = false
+    ) -> (color: Color?, underlined: Bool) {
+        AskProseLinks.look(
+            look, accent: accent, isLight: isLight,
+            showsButtonShapes: showsButtonShapes, differentiatesWithoutColor: differentiatesWithoutColor,
+            increasesContrast: increasesContrast, onGlass: onGlass
+        )
+    }
+
+    /// #1A237E, 13.24:1 on white.
+    private static let navy = Color(red: 26 / 255, green: 35 / 255, blue: 126 / 255)
+    /// #0088FF and #0091FF, the system blue in light mode and in dark: 3.52:1
+    /// on white, and 5.16:1 on the lightest dark screen.
+    private static let blue = Color(red: 0, green: 136 / 255, blue: 1)
+    private static let darkBlue = Color(red: 0, green: 145 / 255, blue: 1)
+    /// #5E5CE6, 3.29:1 on the lightest dark screen and 4.15:1 on black.
+    private static let indigo = Color(red: 94 / 255, green: 92 / 255, blue: 230 / 255)
+
+    /// An accent that reads as text draws the link, on color alone until the
+    /// reader asks for more than color.
+    @Test func theAutomaticLinkIsTheAccentWhereTheAccentReadsAsText() {
+        for (accent, isLight) in [(Self.navy, true), (Self.darkBlue, false)] {
+            let plain = look(.automatic, accent: accent, isLight: isLight)
+            #expect(plain.color == accent)
+            #expect(!plain.underlined)
+            for underlined in [
+                look(.automatic, accent: accent, isLight: isLight, showsButtonShapes: true),
+                look(.automatic, accent: accent, isLight: isLight, differentiatesWithoutColor: true),
+                look(.automatic, accent: accent, isLight: isLight, increasesContrast: true)
+            ] {
+                #expect(underlined.color == accent)
+                #expect(underlined.underlined)
+            }
+        }
+    }
+
+    /// **A link is text, held to 4.5:1**, so an accent too faint for that
+    /// draws none: the link takes the prose's own color, and the underline
+    /// marks it.
+    @Test func anAccentTooFaintForTextGivesWayToTheProsesColor() {
+        for (accent, isLight) in [(Self.blue, true), (Self.navy, false), (Self.indigo, false)] {
+            let faint = look(.automatic, accent: accent, isLight: isLight)
+            #expect(faint.color == nil)
+            #expect(faint.underlined)
+        }
+        // Judged as it is worn: an accent that reads at full strength and not
+        // at a third of it.
+        #expect(look(.automatic, accent: Self.navy.opacity(0.3)).color == nil)
+    }
+
+    /// On glass the accent goes, whatever it is, and the underline marks the
+    /// link whatever the reader's settings.
+    @Test func theAutomaticLinkOnGlassIsUnderlinedInThePrimary() {
+        for accent in [Self.navy, Self.blue] {
+            for isLight in [true, false] {
+                let glass = look(.automatic, accent: accent, isLight: isLight, onGlass: true)
+                #expect(glass.color == .primary)
+                #expect(glass.underlined)
+            }
         }
         // The platform's look is the default, the screen's and the
         // environment's alike.
@@ -180,9 +238,9 @@ import Testing
     @Test func aProseLinkHasNoColorOfItsOwnAndIsAlwaysUnderlined() {
         for showsButtonShapes in [false, true] {
             for onGlass in [false, true] {
-                let look = AskProseLinks.look(.prose, accent: .red, showsButtonShapes: showsButtonShapes, onGlass: onGlass)
-                #expect(look.color == nil, "showsButtonShapes: \(showsButtonShapes), onGlass: \(onGlass)")
-                #expect(look.underlined, "showsButtonShapes: \(showsButtonShapes), onGlass: \(onGlass)")
+                let prose = look(.prose, accent: Self.navy, showsButtonShapes: showsButtonShapes, onGlass: onGlass)
+                #expect(prose.color == nil, "showsButtonShapes: \(showsButtonShapes), onGlass: \(onGlass)")
+                #expect(prose.underlined, "showsButtonShapes: \(showsButtonShapes), onGlass: \(onGlass)")
             }
         }
     }
@@ -382,7 +440,10 @@ import AppKit
     @Test func aProseLinkTakesTheProsesOwnColorThroughTheSweep() throws {
         let arrival: TimeInterval = 1000
         let parsed = AskArrivals.parse(prose)
-        let look = AskProseLinks.look(.prose, accent: .blue, showsButtonShapes: false, onGlass: false)
+        let look = AskProseLinks.look(
+            .prose, accent: .blue, isLight: true,
+            showsButtonShapes: false, differentiatesWithoutColor: false, increasesContrast: false, onGlass: false
+        )
         #expect(look.color == nil)
         let bare = AskProseLinks.drawn(parsed, links: [title], color: look.color, underlined: false)
         let underlined = AskProseLinks.drawn(parsed, links: [title], color: look.color, underlined: look.underlined)

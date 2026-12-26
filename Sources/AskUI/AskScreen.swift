@@ -2754,11 +2754,12 @@ extension AskScreen {
     /// Sets how the names an answer's prose links look (`AskProseLinkLook`).
     ///
     /// `.automatic`, the default, draws them in the screen's accent on iOS
-    /// and the Mac, underlined under Button Shapes, and in the system's
-    /// primary color on visionOS, always underlined. `.prose` draws them in
-    /// the prose's own color, always underlined, on every platform: for an
-    /// accent close to the prose's color, or faint against the screen's
-    /// ground. The prose has links only where the host sets an
+    /// and the Mac, underlined where the reader's settings ask for more than
+    /// color, and as `.prose` does where the accent falls under text's 4.5:1
+    /// on white or on a dark window; and in the system's primary color on
+    /// visionOS, always underlined. `.prose` draws them in the prose's own
+    /// color, always underlined, on every platform: for an accent close to
+    /// the prose's color, or faint against a ground of the host's own. The prose has links only where the host sets an
     /// `askItemOpener`. A change redraws the links on screen, and the
     /// modifiers that set the host's views keep it, so it can be named before
     /// or after them.

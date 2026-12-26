@@ -491,8 +491,8 @@ rows; or the turn, the rows and an `open` closure, nil where nothing opens. Retu
 the tiles arrive one at a time. A value a builder captures reaches answers already on screen only through
 `buildersDepend(on:)`. `proseLinkLook(_:)` sets how the names an answer's prose links look: `.automatic`,
 the default, or `.prose`, in the prose's own color and always underlined, for an accent close to your
-prose's color or faint against its ground. `quietTextColor(_:)` sets the color of the quieter text, such as
-the line under an answer: AskKit's own gray holds 4.5:1 on white, black and the system's grays, and can fall
+prose's color or faint against a ground of your own. `quietTextColor(_:)` sets the color of the quieter
+text, such as the line under an answer: AskKit's own gray holds 4.5:1 on white, black and the system's grays, and can fall
 under it on a colored ground of yours.
 
 An empty overview shows the nothing-to-ask screen only when your brand gives `nothingToAskCopy`, with a
@@ -555,7 +555,7 @@ detail the title already contains is left out. Put `.appEntityIdentifier(…)` o
 
 | Piece | How | Notes |
 |---|---|---|
-| Names in the prose that open their rows | `askItemDestination` or `askItemOpener`, as [above](#opening-an-item) | In the screen's accent, underlined under Button Shapes (on visionOS in the system's primary color, always underlined), or, with `.proseLinkLook(.prose)` on the screen, in the prose's own color, your foreground style's where you set one, always underlined. An opener for another id type than your rows' opens nothing, and AskKit logs that once per id type. |
+| Names in the prose that open their rows | `askItemDestination` or `askItemOpener`, as [above](#opening-an-item) | In the screen's accent, underlined under Button Shapes, Differentiate Without Color and Increase Contrast (on visionOS in the system's primary color, always underlined). An accent under 4.5:1 on white or on a dark window, or `.proseLinkLook(.prose)` on the screen, draws them in the prose's own color, your foreground style's where you set one, always underlined. An opener for another id type than your rows' opens nothing, and AskKit logs that once per id type. |
 | Actions the model proposes | A tool offers an `AskProposal`, and you implement `AskDomain.perform(_:)` ([Actions and settings](#actions-and-settings)) | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches `perform`, off the main actor and once AskKit has saved the yes, so it runs at most once per yes. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept in `@State` as an `AskItemRouter` is; `perform` is then never called. Put a proposing tool in a `conversationOnly` group. |
 | A photo or a scan | `acceptsPhotoAttachments`, `AskScreen(store:onAttach:)` and `store.attachPhoto(_:label:reference:)`, or `AskScreen(store:composerAccessory:)` | The composer has one accessory button: yours (`AskComposerAccessory`), which wins when you pass both, or the photo button. The photo goes to whichever model answers, the on-device one by default; a model that can't see fails the question with `.photosNotSupported`. On iOS and macOS an image pasted into the field attaches too, with no label (VoiceOver calls it "Photo attached") and no reference. |
 | A spectrum look | `AskScreen(store:spectrum:)` with `.aurora`, or `AskSpectrum([…])` of your colors | The reveal's caret takes a gradient of the colors; the rest keeps `accent`, the composer's send circle included. Increase Contrast puts the accent back. |

@@ -358,7 +358,29 @@ nonisolated enum AskContrast {
         return ratio(over(secondary.color, opacity: secondary.opacity, ground), ground) >= minimum
     }
 
-    /// The screen a fill on the content layer sits on: white in light mode, and
+    /// Whether words in `color` read on the screen (`screen(isLight:)`): at
+    /// text's 4.5:1 or better.
+    static func readsAsText(_ color: Color, isLight: Bool) -> Bool {
+        let ground = screen(isLight: isLight)
+        let ink = Tint(resolved(color, isLight: isLight))
+        return ratio(over(ink.color, opacity: ink.opacity, ground), ground) >= AskGlassForeground.text
+    }
+
+    /// `color` as one appearance draws it, for a view that knows its own.
+    ///
+    /// **Not `resolve(in:)` with the whole environment** (`\.self`), which
+    /// would draw the view again whenever anything in the environment changes:
+    /// an answer's prose reads this. A system color's high-contrast variant is
+    /// left out with it, since the contrast can't be set on an environment. It
+    /// holds more than the color judged here, never less.
+    static func resolved(_ color: Color, isLight: Bool) -> Color.Resolved {
+        var environment = EnvironmentValues()
+        environment.colorScheme = isLight ? .light : .dark
+        return color.resolve(in: environment)
+    }
+
+    /// The screen a fill on the content layer sits on, or words in the
+    /// accent: white in light mode, and
     /// in dark mode #1E1E1E, the Mac's window and about an iOS screen raised in
     /// a sheet (#1C1C1E). An iPhone's own screen is black, where white text
     /// holds more than it does here, so this is the bar's worst case.

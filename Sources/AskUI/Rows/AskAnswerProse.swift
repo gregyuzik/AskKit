@@ -46,11 +46,13 @@ struct AskAnswerProse: View {
     /// (`AskWaitRowHandoff`).
     @AccessibilityFocusState.Binding private var isFocused: Bool
     /// Under Increase Contrast the caret is the accent's, spectrum or not
-    /// (`AskSpectrumLook`).
+    /// (`AskSpectrumLook`), and the links are underlined.
     @Environment(\.colorSchemeContrast) private var contrast
-    /// Button Shapes underlines the links, as it outlines a button, where
-    /// they aren't underlined anyway (`AskProseLinks.look`).
+    /// What else the links' look goes by (`AskProseLinks.look`): the ground
+    /// their accent is judged on, and the settings that underline them.
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityShowButtonShapes) private var showsButtonShapes
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiatesWithoutColor
     /// The host's look for the links (`AskScreen.proseLinkLook(_:)`).
     @Environment(\.askProseLinkLook) private var linkLook
     /// The app's language, which the paragraphs written in it read in the
@@ -100,7 +102,14 @@ struct AskAnswerProse: View {
     /// system's primary color on visionOS's glass, or the prose's own color
     /// (`AskProseLinks.look`).
     private var look: (color: Color?, underlined: Bool) {
-        AskProseLinks.look(linkLook, accent: accent, showsButtonShapes: showsButtonShapes)
+        AskProseLinks.look(
+            linkLook,
+            accent: accent,
+            isLight: colorScheme == .light,
+            showsButtonShapes: showsButtonShapes,
+            differentiatesWithoutColor: differentiatesWithoutColor,
+            increasesContrast: contrast == .increased
+        )
     }
 
     /// The prose, each paragraph in the direction of its language

@@ -280,9 +280,7 @@ struct ShimmerSweep: ViewModifier {
     /// The accent in the appearance the row is drawn in, at the band's
     /// strength.
     private var strength: Double {
-        var environment = EnvironmentValues()
-        environment.colorScheme = isLight ? .light : .dark
-        return Self.strength(for: AskContrast.RGB(accent.resolve(in: environment)), isLight: isLight)
+        Self.strength(for: AskContrast.RGB(AskContrast.resolved(accent, isLight: isLight)), isLight: isLight)
     }
 
     /// The band's strength at its peak in dark mode, where lightening the line

@@ -1465,13 +1465,16 @@ where the next word lands.
 each one is a link that opens the row through `askItemOpener` as its tile does; with no opener the
 prose has none. How a link looks is the host's choice (`AskScreen.proseLinkLook(_:)`,
 `AskProseLinks.look`). By default (`.automatic`) it is in the screen's accent, underlined under Button
-Shapes, and on visionOS in the system's primary color, always underlined: a window there is glass, on
+Shapes, Differentiate Without Color and Increase Contrast. That is the platform's look, but a link is
+text and is held to text's 4.5:1: an accent that falls short, as the system blue does on white, gives
+way to `.prose`'s look in that appearance (`AskContrast.readsAsText`). On visionOS it is in the
+system's primary color, always underlined: a window there is glass, on
 which Apple's guidance uses color sparingly, in bold text and large areas, and keeps text the system's
 white, and the underline marks the link without color. That is the system's white, not the prose's
 color: a host that sets a foreground style above the screen gets its links in white there. Under
 `.prose` a link is in the prose's own color, always underlined, on every platform, for a host whose
-accent is close to its prose's color or faint against its ground (vultyr's terminal themes drew the
-accent at 1.00:1 against the prose). A run of an `AttributedString` can only be given a `Color`, and
+accent is close to its prose's color or faint against a ground of its own (vultyr's terminal themes
+drew the accent at 1.00:1 against the prose). A run of an `AttributedString` can only be given a `Color`, and
 `Color.primary` is the system's, so the link gets no color of its own, a `Text` draws it in its tint,
 and the prose's tint is the first level of its foreground style, set on the text inside the host's
 style (`AskProseLinkInk`): set outside it, the tint maps to the system's color. Which words name which row is
@@ -1781,7 +1784,8 @@ what it is.
   an estimated ground, where the words stay hierarchical and the glass gives way where `.primary` falls
   short too (`AskGlassForeground`, `AskComposer.tint(for:isLight:)`); on a fill of the host's accent,
   white or black, whichever clears the bar (`AskOnAccent`, `AskOnAccentLabel`, `AskOnFill`); on an
-  opaque ground, deemphasized text in a stronger gray than `.secondary` in light mode
+  opaque ground, a link in the accent only where the accent clears it (`AskProseLinks.look`), and
+  deemphasized text in a stronger gray than `.secondary` in light mode
   (`askDeemphasizedText`, and `AskSnippetRow`'s detail in the same gray, `AskQuietGray`), stronger again on
   the open chat's wash. In dark mode it is `.secondary`, the second level of a host that sets text colors of
   its own, and half of the only one of a host that sets one, which no view can tell apart. No view can
