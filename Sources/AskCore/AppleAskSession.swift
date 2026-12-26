@@ -166,76 +166,23 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         return (LanguageModelSession(profile: profile), budget)
     }
 
-    /// One generation of `AskReply`, with no photos.
-    public func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(
-            prompt: prompt,
-            images: [],
-            temperature: temperature,
-            reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt
-        )
-    }
-
-    /// One generation of `AskReply`, with `images` after the prompt's words:
-    /// the shaped stream below, in the full shape.
-    public func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(
-            prompt: prompt,
-            images: images,
-            temperature: temperature,
-            reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt,
-            shape: .full
-        )
-    }
-
-    /// One generation of the reply `shape` names, `AskReply` or
-    /// `AskProseReply`, with `images` after the prompt's words, capped at
-    /// `answerCap` tokens: a generation that reaches the cap, which the SDK
+    /// The generation `request` describes: one reply of its shape, `AskReply`
+    /// or `AskProseReply`, with its photos after the prompt's words, capped at
+    /// `answerCap` tokens. A generation that reaches the cap, which the SDK
     /// ends without an error, says so on its last snapshot
     /// (`AskReplySnapshot.reachedTokenCap`). The snapshots update `usage()` as
     /// they arrive, and a failure goes to `noteFailure` before the stream
     /// throws it. Letting the stream go cancels the generation. Read inside
     /// `AskGenerationGate.run`, the generation gate moves on only once the
     /// generation has returned, not when the reader lets go.
-    public func stream(
-        prompt: String,
-        images: [AskImageAttachment],
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool,
-        shape: AskReplyShape
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(AskGenerationRequest(
-            prompt: prompt,
-            images: images,
-            temperature: temperature,
-            reasoningLevel: reasoningLevel,
-            includeSchemaInPrompt: includeSchemaInPrompt,
-            shape: shape
-        ))
-    }
-
-    /// The generation `request` describes, as the shaped stream says, with
-    /// its tool calling asked of the model where this session was built from
-    /// `AskToolCallingProfile`: required until the request's first call
+    ///
+    /// Its tool calling is asked of the model where this session was built
+    /// from `AskToolCallingProfile`: required until the request's first call
     /// where it requires one, off from its `maximumToolCalls`-th call on, and
     /// the stream ended at the step that puts a card up where it asks
-    /// (`AskGenerationRequest.endsAtCard`). Every request starts its tool calling afresh, so nothing one asked
-    /// carries into the next. A session built any other way streams it
-    /// without them.
+    /// (`AskGenerationRequest.endsAtCard`). Every request starts its tool
+    /// calling afresh, so nothing one asked carries into the next. A session
+    /// built any other way streams it without them.
     public func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         switch request.shape {
         case .full:
@@ -284,7 +231,7 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
                     // A question with no photo goes as a plain string, so
                     // what a warm session cached is what arrives. One with a
                     // photo puts the words first, for the same cache
-                    // (`AskSession` says so).
+                    // (`AskSession.stream(_:)`).
                     let stream: LanguageModelSession.ResponseStream<Reply>
                     if images.isEmpty {
                         stream = session.streamResponse(

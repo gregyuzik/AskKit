@@ -228,18 +228,10 @@ nonisolated final class ScriptedSession: AskSession {
         self.instructions = instructions
     }
 
-    func stream(
-        prompt: String, temperature: Double, reasoningLevel: AskReasoningLevel?, includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(prompt: prompt, images: [], temperature: temperature, reasoningLevel: reasoningLevel, includeSchemaInPrompt: includeSchemaInPrompt)
-    }
-
-    func stream(
-        prompt: String, images: [AskImageAttachment], temperature: Double, reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         let reply = seam.reply(
-            prompt: prompt, instructions: instructions, tools: tools.map(\.name), photos: images.map(\.label)
+            prompt: request.prompt, instructions: instructions, tools: tools.map(\.name),
+            photos: request.images.map(\.label)
         )
         entries.withLock { $0 = [] }
         let (snapshots, continuation) = AsyncThrowingStream<AskReplySnapshot, any Error>.makeStream()

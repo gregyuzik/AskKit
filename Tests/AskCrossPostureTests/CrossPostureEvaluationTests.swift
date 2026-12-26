@@ -178,16 +178,7 @@ private struct EvaluationSeam: AskModelSeam {
 }
 
 private struct EvaluationSession: AskSession {
-    func stream(
-        prompt: String, images: [AskImageAttachment], temperature: Double, reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        stream(prompt: prompt, temperature: temperature, reasoningLevel: reasoningLevel, includeSchemaInPrompt: includeSchemaInPrompt)
-    }
-
-    func stream(
-        prompt: String, temperature: Double, reasoningLevel: AskReasoningLevel?, includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         AsyncThrowingStream { continuation in
             continuation.yield(AskReplySnapshot(answer: "10 miles is about 16.1 km."))
             continuation.finish()

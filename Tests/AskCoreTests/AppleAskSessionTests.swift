@@ -55,9 +55,7 @@ struct AppleAskSessionTests {
     }
 
     private func drain(_ session: AppleAskSession, _ prompt: String) async throws {
-        for try await _ in session.stream(
-            prompt: prompt, temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: true
-        ) {}
+        try await drain(session, request(prompt))
     }
 
     @Test func callsMadeAtOnceAreCountedOneByOne() async {
@@ -216,7 +214,7 @@ struct AppleAskSessionTests {
     ) async throws -> AskReplySnapshot? {
         var last: AskReplySnapshot?
         for try await snapshot in session.stream(
-            prompt: prompt, images: [], temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: true, shape: shape
+            AskGenerationRequest(prompt: prompt, temperature: 0, includeSchemaInPrompt: true, shape: shape)
         ) {
             last = snapshot
         }
@@ -855,13 +853,13 @@ struct AppleAskSessionTests {
         try await drain(session, "one")
         var full: AskReplySnapshot?
         for try await snapshot in session.stream(
-            prompt: "two", images: [], temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: false, shape: .full
+            AskGenerationRequest(prompt: "two", temperature: 0, includeSchemaInPrompt: false, shape: .full)
         ) {
             full = snapshot
         }
         var prose: AskReplySnapshot?
         for try await snapshot in session.stream(
-            prompt: "three", images: [], temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: false, shape: .prose
+            AskGenerationRequest(prompt: "three", temperature: 0, includeSchemaInPrompt: false, shape: .prose)
         ) {
             prose = snapshot
         }
@@ -899,9 +897,7 @@ struct AppleAskSessionTests {
         let readerStopped = Mutex(false)
         let turn = Task {
             try await seam.withGeneration(onDevice: true) {
-                for try await _ in session.stream(
-                    prompt: "one", temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: true
-                ) {}
+                try await drain(session, request("one"))
                 readerStopped.withLock { $0 = true }
             }
         }
@@ -936,7 +932,7 @@ struct AppleAskSessionTests {
         let pass = AskGatedSession(base: makeUnwindingSession(unwinding), seam: seam, onDevice: true) {}
         let reader = Task {
             for try await _ in pass.stream(
-                prompt: "Refine.", temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: false
+                AskGenerationRequest(prompt: "Refine.", temperature: 0, includeSchemaInPrompt: false)
             ) {}
         }
         try await spin("the pass's generation to fail") { unwinding.hasArrived }
@@ -967,9 +963,7 @@ struct AppleAskSessionTests {
         let session = makeUnwindingSession(unwinding)
         let turn = Task {
             try await seam.withGeneration(onDevice: false) {
-                for try await _ in session.stream(
-                    prompt: "one", temperature: 0, reasoningLevel: nil, includeSchemaInPrompt: true
-                ) {}
+                try await drain(session, request("one"))
             }
         }
         try await spin("the generation to fail") { unwinding.hasArrived }

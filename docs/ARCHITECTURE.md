@@ -498,10 +498,10 @@ its `noteFailure` are as before.
 **The reply's shape.** Every generation streams through `AskSession.stream(_:)` in the domain's
 `replyShape`, the same on every turn of a session, since a follow-up isn't sent the schema again.
 `AppleAskSession` streams `AskReply` for `.full` and `AskProseReply` for `.prose`, static `@Generable`
-schemas sharing their `answer` and `followUps` guides. A session built outside AskKit without its own
-shaped stream gets a default streaming the full reply for either shape; the engine reads only a prose
-turn's answer and follow-ups, so its answers are the same, without the saving. By the on-device model's
-count (`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 337 tokens and `AskProseReply`'s
+schemas sharing their `answer` and `followUps` guides. A session built outside AskKit may stream the
+full reply for either shape: the engine reads only a prose turn's answer and follow-ups, so its answers
+are the same, without the saving. By the on-device model's count
+(`SystemLanguageModel.tokenCount(for:)`), `AskReply`'s schema is 337 tokens and `AskProseReply`'s
 124, so a prose session's first request saves 213. Every guide is a short phrase ("Managing the context
 window", *Use tool calling efficiently*: "Limit tool descriptions and @Guide annotations to short
 phrases"), and the constraints carry the rules: `.anyOf` the question kinds, `.count` the two chips,

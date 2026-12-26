@@ -841,10 +841,10 @@ import Testing
         #expect(try #require(tiled.answer).tiles.map(\.displayTitle) == ["Rumours", "Abbey Road"])
     }
 
-    /// A session that streams the full reply whatever it is asked for, as
-    /// `AskSession`'s default does for one written before reply shapes: the
-    /// model's kind, its every-match and its tiles reach the engine, and a
-    /// prose domain's answer still has none of them. Its follow-ups are kept.
+    /// A session that streams the full reply whatever it is asked for, as one
+    /// of a host's own may (`AskSession.stream(_:)`): the model's kind, its
+    /// every-match and its tiles reach the engine, and a prose domain's answer
+    /// still has none of them. Its follow-ups are kept.
     @Test func underProseASessionStreamingTheFullReplyStillShowsNoTiles() async throws {
         var domain = FakeDomain()
         domain.replyShape = .prose
@@ -856,9 +856,8 @@ import Testing
             showsEveryMatch: true, followUps: ["Which is older?", "What else?"]
         ))
         let recording = await record(engine.ask("which do I own?"))
-        // The default answered the shaped stream: the session's own shaped
-        // stream was never asked, and its full one was, once.
-        #expect(session.shapes.withLock { $0 }.isEmpty)
+        // The full reply was streamed, once, for the prose the engine asked for.
+        #expect(session.shapes.withLock { $0 } == [.full])
         #expect(session.prompts.withLock { $0 }.count == 1)
         let answer = try #require(recording.answer)
         #expect(answer.tiles.isEmpty)
@@ -4362,30 +4361,6 @@ import Testing
         #expect(session.planCalls.withLock { $0 } == 1)
         #expect(recording.answer?.text == "From the search.")
         #expect(session.imageLabels.withLock { $0 } == [["Blue record sleeve"], []])
-    }
-
-    @Test func aWordsOnlySessionRefusesAPhotoRatherThanDroppingIt() async throws {
-        let session = WordsOnlySession()
-        var failure: (any Error)?
-        do {
-            for try await _ in session.stream(
-                prompt: "p", images: [testPhoto()], temperature: 0.4,
-                reasoningLevel: nil, includeSchemaInPrompt: true
-            ) {}
-        } catch {
-            failure = error
-        }
-        #expect(failure as? AskError == .photosNotSupported)
-
-        // With no photo, the default is the words-only stream.
-        var snapshots = 0
-        for try await _ in session.stream(
-            prompt: "p", images: [], temperature: 0.4,
-            reasoningLevel: nil, includeSchemaInPrompt: true
-        ) {
-            snapshots += 1
-        }
-        #expect(snapshots == 1)
     }
 
     // MARK: - One deadline, one triage

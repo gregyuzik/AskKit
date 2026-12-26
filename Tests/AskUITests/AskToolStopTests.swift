@@ -65,12 +65,7 @@ nonisolated private final class OneTierSeam: AskModelSeam {
 nonisolated private final class ToolStoppedSession: AskSession {
     private let calls = Mutex(0)
 
-    func stream(
-        prompt: String,
-        temperature: Double,
-        reasoningLevel: AskReasoningLevel?,
-        includeSchemaInPrompt: Bool
-    ) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
+    func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
         calls.withLock { $0 += 1 }
         return AsyncThrowingStream { continuation in
             continuation.yield(AskReplySnapshot(
