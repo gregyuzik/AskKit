@@ -183,13 +183,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// window's screen takes the request, and keeps it if this window comes
     /// back to the front and takes it again.
     @State private var hostFocusHandedOver = false
-    #if os(iOS)
-    /// The window this screen is in, which the keyboard's reader lays out
-    /// (`AskKeyboardReader`) and the screen and its composer's chevron put the
-    /// keyboard away in (`putKeyboardAway()`,
-    /// `askScreenWindow`): this screen's and not the key window, which with
-    /// two scenes up can be another's. Found by the probe that reads
-    /// `windowHeight`.
+    #if os(iOS) || os(visionOS)
+    /// The window this screen is in, where its composer looks for an input
+    /// method's marked text (`askScreenWindow`), and which on iOS the
+    /// keyboard's reader lays out (`AskKeyboardReader`) and the screen and its
+    /// composer's chevron put the keyboard away in (`putKeyboardAway()`): this
+    /// screen's and not the key window, which with two scenes up can be
+    /// another's. Found by the probe that reads `windowHeight`.
     @State private var screenWindow = AskScreenWindow()
     #endif
     /// The height of the window this screen is in, for the first screen to
@@ -499,6 +499,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .background {
             AskKeyboardReader(window: screenWindow) { keyboardMoved(isUp: $0) } barsRose: { barsRose() }
         }
+        #elseif os(visionOS)
+        // For the window alone (`screenWindow`): nothing here goes by its
+        // height.
+        .background { AskWindowHeightReader(window: screenWindow) { _ in } }
         #endif
         // Below the bar, so the composer is inside the Stage transaction. Above
         // it, the bar's contents are outside every animation scope on the
@@ -755,15 +759,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // a request made before this screen existed is still waiting.
             takesHostFocus = true
             deliverComposerFocus(store.composerFocusRequest)
-            await store.refresh()
-            // Not for a screen already gone. `onDisappear` has released the
-            // warm session by then, and arming it again would keep one for a
-            // screen nobody is on.
-            guard !Task.isCancelled else { return }
-            // Arms the warm session rather than making one: it is made as a
-            // question begins, since a warm session on Private Cloud Compute
+            // Arms the warm session too, rather than making one: it is made as
+            // a question begins, since a warm session on Private Cloud Compute
             // costs a request of the reader's daily quota.
-            await store.prewarm(for: screenID)
+            await store.refresh(warmingFor: screenID)
         }
         // The face in a host's tab bar slot (`askComposerSlot`) draws with
         // this screen's accent and the button before its field,
@@ -786,7 +785,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .task(id: tipSettling) { await settleTipGates() }
         // A host's accent can change on screen, such as one that dims with
         // its window, and so can its accessory button.
-        .onChange(of: AskComposerFaceLook(accent: accent, accessory: slotFaceAccessory)) { _, _ in
+        .onChange(of: slotFaceLook) { _, _ in
             writeSlotFaceStyle()
         }
         // An item's page takes the face out of the slot as it comes in, rather
@@ -851,14 +850,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .onChange(of: scenePhase) { _, phase in
             // A tier that was downloading, or off, may be ready now, and a warm
             // session made before the app left may have aged out, which
-            // matters only to a question already half-typed. The refresh goes
-            // first, so a new warm session is built on the tier that serves
-            // now.
+            // matters only to a question already half-typed. The warm waits for
+            // the tiers' state, so it is built on the tier that serves now.
             guard phase == .active else { return }
-            Task {
-                await store.refresh()
-                await store.rewarm()
-            }
+            Task { await store.refreshAndRewarm() }
         }
         // New Chat or Delete All emptied the thread: the reader goes to the
         // composer for the next question, and VoiceOver's focus, which was on
@@ -1440,8 +1435,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// Bounded by the sweep itself: `AskArrivals.settle(forLength:)` stops
     /// growing at 0.75 s (the 0.5 s longest sweep and the 0.25 s fade), so this
     /// waits at most 0.75 s, and less in practice, since the prose lands a beat
-    /// before the rest. Nothing under Reduce Motion, where there is no sweep
-    /// to wait for.
+    /// before the rest. A clock set back meanwhile adds no more than
+    /// `AskArrivals.mergeAge` to that (`AskArrivals.age(since:at:)`). Nothing
+    /// under Reduce Motion, where there is no sweep to wait for.
     private func waitForChunksToSettle() async {
         guard !reduceMotion, let turn = store.turns.last, turn.isComplete else { return }
         // The same clock the stamps were written against and the same one
@@ -1590,6 +1586,13 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // the last resize left: beside the glide that brings a new last
                 // turn into view, or, back from a pushed item or another tab,
                 // over a reader who may be anywhere in the thread.
+                //
+                // **Read here and not in a modifier of its own**, though each
+                // request then runs this closure again, and so does each line
+                // an answer gains (`lastTurnHeight`, above). With the follow's
+                // counts read in modifiers, a phone turned on its side came to
+                // rest short of the foot now and then
+                // (`testAThreadAtItsFootStaysThereOnItsSide`).
                 .task(id: follow.footRequests) {
                     guard follow.keepsFootThroughResize, follow.isScrollable else { return }
                     follow.endGlide()
@@ -1875,6 +1878,16 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .leading(composerAccessory, acceptsAttachments: store.domain.acceptsPhotoAttachments, onAttach: onAttach)
     }
 
+    /// What the face in a host's slot draws of this screen, handing it on the
+    /// way what its button does now: read on every pass of the body, so a tap
+    /// on the face runs the closure the composer's own button would
+    /// (`AskComposerFaceStyle`).
+    private var slotFaceLook: AskComposerFaceLook {
+        let accessory = slotFaceAccessory
+        slotFaceStyle?.holdAccessoryAction(accessory?.action)
+        return AskComposerFaceLook(accent: accent, accessory: accessory)
+    }
+
     /// What an image pasted into the composer's field does (`askPastesPhoto`):
     /// it waits for the next question as a photo the host's picker returns
     /// does, through `attachPhoto`, so its chip, its thumbnail over the
@@ -1889,8 +1902,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     }
 
     /// Hands the face in a host's slot this screen's accent and accessory
-    /// button, action and all: as the screen appears, and whenever
-    /// what the face draws of them changes (`AskComposerFaceLook`).
+    /// button: as the screen appears, and whenever what the face draws of
+    /// them changes (`AskComposerFaceLook`).
     private func writeSlotFaceStyle() {
         slotFaceStyle?.update(accent: accent, accessory: slotFaceAccessory)
     }
@@ -1955,9 +1968,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             .environment(\.askVoiceOverTarget, composerRests ? nil : $voiceOverTarget)
             // Its buttons hide by name while it rests (`askComposerRests`).
             .environment(\.askComposerRests, composerRests)
-            #if os(iOS)
-            // The chevron puts the keyboard away in this screen's window, as
-            // the screen's own ways out do (`putKeyboardAway()`).
+            #if os(iOS) || os(visionOS)
+            // A hardware Return asks this window's field whether an input
+            // method is composing, and on iOS the chevron puts the keyboard
+            // away here, as the screen's own ways out do
+            // (`putKeyboardAway()`).
             .environment(\.askScreenWindow, screenWindow)
             #endif
             // Resting in the slot: no height, so the bar adds nothing to the

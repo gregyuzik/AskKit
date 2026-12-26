@@ -157,6 +157,24 @@ import Testing
         #expect(await Self.tools(search) == nil)
     }
 
+    /// Any of the calls expected will do, so one that couldn't be judged costs
+    /// nothing where another matches. Where none does, there is no verdict.
+    @Test func aCallThatCouldntBeJudgedIsNoVerdict() async {
+        func check(_ verdicts: Result<Metric?, any Error>...) async -> AskTurnRecord.Check {
+            var left = verdicts[...]
+            return await AskChecks.tools(verdicts.map { _ in TrajectoryExpectation(expected: "search_books") }) { _ in
+                try left.removeFirst().get()
+            }
+        }
+        let passes = Result<Metric?, any Error>.success(AskMetric.tools.passing())
+        let fails = Result<Metric?, any Error>.success(AskMetric.tools.failing(rationale: "not called"))
+        let throwing = Result<Metric?, any Error>.failure(AskError.couldNotAnswer)
+        #expect(await check(throwing, passes) == .init(name: "Tools", passed: true))
+        #expect(await check(fails, .success(nil)) == .init(name: "Tools", reason: "couldn't be judged"))
+        #expect(await check(throwing, fails) == .init(name: "Tools", reason: "couldn't be judged: couldNotAnswer"))
+        #expect(await check(fails, fails) == .init(name: "Tools", passed: false, reason: "not called, or not called"))
+    }
+
     @Test func aToolThatMustNotBeCalledIsFound() async throws {
         let quiet = TrajectoryExpectation(
             unordered: [ToolExpectation("search_books")], disallowed: [ToolExpectation("lend_book")]

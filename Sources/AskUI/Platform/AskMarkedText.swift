@@ -1,6 +1,6 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import UIKit
 #elseif os(macOS)
 import AppKit
@@ -23,7 +23,7 @@ import AppKit
 /// Public API only, asked as the Return comes in, and false wherever there is
 /// nothing to ask, so a Return does what it did before.
 ///
-/// - **iOS:** the first responder in the screen's window
+/// - **iOS and visionOS:** the first responder in the screen's window
 ///   (`askScreenWindow`), if it is a text input with a marked range. SwiftUI's
 ///   vertical-axis field is a `UITextView` underneath: measured on the iOS
 ///   27.2 simulator, in a window, its text view takes
@@ -31,13 +31,11 @@ import AppKit
 ///   host draws outside `AskScreen` has no window to ask.
 /// - **macOS:** the active input context's client, which is the key window's
 ///   first responder, the field editor of the field the Return reached.
-/// - **visionOS:** nothing yet. The walk would be the same UIKit calls, but
-///   the screen finds its window on iOS alone (`AskScreenWindow`).
 ///
 /// Read from UIKit's and AppKit's documented behavior: not yet watched with
-/// an input method on a device.
+/// an input method on a device, nor on visionOS at all.
 enum AskMarkedText {
-    #if os(iOS)
+    #if os(iOS) || os(visionOS)
     /// Whether the first responder under `root`, the screen's window, is a
     /// text input holding marked text. False with no window.
     static func isComposing(in root: UIView?) -> Bool {

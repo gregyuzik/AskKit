@@ -73,6 +73,17 @@ within() {
   perl -e 'alarm shift; exec @ARGV' "$seconds" "$@"
 }
 
+# Runs a command that has nothing to say while it works, and shows what it said
+# when it fails: `set -e` ends the script there.
+quietly() {
+  said=$("$@" 2>&1) || {
+    failed=$?
+    [ -z "$said" ] || printf '%s\n' "$said" >&2
+    echo "duo: failed, exit $failed: $*" >&2
+    return "$failed"
+  }
+}
+
 duo=${ASKKIT_DUO_UDID:-}
 find_duo() {
   [ -n "$duo" ] && return 0
@@ -106,8 +117,8 @@ cap() {
   mkdir -p "$out/shots/s"
   for pair in 1:outer 3:inner; do
     still="$out/shots/$1-${pair#*:}.png"
-    within 90 xcrun simctl io "$duo" screenshot --display="${pair%%:*}" "$still" >/dev/null 2>&1
-    sips -Z 900 "$still" --out "$out/shots/s/$1-${pair#*:}.png" >/dev/null 2>&1
+    quietly within 90 xcrun simctl io "$duo" screenshot --display="${pair%%:*}" "$still"
+    quietly sips -Z 900 "$still" --out "$out/shots/s/$1-${pair#*:}.png"
   done
   echo "$out/shots/$1-outer.png $out/shots/$1-inner.png"
 }
@@ -173,7 +184,10 @@ domain_key=demo.domain
 # ends: a launch or a still that fails exits the script, and the trap restores
 # them on the way out. The copy goes only once all of it is back, so one found
 # at the start is a run's that couldn't put it back, perhaps the only copy of
-# those chats, and this stops rather than overwrite it. The container's path is
+# those chats, and this stops rather than overwrite it. It has that name only
+# once it is whole (`save_history`), so one a signal cut short is never taken for
+# it: putting that back would replace the chats with part of them. The container's
+# path is
 # asked for each time: installing the demo again moves it.
 open_both() {
   container=$(xcrun simctl get_app_container "$duo" "$bundle" data)
@@ -189,13 +203,12 @@ open_both() {
     exit 1
   fi
   xcrun simctl terminate "$duo" "$bundle" 2>/dev/null || true
+  # sh runs an EXIT trap on `exit`, not on a signal, so the signals exit. Set
+  # before the copy, which has nothing to put back until it is whole.
+  trap restore_history EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   save_history
-  if [ -e "$keep" ]; then
-    # sh runs an EXIT trap on `exit`, not on a signal, so the signals exit.
-    trap restore_history EXIT
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-  fi
   shot "$1-both" -askTabs -askSlot -askScriptedAnswer -askFreshHistory
   shot_typing "$1-bothkb" -askTabs -askSlot -askScriptedAnswer -askFreshHistory
   shot "$1-bar-both" -askScriptedAnswer -askFreshHistory
@@ -206,32 +219,37 @@ open_both() {
 # Copies what of `history_folders` and `domain_key` there is into $keep: each
 # folder whole, and the domain as a file of its own, read from the plist the
 # demo, ended first, has written. By plistlib, since plutil reads a key path,
-# which takes the key's dot for a separator. A partial copy goes, since nothing
-# has been deleted yet, and the run stops.
+# which takes the key's dot for a separator. It is made as $keep.partial and
+# renamed once all of it is there. A partial copy goes, since nothing has been
+# deleted yet, and the run stops.
 save_history() {
+  rm -rf "$keep.partial"
   for folder in $history_folders; do
     [ -d "$support/$folder" ] || continue
-    if ! { mkdir -p "$keep" && cp -R "$support/$folder" "$keep/$folder"; }; then
+    if ! { mkdir -p "$keep.partial" && cp -R "$support/$folder" "$keep.partial/$folder"; }; then
       abandon_save
     fi
   done
   # Nothing printed is no domain remembered; a plist that can't be read stops
   # the run, as a folder that can't be copied does.
-  [ -f "$prefs.plist" ] || return 0
-  domain=$(python3 -I -c '
+  domain=
+  if [ -f "$prefs.plist" ]; then
+    domain=$(python3 -I -c '
 import plistlib, sys
 with open(sys.argv[1], "rb") as f:
     value = plistlib.load(f).get(sys.argv[2])
 if isinstance(value, str):
     print(value)' "$prefs.plist" "$domain_key" 2>/dev/null) || abandon_save
-  [ -n "$domain" ] || return 0
-  if ! { mkdir -p "$keep" && printf '%s\n' "$domain" >"$keep/$domain_key"; }; then
+  fi
+  if [ -n "$domain" ] &&
+    ! { mkdir -p "$keep.partial" && printf '%s\n' "$domain" >"$keep.partial/$domain_key"; }; then
     abandon_save
   fi
+  [ ! -d "$keep.partial" ] || mv "$keep.partial" "$keep" || abandon_save
 }
 
 abandon_save() {
-  rm -rf "$keep"
+  rm -rf "$keep.partial"
   echo "duo: couldn't copy out what -askFreshHistory deletes, so nothing was deleted" >&2
   exit 1
 }
@@ -285,9 +303,9 @@ put_back_commands() {
   echo "  rm -rf \"$PWD/$keep\""
 }
 
-# The strip is the display's trailing 84 pt, with the outer display upright
-# and the inner one on its side: cropped at 3x from a recording ffmpeg has
-# already turned the way the display is held.
+# The strip is the display's trailing edge, where the bar is, with the outer
+# display upright and the inner one on its side: `crop` is its pixels, in a
+# recording ffmpeg has already turned the way the display is held.
 record() {
   name=$1
   case "$2" in
@@ -313,7 +331,7 @@ record() {
   wait "$recorder" 2>/dev/null || true
   # Every frame as recorded: they aren't evenly spaced, and `ffprobe
   # -show_entries frame=pts_time` has each one's time.
-  ffmpeg -v error -y -i "$video/$name.mov" -fps_mode passthrough -vf "crop=$crop,scale=iw/2:-1" "$frames/%04d.png" 2>/dev/null
+  ffmpeg -v error -y -i "$video/$name.mov" -fps_mode passthrough -vf "crop=$crop,scale=iw/2:-1" "$frames/%04d.png"
   montage -font "$font" -pointsize 14 -label '%t' "$frames"/*.png -tile 30x -geometry +3+3 -background white "$video/$name-strip.png"
   echo "$video/$name.mov $video/$name.console.log $video/$name-strip.png"
 }

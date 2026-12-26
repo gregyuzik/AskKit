@@ -13,6 +13,8 @@
 # - A count that is missing, garbled or left by an earlier run, or one from a
 #   helper that isn't there, fails the step, and no count is written for the
 #   gate's record ($GATE_CHECK_PASSED).
+# - A build whose localized keys aren't in the catalogs, or that wrote none for
+#   scripts/check-strings.py to read, fails `test` too.
 #
 # Standalone: ./scripts/test-ci-counts.sh
 set -euo pipefail
@@ -42,13 +44,14 @@ events=$work/logs/swift-test.events.jsonl
 mkdir -p "$bin" "$ctl" "$tmp/lib"
 
 # swift test: its arguments to ctl/swift.args, one a line, ctl/swift.out as
-# its output, and ctl/stream to the --event-stream-output-path it names, when
-# there is a ctl/stream.
+# its output, ctl/stream to the --event-stream-output-path it names, when there
+# is a ctl/stream, and the keys in ctl/keys to its --scratch-path.
 cat >"$bin/swift" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$@" >"$STUB_CTL/swift.args"
 while [ "$#" -gt 0 ]; do
   if [ "$1" = --event-stream-output-path ] && [ -f "$STUB_CTL/stream" ]; then cp "$STUB_CTL/stream" "$2"; fi
+  if [ "$1" = --scratch-path ]; then mkdir -p "$2"; cp -R "$STUB_CTL/keys" "$2/keys"; fi
   shift
 done
 cat "$STUB_CTL/swift.out"
@@ -78,6 +81,23 @@ fi
 cat "$6/summary.json"
 EOF
 chmod +x "$bin/swift" "$bin/xcodebuild" "$bin/xcrun"
+
+# A build's localized keys, as the compiler writes them: a key of each catalog's
+# own, and in AskUI <key> as well when there is one.
+swift_keys() { # [key]
+  rm -rf "$ctl/keys"
+  mkdir -p "$ctl/keys"
+  python3 -I -c '
+import json, os, sys
+folder, repo, extra = sys.argv[1], sys.argv[2], sys.argv[3:]
+for target, more in ("AskCore", []), ("AskUI", extra):
+    with open(f"{repo}/Sources/{target}/Resources/Localizable.xcstrings", encoding="utf-8") as catalog:
+        keys = [min(json.load(catalog)["strings"]), *more]
+    with open(f"{folder}/{target}.stringsdata", "w", encoding="utf-8") as compiled:
+        json.dump({"source": f"{repo}/Sources/{target}/A.swift",
+                   "tables": {"Localizable": [{"key": key} for key in keys]}}, compiled)' "$ctl/keys" "$repo" "$@"
+}
+swift_keys
 
 # The gate's helpers, as the stand-ins above feed them: the event stream's
 # text, and the bundle's ctl/count, are the count each prints. Neither file
@@ -153,6 +173,11 @@ if grep -q -- --event-stream "$ctl/swift.args"; then
   say "✗ test, no lib: asked swift test for an event stream, which nothing reads"
   failed=$((failed + 1))
 fi
+swift_keys "a key no catalog has"
+check "test, no lib: a localized key no catalog has" off test fail
+rm -f "$ctl/keys/"*
+check "test, no lib: a build that wrote no keys" off test fail
+swift_keys
 swift_out $((swift_fn_floor - 1)) 0
 check "test, no lib: under SWIFT_TEST_FUNCTIONS_FLOOR" off test fail
 

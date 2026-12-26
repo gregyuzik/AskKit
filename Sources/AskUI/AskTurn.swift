@@ -435,11 +435,13 @@ nonisolated extension AskTurn: Equatable {
     /// - `question`, `origin`, `askedAt` and `photoImage`, which are `let`s,
     ///   fixed when the turn is made, so `id` stands for them. The other
     ///   `let`s, `photo` and `scope`, are compared anyway.
-    /// - `parsed`, which moves only when `text` moves: `write(_:at:)` returns
-    ///   early unless the prose changed and then sets both, and `init(entry:)`
-    ///   is the only other writer. Comparing an `AttributedString` on every row
-    ///   of every snapshot to learn what `text` has already said would be the
-    ///   expensive half of the work this comparison exists to skip.
+    /// - `parsed`, which moves only when `text` or `answer` does:
+    ///   `write(_:at:isWhole:)` sets it with `text`, and reads the same words
+    ///   again only for the answer's own text, as `settle(_:at:)` sets
+    ///   `answer`. `init(entry:)` is the only other writer. Comparing an
+    ///   `AttributedString` on every row of every snapshot to learn what those
+    ///   two have already said would be the expensive half of the work this
+    ///   comparison exists to skip.
     ///
     /// `AskTurnEqualityTests` lists every stored property, so a new one fails
     /// it until someone decides which side of this line it's on.

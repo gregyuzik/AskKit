@@ -30,6 +30,7 @@ public struct AskPictureArrival<Value, Picture: View, Placeholder: View>: View {
     private let placeholder: () -> Placeholder
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.askDrawsAtRest) private var drawsAtRest
 
     /// A picture drawn from `value` once there is one, crossing over its
     /// placeholder when it lands.
@@ -66,7 +67,7 @@ public struct AskPictureArrival<Value, Picture: View, Placeholder: View>: View {
         // Keyed on whether there is a picture rather than on the picture, so a
         // picture landing or leaving animates and one swapped for another does
         // not.
-        .animation(AskArrival.animation(for: .piece, step: 0, reduceMotion: reduceMotion), value: value != nil)
+        .animation(AskArrival.pictureAnimation(atRest: drawsAtRest, reduceMotion: reduceMotion), value: value != nil)
     }
 
     /// How the picture and its placeholder cross: a piece's own blur, scale and

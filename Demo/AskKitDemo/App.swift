@@ -54,8 +54,12 @@ struct AskKitDemoApp: App {
         do {
             try Tips.configure([.displayFrequency(.immediate)])
         } catch {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "AskKitDemo", category: "tips")
-                .error("TipKit didn't start: \(error.localizedDescription, privacy: .public)")
+            // Which error it was is public, in a log anyone with the device
+            // can read. Its sentence, which can name a path, isn't.
+            let failure = error as NSError
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "AskKitDemo", category: "tips").error(
+                "TipKit didn't start: \(failure.domain, privacy: .public) \(failure.code, privacy: .public), \(failure.localizedDescription, privacy: .private)"
+            )
         }
     }
 
@@ -98,6 +102,13 @@ struct AskKitDemoApp: App {
         .commands {
             AskCommands(isEnabled: host.hasTurns) { host.startOver() }
             DemoDomainCommands(host: host)
+        }
+        #endif
+        #if os(macOS)
+        // The app menu's Settings… and ⌘, which are there only for an app with
+        // this scene (`DemoSettingsItem`).
+        Settings {
+            DemoSettings(host: host)
         }
         #endif
     }
@@ -289,6 +300,27 @@ final class DemoHost {
         }
     }
 
+    /// Open an Ask link, on the domain it names (`DemoLink.domain(of:)`) or,
+    /// where it names none, on the one on screen. The intent's card names the
+    /// library, whose rows it shows: a question about one of them is no
+    /// question for the assistant, which has none.
+    func open(_ url: URL) {
+        guard AskLink.matches(url, scheme: DemoLink.scheme) else { return }
+        if let choice = DemoLink.domain(of: url) { show(choice) }
+        switch screen {
+        case .library(let ask): ask.open(url)
+        case .assistant(let ask): ask.open(url)
+        }
+    }
+
+    /// Whether `choice` is on screen, as a checkmark binds it (`$host[shows:]`).
+    /// Choosing the one already on screen leaves it there, rather than
+    /// unchecking it.
+    subscript(shows choice: DemoDomainChoice) -> Bool {
+        get { screen.choice == choice }
+        set { if newValue { show(choice) } }
+    }
+
     /// The link the launch handed over, once: the first screen to appear
     /// opens it, and no screen after it does, a Mac window reopened, a tab
     /// switched back to or the other domain switched to. Kept here, on the
@@ -403,39 +435,12 @@ struct ContentView: View {
     /// over at launch.
     let host: DemoHost
 
-    @State private var showsSettings = false
     #if os(macOS)
     /// The row the reader opened from an answer, in a sheet.
     @State private var openedRow: DemoRow?
     #endif
     /// Which tab is up, so the slot holds the face on Ask's alone.
     @State private var selectedTab = DemoTab.ask
-
-    /// Leading on the phone, not `.secondaryAction`. SDK 27 moves a secondary
-    /// action into the overflow menu, a "More" button beside New Chat, another
-    /// trailing item — and a title stack centres only while its subtitle
-    /// clears the items on both sides, so the demo's title would sit left of
-    /// centre. Leading, with the domain switch after it (`DemoDomainSwitch`),
-    /// the demo's two host items stand opposite New Chat and the chats, and
-    /// the title is centred at rest, as a host's is. The Mac has no top bar to
-    /// lead.
-    ///
-    /// **While the keyboard is up, two items still.** `AskScreen` puts its
-    /// own Done here then, and the switch steps aside for it, so the side
-    /// holds the gear and Done. A third would cost the title: measured on an
-    /// iPhone with the caption at its longest, one item and Done centre the
-    /// subtitle to within a point, three leave it 12pt right of centre, and
-    /// with the chats beside New Chat the title and its caption leave the bar
-    /// altogether. The assistant's screen holds the same two at rest, and its
-    /// longer title, "Ask the Assistant", centres on them too (measured on an
-    /// iPhone 18 Pro, `DemoAssistantDomain.brand`).
-    private var settingsPlacement: ToolbarItemPlacement {
-        #if os(macOS)
-        .secondaryAction
-        #else
-        .topBarLeading
-        #endif
-    }
 
     var body: some View {
         #if os(iOS)
@@ -479,8 +484,7 @@ struct ContentView: View {
             // The composer's face rides in the slot, beside the bar once it
             // minimizes: the shape a host copies. The slot holds the face on
             // the Ask tab, and the host's own accessory on the other tab. The
-            // face takes its accent, its spectrum and its accessory button from
-            // the screen.
+            // face takes its accent and its accessory button from the screen.
             .askComposerSlot(
                 ask.store,
                 isEnabled: restsInSlot && selectedTab == .ask,
@@ -538,26 +542,9 @@ struct ContentView: View {
             // Done takes its place while the keyboard is up
             // (`DemoDomainSwitch`).
             .modifier(DemoDomainSwitch(host: host))
-            .toolbar {
-                // The host's own item, beside AskScreen's: the screen adds New
-                // Chat itself, and a host is free to add more.
-                ToolbarItem(placement: settingsPlacement) {
-                    Button {
-                        showsSettings = true
-                    } label: {
-                        Label {
-                            Text(verbatim: "Ask settings")
-                        } icon: {
-                            Image(systemName: "gearshape")
-                        }
-                    }
-                    .symbolRenderingMode(.monochrome)
-                    .accessibilityIdentifier(DemoAccessibility.settings)
-                }
-            }
-            .sheet(isPresented: $showsSettings) {
-                DemoSettings(ask: ask)
-            }
+            // The host's own item, beside AskScreen's: the screen adds New
+            // Chat itself, and a host is free to add more.
+            .modifier(DemoSettingsItem(host: host))
             // A tile, a row behind the evidence line or a name in the prose
             // opens its row: pushed, and on the Mac in a sheet, where a host
             // with more than one window would open another.
@@ -570,13 +557,13 @@ struct ContentView: View {
             }
             #endif
         }
-        .onOpenURL { ask.open($0) }
+        .onOpenURL { host.open($0) }
         // The same link handed over at launch — how the UI tests reach this
         // router, since a test cannot open a URL before the app is up. Once a
         // launch, not once a screen (`DemoHost.takeLaunchLink()`).
         .task {
             guard let url = host.takeLaunchLink() else { return }
-            ask.open(url)
+            host.open(url)
         }
     }
 
@@ -603,10 +590,13 @@ struct ContentView: View {
 
     /// What the photo button does in a host: the reader picks a photo and the
     /// host hands the store what they picked. The demo has no library, so it
-    /// attaches the sleeve it draws.
+    /// attaches the sleeve it draws, drawn off the main actor as a host decodes
+    /// what was picked.
     private func attachPhoto() {
-        guard let image = DemoPhoto.draw() else { return }
-        ask.store.attachPhoto(image, label: DemoPhoto.label, reference: DemoPhoto.reference)
+        Task {
+            guard let image = await DemoPhoto.drawn() else { return }
+            ask.store.attachPhoto(image, label: DemoPhoto.label, reference: DemoPhoto.reference)
+        }
     }
 
     /// The composer's accessory button, before the field, where a host puts an
@@ -691,12 +681,8 @@ struct DemoRowPage: View {
                     // which is what says the id survived the erasure
                     // `AskItemOpenAction` needs to exist at all.
                     .accessibilityIdentifier(DemoAccessibility.rowDetailTitle)
-                Text(verbatim: "\(row.kind.scope) · \(row.yearText)")
+                row.detail
                     .askDeemphasizedText()
-                    // A pause where the eye has a middle dot, as on the tile
-                    // (`DemoTiles`): VoiceOver with punctuation on would say
-                    // "middle dot".
-                    .accessibilityLabel(Text(verbatim: "\(row.kind.scope), \(row.yearText)"))
                 Text(row.note)
                 Divider()
                 ForEach(DemoRow.all.filter { $0.id != row.id }) { other in
@@ -714,56 +700,8 @@ struct DemoRowPage: View {
     }
 }
 
-/// Where `AskPrivateCloudCard` can actually be looked at.
-///
-/// The demo holds no Private Cloud Compute entitlement, so the card reads
-/// "isn't enabled in this build" here, and its other states only in a host that
-/// holds one. That is the honest answer, and the reason the card takes its
-/// state from the seam's mirror rather than probing for itself.
-struct DemoSettings<Domain: AskDomain, Extra: View>: View {
-    let ask: DemoAsk<Domain>
-    /// The host's own sections, below the Ask's card: the assistant's
-    /// Reminders (`DemoReminderSection`). Nothing on the library.
-    let extra: Extra
-
-    @Environment(\.dismiss) private var dismiss
-
-    init(ask: DemoAsk<Domain>, @ViewBuilder extra: () -> Extra) {
-        self.ask = ask
-        self.extra = extra()
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    AskPrivateCloudCard(store: ask.store, onRunEval: { [ask] in await ask.runEval() })
-                } header: {
-                    Text(verbatim: "Ask")
-                }
-                extra
-            }
-            .navigationTitle(Text(verbatim: "Settings"))
-            .toolbar {
-                // The system's close button, as the History sheet has it.
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
-                }
-            }
-            .task { await ask.seam.refreshStatus() }
-        }
-    }
-}
-
-extension DemoSettings where Extra == EmptyView {
-    /// The settings card with nothing of the host's own below it.
-    init(ask: DemoAsk<Domain>) {
-        self.init(ask: ask) { EmptyView() }
-    }
-}
-
-/// The one host the demo's previews share, in this file and
-/// `DemoAssistantView.swift`. The canvas runs them in one process, which
+/// The one host the demo's previews share, in this file,
+/// `DemoAssistantView.swift` and `DemoSettings.swift`. The canvas runs them in one process, which
 /// holds one model seam as the app does (`DemoHost`): a host apiece would
 /// make a second seam, which is logged as a fault, and each would read the
 /// same folders. Every preview shows its domain's one store, as every Mac

@@ -28,14 +28,31 @@ no bundle is looked up in the host's bundle, finds nothing, and shows the raw
 key in every locale but English, so it fails wherever it is. Which calls count
 as a lookup is `LOOKUP`'s list, with `.searchable`'s `prompt:` and
 `.accessibilityInputLabels`'s array read apart; a key built away from its call,
-such as a `LocalizedStringKey` held in a variable, isn't seen.
+such as a `LocalizedStringKey` held in a variable, isn't seen. A literal is read
+as Swift reads it (`read_literal`), over several lines, raw, or with a string
+inside its interpolation.
+
+And from the catalog's side: a key its target's source never spells is one
+nobody looks up. A key whose English says "this device" has to say "this Mac" on
+a Mac, in every locale, through a `mac` device variation.
+
+The source can't say what type an interpolated value has, so a key is right
+there with either `%@` or `%lld`. The compiler can: it writes the keys it
+extracts beside each file's objects (`.stringsdata`), and `--compiled <folder>`
+checks those instead, every one it wrote, against its target's catalog.
+`scripts/ci.sh test` does, with the build its tests ran from, which compiles
+what macOS does. A key only another platform compiles is checked by the source
+alone.
 
 `self_test()` runs first on every invocation, this file being its own test
 target. Silent when it passes; when it does not, nothing below it is worth
 reading.
 
-Run directly (`python3 scripts/check-strings.py`), or through
-`scripts/ci.sh checks`, which both the push gate and CI's `checks` job run.
+usage: scripts/check-strings.py                      the catalogs and the source
+       scripts/check-strings.py --compiled <folder>  the keys a build wrote
+
+`scripts/ci.sh checks` runs the first and `scripts/ci.sh test` the second, in
+the push gate and CI alike.
 """
 import json
 import os
@@ -235,7 +252,6 @@ LOOKUP = re.compile(
     r'|confirmationDialog|badge)\(\s*'
     r'|\.accessibilityAction\(\s*named:\s*)'
     r'(?P<wrapped>LocalizedStringKey\(\s*)?'
-    r'"(?!"")(?P<key>(?:[^"\\\n]|\\.)*)"'
 )
 # `(call, label)` for a modifier that takes a localized key as a labelled
 # argument after its first: `.searchable(text: $query, prompt: "Search chats")`.
@@ -256,8 +272,89 @@ TABLE = re.compile(r'\b(?:tableName|table):\s*"([^"\\]*)"')
 ARGUMENT_ENDS = re.compile(r"\s*[,)]")
 # The `LocalizedStringKey(` a wrapped literal closes.
 WRAPPER_ENDS = re.compile(r"\s*\)")
-# A string literal on one line, as LOOKUP reads one.
-LITERAL = re.compile(r'"(?!"")((?:[^"\\\n]|\\.)*)"')
+# What opens a string literal: any number of `#`, then one quote or three.
+LITERAL_OPENS = re.compile(r'(#*)("""|")')
+# An escape in a literal, past its backslash and any `#`: a Unicode scalar, a
+# line break left out of a literal over several lines, with the indentation
+# after it, or one character.
+ESCAPE = re.compile(r"u\{([0-9A-Fa-f]{1,8})\}|[ \t]*\n[ \t]*|(.)")
+ESCAPED = {"n": "\n", "t": "\t", "r": "\r", "0": "\0"}
+
+
+class Interpolation(str):
+    """The expression a literal interpolates, as the source spells it."""
+
+
+def read_literal(source, start):
+    """(end, parts) for the string literal that starts at `start`, or None where
+    none does or it never closes.
+
+    `parts` is the literal's text with its escapes read, split at each
+    `Interpolation`. Read by hand because an interpolation nests: its expression
+    can hold parentheses and strings of its own, `"\\(names["a"] ?? "none") read"`,
+    and no pattern counts those. A literal over several lines loses the line
+    breaks beside its delimiters and the closing one's indentation, as in Swift.
+    """
+    opens = LITERAL_OPENS.match(source, start)
+    if not opens:
+        return None
+    hashes, quote = opens.groups()
+    closes, escape = quote + hashes, "\\" + hashes
+    parts, text = [], []
+    index = opens.end()
+    while index < len(source):
+        if source.startswith(closes, index):
+            if text or not parts:
+                parts.append("".join(text))
+            end = index + len(closes)
+            return end, dedented(parts) if quote == '"""' else parts
+        if source.startswith(escape, index):
+            index += len(escape)
+            if source.startswith("(", index):
+                expression = call_arguments(source, index + 1)
+                if expression is None:
+                    return None
+                if text:
+                    parts.append("".join(text))
+                    text = []
+                parts.append(Interpolation(expression))
+                index += len(expression) + 2
+                continue
+            escaped = ESCAPE.match(source, index)
+            if not escaped:
+                return None
+            scalar, char = escaped.groups()
+            if scalar:
+                text.append(chr(int(scalar, 16)))
+            elif char:
+                text.append(ESCAPED.get(char, char))
+            index = escaped.end()
+            continue
+        if quote == '"' and source[index] == "\n":
+            return None
+        text.append(source[index])
+        index += 1
+    return None
+
+
+def dedented(parts):
+    """The parts of a literal over several lines, without the line breaks beside
+    its delimiters and the indentation its closing one sets."""
+    last = parts[-1]
+    if isinstance(last, Interpolation) or "\n" not in last:
+        return parts
+    indentation = last[last.rindex("\n") + 1:]
+    parts = [part if isinstance(part, Interpolation) else part.replace("\n" + indentation, "\n")
+             for part in parts]
+    if not isinstance(parts[0], Interpolation):
+        parts[0] = parts[0].removeprefix("\n")
+    parts[-1] = parts[-1].removesuffix("\n")
+    return [part for part in parts if part or len(parts) == 1]
+
+
+def spelled(parts):
+    """A literal's parts as one line of text, for a report."""
+    return "".join(f"\\({part})" if isinstance(part, Interpolation) else part for part in parts)
 
 
 def call_arguments(source, start):
@@ -271,11 +368,10 @@ def call_arguments(source, start):
     index = start
     while index < len(source):
         char = source[index]
-        if char == '"':
-            index += 1
-            while index < len(source) and source[index] != '"':
-                index += 2 if source[index] == "\\" else 1
-        elif char in "([{":
+        if char in '"#' and (literal := read_literal(source, index)):
+            index = literal[0]
+            continue
+        if char in "([{":
             depth += 1
         elif char in ")]}":
             depth -= 1
@@ -286,7 +382,7 @@ def call_arguments(source, start):
 
 
 def literal_spans(arguments):
-    """(start, end, key, enclosing) for each one-line string literal in a call's
+    """(start, end, parts, enclosing) for each string literal in a call's
     arguments, where `enclosing` is what is open around it, outermost first:
     `(` for a call or a group, `{` for a closure, `[` for an array literal and
     `s` for a subscript. A `[` straight after a name, a `)`, a `]`, a `!` or a
@@ -297,18 +393,12 @@ def literal_spans(arguments):
     index = 0
     while index < len(arguments):
         char = arguments[index]
-        if char == '"':
-            literal = LITERAL.match(arguments, index)
-            if literal:
-                spans.append((index, literal.end(), literal.group(1), tuple(enclosing)))
-                index = literal.end()
-                continue
-            # A multi-line or unterminated literal: skipped, as `call_arguments`
-            # skips one.
-            index += 1
-            while index < len(arguments) and arguments[index] != '"':
-                index += 2 if arguments[index] == "\\" else 1
-        elif char in "({":
+        if char in '"#' and (literal := read_literal(arguments, index)):
+            end, parts = literal
+            spans.append((index, end, parts, tuple(enclosing)))
+            index = end
+            continue
+        if char in "({":
             enclosing.append(char)
         elif char == "[":
             before = arguments[index - 1:index]
@@ -320,53 +410,56 @@ def literal_spans(arguments):
 
 
 def lookups(source):
-    """(position, key, the call's arguments) for each localized literal in
-    comment-free source, in source order."""
+    """(position, the literal's parts, the call's arguments) for each localized
+    literal in comment-free source, in source order."""
     found = []
     for match in LOOKUP.finditer(source):
-        key, end = match.group("key"), match.end()
+        literal = read_literal(source, match.end())
+        if not literal:
+            continue
+        end, parts = literal
         if match.group("wrapped"):
             closed = WRAPPER_ENDS.match(source, end)
             if not closed:
                 continue
             end = closed.end()
-        if not key or not ARGUMENT_ENDS.match(source, end):
+        if parts == [""] or not ARGUMENT_ENDS.match(source, end):
             continue
         arguments = call_arguments(source, end)
         if arguments is not None:
-            found.append((match.start(), key, arguments))
+            found.append((match.start(), parts, arguments))
     # The labelled argument, read at the call's own level: a `prompt:` inside a
     # nested call is that call's.
     for call, label in KEYWORD_LOOKUPS:
         labelled = re.compile(rf"\b{label}:\s*$")
         for match in call.finditer(source):
             arguments = call_arguments(source, match.end())
-            for start, end, key, enclosing in literal_spans(arguments or ""):
-                if (key and not enclosing and labelled.search(arguments, 0, start)
+            for start, end, parts, enclosing in literal_spans(arguments or ""):
+                if (parts != [""] and not enclosing and labelled.search(arguments, 0, start)
                         and re.match(r"\s*(?:,|$)", arguments[end:])):
-                    found.append((match.end() + start, key, arguments))
+                    found.append((match.end() + start, parts, arguments))
     # Each whole element of an array literal, but not a literal some call or
     # subscript inside the array takes: `[Text("History", bundle: #bundle)]` is
     # LOOKUP's, and `[names["history"]]` looks nothing up.
     for match in ARRAY_LOOKUPS.finditer(source):
         arguments = call_arguments(source, match.end())
-        for start, end, key, enclosing in literal_spans(arguments or ""):
-            if (key and enclosing and set(enclosing) == {"["}
+        for start, end, parts, enclosing in literal_spans(arguments or ""):
+            if (parts != [""] and enclosing and set(enclosing) == {"["}
                     and re.search(r"[\[,]\s*$", arguments[:start])
                     and re.match(r"\s*[,\]]", arguments[end:])):
-                found.append((match.end() + start, key, arguments))
+                found.append((match.end() + start, parts, arguments))
     return sorted(found, key=lambda lookup: lookup[0])
 
 
 def scan_literals(path, source):
-    """(key, line, table, bundle) for each localized literal in one file.
+    """(parts, line, table, bundle) for each localized literal in one file.
 
     `bundle` is "own" for `#bundle` or `.module`, "host" for none, `.main` or
     `nil`, and "other" for an expression this can't read, which is graded
     neither way.
     """
     source = without_comments(source)
-    for position, key, arguments in lookups(source):
+    for position, parts, arguments in lookups(source):
         if OWN_BUNDLE.search(arguments):
             bundle = "own"
         elif "bundle:" not in arguments or HOST_BUNDLE.search(arguments):
@@ -375,7 +468,7 @@ def scan_literals(path, source):
             bundle = "other"
         table = TABLE.search(arguments)
         yield (
-            key.replace('\\"', '"').replace("\\n", "\n"),
+            parts,
             source.count("\n", 0, position) + 1,
             table.group(1) if table else "Localizable",
             bundle,
@@ -394,31 +487,79 @@ def catalog_scope(path):
     return target_of(path), os.path.splitext(os.path.basename(path))[0]
 
 
-INTERPOLATION = re.compile(r"\\\((?:[^()]|\([^()]*\))*\)")
-
 # What a catalog key can look like where the source interpolates a value. The
 # extractor writes `%@` for a string and `%lld` for an integer, and the source
 # alone cannot say which — `\(count)` is an Int and `\(scope)` is a String, and
-# both are just `\(…)` to a regex. So every combination is a candidate and a key
-# passes if the catalog carries any of them. Three interpolations is far more
-# than any key here has; beyond that the check gives up rather than exploding.
+# both are just an expression here. So every combination is a candidate and a
+# key passes if the catalog carries any of them; `misspelled` checks the one the
+# compiler wrote. Three interpolations is far more than any key here has;
+# beyond that the check gives up rather than exploding.
 SPECIFIERS = ("%@", "%lld")
 MAX_INTERPOLATIONS = 3
 
 
-def candidate_keys(literal):
+def candidate_keys(parts):
     """Every catalog key this source literal could have been extracted as."""
-    interpolations = INTERPOLATION.findall(literal)
-    if not interpolations:
-        return [literal]
-    if len(interpolations) > MAX_INTERPOLATIONS:
+    if sum(isinstance(part, Interpolation) for part in parts) > MAX_INTERPOLATIONS:
         return []
     keys = [""]
-    rest = literal
-    for interpolation in interpolations:
-        head, _sep, rest = rest.partition(interpolation)
-        keys = [key + head + spec for key in keys for spec in SPECIFIERS]
-    return [key + rest for key in keys]
+    for part in parts:
+        endings = SPECIFIERS if isinstance(part, Interpolation) else (part,)
+        keys = [key + ending for key in keys for ending in endings]
+    return keys
+
+
+def compiled_keys(text):
+    """(path, line, table, key) for each key in one `.stringsdata` file, the
+    compiler's list of what it extracted from one Swift file."""
+    extracted = json.loads(text)
+    for table, entries in extracted.get("tables", {}).items():
+        for entry in entries:
+            yield (extracted["source"], entry.get("location", {}).get("startingLine", 0),
+                   table, entry["key"])
+
+
+def misspelled(compiled, catalogs):
+    """The compiled keys their own target's catalog doesn't carry, as `orphans`
+    lists them. An empty key looks nothing up: `TextField("", text:)`."""
+    known = {catalog_scope(path): catalog.get("strings", {}) for path, catalog in catalogs.items()}
+    return [(path, line, key, target_of(path), table) for path, line, table, key in sorted(set(compiled))
+            if key and key not in known.get((target_of(path), table), {})]
+
+
+def spelled_keys(source):
+    """Every key any string literal in comment-free source could be, whatever
+    calls it: a key can be held in a variable and looked up elsewhere, so a key
+    is unused only when no literal spells it. Every literal is read, one inside
+    another's interpolation too."""
+    keys = set()
+    for _start, _end, parts, _enclosing in literal_spans(source):
+        keys.update(candidate_keys(parts))
+        for part in parts:
+            if isinstance(part, Interpolation) and '"' in part:
+                keys |= spelled_keys(part)
+    return keys
+
+
+# English that names the device in the reader's hands. A Mac isn't "this device"
+# in the system's own strings, so the value takes a `mac` device variation.
+NAMES_THE_DEVICE = re.compile(r"\bthis device\b", re.IGNORECASE)
+
+
+def without_a_mac_form(key, entry, source_language="en"):
+    """The locales where a key whose English says "this device" says it on a Mac
+    too: each with no `mac` device variation.
+
+    The source is graded with the rest: a source language with no localization
+    of its own shows the key.
+    """
+    localizations = entry.get("localizations") or {}
+    source = localizations.get(source_language) or {}
+    texts = [str(value) for value, _substitutions in source_values(source)] or [key]
+    if not any(NAMES_THE_DEVICE.search(text) for text in texts):
+        return []
+    return [locale for locale in sorted({source_language, *localizations})
+            if "mac" not in (((localizations.get(locale) or {}).get("variations") or {}).get("device") or {})]
 
 
 def without_comments(source):
@@ -430,30 +571,22 @@ def without_comments(source):
     localized literal with no catalog entry, and fails the push gate for being
     right. Scanning source that includes its own instructions is the bug.
 
-    Line comments only, and quote-aware so a `//` inside a string literal
-    stays. Block comments are left alone: this codebase does not use them, and
+    A `//` inside a string literal stays, as does one in a literal over several
+    lines. Block comments are left alone: this codebase does not use them, and
     a half-correct nesting scanner is worse than none.
     """
     out = []
-    for line in source.splitlines():
-        in_string = False
-        escaped = False
-        cut = None
-        for index, char in enumerate(line):
-            if escaped:
-                escaped = False
-                continue
-            if char == "\\":
-                escaped = True
-                continue
-            if char == '"':
-                in_string = not in_string
-                continue
-            if not in_string and char == "/" and line[index + 1:index + 2] == "/":
-                cut = index
-                break
-        out.append(line if cut is None else line[:cut])
-    return "\n".join(out)
+    index = 0
+    while index < len(source):
+        if source.startswith("//", index):
+            end = source.find("\n", index)
+            index = len(source) if end < 0 else end
+            continue
+        literal = read_literal(source, index) if source[index] in '"#' else None
+        end = literal[0] if literal else index + 1
+        out.append(source[index:end])
+        index = end
+    return "".join(out)
 
 
 def read_sources():
@@ -697,6 +830,16 @@ LITERAL_TESTS = [
     ('Text("Reading \\(name(of: item))…", comment: note(1), bundle: #bundle)',
      [("Reading \\(name(of: item))…", "own")]),
     ('Text("\\(a)\\(b)")', [("\\(a)\\(b)", "host")]),
+    # A string of its own inside an interpolation, a `//` and a `)` in it.
+    ('Text("Open \\(names["a"] ?? "none")", bundle: #bundle)',
+     [('Open \\(names["a"] ?? "none")', "own")]),
+    ('Text("Open \\(title(or: "//)"))")', [('Open \\(title(or: "//)"))', "host")]),
+    # A literal over several lines, one that leaves a line break out, and a raw
+    # one, whose own quotes and backslashes are text.
+    ('Text("""\n    Two\n      lines\n    """, bundle: #bundle)', [("Two\n  lines", "own")]),
+    ('Text("""\n    One \\\n    line\n    """)', [("One line", "host")]),
+    ('Text(#"A "raw" \\d \\#(name)"#)', [('A "raw" \\d \\(name)', "host")]),
+    ('Text("A \\"quoted\\" word\\u{2026}")', [('A "quoted" word…', "host")]),
     # Views and modifiers with no bundle parameter.
     ('Button("Delete") { remove() }', [("Delete", "host")]),
     ('Label("Copy", systemImage: "doc.on.doc")', [("Copy", "host")]),
@@ -763,6 +906,11 @@ def fixture_catalog(*keys):
     }}
 
 
+def on_a_mac(mac, other):
+    """A localization with a Mac's own form."""
+    return {"variations": {"device": {"mac": unit(mac), "other": unit(other)}}}
+
+
 CORE = "Sources/AskCore/Resources/Localizable.xcstrings"
 UI = "Sources/AskUI/Resources/Localizable.xcstrings"
 
@@ -774,10 +922,31 @@ AUDIT_TESTS = [
      {"Sources/AskCore/A.swift": 'String(localized: "Retry", bundle: #bundle)',
       "Sources/AskUI/B.swift": 'Text("Copy", bundle: #bundle)'},
      {}),
-    # AskCore asks its own bundle for a key only AskUI's catalog carries.
+    # AskCore asks its own bundle for a key only AskUI's catalog carries, and
+    # nothing asks for the two there are.
     ({CORE: fixture_catalog("Retry"), UI: fixture_catalog("Copy")},
      {"Sources/AskCore/A.swift": 'String(localized: "Copy", bundle: #bundle)'},
-     {"orphans": 1}),
+     {"orphans": 1, "unused": 2}),
+    # A key held in a variable, or in an interpolation, is spelled, so used. One
+    # in a comment, or in the other target, isn't.
+    ({CORE: fixture_catalog("Retry", "Again", "Never"), UI: fixture_catalog("Copy")},
+     {"Sources/AskCore/A.swift": 'let key: LocalizedStringResource = "Retry"\n'
+                                 'log("\\(name("Again"))") // Never',
+      "Sources/AskUI/B.swift": 'Text("Copy", bundle: #bundle); names["Never"]'},
+     {"unused": 1}),
+    # A key marked as not for translation can be one Xcode's export adds.
+    ({UI: {"strings": {"": {"shouldTranslate": False}}}}, {}, {}),
+    # "This device" with no Mac form, in each locale that has none.
+    ({UI: fixture_catalog("Not on this device.")},
+     {"Sources/AskUI/B.swift": 'Text("Not on this device.", bundle: #bundle)'},
+     {"macs": len(FIXTURE_LOCALES)}),
+    ({UI: {"strings": {"off": {"localizations": {
+        "en": on_a_mac("Not on this Mac.", "Not on this device."),
+        "de": on_a_mac("Nicht auf diesem Mac.", "Nicht auf diesem Gerät."),
+        "ja": unit("このデバイスでは使えません。"),
+    }}}}},
+     {"Sources/AskUI/B.swift": 'Text("off", bundle: #bundle)'},
+     {"macs": 1}),
     # A table of its own is looked up in that table, in either spelling.
     ({CORE: fixture_catalog("Retry")},
      {"Sources/AskCore/A.swift": 'String(localized: "Retry", table: "Errors", bundle: #bundle)'},
@@ -800,6 +969,18 @@ AUDIT_TESTS = [
      {"unbundled": 2}),
 ]
 
+# What the compiler writes for one file, and how many of its keys the catalogs
+# below lack: an integer the catalog has as an object, a key of the other
+# target's, and a table there is no catalog for. The one it has and the empty
+# one are fine.
+COMPILED = json.dumps({"version": 1, "source": "Sources/AskUI/B.swift", "tables": {
+    "Localizable": [{"key": key, "comment": "", "location": {"startingLine": 1, "startingColumn": 1}}
+                    for key in ("%lld read", "Retry", "Copy", "")],
+    "Errors": [{"key": "Copy", "comment": "", "location": {"startingLine": 2, "startingColumn": 1}}],
+}})
+COMPILED_CATALOGS = {CORE: fixture_catalog("Retry"), UI: fixture_catalog("%@ read", "Copy")}
+COMPILED_MISSING = [("Localizable", "%lld read"), ("Localizable", "Retry"), ("Errors", "Copy")]
+
 
 def self_test():
     """Fail loudly if any check has stopped reading these shapes right."""
@@ -814,8 +995,12 @@ def self_test():
         found = is_count_key(key, entry, not_counts=not_counts)
         if found != expected:
             failures.append(f"count key {key!r}, {entry!r}: expected {expected}, got {found}")
+    found = [(table, key) for _path, _line, key, _target, table
+             in misspelled(compiled_keys(COMPILED), COMPILED_CATALOGS)]
+    if sorted(found) != sorted(COMPILED_MISSING):
+        failures.append(f"compiled keys with no entry: expected {COMPILED_MISSING}, got {found}")
     for source, expected in LITERAL_TESTS:
-        found = [(key, bundle) for key, _line, _table, bundle
+        found = [(spelled(parts), bundle) for parts, _line, _table, bundle
                  in scan_literals("Sources/AskUI/Fixture.swift", source)]
         if found != expected:
             failures.append(f"literals in {source!r}: expected {expected}, got {found}")
@@ -841,7 +1026,7 @@ def audit(catalogs, sources):
     tree. Returns `(findings, count keys graded, literals looked up in their own
     bundle)`.
     """
-    findings = {kind: [] for kind in ("counts", "unbundled", "orphans")}
+    findings = {kind: [] for kind in ("counts", "macs", "unbundled", "orphans", "unused")}
     counted = 0
     known = {}
     for path, catalog in sorted(catalogs.items()):
@@ -851,6 +1036,8 @@ def audit(catalogs, sources):
         for key, entry in sorted(strings.items()):
             if entry.get("shouldTranslate") is False:
                 continue
+            findings["macs"] += [(path, key, locale) for locale
+                                 in without_a_mac_form(key, entry, source_language)]
             if not is_count_key(key, entry, source_language):
                 continue
             counted += 1
@@ -858,17 +1045,22 @@ def audit(catalogs, sources):
                 findings["counts"].append((path, key, locale, where))
 
     looked_up = {}
+    spelled_in = {}
     for path, source in sorted(sources.items()):
         target = target_of(path)
-        for key, line, table, bundle in scan_literals(path, source):
+        spelled_in.setdefault(target, set()).update(spelled_keys(without_comments(source)))
+        for parts, line, table, bundle in scan_literals(path, source):
             if bundle == "host":
-                findings["unbundled"].append((path, line, key))
+                findings["unbundled"].append((path, line, spelled(parts)))
             elif bundle == "own":
-                looked_up.setdefault((target, table, key), (path, line))
-    for (target, table, key), (path, line) in sorted(looked_up.items(), key=str):
-        if not any(candidate in known.get((target, table), set())
-                   for candidate in candidate_keys(key)):
-            findings["orphans"].append((path, line, key, target, table))
+                looked_up.setdefault((target, table, tuple(parts)), (path, line))
+    for (target, table, parts), (path, line) in sorted(looked_up.items(), key=str):
+        if not known.get((target, table), set()).intersection(candidate_keys(parts)):
+            findings["orphans"].append((path, line, spelled(parts), target, table))
+    for path, catalog in sorted(catalogs.items()):
+        used = spelled_in.get(target_of(path), set())
+        findings["unused"] += [(path, key) for key, entry in sorted(catalog.get("strings", {}).items())
+                               if key not in used and entry.get("shouldTranslate") is not False]
     return findings, counted, len(looked_up)
 
 
@@ -877,8 +1069,9 @@ def shown(key):
 
 
 def report(findings):
-    """Print every kind of finding there is; False when there were any."""
-    counts = findings["counts"]
+    """Print every kind of finding there is, of those the caller looked for;
+    False when there were any."""
+    counts = findings.get("counts")
     if counts:
         print(f"✗ {len(counts)} form(s) of a count key read the same for every count, in a")
         print("  locale whose counts take more than one form, so some count reads wrong:")
@@ -890,7 +1083,19 @@ def report(findings):
         print("  locale. A key whose integer is no count, such as a percentage, goes in")
         print("  NOT_COUNTS with the reason.")
 
-    unbundled = findings["unbundled"]
+    macs = {}
+    for path, key, locale in findings.get("macs", []):
+        macs.setdefault((path, key), []).append(locale)
+    if macs:
+        print(f"✗ {len(macs)} key(s) say \"this device\" and give a Mac no form of its own, so it")
+        print("  reads \"this device\" there where the system says \"this Mac\":")
+        for (path, key), locales in macs.items():
+            print(f"    {path}")
+            print(f"      {shown(key)!r}")
+            print(f"      {' '.join(locales)}")
+        print("  Vary each by device, `mac` beside `other`, in every locale.")
+
+    unbundled = findings.get("unbundled")
     if unbundled:
         print(f"✗ {len(unbundled)} localized literal(s) name no bundle — looked up in the")
         print("  host's bundle, they show the raw key in every locale but English:")
@@ -900,7 +1105,7 @@ def report(findings):
         print("  `String(localized:bundle:)` where the view takes no bundle, or use")
         print("  `Text(verbatim:)` for what isn't words.")
 
-    orphans = findings["orphans"]
+    orphans = findings.get("orphans")
     if orphans:
         print(f"✗ {len(orphans)} localized literal(s) have no entry in their own target's")
         print("  catalog, the only one `#bundle` reads — they ship English to every other")
@@ -908,13 +1113,56 @@ def report(findings):
         for path, line, key, target, table in orphans:
             print(f"    {shown(key)!r}")
             print(f"      {path}:{line}, looked up in {target}'s {table}.xcstrings")
+        print("  An `Int` is `%lld` in its key and a `String` is `%@`.")
+
+    unused = findings.get("unused")
+    if unused:
+        print(f"✗ {len(unused)} key(s) are in no string literal of their catalog's target, so")
+        print("  nothing looks them up:")
+        for path, key in unused:
+            print(f"    {path}")
+            print(f"      {shown(key)!r}")
+        print("  Delete each, or give the catalog the key the source now asks for.")
 
     return not any(findings.values())
 
 
-def main():
+def check_compiled(folder, catalogs, root):
+    """The keys the build under `folder` wrote, against the catalogs; the exit
+    status."""
+    compiled = []
+    for dirpath, _dirnames, filenames in os.walk(folder):
+        for name in filenames:
+            if name.endswith(".stringsdata"):
+                with open(os.path.join(dirpath, name), encoding="utf-8") as handle:
+                    compiled += [(os.path.relpath(os.path.realpath(path), root), *rest)
+                                 for path, *rest in compiled_keys(handle.read())]
+    # The tests' own strings aren't AskKit's, nor a dependency's.
+    compiled = [found for found in compiled if target_of(found[0])]
+    # As in `main`: a build that wrote no key for a catalog's target has stopped
+    # writing them, or writes them somewhere else.
+    silent = [path for path in REQUIRED
+              if not any(target_of(found[0]) == target_of(path) for found in compiled)]
+    if silent:
+        print(f"✗ the build in {folder} wrote no localized key for a target that has a")
+        print("  catalog, so there is nothing to check its catalog against:")
+        for path in silent:
+            print(f"    {target_of(path)}")
+        return 1
+    if not report({"orphans": misspelled(compiled, catalogs)}):
+        return 1
+    print(f"✓ The {len({(target_of(path), table, key) for path, _line, table, key in compiled if key})} "
+          "keys the compiler extracted are in their catalogs")
+    return 0
+
+
+def main(arguments):
+    if arguments and (len(arguments) != 2 or arguments[0] != "--compiled"):
+        print("usage: scripts/check-strings.py [--compiled <folder>]", file=sys.stderr)
+        return 2
     self_test()
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    folder = os.path.abspath(arguments[1]) if arguments else None
+    root = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     os.chdir(root)
 
     paths = discover_catalogs()
@@ -930,6 +1178,8 @@ def main():
     for path in paths:
         with open(path, encoding="utf-8") as handle:
             catalogs[path] = json.load(handle)
+    if folder:
+        return check_compiled(folder, catalogs, root)
     findings, counted, referenced = audit(catalogs, read_sources())
     clean = report(findings)
 
@@ -954,4 +1204,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

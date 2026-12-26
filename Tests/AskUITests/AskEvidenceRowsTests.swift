@@ -15,6 +15,8 @@ import Testing
         ("black outerwear", "Outerwear"),
         ("Café Racer Jacket", "cafe racer"),
         ("Live at Leeds 1970", "1970"),
+        // As a word of its own, wherever else its letters are.
+        ("Martin's Art", "Art"),
         // Scripts that put no space between words.
         ("黒のアウター", "アウター")
     ])
@@ -28,7 +30,9 @@ import Testing
     }
 
     @Test("Anything else is shown as the host gave it", arguments: [
-        ("Navy Wool Blazer", "Outerwear"), ("Rumours", "1977"), ("", "1977")
+        ("Navy Wool Blazer", "Outerwear"), ("Rumours", "1977"), ("", "1977"),
+        // The detail's letters, inside another word.
+        ("Martin Eden", "Art"), ("Catalogue 19770", "1977")
     ])
     func aDetailThatTellsOneRowFromAnother(title: String, detail: String) {
         #expect(AskEvidenceRowDetail.shown(detail, beside: title) == detail)

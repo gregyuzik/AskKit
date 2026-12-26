@@ -62,7 +62,7 @@ import Testing
 
         let report = AskEvaluationReport(folder: folder, evaluation: "Distances")
         let tally = report.tally("cross", question: "miles", heldOut: false)
-        #expect(report.labels == ["cross"] && tally.right == 2 && tally.wrong + tally.threw + tally.fromTheApp + tally.notRun == 0)
+        #expect(report.labels == ["cross"] && tally.right == 2 && tally.wrong + tally.threw + tally.fromTheApp + tally.notRun + tally.unjudged == 0)
         #expect(tally.passRate == 1 && tally.asked == 2 && tally.medianSeconds != nil && tally.meanToolCalls == 0)
         #expect(AskEvaluationReport(records: report.records).description == report.description)
 
@@ -72,11 +72,11 @@ import Testing
         let turn = try #require(again.turns.last)
         #expect(again.evaluation == "Distances" && again.label == "cross" && again.started == record.started)
         #expect(again.sample.turns.map(\.question) == ["Hello.", "How far is 10 miles in km?"])
-        #expect(turn.outcome == .modelAnswered && turn.error == nil && turn.tier == .onDevice && turn.isRight && !turn.isTruncated)
+        #expect(turn.outcome == .modelAnswered && turn.error == nil && turn.tier == .onDevice && turn.isRight && !turn.isUnjudged && !turn.isTruncated)
         #expect(turn.tiles.isEmpty && turn.rowsRead.isEmpty && turn.followUps.isEmpty && turn.toolCalls.isEmpty)
         #expect(turn.basis == nil && turn.card == nil && turn.payload == nil)
         #expect(turn.kind == .other && turn.grounding == .nothing)
-        #expect(turn.seconds > 0 && turn.secondsToFirstWord != nil && !turn.log.contains { $0.isEmpty })
+        #expect(turn.seconds > 0 && turn.secondsToFirstWord != nil && !turn.log.contains { $0.isEmpty } && turn.tierChoice != nil)
         #expect(turn.checks.first { $0.name == "Short" }?.passed == true)
         let generation = try #require(turn.generations.first)
         #expect(generation.purpose == .answer && generation.tier == .onDevice && generation.tools == ["convert_distance"])

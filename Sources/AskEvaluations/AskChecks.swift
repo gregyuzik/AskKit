@@ -126,7 +126,7 @@ nonisolated struct AskChecks {
     }
 
     /// The tool calls, read by Apple's `ToolCallEvaluator`: passed when any of
-    /// the calls expected matches.
+    /// the calls expected matches (`tools(_:judge:)`).
     ///
     /// Apple's evaluator reads them from a transcript, so this hands it one
     /// with this turn's calls alone. A whole chat's would let a call its first
@@ -140,29 +140,38 @@ nonisolated struct AskChecks {
         #else
         let transcript = StructuredTranscript(toolCalls: calls, toolOutputs: outputs, prompts: [turn.question])
         let evaluator = ToolCallEvaluator<ModelSample<String>>(allPass: AskMetric.tools, percentagePass: .toolsPercentagePass)
+        return await Self.tools(expectation.tools) { tools in
+            try await evaluator.metrics(
+                subject: ModelSubject(value: turn.text, transcript: transcript),
+                input: ModelSample(prompt: turn.question, expectations: tools)
+            )[AskMetric.tools]
+        }
+        #endif
+    }
+
+    /// Passed when `judge` passes any of the calls `expected`, whatever it says
+    /// of the others. With none passed, one it couldn't judge might have been:
+    /// that is no verdict, neither a pass nor a fault of the model's.
+    static func tools(
+        _ expected: [TrajectoryExpectation], judge: (TrajectoryExpectation) async throws -> Metric?
+    ) async -> AskTurnRecord.Check {
         var faults: [String] = []
-        for tools in expectation.tools {
+        var unjudged: String?
+        for tools in expected {
             do {
-                let found = try await evaluator.metrics(
-                    subject: ModelSubject(value: turn.text, transcript: transcript),
-                    input: ModelSample(prompt: turn.question, expectations: tools)
-                )
-                let verdict = found[AskMetric.tools]
+                let verdict = try await judge(tools)
                 switch verdict?.value {
                 case .passing: return AskTurnRecord.Check(name: AskMetric.tools.name, passed: true)
                 case .failing: faults.append(verdict?.rationale ?? "not the calls expected")
-                // No verdict is not a pass, and not a fault of the model's.
-                default: return AskTurnRecord.Check(name: AskMetric.tools.name, reason: "couldn't be judged")
+                default: unjudged = unjudged ?? "couldn't be judged"
                 }
             } catch {
                 // An argument judged in words asks a model, which can fail.
-                return AskTurnRecord.Check(
-                    name: AskMetric.tools.name, reason: "couldn't be judged: \(AskTriage.tag(for: error))"
-                )
+                unjudged = unjudged ?? "couldn't be judged: \(AskTriage.tag(for: error))"
             }
         }
+        if let unjudged { return AskTurnRecord.Check(name: AskMetric.tools.name, reason: unjudged) }
         return AskTurnRecord.Check(name: AskMetric.tools.name, passed: false, reason: faults.joined(separator: ", or "))
-        #endif
     }
 
     // MARK: - Words

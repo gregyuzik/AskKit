@@ -194,11 +194,12 @@ struct AskAnswerProse: View {
             // under VoiceOver, which no simulator runs. With no links, the
             // rotor lists none, as the prose has none to list.
             if let links, isComplete {
-                ForEach(links.spans.indices, id: \.self) { index in
+                // By where each is in the prose, which no two share.
+                ForEach(links.spans.enumerated(), id: \.element.characters) { index, span in
                     Button {
                         links.open(index)
                     } label: {
-                        Self.openTitle(links.spans[index].title)
+                        Self.openTitle(span.title)
                     }
                 }
             }

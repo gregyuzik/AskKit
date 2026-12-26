@@ -264,6 +264,33 @@ nonisolated extension AskLogSink {
     }
 }
 
+/// What a `routing` line says, for the lines `AskEvaluations` acts on
+/// (`AskReasonedLogSink`). The others are only read, and have none.
+nonisolated package enum AskRoutingReason: Sendable, Equatable {
+    /// The tier a turn runs on was chosen from those that can serve, which
+    /// every such turn says.
+    case tierChosen
+    /// A session's instructions, or the prompt's prefix, name a tool the
+    /// session lacks.
+    case missingTool
+}
+
+/// A sink that hears what a `routing` line says beside its words, so that it
+/// never has to match them. AskKit's own (`AskEvaluations`), and no
+/// requirement of `AskLogSink`: a host's sink hears each line at `routing(_:)`.
+nonisolated package protocol AskReasonedLogSink: AskLogSink {
+    /// A `routing` line that has a reason, in `routing(_:)`'s place.
+    func routing(_ line: String, reason: AskRoutingReason)
+}
+
+nonisolated extension AskLogSink {
+    /// Logs `line` with its reason to a sink that hears one, and as any other
+    /// line to the rest.
+    func routing(_ line: String, for reason: AskRoutingReason) {
+        if let reasoned = self as? any AskReasonedLogSink { reasoned.routing(line, reason: reason) } else { routing(line) }
+    }
+}
+
 /// The default sink: `os.Logger` under the domain's subsystem.
 nonisolated public struct AskOSLogSink: AskLogSink {
     private let logger: Logger
@@ -321,5 +348,24 @@ nonisolated public struct AskOSLogSink: AskLogSink {
         // The reason is public; the prose isn't: it is model output about the
         // reader's own data.
         logger.notice("[discard] \(discard.tier.rawValue, privacy: .public) \(discard.reason.rawValue, privacy: .public): \(discard.text, privacy: .private)")
+    }
+}
+
+/// Logs a mistake in the domain an engine was built with, a bug in the host's
+/// code: a fault under the brand's subsystem, whatever the sink is, and a
+/// `routing` line to a sink of the host's, which bridges the engine's lines
+/// into its own log. With no sink of the host's, the fault is the one line.
+nonisolated struct AskDomainMistakeLog: Sendable {
+    let osLog: AskOSLogSink
+    let log: (any AskLogSink)?
+
+    func callAsFunction(_ line: String) {
+        osLog.domainMistake(line)
+        log?.routing(line)
+    }
+
+    func callAsFunction(_ line: String, for reason: AskRoutingReason) {
+        osLog.domainMistake(line)
+        log?.routing(line, for: reason)
     }
 }

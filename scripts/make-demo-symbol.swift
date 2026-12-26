@@ -73,7 +73,7 @@ struct Bubble {
     }
 }
 
-/// One of the template's three weights.
+/// One of the template's nine weights.
 struct Weight {
     let name: String
     /// The front bubble's stroke. The two behind take three quarters of it.

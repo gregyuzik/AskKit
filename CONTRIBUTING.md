@@ -29,13 +29,13 @@ steps:
 
 | Command | What it runs |
 |---|---|
-| `scripts/ci.sh checks` | ShellCheck, the test steps' pass counts against stand-ins (`scripts/test-ci-counts.sh`), actionlint, zizmor over `.github/` (offline), `swiftlint lint --strict`, the strings' lookups and count keys (`scripts/check-strings.py`, below), the code README.md, docs/ADOPTING.md and docs/EVALUATING.md show against its files (below), and the demo's project file: no `project.pbxproj` beside it, as `xcrun xcprojformatter` writes it, and loadable by `xcrun xcodeproj`. |
-| `scripts/ci.sh test` | `swift test`, cold. It fails when fewer than 2,455 tests run, skipped ones included, since `swift test` exits 0 when an over-tight `#if` compiles a suite out. A pull request that grows the suite well past that raises it. The maintainers' push gate counts each argument of a parameterized test apart instead, against a floor of its own that moves with every change to the tests (`scripts/ci.sh`'s comments). |
+| `scripts/ci.sh checks` | ShellCheck, the test steps' pass counts against stand-ins (`scripts/test-ci-counts.sh`), actionlint, zizmor over `.github/` (offline), `swiftlint lint --strict`, the strings' lookups, their count keys and their forms for a Mac (`scripts/check-strings.py`, below), the code README.md, docs/ADOPTING.md and docs/EVALUATING.md show against its files (below), and the demo's project file: no `project.pbxproj` beside it, as `xcrun xcprojformatter` writes it, and loadable by `xcrun xcodeproj`. |
+| `scripts/ci.sh test` | `swift test`, cold. It fails when fewer than 2,482 tests run, skipped ones included, since `swift test` exits 0 when an over-tight `#if` compiles a suite out. A pull request that grows the suite well past that raises it. The maintainers' push gate counts each argument of a parameterized test apart instead, against a floor of its own that moves with every change to the tests (`scripts/ci.sh`'s comments). Then the localized keys the compiler wrote, against the catalogs (`scripts/check-strings.py --compiled`). |
 | `scripts/ci.sh api` | `swift package diagnose-api-breaking-changes` against the newest `v*` tag in the branch's history, over the macOS build's public and `package` API, in about 30 seconds. It fails on anything removed, renamed or changed, a new enum case included, unless `.github/api-breakage-allowlist.txt` lists it (below). It can't see a public declaration made `package`, or a change of isolation alone. |
 | `scripts/ci.sh builds` | The `AskKit-Package` scheme for eight generic destinations: iOS, macOS, visionOS, tvOS and watchOS on the simulator or the Mac, then the iOS, visionOS and watchOS devices. `scripts/ci.sh build DESTINATION` builds one, and `scripts/ci.sh destinations` lists them for CI's matrix. |
 | `scripts/ci.sh demo` | The demo's three apps and its UI-test bundle. |
 | `scripts/ci.sh all` | `checks`, `test`, `api`, `builds` and `demo`: the default, what CI runs, and what the push gate runs without `PREPUSH_LIB`. With it, the gate also builds the iOS tests below, and runs neither. |
-| `scripts/ci.sh test-ios` | The package's tests on an iPhone 18 Pro simulator, failing under 2,399 passes: lower than `test`'s floor, since some of AskUI's tests compile for the Mac alone and a skipped test doesn't count here. With `PREPUSH_LIB` it counts each argument apart, as `test` says. It builds them first, as `scripts/ci.sh build-ios-tests` does alone. Run by hand: neither CI nor the push gate runs it. |
+| `scripts/ci.sh test-ios` | The package's tests on an iPhone 18 Pro simulator, failing under 2,424 passes: lower than `test`'s floor, since some of AskUI's tests compile for the Mac alone and a skipped test doesn't count here. With `PREPUSH_LIB` it counts each argument apart, as `test` says. It builds them first, as `scripts/ci.sh build-ios-tests` does alone. Run by hand: neither CI nor the push gate runs it. |
 | `scripts/ci.sh ui-smoke [TEST...]` | The demo's UI tests on that simulator, or only the tests named, such as `AskScreenSmokeTests/<test>`, and with `ASKKIT_UI_REPEAT=N` each one N times, which is how a flaky test is caught and its fix shown; `scripts/ui-smoke.sh` runs the same. It builds them first, as `scripts/ci.sh build-ui-smoke` does alone. Run by hand: neither CI nor the push gate runs it. |
 
 While you work, `swift test` and `swiftlint lint` are the quick ones. No test asks a real model
@@ -75,8 +75,8 @@ ignores one that isn't executable.
 Every user-facing string ships in 25 languages, from two String Catalogs, AskCore's and AskUI's. A new
 key needs a translated unit in all 24 other locales, or `"shouldTranslate": false`, and every lookup in
 the package takes `bundle: #bundle`. `python3 scripts/check-strings.py`, which `scripts/ci.sh checks`
-runs, checks the source's lookups and count keys; the maintainers' pre-push gate grades the catalogs
-themselves. [TRANSLATION.md](TRANSLATION.md) has the rules each check enforces, each locale's register
+runs, checks the source's lookups, count keys and what a Mac is called; the maintainers' pre-push gate
+grades the catalogs themselves. [TRANSLATION.md](TRANSLATION.md) has the rules each check enforces, each locale's register
 and how to edit a catalog.
 
 If you can't write all 24 translations, add the English key and say so in the pull request: the
@@ -136,13 +136,13 @@ The maintainer cuts a release with `scripts/release.sh VERSION`, such as `0.2.0`
 everything without tagging.
 1. **In a pull request first:** move CHANGELOG.md's Unreleased entries under
    `## [VERSION] - YYYY-MM-DD`, add its link at the foot and point the Unreleased link at the new tag,
-   list the new minor version in SECURITY.md's table, and move README.md's `from:` versions and the bug
-   form's version to it.
-2. **The script** tags `origin/main` once those are there and `CI passed` has passed on that commit,
-   starting a run and waiting for it when a docs-only push got none. It signs the tag with your git
-   signing key, pushes it, and makes the GitHub release with `gh release create --verify-tag`, its notes
-   the CHANGELOG section. If origin refuses the tag, the script deletes it locally too, so a second run
-   starts clean.
+   list the new minor version in SECURITY.md's table, and move README.md's `.package(url:from:)` line and
+   the bug form's version to it.
+2. **The script** tags `origin/main` once those are there, `buildbot/gate` has passed on the pull request
+   that made it, and `CI passed` has passed on that commit, starting a run and waiting for it when a
+   docs-only push got none. It signs the tag with your git signing key, pushes it, and makes the GitHub
+   release with `gh release create --verify-tag`, its notes the CHANGELOG section. If origin refuses the
+   tag, the script deletes it locally too, so a second run starts clean.
 3. **Afterwards**, in a pull request of its own, empty `.github/api-breakage-allowlist.txt`, keeping its
    comments: the new tag is the API check's baseline.
 

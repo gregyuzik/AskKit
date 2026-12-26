@@ -74,6 +74,10 @@ These are never counted as right, and are named in the row:
 - **threw**: the turn ended in an error. It counts as asked.
 - **from the app**: your app answered without the model (`AskDomain.deterministicAnswer(for:)`). It says
   nothing about the model, so it isn't counted.
+- **not judged**: nothing was found wrong, but a check couldn't be made. A `tools` expectation can have a
+  model judge an argument (`.naturalLanguage`), and that model can fail. The answer isn't counted, and the
+  reason is below the table. A check of your own that throws fails the answer: where an error says nothing
+  of the answer, catch it and return `metric.ignore()`.
 - **not run**: no model could answer, because Apple Intelligence is off, say. The test is then cancelled,
   not passed.
 
@@ -94,7 +98,9 @@ so is an answer in another language than the question's.
 | `tools` | Which tools it calls, with which arguments, and which it must not, as Apple's `TrajectoryExpectation`. |
 | `language` | Which language the answer and its follow-ups are in. |
 
-Words are compared whole, whatever their case and accents: "3" isn't found in "1973". Two things to watch:
+Words are compared whole, whatever their case and accents: "3" isn't found in "1973". Any space will do for
+the thousands: "12 000" is found where the answer parts it with a space that doesn't break. Two things to
+watch:
 
 - **Leave out what can't be picked.** One app's right answers to "What should I read next?" held a book
   that was lent out. An answer that picked it passed, so the mistake stayed hidden in every wording the app
@@ -210,13 +216,15 @@ in two runs under one label, the newer run counts.
 |---|---|
 | `ASK_EVAL` | The run's label. Without it nothing is asked. |
 | `ASK_EVAL_RUNS` | How many times each question is asked. 1 without it. |
-| `ASK_EVAL_ONLY` | The ids or groups to ask, with commas between them, such as `facts`. A sample's id is its question unless you give it an `id:`. |
+| `ASK_EVAL_ONLY` | The ids or groups to ask, with commas between them, such as `facts`. A sample's id is its question unless you give it an `id:`, commas and all. |
 | `ASK_EVAL_HELD_OUT` | `1` asks the held-out questions, and no others. |
 | `ASK_EVAL_OUT` | The results folder. `~/Library/Caches/AskEvaluations` without it. |
 
 **The results.** The folder has a file for each run, with one line of JSON for each question as it
 finishes, so a run that stops half-way keeps what it found. A line is an `AskRecord`: the instructions and
 prompt as they were sent, every tool call with its arguments and its result, the answer and each verdict.
+So it holds whatever your domain reads: where the tests read a real library, that library's words. AskKit
+makes the folder and the files for you alone to read, and leaves a folder that is there already as it is.
 Apple's own result is in Xcode's Report navigator, under Evaluations, where two runs can be compared too;
 `swift test --attachments-path <folder>` saves it as a file, in a folder that has to be there already.
 
@@ -224,9 +232,8 @@ Apple's own result is in Xcode's Report navigator, under Evaluations, where two 
 
 - **The domain.** The closure makes one for each asking. Give it fresh data, and fix the date if an answer
   depends on it. One sample's domain is made and asked before the next one's is made, so the closure can
-  open a library that all of them share. (With `lock` nil, samples run side by side, and so does the
-  closure.) A turn has the domain's own `turnDeadline`, so set a longer one there if you want to see how
-  long a slow answer takes.
+  open a library that all of them share. A turn has the domain's own `turnDeadline`, so set a longer one
+  there if you want to see how long a slow answer takes.
 - **A card's name and payload**, with `cardName` and `cardPayload`. A card is named for its
   `AskProposalKind` and its payload is written as JSON unless you say otherwise.
 - **A photo**, with `photo`. A sample names one by its `reference`, which is read as a file's path unless
@@ -235,7 +242,7 @@ Apple's own result is in Xcode's Report navigator, under Evaluations, where two 
   domain reads the model's `AskModelStatus`: make the seam once, and give your domain the status you made it
   with. AskKit reads the status before it makes the domain.
 - **What has to be in place around a sample**, with `around`, such as a task-local value your tools read.
-  The samples start together and wait their turn inside it, so it runs for several at once.
+  The sample waits for the lock inside it.
 
 A run stops, and the test fails, when your instructions name a tool the session doesn't have: the model
 would call it, and every number after that would measure the mistake.

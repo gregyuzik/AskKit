@@ -10,11 +10,14 @@ public import Evaluations
 ///
 /// A metric leaves out the questions it has nothing to say about. `tiles`
 /// leaves out a question that expects nothing of the tiles, and every metric
-/// leaves out a question that no model could serve.
+/// leaves out a question that no model could serve. A check that couldn't be
+/// judged is left out too, of its own metric and of `right`, with the reason
+/// as its rationale.
 nonisolated public enum AskMetric {
     /// The model answered, and every check its sample asks for passed. A turn
     /// that threw fails, and `answered` tells it from a wrong answer. An
-    /// answer the app gave without the model is left out.
+    /// answer the app gave without the model is left out, and so is one with
+    /// no fault but a check that couldn't be judged.
     public static let right = Metric(
         "Right",
         description: "The model answered, and every check its sample asks for passed."
@@ -72,7 +75,8 @@ nonisolated public enum AskMetric {
 /// Every turn was checked as it was answered, so that a run that stops keeps
 /// its verdicts. This says the same to Apple's framework, which wants one
 /// value of each metric for a whole sample: a check passes when it passed on
-/// every turn it applied to.
+/// every turn it applied to, and is left out when it failed on none and
+/// couldn't be judged on one.
 nonisolated struct AskVerdicts: EvaluatorProtocol {
     /// The names of the app's own checks.
     let ownChecks: [Metric]
@@ -113,26 +117,21 @@ nonisolated struct AskVerdicts: EvaluatorProtocol {
             if let threw { return metric.failing(rationale: "threw \(threw.error ?? "an error")") }
             guard !turns.isEmpty else { return metric.ignore(rationale: "the app answered without the model") }
             let faults = turns.flatMap(\.faults)
-            return faults.isEmpty ? metric.passing() : metric.failing(rationale: faults.joined(separator: "; "))
+            guard faults.isEmpty else { return metric.failing(rationale: faults.joined(separator: "; ")) }
+            let unjudged = turns.flatMap(\.unjudged)
+            return unjudged.isEmpty ? metric.passing() : metric.ignore(rationale: unjudged.joined(separator: "; "))
         }
     }
 
     private func verdict(_ metric: Metric, on turns: [AskTurnRecord]) -> Metric {
         let found = turns.flatMap(\.checks).filter { $0.name == metric.name }
-        let reasons = found.compactMap { $0.passed == false || $0.score != nil ? $0.reason : nil }
+        let reasons = found.filter { $0.passed != true }.compactMap(\.reason)
         let reason = reasons.isEmpty ? nil : reasons.joined(separator: "; ")
         if found.contains(where: { $0.passed == false }) { return metric.failing(rationale: reason) }
-        if let score = found.compactMap(\.score).last { return metric.scoring(score, rationale: reason) }
-        return found.isEmpty ? metric.ignore() : metric.passing()
-    }
-}
-
-nonisolated extension AskTurnRecord {
-    /// What was wrong with the answer, each with the check that says so.
-    var faults: [String] {
-        checks.filter { $0.passed == false }.map { check in
-            check.reason.map { "\(check.name): \($0)" } ?? check.name
-        }
+        // Of no question, or of one nothing could judge: not a pass, and not
+        // the model's fault.
+        if found.isEmpty || found.contains(where: \.isUnjudged) { return metric.ignore(rationale: reason) }
+        return found.compactMap(\.score).last.map { metric.scoring($0, rationale: reason) } ?? metric.passing()
     }
 }
 

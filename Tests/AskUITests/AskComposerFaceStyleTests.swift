@@ -83,6 +83,28 @@ private final class Written {
                 == AskComposerFaceLook(accent: .blue, accessory: .leading(nil, acceptsAttachments: true, onAttach: {}))
         )
     }
+
+    /// **But a tap runs the newest closure**, as the composer's own button
+    /// does. A host's holds what its body read, here the shelf a scan goes to,
+    /// and the button it is on draws the same for every shelf.
+    ///
+    /// The style alone. That `AskScreen` hands it over on every pass can't be
+    /// drawn here: a whole screen brings up `NSApplication`, and
+    /// `ImageRenderer` then draws the system's buttons for every test after it.
+    @Test func aTapOnTheFacesButtonRunsTheActionHandedOverLast() {
+        let style = AskComposerFaceStyle()
+        var scanned: [String] = []
+        style.holdAccessoryAction { scanned.append("Jazz") }
+        style.runAccessory()
+        let written = Written { _ = (style.accent, style.accessory) }
+        style.holdAccessoryAction { scanned.append("Folk") }
+        style.runAccessory()
+        #expect(scanned == ["Jazz", "Folk"])
+        #expect(!written.wasWritten, "and the face draws nothing again for it")
+        style.holdAccessoryAction(nil)
+        style.runAccessory()
+        #expect(scanned == ["Jazz", "Folk"], "with no button there is nothing to run")
+    }
 }
 
 #endif

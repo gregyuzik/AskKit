@@ -70,7 +70,7 @@ nonisolated enum DemoConversion {
     /// The names `DemoConversionArguments` offers the model.
     static var unitNames: [String] { units.map(\.name) }
 
-    /// One line for the model: "10 mi = 16.0934 km", or why there is none.
+    /// One line for the model: "10 mi = 16.09344 km", or why there is none.
     ///
     /// **The model's words come back clamped.** The `.anyOf` list keeps them
     /// to the table's names, and a session that didn't constrain them could
@@ -85,7 +85,9 @@ nonisolated enum DemoConversion {
         }
         guard from.kind == to.kind else { return "No conversion from a \(from.kind) to a \(to.kind)." }
         let result = Measurement(value: arguments.amount, unit: from.unit).converted(to: to.unit).value
-        return String(format: "%g %@ = %g %@", arguments.amount, from.unit.symbol, result, to.unit.symbol)
+        // Ten digits, where `%g` alone keeps six and would turn 1234.567 km into
+        // "1.23457e+06 m".
+        return String(format: "%.10g %@ = %.10g %@", arguments.amount, from.unit.symbol, result, to.unit.symbol)
     }
 }
 
@@ -93,7 +95,7 @@ nonisolated enum DemoConversion {
 /// text. The call grounds the turn, and it records no rows.
 nonisolated struct DemoConvertTool: Tool {
     let name = "convert_units"
-    let description = "Convert an amount from one unit to another: lengths, weights, volumes and temperatures. Returns one line, such as 10 mi = 16.0934 km."
+    let description = "Convert an amount from one unit to another: lengths, weights, volumes and temperatures. Returns one line, such as 10 mi = 16.09344 km."
 
     typealias Arguments = DemoConversionArguments
 

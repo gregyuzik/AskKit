@@ -57,7 +57,7 @@ nonisolated public struct AskDraftOpenAction: Sendable, Equatable {
     }
 
     /// Opens the host's editor for `proposal`. The confirmation card calls
-    /// it, and then records the hand-off on the turn.
+    /// it, once the turn has recorded the hand-off.
     @MainActor
     public func callAsFunction(_ proposal: AskProposal) {
         router.open(proposal)

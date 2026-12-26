@@ -12,8 +12,9 @@ import SwiftUI
 /// title's menu took a tap only on the title's own line, 18 pt tall (y 68 to
 /// 85 of a bar from 62 to 116), and Apple's audit fails it ("Hit area is too
 /// small"), where every target on the screen is 44 pt. The bar item is the
-/// bar's own size. It draws the symbol of the domain on screen, and
-/// VoiceOver reads its name. It is there under a tab bar at the top too, on
+/// bar's own size. It draws the symbol of the domain on screen; VoiceOver
+/// says what it switches, "Ask About", then the domain, and Voice Control
+/// takes either for its name. It is there under a tab bar at the top too, on
 /// an iPad at regular width, where no title is drawn to hang a menu on
 /// (`AskTierCaption`); a bar draws it as its symbol alone there as well,
 /// whatever label style it is given.
@@ -101,6 +102,12 @@ struct DemoDomainSwitch: ViewModifier {
                         }
                         // Monochrome, as the demo's other bar items are.
                         .symbolRenderingMode(.monochrome)
+                        // The domain in the label, since a bar item drops an
+                        // `accessibilityValue`.
+                        .accessibilityLabel(Text(verbatim: host.choice.switchLabel))
+                        .accessibilityInputLabels([
+                            Text(verbatim: DemoDomainChoice.switchName), Text(verbatim: host.choice.name)
+                        ])
                         .accessibilityIdentifier(DemoAccessibility.domainMenu)
                     }
                 }
@@ -142,7 +149,7 @@ struct DemoDomainPicker: View {
                 .tag(choice)
             }
         } label: {
-            Text(verbatim: "Ask About")
+            Text(verbatim: DemoDomainChoice.switchName)
         }
     }
 }
@@ -153,27 +160,17 @@ struct DemoDomainPicker: View {
 /// the domains' order, the one on screen checked. The toolbar's pop-up has
 /// the same choices (`DemoDomainSwitch`).
 struct DemoDomainCommands: Commands {
-    let host: DemoHost
+    @Bindable var host: DemoHost
 
     var body: some Commands {
         CommandGroup(before: .toolbar) {
             ForEach(Array(DemoDomainChoice.allCases.enumerated()), id: \.element) { index, choice in
-                Toggle(isOn: isOn(choice)) {
+                Toggle(isOn: $host[shows: choice]) {
                     Text(verbatim: choice.name)
                 }
                 .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
             }
             Divider()
-        }
-    }
-
-    /// A checkmark on the domain on screen. Choosing the one already on
-    /// screen leaves it there, rather than unchecking it.
-    private func isOn(_ choice: DemoDomainChoice) -> Binding<Bool> {
-        Binding {
-            host.choice == choice
-        } set: { isOn in
-            if isOn { host.show(choice) }
         }
     }
 }

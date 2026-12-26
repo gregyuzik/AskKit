@@ -2368,7 +2368,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prosi o inną propozycję"
+            "value" : "Prosi o inny wybór"
           }
         },
         "pt-BR" : {
@@ -2404,7 +2404,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запитує про інший варіант"
+            "value" : "Запитує про інший вибір"
           }
         },
         "vi" : {
@@ -3250,7 +3250,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skjult"
+            "value" : "Minimert"
           }
         },
         "nl" : {
@@ -3840,7 +3840,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「%@」を開けませんでした"
+            "value" : "“%@”を開けませんでした"
           }
         },
         "ko" : {
@@ -3919,6 +3919,161 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "無法開啟「%@」"
+          }
+        }
+      }
+    },
+    "Couldn't read the photo you pasted" : {
+      "comment" : "Title of an alert with only an OK button, and read by VoiceOver, when an image the reader pasted into the Ask composer can't be opened: its data is damaged, or in a format the device can't read. Nothing was attached or sent.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذر قراءة الصورة الملصوقة"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nepodařilo se přečíst vloženou fotografii"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke læse det indsatte billede"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das eingesetzte Foto konnte nicht gelesen werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read the photo you pasted"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido leer la foto pegada"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo leer la foto pegada"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lire la photo collée"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא ניתן היה לקרוא את התמונה שהודבקה"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto yang ditempel tidak dapat dibaca"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è stato possibile leggere la foto incollata"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ペーストした写真を読み取れませんでした"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "붙여넣은 사진을 읽을 수 없습니다"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke lese det innlimte bildet"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kon de geplakte foto niet lezen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udało się odczytać wklejonego zdjęcia"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível ler a foto colada"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось прочитать вставленное фото"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunde inte läsa det inklistrade fotot"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "อ่านรูปภาพที่วางไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yapıştırılan fotoğraf okunamadı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося прочитати вставлене фото"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không thể đọc ảnh đã dán"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取粘贴的照片"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法讀取貼上的照片"
           }
         }
       }
@@ -5312,13 +5467,13 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le début de cette conversation est résumé."
+            "value" : "Le début de cette discussion est résumé."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "מה שקדם בשיחה הזו מסוכם"
+            "value" : "מה שקדם בצ׳אט הזה מסוכם"
           }
         },
         "id" : {
@@ -5336,19 +5491,19 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この会話の前半は要約されています"
+            "value" : "このチャットの前半は要約されています"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 대화의 앞부분은 요약되었습니다."
+            "value" : "이 채팅의 앞부분은 요약되었습니다."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tidligere i denne samtalen er oppsummert"
+            "value" : "Tidligere i denne chatten er oppsummert"
           }
         },
         "nl" : {
@@ -6396,25 +6551,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Z %lld položek ve vaší sekci %@"
+                  "value" : "Z %lld položek ve vaší sekci „%@“"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Z %lld položky ve vaší sekci %@"
+                  "value" : "Z %lld položky ve vaší sekci „%@“"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Z jedné položky ve vaší sekci %2$@"
+                  "value" : "Z jedné položky ve vaší sekci „%2$@“"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Z %lld položek ve vaší sekci %@"
+                  "value" : "Z %lld položek ve vaší sekci „%@“"
                 }
               }
             }
@@ -6630,25 +6785,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Z %lld elementów w Twojej sekcji %@"
+                  "value" : "Z %lld elementów w Twojej sekcji „%@”"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Z %lld elementów w Twojej sekcji %@"
+                  "value" : "Z %lld elementów w Twojej sekcji „%@”"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Z jednego elementu w Twojej sekcji %2$@"
+                  "value" : "Z jednego elementu w Twojej sekcji „%2$@”"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Z %lld elementu w Twojej sekcji %@"
+                  "value" : "Z %lld elementu w Twojej sekcji „%@”"
                 }
               }
             }
@@ -6756,25 +6911,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "З %lld елементів у розділі %@"
+                  "value" : "З %lld елементів у розділі «%@»"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "З %lld елементів у розділі %@"
+                  "value" : "З %lld елементів у розділі «%@»"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "З %lld елемента у розділі %@"
+                  "value" : "З %lld елемента у розділі «%@»"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "З %lld елемента у розділі %@"
+                  "value" : "З %lld елемента у розділі «%@»"
                 }
               }
             }
@@ -7373,7 +7528,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Den återställs %@."
+            "value" : "Den återställs kl. %@."
           }
         },
         "th" : {
@@ -7510,7 +7665,7 @@
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O limite é redefinido em %@."
+            "value" : "O limite é redefinido: %@."
           }
         },
         "ru" : {
@@ -8952,7 +9107,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvrir « %@ »"
+            "value" : "Ouvrir « %@ »"
           }
         },
         "he" : {
@@ -8976,7 +9131,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「%@」を開く"
+            "value" : "“%@”を開く"
           }
         },
         "ko" : {
@@ -8994,7 +9149,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "'%@' openen"
+            "value" : "Open '%@'"
           }
         },
         "pl" : {
@@ -9030,7 +9185,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” aç"
+            "value" : "Aç: “%@”"
           }
         },
         "uk" : {
@@ -9209,7 +9364,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開聊天的快速鍵選單，即可將其刪除。"
+            "value" : "開啟聊天的快速鍵選單，即可將其刪除。"
           }
         }
       }
@@ -9274,7 +9429,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buka menu pintasan pertanyaan untuk menyalin pertanyaan atau jawabannya, mengedit, atau tanya lagi."
+            "value" : "Buka menu pintasan pertanyaan untuk menyalin pertanyaan atau jawabannya, mengedit, atau menanyakan lagi."
           }
         },
         "it" : {
@@ -9340,7 +9495,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Soruyu veya yanıtını kopyalamak, düzenlemek veya yeniden sormak için sorunuzun kestirme menüsünü açın."
+            "value" : "Soruyu veya yanıtını kopyalamak, düzenlemek veya yeniden sormak için bir sorunun kestirme menüsünü açın."
           }
         },
         "uk" : {
@@ -9364,7 +9519,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開問題的快速鍵選單，即可拷貝它或它的回答、編輯並重新傳送，或再問一次。"
+            "value" : "開啟問題的快速鍵選單，即可拷貝它或它的回答、編輯並重新傳送，或再問一次。"
           }
         }
       }
@@ -9519,7 +9674,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開建議的快速鍵選單，即可不再看到它。"
+            "value" : "開啟建議的快速鍵選單，即可不再看到它。"
           }
         }
       }
@@ -9739,7 +9894,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「%@」を開いています"
+            "value" : "“%@”を開いています"
           }
         },
         "ko" : {
@@ -9852,19 +10007,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abre este objeto"
+            "value" : "Abre este elemento"
           }
         },
         "es-MX" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Abre este objeto"
+            "value" : "Abre este elemento"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvre cet article"
+            "value" : "Ouvre cet élément"
           }
         },
         "he" : {
@@ -9912,7 +10067,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Otwiera ten przedmiot"
+            "value" : "Otwiera ten element"
           }
         },
         "pt-BR" : {
@@ -9942,13 +10097,13 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu ögeyi açar"
+            "value" : "Bu öğeyi açar"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відкриває цей предмет"
+            "value" : "Відкриває цей елемент"
           }
         },
         "vi" : {
@@ -9966,7 +10121,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "打開此項目"
+            "value" : "開啟此項目"
           }
         }
       }
@@ -10293,7 +10448,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Halte einen Chat mit zwei Fingern gedrückt, um ihn zu löschen."
+            "value" : "Halte einen Chat gedrückt, um ihn zu löschen."
           }
         },
         "es" : {
@@ -10442,7 +10597,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Halte eine Frage mit zwei Fingern gedrückt, um sie oder ihre Antwort zu kopieren, sie zu bearbeiten oder erneut zu fragen."
+            "value" : "Halte eine Frage gedrückt, um sie oder ihre Antwort zu kopieren, sie zu bearbeiten oder erneut zu fragen."
           }
         },
         "es" : {
@@ -10472,7 +10627,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jepit dan tahan pertanyaan untuk menyalin pertanyaan atau jawabannya, mengedit, atau tanya lagi."
+            "value" : "Jepit dan tahan pertanyaan untuk menyalin pertanyaan atau jawabannya, mengedit, atau menanyakan lagi."
           }
         },
         "it" : {
@@ -10591,7 +10746,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Halte einen Vorschlag mit zwei Fingern gedrückt, um ihn nicht mehr zu sehen."
+            "value" : "Halte einen Vorschlag gedrückt, um ihn nicht mehr zu sehen."
           }
         },
         "es" : {
@@ -11028,153 +11183,453 @@
       "comment" : "Settings line: the hardware cannot use Private Cloud Compute.",
       "localizations" : {
         "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "‏Private Cloud Compute غير متاحة على هذا الجهاز."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "‏Private Cloud Compute غير متاحة على هذا الـ Mac.‏"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "‏Private Cloud Compute غير متاحة على هذا الجهاز."
+                }
+              }
+            }
           }
         },
         "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute na tomto zařízení není k dispozici."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute na tomto Macu není k dispozici."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute na tomto zařízení není k dispozici."
+                }
+              }
+            }
           }
         },
         "da" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute er ikke tilgængelig på denne enhed."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute er ikke tilgængelig på denne Mac."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute er ikke tilgængelig på denne enhed."
+                }
+              }
+            }
           }
         },
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute ist auf diesem Gerät nicht verfügbar."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute ist auf diesem Mac nicht verfügbar."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute ist auf diesem Gerät nicht verfügbar."
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute isn’t available on this device."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute isn’t available on this Mac."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute isn’t available on this device."
+                }
+              }
+            }
           }
         },
         "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute no está disponible en este dispositivo."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute no está disponible en este Mac."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute no está disponible en este dispositivo."
+                }
+              }
+            }
           }
         },
         "es-MX" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute no está disponible en este dispositivo."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute no está disponible en este Mac."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute no está disponible en este dispositivo."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute n’est pas disponible sur cet appareil."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute n’est pas disponible sur ce Mac."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute n’est pas disponible sur cet appareil."
+                }
+              }
+            }
           }
         },
         "he" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "‏Private Cloud Compute אינו זמין במכשיר זה."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "‏Private Cloud Compute אינו זמין ב-Mac זה."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "‏Private Cloud Compute אינו זמין במכשיר זה."
+                }
+              }
+            }
           }
         },
         "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute tidak tersedia di perangkat ini."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute tidak tersedia di Mac ini."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute tidak tersedia di perangkat ini."
+                }
+              }
+            }
           }
         },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute non è disponibile su questo dispositivo."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute non è disponibile su questo Mac."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute non è disponibile su questo dispositivo."
+                }
+              }
+            }
           }
         },
         "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このデバイスではPrivate Cloud Computeを利用できません。"
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このMacではPrivate Cloud Computeを利用できません。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "このデバイスではPrivate Cloud Computeを利用できません。"
+                }
+              }
+            }
           }
         },
         "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 기기에서는 Private Cloud Compute를 사용할 수 없습니다."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "이 Mac에서는 Private Cloud Compute를 사용할 수 없습니다."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "이 기기에서는 Private Cloud Compute를 사용할 수 없습니다."
+                }
+              }
+            }
           }
         },
         "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute er ikke tilgjengelig på denne enheten."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute er ikke tilgjengelig på denne Macen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute er ikke tilgjengelig på denne enheten."
+                }
+              }
+            }
           }
         },
         "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute is niet beschikbaar op dit apparaat."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute is niet beschikbaar op deze Mac."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute is niet beschikbaar op dit apparaat."
+                }
+              }
+            }
           }
         },
         "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute nie jest dostępne na tym urządzeniu."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute nie jest dostępne na tym Macu."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute nie jest dostępne na tym urządzeniu."
+                }
+              }
+            }
           }
         },
         "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Private Cloud Compute não está disponível neste dispositivo."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "O Private Cloud Compute não está disponível neste Mac."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "O Private Cloud Compute não está disponível neste dispositivo."
+                }
+              }
+            }
           }
         },
         "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute недоступен на этом устройстве."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute недоступен на этом Mac."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute недоступен на этом устройстве."
+                }
+              }
+            }
           }
         },
         "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute är inte tillgängligt på den här enheten."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute är inte tillgängligt på den här Macen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute är inte tillgängligt på den här enheten."
+                }
+              }
+            }
           }
         },
         "th" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute ใช้ไม่ได้บนอุปกรณ์นี้"
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute ใช้ไม่ได้บน Mac เครื่องนี้"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute ใช้ไม่ได้บนอุปกรณ์นี้"
+                }
+              }
+            }
           }
         },
         "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute bu aygıtta kullanılamıyor."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute bu Mac’te kullanılamıyor."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute bu aygıtta kullanılamıyor."
+                }
+              }
+            }
           }
         },
         "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute недоступний на цьому пристрої."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute недоступний на цьому Mac."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute недоступний на цьому пристрої."
+                }
+              }
+            }
           }
         },
         "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Private Cloud Compute không khả dụng trên thiết bị này."
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute không khả dụng trên máy Mac này."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Private Cloud Compute không khả dụng trên thiết bị này."
+                }
+              }
+            }
           }
         },
         "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此设备不支持 Private Cloud Compute。"
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "这台 Mac 不支持 Private Cloud Compute。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "此设备不支持 Private Cloud Compute。"
+                }
+              }
+            }
           }
         },
         "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此裝置不支援Private Cloud Compute。"
+          "variations" : {
+            "device" : {
+              "mac" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "這部Mac不支援Private Cloud Compute。"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "此裝置不支援Private Cloud Compute。"
+                }
+              }
+            }
           }
         }
       }
@@ -11656,7 +12111,7 @@
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Læser %@…"
+            "value" : "Læser sektionen “%@”…"
           }
         },
         "de" : {
@@ -11668,19 +12123,19 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Leyendo %@…"
+            "value" : "Leyendo la sección “%@”…"
           }
         },
         "es-MX" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Leyendo %@…"
+            "value" : "Leyendo la sección “%@”…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lecture de %@…"
+            "value" : "Lecture de la section « %@ »…"
           }
         },
         "he" : {
@@ -11746,7 +12201,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Läser %@…"
+            "value" : "Läser sektionen ”%@”…"
           }
         },
         "th" : {
@@ -12985,7 +13440,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يمكنك السحب عبر دردشة، أو المس مطولًا عليها، لحذفها."
+            "value" : "يمكنك السحب عبر دردشة، أو اللمس المطوَّل عليها، لحذفها."
           }
         },
         "cs" : {
@@ -13951,13 +14406,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サムズダウン"
+            "value" : "よくないね"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "엄지 내리기"
+            "value" : "엄지 내림"
           }
         },
         "nb" : {
@@ -14100,13 +14555,13 @@
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "サムズアップ"
+            "value" : "いいね"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "엄지 척"
+            "value" : "엄지 올림"
           }
         },
         "nb" : {
@@ -14189,7 +14644,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يمكنك المس مطولًا سؤالًا لنسخه أو نسخ إجابته، أو تعديله، أو طرحه مرة أخرى."
+            "value" : "يمكنك اللمس المطوَّل لسؤال لنسخه أو نسخ إجابته، أو تعديله، أو طرحه مرة أخرى."
           }
         },
         "cs" : {
@@ -14237,7 +14692,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sentuh dan tahan pertanyaan untuk menyalin pertanyaan atau jawabannya, mengedit, atau tanya lagi."
+            "value" : "Sentuh dan tahan pertanyaan untuk menyalin pertanyaan atau jawabannya, mengedit, atau menanyakan lagi."
           }
         },
         "it" : {
@@ -14338,7 +14793,7 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يمكنك المس مطولًا اقتراحًا لإيقاف ظهوره."
+            "value" : "يمكنك اللمس المطوَّل لاقتراح لإيقاف ظهوره."
           }
         },
         "cs" : {
@@ -15018,7 +15473,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Odpowiedź jest w trakcie pisania"
+            "value" : "Piszę odpowiedź"
           }
         },
         "pt-BR" : {
@@ -15030,7 +15485,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пишет ответ"
+            "value" : "Пишу ответ"
           }
         },
         "sv" : {
@@ -15525,7 +15980,7 @@
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "無法打開你上次的聊天。它已被保留，如果之後可以讀取，會重新出現。"
+            "value" : "無法開啟你上次的聊天。它已被保留，如果之後可以讀取，會重新出現。"
           }
         }
       }

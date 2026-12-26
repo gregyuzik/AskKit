@@ -54,6 +54,11 @@ public actor AskEngine<Domain: AskDomain> {
     /// The domain's grounding policy, read once as the engine is built: it is
     /// the domain's for its life, never a turn's (`AskDomain.grounding`).
     private let grounding: AskGroundingPolicy
+    /// The locale each session's instructions are opened for
+    /// (`AskPrompt.instructions`), where it isn't the app's own: an
+    /// evaluation's (`init(domain:seam:log:locale:)`). Nil reads
+    /// `Locale.current` as each session is made.
+    private let locale: Locale?
     /// The reply the domain's turns ask the model for, read once as the
     /// engine is built, for `grounding`'s reason: a session answers in the
     /// shape its first turn asked for (`AskDomain.replyShape`).
@@ -62,7 +67,7 @@ public actor AskEngine<Domain: AskDomain> {
     /// Logs a mistake in the domain, a bug in the host's code: a fault under
     /// the brand's subsystem and a `routing` line to a sink of the host's
     /// (`init(domain:seam:log:)`).
-    private let domainMistake: @Sendable (String) -> Void
+    private let domainMistake: AskDomainMistakeLog
     /// Whether the first tool group of an on-device session was found past
     /// Apple's five and logged (`makeSession`), so it is said once an engine,
     /// as `init`'s checks are.
@@ -171,6 +176,13 @@ public actor AskEngine<Domain: AskDomain> {
         self.init(domain: domain, seam: seam, log: log, clock: .continuous)
     }
 
+    /// The engine for a reader whose device is set to `locale`, for
+    /// `AskEvaluations`, whose question can name one (`AskSample.locale`). Nil
+    /// for the locale the tests run in.
+    package init(domain: Domain, seam: any AskModelSeam, log: (any AskLogSink)?, locale: Locale?) {
+        self.init(domain: domain, seam: seam, log: log, clock: .continuous, locale: locale)
+    }
+
     /// The engine on `clock`, so a test can move a warm past `warmMaxAge`
     /// rather than wait five minutes, and pass a turn's deadline at the point
     /// it means to rather than race scripted work against the wall clock.
@@ -181,7 +193,8 @@ public actor AskEngine<Domain: AskDomain> {
         seam: any AskModelSeam,
         log: (any AskLogSink)?,
         clock: AskClock,
-        warmsBetweenTurns: Bool = true
+        warmsBetweenTurns: Bool = true,
+        locale: Locale? = nil
     ) {
         self.domain = domain
         self.grounding = domain.grounding
@@ -191,15 +204,8 @@ public actor AskEngine<Domain: AskDomain> {
         self.log = log ?? osLog
         self.clock = clock
         self.warmsBetweenTurns = warmsBetweenTurns
-        // A mistake in the domain is a bug in the host's code, logged once:
-        // a fault under the brand's subsystem, which the log store keeps and
-        // Console and Xcode set apart, and a routing line to a sink of the
-        // host's, which bridges the engine's lines into its own log. With no
-        // sink of the host's, the fault is the one line.
-        let mistake: @Sendable (String) -> Void = { line in
-            osLog.domainMistake(line)
-            log?.routing(line)
-        }
+        self.locale = locale
+        let mistake = AskDomainMistakeLog(osLog: osLog, log: log)
         self.domainMistake = mistake
         // Once, at construction. A kind the shared vocabulary doesn't contain
         // is a typo, and its cost is silent: `normalizedKind` maps the model's
@@ -993,7 +999,10 @@ public actor AskEngine<Domain: AskDomain> {
             // turn as unreachable, and cools the tier again.
             log.routing("\(tier.rawValue) chosen though it is held, with no tier below that can serve")
         } else {
-            log.routing("\(tier.rawValue) chosen (servable: \(servable.map(\.rawValue).joined(separator: ", ")))")
+            log.routing(
+                "\(tier.rawValue) chosen (servable: \(servable.map(\.rawValue).joined(separator: ", ")))",
+                for: .tierChosen
+            )
         }
 
         // The tier a failure hands the turn on to, once (`askHandsOver`): up to
@@ -2882,12 +2891,14 @@ public actor AskEngine<Domain: AskDomain> {
         question: String, answer: String, session: any AskSession, deadline: ContinuousClock.Instant
     ) async throws -> [String] {
         let seam = self.seam
+        let locale = self.locale
         let prompt = AskFollowUpsRequest.prompt(question: question, answer: answer)
         let reply: AskFollowUpsReply?
         do {
             reply = try await AskDeadline.run(until: deadline, on: clock) {
                 let instructions = AskPrompt.instructions(
-                    AskFollowUpsRequest.instructions, answerLanguage: await seam.answerLanguage(for: .onDevice)
+                    AskFollowUpsRequest.instructions, answerLanguage: await seam.answerLanguage(for: .onDevice),
+                    locale: locale ?? .current
                 )
                 return try await seam.withGeneration(onDevice: true) {
                     // A caller stopped while it queued can still be let in
@@ -3057,6 +3068,7 @@ public actor AskEngine<Domain: AskDomain> {
         let tools = selection.tools
         let seam = self.seam
         let domain = self.domain
+        let locale = self.locale
         let build: @Sendable () async throws -> (box: AskSessionBox?, language: String?, text: String) = {
             // Asked of the seam, not of the locale: a tier that cannot write
             // the app's language answers in English rather than spending a
@@ -3071,7 +3083,7 @@ public actor AskEngine<Domain: AskDomain> {
             let text = selection.instructions(
                 after: domain.instructions(tier: tier, isConversation: isConversation, answerLanguage: language)
             )
-            let instructions = AskPrompt.instructions(text, answerLanguage: language)
+            let instructions = AskPrompt.instructions(text, answerLanguage: language, locale: locale ?? .current)
             return (try await seam.makeSession(tier: tier, tools: tools, instructions: instructions), language, text)
         }
         guard let (made, language, text) = try await AskDeadline.run(until: deadline, on: clock, build) else {
@@ -3147,7 +3159,8 @@ public actor AskEngine<Domain: AskDomain> {
             if !found.isEmpty {
                 saidLackingTool = true
                 domainMistake(
-                    "\(found.joined(separator: " and ")), which \(session) lacks: the model calls a tool it isn't given, and the turn spends its budget failing"
+                    "\(found.joined(separator: " and ")), which \(session) lacks: the model calls a tool it isn't given, and the turn spends its budget failing",
+                    for: .missingTool
                 )
             }
         }

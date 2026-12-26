@@ -149,7 +149,7 @@ struct AskThinkingRow<Mark: View>: View {
     /// the bar for text a reader has to read. Don't "fix" it to full for
     /// everyone: this line is superseded, it is `accessibilityHidden`, and the
     /// reader who asked for contrast already gets it at full strength. Two
-    /// steps rather than one, exactly as `AskDeemphasizedText` itself reasons.
+    /// steps rather than one, exactly as `askDeemphasizedText()` itself reasons.
     ///
     /// One line, truncated if it must be. `AskChipRow` argues against
     /// truncation for a question the reader is being asked to choose; this is

@@ -2122,6 +2122,30 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertFalse(element(Ids.question, in: app).exists, "A prefill never sends.")
     }
 
+    /// A link that names one of the demo's domains opens there, whichever is on
+    /// screen (`DemoHost.open(_:)`): the intent's card shows the library's rows,
+    /// and a question about one is no question for the assistant.
+    @MainActor
+    func testALinkToTheLibraryOpensThereFromTheAssistant() {
+        continueAfterFailure = false
+        let question = "Tell me about the oldest thing I have"
+        let app = launchScripted(
+            DemoLaunchArgument.assistant, DemoLaunchArgument.prefill, DemoLink.askLink(question: question, to: .library)
+        )
+        let field = app.textFields[Ids.field]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        wait(field, value: question, "The link's question is in the composer.")
+        // The switch is away while the keyboard is up, which the link brings.
+        let done = app.buttons[Ids.done]
+        XCTAssertTrue(done.waitForExistence(timeout: uiTimeout), "The field takes focus.")
+        done.tap()
+        let menu = app.buttons[DemoAccessibility.domainMenu]
+        XCTAssertTrue(menu.waitForExistence(timeout: uiTimeout))
+        XCTAssertEqual(
+            menu.label, DemoDomainChoice.library.switchLabel, "On the library, though the launch opened on the assistant."
+        )
+    }
+
     /// The composer's accessory button runs the host's action. The demo's
     /// prefills a starter, so it lands the way an entry point does: a draft in
     /// a focused field, which is what turns the circle from Dismiss into Send.
@@ -2194,6 +2218,42 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         send.tap()
         XCTAssertTrue(element(Ids.question, in: app).waitForExistence(timeout: uiTimeout), "The photo is the question,")
         XCTAssertTrue(pending.waitForNonExistence(timeout: uiTimeout), "and has left the composer.")
+    }
+
+    /// A picture pasted into the field waits over it as a picked one does, and
+    /// one that can't be read says so and attaches nothing.
+    ///
+    /// The menu's own label, on purpose: the system's Paste carries no
+    /// identifier of AskKit's. This suite runs in English.
+    @MainActor
+    func testAPastedPhotoAttachesAndOneThatCannotBeReadSaysSo() {
+        let app = launch(with: [DemoLaunchArgument.photos])
+        let field = app.textFields[Ids.field]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout))
+        let paste = app.menuItems["Paste"]
+        let pending = element(Ids.pendingPhoto, in: app)
+
+        // Words under a picture's type: what a damaged picture comes to.
+        UIPasteboard.general.setData(Data("no picture".utf8), forPasteboardType: "public.png")
+        field.press(forDuration: 1.2)
+        XCTAssertTrue(paste.waitForExistence(timeout: uiTimeout), "The field offers to paste a picture.")
+        paste.tap()
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: uiTimeout), "One that can't be read says so,")
+        XCTAssertFalse(pending.exists, "and attaches nothing.")
+        alert.buttons.firstMatch.tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: uiTimeout))
+
+        UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        }
+        field.press(forDuration: 1.2)
+        XCTAssertTrue(paste.waitForExistence(timeout: uiTimeout))
+        paste.tap()
+        XCTAssertTrue(pending.waitForExistence(timeout: uiTimeout), "One that can be read waits over the field.")
     }
 
     // MARK: Under an answer
@@ -2411,10 +2471,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         starters.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(question(libraryQuestion, in: app).waitForExistence(timeout: uiTimeout))
         XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout))
-        XCTAssertEqual(app.buttons[DemoAccessibility.domainMenu].label, DemoDomainChoice.library.name, "The library is on screen.")
+        let menu = app.buttons[DemoAccessibility.domainMenu]
+        XCTAssertEqual(menu.label, DemoDomainChoice.library.switchLabel, "What it switches, and the library on screen.")
 
         switchDomain(to: .assistant, in: app)
-        wait(app.buttons[DemoAccessibility.domainMenu], label: DemoDomainChoice.assistant.name)
+        wait(menu, label: DemoDomainChoice.assistant.switchLabel)
         XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout), "On a thread of its own, at its first screen.")
         let assistantQuestion = starters.buttons.element(boundBy: 0).label
         XCTAssertNotEqual(assistantQuestion, libraryQuestion, "Its own starters.")
@@ -2428,7 +2489,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             "The library's thread is as it was left."
         )
         XCTAssertFalse(question(assistantQuestion, in: app).exists, "And holds nothing the assistant was asked.")
-        XCTAssertEqual(app.buttons[DemoAccessibility.domainMenu].label, DemoDomainChoice.library.name, "The switch names the library.")
+        XCTAssertEqual(menu.label, DemoDomainChoice.library.switchLabel, "The switch names the library.")
 
         switchDomain(to: .assistant, in: app)
         XCTAssertTrue(
@@ -2459,14 +2520,13 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
     /// Pick `choice` in the bar's menu of domains.
     ///
-    /// The menu's item by its name. The bar's button is labelled with the
-    /// domain on screen, and `choice` is never that one, so the name matches
-    /// the item alone.
+    /// The menu's item by its name, which is the item's alone: the bar's button
+    /// is labelled with what it switches as well (`DemoDomainChoice.switchLabel`).
     @MainActor
     private func switchDomain(to choice: DemoDomainChoice, in app: XCUIApplication) {
         let menu = app.buttons[DemoAccessibility.domainMenu]
         XCTAssertTrue(menu.waitForExistence(timeout: uiTimeout), "The bar has the switch.")
-        XCTAssertNotEqual(menu.label, choice.name, "A switch to the domain on screen tests nothing.")
+        XCTAssertNotEqual(menu.label, choice.switchLabel, "A switch to the domain on screen tests nothing.")
         menu.tap()
         let item = app.buttons.matching(NSPredicate(format: "label == %@", choice.name)).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: uiTimeout), "The menu offers \(choice.name).")

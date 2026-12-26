@@ -175,6 +175,24 @@ import Testing
         #expect(!scripted.seam.requests[2].instructions.contains("German"))
     }
 
+    /// The follow-ups the engine asks for on their own, after an answer that
+    /// lost its place in the reply, are asked for in the reader's locale too.
+    @Test func aReadersLocaleReachesTheFollowUpsRequest() async throws {
+        let british = AskSample("How many books do I have?", locale: Locale(identifier: "en_GB"), expecting: AskExpectation())
+        let scripted = try await Scripted([british]) { request in
+            guard !request.tools.isEmpty else {
+                return ScriptedReply(answer: #"{"followUps": ["Which is oldest?", "Which is newest?"]}"#)
+            }
+            var reply = ScriptedReply.reading("You have four books.")
+            reply.losesItsPlace = true
+            return reply
+        }
+        let turn = try #require(try await scripted.record(of: british).turns.first)
+        #expect(turn.text == "You have four books." && turn.followUps == ["Which is oldest?", "Which is newest?"])
+        let plan = try #require(turn.generations.first { $0.purpose == .plan }, "the follow-ups weren't asked for")
+        #expect(plan.instructions.hasPrefix("The person's locale is en_GB."), "\(plan.instructions)")
+    }
+
     /// The screen reads the overview before a reader can ask anything, so it
     /// is read before the first session is made.
     @Test func theOverviewIsReadFirst() async throws {
@@ -230,6 +248,24 @@ import Testing
         #expect(metrics[AskMetric.answered]?.value == .failing)
         #expect(metrics[AskMetric.right]?.value == .failing && metrics[AskMetric.right]?.rationale == "threw refused")
         #expect(metrics[AskMetric.says]?.value == .ignore && metrics[AskMetric.seconds]?.value == .ignore)
+    }
+
+    /// The rows an attempt read go with it when the engine starts over, as they
+    /// do on screen: what a failed turn is said to have read is what its last
+    /// attempt did.
+    @Test func rowsAreForgottenWhenATurnStartsOver() async throws {
+        let both = [AskTier.onDevice, .privateCloud].map { AskTierState(tier: $0, speaksLanguage: true) }
+        let scripted = try await Scripted([Self.count], states: both) { request in
+            guard request.number == 0 else { return ScriptedReply(error: AskError.refused) }
+            // Reads every book, and outgrows the device's window.
+            var reply = ScriptedReply.reading("You own")
+            reply.error = AskError.contextTooLarge
+            return reply
+        }
+        let turn = try #require(try await scripted.record(of: Self.count).turns.first)
+        #expect(turn.outcome == .threw && turn.error == "refused" && turn.tier == .privateCloud)
+        #expect(turn.toolCalls.map(\.name) == ["search_books"], "the first attempt read nothing")
+        #expect(turn.rowsRead.isEmpty)
     }
 
     /// An answer nothing grounded is thrown away by the engine. The record
@@ -320,8 +356,6 @@ import Testing
 
     /// The engine says in its log that the instructions name a tool the
     /// session lacks. The test fails, and nothing more is asked.
-    ///
-    /// It also pins the engine's words, which the evaluation looks for.
     @Test func aMissingToolFailsTheRun() async throws {
         let alone = AskSample("Lend 1984 to Sam.", mode: .standalone, expecting: AskExpectation())
         let scripted = try await Scripted([alone], domain: ShelfDomain(namesAMissingTool: true)) { _ in .reading("Done.") }
@@ -424,9 +458,42 @@ import Testing
         #expect(try await asked(only: ["facts"]) == (["two 1"], true))
         // Every question once, then every question again.
         #expect(try await asked(runs: 2) == (["one 1", "two 1", "one 2", "two 2"], true))
+        // A run asks everything at least once, whatever it is set to.
+        #expect(try await asked(runs: 0) == (["one 1", "two 1"], true))
         // With nothing to ask, or no run asked for, the test is skipped.
         #expect(try await asked(only: ["three"]) == ([], false))
         #expect(try await asked(label: nil) == (["one 1", "two 1"], false))
+    }
+
+    /// A sample is named for its question, and a question can hold the comma
+    /// the list is split on. It is asked by its whole name, and by no part of
+    /// it.
+    @Test(arguments: [
+        ("Do I own 1984, or Housekeeping?", ["Do I own 1984, or Housekeeping?"]),
+        ("How many?,Do I own 1984, or Housekeeping?", ["How many?", "Do I own 1984, or Housekeeping?"]),
+        ("How many?", ["How many?"]),
+        ("Do I own 1984", []),
+        ("or Housekeeping?, Do I own 1984", []),
+        ("odd, ones", ["Any left?"])
+    ]) func aNameWithACommaIsAsked(only: String, asked: [String]) {
+        let samples = [
+            AskSample("How many?", expecting: AskExpectation()),
+            AskSample("Do I own 1984, or Housekeeping?", expecting: AskExpectation()),
+            AskSample("Any left?", group: "odd, ones", expecting: AskExpectation())
+        ]
+        let run = AskEvaluationRun(environment: ["ASK_EVAL": "test", "ASK_EVAL_ONLY": only])
+        let evaluation = AskEvaluation("Shelf", samples: samples, run: run) { _ in ShelfDomain() }
+        #expect(evaluation.questions.map(\.id) == asked)
+    }
+
+    /// `runs` is a variable, and set to nothing it still counts as the one
+    /// time each question is asked.
+    @Test func aRunSetToNothingAsksOnce() {
+        var run = AskEvaluationRun(label: "test", runs: 3)
+        run.runs = 0
+        #expect(run.runs == 1)
+        run.runs = 2
+        #expect(run.runs == 2)
     }
 
     /// A skipped test says which it is: no run was asked for, or the run asks

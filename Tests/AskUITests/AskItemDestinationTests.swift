@@ -260,6 +260,25 @@ private struct Screen: View {
         #expect(seen.pushed.allSatisfy { !$0 })
     }
 
+    /// **Two taps before the page covers the tile push it once.** A path takes
+    /// the same item twice, so Back would lead to the page it had just left.
+    /// Once the reader is back, the tile opens it again.
+    @Test func aTileTappedTwiceBeforeItsPageCoversItPushesOnePage() {
+        let host = Host()
+        let seen = Seen()
+        let drawing = drawing(host, seen)
+        seen.tap("Rumours")
+        seen.tap("Rumours")
+        drawing.drawAgain()
+        #expect(host.path.count == 1)
+        host.path.removeLast()
+        drawing.drawAgain()
+        seen.tap("Rumours")
+        #expect(host.path.count == 1, "the reader went back, and taps it again")
+        seen.tap("Blue")
+        #expect(host.path.count == 2, "another item is another page")
+    }
+
     /// The item's page stays under what it pushes, and the screen stays
     /// covered until both have gone.
     @Test func theHostsOwnPagesGoOverTheItems() {

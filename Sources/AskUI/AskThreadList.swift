@@ -178,7 +178,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 },
                 onHandOffProposal: {
                     follow.cardAnswered()
-                    store.handOffProposal(pair.turn)
+                    return store.takeHandOff(pair.turn)
                 },
                 onDeclineProposal: {
                     follow.cardAnswered()

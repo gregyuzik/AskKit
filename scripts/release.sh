@@ -1,6 +1,7 @@
 #!/bin/bash
 # Releases AskKit: a signed tag on origin/main and the GitHub release made from
-# it, once CI has passed on that commit and CHANGELOG.md says what's in it.
+# it, once both gates have passed on that commit, CHANGELOG.md says what's in it
+# and every file that names a version names this one.
 #
 # usage: scripts/release.sh [-n|--dry-run] VERSION    (such as 0.2.0, with no v)
 #
@@ -19,9 +20,15 @@
 #   becomes the release notes, a link for it, and an Unreleased link from the
 #   new tag;
 # - SECURITY.md there lists VERSION's minor as supported;
+# - README.md there depends on AskKit from VERSION wherever it depends on it, and
+#   the bug form's version is VERSION: a release can't change, and a host copies
+#   both from it;
 # - the tag exists neither here nor on origin;
-# - `CI passed` has passed on that commit. A push that changed only docs runs
-#   no CI, so for one of those it starts a run (`gh workflow run`) and waits.
+# - `buildbot/gate`, the maintainers' gate, has passed on that commit's tree. It
+#   runs on a pull request's head and not on main, so it is read there;
+# - GitHub Actions' `CI passed` has passed on that commit. A push that changed
+#   only docs runs no CI, so for one of those it starts a run (`gh workflow run`)
+#   and waits.
 # -n or --dry-run does all of that, CI included, and tags nothing.
 #
 # Afterwards the API allowlist is emptied in a pull request, since the new tag
@@ -106,10 +113,58 @@ notes=$(awk -v h="$heading" '
 grep -qE "^\| ${minor//./\\.} \| Yes \|" <<<"$(git show "$sha:SECURITY.md")" ||
   fail "SECURITY.md's table doesn't list $minor as supported"
 
-# The count of `CI passed` runs on the commit that succeeded.
+# README's dependency on AskKit. Each has to be the whole declaration with this
+# version, and there has to be one, so a declaration written some other way fails
+# here rather than going unread. The older version README gives an app that
+# deploys to an older OS stands in a sentence, with no package beside it.
+package=".package(url: \"https://github.com/$repo\""
+declared=$(grep -F "$package" <<<"$(git show "$sha:README.md")" || true)
+[ -n "$declared" ] || fail "README.md has no '$package, …' to name $version in"
+while IFS= read -r line; do
+  [[ ${line//"$package, from: \"$version\")"/} != *"$package"* ]] ||
+    fail "README.md doesn't depend on AskKit from $version: move it, in a pull request: $line"
+done <<<"$declared"
+# The bug form's version, the placeholder of the field whose id is `version`.
+form=.github/ISSUE_TEMPLATE/bug.yml
+reported=$(awk '
+  /^  - / { on = 0 }
+  /^    id: version$/ { on = 1 }
+  on && /^      placeholder: / { sub(/^      placeholder: /, ""); print }
+  ' <<<"$(git show "$sha:$form")")
+[ "$reported" = "$version" ] ||
+  fail "$form gives '$reported' as the version, not $version: change its placeholder, in a pull request"
+
+# How the newest `buildbot/gate` on a commit ended, or nothing where it has
+# none. The gate posts it as the repository's owner. A workflow's token could
+# post one of the same name, and it isn't the owner's.
+gate_state() { # commit
+  gh api "repos/$repo/commits/$1/statuses?per_page=100" \
+    --jq "[.[] | select(.context == \"buildbot/gate\" and .creator.login == \"${repo%%/*}\")][0].state // empty"
+}
+# On the commit itself where it has one, or else on the head of the pull request
+# that made it, where the two hold the same tree: what the gate proved is then
+# what is tagged.
+gate=$(gate_state "$sha") || fail "gh couldn't read $short's statuses"
+if [ -z "$gate" ]; then
+  head=$(gh api "repos/$repo/commits/$sha/pulls" \
+    --jq "[.[] | select(.merge_commit_sha == \"$sha\")][0].head.sha // empty") ||
+    fail "gh couldn't list the pull request that made $short"
+  [ -n "$head" ] || fail "$short has no buildbot/gate, and no pull request made it"
+  tree=$(gh api "repos/$repo/git/commits/$head" --jq .tree.sha) ||
+    fail "gh couldn't read $head, the pull request's head"
+  [ "$tree" = "$(git rev-parse "$sha^{tree}")" ] ||
+    fail "$short isn't what its pull request's gate built: main moved under it. Land a pull request that is up to date with main"
+  gate=$(gate_state "$head") || fail "gh couldn't read $head's statuses"
+fi
+[ "$gate" = success ] || fail "buildbot/gate hasn't passed on $short's tree (${gate:-no status})"
+say "buildbot/gate passed on $short's tree"
+
+# The count of `CI passed` runs on the commit that succeeded. GitHub Actions'
+# alone, as the protect-main ruleset takes them: any app that can write checks
+# can make a run of that name.
 ci_passed() {
   gh api "repos/$repo/commits/$sha/check-runs?check_name=CI%20passed" \
-    --jq '[.check_runs[] | select(.conclusion == "success")] | length'
+    --jq '[.check_runs[] | select(.conclusion == "success" and .app.slug == "github-actions")] | length'
 }
 # The newest CI run on the commit that hasn't finished, if any.
 ci_running() { # [event]
