@@ -448,7 +448,7 @@ struct AppleAskSessionTests {
         )
         #expect(toolCalls != nil)
         let session = AppleAskSession(
-            session: AppleModelSeam.revertingOnFailure(inner), toolCalls: toolCalls,
+            session: inner, toolCalls: toolCalls,
             contextSize: 4096, answerCap: nil, planCap: nil
         ) { instructions in LanguageModelSession(model: model, instructions: instructions) }
         return (session, inner)

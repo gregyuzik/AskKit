@@ -146,9 +146,15 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// A session on `model` with `tools` and `instructions`, built from
     /// `AskToolCallingProfile` where it applies (a tool to call, on a model
     /// that calls tools), and, where it was, the count its tools take their
-    /// places from, for the session that wraps it; nil where it wasn't. Its
-    /// transcript is put back as it was before a request that fails
-    /// (`AppleModelSeam.revertingOnFailure`).
+    /// places from, for the session that wraps it; nil where it wasn't.
+    ///
+    /// **A request that fails leaves the transcript as it was**, which the
+    /// engine relies on, and which the framework does unless it is told not to:
+    /// "`.revertTranscript` (the default) rolls back partial entries from the
+    /// failed request, restoring the transcript to its pre-request state"
+    /// ("FoundationModels Extended API Documentation", *Tool Calling Mode and
+    /// Transcript Error Handling*). So nothing here sets
+    /// `transcriptErrorHandlingPolicy`, nor does the profile.
     nonisolated static func makeLanguageModelSession(
         model: some LanguageModel, tools: [any Tool], instructions: String
     ) -> (session: LanguageModelSession, toolCalls: AskToolCallBudget?) {

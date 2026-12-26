@@ -352,13 +352,6 @@ import Synchronization
 
     // MARK: - A seam with a scripted on-device model and a clock
 
-    /// A clock a test moves by hand.
-    nonisolated private final class SeamClock: Sendable {
-        private let instant = Mutex(ContinuousClock.now)
-        var now: ContinuousClock.Instant { instant.withLock { $0 } }
-        func advance(_ duration: Duration) { instant.withLock { $0 += duration } }
-    }
-
     /// The on-device model as a test scripts it: its availability and
     /// whether it writes the language, each changed when the test says, and
     /// an availability read the test can hold.
@@ -413,14 +406,16 @@ import Synchronization
     /// A seam on `device` and `clock`, with no Private Cloud Compute to
     /// reach.
     private func seam(
-        _ device: ScriptedOnDevice, clock: SeamClock = SeamClock(), status: AskModelStatus = AskModelStatus(),
-        held: Bool = false
+        _ device: ScriptedOnDevice, clock: TestClock = TestClock(), status: AskModelStatus = AskModelStatus(),
+        watching model: ObservedModel? = nil, held: Bool = false
     ) -> AppleModelSeam {
         AppleModelSeam(
             status: status, privateCloudCompute: .undeclared, gate: AskGenerationGate(), logSubsystem: nil,
             onDeviceAvailability: { await device.availability() },
             onDeviceSupportsLocale: { _ in device.supportsLocale() },
+            watchedOnDevice: model.map { model in { model.availability } },
             now: { clock.now },
+            sleep: { try await clock.sleep(for: $0) },
             inferenceHeld: { held }
         )
     }
@@ -540,43 +535,157 @@ import Synchronization
         // The seam's own clock, moved by hand while the wall clock stands
         // still: a hold read off the wall clock would never lift here, and
         // one set back would hold the tier for as long again.
-        let clock = SeamClock()
+        let clock = TestClock()
         let seam = seam(ScriptedOnDevice(.available, writes: true), clock: clock)
         await seam.noteTransportFailure(on: .privateCloud)
         #expect(await seam.holds.isCooled)
-        clock.advance(.seconds(59))
+        clock.advance(by: .seconds(59))
         #expect(await seam.holds.isCooled)
-        clock.advance(.seconds(2))
+        clock.advance(by: .seconds(2))
         #expect(await !seam.holds.isCooled)
 
         await seam.noteFailure(LanguageModelError.rateLimited(
             .init(resetDate: Date.now.addingTimeInterval(600), debugDescription: "slow down")
         ))
-        clock.advance(.seconds(598))
+        clock.advance(by: .seconds(598))
         #expect(await seam.holds.isCooled)
-        clock.advance(.seconds(3))
+        clock.advance(by: .seconds(3))
         #expect(await !seam.holds.isCooled)
 
         await seam.noteFailure(PrivateCloudComputeLanguageModel.Error.quotaLimitReached(
             .init(resetDate: Date.now.addingTimeInterval(3_600), debugDescription: "spent")
         ))
-        clock.advance(.seconds(3_598))
+        clock.advance(by: .seconds(3_598))
         #expect(await seam.holds.isQuotaHeld)
-        clock.advance(.seconds(3))
+        clock.advance(by: .seconds(3))
         #expect(await !seam.holds.isQuotaHeld)
     }
 
     @Test func aResetFarOffLiftsADayLater() async {
-        let clock = SeamClock()
+        let clock = TestClock()
         let seam = seam(ScriptedOnDevice(.available, writes: true), clock: clock)
         await seam.noteFailure(LanguageModelError.rateLimited(.init(resetDate: .distantFuture, debugDescription: "")))
         await seam.noteFailure(PrivateCloudComputeLanguageModel.Error.quotaLimitReached(
             .init(resetDate: .distantFuture, debugDescription: "")
         ))
-        clock.advance(AppleModelSeam.longestHold - .seconds(1))
+        clock.advance(by: AppleModelSeam.longestHold - .seconds(1))
         #expect(await seam.holds == (isCooled: true, isQuotaHeld: true))
-        clock.advance(.seconds(2))
+        clock.advance(by: .seconds(2))
         #expect(await seam.holds == (isCooled: false, isQuotaHeld: false))
+    }
+
+    /// **The mirror is published as each hold lifts, on one wait at a time.**
+    /// A cooldown lengthened again and again on a bad connection left a wait
+    /// behind for each length it had, and each refreshed the mirror when it
+    /// ran out. The wait is for the hold that lifts next, and the other hold's
+    /// follows it.
+    @Test func theMirrorIsPublishedAsEachHoldLifts() async throws {
+        let clock = TestClock()
+        let device = ScriptedOnDevice(.available, writes: true)
+        let seam = seam(device, clock: clock)
+        await seam.noteTransportFailure(on: .privateCloud)
+        try await spin("the wait for the cooldown") { clock.sleepers == 1 }
+        #expect(device.availabilityReads == 1)
+        await seam.noteFailure(LanguageModelError.rateLimited(
+            .init(resetDate: Date.now.addingTimeInterval(600), debugDescription: "slow down")
+        ))
+        await seam.noteFailure(PrivateCloudComputeLanguageModel.Error.quotaLimitReached(
+            .init(resetDate: Date.now.addingTimeInterval(3_600), debugDescription: "spent")
+        ))
+        try await spin("each new hold's refresh, and one wait") { device.availabilityReads == 3 && clock.sleepers == 1 }
+        clock.advance(by: .seconds(60))
+        #expect(clock.sleepers == 1, "the first cooldown's end is no longer waited for")
+        clock.advance(by: .seconds(540))
+        try await spin("the cooldown's end published, and the quota's waited for") {
+            device.availabilityReads == 4 && clock.sleepers == 1
+        }
+        #expect(await seam.holds == (isCooled: false, isQuotaHeld: true))
+        clock.advance(by: .seconds(3_000))
+        try await spin("the quota's end published") { device.availabilityReads == 5 }
+        #expect(clock.sleepers == 0)
+    }
+
+    // MARK: - Private Cloud Compute's availability
+
+    /// **"Available" is read again once its answer is old**, as a passing
+    /// fault is: Apple says a model's availability can change while the app
+    /// runs. Only a device that isn't eligible is asked once.
+    @Test(arguments: [
+        (reason: nil, isFinal: false), (reason: .systemNotReady, isFinal: false), (reason: .unknown, isFinal: false),
+        (reason: .deviceNotEligible, isFinal: true)
+    ] as [(reason: AskUnavailability?, isFinal: Bool)])
+    func anAvailabilityAnswerStandsForAWhile(reason: AskUnavailability?, isFinal: Bool) {
+        let read = ContinuousClock.now
+        let probe = AskCloudProbe(at: read, reason: reason)
+        #expect(probe.stands(at: read + AppleModelSeam.reprobeInterval - .seconds(1)))
+        #expect(probe.stands(at: read + AppleModelSeam.reprobeInterval) == isFinal)
+        #expect(probe.stands(at: read + .seconds(24 * 60 * 60)) == isFinal)
+    }
+
+    @Test func privateCloudsAvailabilityReadsAsItsReason() {
+        #expect(AskCloudProbe.reason(from: .available) == nil)
+        #expect(AskCloudProbe.reason(from: .unavailable(.deviceNotEligible)) == .deviceNotEligible)
+        #expect(AskCloudProbe.reason(from: .unavailable(.systemNotReady)) == .systemNotReady)
+    }
+
+    // MARK: - What the models say of themselves
+
+    /// **A download that ends says so without a question.** Read only after a
+    /// turn, the mirror kept "still downloading" on the first screen, whose
+    /// composer is disabled for it, so no question could be asked to end it.
+    @Test func aModelThatBecomesReadyIsPublishedUnasked() async throws {
+        let model = ObservedModel(.unavailable(.modelNotReady))
+        let device = ScriptedOnDevice(.unavailable(.modelNotReady), writes: true)
+        let status = AskModelStatus()
+        let seam = seam(device, status: status, watching: model)
+        await seam.refreshStatus()
+        #expect(status.unavailability == .modelNotReady)
+        device.set(.available, writes: true)
+        model.availability = .available
+        try await spin("the mirror to hear of it") { await status.nextTier == .onDevice }
+        #expect(status.unavailability == nil)
+    }
+
+    /// Held, the seam reads no model, and a watch would.
+    @Test func aHeldSeamWatchesNoModel() async {
+        let model = ObservedModel(.available)
+        let seam = seam(ScriptedOnDevice(.available, writes: true), watching: model, held: true)
+        await seam.refreshStatus()
+        #expect(await seam.onDeviceWatch == nil)
+        #expect(model.reads == 0)
+    }
+
+    /// The watch doesn't keep its seam, which ends it as it goes.
+    @Test func aSeamLetGoTakesItsWatchWithIt() async throws {
+        let model = ObservedModel(.available)
+        let watch: Task<Void, Never>?
+        weak var gone: AppleModelSeam?
+        do {
+            let seam = seam(ScriptedOnDevice(.available, writes: true), watching: model)
+            await seam.refreshStatus()
+            gone = seam
+            watch = await seam.onDeviceWatch
+        }
+        await valueOf(try #require(watch))
+        #expect(gone == nil)
+    }
+
+    // MARK: - What a fixed cost is counted for
+
+    /// Two tools alike but for the choices in their arguments' schema cost
+    /// different tokens, so the first one's count isn't the second's.
+    @Test func aToolsArgumentsAreInItsFixedCostsKey() {
+        func key(_ settings: [String]) -> AskFixedCostKey {
+            let context = AskToolContext<FakeRow>(
+                collector: AskCollector(), relay: AskActivityRelay(), rowLimit: 12, tier: .onDevice, isConversation: true
+            )
+            let tool = AskSettingTool(
+                settings.map { AskSetting(id: $0, title: $0, isOn: { false }, set: { _ in }) }, context: context
+            )
+            return AskFixedCostKey(instructions: "Answer.", tools: [tool], shape: .full)
+        }
+        #expect(key(["quietHours"]) == key(["quietHours"]))
+        #expect(key(["quietHours"]) != key(["quietHours", "backup"]))
     }
 
     // MARK: - Refreshes that overlap
@@ -673,13 +782,6 @@ import Synchronization
 /// a probe that threw was sent again by every caller after it.
 @Suite(.hangBackstop) struct AskSharedReadTests {
 
-    /// A clock a test moves by hand.
-    nonisolated private final class Clock: Sendable {
-        private let instant = Mutex(ContinuousClock.now)
-        var now: ContinuousClock.Instant { instant.withLock { $0 } }
-        func advance(_ duration: Duration) { instant.withLock { $0 += duration } }
-    }
-
     /// A read that counts its runs and holds each one until `open()`.
     nonisolated private final class Probe: Sendable {
         private struct State {
@@ -716,7 +818,7 @@ import Synchronization
     nonisolated private struct Unreachable: Error {}
 
     private func reads(
-        bound: Duration = .seconds(5), memory: Duration = .seconds(60), clock: Clock = Clock()
+        bound: Duration = .seconds(5), memory: Duration = .seconds(60), clock: TestClock = TestClock()
     ) -> AskSharedRead<String, Bool> {
         AskSharedRead(label: "test read", bound: bound, failureMemory: memory, now: { clock.now })
     }
@@ -742,7 +844,7 @@ import Synchronization
     }
 
     @Test func anAnswerIsKeptForTheProcess() async {
-        let clock = Clock()
+        let clock = TestClock()
         let reads = reads(clock: clock)
         let runs = Mutex(0)
         let read: @Sendable () async throws -> Bool = {
@@ -750,7 +852,7 @@ import Synchronization
             return false
         }
         #expect(await reads.value(for: "he", read: read) == false)
-        clock.advance(.seconds(3_600))
+        clock.advance(by: .seconds(3_600))
         #expect(await reads.value(for: "he", read: read) == false)
         #expect(runs.withLock { $0 } == 1)
     }
@@ -759,7 +861,7 @@ import Synchronization
         // Each caller reads "could not say" its own way: the tier stays up and
         // the answer is written in English. Remembered for a minute, so the
         // next caller doesn't pay for the same failure again.
-        let clock = Clock()
+        let clock = TestClock()
         let reads = reads(memory: .seconds(60), clock: clock)
         let runs = Mutex(0)
         let throwing: @Sendable () async throws -> Bool = {
@@ -771,12 +873,12 @@ import Synchronization
             return true
         }
         #expect(await reads.value(for: "he", read: throwing) == nil)
-        clock.advance(.seconds(59))
+        clock.advance(by: .seconds(59))
         #expect(await reads.value(for: "he", read: answering) == nil)
         #expect(runs.withLock { $0 } == 1)
         // Never kept as an answer: once the minute is up, the tier is asked
         // again, and what it says then is kept.
-        clock.advance(.seconds(2))
+        clock.advance(by: .seconds(2))
         #expect(await reads.value(for: "he", read: answering) == true)
         #expect(await reads.value(for: "he", read: throwing) == true)
         #expect(runs.withLock { $0 } == 2)

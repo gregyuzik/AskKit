@@ -393,9 +393,12 @@ Private Cloud Compute is gated and asked no reasoning level, and its errors cool
 
 Only `AppleModelSeam` constructs the Private Cloud Compute model, and sends it nothing unless the host
 declared the entitlement, the build doesn't prove it absent and the process isn't parked. It reads
-availability in one place, caching a transient answer for 60 s ("available" and "device not eligible"
-are final for the process), and learns it is offline from `NWPathMonitor`, which reads as connected
-until it has reported. It asks the tiers about the app's language (the main bundle's first preferred
+availability in one place, reading it again once an answer is 60 s old, since "available" can stop being
+true while the app runs; only "device not eligible", which is about the hardware, is final for the
+process. It learns it is offline from `NWPathMonitor`, which reads as connected until it has reported.
+Apple's models are `Observable`, so the seam watches both (`AskModelWatch`), Private Cloud Compute's only
+once it has been constructed, and refreshes the mirror when either says something new: a download that
+ends takes "still downloading" off the screen by itself. It asks the tiers about the app's language (the main bundle's first preferred
 localization), not the system's: an app that doesn't ship the system's language runs in another, and a
 tier that couldn't write the system's would take Ask down. English skips Private Cloud Compute's locale
 probe; one that throws or overruns its bound is cached as no answer for 60 s and the tier read as
