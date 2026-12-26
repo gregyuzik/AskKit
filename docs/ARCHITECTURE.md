@@ -1310,7 +1310,8 @@ and persists, restores and archives the thread.
   draft's empty-to-non-empty edge: typed, or put back by Edit & Resend or by a Stop before it was asked.
   A prefill isn't that edge, since a link can come from anywhere, but the reader's first edit of it is.
   Opening the screen warms nothing, as a Private Cloud Compute warm spends a request of the reader's
-  daily quota. The engine holds a prewarm to the domain's turn deadline and drops one for a chat that has
+  daily quota; it lets the store warm, once the tiers' state is read and however long the overview takes.
+  The engine holds a prewarm to the domain's turn deadline and drops one for a chat that has
   said nothing that lands after the last screen has gone; one window closing doesn't release the warm
   another's questions will take, and a warm for a kept chat stays while it is kept. On the device the
   engine also warms on its own, as a turn ends and as a chat opens from history

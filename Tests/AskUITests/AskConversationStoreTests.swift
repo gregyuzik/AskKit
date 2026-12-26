@@ -1499,6 +1499,53 @@ import Testing
         #expect(asker.prewarms.withLock { $0 } == 2, "the screen has gone")
     }
 
+    /// **A slow overview holds back no warm**, as the screen appears or as the
+    /// app comes back to it: it is the host's hook, and one that counts a
+    /// library over the network would leave the first question to start cold.
+    /// The tiers' state does hold the warm back, which is made on the tier
+    /// that serves.
+    @Test func aWarmWaitsForTheTiersStateAndNeverForTheOverview() async {
+        let domain = UIDomain()
+        domain.overviewHook.parks.withLock { $0 = true }
+        let asker = ScriptedAsker()
+        asker.parksRefresh.withLock { $0 = true }
+        let store = makeStore(domain: domain, asker: asker)
+        store.draft = "Is it"
+
+        let appearing = Task { await store.refresh(warmingFor: UUID()) }
+        await domain.overviewHook.isParked()
+        await asker.refreshIsParked()
+        await letStrayWarmsLand(store)
+        #expect(asker.prewarms.withLock { $0 } == 0, "warmed before the tier that serves was known")
+        asker.parksRefresh.withLock { $0 = false }
+        asker.releaseRefresh()
+        await eventually { asker.prewarms.withLock { $0 } == 1 }
+        #expect(!store.hasReadOverview)
+
+        let returning = Task { await store.refreshAndRewarm() }
+        await eventually { asker.prewarms.withLock { $0 } == 2 }
+        #expect(!store.hasReadOverview)
+        domain.overviewHook.release()
+        await appearing.value
+        await returning.value
+        #expect(store.hasReadOverview)
+        #expect(asker.prewarms.withLock { $0 } == 2)
+    }
+
+    @Test func aScreenGoneBeforeTheTiersStateIsReadArmsNoWarm() async {
+        let asker = ScriptedAsker()
+        asker.parksRefresh.withLock { $0 = true }
+        let store = makeStore(asker: asker)
+        let appearing = Task { await store.refresh(warmingFor: UUID()) }
+        await asker.refreshIsParked()
+        appearing.cancel()
+        asker.releaseRefresh()
+        await appearing.value
+        store.draft = "W"
+        await letStrayWarmsLand(store)
+        #expect(asker.prewarms.withLock { $0 } == 0, "armed for a screen nobody is on")
+    }
+
     /// The window the store asks for is the bank the first screen will draw:
     /// three on iPhone and iPad, eight on the Mac and Apple Vision Pro.
     /// `refreshReadsTheLibraryAndReProbesTheModel` can't see this: the fake
@@ -3027,6 +3074,45 @@ import Testing
         await store.flushProposal()
         #expect(domain.performed.outcomesOnDiskAtEntry.withLock { $0 } == [.performing])
         #expect(store.proposalPhase(for: turn) == .done("Marked The Peregrine as lent."))
+    }
+
+    /// **A card read back takes its tap from the update that draws it.** The
+    /// engine is handed the thread's tail after that, for as long as a host's
+    /// own engine likes, and a yes, or a no, given meanwhile is saved: refused
+    /// as before the read, the yes would say it couldn't be done, and the no
+    /// would come back a card offering the action again.
+    @Test(arguments: [true, false])
+    func aCardAnsweredBeforeTheEngineHasTheThreadsTailIsSaved(confirms: Bool) async throws {
+        let threadURL = temporaryLocation("askkit-offer-restoring").appendingPathExtension("json")
+        defer { try? FileManager.default.removeItem(at: threadURL) }
+        var domain = UIDomain()
+        domain.persistenceMode = .thread
+        let onDisk = AskThreadStore<UIRow>(appDirectory: "unused", url: threadURL)
+        await onDisk.save([AskThreadEntry(
+            question: "Can I lend The Peregrine to Sam?", text: "The Peregrine is on your shelf.",
+            answer: AskAnswer(text: "The Peregrine is on your shelf.", proposal: Self.lendBook),
+            tier: .privateCloud, askedAt: Date(timeIntervalSince1970: 1_000_000)
+        )])
+        let asker = ScriptedAsker()
+        asker.parksResume.withLock { $0 = true }
+        let store = makeStore(domain: domain, asker: asker, threadURL: threadURL)
+
+        let restoring = Task { await store.restoreIfNeeded() }
+        await asker.resumeIsParked()
+        let card = try #require(store.turns.last)
+        #expect(store.proposalPhase(for: card) == .awaiting)
+        if confirms { store.confirmProposal(card) } else { store.declineProposal(card) }
+        await store.flushProposal()
+        await store.flushPersistence()
+        let outcome: AskProposalOutcome = confirms ? .confirmed("Marked The Peregrine as lent.") : .declined
+        #expect(domain.performed.proposals == (confirms ? [Self.lendBook] : []))
+        #expect(store.turns.last?.proposalOutcome == outcome)
+        #expect(await onDisk.load().entries.last?.proposalOutcome == outcome)
+        #expect(!store.hasRestored, "answered while the engine was still taking the tail")
+
+        asker.releaseResume()
+        await restoring.value
+        #expect(store.turns.last?.proposalOutcome == outcome)
     }
 
     @Test func aYesTheDiskWontSaveIsNeverCarriedOut() async throws {

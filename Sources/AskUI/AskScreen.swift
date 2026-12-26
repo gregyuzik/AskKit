@@ -755,15 +755,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // a request made before this screen existed is still waiting.
             takesHostFocus = true
             deliverComposerFocus(store.composerFocusRequest)
-            await store.refresh()
-            // Not for a screen already gone. `onDisappear` has released the
-            // warm session by then, and arming it again would keep one for a
-            // screen nobody is on.
-            guard !Task.isCancelled else { return }
-            // Arms the warm session rather than making one: it is made as a
-            // question begins, since a warm session on Private Cloud Compute
+            // Arms the warm session too, rather than making one: it is made as
+            // a question begins, since a warm session on Private Cloud Compute
             // costs a request of the reader's daily quota.
-            await store.prewarm(for: screenID)
+            await store.refresh(warmingFor: screenID)
         }
         // The face in a host's tab bar slot (`askComposerSlot`) draws with
         // this screen's accent and the button before its field,
@@ -851,14 +846,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .onChange(of: scenePhase) { _, phase in
             // A tier that was downloading, or off, may be ready now, and a warm
             // session made before the app left may have aged out, which
-            // matters only to a question already half-typed. The refresh goes
-            // first, so a new warm session is built on the tier that serves
-            // now.
+            // matters only to a question already half-typed. The warm waits for
+            // the tiers' state, so it is built on the tier that serves now.
             guard phase == .active else { return }
-            Task {
-                await store.refresh()
-                await store.rewarm()
-            }
+            Task { await store.refreshAndRewarm() }
         }
         // New Chat or Delete All emptied the thread: the reader goes to the
         // composer for the next question, and VoiceOver's focus, which was on

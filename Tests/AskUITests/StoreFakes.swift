@@ -325,7 +325,26 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
         parkedRefresh.letGo()
     }
 
+    /// Holds `resume(from:)` until `releaseResume()`: an engine that takes
+    /// its time over the thread's tail, for a test to act on the thread
+    /// meanwhile.
+    let parksResume = Mutex(false)
+    private let parkedResume = TestPark()
+
+    /// Returns once a resume is parked.
+    func resumeIsParked() async {
+        await yieldUntil { parkedResume.isWaiting }
+    }
+
+    /// Let a parked resume finish, and park no more.
+    func releaseResume() {
+        parkedResume.letGo(disarming: { parksResume.withLock { $0 = false } })
+    }
+
     func resume(from tail: [AskThreadTail]) async {
+        if parksResume.withLock({ $0 }) {
+            await parkedResume.wait(if: { parksResume.withLock { $0 } })
+        }
         resumedTails.withLock { $0.append(tail) }
         lifecycle.withLock { $0.append("resume") }
         if !tail.isEmpty { keepsConversation.withLock { $0 = true } }

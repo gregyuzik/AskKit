@@ -442,6 +442,12 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// as protected data comes back and as the screen does, since nothing
     /// else writes the thread until the next turn ends.
     @ObservationIgnored private var saveOwed = false
+    /// Whether `turns` says what the thread on disk does, so it can be saved
+    /// over it (`persist()`): from the update that puts the thread read back
+    /// on screen. Ahead of `hasRestored`, which waits for the engine to take
+    /// the thread's tail, for as long as a host's own engine likes: a card is
+    /// on screen by then, and a yes to it, a no or a thumb has to be saved.
+    @ObservationIgnored private var threadIsRead = false
     /// Chats New Chat ended that are on disk nowhere: the archive refused
     /// them, and they couldn't be kept in the thread's place, which refused
     /// the write or held what won't move or is owed a delete. Filed when the
@@ -524,8 +530,10 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// starter's id would hide that starter, and the starter the follow-up.
     private var declinedFollowUps: Set<String> = []
     /// Whether the thread has been read back from disk yet. True once the read
-    /// has finished, not once it has begun: a question asked in between waits
-    /// for it.
+    /// has finished and the engine has been handed the thread's tail, not once
+    /// it has begun: a question asked in between waits for it. The turns are
+    /// on screen a moment sooner, and what the reader does to one is saved
+    /// from then on (`threadIsRead`).
     public private(set) var hasRestored = false
     /// A host's request to put the reader in the composer: made by
     /// `prefill(_:scope:send:)` or `focusComposer()`, and taken by one screen,
@@ -1468,9 +1476,9 @@ public final class AskConversationStore<Domain: AskDomain> {
     private func saveTheYes() -> Task<Bool, Never> {
         let ends = threadEnds
         return queueWrite { store in
-            // Before the read nothing is written (`persist()`), and no card
-            // takes a tap then, since a question waits for the read.
-            guard store.hasRestored, store.threadEnds == ends else { return false }
+            // Before the thread is read nothing is written (`persist()`), and
+            // no card is on screen to say yes to.
+            guard store.threadIsRead, store.threadEnds == ends else { return false }
             let saved = await store.writeThread(store.turns.filter(\.isComplete).map(\.entry))
             return saved && store.threadEnds == ends
         }
@@ -2228,8 +2236,36 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// have within a turn: one still out then is abandoned, and the overview
     /// read before it stands. The overview is read off the main actor.
     public func refresh() async {
+        await refresh { _ in }
+    }
+
+    /// `refresh()` as the screen holding `screen` appears, which also arms
+    /// its warm session (`prewarm(for:)`) once the tiers' state is read, so
+    /// the warm goes to the tier that serves now, and no later: a reader who
+    /// types while a slow overview is still out gets a warm all the same.
+    ///
+    /// Not for a screen gone by then, whose task is cancelled.
+    /// `screenDisappeared(_:)` has let its warm go, and arming it again would
+    /// keep one for a screen nobody is on.
+    func refresh(warmingFor screen: UUID) async {
+        await refresh { store in
+            guard !Task.isCancelled else { return }
+            await store.prewarm(for: screen)
+        }
+    }
+
+    /// `refresh()` as the app comes back to the foreground, which also warms
+    /// a half-typed question again (`rewarm()`), as
+    /// `refresh(warmingFor:)` arms the first one: after the tiers' state,
+    /// and never after the overview.
+    func refreshAndRewarm() async {
+        await refresh { await $0.rewarm() }
+    }
+
+    /// `refresh()`, with `warm` run as soon as the tiers' state is read.
+    private func refresh(thenWarming warm: @escaping @MainActor (AskConversationStore) async -> Void) async {
         async let overviewRead: Void = readOverview()
-        async let statusRead: Void = readStatus()
+        async let statusRead: Void = readStatus(thenWarming: warm)
         async let diskRetry: Void = retryWhatWaitsOnTheDisk()
         _ = await (overviewRead, statusRead, diskRetry)
     }
@@ -2268,13 +2304,14 @@ public final class AskConversationStore<Domain: AskDomain> {
     }
 
     /// `refresh()`'s read of every tier's state, and of whether the engine
-    /// keeps a conversation.
-    private func readStatus() async {
+    /// keeps a conversation, then its warm.
+    private func readStatus(thenWarming warm: @MainActor (AskConversationStore) async -> Void) async {
         await engine.refreshStatus()
         await readKeptConversation()
         // After the refresh, not before: until it returns, a mirror nobody
         // has published to reads as a tier serving (`statusIsRead`).
         hasRefreshedStatus = true
+        await warm(self)
     }
 
     /// Whether the first screen can trust the mirror yet: its seam has
@@ -2402,7 +2439,10 @@ public final class AskConversationStore<Domain: AskDomain> {
     }
 
     private func restore() async {
-        defer { hasRestored = true }
+        defer {
+            threadIsRead = true
+            hasRestored = true
+        }
         guard keepsThread else {
             forgetLastLaunchsAttachments()
             return
@@ -2430,6 +2470,7 @@ public final class AskConversationStore<Domain: AskDomain> {
             let filing = await filingOfTheChat(in: entries)
             let restored = withLateOutcomes(filing.map { AskThreadEntry.merging($0.entries, into: entries) } ?? entries)
             turns = restored.map(readBack)
+            threadIsRead = true
             if let filing { takeIn(filing) }
             // The session died with the process; the thread didn't. Handing
             // the engine the tail is what lets the first question on a
@@ -2481,10 +2522,11 @@ public final class AskConversationStore<Domain: AskDomain> {
     /// turn would write a one-entry array over a conversation that is still
     /// on disk and may read fine once the device is unlocked.
     ///
-    /// Declines until the read has finished, for the same reason: before it,
-    /// `turns` is just as empty and the thread on disk just as whole.
+    /// Declines until the thread is read (`threadIsRead`), for the same
+    /// reason: before it, `turns` is just as empty and the thread on disk just
+    /// as whole.
     func persist() {
-        guard keepsThread, hasRestored else { return }
+        guard keepsThread, threadIsRead else { return }
         let ends = threadEnds
         // Chained, not cancelled and replaced: cancelling a task does not stop
         // a write it has already handed the actor, so two saves could land in
