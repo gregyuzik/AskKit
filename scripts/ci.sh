@@ -233,8 +233,8 @@ step_checks() {
   # which reads catalogs alone and which CI can't run. A host's checks never
   # read a package's source, so what AskKit's code asks of its catalogs is
   # checked here: each lookup in its own target's bundle and catalog, both
-  # catalogs there, a count key varying by plural, and no key nobody looks
-  # up.
+  # catalogs there, a count key varying by plural, "this device" by device, and
+  # no key nobody looks up.
   say "String lookups and count keys"
   python3 -I scripts/check-strings.py || fail "scripts/check-strings.py found problems in the strings (above)"
   # README.md's Adopt section shows ReadmeDomain.swift and

@@ -33,7 +33,8 @@ as Swift reads it (`read_literal`), over several lines, raw, or with a string
 inside its interpolation.
 
 And from the catalog's side: a key its target's source never spells is one
-nobody looks up.
+nobody looks up. A key whose English says "this device" has to say "this Mac" on
+a Mac, in every locale, through a `mac` device variation.
 
 The source can't say what type an interpolated value has, so a key is right
 there with either `%@` or `%lld`. The compiler can: it writes the keys it
@@ -540,6 +541,27 @@ def spelled_keys(source):
     return keys
 
 
+# English that names the device in the reader's hands. A Mac isn't "this device"
+# in the system's own strings, so the value takes a `mac` device variation.
+NAMES_THE_DEVICE = re.compile(r"\bthis device\b", re.IGNORECASE)
+
+
+def without_a_mac_form(key, entry, source_language="en"):
+    """The locales where a key whose English says "this device" says it on a Mac
+    too: each with no `mac` device variation.
+
+    The source is graded with the rest: a source language with no localization
+    of its own shows the key.
+    """
+    localizations = entry.get("localizations") or {}
+    source = localizations.get(source_language) or {}
+    texts = [str(value) for value, _substitutions in source_values(source)] or [key]
+    if not any(NAMES_THE_DEVICE.search(text) for text in texts):
+        return []
+    return [locale for locale in sorted({source_language, *localizations})
+            if "mac" not in (((localizations.get(locale) or {}).get("variations") or {}).get("device") or {})]
+
+
 def without_comments(source):
     """`source` with `//` line comments blanked out.
 
@@ -884,6 +906,11 @@ def fixture_catalog(*keys):
     }}
 
 
+def on_a_mac(mac, other):
+    """A localization with a Mac's own form."""
+    return {"variations": {"device": {"mac": unit(mac), "other": unit(other)}}}
+
+
 CORE = "Sources/AskCore/Resources/Localizable.xcstrings"
 UI = "Sources/AskUI/Resources/Localizable.xcstrings"
 
@@ -909,6 +936,17 @@ AUDIT_TESTS = [
      {"unused": 1}),
     # A key marked as not for translation can be one Xcode's export adds.
     ({UI: {"strings": {"": {"shouldTranslate": False}}}}, {}, {}),
+    # "This device" with no Mac form, in each locale that has none.
+    ({UI: fixture_catalog("Not on this device.")},
+     {"Sources/AskUI/B.swift": 'Text("Not on this device.", bundle: #bundle)'},
+     {"macs": len(FIXTURE_LOCALES)}),
+    ({UI: {"strings": {"off": {"localizations": {
+        "en": on_a_mac("Not on this Mac.", "Not on this device."),
+        "de": on_a_mac("Nicht auf diesem Mac.", "Nicht auf diesem Gerät."),
+        "ja": unit("このデバイスでは使えません。"),
+    }}}}},
+     {"Sources/AskUI/B.swift": 'Text("off", bundle: #bundle)'},
+     {"macs": 1}),
     # A table of its own is looked up in that table, in either spelling.
     ({CORE: fixture_catalog("Retry")},
      {"Sources/AskCore/A.swift": 'String(localized: "Retry", table: "Errors", bundle: #bundle)'},
@@ -988,7 +1026,7 @@ def audit(catalogs, sources):
     tree. Returns `(findings, count keys graded, literals looked up in their own
     bundle)`.
     """
-    findings = {kind: [] for kind in ("counts", "unbundled", "orphans", "unused")}
+    findings = {kind: [] for kind in ("counts", "macs", "unbundled", "orphans", "unused")}
     counted = 0
     known = {}
     for path, catalog in sorted(catalogs.items()):
@@ -998,6 +1036,8 @@ def audit(catalogs, sources):
         for key, entry in sorted(strings.items()):
             if entry.get("shouldTranslate") is False:
                 continue
+            findings["macs"] += [(path, key, locale) for locale
+                                 in without_a_mac_form(key, entry, source_language)]
             if not is_count_key(key, entry, source_language):
                 continue
             counted += 1
@@ -1042,6 +1082,18 @@ def report(findings):
         print("  Vary each by plural, with the categories TRANSLATION.md lists for its")
         print("  locale. A key whose integer is no count, such as a percentage, goes in")
         print("  NOT_COUNTS with the reason.")
+
+    macs = {}
+    for path, key, locale in findings.get("macs", []):
+        macs.setdefault((path, key), []).append(locale)
+    if macs:
+        print(f"✗ {len(macs)} key(s) say \"this device\" and give a Mac no form of its own, so it")
+        print("  reads \"this device\" there where the system says \"this Mac\":")
+        for (path, key), locales in macs.items():
+            print(f"    {path}")
+            print(f"      {shown(key)!r}")
+            print(f"      {' '.join(locales)}")
+        print("  Vary each by device, `mac` beside `other`, in every locale.")
 
     unbundled = findings.get("unbundled")
     if unbundled:

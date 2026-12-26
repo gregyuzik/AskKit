@@ -31,8 +31,9 @@ too, and the check never reads it.
 ## What the checks enforce
 
 The shared checker grades the catalogs in the maintainers' push gate, which CI doesn't run.
-`scripts/check-strings.py` grades the count keys' forms and the source in `scripts/ci.sh checks`, and
-the keys the compiler wrote in `scripts/ci.sh test`, in CI and the push gate alike. Each runs its own self-test first, then fails on any of these.
+`scripts/check-strings.py` grades the count keys' forms, the Mac's forms and the source in
+`scripts/ci.sh checks`, and the keys the compiler wrote in `scripts/ci.sh test`, in CI and the push gate
+alike. Each runs its own self-test first, then fails on any of these.
 
 **A unit that isn't `"state": "translated"` with a value.** `needs_review`, the extractor's default, is
 evidence that nobody translated the string, and an empty value renders as nothing. A locale a catalog
@@ -86,6 +87,10 @@ quotation marks around a value in the locale's own script and leaves a Latin one
 inside marks the string already has. The check reads it as a `%@` and refuses `[tt]` on a number or
 before the position.
 
+**A line that calls a Mac "this device".** A key whose English says "this device" carries a `mac` device
+variation beside `other` in every locale, English included, which says `this Mac` as the system's own
+strings do in the locale.
+
 **The source, read from the other side.** A literal looked up with `bundle: #bundle` must be in its own
 target's catalog. A localized literal with no bundle fails, as does a scan that finds no `#bundle`
 literal at all, which would leave the check blind. A literal counts as a lookup in `Text`,
@@ -130,9 +135,10 @@ es-MX, fr, ko, nl, pl, ru, tr and uk, whose guides ask for them; fr joins two wo
 (`Private Cloud Compute`), and ja keeps the source's plain space. Also before de's ellipsis
 (`wird gelesen …`) and, in cs, after a one-letter word (`a i k o s u v z`).
 
-**A line that names the device or its Settings app carries a `mac` device variation** beside `other`:
-`System Settings`, and `this Mac` for `this device`, as the system's own strings give them in the
-locale. AskCore's `AskEnglishCatalogTests` checks the English pair.
+**A line that names the Settings app carries a `mac` device variation** beside `other` too, `System
+Settings` as the system's own strings give it in the locale. The check can't tell that app from the
+host's own settings, which AskCore's settings card means by `Settings`. AskCore's
+`AskEnglishCatalogTests` checks the English of the line that names the app.
 
 **Not for translation.** `Text(verbatim:)` for anything that isn't words: a value, a name the reader
 typed, glue. "Private Cloud Compute", a name, and `%@%@`, the reveal renderer's format-only key, are
