@@ -1279,7 +1279,7 @@ extension CrossPostureTests {
         #expect(!store.hasKeptConversation)
         // A Stop of the host's own, the reader's when they tapped it.
         store.stop(byReader: true)
-        #if os(macOS)
+        #if os(iOS) || os(macOS)
         _ = AskCommands(store: store)
         #endif
     }

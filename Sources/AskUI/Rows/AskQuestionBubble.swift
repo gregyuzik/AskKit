@@ -11,12 +11,12 @@ public import SwiftUI
 /// as two columns of blocks.
 ///
 /// **The turn's long-press menu lives here and nowhere else.** Its actions
-/// (Copy question, Copy answer, Edit & Resend, Ask again) hang off the thing that is
+/// (Copy Question, Copy Answer, Edit & Resend, Ask Again) hang off the thing that is
 /// unambiguously the reader's: their question. The answer's prose has no menu
 /// of AskKit's: a long press on it selects a word with the system's own Copy,
-/// Look Up and Translate (`AskAnswerProse`), and "Copy answer" here copies the
+/// Look Up and Translate (`AskAnswerProse`), and "Copy Answer" here copies the
 /// whole answer in one tap. VoiceOver reaches the same four as the bubble's
-/// actions, and Copy answer as an action of the prose's as well. On the Mac
+/// actions, and Copy Answer as an action of the prose's as well. On the Mac
 /// the menu bar holds them for the newest turn, for a reader with only a
 /// keyboard (`AskCommands`).
 ///
@@ -51,6 +51,9 @@ struct AskQuestionBubble: View {
     /// Where the bubble is in the thread's content
     /// (`AskScrollFollow.threadContent`), each time that changes.
     private let onPlaced: ((CGRect) -> Void)?
+    /// The app's language: a question asked in it reads in its direction, one
+    /// that opens on a Latin name included (`AskWritingDirection`).
+    @Environment(\.locale) private var locale
 
     init(
         question: String,
@@ -108,10 +111,10 @@ struct AskQuestionBubble: View {
     }
 
     private var words: some View {
-        Text(question)
+        Text(AskWritingDirection.directed(question, in: locale))
             .font(.body)
-            // **Menu-bearing, not selectable.** Copy question, Copy answer, Edit &
-            // Resend and Ask again reach a reader's touch through this
+            // **Menu-bearing, not selectable.** Copy Question, Copy Answer, Edit &
+            // Resend and Ask Again reach a reader's touch through this
             // menu and nowhere else in AskUI (VoiceOver has them as
             // actions too, below), and the question's tip tells the reader
             // to open it. Selectable, the words competed for the same
@@ -122,7 +125,7 @@ struct AskQuestionBubble: View {
             // 27.2); on an iPad a long press on the words selected one and
             // showed the system's Copy, Look Up and Translate in two of
             // three first presses (iPad mini simulator, iOS 27.2; both
-            // 2026-10-31). The menu's Copy copies the whole question. The
+            // 2026-10-31). The menu's Copy Question copies the whole question. The
             // demo's `testTheQuestionBubblesContextMenuIsReachable` keeps
             // measuring that a long press reaches the menu.
             // Black or white on the fill as contrast decides, not always
@@ -245,14 +248,14 @@ struct AskQuestionBubble: View {
                 .askChipMorph(question, in: morph)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Self.yourQuestion)
+        .accessibilityLabel(AskComposerWords.yourQuestion)
         .accessibilityValue(spokenValue)
         // **Voice Control reaches a question by its own words.** By the label
         // alone, every bubble and the composer's field were "Your question",
         // and "Tap" or "Long press" with the words on screen matched nothing.
         // The question's opening words lead, so Voice Control shows them as
         // its name, then the whole question and "Your question".
-        .accessibilityInputLabels(AskSpokenName.inputLabels(showing: question, named: Self.yourQuestion))
+        .accessibilityInputLabels(AskSpokenName.inputLabels(showing: question, named: AskComposerWords.yourQuestion))
         // **A heading, so VoiceOver's headings rotor moves a turn at a time.**
         // Each turn starts with its question, and without it a long thread
         // could only be swiped through element by element.
@@ -260,7 +263,7 @@ struct AskQuestionBubble: View {
         // **The menu's items as actions of their own.** The bubble is one
         // combined element, and a long press isn't a gesture every reader can
         // make, so the turn's actions are reached through VoiceOver's actions
-        // too, as `AskChipRow`'s "Don't suggest this" is.
+        // too, as `AskChipRow`'s "Don't Suggest This" is.
         .accessibilityActions {
             if !question.isEmpty {
                 Button(action: onCopy) { Self.copyTitle }
@@ -276,7 +279,7 @@ struct AskQuestionBubble: View {
         .accessibilityIdentifier(AskAccessibility.question)
     }
 
-    /// Whether Edit & Resend and Ask again have something to ask
+    /// Whether Edit & Resend and Ask Again have something to ask
     /// (`AskTurn.canAskAgain`).
     private var canAskAgain: Bool {
         !question.isEmpty || photoImage != nil
@@ -326,33 +329,29 @@ struct AskQuestionBubble: View {
         accent.opacity(Self.fillOpacity)
     }
 
-    private static var yourQuestion: Text {
-        Text("Your question", bundle: #bundle, comment: "VoiceOver label for the reader's own question in the Ask thread.")
-    }
-
     // One spelling of each item, for the menu, its VoiceOver action and the
-    // Mac menu bar's item for the newest turn (`AskCommands`).
+    // menu bar's item for the newest turn (`AskCommands`).
 
-    /// **"Copy question", not "Copy".** On the Mac, macOS adds an empty row to
+    /// **"Copy Question", not "Copy".** On the Mac, macOS adds an empty row to
     /// the top of a context menu with an item called exactly "Copy", so the
     /// menu opened 33 pt above the click: measured in a SwiftUI app of nothing
-    /// else, where "Copy question", "Cut" and "Share" opened at it (macOS
+    /// else, where "Copy Question", "Cut" and "Share" opened at it (macOS
     /// 27.3).
     static var copyTitle: Text {
-        Text("Copy question", bundle: #bundle, comment: "Menu item that copies the reader's own Ask question to the clipboard; and the Mac menu item, in the File menu, that copies the newest question.")
+        Text("Copy question", bundle: #bundle, comment: "Menu item that copies the reader's own Ask question to the clipboard; and the menu bar item, in the File menu, that copies the newest question.")
     }
 
     /// Also the prose's VoiceOver action (`AskAnswerProse`).
     static var copyAnswerTitle: Text {
-        Text("Copy answer", bundle: #bundle, comment: "Menu item that copies the answer to the reader's Ask question to the clipboard; and the Mac menu item, in the File menu, that copies the newest answer.")
+        Text("Copy answer", bundle: #bundle, comment: "Menu item that copies the answer to the reader's Ask question to the clipboard; and the menu bar item, in the File menu, that copies the newest answer.")
     }
 
     static var editTitle: Text {
-        Text("Edit & Resend", bundle: #bundle, comment: "Menu item that puts the reader's Ask question back in the composer to change and send again; and the Mac menu item, in the File menu, that does it to the newest question.")
+        Text("Edit & Resend", bundle: #bundle, comment: "Menu item that puts the reader's Ask question back in the composer to change and send again; and the menu bar item, in the File menu, that does it to the newest question.")
     }
 
     static var askAgainTitle: Text {
-        Text("Ask again", bundle: #bundle, comment: "Menu item that asks the same Ask question over, for a different answer; and the Mac menu item, in the File menu, that asks the newest question over.")
+        Text("Ask again", bundle: #bundle, comment: "Menu item that asks the same Ask question over, for a different answer; and the menu bar item, in the File menu, that asks the newest question over.")
     }
 }
 

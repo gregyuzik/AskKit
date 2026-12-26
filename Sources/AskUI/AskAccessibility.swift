@@ -1,5 +1,6 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
+import Accessibility
 public import AskCore
 public import Foundation
 
@@ -63,7 +64,7 @@ nonisolated public enum AskAccessibility {
     public static let done = "ask.done"
     /// Try Again, under a failure on the newest turn that can be asked again.
     public static let retry = "ask.retry"
-    /// The pill: "Jump to latest", shown when the newest text is out of view.
+    /// The pill: "Jump to Latest", shown when the newest text is out of view.
     public static let jumpToLatest = "ask.jumpToLatest"
     /// The starters' bank on the first screen. The three chip banks have
     /// identifiers of their own, so a UI test's "tap a chip" query names the
@@ -118,7 +119,7 @@ nonisolated public enum AskAccessibility {
     public static let proposalLine = "ask.proposal.line"
     /// The card's action.
     public static let proposalConfirm = "ask.proposal.confirm"
-    /// The card's Not now.
+    /// The card's Not Now.
     public static let proposalDecline = "ask.proposal.decline"
     /// The line that says what came of the card: in place of its buttons once
     /// there is nothing left to tap, or above them while a failure offers the
@@ -134,13 +135,13 @@ nonisolated public enum AskAccessibility {
     public static let photoUnread = "ask.photo.unread"
     /// The composer's text field.
     public static let field = "ask.field"
-    /// The question's menu, on its long press: Copy.
+    /// The question's menu, on its long press: Copy Question.
     public static let questionCopy = "ask.question.copy"
-    /// The question's menu: Copy answer, once the answer has words.
+    /// The question's menu: Copy Answer, once the answer has words.
     public static let questionCopyAnswer = "ask.question.copyAnswer"
     /// The question's menu: Edit & Resend.
     public static let questionEdit = "ask.question.edit"
-    /// The question's menu: Ask again.
+    /// The question's menu: Ask Again.
     public static let questionAskAgain = "ask.question.askAgain"
     /// The evidence line under an answer: "From N items", the domain's own
     /// words, or "Not from this app's data". A disclosure where the host
@@ -150,16 +151,16 @@ nonisolated public enum AskAccessibility {
     /// The list that line opens (`AskEvidenceRows`): one element that contains
     /// the rows.
     public static let evidenceRows = "ask.evidence.rows"
-    /// "Don't suggest this", on a starter's or a follow-up's long press.
+    /// "Don't Suggest This", on a starter's or a follow-up's long press.
     public static let declineSuggestion = "ask.chip.decline"
     /// "Try asking", the heading over the first screen's starters.
     public static let tryAsking = "ask.tryAsking"
     /// The nothing-to-ask screen's button, where the host gives it one.
     public static let nothingAction = "ask.nothingAction"
-    /// "Show options" on the banner over the thread once a question has
+    /// "Show Options" on the banner over the thread once a question has
     /// failed on Private Cloud Compute's spent daily quota.
     public static let quotaShowOptions = "ask.quota.showOptions"
-    /// `AskPrivateCloudCard`'s "Show options", once the quota is spent.
+    /// `AskPrivateCloudCard`'s "Show Options", once the quota is spent.
     public static let privateCloudShowOptions = "ask.privateCloud.showOptions"
     /// `AskPrivateCloudCard`'s evaluation run, with diagnostics on.
     public static let privateCloudRunEval = "ask.privateCloud.runEval"
@@ -179,6 +180,11 @@ nonisolated public enum AskAccessibility {
 /// the note under the question does (`AskTurn.answeredWithoutPhoto`): a reader
 /// who cannot see that note would otherwise hear "ready" and take the photo to
 /// have been read.
+///
+/// An answer that is its card alone says what AskKit's line over the card does
+/// (`AskProposalLine`), and not "ready": nothing has happened yet, and a
+/// reader who can't see the card would otherwise not learn that it waits for
+/// their yes.
 ///
 /// It says nothing for a turn still in flight: a wait row isn't an ending, and
 /// announcing one would interrupt the reader mid-question.
@@ -202,17 +208,32 @@ nonisolated public enum AskAnnouncement {
                     comment: "Note under an Ask answer that was cut short before it finished: by the time limit, or by a stop the reader didn't ask for."
                 )
         }
+        // What waits for the reader outranks "ready", and stands beside the
+        // photo's line, which is about something else.
+        let card = turn.answer.flatMap { $0.isCard ? $0.proposal : nil }.map { AskProposalLine.words(for: $0) }
         if turn.answeredWithoutPhoto {
-            return String(
+            let ready = String(
                 localized: "Answer ready. It read your words only.",
                 bundle: #bundle,
                 comment: "Spoken by VoiceOver when an Ask answer has finished arriving for a question the reader asked with a photo, and what answered did not see the photo: the app answering on its own, without a model. Says in speech what the note under the question says on screen (\"This answer read your words only.\"). \"It\" is the answer; \"your words\" are the words the reader typed."
             )
+            return AskSentences.joined(ready, card ?? "")
         }
-        return String(
+        return card ?? String(
             localized: "Answer ready",
             bundle: #bundle,
             comment: "Spoken by VoiceOver when an Ask answer has finished arriving."
+        )
+    }
+
+    /// The line once the reader has copied their question or its answer, from
+    /// the question's menu, a VoiceOver action or the menu bar: the pasteboard
+    /// changes and nothing on screen does.
+    static var copied: String {
+        String(
+            localized: "Copied",
+            bundle: #bundle,
+            comment: "Spoken by VoiceOver once the reader has copied their own Ask question, or the answer to it, to the clipboard. Nothing on screen says so."
         )
     }
 
@@ -229,8 +250,9 @@ nonisolated public enum AskAnnouncement {
 
     /// What came of a proposal, as the card says it and VoiceOver speaks it:
     /// the app's own line where it gave one. Nil for a perform that hasn't
-    /// returned (`AskProposalOutcome.performing`): nothing has come of it yet,
-    /// and a card read back with it says nothing it can't know.
+    /// returned (`AskProposalOutcome.performing`): nothing has come of it yet.
+    /// A card read back with it, and nothing carrying it out, says that nobody
+    /// knows (`AskProposalPhase.outcomeUnknown`).
     public static func proposal(_ outcome: AskProposalOutcome) -> String? {
         switch outcome {
         case .confirmed(let line):
@@ -261,6 +283,18 @@ nonisolated public enum AskAnnouncement {
             nil
         }
     }
+
+    /// The card's line where the reader confirmed and nothing says what came
+    /// of it (`AskProposalPhase.outcomeUnknown`). It claims neither way: the
+    /// action may have run before the app quit, or an outcome a newer build
+    /// wrote may be one this build can't read.
+    static var outcomeUnknown: String {
+        String(
+            localized: "Can't tell whether this was done",
+            bundle: #bundle,
+            comment: "Line on the card under an Ask answer when the reader confirmed what the answer offered, and the app quit before it could record whether it was done. It may or may not have been. \"This\" is what the card offers, such as adding a reminder. Also read by VoiceOver."
+        )
+    }
 }
 
 /// What came of a proposal, as VoiceOver hears it. Each outcome is a value of
@@ -289,15 +323,16 @@ nonisolated public struct AskProposalAnnouncement: Equatable, Sendable {
 ///
 /// **A line VoiceOver reads as its focus lands claims what it says then, and
 /// not when the move is asked for.** A wait row that goes while it has the
-/// focus hands it to the failure line (`AskWaitRowHandoff`), and the card moves
+/// focus hands it to the failure line or to the line over a card that is the
+/// whole answer (`AskWaitRowHandoff`), and the card moves
 /// it to its outcome line after the reader's yes or not now
 /// (`AskConfirmationCard`). VoiceOver reads each line as the focus lands, so an
 /// announcement of the same words would be heard twice, or cut into that
 /// reading. Claimed when the move was asked for, a move that missed left the
 /// ending claimed and never spoken (house rule 8). Claimed as it lands, it
 /// would come after a claim the screen made as the turn ended, so the screen
-/// waits a beat before it speaks a failure or an outcome the reader waited
-/// on, and speaks only what no line has claimed by then
+/// waits a beat before it speaks a failure, a card or an outcome the reader
+/// waited on, and speaks only what no line has claimed by then
 /// (`AskUnclaimedEnding`): a line that takes the focus is read once.
 nonisolated struct AskSpeechLedger {
     /// Something VoiceOver is told once.
@@ -307,6 +342,13 @@ nonisolated struct AskSpeechLedger {
         /// The quota banner's line, once each time the banner arrives
         /// (`AskConversationStore.showsQuotaBanner`).
         case quotaReached
+        /// The line over the first screen when the saved chat couldn't be read
+        /// (`AskConversationStore.showsUnreadableThreadNotice`), as the quota
+        /// banner's is.
+        case unreadableThread
+        /// A photo that has come to wait in the composer, by its own id
+        /// (`AskPendingPhoto`).
+        case photoAttached(UUID)
         /// What came of a proposal, by its announcement
         /// (`AskConversationStore.proposalAnnouncement`), which is new for each
         /// outcome: a failure retried on the same card is a line of its own.
@@ -338,7 +380,18 @@ nonisolated struct AskSpeechLedger {
         return true
     }
 
-    /// Lets `line` be spoken again: the quota's, once its banner has gone.
+    /// Whether a banner's `line` is to be spoken now, as the banner comes
+    /// (`shows`) or goes: once each time it arrives, however many screens show
+    /// it.
+    mutating func claim(_ line: Line, while shows: Bool) -> Bool {
+        guard shows else {
+            forget(line)
+            return false
+        }
+        return claim(line)
+    }
+
+    /// Lets `line` be spoken again: a banner's, once it has gone.
     mutating func forget(_ line: Line) {
         claimed.removeAll { $0 == line }
     }
@@ -348,6 +401,17 @@ nonisolated struct AskSpeechLedger {
 /// every announcement.
 @MainActor enum AskSpeech {
     static var ledger = AskSpeechLedger()
+
+    /// Posts `line` for VoiceOver at `priority`, which rides only on an
+    /// `AttributedString`.
+    static func announce(
+        _ line: String,
+        priority: AttributeScopes.AccessibilityAttributes.AnnouncementPriorityAttribute.AnnouncementPriority
+    ) {
+        var spoken = AttributedString(line)
+        spoken.accessibilitySpeechAnnouncementPriority = priority
+        AccessibilityNotification.Announcement(spoken).post()
+    }
 }
 
 #endif

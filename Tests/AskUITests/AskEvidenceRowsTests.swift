@@ -55,40 +55,38 @@ import Testing
         return try #require(ImageRenderer(content: row).cgImage)
     }
 
-    /// The title tells the reader which item it is, so a long detail gives way
-    /// first. Served before the title, one left "Rumours" a sliver of its R.
-    @Test func aLongDetailLeavesTheTitleWhole() throws {
-        let title = try #require(ImageRenderer(content: Text(verbatim: "Rumours").font(.footnote)).cgImage)
-        let alone = try draw("Rumours", nil)
-        let beside = try draw("Rumours", "Fleetwood Mac with the London Symphony Orchestra and Chorus")
-        let ink = try #require(ink(in: alone, columns: title.width))
-        #expect(ink.contains { $0 > 0 })
-        #expect(self.ink(in: beside, columns: title.width) == ink)
+    /// Where one line holds the title and the detail, that is where they are.
+    @Test func aShortDetailSharesTheTitlesLine() throws {
+        #expect(try draw("Rumours", "Fleetwood Mac").height == draw("Rumours", nil).height)
     }
 
-    /// At the accessibility sizes the detail goes under the title. Beside it,
-    /// a long one left the title a column a word wide.
-    @Test func atTheAccessibilitySizesTheDetailTakesALineOfItsOwn() throws {
-        let title = "The Rise and Fall of Ziggy Stardust and the Spiders from Mars"
-        let detail = "David Bowie and the Spiders from Mars with friends"
-        let both = try draw(title, detail, at: .accessibility5)
-        let apart = try [title, detail].map { try draw($0, nil, at: .accessibility5).height }
-        #expect(both.height <= apart.reduce(0, +))
+    /// Where one line doesn't, the detail goes under the title: beside it, a
+    /// long one can leave "Rumours" a sliver of its R.
+    @Test(arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility5])
+    func aLongDetailTakesALineOfItsOwn(size: DynamicTypeSize) throws {
+        let detail = "Fleetwood Mac with the London Symphony Orchestra and Chorus"
+        let both = try draw("Rumours", detail, at: size).height
+        #expect(try both > draw("Rumours", nil, at: size).height)
+        #expect(try both > draw(detail, nil, at: size).height)
     }
 
-    /// The opacity of every pixel in the image's first `columns`.
-    private func ink(in image: CGImage, columns: Int) -> [UInt8]? {
-        var pixels = [UInt8](repeating: 0, count: columns * image.height)
-        let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
-            // `unsafe`: the context draws into `pixels`' own bytes, and only inside this closure.
-            guard let context = unsafe CGContext(
-                data: bytes.baseAddress, width: columns, height: image.height, bitsPerComponent: 8, bytesPerRow: columns,
-                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue
-            ) else { return false }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-            return true
-        }
-        return drawn ? pixels : nil
+    /// **A long title is never cut**, at any text size: a row whose item can't
+    /// be opened has nowhere else to show the rest of it. Three lines at the
+    /// default size: two are no taller than a touch target, which is as short
+    /// as any row is on a touchscreen.
+    @Test(arguments: [DynamicTypeSize.large, .xxxLarge, .accessibility5])
+    func aLongTitleWraps(size: DynamicTypeSize) throws {
+        let title = "The Rise and Fall of Ziggy Stardust and the Spiders from Mars, Live at the Hammersmith Odeon, London, in July 1973"
+        #expect(try draw(title, nil, at: size).height > draw("Rumours", nil, at: size).height)
+    }
+
+    /// The mark between them is the catalog's, drawn apart from the words so
+    /// VoiceOver doesn't read it, with the room the catalog gives it.
+    @Test func theMarkBetweenThemIsTheCatalogs() {
+        let separator = AskLineParts.separator
+        #expect(separator.mark == "·")
+        #expect(separator.spacing > 0)
+        #expect(AskLineParts.joined("Navy Blazer", "Outerwear") == "Navy Blazer · Outerwear")
     }
 }
 

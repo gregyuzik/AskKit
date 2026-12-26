@@ -108,7 +108,7 @@ struct AskFailureRow: View {
                         .frame(minHeight: AskGrowth.touchTarget)
                 }
                 // A fill and not glass (the type's note says why). On its
-                // gray the label is `.primary`, as the card's Not now is
+                // gray the label is `.primary`, as the card's Not Now is
                 // (`AskConfirmationCard`): the style draws its words in the
                 // tint, and the system blue there falls under 4.5:1. visionOS
                 // has no glass on content to keep off, and its

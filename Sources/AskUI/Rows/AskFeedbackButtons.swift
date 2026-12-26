@@ -11,7 +11,7 @@ public import SwiftUI
 ///
 /// **Glyphs, not bordered buttons.** A bordered pair under every answer would
 /// out-shout the evidence line beside it, which is the line a reader actually
-/// needs. Secondary until chosen; the chosen one fills. The hit region is a
+/// needs. In the quiet gray until chosen; the chosen one fills. The hit region is a
 /// full target around a caption-sized glyph: 44 pt, 60 on visionOS, or 28 on
 /// the Mac, where a pointer does the aiming. A reader who has Button Shapes on
 /// gets a ring round each glyph (`AskBareButtonShape`).
@@ -65,7 +65,9 @@ struct AskFeedbackButtons: View {
         // A circle the target's size: the pair is two lights side by side,
         // not one bar.
         .askHoverEffect(in: .circle)
-        .foregroundStyle(chosen ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+        // The quiet gray of the evidence line beside them, which a host on a
+        // colored ground can set (`AskScreen.quietTextColor(_:)`).
+        .foregroundStyle(chosen ? AnyShapeStyle(.primary) : AnyShapeStyle(AskDeemphasizedForeground(wash: nil)))
         .accessibilityLabel(Self.label(for: sentiment))
         .askHelp(Self.label(for: sentiment))
         // What Voice Control answers to: the label, and the name of the

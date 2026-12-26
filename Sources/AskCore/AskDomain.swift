@@ -668,7 +668,7 @@ nonisolated public protocol AskDomain: Sendable {
     /// beside the copy on a phone on its side over a host's slot. It is a
     /// ceiling, not a quota: return fewer when there are fewer good questions
     /// to ask. The screen shows the first of the starters the reader hasn't
-    /// tapped or dismissed ("Don't suggest this"), as many as it has room for,
+    /// tapped or dismissed ("Don't Suggest This"), as many as it has room for,
     /// so any past that move up as the reader dismisses chips, and the
     /// coaching pair is the first two of those same starters.
     ///

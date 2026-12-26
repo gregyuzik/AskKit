@@ -1,4 +1,4 @@
-#if os(macOS)
+#if os(iOS) || os(macOS)
 
 import AskCore
 import Foundation
@@ -7,7 +7,7 @@ import Testing
 
 @testable import AskUI
 
-/// What the menu bar's Copy question, Copy answer, Edit & Resend and Ask again act on:
+/// What the menu bar's Copy Question, Copy Answer, Edit & Resend and Ask Again act on:
 /// the newest turn of the focused window's thread, looked up as an item runs
 /// (`AskNewestTurn`), and enabled by flags read from the thread's shape
 /// (`AskNewestTurnCommand`). The pasteboard and the composer's focus are the
@@ -65,7 +65,7 @@ import Testing
     }
 
     /// **The newest turn, not the first.** With two answered turns, Copy takes
-    /// the second question, Copy answer the second answer as the reader reads
+    /// the second question, Copy Answer the second answer as the reader reads
     /// it, Edit & Resend puts the second question in the composer, and Ask
     /// again asks it over as a follow-up, as the bubble's menu does.
     @Test func eachItemReachesTheNewestTurn() async throws {
@@ -100,7 +100,7 @@ import Testing
         #expect(store.turns.count == 3)
     }
 
-    /// **Copy answer waits for words**, as the bubble's menu does: a turn that
+    /// **Copy Answer waits for words**, as the bubble's menu does: a turn that
     /// failed before it wrote any has a question to copy, edit and ask again,
     /// and no answer.
     @Test func aTurnWithNoWordsOffersNoCopyAnswer() async {

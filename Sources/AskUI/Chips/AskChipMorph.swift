@@ -58,7 +58,7 @@ nonisolated enum AskChipMorph {
     /// answer lands, and the follow-ups that come up under it share the
     /// namespace. Nothing takes out a follow-up that repeats the question, so
     /// a bubble that kept its id past that point would share it with a chip,
-    /// and either could take the other's frame. "Ask again" asks as a
+    /// and either could take the other's frame. "Ask Again" asks as a
     /// follow-up too, so its turns hold the id on the same terms.
     ///
     /// **`.starter` is deliberately out.** A starter is a chip that becomes a

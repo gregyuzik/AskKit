@@ -72,8 +72,8 @@ favors. Its **pitfall list** is a review checklist for any change here:
 
 | # | The finding | What AskKit does | Source |
 |---|---|---|---|
-| 1 | Never pull the reader down a streaming answer. | The follow keeps the foot in view only while the reader is there, and "Jump to latest" shows otherwise. The new question lands at the foot, not pinned to the top (ARCHITECTURE.md §6 says why). | NN/g #7; Setproduct |
-| 2 | Per-answer actions, and a visible acknowledgment when a re-ask replaces an answer. | Copy question, Copy answer, Edit & Resend and Ask again on the question's menu and as VoiceOver actions, and "Another pick" leading the follow-ups where the answer's kind can be rerolled. A re-ask is a new turn below, replacing nothing. | HIG "refine or revert … acknowledge"; every 2026 product |
+| 1 | Never pull the reader down a streaming answer. | The follow keeps the foot in view only while the reader is there, and "Jump to Latest" shows otherwise. The new question lands at the foot, not pinned to the top (ARCHITECTURE.md §6 says why). | NN/g #7; Setproduct |
+| 2 | Per-answer actions, and a visible acknowledgment when a re-ask replaces an answer. | Copy Question, Copy Answer, Edit & Resend and Ask Again on the question's menu and as VoiceOver actions, and "Another pick" leading the follow-ups where the answer's kind can be rerolled. A re-ask is a new turn below, replacing nothing. | HIG "refine or revert … acknowledge"; every 2026 product |
 | 3 | Disclose what leaves the device, without a toggle. | The first screen carries the host's disclosure sentence (`AskBrand.disclosureSentence`) beside the `apple.intelligence` symbol, or, where nothing can serve and the domain answers without a model, its `disclosureSentenceWithoutModel` without it; the settings card says where answers come from; the tier caption names the tier answering. | HIG privacy and transparency |
 | 4 | Attribution, never a percentage. | The evidence line ("From N items") and the domain's basis line under tiles, written from what the tools read. | HIG attribution and confidence; Perplexity's receipts |
 | 5 | Follow-ups that cover the conversation's shapes. | `AskReply` asks for two of different shapes, one narrowing and one broadening, shown under the last answer only. A starter or coaching chip the reader asked or passed over doesn't come back in the thread. | NN/g's six types and guideline #4 |
@@ -87,7 +87,7 @@ favors. Its **pitfall list** is a review checklist for any change here:
 | 13 | Siri parity. | `AskIntents`: an App Intent asks one question outside the thread, and its snippet shows the answer's words and up to three of its tiles, sized to show whole at once, with the dialogue left for where there is no screen. | HIG Snippets |
 | 14 | Confirm an action before taking it. | `AskProposal`: the model proposes, the reader confirms, the app performs. | HIG irreversible actions |
 | 15 | Glass that holds at the extremes. | Real glass only, never a `Material` imitation, and nothing meant only by translucency; text on glass is held to a contrast bar, and Increase Contrast takes it to primary. | iOS 27's Liquid Glass |
-| 16 | Labels on controls, conventional icons only. | Done, New Chat and Ask again are named; there is no wand. | NN/g prompt controls |
+| 16 | Labels on controls, conventional icons only. | Done, New Chat and Ask Again are named; there is no wand. | NN/g prompt controls |
 
 Not taken from the research: an assistant bubble or avatar beside every answer (the tool-first
 finding); a visible "thinking" transcript for Private Cloud Compute's reasoning, which Apple keeps in

@@ -5,11 +5,11 @@ import Testing
 
 @testable import AskUI
 
-/// Which of the card's two buttons take a tap: the action, and Not now.
+/// Which of the card's two buttons take a tap: the action, and Not Now.
 @Suite(.hangBackstop) struct AskConfirmationCardTests {
-    /// **Not now does not depend on the host.** A hand-off in a host that
+    /// **Not Now does not depend on the host.** A hand-off in a host that
     /// wired no editor has nowhere to go, so its action is off. Switched off
-    /// with it, Not now would leave the card under the answer with nothing the
+    /// with it, Not Now would leave the card under the answer with nothing the
     /// reader could tap, not even to say no.
     @Test func aHandOffWithNowhereToGoCanStillBeDeclined() {
         let taps = AskConfirmationTaps(phase: .awaiting, kind: .handOff, hasDraftOpener: false)
@@ -25,8 +25,8 @@ import Testing
         #expect(perform.confirms && perform.declines)
     }
 
-    /// A failure that offers the action again offers Not now with it, and a
-    /// hand-off with nowhere to go still offers only Not now.
+    /// A failure that offers the action again offers Not Now with it, and a
+    /// hand-off with nowhere to go still offers only Not Now.
     @Test func aFailureThatOffersTheActionAgainOffersNotNowWithIt() {
         let perform = AskConfirmationTaps(phase: .failed(nil, canRetry: true), kind: .perform, hasDraftOpener: false)
         #expect(perform.confirms && perform.declines)
@@ -68,18 +68,22 @@ import Testing
         #expect(!taps.declines)
     }
 
-    /// **A yes whose outcome nobody knows draws the proposal alone.** No
-    /// button, since even switched off one reads as something still to do,
-    /// and no line, since none of the card's is true of it.
-    @Test func aCardWhoseOutcomeIsUnknownDrawsNoButtonsAndNoLine() {
+    /// **A yes whose outcome nobody knows says so**, in place of the buttons:
+    /// even switched off one reads as something still to do, and none of the
+    /// other lines is true of it.
+    @Test func aCardWhoseOutcomeIsUnknownSaysSoAndTakesNoTap() throws {
         #expect(!AskProposalPhase.outcomeUnknown.takesATap)
-        #expect(!AskConfirmationCard.drawsButtons(for: .outcomeUnknown))
-        #expect(AskConfirmationCard.status(for: .outcomeUnknown) == nil)
+        let line = try #require(AskConfirmationCard.status(for: .outcomeUnknown)).line
+        #expect(line == "Can’t tell whether this was done")
+        let said: [AskProposalPhase] = [
+            .done(nil), .handedOff(nil), .declined, .notDone, .failed(nil, canRetry: false)
+        ]
+        #expect(!said.contains { AskConfirmationCard.status(for: $0)?.line == line })
         let taps = AskConfirmationTaps(phase: .outcomeUnknown, kind: .perform, hasDraftOpener: true)
         #expect(!taps.confirms && !taps.declines)
-        // Every other phase with no line keeps its buttons.
+        // A phase with no line keeps its buttons.
         for phase: AskProposalPhase in [.awaiting, .performing, .failed(nil, canRetry: true)] {
-            #expect(AskConfirmationCard.drawsButtons(for: phase), "\(phase)")
+            #expect(AskConfirmationCard.status(for: phase) == nil, "\(phase)")
         }
     }
 }

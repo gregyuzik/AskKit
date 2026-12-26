@@ -92,7 +92,8 @@ public struct AskFirstScreen<Mark: View>: View {
     /// Where `AskScreen` wants VoiceOver's focus (`AskVoiceOverTarget`): the
     /// headline after New Chat, which this screen takes as it appears.
     @Environment(\.askVoiceOverTarget) private var voiceOverTarget
-    /// VoiceOver's focus on the headline.
+    /// VoiceOver's focus on the headline, or on the reason that stands in its
+    /// place where Ask can't serve.
     @AccessibilityFocusState private var headlineIsFocused: Bool
     #if os(iOS)
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -238,15 +239,19 @@ public struct AskFirstScreen<Mark: View>: View {
         return !room.holdsMark(markSize: markSize, gap: Self.spacing)
     }
 
-    /// Whether this view draws the headline: the ready screen, in the half that
-    /// says what Ask is.
-    private var showsHeadline: Bool {
-        phase == .ready && part != .ask
+    /// Whether `phase`'s screen has words of its own to take VoiceOver's focus:
+    /// the ready screen's headline, or the reason Ask can't serve. The
+    /// nothing-to-ask screen may have no copy (`AskBrand.nothingToAskCopy`).
+    static func opensOnWords(_ phase: AskStage.Phase) -> Bool {
+        switch phase {
+        case .ready, .cannotServe: true
+        case .nothingToAskAbout, .thread: false
+        }
     }
 
     /// Whether this view answers the screen's request for VoiceOver's focus on
     /// the headline: the whole column, or the half beside iPhone Duo's fold
-    /// that holds the headline. The other half leaves it to that one.
+    /// that holds the headline, or the reason in its place. The other half leaves it to that one.
     private var takesHeadlineRequest: Bool {
         voiceOverTarget?.wrappedValue == .headline && part != .ask
     }
@@ -342,7 +347,7 @@ public struct AskFirstScreen<Mark: View>: View {
     ///   - nothingToAskAction: The nothing-to-ask screen's button, its label
     ///     and what it does (`AskNothingToAskAction`). Nil, the default, for
     ///     no button.
-    ///   - onDecline: "Don't suggest this" on a starter, handed the starter.
+    ///   - onDecline: "Don't Suggest This" on a starter, handed the starter.
     ///     Nil for no such action.
     ///   - mark: The host's mark, handed whether it is lit: lit on the ready
     ///     screen and unlit on the other two (`AskScreen.mark(_:)`). The
@@ -392,12 +397,15 @@ public struct AskFirstScreen<Mark: View>: View {
         .accessibilityElement(children: .contain)
         // **After New Chat, VoiceOver's focus goes to the headline**, the
         // screen's title, rather than wherever the system puts it as the
-        // thread it was on goes. Where this screen has no headline, to the
-        // composer's field. The field has keyboard focus too (New Chat
-        // focuses it), so the reader hears the headline with the keyboard up.
+        // thread it was on goes. Where Ask can't serve, to the reason: the
+        // field under it is disabled there, unless the app answers without a
+        // model, and heard first it was a dimmed field with no word of why.
+        // Where this screen has neither, to the composer's field. The field has
+        // keyboard focus too (New Chat focuses it), so the reader hears the
+        // headline with the keyboard up.
         .task(id: takesHeadlineRequest) {
             guard takesHeadlineRequest, let voiceOverTarget else { return }
-            if showsHeadline {
+            if Self.opensOnWords(phase) {
                 headlineIsFocused = true
                 voiceOverTarget.wrappedValue = nil
             } else {
@@ -616,6 +624,7 @@ public struct AskFirstScreen<Mark: View>: View {
             Text(AskError.unavailableMessage(why))
                 .font(.body)
                 .askDeemphasizedText()
+                .accessibilityFocused($headlineIsFocused)
         } ask: {
             if answersWithoutModel, !starters.isEmpty {
                 tryAsking
@@ -635,7 +644,7 @@ public struct AskFirstScreen<Mark: View>: View {
                 // starters from the top of the screen.
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier(AskAccessibility.tryAsking)
-                // "Don't suggest this" is behind a long press, so a tip says
+                // "Don't Suggest This" is behind a long press, so a tip says
                 // so (`AskStarterDeclineTip`), only where the chips have the
                 // item and only while the screen has the bank uncovered.
                 //

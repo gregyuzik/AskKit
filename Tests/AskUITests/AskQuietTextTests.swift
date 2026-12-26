@@ -135,6 +135,15 @@ import Testing
         #expect(AskContrast.deemphasizedStrength(over: nil) == gray.opacity)
     }
 
+    /// **The thumbs are drawn in it too.** In `.secondary` they took no color
+    /// from a host, and fell under a glyph's 3:1 on a colored ground.
+    @Test func theThumbsTakeTheHostsColor() {
+        let ground = AskContrast.RGB(red: 242 / 255, green: 166 / 255, blue: 166 / 255)
+        let host = Color(red: 0.2, green: 0.2, blue: 0.23)
+        let thumbs = AskFeedbackButtons(selection: nil) { _ in }.environment(\.askQuietTextColor, host)
+        #expect(abs(contrast(of: thumbs, on: ground, isLight: true) - ratio(of: host, on: ground)) < 0.2)
+    }
+
     /// The line under "No earlier chats", which the system draws in
     /// `.secondary`: 3.30:1 on a sheet's light ground.
     @Test(arguments: [true, false])

@@ -86,6 +86,11 @@ public struct AskChipRow: View {
     private let surface: Surface
 
     @Namespace private var glass
+    /// VoiceOver's focus on one of the chips.
+    @AccessibilityFocusState private var focusedChip: AskChipFocus?
+    /// The chip that takes VoiceOver's focus once "Don't Suggest This" has
+    /// taken the one that had it, until it has.
+    @State private var chipToFocus: AskChipFocus?
     /// The app's language: a starter written in it reads in its direction,
     /// as a follow-up the model wrote opens on a Latin name as often as an
     /// answer does (`AskWritingDirection`).
@@ -116,7 +121,7 @@ public struct AskChipRow: View {
     ///     once tapped (`AskChipMorph`), or nil for chips that don't travel.
     ///   - leading: A chip that isn't a question, drawn first.
     ///   - onTap: What a tap on a chip does, handed its starter.
-    ///   - onDecline: "Don't suggest this" on a chip's long press, and as a
+    ///   - onDecline: "Don't Suggest This" on a chip's long press, and as a
     ///     VoiceOver action, handed its starter. Nil for a bank whose chips
     ///     can't be passed over: the coaching pair is the reader's way out,
     ///     not a suggestion.
@@ -184,6 +189,30 @@ public struct AskChipRow: View {
             // one.
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(identifier)
+            // In a task, once the bank has been drawn without the chip that
+            // went and its menu has closed, as every focus here is taken
+            // (`AskThinkingRow`). Not watched under VoiceOver: no simulator
+            // runs it.
+            .task(id: chipToFocus) {
+                guard let chipToFocus else { return }
+                focusedChip = chipToFocus
+                self.chipToFocus = nil
+            }
+    }
+
+    /// "Don't Suggest This", or nil for a bank whose chips can't be passed
+    /// over.
+    ///
+    /// **VoiceOver's focus goes to the chip beside it**, where the chip that
+    /// had it would leave the focus to wherever the system puts it. Where it
+    /// was the last, the bank goes with it, and the focus is the screen's to
+    /// give (`AskVoiceOverTarget`).
+    private var declines: ((AskStarter) -> Void)? {
+        guard let onDecline else { return nil }
+        return { starter in
+            chipToFocus = AskChipFocus.afterDeclining(starter, in: starters, hasAction: leading != nil)
+            onDecline(starter)
+        }
     }
 
     /// The chips, in a glass group where they are glass, and in none on a
@@ -207,7 +236,7 @@ public struct AskChipRow: View {
                 Button {
                     onTap(starter)
                 } label: {
-                    Text(AskWritingDirection.directed(AttributedString(starter.text), in: locale))
+                    Text(AskWritingDirection.directed(starter.text, in: locale))
                         .font(.subheadline)
                         // **Wraps rather than truncates.** A starter is a
                         // whole question. Held to one line, it would put
@@ -263,7 +292,7 @@ public struct AskChipRow: View {
                 // outside the capsule never saw the long press: pressed in
                 // the smoke suite, the starter was asked instead of
                 // offering to turn it down.
-                .modifier(AskChipDeclineMenu(starter: starter, outline: outline, onDecline: onDecline))
+                .modifier(AskChipDeclineMenu(starter: starter, outline: outline, onDecline: declines))
                 // Glass takes the chip's id in this bank's own namespace,
                 // so it stays the chip's own as the chips around it
                 // change. No two banks share a namespace: a starter never
@@ -277,6 +306,7 @@ public struct AskChipRow: View {
                 // the capsule stays put while its label flies off it.
                 .askChipMorph(starter.text, in: morph)
                 .accessibilityHint(hint)
+                .accessibilityFocused($focusedChip, equals: .question(starter.id))
             }
         }
         // Breathing room for the glass, which draws slightly outside the
@@ -306,6 +336,7 @@ public struct AskChipRow: View {
         .askHoverEffect(in: outline)
         .modifier(AskChipSurface(surface: surface, outline: outline, id: "ask.chip.action", in: glass))
         .accessibilityHint(action.hint)
+        .accessibilityFocused($focusedChip, equals: .action)
         .accessibilityIdentifier(action.identifier)
     }
 
@@ -327,6 +358,25 @@ public struct AskChipRow: View {
         case .followUp:
             Text("Asks this follow-up question", bundle: #bundle, comment: "VoiceOver hint on a suggested follow-up question under an Ask answer.")
         }
+    }
+}
+
+/// A chip VoiceOver's focus can be on (`AskChipRow`), and which one takes it
+/// from a chip that goes, apart from the view so it can be tested.
+nonisolated enum AskChipFocus: Hashable {
+    /// A question, by its starter's id.
+    case question(AskStarter.ID)
+    /// The chip that isn't a question (`AskChipRow.Action`).
+    case action
+
+    /// The chip that takes the focus once `starter` has been passed over: the
+    /// one after it, which stands where it stood, or, after the last, the one
+    /// before it. Nil where it was the only chip, and the bank goes with it.
+    static func afterDeclining(_ starter: AskStarter, in starters: [AskStarter], hasAction: Bool) -> Self? {
+        guard let index = starters.firstIndex(where: { $0.id == starter.id }) else { return nil }
+        if starters.indices.contains(index + 1) { return .question(starters[index + 1].id) }
+        if starters.indices.contains(index - 1) { return .question(starters[index - 1].id) }
+        return hasAction ? .action : nil
     }
 }
 
@@ -391,7 +441,7 @@ private struct AskChipSurface<ID: Hashable & Sendable>: ViewModifier {
             content
                 // Not `.interactive`, though a chip is pressed: with a chip's
                 // menu open over another chip, interactive glass took the tap
-                // on "Don't suggest this" as a press of its own, and the item
+                // on "Don't Suggest This" as a press of its own, and the item
                 // did nothing (Apple's FB22054300, found in vultyr).
                 .askGlass(.regular, in: outline)
                 .askGlassID(id, in: namespace)
@@ -406,7 +456,7 @@ private struct AskChipSurface<ID: Hashable & Sendable>: ViewModifier {
     }
 }
 
-/// "Don't suggest this" on a chip: a long-press menu item, and the same thing
+/// "Don't Suggest This" on a chip: a long-press menu item, and the same thing
 /// as a named VoiceOver action, since a long press isn't a gesture every
 /// reader can make.
 ///

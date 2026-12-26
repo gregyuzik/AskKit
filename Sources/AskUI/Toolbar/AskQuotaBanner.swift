@@ -5,7 +5,7 @@ public import SwiftUI
 
 /// The banner over the thread once a question has failed because the reader
 /// has used Private Cloud Compute's quota for the day: the limit's sentence,
-/// when it resets where the system says, and "Show options" where Apple offers
+/// when it resets where the system says, and "Show Options" where Apple offers
 /// a way to ask for more.
 ///
 /// A host that mounts it itself shows it while
@@ -22,9 +22,9 @@ public struct AskQuotaBanner: View {
     /// - Parameters:
     ///   - resetDate: When the quota comes back, or nil where the system
     ///     hasn't said.
-    ///   - canRequestMore: Whether to offer "Show options", Apple's route to
+    ///   - canRequestMore: Whether to offer "Show Options", Apple's route to
     ///     a higher limit.
-    ///   - onShowOptions: What "Show options" does, such as the store's
+    ///   - onShowOptions: What "Show Options" does, such as the store's
     ///     `showLimitIncrease()`.
     public init(resetDate: Date?, canRequestMore: Bool, onShowOptions: @escaping () -> Void) {
         self.resetDate = resetDate
@@ -32,7 +32,7 @@ public struct AskQuotaBanner: View {
         self.onShowOptions = onShowOptions
     }
 
-    /// The least the sentence is given beside "Show options" before the
+    /// The least the sentence is given beside "Show Options" before the
     /// button goes under it, as the text scales it.
     @ScaledMetric(relativeTo: .footnote) private var sentenceWidth: CGFloat = 160
 
@@ -104,7 +104,7 @@ public struct AskQuotaBanner: View {
         }
         .font(.footnote)
         // The button draws its words in the tint, as the card's "Show
-        // options" and the confirmation card's "Not now" do. The system blue
+        // options" and the confirmation card's "Not Now" do. The system blue
         // is 3.52:1 on the glass's estimated light ground and 4.31:1 on its
         // dark one (`AskContrast.ground(isLight:tint:)`), under the 4.5:1 the
         // sentence beside it is held to (`AskGlassForeground`); `.primary`
