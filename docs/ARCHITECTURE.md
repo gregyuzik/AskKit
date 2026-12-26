@@ -1716,14 +1716,14 @@ Three tips point at what the screen keeps behind a long press, a shortcut menu o
 (`AskTips.swift`): the menu on a question, whose Copy Answer copies a whole answer in one tap; "Don't Suggest This"
 on a starter; and deleting one chat. AskKit never calls `Tips.configure`, so a host that configures
 TipKit gets them beside its own, and one that doesn't sees none. One shows at a time, the first that
-applies (`AskTips.group`), and only while its surface is on screen with nothing over it: `AskScreen`
-works that out in the window the reader is in and writes it to `AskTipGates`, a gate opening only once
-it has held for half a second. The starter's waits as well for the reader's second visit to Ask
+applies (`AskTips.group`), and only while its surface is on screen with nothing over it:
+`AskTipSurfaces` works that out in the window the reader is in and writes it to `AskTipGates`, a gate
+opening only once it has held for half a second. The starter's waits as well for the reader's second visit to Ask
 (`AskVisits`): a visit begins as a screen appears with none up, so another tab and back is one and so
 is the next launch, while a screen built again, one back from under a pushed item and a second window's
 are the visit going on. Each goes once the reader has done what it says, or closed it. All three
 are popovers, so no tip moves a frame (house rule 4), on a side named the same way on every platform
-(`AskTipSide`). The doc comments of `AskTips.swift`, `AskScreen.swift`'s tip gates, `AskFirstScreen`,
+(`AskTipSide`). The doc comments of `AskTips.swift`, `AskTipSurfaces.swift`, `AskFirstScreen`,
 `AskQuestionBubble`, `AskThreadHistoryList` and `AskChatsPane` say why each rule, gate and placement is
 what it is.
 

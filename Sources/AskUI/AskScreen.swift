@@ -98,12 +98,12 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     private var accent: Color { configuration.accent }
     private var spectrum: AskSpectrum? { configuration.spectrum }
     private var nothingToAskAction: AskNothingToAskAction? { configuration.nothingToAskAction }
-    private var onAttach: (() -> Void)? { configuration.onAttach.map(holdingTips) }
+    private var onAttach: (() -> Void)? { configuration.onAttach.map(tips.holding) }
     private var composerAccessory: AskComposerAccessory? {
         configuration.composerAccessory.map {
             AskComposerAccessory(
                 systemImage: $0.systemImage, label: $0.label, identifier: $0.identifier,
-                action: holdingTips($0.action)
+                action: tips.holding($0.action)
             )
         }
     }
@@ -172,21 +172,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     @State private var ownThreadScrolls = 0
     /// Whether the list of chats is up.
     @State private var showsHistory = false
-    /// The tips' gates as this screen last wrote them (`settleTipGates()`),
-    /// which the views drawing the tips read (`askTipGates`). All closed while
-    /// the window is at the back, so only the window the reader is in draws
-    /// a tip.
-    @State private var settledTipGates = AskTipGates.Reading()
-    /// Whether the reader has tapped the button before the field since this
-    /// screen's last question or new chat, which closes the tips' gates
-    /// (`holdingTips(_:)`).
-    @State private var accessoryHoldsTips = false
-    #if os(visionOS)
-    /// How many times the window has changed size, which the tips' gates
-    /// settle again on (`settleTipGates()`): a visionOS popover doesn't
-    /// outlive a resize.
-    @State private var windowResizes = 0
-    #endif
+    /// When this screen's tips may show, which the button before the field
+    /// holds back from its tap on (`AskTipSurfaces.holding(_:)`).
+    @State private var tips = AskTipSurfaces()
     /// Where VoiceOver's focus goes next, until the element it names takes it
     /// (`AskVoiceOverTarget`): the first screen's headline after New Chat,
     /// and the composer's field after Edit & Resend or a tap on the face in a
@@ -246,7 +234,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// other for the composer (`askComposerSlotFocusRequest`).
     @Environment(\.askComposerSlotFocusRequest) private var slotFocusRequest
     /// Whether this screen's window is the one the reader is in, which takes
-    /// a host's request for the composer (`deliverComposerFocus(_:)`).
+    /// a host's request for the composer (`AskHostFocus`).
     ///
     /// **The window's active appearance, not the key window.** With two
     /// windows of the demo side by side on an iPad mini (iOS 27.2), each read
@@ -560,9 +548,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         } conversation: {
             conversation
         }
-        // What the views drawing the tips read: each tip shows only while its
-        // gate is settled open here, whatever TipKit says (`settleTipGates()`).
-        .environment(\.askTipGates, settledTipGates)
+        .modifier(AskDrawsSettledTips(tips: tips))
         // Inside the sheet below, whose ground is the system's and not the
         // host's, so the chats there keep AskKit's gray.
         .environment(\.askQuietTextColor, configuration.quietTextColor)
@@ -577,8 +563,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
         } action: { _ in
-            settledTipGates = AskTipGates.Reading()
-            windowResizes += 1
+            tips.windowResized()
         }
         #endif
         #if os(iOS)
@@ -703,7 +688,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             )
             // Set again here: the sheet is presented from outside the
             // modifier that sets it for the screen.
-            .environment(\.askTipGates, settledTipGates)
+            .modifier(AskDrawsSettledTips(tips: tips))
         }
         // Under the title beside iPhone Duo's bar strip as well, where the
         // title stands over the content, so it needs no `barsAreInStrip`
@@ -734,14 +719,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // (`AskVisits`).
             AskTips.screenAppeared(screenID)
         }
-        // **The tips' gates, from the window the reader is in** (`tipGates`,
-        // `readerIsInWindow`), each opening only once it has held
-        // (`settleTipGates()`). They're the app's, not the window's, so a
-        // screen in a window at the back writes nothing, and the one coming to
-        // the front writes its own. A task, so it runs again as the screen
-        // comes back from a tab or a pushed item, with the gates its going
-        // closed.
-        .task(id: tipSettling) { await settleTipGates() }
+        .modifier(AskTipsSettle(
+            store: store, tips: tips, follow: follow, raise: raise, itemIsPushed: itemIsPushed,
+            chatsSheetIsUp: showsHistory,
+            paneListsChats: foldArrangement.listsChats && leadingPaneContent == .chats
+        ))
         // A host's accent can change on screen, such as one that dims with
         // its window, and so can its accessory button.
         .onChange(of: slotFaceLook) { _, _ in
@@ -763,11 +745,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // taken the cover away, and marks nothing.
         .onDisappear {
             updateSlotCover { $0.screenDisappeared() }
-            // Its surfaces go with it, so no tip waits to point at a screen
-            // nobody is on. And the visit ends, unless an item pushed over
-            // the screen is what took it (`AskVisits`).
-            if windowAppearsActive { AskTipGates.Reading().write() }
-            settledTipGates = AskTipGates.Reading()
+            tips.screenDisappeared(windowIsInFront: windowAppearsActive)
+            // The visit ends, unless an item pushed over the screen is what
+            // took it (`AskVisits`).
             AskTips.screenDisappeared(screenID, underPushedItem: itemIsPushed)
             raise.screenDisappeared()
             hostFocus.screenDisappeared()
@@ -891,9 +871,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .task(id: raise.showsDone) { await raise.awaitKeyboard(inSlot: composerRestsInSlot) }
         #endif
         .onChange(of: store.lastTurnID) { _, id in
-            // The reader is back from whatever the button before the field
-            // presented (`holdingTips(_:)`).
-            accessoryHoldsTips = false
+            tips.turnChanged()
             // **A new question lands at the foot of the thread, and the
             // thread follows its own foot as the answer arrives.**
             // `AskScrollFollow` is the whole of that behavior. Why not pin the
@@ -2003,137 +1981,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         AskNewChatButton(isEnabled: store.hasTurns) {
             withAnimation(reduceMotion ? .none : AskStage.animation) { store.startOver(from: screenID) }
         }
-    }
-
-    // MARK: - Tips
-
-    /// Each tip's surface as this screen has it now (`AskTipGates`): on
-    /// screen, with nothing over it.
-    ///
-    /// **Nothing over it** is the app in front, no page pushed over the
-    /// screen, nothing the button before the field may have presented
-    /// (`holdingTips(_:)`), and no keyboard up for the composer, which takes
-    /// half a phone's screen and brings the composer up out of a host's slot
-    /// (`AskComposerRaise.isRaised`); and for the thread and the first screen, the
-    /// chats' sheet not up. Delete All Chats' confirmation is the one cover
-    /// the screen can't see: it belongs to the button.
-    ///
-    /// **Each surface as the view that draws its tip sees it.** Under
-    /// `.firstAvailable` a tip whose rule holds is the group's current one
-    /// whether or not a view draws it, and one nobody draws would hold the
-    /// others back (`AskTips.group`).
-    private var tipGates: AskTipGates.Reading {
-        let uncovered = scenePhase == .active && !itemIsPushed && !raise.isRaised && !accessoryHoldsTips
-        let screenUncovered = uncovered && !showsHistory
-        return AskTipGates.Reading(
-            questionMenu: screenUncovered && newestQuestionOffersItsMenu,
-            starterDecline: screenUncovered && firstScreenOffersStarters,
-            chatDelete: showsHistory
-                ? scenePhase == .active && !store.history.isEmpty
-                : uncovered && chatsPaneOffersDelete
-        )
-    }
-
-    /// `action`, the host's, for the button before the field, with the tips
-    /// held back from the tap on.
-    ///
-    /// **What it presents is the host's, and covers the screen unseen.** A
-    /// photo picker took the keyboard down as it came up, which opened the
-    /// starter's gate, and half a second later the tip was over the picker
-    /// and the picker took no taps until the tip was closed (Klosyt, iPhone
-    /// 18 Pro simulator, 2026-12-13). Nothing tells the screen when the host's
-    /// sheet has gone, so the tips wait for the next question or a new chat.
-    private func holdingTips(_ action: @escaping () -> Void) -> () -> Void {
-        {
-            accessoryHoldsTips = true
-            action()
-        }
-    }
-
-    /// Whether the reader is in this screen's window, whose screen writes the
-    /// tips' gates: the window in front, or its chats sheet.
-    ///
-    /// **The sheet counts on the Mac**, where it is a window of its own and
-    /// takes the key window, and the active appearance with it, from the
-    /// screen's (`windowAppearsActive`). Read alone, the sheet coming up
-    /// called off the chat tip's gate before its half second was up, and the
-    /// tip never came to the sheet (macOS 27.2, 2026-10-31). A sheet on iOS
-    /// and visionOS changes nothing here.
-    private var readerIsInWindow: Bool {
-        windowAppearsActive || showsHistory
-    }
-
-    /// What the tips' gates settle on (`settleTipGates()`): the reading from
-    /// the window the reader is in, and on visionOS each resize of it.
-    private var tipSettling: AskTipGates.Settling {
-        #if os(visionOS)
-        AskTipGates.Settling(gates: readerIsInWindow ? tipGates : nil, resizes: windowResizes)
-        #else
-        AskTipGates.Settling(gates: readerIsInWindow ? tipGates : nil)
-        #endif
-    }
-
-    /// Writes `tipGates` to TipKit and to `settledTipGates`: a gate that
-    /// closes at once, so a tip goes as its surface is covered, and one that
-    /// opens only once it has held for `AskTipGates.settling`.
-    ///
-    /// **A screen built mid-change reads a gate open for a moment.** iPhone
-    /// Duo opened with the keyboard up builds a new screen, whose
-    /// `AskComposerRaise.isOverKeyboard` starts false and turns true as the
-    /// keyboard's show reaches it, 12 ms later. Written at once, the starter's gate
-    /// opened and closed again, and TipKit kept the tip current after its rule
-    /// had failed, up over the keyboard (iPhone Duo simulator, 2026-10-31,
-    /// two of two). The views draw a tip only while its settled gate is open
-    /// too (`askTipGates`), so a status TipKit hasn't caught up on draws
-    /// nothing either.
-    private func settleTipGates() async {
-        guard readerIsInWindow else {
-            settledTipGates = AskTipGates.Reading()
-            return
-        }
-        let gates = tipGates
-        let closed = gates.closing(settledTipGates)
-        settledTipGates = closed
-        closed.write()
-        guard closed != gates else { return }
-        try? await Task.sleep(for: AskTipGates.settling)
-        guard !Task.isCancelled else { return }
-        settledTipGates = gates
-        gates.write()
-    }
-
-    /// Whether the newest question is whole between the bars, over an answer
-    /// that has ended with words in it, so its menu holds Copy Answer, and
-    /// nothing is being asked. From the thread's shape and the follow, never
-    /// from `turns`, which would tie the screen to every streamed word.
-    ///
-    /// **Off screen after a long answer**, which the question leaves over the
-    /// top of (`AskScrollFollow.questionInView`): the tip waits for the reader
-    /// to scroll back to it.
-    private var newestQuestionOffersItsMenu: Bool {
-        guard case .thread = stage.phase, !store.isThinking, store.lastTurnEndedWithText,
-              let newest = store.lastTurnID else { return false }
-        return follow.questionInView == newest
-    }
-
-    /// Whether the ready first screen shows starters, the one screen the
-    /// starter tip comes to.
-    ///
-    /// **Not the screen that can't serve**, though it shows starters where the
-    /// domain answers them without a model (`AskFirstScreen`). Its one line
-    /// says why Ask can't serve, and the tip over the copy covered it: in
-    /// Hebrew, "This language isn't supported by Apple Intelligence yet" (iPad
-    /// mini simulator, 2026-10-31).
-    private var firstScreenOffersStarters: Bool {
-        stage.firstScreenIsKnown && stage.phase == .ready && !store.availableStarters.isEmpty
-    }
-
-    /// Whether the chats are on screen beside iPhone Duo's fold with one that
-    /// can be deleted: any but the open one, from the rows the pane lists
-    /// (`AskChatsPaneRows`).
-    private var chatsPaneOffersDelete: Bool {
-        foldArrangement.listsChats && leadingPaneContent == .chats
-            && AskChatsPaneRows.rows(current: store.currentSummary, history: store.history).contains(where: \.offersDelete)
     }
 
     // MARK: - Accessibility

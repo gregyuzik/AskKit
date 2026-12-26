@@ -355,7 +355,7 @@ final class AskScrollFollow {
     @ObservationIgnored private var newestQuestion: (turn: UUID, top: CGFloat, bottom: CGFloat)?
 
     /// The turn whose question is whole between the bars, if the newest
-    /// turn's is: what the question's tip waits for (`AskScreen.tipGates`).
+    /// turn's is: what the question's tip waits for (`AskTipsSettle`).
     ///
     /// **A turn's id, not a flag**, because which bubble is the newest moves
     /// on before the new one has said where it is, and a flag would carry the
