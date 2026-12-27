@@ -12,6 +12,8 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-26
+
 A name is bold as it is written, and the screen hears by itself that a model has finished downloading.
 VoiceOver follows what changes on the Ask screen, links in an answer can be read whatever the app's accent, and
 iPad's menu bar has Ask's commands. Menu icons and AskKit's quieter text are easier to read in dark mode and in
@@ -2108,7 +2110,8 @@ device, and Private Cloud Compute, which is optional, needs Apple's managed enti
   reminders. A launch argument sets up each state of the screen, and `-askScriptedAnswer` answers
   without a model.
 
-[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/gregyuzik/AskKit/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/gregyuzik/AskKit/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/gregyuzik/AskKit/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/gregyuzik/AskKit/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/gregyuzik/AskKit/compare/v0.9.2...v0.10.0
