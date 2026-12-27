@@ -169,11 +169,12 @@ window in front the window draws as inactive, and the capture logs which app kep
 | `-askCaptureSize <W>x<H>` | The window's content size: 1280x800 by default. The PNG is at the display's scale. |
 
 The README's `docs/images/mac.png` and `mac-dark.png` are the library in a 1100x900 window: two live
-turns from the on-device model, "What records do I own?" and then "Which one is the oldest?". Both are
-asked in one launch, since a second launch would start a fresh session with a recap, which the thread
-marks with an "Earlier in this chat is summarized" line. A later launch reads the thread back and
-images it. Each `-key value` pair goes before any bare flag, since AppKit pairs a `-`-prefixed argument
-with the next one.
+turns from the on-device model, "What records do I own?" and then "Which one is the newest?" (asked for
+the oldest, the model offered the same question again as a follow-up). Both are asked in one launch,
+since a second launch would start a fresh session with a recap, which the thread marks with an
+"Earlier in this chat is summarized" line. A later launch reads the thread back and images it. Each
+`-key value` pair goes before any bare flag, since AppKit pairs a `-`-prefixed argument with the next
+one.
 
 1. Launch with every chat forgotten, the first question in the composer, and a capture delay long
    enough to keep the app up. `caffeinate` execs the app in place, so `$!` is the app's pid:
@@ -218,7 +219,7 @@ with the next one.
    type the second question into the composer and send it with the click above, in a second attach:
 
    ```
-   expr -l objc -- (void)[(id)[(NSWindow *)[(NSApplication *)[NSApplication sharedApplication] keyWindow] firstResponder] insertText:(id)@"Which one is the oldest?"]
+   expr -l objc -- (void)[(id)[(NSWindow *)[(NSApplication *)[NSApplication sharedApplication] keyWindow] firstResponder] insertText:(id)@"Which one is the newest?"]
    ```
 
    Run it once: a second `insertText:` adds the question again, so send `selectAll:` to the first
@@ -230,9 +231,9 @@ with the next one.
    `-askCaptureAfter 9.9 4>mac-light.png`, and make it active as in step 2 four seconds before the
    capture. For dark, swap `-NSRequiresAquaSystemAppearance YES` for `-AppleInterfaceStyle Dark` (tried
    on a Mac set to dark) and write `mac-dark.png`. The composer's caret blinks, so retake with a
-   slightly different delay until it doesn't show: with the activation four seconds ahead, 9.9 was
-   clean in light and 9.6 in dark, and 9.0 showed it. On a 2x display an active window comes out
-   2424x2024. Convert each to sRGB and scale it to 1400 wide:
+   slightly different gap between the activation and the capture until it doesn't show: the blink starts
+   at the activation, so a different delay with the same gap shows the same caret. On a 2x display an
+   active window comes out 2424x2024. Convert each to sRGB and scale it to 1400 wide:
 
    ```sh
    sips --matchTo '/System/Library/ColorSync/Profiles/sRGB Profile.icc' --resampleWidth 1400 mac-light.png --out mac.png
