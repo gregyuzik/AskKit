@@ -580,32 +580,34 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             )
         }
         #if os(iOS) || os(macOS)
-        // What the menu bar's items for the newest turn act on (`AskCommands`),
-        // for the window this screen is in: flags from the thread's shape,
-        // which this body reads already, and closures that look the turn up
-        // as they run (`AskNewestTurn`), so the value changes as a turn
-        // arrives or writes its first word, and not with every word.
-        .focusedSceneValue(\.askNewestTurn, AskNewestTurnCommand(
+        // What the menu bar's items act on (`AskCommands`), for the window this
+        // screen is in, with Send and Stop for its question bar.
+        .modifier(AskMenuValues(
             store: store,
-            actions: newestTurnActions.holding(
-                copy: { AskNewestTurn.question(in: store).map(copy) },
-                copyAnswer: { AskNewestTurn.answer(in: store).map(copy) },
-                // As the bubble's Edit & Resend: the reader goes to the field
-                // with the question, VoiceOver's focus included.
-                edit: { AskNewestTurn.turn(in: store).map(editAndResend) },
-                askAgain: {
-                    AskQuestionMenuTip().invalidate(reason: .actionPerformed)
-                    AskNewestTurn.askAgain(in: store)
-                }
+            // The newest turn's: flags from the thread's shape, which this
+            // body reads already, and closures that look the turn up as they
+            // run (`AskNewestTurn`), so the value changes as a turn arrives or
+            // writes its first word, and not with every word.
+            newestTurn: AskNewestTurnCommand(
+                store: store,
+                actions: newestTurnActions.holding(
+                    copy: { AskNewestTurn.question(in: store).map(copy) },
+                    copyAnswer: { AskNewestTurn.answer(in: store).map(copy) },
+                    // As the bubble's Edit & Resend: the reader goes to the
+                    // field with the question, VoiceOver's focus included.
+                    edit: { AskNewestTurn.turn(in: store).map(editAndResend) },
+                    askAgain: {
+                        AskQuestionMenuTip().invalidate(reason: .actionPerformed)
+                        AskNewestTurn.askAgain(in: store)
+                    }
+                )
+            ),
+            // Earlier Chats, this window's list.
+            history: AskHistoryCommand(
+                offersHistory: store.offersHistory, listsChats: foldArrangement.listsChats,
+                actions: historyActions.holding(show: openHistory)
             )
         ))
-        // And its Earlier Chats, this window's list.
-        .focusedSceneValue(\.askHistory, AskHistoryCommand(
-            offersHistory: store.offersHistory, listsChats: foldArrangement.listsChats,
-            actions: historyActions.holding(show: openHistory)
-        ))
-        // And its Send and Stop, the question bar's.
-        .modifier(AskComposerMenuValue(store: store))
         #endif
         // The screen's own scroll lets the bar go a beat after its last step
         // (`AskScrollFollow.barHoldAfterAScroll`), a glide's once it arrives.

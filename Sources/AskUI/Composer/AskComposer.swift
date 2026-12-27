@@ -533,7 +533,7 @@ enum AskComposerWords {
 #if os(iOS) || os(macOS)
 /// What the composer in the focused window can do, for the menu bar's Send
 /// and Stop (`AskCommands`): a value its screen hands up with
-/// `focusedSceneValue` (`AskComposerMenuValue`), so the menu acts on the window
+/// `focusedSceneValue` (`AskMenuValues`), so the menu acts on the window
 /// it is in and reads no store in the scene's body.
 ///
 /// **Two flags and an object, and no closure.** SwiftUI can't compare a
@@ -595,7 +595,7 @@ extension AskComposerCommand {
 
 /// The composer's send and stop as the menu bar calls them
 /// (`AskComposerCommand`): handed them as each pass of the body that builds
-/// them runs (`AskComposerMenuValue`), so a call runs what the composer would
+/// them runs (`AskMenuValues`), so a call runs what the composer would
 /// run now.
 ///
 /// Not observable, and nothing reads it in a body: what it holds changing
@@ -623,31 +623,6 @@ final class AskComposerActions {
 extension FocusedValues {
     /// The focused window's composer (`AskComposerCommand`).
     @Entry var askComposer: AskComposerCommand?
-}
-
-/// Hands the menu bar's Send and Stop their composer (`AskComposerCommand`),
-/// from the screen the composer is in.
-///
-/// **On the screen, beside its other two values, and not on the composer.**
-/// The composer is the content of a `safeAreaBar`, which SwiftUI builds as it
-/// lays the screen out, once the screen has handed up its own: a value from in
-/// there updated the scene's focused values a second time in the frame, and
-/// SwiftUI logged a fault for it each time a launch opened on Ask ("FocusedValue
-/// update tried to update multiple times per frame").
-///
-/// **A modifier of its own**, since it reads the draft: a keystroke runs this
-/// body, which draws nothing, and not the screen's (`AskComposerBar`).
-struct AskComposerMenuValue<Domain: AskDomain>: ViewModifier {
-    let store: AskConversationStore<Domain>
-    /// One object for the screen's life, holding each pass's closures, so the
-    /// value compares equal until what it says changes.
-    @State private var actions = AskComposerActions()
-    /// Whether what is round the screen leaves it enabled.
-    @Environment(\.isEnabled) private var isEnabled
-
-    func body(content: Content) -> some View {
-        content.focusedSceneValue(\.askComposer, AskComposerCommand(store: store, isEnabled: isEnabled, actions: actions))
-    }
 }
 #endif
 
