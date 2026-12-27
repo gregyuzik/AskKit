@@ -604,6 +604,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             offersHistory: store.offersHistory, listsChats: foldArrangement.listsChats,
             actions: historyActions.holding(show: openHistory)
         ))
+        // And its Send and Stop, the question bar's.
+        .modifier(AskComposerMenuValue(store: store))
         #endif
         // The screen's own scroll lets the bar go a beat after its last step
         // (`AskScrollFollow.barHoldAfterAScroll`), a glide's once it arrives.
