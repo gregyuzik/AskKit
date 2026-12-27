@@ -1,5 +1,6 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
+import AskCore
 import SwiftUI
 import Testing
 
