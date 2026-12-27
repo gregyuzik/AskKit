@@ -158,8 +158,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     @State private var heldFoldSplit: AskFoldSplit?
     /// Which turns have their evidence rows open. Held on the screen and not
     /// in the row, whose own state doesn't outlive the lazy stack rebuilding
-    /// it when it scrolls away and back.
-    @State private var expandedEvidence: Set<UUID> = []
+    /// it when it scrolls away and back. A chat opened again opens with them
+    /// closed, as every chat opens (`AskShownTurn`).
+    @State private var expandedEvidence: Set<AskShownTurn> = []
     /// Whether the thread is moving on this screen's own scroll, until a beat
     /// after the last one (`scrollThreadItself`). The navigation bar holds
     /// open while it is, so only the reader's scroll minimizes it
@@ -778,7 +779,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // keyboard comes to raise it.
         .task(id: showsDoneItem) { await raise.awaitKeyboard(inSlot: composerRestsInSlot) }
         #endif
-        .onChange(of: store.lastTurnID) { _, id in
+        .onChange(of: store.lastShownTurn) { _, turn in
             tips.turnChanged()
             // **A new question lands at the foot of the thread, and the
             // thread follows its own foot as the answer arrives.**
@@ -801,13 +802,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // demo, the `.task` body runs before this closure does: a
             // `.task(id:)` starts as the update is applied, and this fires
             // after. Neither the reset nor the scroll depends on the other.
-            guard id != nil else {
+            guard turn != nil else {
                 // The thread is gone, and what was measured of it goes too.
                 // Kept, the next chat's first short turn would pass the scroll
                 // guard on the last thread's `isScrollable` and lift itself
-                // under the bar. The last turn the follow saw arrive goes with
-                // it, so the same chat opened again from the chats goes to its
-                // end rather than being taken for the thread coming back.
+                // under the bar.
                 follow = AskScrollFollow()
                 return
             }
@@ -1216,8 +1215,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // screen built mid-stream would clear VoiceOver's next stop
                 // and put the keyboard away, racing a host's request for the
                 // composer.
-                .task(id: store.lastTurnID) {
-                    guard let lastTurn = store.lastTurnID,
+                .task(id: store.lastShownTurn) {
+                    guard let lastTurn = store.lastShownTurn,
                           follow.threadAppeared(
                               lastTurn: lastTurn, streaming: store.isThinking,
                               opens: store.turns.last?.isComplete == true

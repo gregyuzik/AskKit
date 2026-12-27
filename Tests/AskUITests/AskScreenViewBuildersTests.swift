@@ -292,7 +292,7 @@ struct AskTilesBuilderTurnTests {
         let tiles: (AskTurn<UIRow>, [UIRow]) -> Text
         let follow = AskScrollFollow()
         @Namespace private var morph
-        @State private var expanded: Set<UUID> = []
+        @State private var expanded: Set<AskShownTurn> = []
         @State private var firstWaitRowFocus = false
         @State private var voiceOverTarget: AskVoiceOverTarget?
 

@@ -520,25 +520,27 @@ import Testing
     @Test func aFirstQuestionAskedWithNoRequestKeepsTheFocusWhereItIs() {
         // A typed first question: the reader is in the field, and the wait
         // row has no business taking them out of it.
-        #expect(!AskWaitRowFocus.takes(nil, firstTurn: false, after: nil))
-        #expect(!AskWaitRowFocus.takes(nil, firstTurn: false, after: UUID()))
+        #expect(!AskWaitRowFocus.takes(nil, firstTurn: false, after: nil, showing: 1))
+        #expect(!AskWaitRowFocus.takes(nil, firstTurn: false, after: UUID(), showing: 1))
     }
 
     @Test func aStarterTapFocusesTheFirstTurnsWaitRow() {
-        #expect(AskWaitRowFocus.takes(nil, firstTurn: true, after: nil))
-        #expect(!AskWaitRowFocus.takes(nil, firstTurn: true, after: UUID()), "only the thread's first turn")
+        #expect(AskWaitRowFocus.takes(nil, firstTurn: true, after: nil, showing: 1))
+        #expect(!AskWaitRowFocus.takes(nil, firstTurn: true, after: UUID(), showing: 1), "only the thread's first turn")
     }
 
     @Test func aControlUnderATurnFocusesTheTurnAfterIt() {
         let turn = UUID()
-        #expect(AskWaitRowFocus.takes(AskWaitRowFocus(after: turn), firstTurn: false, after: turn))
-        #expect(!AskWaitRowFocus.takes(AskWaitRowFocus(after: turn), firstTurn: false, after: UUID()))
-        #expect(!AskWaitRowFocus.takes(AskWaitRowFocus(after: turn), firstTurn: false, after: nil))
+        #expect(AskWaitRowFocus.takes(AskWaitRowFocus(after: turn, showing: 1), firstTurn: false, after: turn, showing: 1))
+        #expect(!AskWaitRowFocus.takes(AskWaitRowFocus(after: turn, showing: 1), firstTurn: false, after: UUID(), showing: 1))
+        #expect(!AskWaitRowFocus.takes(AskWaitRowFocus(after: turn, showing: 1), firstTurn: false, after: nil, showing: 1))
+        // Its chat left, and opened again since, the press is long over.
+        #expect(!AskWaitRowFocus.takes(AskWaitRowFocus(after: turn, showing: 1), firstTurn: false, after: turn, showing: 3))
         // Try Again on the thread's first turn where it drew nothing: its
         // turn takes the failed one's place, after nothing. One that drew
         // prose keeps its place, and the turn comes after it
         // (`AskTryAgainFocusTests`).
-        #expect(AskWaitRowFocus.takes(AskWaitRowFocus(after: nil), firstTurn: false, after: nil))
+        #expect(AskWaitRowFocus.takes(AskWaitRowFocus(after: nil, showing: 1), firstTurn: false, after: nil, showing: 1))
     }
 }
 

@@ -228,7 +228,7 @@ struct AskTipsSettle<Domain: AskDomain>: ViewModifier {
     /// to scroll back to it.
     private var newestQuestionOffersItsMenu: Bool {
         guard case .thread = store.stage.phase, !store.isThinking, store.lastTurnEndedWithText,
-              let newest = store.lastTurnID else { return false }
+              let newest = store.lastShownTurn else { return false }
         return follow.questionInView == newest
     }
 

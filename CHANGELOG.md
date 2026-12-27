@@ -55,6 +55,10 @@ updates with no change to its code.
   scenario could ask for each of these already. The first two have metrics, `AskMetric.grounding` and
   `AskMetric.onlyIfRead`. An expectation that sets none of them is checked as before, and a call to
   `AskExpectation`'s initializer compiles as it is.
+- **`AskThreadEntry.id`: a saved turn's own id**, the one its `AskTurn` has. Code of your own that decodes
+  `[AskThreadEntry<Row>]`, such as a widget's, can tell one turn from another by it. A turn saved by an earlier
+  version has none in its file and gets the same one at every read. Files written now still open in an app built
+  with an earlier AskKit, and the other way round.
 
 ### Changed
 
@@ -115,6 +119,11 @@ updates with no change to its code.
   a total and a yes-or-no. The old name said what it no longer decides, since a yes-or-no can show tiles.
 - **A tile with a button style of your own (`AskItemLink(id:style:)`) keeps its type in a grid.** The whole link
   was an `AnyView`. It looks, presses and reads to VoiceOver as it did.
+- **`AskTurn.id` is kept when a turn is read back.** It was new at every read, so a chat opened again, or read at
+  the next launch, had other ids than before. Where your app keeps something by a turn's id, it now finds the same
+  turn again. A turn saved with no date, by a version before 0.1.0, still gets a new id at each read. Two `AskTurn`s
+  with one id no longer always compare equal: a turn read back lacks its photo's pixels and its origin, and `==`
+  compares those too.
 
 ### Fixed
 

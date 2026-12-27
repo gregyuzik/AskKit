@@ -216,7 +216,10 @@ import Testing
 
     @Test func aThreadIsWrittenInThePinnedForm() throws {
         let written = try JSONEncoder().encode(thread())
-        #expect(try canonical(written) == canonical(Data(AskOnDiskFormatFixtures.thread.utf8)))
+        let pinned = try AskOnDiskFormatFixtures.turns(
+            of: AskOnDiskFormatFixtures.thread, ids: AskOnDiskFormatFixtures.threadDerivedIDs
+        )
+        #expect(try canonical(written) == canonical(value: pinned))
     }
 
     @Test func thePinnedFormOfAThreadReadsBackWhole() throws {
@@ -345,8 +348,8 @@ import Testing
     }
 
     /// A proposal whose perform hadn't returned when its turn was written: an
-    /// entry in the form `performing` added, written and read back as it is,
-    /// while the forms written before it read as they did
+    /// entry in the form `performing` added, written with its id beside it and
+    /// read back as it is, while the forms written before it read as they did
     /// (`aThreadAnEarlierBuildWroteReadsBackWhole`).
     @Test func aProposalInFlightIsWrittenInThePinnedFormAndReadsBack() throws {
         let proposalID = try #require(UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF"))
@@ -362,7 +365,10 @@ import Testing
             proposalOutcome: .performing
         )
         let fixture = Data(AskOnDiskFormatFixtures.proposalInFlight.utf8)
-        #expect(try canonical(JSONEncoder().encode([entry])) == canonical(fixture))
+        let pinned = try AskOnDiskFormatFixtures.turns(
+            of: AskOnDiskFormatFixtures.proposalInFlight, ids: AskOnDiskFormatFixtures.proposalInFlightDerivedIDs
+        )
+        #expect(try canonical(JSONEncoder().encode([entry])) == canonical(value: pinned))
         let (entries, dropped, _) = try AskThreadStore<Row>.decodeEntries(from: fixture)
         #expect(entries == [entry])
         #expect(dropped == 0)
@@ -581,7 +587,10 @@ import Testing
 
     /// The JSON value `data` holds, written one way: keys sorted, indented.
     private func canonical(_ data: Data) throws -> String {
-        let value = try JSONSerialization.jsonObject(with: data)
+        try canonical(value: JSONSerialization.jsonObject(with: data))
+    }
+
+    private func canonical(value: Any) throws -> String {
         let written = try JSONSerialization.data(
             withJSONObject: value, options: [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
         )

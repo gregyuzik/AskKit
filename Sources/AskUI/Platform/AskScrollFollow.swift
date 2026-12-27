@@ -276,7 +276,7 @@ final class AskScrollFollow {
     /// (`threadAppeared(lastTurn:streaming:at:)`), so its coming back into
     /// view isn't taken for an arrival. Ignored by observation for
     /// `lastGeometry`'s reason.
-    @ObservationIgnored private var arrivedTurn: UUID?
+    @ObservationIgnored private var arrivedTurn: AskShownTurn?
 
     /// When a chat read back or opened last appeared, until something else
     /// moves the thread (`isOpening(at:)`). Ignored by observation for
@@ -352,21 +352,23 @@ final class AskScrollFollow {
     /// last said (`questionPlaced(_:of:)`), with the turn it belongs to.
     /// Ignored by observation for `lastGeometry`'s reason: `questionInView`
     /// is what's drawn from.
-    @ObservationIgnored private var newestQuestion: (turn: UUID, top: CGFloat, bottom: CGFloat)?
+    @ObservationIgnored private var newestQuestion: (turn: AskShownTurn, top: CGFloat, bottom: CGFloat)?
 
     /// The turn whose question is whole between the bars, if the newest
     /// turn's is: what the question's tip waits for (`AskTipsSettle`).
     ///
-    /// **A turn's id, not a flag**, because which bubble is the newest moves
-    /// on before the new one has said where it is, and a flag would carry the
+    /// **A turn, not a flag**, because which bubble is the newest moves on
+    /// before the new one has said where it is, and a flag would carry the
     /// last turn's answer over to it. The screen compares it with the newest
-    /// turn, so until the new bubble reports it is in view for nobody.
+    /// turn, so until the new bubble reports it is in view for nobody. As the
+    /// chat's showing has it, since a chat opened again has the same newest
+    /// turn, whose bubble was last placed as the chat was left.
     ///
     /// **Not pinned to the top.** A question lands at the foot and leaves
     /// over the top of a long answer (ARCHITECTURE.md, Rejected designs), so
     /// after one it is off screen, and its tip waits for the reader to scroll
     /// back to it.
-    private(set) var questionInView: UUID?
+    private(set) var questionInView: AskShownTurn?
 
     init() {}
 
@@ -662,7 +664,7 @@ final class AskScrollFollow {
     /// The newest turn's question bubble is at `frame` in the thread's
     /// content (`threadContent`): as it is laid out, and as the rows above it
     /// change. `AskThreadList` passes on only the newest turn's.
-    func questionPlaced(_ frame: CGRect, of turn: UUID) {
+    func questionPlaced(_ frame: CGRect, of turn: AskShownTurn) {
         newestQuestion = (turn, frame.minY, frame.maxY)
         newestQuestionMoved()
     }
@@ -827,8 +829,9 @@ final class AskScrollFollow {
     /// lays out may arrive before this does, with the foot already moved.
     ///
     /// A follow that has seen no turn arrive is a new screen's, or one New
-    /// Chat replaced, so a thread opened again from the chats goes to its end
-    /// as before.
+    /// Chat replaced. And a chat opened again from the chats is another
+    /// showing of its last turn (`AskShownTurn`), whatever this follow last
+    /// saw, so it goes to its end as any chat opened does.
     ///
     /// **Told what is streaming, because the screen may be built mid-stream.**
     /// One store can stand behind a screen in each of several windows, and a
@@ -844,7 +847,7 @@ final class AskScrollFollow {
     /// `opens` says the last turn came with its answer, a chat read back or
     /// opened rather than a question just asked (`isOpening(at:)`).
     func threadAppeared(
-        lastTurn: UUID, streaming: Bool, opens: Bool = false,
+        lastTurn: AskShownTurn, streaming: Bool, opens: Bool = false,
         at now: TimeInterval = Date.timeIntervalSinceReferenceDate
     ) -> Bool {
         if lastTurn == arrivedTurn, !leftFollowingAStream {

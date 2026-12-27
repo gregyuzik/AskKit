@@ -28,10 +28,13 @@ struct AskScreenAnnouncements<Domain: AskDomain>: ViewModifier {
             .onChange(of: store.lastTerminalTurn) { _, ended in
                 guard let ended, let turn = store.turns.first(where: { $0.id == ended }),
                       let line = AskAnnouncement.terminal(for: turn) else { return }
+                let shown = store.shown(ended)
                 Task { @MainActor in
                     await AskUnclaimedEnding.speak(
                         .ending(ended), after: AskUnclaimedEnding.wait(before: turn),
-                        stands: { store.turns.contains { $0.id == ended } },
+                        // Left and opened again within the beat, its chat has
+                        // the turn, whose ending is over.
+                        stands: { store.stillShows(shown) },
                         // `.high`, and an `AttributedString` because that is the
                         // only shape the priority can ride on. At default priority
                         // VoiceOver speaks the refocused send button over this —

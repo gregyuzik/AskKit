@@ -43,8 +43,8 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     // MARK: - What the row draws from
 
     let turn: AskTurn<Row>
-    /// The turn above it, for the date line alone. Compared by id: the row
-    /// reads only its `askedAt`, which a turn fixes when it is asked.
+    /// The turn above it, for the date line alone, and compared by the
+    /// `askedAt` that line reads.
     let previous: AskTurn<Row>?
     /// Whether this is the newest turn: only its question can have been a chip
     /// a moment ago, and only its failure offers Try Again and the coaching.
@@ -179,7 +179,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     /// on every row, and the rows on screen draw again with the new value.
     static func == (lhs: AskThreadRow, rhs: AskThreadRow) -> Bool {
         lhs.turn == rhs.turn
-            && lhs.previous?.id == rhs.previous?.id
+            && lhs.previous?.askedAt == rhs.previous?.askedAt
             && lhs.isLast == rhs.isLast
             && lhs.offersRetry == rhs.offersRetry
             && lhs.showsChips == rhs.showsChips

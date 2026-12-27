@@ -11,6 +11,14 @@ import os
 /// needs the key would bring it back. That is why the decoder below is
 /// hand-written rather than left to the compiler.
 nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equatable {
+    /// The turn's own id, the one its `AskTurn` has: what a turn is known by
+    /// from one read to the next, and from one copy of its chat to another.
+    ///
+    /// AskUI writes the turn's. An entry made without one, or read from a file
+    /// that holds none or one that isn't a UUID, gets the id its question and
+    /// `askedAt` give, the same at every read. In a file whose turns share an
+    /// id, each gets that one too as the thread or a chat is read.
+    public package(set) var id: UUID
     /// The question as the reader asked it.
     public let question: String
     /// The prose as far as it got, kept even when the turn failed, so a
@@ -81,8 +89,9 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
     /// carries this build's.
     private(set) var replyReader: Int
 
-    /// An entry with each field as given. AskUI writes one for each finished
-    /// turn (`AskTurn.entry`).
+    /// An entry with each field as given, and the `id` its question and
+    /// `askedAt` give. AskUI writes one for each finished turn, with the
+    /// turn's own id (`AskTurn.entry`).
     public init(
         question: String,
         text: String,
@@ -99,6 +108,7 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
         photo: AskQuestionPhoto? = nil,
         answerSawPhoto: Bool = false
     ) {
+        id = AskTurnID.derived(question: question, askedAt: askedAt, text: text)
         self.question = question
         self.text = text
         self.answer = answer
@@ -120,7 +130,8 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
     /// default, so a thread written before a field existed still decodes, and
     /// a failure, a tier, a verdict or a photo that a newer build wrote
     /// differently costs only itself. A proposal's outcome is the exception,
-    /// which reads as one nothing has answered yet.
+    /// which reads as one nothing has answered yet. A turn with no id, or one
+    /// that isn't a UUID, gets the one its question and its date give (`id`).
     ///
     /// A turn with no stamp, which a build before it saved, is read once
     /// (`replyReader`).
@@ -156,6 +167,10 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
         stopped = saved.stopped
         tier = saved.tier
         askedAt = try container.decodeIfPresent(Date.self, forKey: .askedAt)
+        // `try?`, as for `failure`: a damaged id is a turn with none, never a
+        // lost turn.
+        id = ((try? container.decodeIfPresent(UUID.self, forKey: .id)) ?? nil)
+            ?? AskTurnID.derived(question: question, askedAt: askedAt, text: saved.text)
         summarizedBefore = try container.decodeIfPresent(Bool.self, forKey: .summarizedBefore) ?? false
         // `try?`, as for `failure`: a verdict a newer build wrote is a lost
         // thumb, never a lost turn.
@@ -222,9 +237,10 @@ nonisolated extension AskThreadEntry {
     /// since a save that failed leaves the one on disk behind the filing New
     /// Chat made. So:
     ///
-    /// - Where both hold a turn, `base`'s copy is kept, with what only
-    ///   `extra`'s settled (`settled(with:)`): a proposal's outcome lost to
-    ///   the older would offer its action again.
+    /// - Where both hold a turn (`isSameTurn(as:)`), `base`'s copy is kept,
+    ///   its id included, with what only `extra`'s settled
+    ///   (`settled(with:)`): a proposal's outcome lost to the older would
+    ///   offer its action again.
     /// - A failed turn only one copy holds goes where the other holds a later
     ///   turn asking the same question: that is a turn Try Again replaced
     ///   (`isReplaced(by:)`). Put back, it would be the newest turn, or sit
@@ -232,24 +248,27 @@ nonisolated extension AskThreadEntry {
     /// - The turns are in the order they were asked where both have a date;
     ///   an undated turn keeps the place its copy gave it.
     package static func merging(_ extra: [Self], into base: [Self]) -> [Self] {
-        var merged = base.map { (entry: $0, inBoth: false) }
+        var merged = base.map { (entry: $0, isBases: true, inBoth: false) }
         var previous: Int?
         for turn in extra {
-            if let held = merged.firstIndex(where: { $0.entry.isSameTurn(as: turn) }) {
-                merged[held] = (merged[held].entry.settled(with: turn), true)
+            // Each of `base`'s turns is one of `extra`'s at most, so two turns
+            // `extra` holds with the same words and no date stay two.
+            if let held = merged.firstIndex(where: { $0.isBases && !$0.inBoth && $0.entry.isSameTurn(as: turn) }) {
+                merged[held].entry = merged[held].entry.settled(with: turn)
+                merged[held].inBoth = true
                 previous = held
                 continue
             }
             let index = previous.map { $0 + 1 } ?? 0
-            merged.insert((turn, false), at: index)
+            merged.insert((turn, false, false), at: index)
             previous = index
         }
         // Only one copy holds the turn, so the other copy is the one that
-        // can hold what replaced it: a turn the base lacks came from `extra`.
+        // can hold what replaced it.
         let kept = merged.filter { turn in
-            turn.inBoth || !turn.entry.isReplaced(by: base.contains { $0.isSameTurn(as: turn.entry) } ? extra : base)
+            turn.inBoth || !turn.entry.isReplaced(by: turn.isBases ? extra : base)
         }
-        return inTheOrderAsked(kept.map(\.entry))
+        return inTheOrderAsked(withDistinctIDs(kept.map(\.entry)))
     }
 
     /// Whether this is a failed turn that Try Again replaced, as `turns`
@@ -316,37 +335,29 @@ nonisolated extension AskThreadEntry {
             summarizedBefore: summarizedBefore, feedback: feedback, proposalOutcome: proposalOutcome, photo: photo,
             answerSawPhoto: answerSawPhoto
         )
+        replaced.id = id
         replaced.replyReader = replyReader
         return replaced
     }
 
-    /// `entries` with what came of the proposal made on the turn asked
-    /// `question` at `askedAt` in place of the `.performing` it was written
-    /// with, or nil where none of them is that turn waiting on its perform.
+    /// `entries` with what came of the proposal made on the turn `id` in place
+    /// of the `.performing` it was written with, or nil where none of them is
+    /// that turn waiting on its perform.
     ///
     /// How a perform that returns once its turn has left the screen writes
     /// its outcome into the copy of the chat that holds the turn now: replaced
     /// outright rather than joined (`merging`), since a failure is further
     /// back than a perform that is out, and this one is the perform's own
     /// answer.
-    package static func settlingProposal(
-        asked question: String, at askedAt: Date, with outcome: AskProposalOutcome, in entries: [Self]
-    ) -> [Self]? {
-        guard let index = entries.firstIndex(where: {
-            $0.question == question && $0.askedAt == askedAt && $0.proposalOutcome == .performing
-        }) else { return nil }
+    ///
+    /// By id alone, where a join of two copies has another way to know a turn
+    /// (`isSameTurn(as:)`): a copy that says this perform is out was written
+    /// by the process carrying it out, with the turn's id.
+    package static func settlingProposal(of id: UUID, with outcome: AskProposalOutcome, in entries: [Self]) -> [Self]? {
+        guard let index = entries.firstIndex(where: { $0.id == id && $0.proposalOutcome == .performing }) else { return nil }
         var settled = entries
         settled[index].proposalOutcome = outcome
         return settled
-    }
-
-    /// A turn is known by its question and when it was asked, to the fraction
-    /// of a second, as `AskThreadSummary.isSameChat` knows one. A turn with no
-    /// date has only its words to go by.
-    private func isSameTurn(as other: Self) -> Bool {
-        guard question == other.question else { return false }
-        guard askedAt != nil || other.askedAt != nil else { return text == other.text }
-        return askedAt == other.askedAt
     }
 }
 
@@ -544,13 +555,15 @@ public actor AskThreadStore<Row: AskRow> {
     /// Decode the array element by element, counting the turns that didn't
     /// decode and the rows left out of the answers that did
     /// (`AskDroppedRows`). Throws only when the top level isn't an array at
-    /// all, when there is nothing to salvage.
+    /// all, when there is nothing to salvage. Every read of turns goes through
+    /// this, a chat's filing included, so no two of them share an id
+    /// (`AskThreadEntry.withDistinctIDs(_:)`).
     static func decodeEntries(from data: Data) throws -> (entries: [AskThreadEntry<Row>], dropped: Int, droppedRows: Int) {
         let droppedRows = AskDroppedRows()
         let decoder = JSONDecoder()
         if let key = AskDroppedRows.key { decoder.userInfo[key] = droppedRows }
         let salvaged = try decoder.decode(AskSalvagedThread<Row>.self, from: data)
-        return (salvaged.entries, salvaged.dropped, droppedRows.total)
+        return (AskThreadEntry.withDistinctIDs(salvaged.entries), salvaged.dropped, droppedRows.total)
     }
 
     /// `entries` as the thread's file and every chat's file hold them: the
@@ -694,19 +707,18 @@ public actor AskThreadStore<Row: AskRow> {
         return moveAside(url, unread: false)
     }
 
-    /// Write what came of a proposal into the turn waiting on it, asked
-    /// `question` at `askedAt` (`AskThreadEntry.settlingProposal`), in the
-    /// chats New Chat could only keep here when the archive refused them:
-    /// those set aside beside the thread for a later launch to file, and the
-    /// thread itself, which holds such a chat while New Chat can't move it,
-    /// and until its writes have. Says whether one took it.
+    /// Write what came of a proposal into the turn waiting on it, `id`
+    /// (`AskThreadEntry.settlingProposal`), in the chats New Chat could only
+    /// keep here when the archive refused them: those set aside beside the
+    /// thread for a later launch to file, and the thread itself, which holds
+    /// such a chat while New Chat can't move it, and until its writes have.
+    /// Says whether one took it.
     ///
     /// The thread is read whatever the caller holds of it, since New Chat
     /// lets go of what holds the place at the tap and moves it only once the
     /// writes before its own have run. A chat on screen holds the turn only
     /// where it was read back in it, and then shows this same outcome; and
-    /// only that turn, asked then and still waiting, takes it, so nothing
-    /// else is written.
+    /// only that turn, still waiting, takes it, so nothing else is written.
     ///
     /// Missed there, the chat a later launch files from that copy reads back
     /// with what came of the yes unknown (`AskProposalPhase.outcomeUnknown`),
@@ -715,14 +727,14 @@ public actor AskThreadStore<Row: AskRow> {
     /// decoded, it would lose the rest, which it keeps for a build that reads
     /// them.
     @discardableResult
-    package func settleProposal(asked question: String, at askedAt: Date, with outcome: AskProposalOutcome) -> Bool {
+    package func settleProposal(of id: UUID, with outcome: AskProposalOutcome) -> Bool {
         var files = setAsideFiles()
         if let url { files.append(url) }
         var settledAny = false
         for file in files {
             guard let data = try? AskStoredFile.contents(of: file),
                   case let (entries, 0, 0)? = try? Self.decodeEntries(from: data),
-                  let settled = AskThreadEntry.settlingProposal(asked: question, at: askedAt, with: outcome, in: entries)
+                  let settled = AskThreadEntry.settlingProposal(of: id, with: outcome, in: entries)
             else { continue }
             do {
                 try write(Self.encodeEntries(settled, logger: logger), to: file)
@@ -798,9 +810,10 @@ public actor AskThreadStore<Row: AskRow> {
             case .notWritten:
                 continue
             }
-            // A chat is found by its turns' dates (`AskThreadSummary.isSameChat`),
-            // so with an undated turn among them, finding none proves nothing:
-            // filed on its own, a chat may show twice, but nothing is lost.
+            // A chat is found only by a turn with a date
+            // (`AskThreadSummary.isSameChat`), so with an undated turn among
+            // them, finding none proves nothing: filed on its own, a chat may
+            // show twice, but nothing is lost.
             let isKnownByDate = entries.allSatisfy { $0.askedAt != nil }
             switch await archive.merge(entries, filingIfNew: !isKnownByDate) {
             case .filed:
