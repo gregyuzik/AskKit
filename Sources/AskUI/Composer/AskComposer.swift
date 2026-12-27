@@ -67,15 +67,6 @@ struct AskComposer: View {
     /// away (`askScreenWindow`, `isComposing`).
     @Environment(\.askScreenWindow) private var screenWindow
     #endif
-    #if os(iOS) || os(macOS)
-    /// What the menu bar's Send and Stop call (`AskComposerCommand`): one
-    /// object for the composer's life, so the value handed up compares equal
-    /// until what it says changes.
-    @State private var commandActions = AskComposerActions()
-    /// Whether the composer is enabled, which the menu bar's Send and Stop
-    /// follow as its own controls do (`AskComposerCommand`).
-    @Environment(\.isEnabled) private var isEnabled
-    #endif
 
     /// Creates a composer.
     ///
@@ -208,19 +199,6 @@ struct AskComposer: View {
         // corners keep that radius, concentric with the circles at the
         // bottom corners (`AskComposerMetrics.corner`).
         .askGlass(.tint(capsuleTint), in: .rect(cornerRadius: corner, style: .circular))
-        #if os(iOS) || os(macOS)
-        // What the menu bar's Send and Stop act on (`AskCommands`), for the
-        // window this composer is in. The same actions object every pass,
-        // holding this pass's closures, so the value changes only when
-        // `sends` or `stops` does, not with every character typed.
-        .focusedSceneValue(\.askComposer, AskComposerCommand(
-            isThinking: isThinking,
-            draft: draft,
-            hasPhoto: hasPhoto,
-            isEnabled: isEnabled,
-            actions: commandActions.holding(send: onSend, stop: onStop)
-        ))
-        #endif
     }
 
     /// The most the capsule wears the accent: half, lighter than the question
@@ -554,15 +532,15 @@ enum AskComposerWords {
 
 #if os(iOS) || os(macOS)
 /// What the composer in the focused window can do, for the menu bar's Send
-/// and Stop (`AskCommands`): a value the composer hands up with
-/// `focusedSceneValue`, so the menu acts on the window it is in and reads no
-/// store in the scene's body.
+/// and Stop (`AskCommands`): a value its screen hands up with
+/// `focusedSceneValue` (`AskComposerMenuValue`), so the menu acts on the window
+/// it is in and reads no store in the scene's body.
 ///
 /// **Two flags and an object, and no closure.** SwiftUI can't compare a
 /// closure, so a value holding the composer's `send` and `stop` read as
-/// changed on every pass of the composer's body, which is every character
+/// changed on every pass of the body that builds it, which is every character
 /// typed, and ran `AskCommands`' body again each time. The actions object is
-/// the composer's for its life and compares by identity, so the value changes
+/// the screen's for its life and compares by identity, so the value changes
 /// only when the menu's items should.
 struct AskComposerCommand: Equatable {
     /// Whether there is a question to send, no turn in flight and the
@@ -592,21 +570,33 @@ extension AskComposerCommand {
     /// than whitespace or a photo waits, and no turn is in flight, Stop while
     /// one is, and neither while the composer is disabled.
     ///
-    /// **`isEnabled` is the composer's environment**, which `.disabled` on it
-    /// or on anything round it sets. `.disabled` reaches the composer's
-    /// controls and not the value it hands up, so without it ⌘Return sent the
-    /// draft from `AskScreen`'s can't-serve first screen, whose composer is
-    /// disabled (`composerIsDisabled`), and a failed thread took that
-    /// screen's place.
+    /// **`isEnabled` is the composer's**: `composerIsDisabled`, and `.disabled`
+    /// on anything round the screen. `.disabled` reaches the composer's
+    /// controls and not this value, so without it ⌘Return sent the draft from
+    /// `AskScreen`'s can't-serve first screen, whose composer is disabled, and
+    /// a failed thread took that screen's place.
     init(isThinking: Bool, draft: String, hasPhoto: Bool = false, isEnabled: Bool, actions: AskComposerActions) {
         let hasQuestion = AskComposer.hasSomethingToSend(draft: draft, hasPhoto: hasPhoto)
         self.init(sends: isEnabled && !isThinking && hasQuestion, stops: isEnabled && isThinking, actions: actions)
     }
+
+    /// What the composer on `store`'s screen offers now, `isEnabled` being what
+    /// is round the screen, with `actions` holding what it does.
+    init<Domain: AskDomain>(store: AskConversationStore<Domain>, isEnabled: Bool, actions: AskComposerActions) {
+        self.init(
+            isThinking: store.isThinking,
+            draft: store.draft,
+            hasPhoto: store.pendingPhoto != nil,
+            isEnabled: isEnabled && !store.composerIsDisabled,
+            actions: actions.holding(send: { store.ask(store.draft) }, stop: { store.stop(byReader: true) })
+        )
+    }
 }
 
 /// The composer's send and stop as the menu bar calls them
-/// (`AskComposerCommand`): handed the composer's closures as each pass of its
-/// body builds them, so a call runs what the composer would run now.
+/// (`AskComposerCommand`): handed them as each pass of the body that builds
+/// them runs (`AskComposerMenuValue`), so a call runs what the composer would
+/// run now.
 ///
 /// Not observable, and nothing reads it in a body: what it holds changing
 /// redraws nothing.
@@ -633,6 +623,31 @@ final class AskComposerActions {
 extension FocusedValues {
     /// The focused window's composer (`AskComposerCommand`).
     @Entry var askComposer: AskComposerCommand?
+}
+
+/// Hands the menu bar's Send and Stop their composer (`AskComposerCommand`),
+/// from the screen the composer is in.
+///
+/// **On the screen, beside its other two values, and not on the composer.**
+/// The composer is the content of a `safeAreaBar`, which SwiftUI builds as it
+/// lays the screen out, once the screen has handed up its own: a value from in
+/// there updated the scene's focused values a second time in the frame, and
+/// SwiftUI logged a fault for it each time a launch opened on Ask ("FocusedValue
+/// update tried to update multiple times per frame").
+///
+/// **A modifier of its own**, since it reads the draft: a keystroke runs this
+/// body, which draws nothing, and not the screen's (`AskComposerBar`).
+struct AskComposerMenuValue<Domain: AskDomain>: ViewModifier {
+    let store: AskConversationStore<Domain>
+    /// One object for the screen's life, holding each pass's closures, so the
+    /// value compares equal until what it says changes.
+    @State private var actions = AskComposerActions()
+    /// Whether what is round the screen leaves it enabled.
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content.focusedSceneValue(\.askComposer, AskComposerCommand(store: store, isEnabled: isEnabled, actions: actions))
+    }
 }
 #endif
 

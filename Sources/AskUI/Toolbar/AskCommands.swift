@@ -47,7 +47,7 @@ public import SwiftUI
 ///
 /// **Send and Stop beside it**, with the composer's own ⌘Return and ⌘., so
 /// the two shortcuts are in a menu where a reader can find them. They act on
-/// the composer in the focused window, which hands them up as it draws
+/// the composer in the focused window, whose screen hands them up as it draws
 /// (`AskComposerCommand`), so neither init needs more than it takes. What it
 /// hands up changes only when Send or Stop turns on or off: as the reader
 /// types, on the first character and the last one deleted, and as a turn

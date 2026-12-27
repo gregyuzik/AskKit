@@ -196,6 +196,34 @@ nonisolated private struct AskContrastVariantColor: ShapeStyle, Hashable {
         let thinking = AskComposerCommand(isThinking: true, draft: "", isEnabled: false, actions: actions)
         #expect(!thinking.stops)
     }
+
+    /// **The screen hands it up from its store**: Send asks the draft, and is
+    /// off where the screen's composer is, on a first screen that can't serve
+    /// or in a screen that is disabled.
+    @Test func theScreensMenuFollowsItsStore() async {
+        let store = makeStore(asker: ScriptedAsker(.init(events: [.answer(.of("An answer."))])))
+        await store.refresh()
+        let actions = AskComposerActions()
+        func command(isEnabled: Bool = true) -> AskComposerCommand {
+            AskComposerCommand(store: store, isEnabled: isEnabled, actions: actions)
+        }
+        #expect(!command().sends)
+        store.draft = "What's the oldest?"
+        #expect(command().sends)
+        #expect(!command(isEnabled: false).sends)
+
+        store.status.apply(.init(nextTier: nil, unavailability: .deviceNotEligible))
+        #expect(store.composerIsDisabled)
+        #expect(!command().sends)
+
+        store.status.apply(.init(nextTier: .onDevice))
+        command().send()
+        #expect(store.turns.map(\.question) == ["What's the oldest?"])
+        #expect(command().stops && !command().sends)
+        command().stop()
+        #expect(!store.isThinking)
+        await settle(store)
+    }
 }
 #endif
 
