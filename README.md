@@ -40,7 +40,7 @@
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://github.com/gregyuzik/AskKit/raw/main/docs/images/iphone-card-dark.png">
-    <img src="docs/images/iphone-card.png" width="30%" alt="A proposal on iPhone: &quot;Remind me to water the plants at 6 PM&quot;, answered with a card offering Add Reminder and Not now">
+    <img src="docs/images/iphone-card.png" width="30%" alt="A proposal on iPhone: &quot;Remind me to water the plants at 6 PM&quot;, answered with a card offering Add Reminder and Not Now">
   </picture>
 </p>
 
@@ -81,7 +81,7 @@ no dependencies.
 - **Answers you can measure.** `AskEvaluations` asks the model your own questions from your tests, scores
   each answer, and compares one wording with another.
 - **A screen that looks like your app.** Your accent color, your own tiles and mark, the composer in your
-  tab bar, and a menu on the Mac.
+  tab bar, and commands in the menu bar on the Mac and iPad.
 - **Private.** AskKit has no analytics and makes no network requests of its own.
 
 <p align="center">
@@ -111,7 +111,7 @@ In Xcode, choose File > Add Package Dependencies and enter `https://github.com/g
 
 ```swift
 platforms: [.iOS("27.3"), .macOS("27.3"), .visionOS("27.3")],
-dependencies: [.package(url: "https://github.com/gregyuzik/AskKit", from: "0.11.0")],
+dependencies: [.package(url: "https://github.com/gregyuzik/AskKit", from: "0.12.0")],
 // and in the target that shows the screen:
 dependencies: [
     .product(name: "AskCore", package: "AskKit"),
@@ -296,12 +296,14 @@ nonisolated struct SearchBooks: Tool {
 
 </details>
 
-Every tool you write keeps three rules:
+Every tool you write keeps four rules:
 
 - **Report every call.** Do the work inside `context.withToolCall`, and pass every row you show to
   `record(rows:)`. An answer's tiles can only show recorded rows.
 - **Return plain lines.** Pass every field through `AskPrompt.clamp`, and add no tags of your own: AskKit
   marks what is data for the model.
+- **Say when a read failed.** If your data can't be read, throw `AskError.couldNotReadData`. A tool that
+  returns "nothing found" instead has the model tell people that they own nothing.
 - **Write the search once.** `search(_:context:)` runs the tool's own code. AskKit calls it when a model
   answers without searching.
 
@@ -352,7 +354,7 @@ Run it on a device with Apple Intelligence, or on your Mac, and ask one of the s
 | Open an item from an answer | [Opening an item](docs/ADOPTING.md#opening-an-item) |
 | Answer from Siri and Shortcuts | [Siri and Shortcuts](docs/ADOPTING.md#siri-and-shortcuts) |
 | Let the model propose an action, or change a setting | [Actions and settings](docs/ADOPTING.md#actions-and-settings) |
-| Take photos, put the composer in the tab bar, or add the Mac menu, the settings card or tips | [Optional pieces](docs/ADOPTING.md#optional-pieces) |
+| Take photos, put the composer in the tab bar, or add the menu bar's commands, the settings card or tips | [Optional pieces](docs/ADOPTING.md#optional-pieces) |
 | Use Private Cloud Compute | [Private Cloud Compute](docs/ADOPTING.md#private-cloud-compute) |
 | Translate your part | [Localization](docs/ADOPTING.md#localization) |
 | Check that the answers are right | [Evaluating your answers](docs/EVALUATING.md) |
@@ -459,7 +461,7 @@ app's data in their own words.
 1. Before writing code, read README.md and docs/ADOPTING.md in that repository, and use
    only the API they and AskKit's doc comments name. Then study this app's data model: its
    types, where they are stored and how the app queries them.
-2. Add the Swift package https://github.com/gregyuzik/AskKit from "0.11.0" to the app
+2. Add the Swift package https://github.com/gregyuzik/AskKit from "0.12.0" to the app
    target, and link AskCore and AskUI. A file that uses both imports both. Set the
    deployment target to 27.3 or later on every platform.
 3. Choose the domain:
@@ -469,7 +471,8 @@ app's data in their own words.
    - The tools read none of the app's data: follow the README's "A domain without rows".
 4. Keep the rules for tools: do the work in context.withToolCall, record every row shown
    with record(rows:), clamp every field with AskPrompt.clamp and return plain lines with
-   no tags. Write instructions of a sentence or two.
+   no tags. Where the app's data can't be read, throw AskError.couldNotReadData. Write
+   instructions of a sentence or two.
 5. Make one seam with AppleModelSeam.make(privateCloudCompute: .undeclared), one
    AskEngine(domain:seam:) and one AskConversationStore(engine:), owned by the app and not
    by a view. Pass .declared only if the app's entitlements file grants
