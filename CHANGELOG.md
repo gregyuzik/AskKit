@@ -12,6 +12,11 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Fixed
+
+- **An answer or a question no longer loses its last line to "…" with room below it.** A turn offered a hair
+  less height than its words need, as in a narrow pane, gave up a whole line.
+
 ## [0.12.0] - 2026-12-26
 
 A name is bold as it is written, and the screen hears by itself that a model has finished downloading.
