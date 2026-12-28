@@ -3,15 +3,21 @@
 public import AskCore
 public import SwiftUI
 
-/// New Chat, Earlier Chats, Send and Stop in the menu bar on the Mac and on
-/// iPad, and the newest turn's Copy Question, Copy Answer, Edit & Resend and
-/// Ask Again.
+/// An Ask menu in the menu bar on the Mac and on iPad: New Chat, Earlier
+/// Chats, Send and Stop, and the newest turn's Copy Question, Copy Answer,
+/// Edit & Resend and Ask Again.
 ///
-/// An app's File menu is where a new-anything belongs, and a toolbar
-/// button alone leaves ⇧⌘N working only while the window has focus, and the
-/// shortcut undiscoverable otherwise. AskUI ships the item rather than leaving
-/// it to each host, so every host has the same item, in the same place, with
-/// the same shortcut.
+/// A toolbar button alone leaves ⇧⌘N working only while the window has focus,
+/// and the shortcut undiscoverable otherwise. AskUI ships the menu rather than
+/// leaving it to each host, so every host has the same items, in the same
+/// place, with the same shortcuts.
+///
+/// **A menu of its own, and not the File menu.** Under File they were eight
+/// items between the host's New and Close, most of them dimmed wherever Ask
+/// isn't on screen. Apple asks for app-specific menus for an app's own
+/// commands, between View and Window, with a title of one word (Human
+/// Interface Guidelines, "The menu bar"), and a `CommandMenu` goes there by
+/// itself, in the order the host declares its menus.
 ///
 /// **On iPad too**, whose menu bar shows a scene's commands as the Mac's does
 /// (Apple's "Building and customizing the menu bar with SwiftUI"). An iPhone
@@ -35,10 +41,9 @@ public import SwiftUI
 /// the scene's body again for every word an answer writes. `hasTurns` changes
 /// only when the thread goes from empty to not and back.
 ///
-/// `.newItem` is the standard placement: it puts the item under File, above
-/// the separator, where ⌘N's neighbors live. The shortcut matches
-/// `AskNewChatButton` exactly, since a menu item and a toolbar button that
-/// disagree about their key equivalent are worse than either alone.
+/// New Chat's shortcut matches `AskNewChatButton` exactly, since a menu item
+/// and a toolbar button that disagree about their key equivalent are worse
+/// than either alone.
 ///
 /// **Earlier Chats under it**, the toolbar's other item (`AskHistoryButton`):
 /// it opens the focused window's list, which its screen hands up
@@ -64,8 +69,8 @@ public import SwiftUI
 /// look it up as they run. Enabled while that thread has a turn, and Copy
 /// Answer once the turn's answer has words, as the bubble's menu offers it.
 /// No shortcuts, for them or for Earlier Chats: ⌘C is the system's Copy, and
-/// the keys left free are a host's to give. In the File menu rather than Edit, where a second Copy
-/// beside the system's would read as the same item.
+/// the keys left free are a host's to give. Here rather than in Edit, where a
+/// second Copy beside the system's would read as the same item.
 public struct AskCommands: Commands {
     private let isEnabled: Bool
     private let action: () -> Void
@@ -100,7 +105,9 @@ public struct AskCommands: Commands {
     }
 
     public var body: some Commands {
-        CommandGroup(after: .newItem) {
+        CommandMenu(
+            Text("Ask", bundle: #bundle, comment: "Title of the menu, in the menu bar on the Mac and iPad, that holds the Ask screen's commands: New Chat, Send, Copy Answer and the rest. One word, as the app names its Ask screen.")
+        ) {
             Button {
                 action()
             } label: {

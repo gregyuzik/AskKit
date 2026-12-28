@@ -2278,8 +2278,157 @@
         }
       }
     },
+    "Ask" : {
+      "comment" : "Title of the menu, in the menu bar on the Mac and iPad, that holds the Ask screen's commands: New Chat, Send, Copy Answer and the rest. One word, as the app names its Ask screen.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اسأل"
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeptat se"
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spørg"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar"
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demander"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "שאל"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tanya"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiedi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "質問"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "질문"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spør"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vragen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zapytaj"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perguntar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спросить"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fråga"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ถาม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запитати"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hỏi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提问"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提問"
+          }
+        }
+      }
+    },
     "Ask again" : {
-      "comment" : "Menu item that asks the same Ask question over, for a different answer; and the menu bar item, in the File menu, that asks the newest question over.",
+      "comment" : "Menu item that asks the same Ask question over, for a different answer; and the menu bar item, in the Ask menu, that asks the newest question over.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -3781,7 +3930,7 @@
       }
     },
     "Copy answer" : {
-      "comment" : "Menu item that copies the answer to the reader's Ask question to the clipboard; and the menu bar item, in the File menu, that copies the newest answer.",
+      "comment" : "Menu item that copies the answer to the reader's Ask question to the clipboard; and the menu bar item, in the Ask menu, that copies the newest answer.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -3936,7 +4085,7 @@
       }
     },
     "Copy question" : {
-      "comment" : "Menu item that copies the reader's own Ask question to the clipboard; and the menu bar item, in the File menu, that copies the newest question.",
+      "comment" : "Menu item that copies the reader's own Ask question to the clipboard; and the menu bar item, in the Ask menu, that copies the newest question.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -6058,7 +6207,7 @@
       }
     },
     "Edit & Resend" : {
-      "comment" : "Menu item that puts the reader's Ask question back in the composer to change and send again; and the menu bar item, in the File menu, that does it to the newest question.",
+      "comment" : "Menu item that puts the reader's Ask question back in the composer to change and send again; and the menu bar item, in the Ask menu, that does it to the newest question.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {

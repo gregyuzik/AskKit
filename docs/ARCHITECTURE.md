@@ -1661,12 +1661,12 @@ marked text, so the composer asks UIKit and AppKit as the Return comes in (`AskM
 visionOS, the first responder in the screen's window (`AskScreenWindow`); on the Mac, the active input
 context's client. Not yet watched with an input method on a device, nor on visionOS at all.
 ⌘Return sends, ⌘. stops and ⇧⌘N is New Chat; ⌘Return is the circle's keyboard shortcut, which that check
-doesn't see. On the Mac and iPad, `AskCommands` in the host's `.commands` puts New Chat, Earlier Chats
-(`AskHistoryCommand`), Send and Stop in the File
-menu, acting on the focused window's composer, then Copy Question, Copy Answer, Edit & Resend and Ask Again, the
-items of a question's menu (`AskQuestionBubble`), acting on the newest turn of the focused window's
-thread, which its screen hands up (`AskNewestTurnCommand`). Those four and Earlier Chats have no
-shortcuts: ⌘C is the system's Copy.
+doesn't see. On the Mac and iPad, `AskCommands` in the host's `.commands` is an Ask menu of its own between
+View and Window, where Apple's guidelines put an app's own commands: New Chat, Earlier Chats
+(`AskHistoryCommand`), Send and Stop, acting on the focused window's composer, then Copy Question, Copy
+Answer, Edit & Resend and Ask Again, the items of a question's menu (`AskQuestionBubble`), acting on the
+newest turn of the focused window's thread, which its screen hands up (`AskNewestTurnCommand`). Those four
+and Earlier Chats have no shortcuts: ⌘C is the system's Copy.
 
 **The circle** at the field's trailing end changes with the state:
 

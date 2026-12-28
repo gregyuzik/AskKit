@@ -12,6 +12,12 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+### Changed
+
+- **`AskCommands` is an Ask menu of its own**, between View and Window, on the Mac and iPad. Its items were in
+  the File menu, eight of them between the app's New and Close. They have the same order and shortcuts, and an
+  app changes nothing to get it, except a UI test or a help page that looks for them under File.
+
 ### Fixed
 
 - **An answer or a question no longer loses its last line to "…" with room below it.** A turn offered a hair

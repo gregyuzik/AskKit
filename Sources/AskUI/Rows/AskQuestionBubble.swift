@@ -338,20 +338,20 @@ struct AskQuestionBubble: View {
     /// else, where "Copy Question", "Cut" and "Share" opened at it (macOS
     /// 27.3).
     static var copyTitle: Text {
-        Text("Copy question", bundle: #bundle, comment: "Menu item that copies the reader's own Ask question to the clipboard; and the menu bar item, in the File menu, that copies the newest question.")
+        Text("Copy question", bundle: #bundle, comment: "Menu item that copies the reader's own Ask question to the clipboard; and the menu bar item, in the Ask menu, that copies the newest question.")
     }
 
     /// Also the prose's VoiceOver action (`AskAnswerProse`).
     static var copyAnswerTitle: Text {
-        Text("Copy answer", bundle: #bundle, comment: "Menu item that copies the answer to the reader's Ask question to the clipboard; and the menu bar item, in the File menu, that copies the newest answer.")
+        Text("Copy answer", bundle: #bundle, comment: "Menu item that copies the answer to the reader's Ask question to the clipboard; and the menu bar item, in the Ask menu, that copies the newest answer.")
     }
 
     static var editTitle: Text {
-        Text("Edit & Resend", bundle: #bundle, comment: "Menu item that puts the reader's Ask question back in the composer to change and send again; and the menu bar item, in the File menu, that does it to the newest question.")
+        Text("Edit & Resend", bundle: #bundle, comment: "Menu item that puts the reader's Ask question back in the composer to change and send again; and the menu bar item, in the Ask menu, that does it to the newest question.")
     }
 
     static var askAgainTitle: Text {
-        Text("Ask again", bundle: #bundle, comment: "Menu item that asks the same Ask question over, for a different answer; and the menu bar item, in the File menu, that asks the newest question over.")
+        Text("Ask again", bundle: #bundle, comment: "Menu item that asks the same Ask question over, for a different answer; and the menu bar item, in the Ask menu, that asks the newest question over.")
     }
 }
 
