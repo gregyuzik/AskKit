@@ -232,6 +232,12 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                 .environment(\.askArrivalFirstStep, evidenceStep + 4)
             }
         }
+        // **As tall as its words need, whatever height it is offered.** A stack
+        // a hair short of that takes a whole line from the text that can give
+        // one up, and it ends in "…" with room below it: the prose first, and
+        // with the prose alone fixed, the question. So the row is fixed and not
+        // each text in it. The thread scrolls, so a row has no height to fit.
+        .fixedSize(horizontal: false, vertical: true)
         // Whether what this turn brings with it arrives drawn in
         // (`AskArrival`): only on the turn that has just ended, so a restored
         // thread, a chat opened from history and every turn above the newest
