@@ -22,17 +22,20 @@ extension View {
     /// rather than the rectangle round its frame. Nothing on the Mac, where
     /// SwiftUI's hover effects don't exist.
     ///
-    /// **Said outright, not left to the style.** Whether `.plain` lights its
-    /// label on visionOS and under the pointer, and in what shape, isn't
-    /// written down, and a button style of AskKit's own (`AskChatsPane`'s rows)
-    /// lights nothing. So every bare button names its effect and the shape it
+    /// **Said outright, not left to the style.** On visionOS `.plain` lights
+    /// its label by itself, 4 pt outside it and whatever its
+    /// `.contentShape(.hoverEffect, …)`; under an iPad's pointer it lights
+    /// nothing, and nor does a button style of AskKit's own (`AskChatsPane`'s
+    /// rows) on either. So every bare button names its effect and the shape it
     /// lights in. `.contentShape(.hoverEffect, …)` shapes only the light: what
     /// starts it is the button's own hit region (`.interaction`).
     ///
+    /// **And the style's own light is taken away**, or on visionOS the two
+    /// shine at once. `defaultHoverEffect(_:)` is how Apple's page replaces the
+    /// effect a system button style brings, and `.empty` leaves none.
+    ///
     /// **Not while the button is disabled**, read from the environment, so a
     /// `.disabled` outside this modifier turns the light off with the button.
-    ///
-    /// Not yet looked at on the visionOS simulator or under an iPad's pointer.
     func askHoverEffect(in shape: some Shape) -> some View {
         modifier(AskHoverEffect(shape: shape))
     }
@@ -69,6 +72,8 @@ private struct AskHoverEffect<HoverShape: Shape>: ViewModifier {
         content
         #else
         content
+            // The style's own light, not this one, which is named outright.
+            .defaultHoverEffect(.empty)
             .contentShape(.hoverEffect, shape)
             .hoverEffect(.highlight, isEnabled: isEnabled)
         #endif
