@@ -30,9 +30,10 @@ extension View {
     /// lights in. `.contentShape(.hoverEffect, …)` shapes only the light: what
     /// starts it is the button's own hit region (`.interaction`).
     ///
-    /// **And the style's own light is taken away**, or on visionOS the two
+    /// **And on visionOS the style's own light is taken away**, or the two
     /// shine at once. `defaultHoverEffect(_:)` is how Apple's page replaces the
-    /// effect a system button style brings, and `.empty` leaves none.
+    /// effect a system button style brings, and `.empty`, which iOS doesn't
+    /// have, leaves none.
     ///
     /// **Not while the button is disabled**, read from the environment, so a
     /// `.disabled` outside this modifier turns the light off with the button.
@@ -72,8 +73,10 @@ private struct AskHoverEffect<HoverShape: Shape>: ViewModifier {
         content
         #else
         content
+            #if os(visionOS)
             // The style's own light, not this one, which is named outright.
             .defaultHoverEffect(.empty)
+            #endif
             .contentShape(.hoverEffect, shape)
             .hoverEffect(.highlight, isEnabled: isEnabled)
         #endif
