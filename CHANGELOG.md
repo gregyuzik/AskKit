@@ -16,6 +16,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 - **An answer or a question no longer loses its last line to "…" with room below it.** A turn offered a hair
   less height than its words need, as in a narrow pane, gave up a whole line.
+- **On Vision Pro a button lights once as the reader looks at it.** The suggested questions, the composer's
+  buttons, the evidence line and AskKit's other plain buttons lit twice, once in their own shape and once
+  4 points outside it, so they shone too bright.
 
 ## [0.12.0] - 2026-12-26
 

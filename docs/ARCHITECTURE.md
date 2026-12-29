@@ -1856,7 +1856,7 @@ what it is.
     its frame (`askHoverEffect(in:)`): the composer's circles and the face's, the chips' outlines, the
     pill, the pending photo's Remove, the thumbs, the evidence line, the default tiles' corners, and the
     chats pane's rows and trash. Nothing lights while disabled, nor on the Mac, which has no hover
-    effect. Not yet looked at on the visionOS simulator or under an iPad's pointer.
+    effect. It is the button's only light: the one visionOS's plain style brings is taken away.
   - On the Mac every glyph alone shows a help tag, in the words VoiceOver reads for it (`askHelp(_:)`):
     the send circle, the accessory button, the pending photo's Remove, the thumbs and the chats pane's
     trash. Only there: `.help` is also the accessibility hint, so on iOS and visionOS VoiceOver would
