@@ -1,0 +1,178 @@
+#if canImport(FoundationModels) && !os(tvOS)
+
+import AskActions
+import Foundation
+import FoundationModels
+import Synchronization
+import Testing
+@testable import AskCore
+
+/// An order's way to its card, with the forms the model fills in written out:
+/// what is known is offered, and what isn't is said or asked.
+struct AskOrderTests {
+    private let books = BookActions()
+
+    private func desk(_ forms: [String] = [], locale: String = "en_US", on books: BookActions? = nil) -> AskOrderDesk {
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+        seam.session(for: .onDevice).forms.withLock { $0 = forms.map { .success($0) } }
+        return AskOrderDesk(
+            actions: (books ?? self.books).actions, filler: AskFormFiller(seam: seam, clock: .continuous), log: FakeLogSink(),
+            locale: Locale(identifier: locale), deadline: .now + .seconds(45)
+        )
+    }
+
+    private func take(_ id: String?, _ thing: String = "", _ request: String, forms: [String] = [], locale: String = "en_US") async throws -> AskOrderStep {
+        try await desk(forms, locale: locale).take(AskPick(kind: .order(id), thing: thing, isFirstOfSeveral: false), for: id, of: request)
+    }
+
+    // MARK: - The thing
+
+    @Test(arguments: [("Emma", "emma"), ("emma", "emma"), ("the book Emma", "emma"), ("hobbit", "hobbit"), ("", "hobbit")])
+    func aThingIsFoundByItsWords(words: String, id: String) async throws {
+        let step = try await take("return", words, "The Hobbit is back")
+        #expect(step.values == ["book": .text(id)])
+    }
+
+    /// A name they wrote is the only one looked for. One the model put in its
+    /// place, or a thing the last card was about, isn't theirs.
+    @Test(arguments: [
+        ("Ulysses", "Lend Ulysses to Emma", [String]()), ("Der kleine Hobbit", "The Hobbit is back", ["hobbit"]), ("Emma", "It is back", ["emma"]),
+        ("dune", "dune", ["dune"]), ("messiah dune", "messiah dune", ["messiah"]), ("une", "une", [])
+    ])
+    func wordsMatchTheirOwnThingAlone(name: String, request: String, ids: [String]) {
+        let things = books.books.map { AskThing($0.id, $0.title) }
+        #expect(AskThingWords(name, in: request).matches(among: things).map(\.id) == ids)
+    }
+
+    @Test func aNameNothingHasIsSaid() async throws {
+        #expect(try await take("return", "Ulysses", "Ulysses is back").said?.contains("Ulysses") == true)
+    }
+
+    @Test func noNameIsAsked() async throws {
+        let question = try #require(try await take("return", "", "It is back").question)
+        #expect(question.need.name == "book" && question.choices.isEmpty)
+    }
+
+    @Test func aNameTwoHaveIsTheReadersToChoose() async throws {
+        books.books = [.init(id: "a", title: "Dune", year: "1965"), .init(id: "b", title: "Dune", year: "2003"), .init(id: "c", title: "Dune", year: "2003")]
+        let desk = desk([#"{"borrower":"Sam"}"#])
+        let step = try await desk.take(AskPick(kind: .order("lend"), thing: "Dune", isFirstOfSeveral: false), for: "lend", of: "Lend Dune to Sam")
+        let question = try #require(step.question)
+        #expect(question.choices.map(\.title) == ["Dune (1965)", "Dune (2003)", "Dune (2003) 2"])
+        // The rest of the order goes on once one is chosen.
+        #expect(try await desk.take(try #require(question.choice("Dune (2003)")), for: question).question?.need.name == "borrower")
+    }
+
+    /// "Is back" is about the one that was lent, where two have the name.
+    @Test func whatTheActionRefusesIsNoChoice() async throws {
+        books.books = [.init(id: "a", title: "Dune"), .init(id: "b", title: "Dune", borrower: "Ana")]
+        #expect(try await take("return", "Dune", "Dune is back").values == ["book": .text("b")])
+    }
+
+    @Test func aRefusalIsSaidInPlaceOfACard() async throws {
+        #expect(try await take("return", "Dune", "Dune is back").said == "Dune isn't lent.")
+        // Known from the thing alone, and before a form is filled in.
+        #expect(try await take("lend", "Emma", "Lend Emma to Sam").said == "Ana has it.")
+    }
+
+    @Test func manyFitAndFiveAreShown() async throws {
+        books.books = (1...7).map { .init(id: "\($0)", title: "Dune \($0)", borrower: "Ana") }
+        let question = try #require(try await take("return", "Dune", "Dune is back").question)
+        #expect(question.choices.count == 5 && question.text == AskOrderLines.whichOfMany)
+    }
+
+    @Test func severalThingsAreOneCardWhereTheActionTakesThem() async throws {
+        let step = try await take("delete", "Emma and Dune Messiah", "Delete Emma and Dune Messiah", forms: [#"{"book":["Emma","Dune Messiah"]}"#])
+        #expect(step.values == ["book": .list(["emma", "messiah"])])
+    }
+
+    @Test func oneOfSeveralThatIsntThereIsSaid() async throws {
+        #expect(try await take("delete", "", "Delete Emma and Ulysses", forms: [#"{"book":["Emma","Ulysses"]}"#]).said?.contains("Ulysses") == true)
+    }
+
+    // MARK: - The values
+
+    @Test func valuesComeFromOneForm() async throws {
+        #expect(try await take("lend", "Dune", "Lend Dune to Sam", forms: [#"{"borrower":"Sam"}"#]).question?.choices.map(\.title) == nil)
+        #expect(try await take("lend", "Dune Messiah", "Lend Dune Messiah to Sam", forms: [#"{"borrower":"Sam"}"#]).values
+            == ["book": .text("messiah"), "borrower": .text("Sam")])
+        #expect(try await take("theme", "", "Go dark", forms: [#"{"theme":"night"}"#]).values == ["theme": .text("night")])
+        #expect(try await take("rate", "Emma", "Give Emma 4 stars", forms: [#"{"stars":4}"#]).values?["stars"] == .number(4))
+    }
+
+    /// A name nobody said is made up, and is asked for.
+    @Test func aTextTheReaderDidntSayIsAskedFor() async throws {
+        let question = try #require(try await take("lend", "Dune Messiah", "Lend Dune Messiah", forms: [#"{"borrower":"John"}"#]).question)
+        #expect(question.text == "Lend it to whom?")
+    }
+
+    @Test func aNumberOutOfRangeIsAskedForAgain() async throws {
+        let question = try #require(try await take("rate", "Emma", "Give Emma 9 stars", forms: [#"{"stars":9}"#]).question)
+        #expect(question.need.name == "stars" && question.choices.map(\.title) == ["1", "2", "3", "4", "5"])
+    }
+
+    @Test func hoursAndLengthsAreReadByCode() async throws {
+        #expect(try await take("quiet", "", "Be quiet from 22:00 to 07:00", forms: [#"{"hours":"22:00 to 07:00"}"#]).values == ["hours": .text("22:00-07:00")])
+        #expect(try await take("remind", "", "Remind me in half an hour", forms: [#"{"length":"half an hour"}"#]).values == ["length": .number(1800)])
+        // The model's words aren't the reader's: theirs are read.
+        #expect(try await take("remind", "", "Erinnere mich in zwei Stunden", forms: [#"{"length":"two hours"}"#], locale: "de_DE").values == ["length": .number(7200)])
+    }
+
+    @Test func aFormThatFailsLeavesTheValuesToAsk() async throws {
+        let question = try #require(try await take("rate", "Emma", "Give Emma 4 stars").question)
+        #expect(question.need.name == "stars")
+    }
+
+    @Test func anAnswerInWordsIsReadByCodeWhereItCanBe() async throws {
+        let desk = desk(["{}"])
+        let question = try #require(try await desk.take(AskPick(kind: .order("remind"), thing: "", isFirstOfSeveral: false), for: "remind", of: "Remind me").question)
+        #expect(question.text == AskOrderLines.question(for: question.need))
+        #expect(try await desk.take("in 20 minutes", naming: "", for: question).values == ["length": .number(1200)])
+    }
+
+    // MARK: - What can't be done
+
+    @Test func whatIsntCoveredSaysSo() async throws {
+        #expect(try await take("sell", "Dune", "Sell Dune").said == "Selling is done in the shop.")
+        for id in ["print", nil] {
+            let line = try #require(try await take(id, "Dune", "Print a label for Dune").said)
+            #expect(line.contains("Mark as Lent") && line.contains("Quiet Hours"))
+        }
+    }
+
+    @Test func theFirstOfSeveralOrdersSaysItIsOne() async throws {
+        let step = try await desk().take(AskPick(kind: .order("clear"), thing: "", isFirstOfSeveral: true), for: "clear", of: "Clear it and go dark")
+        #expect(step.card?.isFirstOfSeveral == true)
+    }
+
+    // MARK: - The list
+
+    @Test func anActionNothingCanFindAThingForIsLeftOut() async throws {
+        let list = AskActionList {
+            AskAction(id: "open", title: "Open", systemImage: "book", needs: AskNeed<String>.thing("book"), opens: .page)
+            AskAction(id: "none", title: "Statistics", systemImage: "chart.bar", needs: .nothing, opens: .page)
+        }
+        let actions = AskChatActions(list)
+        #expect(actions.offerable.map(\.id) == ["none"])
+        // It, and an id the pick keeps for itself.
+        #expect(actions.mistakes.count == 2)
+        #expect(books.actions.mistakes.isEmpty)
+    }
+
+    /// The forms themselves are ones the framework takes.
+    @Test func everyFormIsASchema() throws {
+        #expect(throws: Never.self) { try AskPicker(actions: books.actions, asked: "Which?").form() }
+        for action in books.actions.offerable where !action.needs.isEmpty {
+            #expect(throws: Never.self) { try AskValueForm(action: action, needs: action.needs).form() }
+        }
+    }
+}
+
+nonisolated private extension AskOrderStep {
+    var card: AskProposal? { if case .card(let card, _) = self { card } else { nil } }
+    var values: [String: AskActionValue]? { card?.payload(as: AskActionRequest.self)?.values }
+    var question: AskOrderQuestion? { if case .asks(let question) = self { question } else { nil } }
+    var said: String? { if case .says(let line) = self { line } else { nil } }
+}
+
+#endif

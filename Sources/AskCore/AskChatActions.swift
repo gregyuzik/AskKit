@@ -50,29 +50,30 @@ nonisolated public struct AskUncoveredAction: Sendable, Identifiable {
 
 nonisolated extension AskThingWords {
     /// The things among `things` these words can mean, by title: those named
-    /// so, whatever their case and accents, or else those whose title the words
-    /// hold ("the Hobbit book") or that hold every one of the words ("ring
-    /// lord"), or else those the whole request names.
+    /// so, whatever their case and accents, or else those whose title holds
+    /// every one of the words ("ring lord"), or else those whose title the
+    /// words hold ("the Hobbit book").
     ///
     ///     .thing("book").found { @MainActor words in
     ///         words.matches(among: library.books.map { AskThing($0.id, $0.title) })
     ///     }
     ///
-    /// Empty where nothing fits, and never the nearest.
+    /// With no name, or with one the reader didn't write and nothing has, as
+    /// where the model translated it, those the whole request names. Empty
+    /// where nothing fits, and never the nearest.
     public func matches(among things: [AskThing]) -> [AskThing] {
-        guard !name.isEmpty else { return named(in: request, among: things) }
-        let same = things.filter { AskMatching.isTitle($0.title, named: name) }
-        if !same.isEmpty { return same }
-        let inside = named(in: name, among: things)
-        if !inside.isEmpty { return inside }
-        let words = AskMatching.words(of: name)
-        let holding = words.isEmpty ? [] : things.filter { thing in words.allSatisfy { AskMatching.opensAWord($0, of: thing.title) } }
-        return holding.isEmpty ? named(in: request, among: things) : holding
+        let found = name.isEmpty ? [] : named(among: things)
+        // A name they did write is the only one looked for: in "lend Ulysses to
+        // Emma", with no Ulysses, Emma is no book of theirs.
+        guard found.isEmpty, name.isEmpty || !AskMatching.says(name, in: request) else { return found }
+        return AskMatching.named(in: request, among: things)
     }
 
-    /// The things `text` names, but for one named only inside another's longer
-    /// title: "Dune Messiah" is not Dune.
-    private func named(in text: String, among things: [AskThing]) -> [AskThing] {
-        AskMatching.named(in: text, among: things)
+    private func named(among things: [AskThing]) -> [AskThing] {
+        let same = things.filter { AskMatching.isTitle($0.title, named: name) }
+        guard same.isEmpty else { return same }
+        let words = AskMatching.words(of: name)
+        let holding = words.isEmpty ? [] : things.filter { thing in words.allSatisfy { AskMatching.opensAWord($0, of: thing.title) } }
+        return holding.isEmpty ? AskMatching.named(in: name, among: things) : holding
     }
 }

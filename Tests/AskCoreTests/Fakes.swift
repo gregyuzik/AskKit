@@ -1,5 +1,6 @@
 #if canImport(FoundationModels) && !os(tvOS)
 
+import AskActions
 import CoreGraphics
 import Foundation
 import FoundationModels
@@ -703,6 +704,23 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
         heldPrewarm.letGo()
     }
 
+    /// The forms this tier's sessions fill in, in order, each as JSON or what
+    /// it throws. Nil, for sessions that can't fill one in, as a host's own.
+    let forms = Mutex<[Result<String, any Error>]?>(nil)
+    /// The prompt of each form asked for, in order.
+    let formPrompts = Mutex<[String]>([])
+    /// Where a form can be made to wait: a slow one, or one that was let go of.
+    let formHold = CancellableHold()
+
+    func fill(prompt: String) async throws -> GeneratedContent? {
+        formPrompts.withLock { $0.append(prompt) }
+        await formHold.pass()
+        try Task.checkCancellation()
+        guard forms.withLock({ $0 }) != nil else { return nil }
+        let next = forms.withLock { $0?.isEmpty == false ? $0?.removeFirst() : nil }
+        return try next.map { try GeneratedContent(json: $0.get()) }
+    }
+
     func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data? {
         feedbackRequests.withLock { $0.append(sentiment) }
         return Data("attachment-\(sentiment.rawValue)".utf8)
@@ -764,6 +782,10 @@ nonisolated final class FakeBuiltSession: AskSession, @unchecked Sendable {
         reasoningLevel: AskReasoningLevel?
     ) async throws -> Content {
         try await base.respond(type, images: images, prompt: prompt, temperature: temperature, reasoningLevel: reasoningLevel)
+    }
+
+    func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent? {
+        try await base.fill(prompt: prompt)
     }
 
     func prewarm(promptPrefix: String) async {
@@ -1090,6 +1112,8 @@ nonisolated struct FakeDomain: AskDomain {
     /// Outranks `deadline` while set. A class, for `instructionsFor`'s reason.
     let deadlineOverride = DeadlineOverride()
     var deterministic: AskAnswer<FakeRow>?
+    /// What the chat can do. None, as the framework's default has.
+    var chatActions: AskChatActions?
     /// Thrown by `deterministicAnswer(for:)` in place of `deterministic`, as a
     /// domain's hook throws when the answer it builds doesn't encode.
     var deterministicError: (any Error)?
@@ -1312,11 +1336,13 @@ nonisolated final class FakeLogSink: AskLogSink, @unchecked Sendable {
     let routings = Mutex<[String]>([])
     let discards = Mutex<[AskDiscard]>([])
     let feedbacks = Mutex<[AskFeedback]>([])
+    let picks = Mutex<[AskPickReport]>([])
 
     func turn(_ stats: AskTurnStats) { turns.withLock { $0.append(stats) } }
     func routing(_ line: String) { routings.withLock { $0.append(line) } }
     func discard(_ discard: AskDiscard) { discards.withLock { $0.append(discard) } }
     func feedback(_ feedback: AskFeedback) { feedbacks.withLock { $0.append(feedback) } }
+    func pick(_ report: AskPickReport) { picks.withLock { $0.append(report) } }
 }
 
 // MARK: - Convenience

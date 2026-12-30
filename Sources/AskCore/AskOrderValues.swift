@@ -39,7 +39,8 @@ nonisolated struct AskValueForm: Sendable {
         case .choice(let choices): DynamicGenerationSchema(name: need.name, anyOf: choices.map(\.id))
         // The range isn't the model's to keep to: held to it, one writes the
         // nearest number it may for a number out of it.
-        case .number(_, let isWhole): isWhole ? DynamicGenerationSchema(type: Int.self) : DynamicGenerationSchema(type: Double.self)
+        case .number(_, isWhole: true): DynamicGenerationSchema(type: Int.self)
+        case .number: DynamicGenerationSchema(type: Double.self)
         case .things(_, let limit): DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(type: String.self), maximumElements: limit)
         // Days, times and lengths among them: a model copies words well and
         // turns them into numbers badly (`AskTimeWords`).
@@ -89,13 +90,13 @@ nonisolated struct AskValueReader: Sendable {
             return .value(.number(number))
         case .text(let limit):
             // Held to the reader's own words: a name nobody said is made up.
-            guard let text = text(of: need, in: form), isSaid(text) else { return .notSaid }
+            guard let text = text(of: need, in: form), AskMatching.says(text, in: said) else { return .notSaid }
             return text.count <= limit ? .value(.text(text)) : .unclear([])
         default:
             guard let text = text(of: need, in: form) else { return .notSaid }
             // One that isn't the reader's own words, as "Saturday" for
             // "Samstag", says only that there is something to read.
-            return value(of: need, in: isSaid(text) ? text : said)
+            return value(of: need, in: AskMatching.says(text, in: said) ? text : said)
         }
     }
 
@@ -143,16 +144,6 @@ nonisolated struct AskValueReader: Sendable {
     private func text(of need: AskAnyNeed, in form: GeneratedContent) -> String? {
         let text = (try? form.value(String.self, forProperty: need.name))?.trimmingCharacters(in: .whitespacesAndNewlines)
         return text?.isEmpty == false ? text : nil
-    }
-
-    /// Whether the reader said `text`, whatever its case, accents, spaces and
-    /// punctuation.
-    private func isSaid(_ text: String) -> Bool {
-        func letters(_ text: String) -> String {
-            String(text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber })
-        }
-        let text = letters(text)
-        return !text.isEmpty && letters(said).contains(text)
     }
 
     /// `named` as a value where it can only be one, and otherwise as what it

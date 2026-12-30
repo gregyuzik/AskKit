@@ -27,6 +27,16 @@ nonisolated package enum AskMatching {
         AskAnswer<AskThingRow>.mentioned(in: text, among: things.map { AskThingRow(thing: $0) }).map(\.thing)
     }
 
+    /// Whether `request` holds `text`, whatever its case, accents, spaces and
+    /// punctuation: what a model says the reader wrote, and what they did.
+    static func says(_ text: String, in request: String) -> Bool {
+        func letters(_ text: String) -> String {
+            String(text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber })
+        }
+        let text = letters(text)
+        return !text.isEmpty && letters(request).contains(text)
+    }
+
     /// The words of `name` long enough to look for: two characters, or one in a
     /// script whose words are.
     static func words(of name: String) -> [String] {
