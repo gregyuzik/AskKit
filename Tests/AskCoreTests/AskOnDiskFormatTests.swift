@@ -353,13 +353,15 @@ import Testing
 
     /// Every form a turn's undo record is written in.
     private let undos: [AskUndoRecord] = {
-        let value = Data(#"{"was":"office"}"#.utf8)
+        let value = Data(#"{"was":"office"}"#.utf8), file = UUID(uuidString: "6F9619FF-8B86-D011-B42D-00C04FC964FF")
         return [
             AskUndoRecord(value: value),
             AskUndoRecord(value: value, asked: 1, line: "Marked Abbey Road as lent."),
             AskUndoRecord(value: nil, asked: 1),
             AskUndoRecord(value: value, asked: 1, refusal: .init(line: "Abbey Road was moved since.")),
-            AskUndoRecord(value: value, asked: 1, refusal: .init(line: nil))
+            AskUndoRecord(value: value, asked: 1, refusal: .init(line: nil)),
+            AskUndoRecord(value: nil, kept: file),
+            AskUndoRecord(value: nil, kept: file, asked: 1, line: "Marked Abbey Road as lent.")
         ]
     }()
 
