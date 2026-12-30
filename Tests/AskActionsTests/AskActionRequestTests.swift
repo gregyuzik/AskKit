@@ -23,14 +23,14 @@ struct AskActionRequestTests {
     }
 
     @Test func eachKindOfValueComesBackAsItWas() throws {
-        let need = AskNeed<((Bool, Int, Double), (AskDay, AskHours.Time, AskHours))>.all(
+        let need = AskNeed<((Bool, Int, Double), (AskDay, AskClockTime, AskHours))>.all(
             .all(.onOff(), .number("stars", in: 1...5), .number("price", in: 0...1_000)),
             .all(.day("day"), .time("time"), .hours("hours"))
         )
         let action = AskAction(id: "all", title: "All", systemImage: "star", needs: need, opens: .page)
         let day = try #require(AskDay(year: 2027, month: 2, day: 28))
-        let time = try #require(AskHours.Time(hour: 7, minute: 5))
-        let night = try AskHours(from: #require(AskHours.Time(hour: 22)), to: #require(AskHours.Time(hour: 6, minute: 30)))
+        let time = try #require(AskClockTime(hour: 7, minute: 5))
+        let night = try AskHours(from: #require(AskClockTime(hour: 22)), until: #require(AskClockTime(hour: 6, minute: 30)))
         let request = action.request((true, 4, 19.5), (day, time, night))
         #expect(request.values == [
             "on": .flag(true), "stars": .number(4), "price": .number(19.5), "day": .text("2027-02-28"),
@@ -123,7 +123,7 @@ struct AskActionRequestTests {
 
     @Test(arguments: ["24:00", "7:05", "07:60", "0705", "07:05:00", "-1:05", "+7:05", ""])
     func aTimeThatIsNotOneIsNotRead(_ text: String) {
-        #expect(AskHours.Time(text) == nil)
+        #expect(AskClockTime(text) == nil)
         #expect(AskHours(text + "-07:00") == nil)
     }
 

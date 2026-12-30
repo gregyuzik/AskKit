@@ -1,0 +1,1049 @@
+import AskActions
+
+/// Reads the hours and the lengths a text names. `AskTimeWords` says what for.
+nonisolated struct AskHourReader {
+    /// One place in the text that names hours.
+    struct Expression {
+        /// The first token it takes, once `expressions()` has it.
+        var start = 0
+        var end: Int
+        var readings: [AskNamedHours]
+        var isUnsure = false
+        /// Whether it could as well be a length: "2 heures".
+        var isMaybeLength = false
+        /// The parts of the day its hours are said with.
+        var parts: [AskPartOfDay] = []
+    }
+
+    /// One time, with every hour it can be.
+    private struct Time {
+        var end: Int
+        /// Minutes after midnight.
+        var minutes: [Int]
+        /// Whether the hour can only be one of a 24-hour clock's: "22", "07".
+        var is24Hour = false
+        /// Whether nothing says which half of the day it is in.
+        var isOpen = false
+        /// Whether a colon, "o'clock" or "in the morning" makes it a time.
+        var hasClock = false
+        /// Whether what makes it a time is a word for hours too: "2 heures".
+        var isMaybeLength = false
+        /// Whether "at" is before it, or a part of the day.
+        var hasLead = false
+        var isSpelled = false
+        var isUnsure = false
+        /// The hour alone, where minutes were said with it.
+        var hourAlone: [Int] = []
+        var part: AskPartOfDay?
+        var before = Before()
+    }
+
+    /// What was said before a number that its hour depends on.
+    private struct Before {
+        var part: AskPartOfDay?
+        var half: AskHourWord?
+        var isSmallHours = false
+
+        /// Whether what was said has `hour` in it.
+        func holds(_ hour: Int) -> Bool {
+            if let half { return (half == .pm) == (hour >= 12) }
+            return part?.hours.contains(hour) == true
+        }
+    }
+
+    private let tokens: [AskTimeText.Token]
+    private let lexicon: AskTimeLexicon
+    private let hourMatches: [[(count: Int, value: AskHourTerm)]]
+    private let partMatches: [[(count: Int, value: AskPartTerm)]]
+    private let dayCounts: [Int]
+
+    init(_ tokens: [AskTimeText.Token], lexicon: AskTimeLexicon) {
+        self.tokens = tokens
+        self.lexicon = lexicon
+        hourMatches = tokens.indices.map { lexicon.hours.matches(at: $0, in: tokens) }
+        partMatches = tokens.indices.map { lexicon.parts.matches(at: $0, in: tokens) }
+        dayCounts = tokens.indices.map { lexicon.days.matches(at: $0, in: tokens).first?.count ?? 0 }
+    }
+
+    // MARK: Hours
+
+    func expressions() -> [Expression] {
+        var found: [Expression] = []
+        var at = 0
+        while at < tokens.count {
+            if var expression = expression(at: at) {
+                expression.start = at
+                found.append(expression)
+                at = max(expression.end, at + 1)
+            } else {
+                at += unread(at: at)
+            }
+        }
+        return found
+    }
+
+    /// How many tokens to pass over where nothing was read, so that no part of
+    /// a longer phrase is read by itself: "twenty-one" isn't one.
+    private func unread(at index: Int) -> Int {
+        let part = partMatches[index].first?.count ?? 0
+        guard let count = hourMatches[index].first?.count, count >= part else { return max(part, 1) }
+        let isBeforeHour = longest(at: index).contains { match in
+            switch match.value.kind {
+            case .leadingHalf, .offset: true
+            default: false
+            }
+        }
+        return isBeforeHour ? 1 : count
+    }
+
+    private func expression(at start: Int) -> Expression? {
+        var index = start
+        var shared: AskPartOfDay?
+        if let part = part(at: start) {
+            let next = afterDays(start + part.count)
+            if frame(at: next) != nil { (shared, index) = (part.term.part, next) }
+        }
+        guard let frame = frame(at: index) else {
+            guard let first = time(at: start) else { return nil }
+            return named(first, from: start)
+        }
+        guard var first = time(at: index + frame.count, before: Before(part: shared), hasLead: true) else { return nil }
+        if frame.words.isDisjoint(with: [.from, .between, .after]) {
+            guard isTime(&first, from: index, isFramed: true) else { return nil }
+            // Dutch's "voor 2 uur" is before two, and for two hours.
+            first.isMaybeLength = first.isMaybeLength && count(.lasting, at: index) != nil
+            first.end += count(.untilPost, at: first.end) ?? 0
+            return expression(first) { .until($0) }
+        }
+        if let second = second(after: first, isBetween: frame.words.contains(.between)) {
+            return span(first, second.time, isDash: second.isDash, end: second.end, from: index, isFramed: true)
+        }
+        // "From 2 to 3 days": its other end is no time, so neither is it.
+        guard first.hasClock || !isJoinedToNumber(first.end) else { return nil }
+        guard frame.words.contains(.after), isTime(&first, from: index, isFramed: true) else { return nil }
+        first.end += count(.afterPost, at: first.end) ?? 0
+        return expression(first) { .after($0) }
+    }
+
+    /// The hours a time names that no word like "after" comes before.
+    private func named(_ time: Time, from start: Int) -> Expression? {
+        var first = time
+        // Before a stretch: Turkish's "9'a 10 var" is ten to nine, and no 9 to 10.
+        if var moved = moved(first) {
+            guard isTime(&moved, from: start) else { return nil }
+            return expression(moved) { .at($0) }
+        }
+        if let second = second(after: first, isBetween: false) {
+            var expression = span(first, second.time, isDash: second.isDash, end: second.end, from: start, isFramed: false)
+            // "Ten to seven" is a stretch, and 6:50.
+            if first.isSpelled, let minutes = clockMinutes(at: start), let to = count(.minutesTo, at: minutes.end),
+               !first.hasClock, let hour = clock(at: minutes.end + to, before: Before()) {
+                expression?.readings += shifted(hour, by: -minutes.count).minutes.map { .at(AskClockTime(minutes: $0)) }
+                expression?.isUnsure = true
+            }
+            return expression
+        }
+        // "At 9 or 10 pm", and "at 9 and 10 pm".
+        if let joint = count(.or, at: first.end) ?? count(.and, at: first.end), var other = self.time(at: first.end + joint),
+           first.hasClock || first.hasLead || other.hasClock || other.hasLead {
+            first.hasLead = true
+            other.hasLead = true
+            guard isTime(&first, from: start), isTime(&other, from: start) else { return nil }
+            return Expression(
+                end: other.end, readings: (first.minutes + other.minutes).map { .at(AskClockTime(minutes: $0)) },
+                isUnsure: true, parts: [first.part, other.part].compactMap(\.self)
+            )
+        }
+        // "A las 9 y 10" is ten past nine, or nine and ten.
+        if first.hasLead, let and = count(.minutesAnd, at: first.end), let other = self.time(at: first.end + and),
+           case .number(let minutes, _) = tokens[first.end + and].kind, minutes < 60 {
+            let times = first.minutes + first.minutes.map { $0 + minutes } + other.minutes
+            return Expression(end: other.end, readings: times.map { .at(AskClockTime(minutes: $0)) }, isUnsure: true)
+        }
+        guard first.hasClock || first.hasLead || !isJoinedToNumber(first.end) else { return nil }
+        let end = first.end
+        if let post = count(.afterPost, at: end) ?? count(.fromPost, at: end) {
+            first.end += post
+            guard isTime(&first, from: start, isFramed: true) else { return nil }
+            return expression(first) { .after($0) }
+        }
+        if let post = count(.untilPost, at: end) {
+            first.end += post
+            guard isTime(&first, from: start, isFramed: true) else { return nil }
+            return expression(first) { .until($0) }
+        }
+        if let post = count(.beforePost, at: end) {
+            first.end += post
+            guard isTime(&first, from: start, isFramed: true) else { return nil }
+            guard !first.hourAlone.isEmpty else { return expression(first) { .until($0) } }
+            // 9時5分前 is five to nine, or before 9:05.
+            let early = zip(first.hourAlone, first.minutes).map { AskNamedHours.at(AskClockTime(minutes: 2 * $0 - $1)) }
+            return Expression(
+                end: first.end, readings: early + first.minutes.map { .until(AskClockTime(minutes: $0)) },
+                isUnsure: true, parts: [first.part].compactMap(\.self)
+            )
+        }
+        guard isTime(&first, from: start) else { return nil }
+        return expression(first) { .at($0) }
+    }
+
+    private func expression(_ time: Time, _ named: (AskClockTime) -> AskNamedHours) -> Expression {
+        Expression(
+            end: time.end, readings: time.minutes.map { named(AskClockTime(minutes: $0)) },
+            isUnsure: time.isUnsure || time.minutes.isEmpty, isMaybeLength: time.isMaybeLength, parts: [time.part].compactMap(\.self)
+        )
+    }
+
+    /// A stretch between two times, with every way to read the two together.
+    private func span(
+        _ first: Time, _ second: Time, isDash: Bool, end: Int, from start: Int, isFramed: Bool
+    ) -> Expression? {
+        var (first, second) = (first, second)
+        let hasClock = first.hasClock || second.hasClock
+        if hasClock {
+            first.hasClock = true
+            second.hasClock = true
+        }
+        let isFramed = isFramed || first.hasLead || second.hasLead
+        // One hour of a 24-hour clock says which clock the other is on.
+        if first.is24Hour, second.isOpen { second = on24Hours(second) }
+        if second.is24Hour, first.isOpen { first = on24Hours(first) }
+        // "9 – 11 PM", as Apple's own formatter writes a stretch within one half.
+        if isDash, first.isOpen, !second.isOpen, let until = second.minutes.first, second.minutes.count == 1,
+           let from = first.minutes.first(where: { $0 / 720 == until / 720 }), from < until {
+            first.minutes = [from]
+        }
+        // "In the evening from 7 to 9" and "午後3時から5時" are one part of the
+        // day at both ends, and "tonight from 10 to 7" isn't.
+        if second.isOpen, first.minutes.count == 1,
+           let until = second.minutes.first(where: { first.before.holds($0 / 60) }), until > first.minutes[0] {
+            second.minutes = [until]
+        }
+        let isDescending24 = first.minutes.count == 1 && second.minutes.count == 1 && first.minutes[0] > second.minutes[0]
+        second.end = end
+        guard isTime(&second, from: start, isFramed: isFramed) else { return nil }
+        let isUnsure = first.isUnsure || second.isUnsure && !(isDescending24 && !second.minutes.isEmpty)
+        let readings = first.minutes
+            .flatMap { from in second.minutes.map { (from, $0) } }
+            .filter { $0.0 != $0.1 }
+            .sorted { length($0) < length($1) }
+            .map { AskNamedHours.span(from: AskClockTime(minutes: $0.0), until: AskClockTime(minutes: $0.1)) }
+        return Expression(
+            end: end, readings: readings, isUnsure: isUnsure || readings.isEmpty, parts: [first.part, second.part].compactMap(\.self)
+        )
+    }
+
+    private func length(_ span: (Int, Int)) -> Int {
+        span.1 > span.0 ? span.1 - span.0 : span.1 - span.0 + 1440
+    }
+
+    /// `time`, whose half of the day isn't said, as a 24-hour clock has it.
+    private func on24Hours(_ time: Time) -> Time {
+        var time = time
+        // The two readings are twelve hours apart, and "12" is noon.
+        if let minutes = time.minutes.first { time.minutes = [minutes < 60 ? minutes + 720 : minutes] }
+        time.isOpen = false
+        return time
+    }
+
+    /// The time a stretch ends at, after the words that join it to `first`.
+    private func second(after first: Time, isBetween: Bool) -> (time: Time, isDash: Bool, end: Int)? {
+        var index = first.end
+        guard index < tokens.count else { return nil }
+        var isDash = false
+        var isPair = false
+        if let dash = dash(at: index) {
+            index += dash
+            isDash = true
+        } else if let from = count(.fromPost, at: index) {
+            index += from
+        } else if let to = count(.to, at: index) {
+            index += to
+        } else if let and = count(.and, at: index) {
+            index += and
+            // "After 10 pm and until 7 am".
+            if let until = count(.until, at: index) { index += until } else { isPair = true }
+        } else if let until = count(.until, at: index) {
+            index += until
+        } else {
+            return nil
+        }
+        guard let second = time(at: index, hasLead: true) else { return nil }
+        var end = second.end
+        if let post = count(.untilPost, at: end) {
+            end += post
+        } else if let suffix = count(.to, at: end), tokens[end].gap != .space {
+            end += suffix
+        }
+        if let post = count(.betweenPost, at: end) {
+            end += post
+            isPair = false
+        }
+        return isPair && !isBetween ? nil : (second, isDash, end)
+    }
+
+    /// Whether a number follows a word or mark that joins two.
+    private func isJoinedToNumber(_ index: Int) -> Bool {
+        guard index < tokens.count else { return false }
+        guard let joint = dash(at: index) ?? count(.to, at: index) ?? count(.and, at: index) ?? count(.or, at: index)
+        else { return false }
+        return number(at: index + joint) != nil
+    }
+
+    /// Whether what was read is an hour, and not only a number. Marks it unsure
+    /// when words that can't be read follow, as in "at 20 dollars".
+    private func isTime(_ time: inout Time, from start: Int, isFramed: Bool = false) -> Bool {
+        if time.hasClock {
+            guard isAfterLasting(start) else { return true }
+            // "For 2 h" is a length, and "for 2 h in the afternoon" could be either.
+            if time.isMaybeLength, time.isOpen || time.is24Hour { return false }
+            if time.isMaybeLength { time.isUnsure = true }
+            return true
+        }
+        guard !time.isSpelled || !lexicon.hoursNeedClock else { return false }
+        let isFramed = isFramed || time.hasLead
+        // A number by itself was copied out as the hour, and "an hour" wasn't.
+        guard isFramed || start == 0 && time.end == tokens.count && count(.one, at: 0) == nil else { return false }
+        guard isUnknownWord(at: time.end) else { return true }
+        guard !time.isSpelled else { return false }
+        time.isUnsure = true
+        return true
+    }
+
+    /// Whether a word that only a length follows is right before `index`.
+    private func isAfterLasting(_ index: Int) -> Bool {
+        (1...4).contains { back in
+            guard index >= back, let count = count(.lasting, at: index - back) else { return false }
+            return count == back && self.count(.at, at: index - back) == nil
+        }
+    }
+
+    /// Whether the text goes on with a word or a number that nothing here reads.
+    private func isUnknownWord(at index: Int) -> Bool {
+        guard index < tokens.count else { return false }
+        return switch tokens[index].kind {
+        case .mark: false
+        case .number, .pair, .otherNumber, .date: true
+        case .word: hourMatches[index].isEmpty && partMatches[index].isEmpty && dayCounts[index] == 0
+        }
+    }
+
+    // MARK: One time
+
+    /// The time at `start`, with the words before its number. After minutes
+    /// counted from it, it has none of its own (`isAfterMinutes`), so "ten to ten
+    /// to ten" isn't followed down however long it is.
+    private func time(at start: Int, before: Before = Before(), hasLead: Bool = false, isAfterMinutes: Bool = false) -> Time? {
+        var before = before
+        var index = start
+        var hasPart = false
+        var hasAt = false
+        words: while index < tokens.count {
+            // Noon, unless a number follows: "中午12点" is twelve at midday.
+            if let noon = noon(at: index, isAfterLead: hasLead || hasAt), number(at: noon.end) == nil { return noon }
+            if let (count, half) = leadingHalf(at: index) {
+                before.half = half
+                index += count
+            } else if let part = part(at: index) {
+                before.part = part.term.part
+                index = afterDays(index + part.count)
+                hasPart = true
+            } else if let at = count(.at, at: index) {
+                index += at
+                hasAt = true
+            } else if let article = count(.article, at: index), count(.one, at: index) == nil {
+                index += article
+            } else if let small = count(.smallHours, at: index) {
+                before.isSmallHours = true
+                index += small
+            } else {
+                break words
+            }
+        }
+        let shifted = isAfterMinutes ? nil : shiftedClock(at: index, before: before, hasAt: hasAt)
+        guard var time = shifted ?? clock(at: index, before: before) else {
+            // "At a quarter": an hour is said, in a way this doesn't work out.
+            guard hasAt, index < tokens.count, count(.quarter, at: index) != nil else { return nil }
+            return Time(end: index + 1, minutes: [], hasClock: true)
+        }
+        time.hasLead = hasLead || hasAt || hasPart
+        time.before = before
+        if hasAt { time.isMaybeLength = false }
+        guard !time.hasClock, isUnknownWord(at: time.end) else { return time }
+        // "This morning 9 people came."
+        if hasPart, !hasAt, !hasLead { return nil }
+        if hasAt, time.isSpelled {
+            // "At nine remind me" has an hour, and "at one point" none.
+            guard !time.minutes.contains(60) else { return nil }
+            time.isUnsure = true
+            time.isSpelled = false
+        }
+        return time
+    }
+
+    private func noon(at index: Int, isAfterLead: Bool) -> Time? {
+        for (count, term) in longest(at: index) {
+            guard case .word(let word) = term.kind, word == .noon || word == .midnight else { continue }
+            var end = index + count
+            let isBeforeWord = [AskHourWord.untilPost, .afterPost, .fromPost, .beforePost].contains { self.count($0, at: end) != nil }
+            guard !term.needsLead || isAfterLead || isBeforeWord else { continue }
+            // "Midi et demi" is 12:30.
+            let extra = extraMinutes(at: end, isAfterClock: false)
+            if let extra { end = extra.end }
+            let minutes = (word == .noon ? 720 : 1440) + (extra?.minute ?? 0)
+            return Time(end: end, minutes: [minutes % 1440], hasClock: true, isUnsure: term.isUnsure)
+        }
+        return nil
+    }
+
+    /// A time said by the minutes before or after an hour.
+    private func shiftedClock(at start: Int, before: Before, hasAt: Bool) -> Time? {
+        for (count, term) in longest(at: start) {
+            switch term.kind {
+            case .offset(let minutes):
+                guard let hour = clock(at: start + count, before: before, isAfterOffset: true), hour.end > start + count,
+                      !isUnit(at: hour.end)
+                else { continue }
+                return shifted(hour, by: minutes)
+            case .halfBefore(let value):
+                let part = part(at: start + count)
+                let said = Before(part: part?.term.part ?? before.part)
+                guard var hour = resolved(value, digits: 1, before: said, end: start + count + (part?.count ?? 0)) else { continue }
+                hour.part = said.part
+                return shifted(hour, by: -30)
+            case .word(.minutesToLead):
+                guard let minutes = clockMinutes(at: start + count), let hour = clock(at: minutes.end, before: before) else { continue }
+                return shifted(hour, by: -minutes.count)
+            default: continue
+            }
+        }
+        guard let minutes = clockMinutes(at: start), minutes.end < tokens.count else { return nil }
+        let past = count(.minutesPast, at: minutes.end)
+        guard let word = past ?? count(.minutesTo, at: minutes.end) else {
+            // "10 minutos antes de las 9": before and until are one word here.
+            guard minutes.hasUnit, let frame = frame(at: minutes.end), frame.words.isDisjoint(with: [.from, .between]),
+                  let hour = time(at: minutes.end + frame.count, hasLead: true, isAfterMinutes: true)
+            else { return nil }
+            return frame.words.contains(.after) ? shifted(hour, by: minutes.count) : Time(end: hour.end, minutes: [], hasClock: true)
+        }
+        // "10 to 7" is a stretch, and "at ten to seven" isn't.
+        let isStretch = count(.to, at: minutes.end) != nil
+        let isSpelled = if case .word = tokens[start].kind { true } else { false }
+        guard minutes.hasUnit || (isStretch ? hasAt && isSpelled : minutes.count % 5 == 0),
+              let hour = time(at: minutes.end + word, before: before, hasLead: true, isAfterMinutes: true)
+        else { return nil }
+        return shifted(hour, by: past == nil ? -minutes.count : minutes.count)
+    }
+
+    /// Minutes counted from an hour: "ten", "10 minutes", "a quarter", "2 hours".
+    private func clockMinutes(at index: Int) -> (count: Int, end: Int, hasUnit: Bool)? {
+        guard index < tokens.count else { return nil }
+        if let quarter = count(.quarter, at: index), !isUnit(at: index + quarter) { return (15, index + quarter, true) }
+        if let length = length(at: index, isAfterLasting: isAfterLasting(index)), !length.isMaybeHour, let minutes = length.minutes {
+            return (minutes, length.end, true)
+        }
+        guard let number = number(at: index), number.minute == nil, (1...59).contains(number.value) else { return nil }
+        // "一刻", one quarter.
+        if let quarter = count(.quarter, at: number.end) { return (number.value * 15, number.end + quarter, true) }
+        return (number.value, number.end, false)
+    }
+
+    private func shifted(_ time: Time, by minutes: Int) -> Time {
+        var time = time
+        time.minutes = time.minutes.map { ($0 + minutes + 1440) % 1440 }
+        if time.isOpen { time.minutes.sort() }
+        time.hasClock = true
+        time.isMaybeLength = false
+        time.hourAlone = []
+        return time
+    }
+
+    /// `time` moved by minutes said after it: "9時の30分前", "9'u 10 geçe".
+    private func moved(_ time: Time) -> Time? {
+        let joint = [AskHourWord.article, .fromPost, .to].lazy.compactMap { count($0, at: time.end) }.first
+        guard let minutes = clockMinutes(at: time.end + (joint ?? 0)),
+              minutes.hasUnit || joint != nil && !lexicon.numberSuffixes.isEmpty
+        else { return nil }
+        let before = count(.beforePost, at: minutes.end)
+        guard let post = before ?? count(.afterPost, at: minutes.end) else { return nil }
+        var moved = shifted(time, by: before == nil ? minutes.count : -minutes.count)
+        moved.end = minutes.end + post
+        return moved
+    }
+
+    /// The hour at `start` and what follows it: "9:30 pm", "9 Uhr 30".
+    private func clock(at start: Int, before: Before, isAfterOffset: Bool = false) -> Time? {
+        var start = start
+        while start < tokens.count, let article = count(.at, at: start) ?? count(.article, at: start), number(at: start) == nil {
+            start += article
+        }
+        guard start < tokens.count else { return nil }
+        if let noon = noon(at: start, isAfterLead: true) { return noon }
+        guard var number = number(at: start, isAfterOffset: isAfterOffset), isApart(start, number.end),
+              !isLargeNumber(at: number.end), start == 0 || !isLargeNumber(at: start - 1)
+        else { return nil }
+        var end = number.end
+        // "1,5" and "1.5" are no times.
+        guard number.minute == nil || number.isColon || number.isDotted && number.fractionDigits == 2 else { return nil }
+        // "930pm" and "kl. 2200".
+        if number.minute == nil, (3...4).contains(number.digits), halfOfDay(at: end) != nil || number.digits == 4 && isAfterAt(start) {
+            number.minute = number.value % 100
+            (number.value, number.digits) = (number.value / 100, number.digits - 2)
+        }
+        var minute = number.minute
+        var hasClock = number.minute != nil && number.isColon || before.half != nil || before.isSmallHours
+        var isMaybeLength = false
+        var half = before.half
+        var counting: AskHourWord?
+        var isUnsure = false
+
+        if minute == nil, let extra = extraMinutes(at: end, isAfterClock: false) { (minute, end) = extra }
+        for word in [AskHourWord.clock24, .eveningClock, .clock] {
+            guard let count = count(word, at: end) else { continue }
+            isMaybeLength = !hasClock && before.part == nil && self.count(.hours, at: end) != nil
+            hasClock = true
+            counting = word
+            end += count
+            break
+        }
+        // A little (一点) and once (一時) are "one o'clock" too.
+        if number.isSpelled, number.value == 1, counting == .clock, tokens[start].word?.first.map(AskScripts.writesWordsWithoutSpaces) == true,
+           before.half == nil, before.part == nil { return nil }
+        if counting != nil, minute == nil, let extra = extraMinutes(at: end, isAfterClock: true) {
+            // "9 Uhr 30 Leute" could be nine o'clock and thirty people.
+            isUnsure = isUnknownWord(at: extra.end) && tokens[end].gap == .space && self.number(at: end)?.end == extra.end
+            if !isUnsure {
+                isMaybeLength = isMaybeLength && count(.minutesLess, at: end) == nil
+                (minute, end) = extra
+            }
+        }
+        if let (count, word) = halfOfDay(at: end) {
+            half = word
+            hasClock = true
+            isMaybeLength = false
+            end += count
+        }
+        // "At a" has no one in it, and Russian's "в час" is at one.
+        if number.isArticle, counting == nil, count(.clock, at: start) == nil { return nil }
+        guard hasClock || !isUnit(at: end), hasClock || !isMonth(at: end + 1) else {
+            // "2 дня" is two in the afternoon after a word like "at", and two
+            // days elsewhere. By itself it could be either.
+            guard let part = part(at: end), part.term.isOnlyBesideHour else { return nil }
+            let isAlone = start == 0 && end + part.count == tokens.count
+            guard isAlone || isAfterClockWord(start) else { return nil }
+            var time = resolved(number.value, digits: number.digits, before: Before(part: part.term.part), end: end + part.count)
+            time?.isUnsure = isAlone
+            time?.isMaybeLength = isAlone
+            time?.part = part.term.part
+            return time
+        }
+        if number.isDotted, !hasClock, !lexicon.writesTimesWithDot, !isAfterAt(start) { return nil }
+        guard minute ?? 0 < 60 else { return hasClock ? Time(end: end, minutes: [], hasClock: true) : nil }
+
+        var said = before
+        said.half = half
+        var part: (count: Int, term: AskPartTerm)?
+        var partStart = end
+        if half == nil, !(before.part != nil && lexicon.partsLead) {
+            part = self.part(at: end)
+            if part == nil, dayCounts.indices.contains(end), dayCounts[end] > 0 {
+                partStart = afterDays(end)
+                part = self.part(at: partStart)
+            }
+            // "明天10点下午3点": the afternoon is the next hour's.
+            if let found = part, lexicon.partsLead, self.number(at: partStart + found.count) != nil { part = nil }
+        }
+        if let part {
+            said.part = part.term.part
+            hasClock = hasClock || part.term.makesHour
+            isMaybeLength = false
+            end = partStart + part.count
+        }
+        guard var time = resolved(number.value, digits: number.digits, before: said, end: end, minute: minute ?? 0, counting: counting)
+        else { return hasClock ? Time(end: end, minutes: [], hasClock: true) : nil }
+        time.hasClock = hasClock
+        time.isMaybeLength = isMaybeLength
+        time.isSpelled = number.isSpelled
+        time.isUnsure = time.isUnsure || isUnsure
+        time.part = said.part
+        time.before = before
+        if let minute, minute > 0 { time.hourAlone = time.minutes.map { $0 - minute } }
+        return time
+    }
+
+    /// The hours of a 24-hour clock that `value` can be; nil when no clock has it.
+    private func resolved(
+        _ value: Int, digits: Int, before: Before, end: Int, minute: Int = 0, counting: AskHourWord? = nil
+    ) -> Time? {
+        var time = Time(end: end, minutes: [])
+        let isTwelve = (1...12).contains(value)
+        switch (counting, before.isSmallHours ? .am : before.half) {
+        case (.eveningClock, _):
+            guard (1...6).contains(value) else { return nil }
+            time.minutes = [(18 + value) % 24]
+        case (.clock24, _):
+            guard value <= 24 else { return nil }
+            time.minutes = [value % 24]
+            time.is24Hour = true
+        case (_, .am?):
+            guard isTwelve || value == 0 else { return nil }
+            time.minutes = [value % 12]
+        case (_, .pm?):
+            guard value < 24 else { return nil }
+            // "午後0時" is noon.
+            time.minutes = [value % 12 + 12]
+        default:
+            guard value <= 24 else { return nil }
+            let both = [value % 12, value % 12 + 12]
+            let fitting = before.part.map { part in both.filter(part.hours.contains) } ?? []
+            if value == 0, before.part?.hours.contains(12) == true {
+                time.minutes = [12]
+            } else if !isTwelve {
+                time.minutes = [value % 24]
+                time.is24Hour = true
+                time.isUnsure = before.part.map { !$0.hours.contains(value % 24) } ?? false
+            } else if fitting.count == 1 {
+                time.minutes = fitting
+            } else if digits == 2, value < 10, before.part == nil {
+                time.minutes = [value]
+                time.is24Hour = true
+            } else {
+                time.minutes = both
+                time.isOpen = true
+            }
+        }
+        time.minutes = time.minutes.map { ($0 * 60 + minute + 1440) % 1440 }
+        return time
+    }
+
+    /// The minutes said after an hour, or after "o'clock".
+    private func extraMinutes(at index: Int, isAfterClock: Bool) -> (minute: Int?, end: Int)? {
+        guard index < tokens.count else { return nil }
+        if let half = count(.halfAfter, at: index), !isUnit(at: index + half) { return (30, index + half) }
+        if let less = count(.minutesLess, at: index), let minutes = clockMinutes(at: index + less) {
+            return (-minutes.count, minutes.end)
+        }
+        if let quarter = count(.quarter, at: index), !isUnit(at: index + quarter) { return (15, index + quarter) }
+        if let and = count(.minutesAnd, at: index), let number = number(at: index + and), number.minute == nil, number.value < 60 {
+            // "A las 9 y 10" is one time or two, and "a las nueve y diez" one.
+            let unit = count(.minutes, at: number.end)
+            guard number.isSpelled || unit != nil || number.value > 24 || count(.and, at: index) == nil else { return nil }
+            return (number.value, number.end + (unit ?? 0))
+        }
+        guard isAfterClock, let number = number(at: index), number.minute == nil, number.value < 60 else { return nil }
+        if let quarter = count(.quarter, at: number.end) { return (number.value * 15, number.end + quarter) }
+        if let unit = count(.minutes, at: number.end) { return (number.value, number.end + unit) }
+        guard number.isSpelled ? number.value >= 10 : number.digits == 2, !isUnit(at: number.end), count(.clock, at: number.end) == nil
+        else { return nil }
+        return (number.value, number.end)
+    }
+
+    // MARK: Lengths
+
+    struct Length {
+        var end: Int
+        /// By unit, the longest first; empty for one this can't work out.
+        var amounts: [(unit: AskTimeUnit, count: Int)]
+        /// Whether its unit is a word for an hour too: "2 heures".
+        var isMaybeHour = false
+        /// Whether it is one of its unit, said without a number.
+        var isOne = false
+        /// Whether its unit can mean something else: "3日" is three days, and
+        /// the third.
+        var isUnsure = false
+
+        /// The whole of it in minutes; nil when it has days.
+        var minutes: Int? {
+            guard !amounts.isEmpty else { return nil }
+            var total = 0
+            for amount in amounts {
+                switch amount.unit {
+                case .minutes: total += amount.count
+                case .hours: total += amount.count * 60
+                case .days, .weeks, .months: return nil
+                }
+            }
+            return total
+        }
+    }
+
+    /// The lengths the text names, and whether one can't be told.
+    func lengths() -> (lengths: [Length], isUnsure: Bool) {
+        var found: [Length] = []
+        var isUnsure = false
+        var isAfterLasting = false
+        let hours = expressions().filter { !$0.isMaybeLength }
+        var index = 0
+        while index < tokens.count {
+            if let length = length(at: index, isAfterLasting: isAfterLasting) {
+                let end = length.end
+                // "2 дня" in "в 2 дня" is an hour, as "7 h" is in "de 22 h à 7 h".
+                let isHour = hours.contains { $0.start < end && index < $0.end }
+                if isHour || length.isOne && isRate(index) {
+                    index = end
+                } else {
+                    let unit = length.amounts.count == 1 ? length.amounts[0].unit : nil
+                    func other(_ number: Number?) -> [Length] {
+                        guard let number, let unit else { return [] }
+                        return [Length(end: end, amounts: amounts(number, of: unit))]
+                    }
+                    // "2 or 3 days" is either, and so is "a day or two".
+                    let named = other(numberJoined(before: index)) + [length] + other(numberJoined(after: end))
+                    isUnsure = isUnsure || length.isUnsure || named.count > 1 || length.isMaybeHour && part(at: end) != nil
+                    found += named
+                    index = end
+                }
+                isAfterLasting = false
+                continue
+            }
+            let words = longest(at: index)
+            let step = max(partMatches[index].first?.count ?? 0, words.first?.count ?? 1, 1)
+            isAfterLasting = count(.lasting, at: index) != nil
+            index += step
+        }
+        return (found.filter { !$0.amounts.isEmpty }, isUnsure || found.contains { $0.amounts.isEmpty })
+    }
+
+    /// The length at `start`, its smaller units with it: "1 hour 30 minutes".
+    private func length(at start: Int, isAfterLasting: Bool = false) -> Length? {
+        guard var length = oneUnit(at: start) ?? unitAlone(at: start, isAfterLasting: isAfterLasting) else { return nil }
+        while let last = length.amounts.last, length.end < tokens.count {
+            var next = length.end
+            if case .mark(",") = tokens[next].kind { next += 1 } else if let and = count(.and, at: next) { next += and }
+            guard next < tokens.count else { break }
+            if let more = oneUnit(at: next), let amount = more.amounts.first, amount.unit < last.unit {
+                length.amounts += more.amounts
+                length.end = more.end
+                length.isMaybeHour = false
+            } else if last.unit == .hours, next == length.end, let minutes = minutesAfterHours(at: next) {
+                length.amounts.append((.minutes, minutes.count))
+                length.end = minutes.end
+            } else {
+                break
+            }
+        }
+        return length
+    }
+
+    /// The minutes of "1h30", and of "1h 30m", whose "m" is a meter elsewhere.
+    private func minutesAfterHours(at index: Int) -> (count: Int, end: Int)? {
+        guard case .number(let minutes, let digits) = tokens[index].kind, minutes < 60 else { return nil }
+        if index + 1 < tokens.count, tokens[index + 1].word == "m" { return (minutes, index + 2) }
+        return digits == 2 && tokens[index].gap == .none ? (minutes, index + 1) : nil
+    }
+
+    /// A unit that is one of it with no number: Russian's "на час", for an hour.
+    private func unitAlone(at start: Int, isAfterLasting: Bool) -> Length? {
+        guard lexicon.unitAloneIsOne, let (count, unit) = unit(at: start) else { return nil }
+        let end = start + count
+        // By itself, or with more after it: "שעה ו-30 דקות".
+        let more = end < tokens.count ? oneUnit(at: end + (self.count(.and, at: end) ?? 0)) : nil
+        let hasMore = more?.amounts.first.map { $0.unit < unit } ?? false
+        guard hasMore || isAfterLasting && number(at: end) == nil || start == 0 && end == tokens.count else { return nil }
+        return Length(end: end, amounts: [(unit, 1)])
+    }
+
+    private func oneUnit(at start: Int) -> Length? {
+        guard start < tokens.count else { return nil }
+        for (count, term) in longest(at: start) {
+            switch term.kind {
+            case .length(let unit, let amount):
+                return withHalf(Length(end: start + count, amounts: [(unit, amount)], isOne: amount == 1))
+            case .numberAndHalf(let value):
+                guard let (unitCount, unit) = unit(at: start + count) else { continue }
+                return Length(end: start + count + unitCount, amounts: unit == .hours ? [(.hours, value), (.minutes, 30)] : [])
+            case .word(.halfHour):
+                return Length(end: start + count, amounts: [(.minutes, 30)])
+            case .word(.quarterHour):
+                return Length(end: start + count, amounts: [(.minutes, 15)])
+            default: continue
+            }
+        }
+        var index = start
+        let one = count(.one, at: index)
+        if let half = count(.half, at: index + (one ?? 0)) {
+            index += (one ?? 0) + half
+            index += count(.one, at: index) ?? 0
+            guard let (count, unit) = unit(at: index) ?? oneNamed(at: index) else { return nil }
+            return Length(end: index + count, amounts: unit == .hours ? [(.minutes, 30)] : [])
+        }
+        guard let number = number(at: start), isApart(start, number.end) else {
+            // Hebrew's "שעה וחצי", an hour and a half.
+            guard let hours = count(.hours, at: start), let half = count(.halfAfter, at: start + hours) else { return nil }
+            return Length(end: start + hours + half, amounts: [(.hours, 1), (.minutes, 30)])
+        }
+        index = number.end
+        // The 9th in "1月9日".
+        if (1...3).contains(where: { start >= $0 && lexicon.months.matches(at: start - $0, in: tokens).first?.count == $0 }) { return nil }
+        if start > 0, isLargeNumber(at: start - 1) { return nil }
+        if isLargeNumber(at: index) {
+            while isLargeNumber(at: index) || self.number(at: index) != nil { index = self.number(at: index)?.end ?? index + 1 }
+            guard let (count, _) = unit(at: index) else { return nil }
+            return Length(end: index + count, amounts: [])
+        }
+        let value = number.value
+        if let quarters = count(.quarterHour, at: index) { return Length(end: index + quarters, amounts: [(.minutes, value * 15)]) }
+        let half = count(.halfAfter, at: index).flatMap { unit(at: index + $0) == nil ? nil : $0 }
+        index += half ?? 0
+        // "9 tháng 1" is the 9th of January, and no nine months.
+        guard let (count, unit) = unit(at: index), !number.isColon, !isMonth(at: index) else { return nil }
+        let isMaybeHour = self.count(.clock, at: index) != nil
+        var length = Length(
+            end: index + count, amounts: [(unit, value)], isMaybeHour: isMaybeHour, isOne: number.isArticle,
+            // Japanese's "十分" is also enough.
+            isUnsure: longest(at: index).contains { $0.value.isUnsure } || self.count(.nothing, at: start) != nil
+        )
+        if half != nil {
+            length.amounts = unit == .hours ? [(.hours, value), (.minutes, 30)] : []
+        } else {
+            length.amounts = amounts(number, of: unit)
+        }
+        return withHalf(length)
+    }
+
+    /// `length` with a half or a quarter said after its unit: "une heure et demie".
+    private func withHalf(_ length: Length) -> Length {
+        guard length.end < tokens.count, length.amounts.count == 1, let amount = length.amounts.first else { return length }
+        var length = length
+        let half = count(.halfAfter, at: length.end)
+        guard let said = half ?? (amount.unit == .hours ? count(.quarter, at: length.end) : nil) else { return length }
+        length.end += said
+        length.amounts = amount.unit == .hours ? [amount, (.minutes, half == nil ? 15 : 30)] : []
+        return length
+    }
+
+    private func amounts(_ number: Number, of unit: AskTimeUnit) -> [(unit: AskTimeUnit, count: Int)] {
+        guard let fraction = number.minute else { return [(unit, number.value)] }
+        return fractional(number.value, fraction, digits: number.fractionDigits, of: unit)
+    }
+
+    /// "1.5 hours" in hours and minutes. A part of another unit is no whole
+    /// number of any, and so can't be told.
+    private func fractional(_ whole: Int, _ fraction: Int, digits: Int, of unit: AskTimeUnit) -> [(unit: AskTimeUnit, count: Int)] {
+        var scale = 1
+        for _ in 0..<min(digits, 6) { scale *= 10 }
+        // "1,000" is a thousand.
+        guard digits != 3 else { return [] }
+        guard fraction > 0 else { return [(unit, whole)] }
+        guard unit == .hours, fraction * 60 % scale == 0 else { return [] }
+        let minutes: (unit: AskTimeUnit, count: Int) = (.minutes, fraction * 60 / scale)
+        return whole == 0 ? [minutes] : [(.hours, whole), minutes]
+    }
+
+    private func unit(at index: Int) -> (count: Int, unit: AskTimeUnit)? {
+        for (word, unit) in [
+            (AskHourWord.minutes, AskTimeUnit.minutes), (.hours, .hours), (.days, .days), (.weeks, .weeks), (.months, .months)
+        ] {
+            if let count = count(word, at: index) { return (count, unit) }
+        }
+        return nil
+    }
+
+    /// A phrase that says one of a unit: English's "an hour", in "half an hour".
+    private func oneNamed(at index: Int) -> (count: Int, unit: AskTimeUnit)? {
+        for (count, term) in longest(at: index) {
+            if case .length(let unit, 1) = term.kind { return (count, unit) }
+        }
+        return nil
+    }
+
+    private func isUnit(at index: Int) -> Bool {
+        guard index < tokens.count else { return false }
+        return unit(at: index) != nil || count(.quarterHour, at: index) != nil || isMonth(at: index)
+    }
+
+    private func isMonth(at index: Int) -> Bool {
+        index < tokens.count && !lexicon.months.matches(at: index, in: tokens).isEmpty
+    }
+
+    /// Whether the "an hour" at `index` is a speed's or a wage's: "60 miles an
+    /// hour", and not "at 5 for an hour".
+    private func isRate(_ index: Int) -> Bool {
+        (1...2).contains { back in
+            guard index >= back, back == 1 || longest(at: index - 1).isEmpty || isUnit(at: index - 1) else { return false }
+            return switch tokens[index - back].kind {
+            case .number, .pair: true
+            default: false
+            }
+        }
+    }
+
+    /// The first number of "2 or 3 days" and "two to three days", where `index`
+    /// is at the second.
+    private func numberJoined(before index: Int) -> Number? {
+        guard index > 0 else { return nil }
+        // The hyphen of "2-3 days" is no token.
+        let isHyphen = dash(at: index) == 0
+        let end = isHyphen ? index : index - 1
+        guard isHyphen || isJoint(at: end) else { return nil }
+        return (1...3).lazy.reversed().compactMap { back in
+            end >= back ? number(at: end - back) : nil
+        }.first { $0.end == end && !$0.isColon }
+    }
+
+    /// The second number of "a day or two", which has no unit of its own.
+    private func numberJoined(after index: Int) -> Number? {
+        guard index < tokens.count, let or = count(.or, at: index), let number = number(at: index + or), !number.isColon,
+              !isUnit(at: number.end), clock(at: index + or, before: Before())?.hasClock != true
+        else { return nil }
+        return number
+    }
+
+    private func isJoint(at index: Int) -> Bool {
+        dash(at: index) == 1 || [AskHourWord.to, .or, .and].contains { count($0, at: index) == 1 }
+    }
+
+    // MARK: Words and numbers
+
+    /// The longest phrases at `index`. One of `lexicon.parts` that is longer
+    /// hides them: "after noon" isn't said in Arabic's "بعد الظهر", the afternoon.
+    private func longest(at index: Int) -> [(count: Int, value: AskHourTerm)] {
+        guard hourMatches.indices.contains(index), let count = hourMatches[index].first?.count,
+              count >= partMatches[index].first?.count ?? 0
+        else { return [] }
+        return hourMatches[index].filter { $0.count == count }
+    }
+
+    /// How many tokens `word` takes at `index`; nil when it isn't there.
+    private func count(_ word: AskHourWord, at index: Int) -> Int? {
+        longest(at: index).first { $0.value.kind == .word(word) }?.count
+    }
+
+    /// The words at `index` that say how a time is meant.
+    private func frame(at index: Int) -> (count: Int, words: Set<AskHourWord>)? {
+        let longest = longest(at: index)
+        let words = Set(longest.compactMap { match -> AskHourWord? in
+            guard case .word(let word) = match.value.kind else { return nil }
+            return [.from, .between, .after, .until].contains(word) ? word : nil
+        })
+        guard let count = longest.first?.count, !words.isEmpty else { return nil }
+        return (count, words)
+    }
+
+    private func part(at index: Int) -> (count: Int, term: AskPartTerm)? {
+        guard partMatches.indices.contains(index), let (count, term) = partMatches[index].first, term.part != nil,
+              count >= hourMatches[index].first?.count ?? 0
+        else { return nil }
+        return (count, term)
+    }
+
+    private func halfOfDay(at index: Int) -> (count: Int, half: AskHourWord)? {
+        if let am = count(.am, at: index) {
+            let next = index + am
+            let isOn = lexicon.amIsOn && next < tokens.count && tokens[next].word != nil && hourMatches[next].isEmpty
+            return isOn ? nil : (am, .am)
+        }
+        return count(.pm, at: index).map { ($0, .pm) }
+    }
+
+    private func leadingHalf(at index: Int) -> (count: Int, half: AskHourWord)? {
+        for (count, term) in longest(at: index) {
+            if case .leadingHalf(let half) = term.kind { return (count, half) }
+        }
+        return nil
+    }
+
+    /// Past the days named at `index`, so that a part of the day and its hour
+    /// are found on either side: "at 9 tomorrow evening".
+    private func afterDays(_ index: Int) -> Int {
+        var index = index
+        while index < tokens.count {
+            if dayCounts[index] > 0, count(.at, at: index) == nil, frame(at: index) == nil, number(at: index) == nil {
+                index += dayCounts[index]
+            } else if case .mark(",") = tokens[index].kind, count(.at, at: index + 1) != nil {
+                index += 1
+            } else {
+                break
+            }
+        }
+        return index
+    }
+
+    private func isAfterAt(_ index: Int) -> Bool {
+        (1...4).contains { index >= $0 && count(.at, at: index - $0) == $0 }
+    }
+
+    /// Whether a word an hour follows is right before `index`: "at", "until".
+    private func isAfterClockWord(_ index: Int) -> Bool {
+        isAfterAt(index) || (1...4).contains { back in
+            index >= back && (frame(at: index - back)?.count == back || count(.to, at: index - back) == back)
+        }
+    }
+
+    private func isLargeNumber(at index: Int) -> Bool {
+        longest(at: index).contains { $0.value.kind == .largeNumber }
+    }
+
+    /// How many tokens the dash at `index` takes: none for a hyphen between a
+    /// time and a word, as in "9am-noon".
+    private func dash(at index: Int) -> Int? {
+        guard index < tokens.count else { return nil }
+        if case .mark(let mark) = tokens[index].kind { return Self.dashes.contains(mark) ? 1 : nil }
+        return tokens[index].gap == .hyphen ? 0 : nil
+    }
+
+    private static let dashes: Set<Character> = ["-", "\u{2010}", "–", "—", "~", "〜", "−"]
+
+    private struct Number {
+        var value: Int
+        var digits = 1
+        /// The second number of a pair: minutes, or a decimal's fraction.
+        var minute: Int?
+        var fractionDigits = 0
+        var isColon = false
+        var isDotted = false
+        var isSpelled = false
+        var isArticle = false
+        var end: Int
+    }
+
+    private func number(at index: Int, isAfterOffset: Bool = false) -> Number? {
+        guard index < tokens.count else { return nil }
+        switch tokens[index].kind {
+        case .number(let value, let digits):
+            return Number(value: value, digits: digits, end: index + 1)
+        case .pair(let value, let digits, let mark, let minute, let minuteDigits):
+            guard mark != ":" || minuteDigits == 2 else { return nil }
+            return Number(
+                value: value, digits: digits, minute: minute, fractionDigits: minuteDigits,
+                isColon: mark == ":", isDotted: mark == ".", end: index + 1
+            )
+        case .otherNumber, .date, .mark: return nil
+        case .word: break
+        }
+        for (count, term) in hourMatches[index] {
+            switch term.kind {
+            case .number(let value): return Number(value: value, isSpelled: true, end: index + count)
+            case .offsetNumber(let value) where isAfterOffset: return Number(value: value, isSpelled: true, end: index + count)
+            default: continue
+            }
+        }
+        if let one = count(.one, at: index) { return Number(value: 1, isSpelled: true, isArticle: true, end: index + one) }
+        return nil
+    }
+
+    /// Whether the number between `start` and `end` stands by itself, and isn't
+    /// in "iPhone18", "$9", "9th" or "9%".
+    private func isApart(_ start: Int, _ end: Int) -> Bool {
+        if start > 0, tokens[start].gap == .none {
+            switch tokens[start - 1].kind {
+            case .mark(let mark):
+                if !Self.dashes.contains(mark), !Self.openers.contains(mark) { return false }
+            case .word(let word, _):
+                if let last = word.last, !AskScripts.writesWordsWithoutSpaces(last), hourMatches[start - 1].isEmpty { return false }
+            case .number, .pair, .otherNumber, .date: break
+            }
+        }
+        guard end < tokens.count else { return true }
+        switch tokens[end].kind {
+        case .mark(let mark):
+            return !(mark.isCurrencySymbol || ["%", "٪", "°", "‰", "+", "×", "*", "=", "/"].contains(mark))
+        case .word(let word, _):
+            guard tokens[end].gap == .none, let first = word.first, !AskScripts.writesWordsWithoutSpaces(first) else { return true }
+            return !(hourMatches[end].isEmpty && partMatches[end].isEmpty)
+        case .number, .pair, .otherNumber, .date: return true
+        }
+    }
+
+    private static let openers: Set<Character> = ["(", "[", "/", ",", ";", ":", "\"", "“", "„", "«", "「", "『", "（", "、", "。", "@", "،", "!", "?"]
+}

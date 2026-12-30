@@ -96,16 +96,16 @@ import Testing
     }
 
     @Test func everyKindOfNeedIsWrittenAndRead() throws {
-        let day = try #require(AskDay(year: 2027, month: 1, day: 3)), time = try #require(AskHours.Time(hour: 7, minute: 30))
+        let day = try #require(AskDay(year: 2027, month: 1, day: 3)), time = try #require(AskClockTime(hour: 7, minute: 30))
         #expect(AskDay(day.description) == day)
         #expect((day.year, day.month, day.day) == (2_027, 1, 3))
         #expect(day.start(in: .gmt).map { AskDay($0, in: .gmt) } == day)
         #expect((time.hour, time.minute, time.description) == (7, 30, "07:30"))
-        let hours = AskHours(from: time, to: time)
+        let hours = AskHours(from: time, until: time)
         #expect(AskHours(hours.description) == hours)
-        #expect(hours.from == hours.to)
+        #expect(hours.from == hours.until)
 
-        let need = AskNeed<((Bool, Int, Double), (AskDay, AskHours.Time, AskHours), ([ShelfID], String?))>.all(
+        let need = AskNeed<((Bool, Int, Double), (AskDay, AskClockTime, AskHours), ([ShelfID], String?))>.all(
             .all(.onOff(), .number("count", in: 1...3), .number("size", in: 0...1)),
             .all(.day("day"), .time("time"), .hours("hours")),
             .all(.things("shelf", named: "shelves", upTo: 2), .optional(.text("note", upTo: 10)))

@@ -47,47 +47,58 @@ nonisolated public struct AskDay: Codable, Hashable, Sendable, LosslessStringCon
     }
 }
 
-/// From one time of day to another, such as when to be quiet. Past midnight
-/// where the second is the earlier.
-nonisolated public struct AskHours: Codable, Hashable, Sendable, LosslessStringConvertible {
-    /// A time of day, on a clock of 24 hours.
-    nonisolated public struct Time: Codable, Hashable, Sendable, LosslessStringConvertible {
-        public let hour: Int
-        public let minute: Int
+/// A time on a 24-hour clock.
+nonisolated public struct AskClockTime: Codable, Hashable, Sendable, LosslessStringConvertible {
+    /// 0 to 23.
+    public let hour: Int
+    /// 0 to 59.
+    public let minute: Int
 
-        /// The time with these numbers, or nil where a clock has none.
-        public init?(hour: Int, minute: Int = 0) {
-            guard (0...23).contains(hour), (0...59).contains(minute) else { return nil }
-            (self.hour, self.minute) = (hour, minute)
-        }
-
-        /// The time `description` was, "07:30", or nil for any other text.
-        public init?(_ description: String) {
-            guard let numbers = AskHours.numbers(in: description, of: [2, 2], apart: ":") else { return nil }
-            self.init(hour: numbers[0], minute: numbers[1])
-        }
-
-        /// "07:30", for a request and not for the reader.
-        public var description: String { "\(AskHours.padded(hour)):\(AskHours.padded(minute))" }
+    /// Nil for a time no clock shows.
+    public init?(hour: Int, minute: Int = 0) {
+        guard (0...23).contains(hour), (0...59).contains(minute) else { return nil }
+        (self.hour, self.minute) = (hour, minute)
     }
 
-    public let from: Time
-    public let to: Time
+    /// The time `minutes` after midnight, round the clock.
+    package init(minutes: Int) {
+        let minutes = ((minutes % 1440) + 1440) % 1440
+        (hour, minute) = (minutes / 60, minutes % 60)
+    }
 
-    public init(from: Time, to: Time) {
+    package var minutes: Int { hour * 60 + minute }
+
+    /// The time `description` was, "07:30", or nil for any other text.
+    public init?(_ description: String) {
+        guard let numbers = AskHours.numbers(in: description, of: [2, 2], apart: ":") else { return nil }
+        self.init(hour: numbers[0], minute: numbers[1])
+    }
+
+    /// "07:30", for a request and not for the reader.
+    public var description: String { "\(AskHours.padded(hour)):\(AskHours.padded(minute))" }
+}
+
+/// From one time of day until another, such as when to be quiet. Past midnight
+/// where `until` isn't later than `from`.
+nonisolated public struct AskHours: Codable, Hashable, Sendable, LosslessStringConvertible {
+    public let from: AskClockTime
+    public let until: AskClockTime
+
+    public init(from: AskClockTime, until: AskClockTime) {
         self.from = from
-        self.to = to
+        self.until = until
     }
 
     /// The hours `description` were, "22:00-07:00", or nil for any other text.
     public init?(_ description: String) {
-        let times = description.split(separator: "-", omittingEmptySubsequences: false).map { Time(String($0)) }
-        guard times.count == 2, let from = times[0], let to = times[1] else { return nil }
-        self.init(from: from, to: to)
+        let times = description.split(separator: "-", omittingEmptySubsequences: false)
+            .map { AskClockTime(String($0)) }
+        guard times.count == 2, let from = times[0], let until = times[1] else { return nil }
+        self.init(from: from, until: until)
     }
 
     /// "22:00-07:00", for a request and not for the reader.
-    public var description: String { "\(from)-\(to)" }
+    public var description: String { "\(from)-\(until)" }
 
     fileprivate static func padded(_ number: Int, to length: Int = 2) -> String {
         let digits = String(number)

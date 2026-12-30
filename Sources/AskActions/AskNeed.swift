@@ -122,9 +122,9 @@ nonisolated extension AskNeed where Value == AskDay {
     public static func day(_ name: String) -> AskNeed { AskNeed(name, .day, text: \.description, read: AskDay.init) }
 }
 
-nonisolated extension AskNeed where Value == AskHours.Time {
+nonisolated extension AskNeed where Value == AskClockTime {
     /// A time of day.
-    public static func time(_ name: String) -> AskNeed { AskNeed(name, .time, text: \.description, read: AskHours.Time.init) }
+    public static func time(_ name: String) -> AskNeed { AskNeed(name, .time, text: \.description, read: AskClockTime.init) }
 }
 
 nonisolated extension AskNeed where Value == AskHours {
@@ -219,7 +219,7 @@ nonisolated public enum AskNeedKind: Sendable, Equatable {
     case number(ClosedRange<Double>, isWhole: Bool)
     /// A day, as `.text`: `AskDay.description`.
     case day
-    /// A time of day, as `.text`: `AskHours.Time.description`.
+    /// A time of day, as `.text`: `AskClockTime.description`.
     case time
     /// From one time of day to another, as `.text`: `AskHours.description`.
     case hours

@@ -48,17 +48,18 @@ At 0.x a minor version may break the API. `from:` takes any release below 1.0.0,
 An enum that grows is open (`@nonexhaustive`): a `switch` over one needs `@unknown default`, where a case
 a later version adds then goes instead of breaking your build. The open ones are `AskError`,
 `AskUnavailability`, `AskTier`, `AskActivity`, `AskTurnEvent`, `AskReasoningLevel`, `AskGrounding`,
-`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome`, `AskOutcome.Miss` and
-`AskSpotlightField`; in AskActions `AskActionOpening`, `AskNeedKind`, `AskActionFailure.Reason` and
-`AskUndoOutcome`; in AskUI `AskOrigin`, `AskProposalPhase`, `AskPrivateCloudState` and
-`AskProseLinkLook`; in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and
-`AskTurnRecord.Generation.Purpose`; and in AskActionsTesting `AskActionProblem.Kind`.
+`AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome`, `AskOutcome.Miss`,
+`AskSpotlightField`, `AskNamedDay`, `AskNamedDay.Which`, `AskPartOfDay` and `AskNamedHours`; in AskActions
+`AskActionOpening`, `AskNeedKind`, `AskActionFailure.Reason` and `AskUndoOutcome`; in AskUI `AskOrigin`,
+`AskProposalPhase`, `AskPrivateCloudState` and `AskProseLinkLook`; in AskEvaluations
+`AskExpectation.Card`, `AskTurnRecord.Outcome` and `AskTurnRecord.Generation.Purpose`; and in
+AskActionsTesting `AskActionProblem.Kind`.
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
 `AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`, `AskPersistence`,
-`AskPrivateCloudCompute`, `AskFeedback.Sentiment` and `AskArrival.Kind`; in AskUI `AskHandOffOpening`; and
-in AskActions `AskChange` and `AskActionValue`. A new case in a closed one is a breaking change, allowed
-in a 0.x minor version.
+`AskPrivateCloudCompute`, `AskFeedback.Sentiment`, `AskArrival.Kind` and `AskReading`; in AskUI
+`AskHandOffOpening`; and in AskActions `AskChange` and `AskActionValue`. A new case in a closed one is a
+breaking change, allowed in a 0.x minor version.
 
 ## The domain
 
@@ -118,6 +119,54 @@ finish with. With vultyr's `since` limited to "overnight", "this morning" and "t
 out as "this morning" in every language. Taking out the value that began with "this" moved the misread
 to the nearest other value, and a longer list brought back a misread that had been fixed. Give the model
 a whole value for each thing it can mean, or take an integer, such as a number of days.
+
+**Take a day or an hour as the user's own words, and read it with `AskTimeWords`.** The on-device model
+copies the words well and turns them into numbers badly: asked for the hours of "No alerts between 10pm
+and 7am" as numbers, it gave a wrong one every time. So the argument is a string, and your code reads it:
+
+```swift
+@Generable
+nonisolated struct QuietHoursRequest {
+    @Guide(description: "The hours the user names, in the user's own words")
+    var hours: String
+}
+
+/// `set_quiet_hours`: offers to hold reminders back for part of the day.
+nonisolated struct SetQuietHours: Tool {
+    let name = "set_quiet_hours"
+    let description = "Offers to hold reminders back during the hours the user names."
+
+    let context: AskToolContext<Book>
+    let words: AskTimeWords
+
+    @concurrent func call(arguments: QuietHoursRequest) async throws -> String {
+        await context.withToolCall { _ in
+            switch words.hours(in: arguments.hours) {
+            case .said(.span(let from, let until)):
+                let quiet = QuietHours(from: from, until: until)
+                let said = await context.offer {
+                    try AskProposal(title: quiet.title, actionLabel: "Set", payload: quiet)
+                }
+                return (said, report: nil)
+            case .unclear:
+                return ("Nothing was offered. Ask the user if they mean morning or evening hours.", report: nil)
+            default:
+                return ("Nothing was offered. Ask the user from when until when.", report: nil)
+            }
+        }
+    }
+}
+```
+
+It reads a day (`day(in:)`, or `date(in:now:)` for its date), a part of the day, hours and a length, in the
+language of the calendar you give it, one of AskKit's 25, and in English. The calendar needs a locale, which
+`Calendar.current` has. An answer is `.notSaid`, `.said` with the value, or `.unclear` with every reading the
+words leave open, such as 9:00 and 21:00 for "at 9", and that one is for the reader to settle: ask, or offer
+one on the card. Give it only words the model copied out for an argument. It can't tell what a request is
+for, and "not before 9" reads as before 9, so a wish such as "not before" is an argument of its own.
+Building one makes its lists of words, so keep it for as long as the calendar stays the same.
+A time is an `AskClockTime`, which [an action](ACTIONS.md) takes as it is. It is declared in `AskActions`,
+so a target built with `MemberImportVisibility` imports that too to read its `hour`.
 
 **`context.rowLimit` caps what a result shows, not what a tool reads.** Read all that the call asks
 about, show the first `rowLimit` rows in the order that matters, and say how many more there were, as

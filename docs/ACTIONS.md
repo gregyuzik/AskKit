@@ -96,7 +96,7 @@ reads: a short English phrase for a reader that isn't a person, where the id doe
 | `.onOff()` | `Bool` |
 | `.choice("theme", Theme.allCases) { $0.name }` | One of a list, such as an enum's cases |
 | `.number("rating", in: 1...5)` | An `Int` or a `Double` in a range |
-| `.day("due")`, `.time("at")`, `.hours("quiet")` | `AskDay`, `AskHours.Time`, `AskHours` |
+| `.day("due")`, `.time("at")`, `.hours("quiet")` | `AskDay`, `AskClockTime`, `AskHours` (`from:` and `until:`) |
 | `.text("note", upTo: 200)` | `String` |
 | `.optional(.text("note"))` | The same, or nil |
 | `.all(.thing("book"), .text("borrower"))` | Two or three values. Put one `all` in another for more. |
