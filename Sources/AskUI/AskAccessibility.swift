@@ -122,9 +122,12 @@ nonisolated public enum AskAccessibility {
     /// The card's Not Now.
     public static let proposalDecline = "ask.proposal.decline"
     /// The line that says what came of the card: in place of its buttons once
-    /// there is nothing left to tap, or above them while a failure offers the
-    /// action again.
+    /// there is nothing left to tap, or above them while they offer the action
+    /// again.
     public static let proposalOutcome = "ask.proposal.outcome"
+    /// The button that opens again what the card has open, beside the line that
+    /// says it was opened.
+    public static let proposalOpenAgain = "ask.proposal.openAgain"
     /// The Undo beside what the card did.
     public static let proposalUndo = "ask.proposal.undo"
     /// The line under what the card did, or undid, that says why the last Undo
@@ -266,7 +269,7 @@ nonisolated enum AskAnnouncement {
     /// hasn't returned (`AskProposalOutcome.performing`, `.undoing`): nothing
     /// has come of it yet. A card read back with one, and nothing carrying it
     /// out, says that nobody knows (`AskProposalPhase.outcomeUnknown`,
-    /// `.undoUnknown`).
+    /// `.handOffUnknown`, `.undoUnknown`).
     static func proposal(_ outcome: AskProposalOutcome) -> String? {
         switch outcome {
         case .confirmed(let line):
@@ -279,13 +282,13 @@ nonisolated enum AskAnnouncement {
             line ?? String(
                 localized: "Opened in the app",
                 bundle: #bundle,
-                comment: "Line on the card under an Ask answer once the reader confirmed and the app opened its own form for them to finish, when the app gave no line of its own. Never says the thing was done: nothing is saved until they finish. Also spoken by VoiceOver."
+                comment: "Line on the card under an Ask answer once the reader confirmed and the app opened something of its own for it, such as a form, the camera or a page, when the app gave no line of its own. Never says the thing was done: nothing is changed by opening it. Also spoken by VoiceOver."
             )
-        case .declined:
+        case .declined, .cancelled:
             String(
                 localized: "Not done",
                 bundle: #bundle,
-                comment: "Line on the card under an Ask answer when the reader said not now to what it offered, or asked something else instead. Also spoken by VoiceOver."
+                comment: "Line on the card under an Ask answer when the reader said not now to what it offered, asked something else instead, or closed what the card opened without finishing there. Also spoken by VoiceOver."
             )
         case .failed(let line):
             line ?? String(
@@ -326,7 +329,8 @@ nonisolated enum AskAnnouncement {
     }
 
     /// The card's line where the reader confirmed and nothing says what came
-    /// of it (`AskProposalPhase.outcomeUnknown`). It claims neither way: the
+    /// of it (`AskProposalPhase.outcomeUnknown`, `.handOffUnknown`). It claims
+    /// neither way: the
     /// action may have run before the app quit, or an outcome a newer build
     /// wrote may be one this build can't read.
     static var outcomeUnknown: String {

@@ -52,7 +52,7 @@ import Testing
         onRetry: {}, onStop: {}, onWaitRowFocused: {}, onEndingHeard: {}, onRate: { _ in },
         onCopy: { _ in }, onCopyAnswer: {}, onEdit: {},
         onAskAgain: {}, showsMenuTip: showsMenuTip, evidenceExpansion: .constant(true), onConfirmProposal: { _ in },
-        onHandOffProposal: { true }, onDeclineProposal: {}, onProposalOutcomeFocused: {}
+        onOpenProposal: { _, _, _ in }, onDeclineProposal: {}, onProposalOutcomeFocused: {}
     )
 }
 

@@ -1204,7 +1204,7 @@ none of 12 with it in the output (macOS 27.3, 2026-12-13). An exchange with no s
 its reply: one read back from disk, which keeps no calls, or one whose tool words its own receipt.
 
 **AskKit's line stands over the card while it waits** (`AskProposalLine`): nothing changes until the reader
-chooses its button, which the line names, or, for a hand-off, finishes the form it opens. Where the turn
+chooses its button, which the line names, or, for a hand-off, just by opening what it opens. Where the turn
 asked for a second card it adds that another change takes another question. It goes once the reader has
 answered or asked something else, and it is never saved, so a chat opened again shows it over a card still
 waiting. An answer with words of its own has none: one saved before the card was the whole answer, or one
@@ -1214,12 +1214,9 @@ The answer carries the proposal to its card in the host's words, never the model
 the row it acts on or, with none (a reminder), showing what it will keep as it will keep it, the model's
 reading of the request clamped inside the host's words. The button's label is the host's alone, and only
 the reader's tap reaches `AskDomain.performWithUndo(_:)`, whose default calls `perform(_:)`. A `.handOff`
-proposal never reaches either:
-confirming it opens the host's own editor, through the `askDraftOpener` environment value (an
-`AskDraftOpenAction` over the host's `AskDraftRouter`). Its receipt says confirming opens a form
-(`AskProposal.handOffReceipt`), and with no opener the card's action is disabled. (A
-hand-off is unrelated to the [hand-down and the hand-over](#the-hand-down) between tiers.) A standalone
-turn has no card to confirm on, so a domain leaves proposing tools out of it.
+proposal never reaches either: confirming it opens something of the host's own
+([below](#what-a-card-opens)). A standalone turn has no card to confirm on, so a domain leaves proposing
+tools out of it.
 
 `AskSettingTool`, `change_setting`, is AskKit's own proposing tool, for the host's on/off settings. The
 host lists the ones Ask may change (`AskSetting`), and the tool's schema gives the model their ids as a
@@ -1270,6 +1267,40 @@ did, and Undo is offered again.
   in a key of its own that an earlier version leaves out: it shows the change as done, with no Undo. It reads
   `.undoing` and `.undone` as the unknown outcome above. A turn it saves again loses the record, and with it
   the Undo.
+
+#### What a card opens
+
+Confirming a `.handOff` has the host open a sheet over the chat (an editor, the camera, a file picker, a
+paywall) or a page (a list, statistics, a permanent action with a confirmation of its own), through the
+`askDraftOpener` environment value: an `AskDraftOpenAction` over the host's `AskHandOffRouter`. With no opener
+the card's action is disabled. (A hand-off is unrelated to the
+[hand-down and the hand-over](#the-hand-down) between tiers.)
+
+- **One door for both.** The router is handed an `AskHandOffReport` with the proposal, and returns whether
+  what it opened will use it (`AskHandOffOpening`). The kind on disk stays `.handOff` for both: 0.12.0 drops
+  the card of a kind it doesn't know. An `AskDraftRouter`, whose `open(_:)` returns nothing, is an
+  `AskHandOffRouter` that never reports.
+- **A page** is recorded as opened (`.handedOff`), and nothing more is known of it.
+- **A sheet** says that it finished, with a line and an undo value as `performWithUndo(_:)` returns them, that
+  it failed, or that it was cancelled. It can say more after its first word and never less: a save that failed
+  can be tried again in the sheet, and what finished stays finished. The change is undone like any other, but
+  has no Redo: the reader made it in the sheet, and `performWithUndo(_:)` is never asked for one.
+- **Letting the report go is the last word.** SwiftUI lets go of a `sheet(item:)`'s item as the sheet closes,
+  so a report kept in the item goes with it, a swipe down included. One that goes without a word is a sheet
+  closed unfinished. It is also when the outcome is announced and the card takes VoiceOver's focus, rather
+  than under the sheet.
+- **It opens at once**, where a perform waits for the yes to be on disk: opening changes nothing. While it is
+  open the turn holds `.performing`, so an app that quits with a sheet up, as the system can end one behind
+  the camera, reads the card back as one it can't tell about. It offers to open it again, which a perform's
+  can't: opening twice does nothing twice.
+- **No card is left without a tap.** While something is open the card has a button that opens it again, on the
+  newest turn, for a host that never says it closed. The card then waits for the last one opened: one before
+  it can still say that it finished, which is true whichever it was, and nothing else. The first to finish is
+  the card's answer. Nothing else waits for a sheet: not a question, nor another card's yes or Undo.
+- **What it says reaches its turn wherever that is**, as a perform's outcome does: on screen, in its chat
+  opened again, or in an ended chat's filing. A deleted chat stays deleted.
+- **0.12.0 reads the file.** What finished reads as done, and what was opened as opened. A sheet that was
+  closed (`.cancelled`), or is still open, reads as one it can't tell about, with no tap.
 
 ### An answer for an App Intent
 
@@ -1633,9 +1664,13 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
   resize. The half-second covers a step back up from rest at the foot, which no sample can tell from
   the reader's scroll. A hand on the thread, or the thread's own jump, ends the resize sooner, and a
   request the thread has already answered by the time the screen gets to it is left alone.
+- **What came of a card.** The outcome line of a card the reader answered is brought into view as it comes, no
+  further than it takes: at the accessibility sizes it can be lines long, under what already filled the
+  screen. Only in the window the card was answered in, and not once the reader has moved the thread since
+  (`AskScrollFollow.outcomeArrived(of:)`).
 - **An answered card.** A card answered with the thread at rest at its end takes its line's place, 26 pt
   up, and the thread scrolls to its new end in the same frame, so the card stays where it was. The scroll
-  view does that itself only some of the time (`AskScrollFollow.cardAnswered()`).
+  view does that itself only some of the time (`AskScrollFollow.cardAnswered(of:)`).
 - **The tab bar opening.** A tap on a minimized tab bar opens it, and in a host with the slot the bars take
   56 pt more of the thread's foot, in one frame. The scroll view stays where it was, so the last lines ended
   under the face. A reader at rest with the last turn's end in view goes up with the bar; up the thread, or
@@ -1873,8 +1908,8 @@ what it is.
     composer comes up over the face, which is then hidden from VoiceOver.
   - After the reader's yes, not now or Undo, the card moves it to its outcome line once that line is in the
     tree, and VoiceOver reads the outcome there; if the focus isn't on the line a beat after the outcome
-    came, the screen announces it. A hand-off moves and announces nothing: the host's editor takes the
-    focus. The request is the store's (`proposalOutcomeFocus`), not the card's, so a question asked
+    came, the screen announces it. A hand-off moves and announces nothing as it opens, since what opened
+    takes the focus, and what came of it does both once that has gone. The request is the store's (`proposalOutcomeFocus`), not the card's, so a question asked
     while the app works drops it, and a card the thread rebuilt meanwhile still takes it. The screen
     speaks `proposalAnnouncement` for nothing else but an undo or a redo the system's own command asked for,
     which has no button to take the focus from, and scrolls that window's thread to the card; the store
@@ -2223,7 +2258,7 @@ Each is the obvious thing to try, ruled out for the reason given.
 - **A closure in the openers** (`AskItemOpenAction { id in … }`). A closure never compares equal, so
   each one written to `askItemOpener` redrew every bank of tiles in the thread, and a struct wrapping one
   compares no better. The action holds an object, equal while it is the same one: the host's
-  `AskItemRouter` or `AskDraftRouter`, or AskKit's, which `askItemDestination` and
+  `AskItemRouter` or `AskHandOffRouter`, or AskKit's, which `askItemDestination` and
   `askItemOpener(for:perform:)` keep for the modifier's life and hand the host's newest closure.
 - **A pacing buffer for the reveal**, releasing characters at a steady rate to smooth a bursty stream. It
   delays the tail of every burst, so the reader waits for text that has already arrived. The reveal draws

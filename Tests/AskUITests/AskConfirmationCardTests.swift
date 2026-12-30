@@ -35,29 +35,33 @@ import Testing
         #expect(handOff.declines)
     }
 
-    /// A host's editor, counting what it is asked to open.
-    @MainActor private final class Editor: AskDraftRouter {
-        private(set) var opened: [AskProposal] = []
-        func open(_ proposal: AskProposal) { opened.append(proposal) }
+    /// While what it opened is still open, neither: opening it again has a
+    /// button of its own. Closed unfinished, or gone with the app, both.
+    @Test func aHandOffThatIsOverOffersBothAgain() {
+        func taps(_ phase: AskProposalPhase) -> AskConfirmationTaps {
+            AskConfirmationTaps(phase: phase, kind: .handOff, hasDraftOpener: true)
+        }
+        for canOpenAgain in [true, false] {
+            let open = AskProposalPhase.handingOff(canOpenAgain: canOpenAgain)
+            #expect(!taps(open).confirms && !taps(open).declines && open.canOpenAgain == canOpenAgain)
+        }
+        for canRetry in [true, false] {
+            for phase: AskProposalPhase in [.cancelled(canRetry: canRetry), .handOffUnknown(canRetry: canRetry)] {
+                #expect(taps(phase).confirms == canRetry && taps(phase).declines == canRetry && !phase.canOpenAgain)
+            }
+        }
     }
 
-    /// **The editor opens for the tap the turn took, and only for it.** A
-    /// second tap can land before the buttons have gone, and a host that
-    /// pushes its editor, or gives it a window, would open two.
-    @Test @MainActor func aHandOffTappedTwiceOpensTheEditorOnce() async throws {
-        let add = AskProposal(kind: .handOff, title: "Add Kind of Blue", actionLabel: "Add")
-        let store = makeStore(asker: ScriptedAsker(.init(events: [
-            .tier(.privateCloud), .answer(AskAnswer(text: "Not in your library.", proposal: add))
-        ])))
-        store.ask("Add Kind of Blue")
-        await settle(store)
-        let turn = try #require(store.turns.last)
-        let editor = Editor()
-        for _ in 0..<2 {
-            AskConfirmationCard.handOff(add, to: AskDraftOpenAction(editor)) { store.takeHandOff(turn) }
+    /// Opened is never done, closed is never a failure, and what the app quit
+    /// with open is neither.
+    @Test func aHandOffSaysWhereItStands() {
+        func status(_ phase: AskProposalPhase) -> [String]? {
+            AskConfirmationCard.status(for: phase).map { [$0.line, $0.systemImage] }
         }
-        #expect(editor.opened == [add])
-        #expect(store.proposalPhase(for: turn) == .handedOff(nil))
+        #expect(status(.handingOff(canOpenAgain: true)) == status(.handedOff(nil)))
+        #expect(status(.handedOff(nil))?.first == "Opened in the app")
+        #expect(status(.cancelled(canRetry: true)) == status(.declined))
+        #expect(status(.handOffUnknown(canRetry: true)) == status(.outcomeUnknown))
     }
 
     /// While the app carries it out, neither: the store ignores a decline
@@ -82,7 +86,7 @@ import Testing
         let taps = AskConfirmationTaps(phase: .outcomeUnknown, kind: .perform, hasDraftOpener: true)
         #expect(!taps.confirms && !taps.declines)
         // A phase with no line keeps its buttons.
-        for phase: AskProposalPhase in [.awaiting, .performing, .failed(nil, canRetry: true)] {
+        for phase: AskProposalPhase in [.awaiting, .performing] {
             #expect(AskConfirmationCard.status(for: phase) == nil, "\(phase)")
         }
     }

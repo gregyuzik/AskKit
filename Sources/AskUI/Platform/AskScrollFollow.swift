@@ -174,10 +174,39 @@ final class AskScrollFollow {
     private(set) var footRequests = 0
 
     /// How many times the thread has had to be at its end at once: a card
-    /// answered with the thread at rest there (`cardAnswered()`), and each
+    /// answered with the thread at rest there (`cardAnswered(of:)`), and each
     /// sample that shows an opening chat anywhere else (`isOpening(at:)`).
     /// `AskScreen` scrolls there, instantly, each time this changes.
     private(set) var endRequests = 0
+
+    /// The line that says what came of a card the reader answered here, as it
+    /// comes (`outcomeArrived(of:)`). `AskScreen` brings it into view each time
+    /// this changes.
+    private(set) var arrivedOutcome: ArrivedOutcome?
+
+    struct ArrivedOutcome: Equatable {
+        let place: AskOutcomePlace
+        /// Which one, so the same card's next is another.
+        let number: Int
+    }
+
+    /// The card the reader answered last in this window, until its outcome
+    /// comes or their hand is on the thread.
+    @ObservationIgnored private var answeredCard: UUID?
+
+    /// The outcome line of a card the reader waited on has come. It can be
+    /// lines long at the accessibility sizes, under what already filled the
+    /// screen, and the answer to a tap is no use behind the composer.
+    ///
+    /// **Only in the window whose card was tapped, and only while the reader
+    /// has left the thread alone since**: one who scrolled away is reading
+    /// something else.
+    func outcomeArrived(of turn: UUID) {
+        guard answeredCard == turn else { return }
+        answeredCard = nil
+        guard isScrollable else { return }
+        arrivedOutcome = ArrivedOutcome(place: AskOutcomePlace(turn: turn), number: (arrivedOutcome?.number ?? 0) + 1)
+    }
 
     /// The reader has answered a card, and the thread is about to get shorter:
     /// the card takes its line's place, 26 pt up (`AskProposalLine`). Called
@@ -197,7 +226,8 @@ final class AskScrollFollow {
     /// frame and leaves the card where it was. The evidence rows close on an
     /// animation, and scrolled to the end as they began to, the thread jumped
     /// 56 pt ahead of them.
-    func cardAnswered() {
+    func cardAnswered(of turn: UUID) {
+        answeredCard = turn
         guard isScrollable, scrollPhase == .idle, glide == nil, let lastGeometry,
               abs(lastGeometry.distanceFromContentFoot) <= 1 else { return }
         endRequests += 1
@@ -704,6 +734,7 @@ final class AskScrollFollow {
             endGlide()
             resizeKeepsFoot = false
             openedAt = nil
+            answeredCard = nil
         } else if wasTheReaders, !isReaderScrolling, followsGrowth(at: now), let lastGeometry,
                   lastGeometry.distanceFromContentFoot - Self.restingTrailingSpace > Self.followWithin {
             // The thread grew out from under a hand that never scrolled up.
@@ -885,6 +916,12 @@ final class AskScrollFollow {
         hasUnseenGrowth = false
         ownGrowthSince = now
     }
+}
+
+/// Where a turn's card says what came of it, as a place the thread can scroll
+/// to.
+nonisolated struct AskOutcomePlace: Hashable {
+    let turn: UUID
 }
 
 #endif

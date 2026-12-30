@@ -709,9 +709,8 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
             draft = ""
             if pendingPhoto != nil { pendingPhoto = nil }
         }
-        // A question asked is the reader's attention elsewhere: an outcome that
-        // lands after it leaves their focus where they took it.
-        proposalOutcomeFocus = nil
+        // A question asked is the reader's attention elsewhere.
+        letTheOutcomesFocusGo()
         // A question asked over a turn in flight settles that one first, so the
         // thread never holds two unfinished turns. The reader's question cut it
         // short, so the stop is theirs. Saved now, as Stop saves it: its own
@@ -1096,9 +1095,10 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// The card moves VoiceOver's focus to the same line where the reader
     /// said yes or not now, and the screen speaks this only where that line
     /// hasn't claimed it a beat after it came (`AskUnclaimedEnding`). Nothing
-    /// speaks it for a hand-off, where the host's editor takes the focus, nor
-    /// for an outcome nobody waited on at the card. A host whose own control
-    /// confirms or declines a proposal can speak it.
+    /// speaks it for a hand-off as it opens, where what opened takes the
+    /// focus, nor for an outcome nobody waited on at the card. What came of a
+    /// hand-off is set here once what opened has gone (`AskHandOffReport`). A
+    /// host whose own control confirms or declines a proposal can speak it.
     public private(set) var proposalAnnouncement: AskProposalAnnouncement?
 
     /// The turn whose card the reader said yes, not now or Undo on, while they
@@ -1114,10 +1114,27 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     private(set) var proposalOutcomeFocus: UUID?
 
     /// The turns whose proposals this process is carrying out, undoing or
-    /// doing again. A turn read back while its perform is out, its chat opened
-    /// again, reads as carrying it out (`readBack`), not as an outcome nobody
-    /// knows, and takes no tap.
+    /// doing again, or has something open for. A turn read back while its
+    /// perform is out, its chat opened again, reads as carrying it out
+    /// (`readBack`), not as an outcome nobody knows, and takes no tap.
     @ObservationIgnored private(set) var performingProposals: Set<UUID> = []
+
+    /// What each turn's card last opened that has still to go
+    /// (`openProposal(_:with:undoManager:)`). One opened before it is no longer
+    /// here, and can only say that it finished.
+    @ObservationIgnored private var handOffs: [UUID: HandOff] = [:]
+
+    /// The turns whose hand-off finished. One opened again before that can
+    /// finish too, which the card has no second line for.
+    @ObservationIgnored private var finishedHandOffs: Set<UUID> = []
+
+    /// The turn whose hand-off the reader opened from its card and is still
+    /// in, so the card's line takes VoiceOver's focus as what opened goes.
+    /// Let go with `proposalOutcomeFocus`, and for its reasons.
+    @ObservationIgnored private var handOffFocus: UUID?
+
+    /// The last word sent to the engine of what became of a card.
+    @ObservationIgnored private var toldTheEngine: Task<Void, Never>?
 
     /// The undos and redos not yet ended, by turn, the last one chosen for
     /// each, and how many of a turn's wait for those chosen before them.
@@ -1151,7 +1168,8 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// the reader had confirmed it: while that perform is still out in this
     /// process the card is carrying it out, and read back where nothing is,
     /// what came of it is unknown and the card takes no tap. An undo or a redo
-    /// that is out follows the same rule.
+    /// that is out follows the same rule. A hand-off nobody can say the end of
+    /// is offered again: opening it does nothing twice.
     ///
     /// Undo is on every card whose change has one, the newest or not
     /// (`canUndoProposal(_:)`).
@@ -1169,9 +1187,12 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
             guard let refusal = undo?.refusal else { return .undone(line) }
             return .redoFailed(refusal.line, undone: line)
         case .undoing: return current.isPerformingProposal ? .undoing(undo?.line) : .undoUnknown(undo?.line)
+        case .performing where current.answer?.proposal?.kind == .handOff:
+            return current.isPerformingProposal ? .handingOff(canOpenAgain: isNewest) : .handOffUnknown(canRetry: isNewest)
         case .performing where !current.isPerformingProposal: return .outcomeUnknown
         case .performing: return undo.map { .redoing($0.line) } ?? .performing
         case .handedOff(let line): return .handedOff(line)
+        case .cancelled: return .cancelled(canRetry: isNewest)
         case .declined: return .declined
         case .failed(let line): return .failed(line, canRetry: isNewest)
         case nil: return isNewest ? .awaiting : .notDone
@@ -1203,9 +1224,9 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// of that one (`AskChatKeeper.saveTheYes`): the turn read back while this
     /// one is out says it is under way, and this one's outcome lands on it.
     ///
-    /// A `.handOff` is never performed: the card opens the host's editor and
-    /// calls `handOffProposal(_:line:)`, and a tap that reaches here for one
-    /// is ignored rather than handed to the domain.
+    /// A `.handOff` is never performed: the card opens it
+    /// (`openProposal(_:with:undoManager:)`), and a tap that reaches here for
+    /// one is ignored rather than handed to the domain.
     public func confirmProposal(_ turn: Turn) {
         confirmProposal(turn, undoManager: nil)
     }
@@ -1264,7 +1285,8 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// order they were asked for.
     ///
     /// With the window's `undoManager`, the change is on its redo stack after,
-    /// so the system's Redo does it again.
+    /// so the system's Redo does it again. Not for a hand-off, which only the
+    /// reader can do again.
     public func undoProposal(_ turn: Turn, undoManager: UndoManager? = nil) {
         undoProposal(turn, awaitingTheOutcome: false, undoManager: undoManager)
     }
@@ -1311,7 +1333,9 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// anything to do once that has ended: a Redo of an undo the host refused
     /// does nothing.
     private func queue(_ side: AskUndoStack.Side, of id: UUID, bySystem: Bool) {
-        let change: (AskProposalState?) -> AskProposalState? = side == .undo ? { $0?.askedToUndo } : { $0?.askedToRedo }
+        let change: (AskProposalState?) -> AskProposalState? = side == .undo ? { $0?.askedToUndo } : { [self] in
+            canRedo(id) ? $0?.askedToRedo : nil
+        }
         let asked = ask(change, of: id, bySystem: bySystem)
         guard asked != nil || performingProposals.contains(id) || undosWaiting[id] != nil else {
             return settleTheStack(for: id)
@@ -1335,8 +1359,15 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// is asked of this turn.
     private func settleTheStack(for id: UUID) {
         guard undosWaiting[id] == nil else { return }
-        let state = turn(id)?.proposalState
-        undoStack.settled(id, on: state?.canUndo == true ? .undo : state?.canRedo == true ? .redo : nil)
+        undoStack.settled(id, on: turn(id)?.proposalState?.canUndo == true ? .undo : canRedo(id) ? .redo : nil)
+    }
+
+    /// Whether the change was undone and the app can make it again. A hand-off
+    /// was done by the reader in what opened, and `performWithUndo(_:)` knows
+    /// nothing of it.
+    private func canRedo(_ id: UUID) -> Bool {
+        guard let turn = turn(id), turn.answer?.proposal?.kind != .handOff else { return false }
+        return turn.proposalState?.canRedo == true
     }
 
     // MARK: Carried out
@@ -1376,7 +1407,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// after a quit, the card would offer it again.
     private func carryOut(_ asked: ProposalAsk) async {
         // Before the domain is asked, so it lands before what came of it does.
-        await engine.noteOutcome(asked.state.outcome, of: asked.proposal)
+        await tellTheEngine(asked.state.outcome, of: asked.proposal).value
         let came: AskProposalState
         if let saving = asked.saving, await !saving.value {
             logger.error("a proposal's yes, undo or redo could not be saved with its chat, so it was not carried out")
@@ -1384,7 +1415,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         } else {
             came = await Self.carryOut(asked.state, of: asked.proposal, by: domain, logger: logger)
         }
-        await settleProposal(of: asked, with: came)
+        await settleProposal(of: asked, with: came)?.value
     }
 
     /// Carry `proposal` out, or undo it, off every actor, as `overview(of:)`
@@ -1410,34 +1441,136 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         }
     }
 
-    /// The host has opened its own editor for a `.handOff`, and the turn
-    /// records that much. `line` is what the card then says, or nil for its
-    /// own ("Opened in the app").
-    ///
-    /// **The card opens the door, not this.** `AskConfirmationCard` records
-    /// the hand-off here, so the thread keeps what happened, and then calls
-    /// `askDraftOpener`, an environment value that `confirmProposal`'s task
-    /// couldn't read. The domain is never asked: there is nothing to perform
-    /// and nothing to fail, so the outcome is recorded at once rather than
-    /// through a task.
-    ///
-    /// What the reader then does in the editor never comes back, which is why
-    /// the outcome is `handedOff` and not `confirmed`.
-    public func handOffProposal(_ turn: Turn, line: String? = nil) {
-        takeHandOff(turn, line: line)
+    // MARK: Handed off
+
+    /// What a card opened that will say what came of it, until it has gone.
+    private final class HandOff {
+        let asked: ProposalAsk
+        /// The window's, for a change that can be undone. Weakly: a window
+        /// closed meanwhile takes its undo stack.
+        weak var undoManager: UndoManager?
+        /// Whether it has said anything.
+        var hasSpoken = false
+
+        init(_ asked: ProposalAsk, undoManager: UndoManager?) {
+            self.asked = asked
+            self.undoManager = undoManager
+        }
     }
 
-    /// `handOffProposal(_:line:)`, saying whether the card still took the tap:
-    /// what the card asks before it opens the host's editor, so a second tap
-    /// that lands before its buttons have gone opens nothing.
-    @discardableResult
-    func takeHandOff(_ turn: Turn, line: String? = nil) -> Bool {
+    /// The reader said yes to a `.handOff`: `opener` opens something of the
+    /// host's own for it, and the card says that it did, or what came of it
+    /// where the host reports that (`AskHandOffRouter`). What AskKit's own card
+    /// does, for a host's own control. Ignored for a card that takes no tap,
+    /// except that one whose hand-off is still open opens it again
+    /// (`AskProposalPhase.handingOff`), so a control that can be tapped twice
+    /// reads the phase first.
+    ///
+    /// **Nothing waits for it.** The reader can swipe away what opened, another
+    /// sheet can cover it, and a host can forget to say, so the card can be
+    /// opened again while its turn is the newest, and every other card works
+    /// meanwhile. What it says is written onto the turn wherever that is by
+    /// then, as what comes of a perform is (`confirmProposal(_:)`).
+    ///
+    /// **It opens before the yes is on disk**, where a perform waits: opening
+    /// it changes nothing, so a write the disk refuses loses only the card's
+    /// word that it was opened. Read back after the app quit with it open, as
+    /// the system can end an app behind the camera, the card says it can't
+    /// tell what came of it and offers to open it again.
+    ///
+    /// A change it finished with an undo value goes on `undoManager`'s stack,
+    /// as `confirmProposal(_:undoManager:)`'s does.
+    public func openProposal(_ turn: Turn, with opener: AskDraftOpenAction, undoManager: UndoManager? = nil) {
+        let again = proposalPhase(for: turn)?.canOpenAgain == true
+        openProposal(turn, with: opener, again: again, awaitingTheOutcome: false, undoManager: undoManager)
+    }
+
+    /// `openProposal(_:with:undoManager:)`, from the card itself when
+    /// `awaitingTheOutcome`. `again` is which of its buttons the reader tapped:
+    /// its yes, or the one beside the line that says it was opened. A second
+    /// tap on the yes can land before that button has gone, and opens nothing.
+    func openProposal(
+        _ turn: Turn, with opener: AskDraftOpenAction, again: Bool, awaitingTheOutcome: Bool, undoManager: UndoManager?
+    ) {
+        guard let current = self.turn(turn.id), let proposal = current.answer?.proposal, proposal.kind == .handOff,
+              let phase = proposalPhase(for: current), again ? phase.canOpenAgain : phase.takesATap,
+              // Before the host is asked, which can end the chat as it opens.
+              let asked = ask({ _ in AskProposalState(.performing) }, of: turn.id) else { return }
+        // What opens takes the focus, and no line waits for it.
+        letTheOutcomesFocusGo()
+        handOffs[turn.id] = nil
+        let report = AskHandOffReport()
+        guard opener.open(proposal, reporting: report) == .willReport || report.outcome != nil else {
+            settleProposal(of: asked, with: AskProposalState(.handedOff(nil)))
+            return
+        }
+        tellTheEngine(asked.state.outcome, of: proposal)
+        let handOff = HandOff(asked, undoManager: undoManager)
+        handOffs[turn.id] = handOff
+        if awaitingTheOutcome, stillShows(asked.turn) { handOffFocus = turn.id }
+        // Holds the store until the report goes, as a perform's task does.
+        report.heard { self.hear($0, from: handOff) }
+    }
+
+    /// What a hand-off said, written onto its turn (`settleProposal`).
+    ///
+    /// **Only the one opened last can say that it failed or was closed.** Said
+    /// of one opened before it, the card would stop waiting for the one the
+    /// reader is in. That one finished is true whichever it was, and the card,
+    /// which has one line and one Undo, then listens to no other.
+    ///
+    /// **What came of it is announced as what opened goes**, not over what the
+    /// reader is still in, and the card's line takes VoiceOver's focus then.
+    private func hear(_ word: AskHandOffReport.Word, from handOff: HandOff) {
+        let id = handOff.asked.turn.id
+        let isTheLast = handOffs[id] === handOff
+        switch word {
+        case .finished(let performed):
+            guard finishedHandOffs.insert(id).inserted else {
+                logger.error("a hand-off opened more than once finished more than once, and its card says only what the first one did")
+                return
+            }
+            settle(handOff, with: handOff.asked.state.done(performed), announcing: !isTheLast)
+            if !isTheLast { handOffs[id] = nil }
+            // On the stack of the window it was opened from, as a perform's is.
+            if let undoManager = handOff.undoManager, turn(id)?.proposalState?.canUndo == true {
+                undoStack.add(id, named: handOff.asked.proposal.actionLabel, on: undoManager)
+            }
+        case .failed(let line) where isTheLast: settle(handOff, with: AskProposalState(.failed(line)))
+        case .cancelled where isTheLast: settle(handOff, with: AskProposalState(.cancelled))
+        case .gone where isTheLast:
+            if !handOff.hasSpoken { settle(handOff, with: AskProposalState(.cancelled)) }
+            handOffs[id] = nil
+            if handOffFocus == id {
+                handOffFocus = nil
+                proposalOutcomeFocus = id
+            }
+            if let state = turn(id)?.proposalState { announce(state) }
+        case .failed, .cancelled, .gone: break
+        }
+    }
+
+    private func settle(_ handOff: HandOff, with came: AskProposalState, announcing: Bool = false) {
+        handOff.hasSpoken = true
+        settleProposal(of: handOff.asked, with: came, announcing: announcing)
+    }
+
+    /// The host has opened something of its own for a `.handOff` by itself, and
+    /// the turn records that much. `line` is what the card then says, or nil
+    /// for its own ("Opened in the app").
+    ///
+    /// For a host's own control that opened it: AskKit's card, and a control
+    /// that means to say what came of it, go through
+    /// `openProposal(_:with:undoManager:)`. The domain is never asked: there is
+    /// nothing to perform and nothing to fail, so the outcome is recorded at
+    /// once rather than through a task, and it is `handedOff` and not
+    /// `confirmed`, since nothing says what the reader then does.
+    public func handOffProposal(_ turn: Turn, line: String? = nil) {
         guard let current = self.turn(turn.id), current.answer?.proposal?.kind == .handOff,
-              proposalPhase(for: current)?.takesATap == true else { return false }
-        // The editor takes the focus, and no line waits for it.
-        proposalOutcomeFocus = nil
+              proposalPhase(for: current)?.takesATap == true else { return }
+        // What opened takes the focus, and no line waits for it.
+        letTheOutcomesFocusGo()
         recordProposal(turn.id, AskProposalState(.handedOff(line)))
-        return true
     }
 
     /// The reader said not now. Nothing is carried out, and the card says so.
@@ -1473,29 +1606,56 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// a chat was opened from can still hold the last one. The write is queued
     /// here, before the reader can ask for the next, so it lands before that
     /// one is saved and never over it.
-    private func settleProposal(of asked: ProposalAsk, with came: AskProposalState) async {
+    ///
+    /// The task is that write, or nil where there is none.
+    @discardableResult
+    private func settleProposal(
+        of asked: ProposalAsk, with came: AskProposalState, announcing: Bool = true
+    ) -> Task<Void, Never>? {
         let id = asked.turn.id
         performingProposals.remove(id)
         let leftTheScreen = !stillShows(asked.turn)
-        if came.settles(turn(id)?.proposalState) { recordProposal(id, came, bySystem: asked.bySystem) }
+        if came.settles(turn(id)?.proposalState) {
+            recordProposal(id, came, bySystem: asked.bySystem, announcing: announcing)
+        }
         // Its chat ended while the domain worked (New Chat, or an earlier chat
         // opened in its place), filed with the turn waiting on this.
-        guard leftTheScreen else { return }
-        await keeper.settle(came, of: id, for: self)
+        return leftTheScreen ? keeper.settle(came, of: id, for: self) : nil
     }
 
-    private func recordProposal(_ id: UUID, _ state: AskProposalState, bySystem: Bool = false) {
+    private func recordProposal(_ id: UUID, _ state: AskProposalState, bySystem: Bool = false, announcing: Bool = true) {
         update(id) { turn in
             turn.isPerformingProposal = false
             turn.proposalState = state
         }
         keeper.save(from: self)
-        if let proposal = turn(id)?.answer?.proposal {
-            Task { [engine] in await engine.noteOutcome(state.outcome, of: proposal) }
+        if let proposal = turn(id)?.answer?.proposal { tellTheEngine(state.outcome, of: proposal) }
+        if announcing { announce(state, bySystem: bySystem) }
+    }
+
+    private func announce(_ state: AskProposalState, bySystem: Bool = false) {
+        guard let line = AskAnnouncement.proposal(state) else { return }
+        proposalAnnouncement = AskProposalAnnouncement(line: line, isTheSystems: bySystem)
+    }
+
+    /// Tell the engine what became of a card, after whatever it was told
+    /// before: a sheet can be closed as it opens, and told of in the other
+    /// order it would be open for good.
+    @discardableResult
+    private func tellTheEngine(_ outcome: AskProposalOutcome, of proposal: AskProposal) -> Task<Void, Never> {
+        let telling = Task { [engine, before = toldTheEngine] in
+            await before?.value
+            await engine.noteOutcome(outcome, of: proposal)
         }
-        if let line = AskAnnouncement.proposal(state) {
-            proposalAnnouncement = AskProposalAnnouncement(line: line, isTheSystems: bySystem)
-        }
+        toldTheEngine = telling
+        return telling
+    }
+
+    /// The reader's attention is elsewhere, so what comes of a card leaves
+    /// their focus where they took it.
+    private func letTheOutcomesFocusGo() {
+        proposalOutcomeFocus = nil
+        handOffFocus = nil
     }
 
     /// A turn read back from disk, carrying out its proposal where this
@@ -1680,7 +1840,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         declinedFollowUps = []
         lastTerminalTurn = nil
         lastTerminalTurnEndedAt = nil
-        proposalOutcomeFocus = nil
+        letTheOutcomesFocusGo()
         undoStack.removeAll()
         systemUndo = nil
         quotaRefusal = nil

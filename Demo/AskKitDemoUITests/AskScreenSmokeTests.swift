@@ -2334,15 +2334,21 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// Ask to lend a book and say yes on the card.
     @MainActor
     private func lendTheBook(in app: XCUIApplication) {
+        sayYes(to: "Can I lend The Peregrine to Sam?", in: app)
+        wait(element(Ids.proposalOutcome, in: app), label: Self.lent)
+    }
+
+    /// Ask something whose answer is a card, and choose its button.
+    @MainActor
+    private func sayYes(to question: String, in app: XCUIApplication) {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
-        enter("Can I lend The Peregrine to Sam?", into: field)
+        enter(question, into: field)
         app.buttons[Ids.send].tap()
         let confirm = app.buttons[Ids.proposalConfirm]
         XCTAssertTrue(confirm.waitForExistence(timeout: turnTimeout), "The answer offers to do it.")
         confirm.tap()
-        wait(element(Ids.proposalOutcome, in: app), label: Self.lent)
     }
 
     /// A card says what it did with Undo beside it, for as long as the chat is
@@ -2395,20 +2401,39 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons[Ids.proposalUndo].isEnabled, "And Undo can be tried again.")
     }
 
+    /// Why an Undo was refused is lines long at the largest text size, under a
+    /// card that already filled the screen, and comes into view over the
+    /// composer by itself.
+    @MainActor
+    func testWhatCameOfACardIsInViewAtTheLargestTextSize() {
+        let app = launchScripted("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        lendTheBook(in: app)
+        app.buttons[DemoAccessibility.settings].tap()
+        let returned = app.buttons[DemoAccessibility.returned]
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: uiTimeout))
+        for _ in 0..<6 where !returned.isHittable { app.swipeUp() }
+        returned.tap()
+        closeTheSettings(in: app)
+
+        let undo = app.buttons[Ids.proposalUndo]
+        XCTAssertTrue(undo.waitForExistence(timeout: uiTimeout))
+        undo.tap()
+        let refusal = element(Ids.proposalUndoOutcome, in: app)
+        XCTAssertTrue(refusal.waitForExistence(timeout: uiTimeout))
+        let composer = app.textFields[Ids.field]
+        _ = restingReadings(
+            "The reason, over the composer", reading: { [frame(of: refusal), frame(of: composer)] },
+            where: { !$0[0].isEmpty && $0[0].maxY <= $0[1].minY }
+        )
+    }
+
     /// Command-Z undoes the card's change and Shift-Command-Z makes it again,
     /// through the window's own undo stack, with the card following, whether
     /// the keyboard undid it or the card.
     @MainActor
     func testTheKeyboardUndoesAndRedoesTheCardsChange() {
         let app = launchScripted(DemoLaunchArgument.assistant)
-        let field = app.textFields[Ids.field]
-        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
-        field.tap()
-        enter("Remind me to water the plants at 6 PM", into: field)
-        app.buttons[Ids.send].tap()
-        let confirm = app.buttons[Ids.proposalConfirm]
-        XCTAssertTrue(confirm.waitForExistence(timeout: turnTimeout), "The answer offers the reminder.")
-        confirm.tap()
+        sayYes(to: "Remind me to water the plants at 6 PM", in: app)
         let outcome = element(Ids.proposalOutcome, in: app)
         let (added, removed) = ("Reminder added: water the plants, at 6 PM.", "Reminder removed: water the plants.")
         wait(outcome, label: added)
@@ -2422,6 +2447,79 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         wait(outcome, label: removed)
         press("z", [.command, .shift], in: app)
         wait(outcome, label: added)
+    }
+
+    // MARK: Handed off
+
+    /// A card opens the app's own sheet over the chat, and says what came of
+    /// it: swiped away, that it wasn't done, with the offer still there, and
+    /// saved, the app's line with Undo. Neither the demo's sheet nor the test
+    /// says that it was closed: SwiftUI letting the sheet's item go does
+    /// (`AskHandOffReport`).
+    @MainActor
+    func testASheetACardOpensSaysWhatCameOfIt() {
+        continueAfterFailure = false
+        let app = launchScripted()
+        sayYes(to: "Help me review The Dispossessed", in: app)
+        let review = element(DemoAccessibility.reviewField, in: app)
+        XCTAssertTrue(review.waitForExistence(timeout: uiTimeout), "The card opens the app's editor.")
+        // From the sheet's bar to the foot of the screen: a swipe of the bar's
+        // own stays inside it, and the sheet springs back.
+        app.navigationBars["The Dispossessed"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        XCTAssertTrue(review.waitForNonExistence(timeout: uiTimeout), "Swiped away.")
+        let outcome = element(Ids.proposalOutcome, in: app)
+        wait(outcome, label: "Not done")
+
+        app.buttons[Ids.proposalConfirm].tap()
+        XCTAssertTrue(review.waitForExistence(timeout: uiTimeout), "And offers it again.")
+        review.typeText("Twice as good the second time.")
+        app.buttons[DemoAccessibility.reviewSave].tap()
+        wait(outcome, label: "Saved your review of The Dispossessed.")
+        XCTAssertFalse(app.buttons[Ids.proposalConfirm].exists, "Finished, there is nothing left to open.")
+
+        app.buttons[Ids.proposalUndo].tap()
+        wait(outcome, label: "Your review was taken back.")
+    }
+
+    /// The app gone with the sheet up, as the system can end one behind the
+    /// camera: the card can't tell what came of it, says so, and opens it
+    /// again.
+    @MainActor
+    func testACardOpensAgainWhatTheAppQuitWithOpen() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedAnswer]
+        app.launch()
+        sayYes(to: "Help me review The Dispossessed", in: app)
+        let review = element(DemoAccessibility.reviewField, in: app)
+        XCTAssertTrue(review.waitForExistence(timeout: uiTimeout))
+        // The yes is saved as the sheet opens, and nothing on screen says when.
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        app.terminate()
+
+        app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.scriptedAnswer]
+        app.launch()
+        let outcome = element(Ids.proposalOutcome, in: app)
+        XCTAssertTrue(outcome.waitForExistence(timeout: uiTimeout))
+        XCTAssertEqual(outcome.label, "Can’t tell whether this was done")
+        app.buttons[Ids.proposalConfirm].tap()
+        XCTAssertTrue(review.waitForExistence(timeout: uiTimeout))
+    }
+
+    /// A page a card opens is pushed on the chat's own stack, and the card says
+    /// that it was opened and no more.
+    @MainActor
+    func testAPageACardOpensSaysOnlyThatItWasOpened() {
+        let app = launchScripted()
+        sayYes(to: "Show my library by year", in: app)
+        XCTAssertTrue(element(DemoAccessibility.yearsPage, in: app).waitForExistence(timeout: uiTimeout))
+        app.navigationBars.buttons.firstMatch.tap()
+        let outcome = element(Ids.proposalOutcome, in: app)
+        XCTAssertTrue(outcome.waitForExistence(timeout: uiTimeout))
+        XCTAssertEqual(outcome.label, "Opened in the app")
+        XCTAssertFalse(app.buttons[Ids.proposalConfirm].exists)
+        XCTAssertFalse(app.buttons[Ids.proposalOpenAgain].exists)
     }
 
     /// Press a shortcut, after one that does nothing: the simulated keyboard
@@ -2443,7 +2541,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// takes its line's place and gives up the line's height, and what stands
     /// under it stays where it was.
     ///
-    /// The failure it guards: `AskScrollFollow.cardAnswered()`'s, where the
+    /// The failure it guards: `AskScrollFollow.cardAnswered(of:)`'s, where the
     /// thread was left 26 pt past its end.
     @MainActor
     func testACardAnsweredAtTheEndOfTheThreadLeavesItThere() {

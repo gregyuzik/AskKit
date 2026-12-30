@@ -90,9 +90,12 @@ import Testing
 
     // MARK: - Two copies of a turn
 
-    private func copy(_ state: AskProposalState?) -> Entry {
+    private func copy(_ state: AskProposalState?) -> Entry { copy(state, kind: .perform) }
+
+    private func copy(_ state: AskProposalState?, kind: AskProposalKind) -> Entry {
         var entry = Entry(
-            question: "Lend it?", text: "", answer: AskAnswer(text: "", proposal: AskProposal(title: "Lend it", actionLabel: "Lend")),
+            question: "Lend it?", text: "",
+            answer: AskAnswer(text: "", proposal: AskProposal(kind: kind, title: "Lend it", actionLabel: "Lend")),
             tier: .onDevice, askedAt: Date(timeIntervalSince1970: 1_750_000_000)
         )
         entry.proposalState = state
@@ -112,6 +115,9 @@ import Testing
             nil, AskProposalState(.failed(nil)), AskProposalState(.performing), Self.done,
             undoing, undone, redoing, again, refusing, refusing.cameToNothing("Edited since.")
         ]
+        // Closed unfinished is offered again, as a failure is.
+        #expect(Entry.merging([copy(.init(.cancelled))], into: [copy(.init(.performing))]).map(\.proposalOutcome) == [.performing])
+        #expect(Entry.merging([copy(.init(.cancelled))], into: [copy(nil)]).map(\.proposalOutcome) == [.cancelled])
         for (index, later) in states.enumerated() {
             for earlier in states[..<index] {
                 #expect(Entry.merging([copy(later)], into: [copy(earlier)]).map(\.proposalState) == [later])
@@ -130,6 +136,25 @@ import Testing
         // Not one that waits on something asked since, nor one that waits on nothing.
         #expect(Entry.settlingProposal(of: entry.id, with: undone, in: [copy(undone.askedToRedo)]) == nil)
         #expect(Entry.settlingProposal(of: entry.id, with: undone, in: [copy(Self.done)]) == nil)
+    }
+
+    /// What a hand-off says after its first word lands where it says more: a
+    /// form that failed and then saved, and one that saved after it closed.
+    /// Nothing lands on what finished.
+    @Test func whatAHandOffFinishesWithLandsOnItsFirstWord() {
+        let first: [AskProposalOutcome] = [.cancelled, .failed("No."), .declined]
+        for outcome in first {
+            #expect(Self.done.settles(AskProposalState(outcome)), "\(outcome)")
+            #expect(!AskProposalState(.cancelled).settles(AskProposalState(outcome)), "\(outcome)")
+        }
+        #expect(AskProposalState(.failed("Still no.")).settles(AskProposalState(.failed("No."))))
+        #expect(AskProposalState(.failed("No.")).settles(AskProposalState(.cancelled)))
+        for outcome in [.confirmed(nil), .cancelled, .failed(nil)] as [AskProposalOutcome] {
+            for settled in [Self.done, AskProposalState(.handedOff(nil))] {
+                #expect(!AskProposalState(outcome).settles(settled), "\(outcome) on \(settled.outcome)")
+            }
+            #expect(!AskProposalState(outcome).settles(nil), "\(outcome)")
+        }
     }
 
     // MARK: - On disk
@@ -188,5 +213,23 @@ import Testing
         let read = try JSONDecoder().decode([TurnOf0120].self, from: JSONEncoder().encode(states.map(copy)))
         #expect(read.map(\.outcome) == [.confirmed("Lent."), .performing, .performing, .confirmed("Lent."), .performing])
         #expect(read.map(\.question) == states.map { _ in "Lend it?" })
+    }
+
+    /// And a chat with hand-offs in it: what finished in a sheet reads as done,
+    /// what was opened as opened, and what was closed or is still open as one
+    /// it can't tell about. Each keeps its card: the kind is the one it knows.
+    @Test func theVersionBeforeSheetsReportedOpensAChatThisOneSaved() throws {
+        let states = [
+            AskProposalState(.performing), Self.done, AskProposalState(.cancelled), AskProposalState(.handedOff(nil)),
+            AskProposalState(.failed("No."))
+        ]
+        let saved = try JSONEncoder().encode(states.map { copy($0, kind: .handOff) })
+        let read = try JSONDecoder().decode([TurnOf0120].self, from: saved)
+        #expect(read.map(\.outcome) == [.performing, .confirmed("Lent."), .performing, .handedOff(nil), .failed("No.")])
+        let kinds = try #require(try JSONSerialization.jsonObject(with: saved) as? [[String: Any]]).map {
+            (($0["answer"] as? [String: Any])?["proposal"] as? [String: Any])?["kind"] as? String
+        }
+        #expect(kinds == states.map { _ in "handOff" })
+        #expect(try JSONDecoder().decode([Entry].self, from: saved).map(\.proposalState) == states)
     }
 }

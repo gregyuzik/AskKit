@@ -52,8 +52,8 @@ a later version adds then goes instead of breaking your build. The open ones are
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
 `AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`,
-`AskPersistence`, `AskPrivateCloudCompute`, `AskFeedback.Sentiment` and `AskArrival.Kind`. A new case in
-a closed one is a breaking change, allowed in a 0.x minor version.
+`AskPersistence`, `AskPrivateCloudCompute`, `AskFeedback.Sentiment` and `AskArrival.Kind`; and in AskUI
+`AskHandOffOpening`. A new case in a closed one is a breaking change, allowed in a 0.x minor version.
 
 ## The domain
 
@@ -333,6 +333,63 @@ and `undoProposal(_:undoManager:)` for one turn's card, and `undoChanges(_:undoM
 as `store.undoableTurns`, one after another with the newest first. Hand each your view's
 `@Environment(\.undoManager)`.
 
+**A card can open a sheet or a page of yours instead**, for what the reader has to do themselves: an editor
+filled in, the camera, a file picker, a paywall, a list. Offer it with `kind: .handOff`, and conform a class to
+`AskHandOffRouter`, which opens it:
+
+```swift
+@Observable
+final class ShelfRoutes: AskHandOffRouter {
+    var adding: Adding?
+    var page: Page?
+
+    nonisolated enum Page: Hashable { case statistics }
+
+    struct Adding: Identifiable {
+        let id = UUID()
+        let book: NewBook
+        let report: AskHandOffReport
+    }
+
+    func open(_ proposal: AskProposal, reporting report: AskHandOffReport) -> AskHandOffOpening {
+        guard let book = proposal.payload(as: NewBook.self) else {
+            page = .statistics
+            return .opened
+        }
+        adding = Adding(book: book, report: report)
+        return .willReport
+    }
+}
+```
+
+Keep one in each screen's `@State`, so a sheet comes up over the chat it was opened from:
+
+```swift
+AskScreen(store: store)
+    .sheet(item: $routes.adding) { adding in
+        BookEditor(adding.book) { saved in
+            adding.report.finished(AskPerformed("Added \(saved.title)", undo: saved))
+        }
+    }
+    .askItemDestination(item: $routes.page) { _ in StatisticsPage() }
+    .environment(\.askDraftOpener, AskDraftOpenAction(routes))
+```
+
+`.opened` is for a page, or anything you have nothing to say about after: the card says it was opened.
+`.willReport` is for a sheet, and the card then says what `finished(_:)` or `failed(_:)` says, with Undo where
+there is an undo value, which `undo(_:of:)` is handed. Closed any other way, the card says it wasn't done and
+offers it again. **You say nothing for that**, as long as the report is in the sheet's item and nowhere else:
+SwiftUI lets the item go as the sheet closes, and the report goes with it. Where you present some other way, or
+keep the report elsewhere, call `cancelled()` as it closes, and let the report go: until it goes, VoiceOver's focus
+stays off the card. Work that goes on after the sheet has closed can keep the report until it is done.
+
+What a sheet says reaches the card after New Chat too. If the app quits with it open, the card says it can't
+tell, and opens it again; so open the sheet on what is there now, and never assume nothing was saved. A page's
+`askItemDestination(item:destination:)` goes after your rows' own ([below](#opening-an-item)). Keep a
+permanent change, such as emptying a trash, on its page, with the confirmation you already have there. What a
+sheet did has Undo and no Redo, since only the reader can do it again. A control of your own that stands for
+the card calls `openProposal(_:with:undoManager:)`.
+
 **A setting kept in `UserDefaults`** reads it from a property on the main actor, where the closures run:
 
 ```swift
@@ -587,7 +644,7 @@ detail the title already contains is left out. Put `.appEntityIdentifier(…)` o
 | Piece | How | Notes |
 |---|---|---|
 | Names in the prose that open their rows | `askItemDestination` or `askItemOpener`, as [above](#opening-an-item) | In the screen's accent, underlined under Button Shapes, Differentiate Without Color and Increase Contrast (on visionOS in the system's primary color, always underlined). An accent under 4.5:1 on white or on a dark window, or `.proseLinkLook(.prose)` on the screen, draws them in the prose's own color, your foreground style's where you set one, always underlined. An opener for another id type than your rows' opens nothing, and AskKit logs that once per id type. |
-| Actions the model proposes | A tool offers an `AskProposal`, and you implement `AskDomain.performWithUndo(_:)` and `undo(_:of:)`, or `perform(_:)` alone ([Actions and settings](#actions-and-settings)) | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches it, off the main actor and once AskKit has saved the yes, so it runs at most once per yes, and an undo at most once per Undo. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept in `@State` as an `AskItemRouter` is; neither is then called, and the card has no Undo. Put a proposing tool in a `conversationOnly` group. |
+| Actions the model proposes | A tool offers an `AskProposal`, and you implement `AskDomain.performWithUndo(_:)` and `undo(_:of:)`, or `perform(_:)` alone ([Actions and settings](#actions-and-settings)) | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches it, off the main actor and once AskKit has saved the yes, so it runs at most once per yes, and an undo at most once per Undo. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open a sheet or a page of yours instead, offer a `.handOff`, conform a class to `AskHandOffRouter` and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept in `@State` as an `AskItemRouter` is; a sheet reports what came of it, and `performWithUndo(_:)` is then never called. An `AskDraftRouter` (`func open(_ proposal: AskProposal)`) is one that reports nothing. Put a proposing tool in a `conversationOnly` group. |
 | A photo or a scan | `acceptsPhotoAttachments`, `AskScreen(store:onAttach:)` and `store.attachPhoto(_:label:reference:)`, or `AskScreen(store:composerAccessory:)` | The composer has one accessory button: yours (`AskComposerAccessory`), which wins when you pass both, or the photo button. The photo goes to whichever model answers, the on-device one by default; a model that can't see fails the question with `.photosNotSupported`. On iOS and macOS an image pasted into the field attaches too, with no label (VoiceOver calls it "Photo attached") and no reference. |
 | A spectrum look | `AskScreen(store:spectrum:)` with `.aurora`, or `AskSpectrum([…])` of your colors | The reveal's caret takes a gradient of the colors; the rest keeps `accent`, the composer's send circle included. Increase Contrast puts the accent back. |
 | The Ask tab's glyph | An SF Symbol such as `Image(systemName: "text.bubble.badge.sparkles")`, or a custom symbol through `Image(_:)`, as the tab's `Label` icon | In one color like the bar's other items; AskKit ships none, and the bar swaps in the `.fill` variant itself, a custom symbol's `.fill` sibling included. The demo wears `askkit.bubbles`, a custom symbol in its asset catalog; `Image(systemName:)` finds only SF Symbols. With `.symbolRenderingMode(.palette)` (sparkles first, bubble second) the bar draws the colors as given and doesn't mark the selection, so pass a fixed selected color, resolved for the color scheme: in a tab item's palette, `.tint` and `Color.accentColor` come out system blue, `.primary` black on a dark bar, and a gradient its first color. |

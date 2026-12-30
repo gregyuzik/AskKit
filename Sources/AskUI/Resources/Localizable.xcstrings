@@ -3488,151 +3488,151 @@
         }
       }
     },
-    "Choose “%@” to open a form. Nothing changes until you finish it." : {
-      "comment" : "Line over the card under an Ask answer that offers to do something in the app's own form, while the card waits for the reader. The argument is the label of the card's button, in the app's words, such as Add or Edit. Choose, and not tap or click: the reader may be on iPhone, Mac or Apple Vision Pro.",
+    "Choose “%@” to open this in the app. Nothing changes just by opening it." : {
+      "comment" : "Line over the card under an Ask answer that offers to open something of the app's own, such as a form, the camera or a page of statistics, while the card waits for the reader. The argument is the label of the card's button, in the app's words, such as Add, Edit or Show. \"This\" is what the card offers. Choose, and not tap or click: the reader may be on iPhone, Mac or Apple Vision Pro.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يمكنك اختيار \"%@\" لفتح نموذج. لن يتغير شيء قبل إنهاء النموذج."
+            "value" : "يمكنك اختيار \"%@\" لفتح هذا في التطبيق. لن يتغير شيء بمجرد فتحه."
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vyberte „%@“, abyste otevřeli formulář. Nic se nezmění, dokud formulář nedokončíte."
+            "value" : "Vyberte „%@“, abyste to otevřeli v aplikaci. Pouhým otevřením se nic nezmění."
           }
         },
         "da" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vælg “%@” for at åbne en formular. Der ændrer sig ikke noget, før du har udfyldt den."
+            "value" : "Vælg “%@” for at åbne dette i appen. Der ændrer sig ikke noget, bare ved at åbne det."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wähle „%@“, um ein Formular zu öffnen. Nichts ändert sich, bis das Formular ausgefüllt ist."
+            "value" : "Wähle „%@“, um dies in der App zu öffnen. Allein durch das Öffnen ändert sich nichts."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Selecciona “%@” para abrir un formulario. Nada cambia hasta que lo termines."
+            "value" : "Selecciona “%@” para abrir esto en la app. Nada cambia solo por abrirlo."
           }
         },
         "es-MX" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Selecciona “%@” para abrir un formulario. Nada cambia hasta que lo termines."
+            "value" : "Selecciona “%@” para abrir esto en la app. Nada cambia solo por abrirlo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choisissez « %@ » pour ouvrir un formulaire. Rien ne change tant que vous ne l’avez pas terminé."
+            "value" : "Choisissez « %@ » pour ouvrir ceci dans l’app. Rien ne change en l’ouvrant."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ניתן לבחור ב‑״%@״ כדי לפתוח טופס. שום דבר לא ישתנה לפני סיום הטופס."
+            "value" : "ניתן לבחור ב‑״%@״ כדי לפתוח את זה באפליקציה. שום דבר לא ישתנה רק מעצם הפתיחה."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pilih “%@” untuk membuka formulir. Belum ada yang berubah sampai Anda menyelesaikannya."
+            "value" : "Pilih “%@” untuk membuka ini di app. Hanya dengan membukanya, tidak ada yang berubah."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scegli “%@” per aprire un modulo. Non cambia nulla finché non l’hai completato."
+            "value" : "Scegli “%@” per aprirlo nell’app. Aprirlo di per sé non cambia nulla."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "フォームを開くには、“%@”を選択します。フォームへの入力を完了するまで、何も変更されません。"
+            "value" : "Appで開くには、“%@”を選択してください。開くだけでは、何も変更されません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "서식을 열려면 “%@”을(를) 선택하세요. 서식 작성을 마칠 때까지 아무것도 변경되지 않습니다."
+            "value" : "앱에서 열려면 “%@”을(를) 선택하세요. 열기만으로는 아무것도 변경되지 않습니다."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Velg «%@» for å åpne et skjema. Ingenting endres før du fullfører det."
+            "value" : "Velg «%@» for å åpne det i appen. Ingenting endres bare ved å åpne det."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kies '%@' om een formulier te openen. Er verandert pas iets nadat je het formulier hebt ingevuld."
+            "value" : "Kies '%@' om dit in de app te openen. Er verandert niets alleen door het te openen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wybierz „%@”, aby otworzyć formularz. Nic się nie zmieni, dopóki go nie wypełnisz."
+            "value" : "Wybierz „%@”, aby otworzyć to w aplikacji. Samo otwarcie nic nie zmieni."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escolha “%@” para abrir um formulário. Nada muda até que você o conclua."
+            "value" : "Escolha “%@” para abrir isto no app. Nada muda só de abrir."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Выберите «%@», чтобы открыть форму. Ничего не изменится, пока Вы её не заполните."
+            "value" : "Выберите «%@», чтобы открыть это в приложении. От одного открытия ничего не изменится."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Välj ”%@” för att öppna ett formulär. Ingenting ändras förrän du har slutfört det."
+            "value" : "Välj ”%@” för att öppna det i appen. Ingenting ändras bara av att du öppnar det."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "เลือก “%@” เพื่อเปิดแบบฟอร์ม ยังไม่มีอะไรเปลี่ยนจนกว่าคุณจะกรอกแบบฟอร์มเสร็จ"
+            "value" : "เลือก “%@” เพื่อเปิดในแอป แค่เปิดก็ยังไม่มีอะไรเปลี่ยน"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Form açmak için “%@” seçeneğini seçin. Formu bitirene kadar hiçbir şey değişmez."
+            "value" : "Bunu uygulamada açmak için “%@” seçin. Yalnızca açmakla hiçbir şey değişmez."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Оберіть «%@», щоб відкрити форму. Нічого не зміниться, доки її не заповните."
+            "value" : "Оберіть «%@», щоб відкрити це в програмі. Саме відкриття нічого не змінює."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hãy chọn “%@” để mở biểu mẫu. Chưa có gì thay đổi cho đến khi bạn hoàn tất biểu mẫu."
+            "value" : "Chọn “%@” để mở mục này trong ứng dụng. Chỉ mở thôi thì chưa có gì thay đổi."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "选取“%@”即可打开表单。在你完成表单之前，不会有任何更改。"
+            "value" : "选取“%@”，即可在 App 中打开它。仅仅打开不会更改任何内容。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "選擇「%@」即可開啟表單。在你完成表單之前，不會有任何更改。"
+            "value" : "選擇「%@」，即可在App中開啟它。光是開啟不會更改任何內容。"
           }
         }
       }
@@ -8965,7 +8965,7 @@
       }
     },
     "Not done" : {
-      "comment" : "Line on the card under an Ask answer when the reader said not now to what it offered, or asked something else instead. Also spoken by VoiceOver.",
+      "comment" : "Line on the card under an Ask answer when the reader said not now to what it offered, asked something else instead, or closed what the card opened without finishing there. Also spoken by VoiceOver.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -10485,7 +10485,7 @@
       }
     },
     "Opened in the app" : {
-      "comment" : "Line on the card under an Ask answer once the reader confirmed and the app opened its own form for them to finish, when the app gave no line of its own. Never says the thing was done: nothing is saved until they finish. Also spoken by VoiceOver.",
+      "comment" : "Line on the card under an Ask answer once the reader confirmed and the app opened something of its own for it, such as a form, the camera or a page, when the app gave no line of its own. Never says the thing was done: nothing is changed by opening it. Also spoken by VoiceOver.",
       "localizations" : {
         "ar" : {
           "stringUnit" : {

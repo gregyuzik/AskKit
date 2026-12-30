@@ -241,6 +241,7 @@ final class DemoHost {
             forgetEveryChat(appDirectory: DemoAssistantDomain.appDirectory)
             defaults.removeObject(forKey: DemoDomainChoice.defaultsKey)
             defaults.removeObject(forKey: DemoLoans.defaultsKey)
+            defaults.removeObject(forKey: DemoReviews.defaultsKey)
         }
         #endif
         let remembersChoice = !arguments.contains(DemoLaunchArgument.resetThread)
@@ -416,11 +417,13 @@ final class DemoAsk<Domain: AskDomain> {
 }
 
 extension DemoAsk where Domain == DemoDomain {
-    /// The library: thirty things behind one search, and the books lent out.
+    /// The library: thirty things behind one search, the books lent out and
+    /// what the reader wrote about them.
     convenience init(seam: any AskModelSeam) {
-        let keepsLoans = !CommandLine.arguments.contains(DemoLaunchArgument.resetThread)
+        let defaults: UserDefaults? = CommandLine.arguments.contains(DemoLaunchArgument.resetThread) ? nil : .standard
         self.init(
-            domain: DemoDomain(loans: DemoLoans(defaults: keepsLoans ? .standard : nil)), scenarios: DemoDomain.scenarios, seam: seam
+            domain: DemoDomain(loans: DemoLoans(defaults: defaults), reviews: DemoReviews(defaults: defaults)),
+            scenarios: DemoDomain.scenarios, seam: seam
         )
     }
 }
@@ -446,6 +449,8 @@ struct ContentView: View {
     #endif
     /// Which tab is up, so the slot holds the face on Ask's alone.
     @State private var selectedTab = DemoTab.ask
+    /// What a card has opened, over this window's chat.
+    @State private var routes = DemoRoutes()
 
     var body: some View {
         #if os(iOS)
@@ -555,12 +560,17 @@ struct ContentView: View {
             // with more than one window would open another.
             #if os(macOS)
             .askItemOpener(for: DemoRow.ID.self) { openedRow = DemoRow.withID($0) }
-            .sheet(item: $openedRow) { DemoRowDetail(row: $0) }
+            .sheet(item: $openedRow) { DemoRowDetail(row: $0, review: ask.domain.reviews.reviews[$0.id]) }
             #else
             .askItemDestination(for: DemoRow.ID.self) { id in
-                if let row = DemoRow.withID(id) { DemoRowPage(row: row) }
+                if let row = DemoRow.withID(id) { DemoRowPage(row: row, review: ask.domain.reviews.reviews[id]) }
             }
             #endif
+            // What a card opens (`DemoRoutes`): a page on the same stack,
+            // after the rows' own, and a sheet that reports back.
+            .askItemDestination(item: $routes.page) { _ in DemoYearsPage() }
+            .sheet(item: $routes.review) { DemoReviewEditor(review: $0, reviews: ask.domain.reviews) }
+            .environment(\.askDraftOpener, AskDraftOpenAction(routes))
         }
         .onOpenURL { host.open($0) }
         // The same link handed over at launch — how the UI tests reach this
@@ -647,12 +657,13 @@ struct DemoGlance: View {
 /// A row in the Mac's sheet.
 struct DemoRowDetail: View {
     let row: DemoRow
+    let review: String?
 
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            DemoRowPage(row: row)
+            DemoRowPage(row: row, review: review)
                 .toolbar {
                     // The system's own close button, labelled in the reader's
                     // language, as AskKit's History sheet has it: the sheet
@@ -675,6 +686,9 @@ struct DemoRowDetail: View {
 /// make it that long.
 struct DemoRowPage: View {
     let row: DemoRow
+    /// What the reader wrote about it, from the editor a card opens
+    /// (`DemoReviewEditor`).
+    let review: String?
 
     var body: some View {
         ScrollView {
@@ -689,6 +703,10 @@ struct DemoRowPage: View {
                 row.detail
                     .askDeemphasizedText()
                 Text(row.note)
+                if let review {
+                    Text(verbatim: "“\(review)”")
+                        .accessibilityIdentifier(DemoAccessibility.review)
+                }
                 Divider()
                 ForEach(DemoRow.all.filter { $0.id != row.id }) { other in
                     Text(other.title)

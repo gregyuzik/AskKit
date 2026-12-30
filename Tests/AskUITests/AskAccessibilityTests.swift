@@ -385,6 +385,7 @@ import Testing
         #expect(AskAnnouncement.proposal(.handedOff("Opened the form.")) == "Opened the form.")
         #expect(AskAnnouncement.proposal(.failed("Not reachable")) == "Not reachable")
         #expect(AskAnnouncement.proposal(.declined) == "Not done")
+        #expect(AskAnnouncement.proposal(.cancelled) == "Not done")
         #expect(AskAnnouncement.proposal(.performing) == nil)
         #expect(AskAnnouncement.proposal(.undoing) == nil)
         #expect(AskAnnouncement.proposal(.undone("Back.")) == "Back.")

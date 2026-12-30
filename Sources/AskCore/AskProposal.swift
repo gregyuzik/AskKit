@@ -13,14 +13,18 @@ nonisolated public enum AskProposalKind: String, Codable, Sendable {
     /// The app carries it out where it stands, in `AskDomain.perform(_:)` or
     /// `performWithUndo(_:)`.
     case perform
-    /// The app opens its own editor, seeded from the payload.
+    /// The app opens something of its own for it, seeded from the payload: a
+    /// sheet over the chat, such as an editor, the camera or a file picker, or
+    /// a page, such as a list or statistics.
     ///
-    /// **Nothing is saved by the tap.** The reader finishes in the editor, or
-    /// cancels there, and neither outcome comes back, so the card says what it
-    /// opened and never what it added. `perform` isn't called; opening the
-    /// editor is the host's job, through the `askDraftOpener` it supplies, and
-    /// a host that supplies none leaves the card's action disabled rather than
-    /// offering a tap that does nothing. Not Now still takes a tap.
+    /// **Nothing is changed by the tap.** The reader finishes in what opened,
+    /// or closes it. A host that says it will report (AskUI's
+    /// `AskHandOffReport`) has the card say what came of it, with Undo where
+    /// there is one. For any other the card says what it opened and never what
+    /// came of it. `perform` isn't called; opening is the host's job, through
+    /// the `askDraftOpener` it supplies, and a host that supplies none leaves
+    /// the card's action disabled rather than offering a tap that does nothing.
+    /// Not Now still takes a tap.
     case handOff
 }
 
@@ -62,7 +66,8 @@ nonisolated public enum AskProposalKind: String, Codable, Sendable {
 nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiable {
     /// The proposal's identity, kept with it in the thread file.
     public let id: UUID
-    /// What confirming does: carry it out here, or open the app's own editor.
+    /// What confirming does: carry it out here, or open something of the
+    /// app's own.
     public let kind: AskProposalKind
     /// What confirming does, in a few words: "Mark The Dispossessed as lent".
     public let title: String
@@ -101,17 +106,17 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
 
     /// What a **hand-off** tool returns instead. Sharper than `modelReceipt`
     /// because it has one more thing to deny: no one has tapped, so nothing is
-    /// open either. An answer saying "I've opened the form" is as wrong as one
+    /// open either. An answer saying "I've opened the editor" is as wrong as one
     /// saying "added".
     public static var handOffReceipt: String {
-        "Proposed, not done: it waits for a yes on a card under your answer, and a yes opens a form to fill in. Say what it would start; never say it is done, and never say anything is open."
+        "Proposed, not done: it waits for a yes on a card under your answer, and a yes opens it in the app. Say what it would open; never say it is done, and never say anything is open."
     }
 
     /// A receipt that opens with the host's own sentence, for a tool that
     /// records its proposal itself (`AskCollector.record(proposal:)`):
     /// `notYet`, saying the change hasn't happened, then where it waits, by
     /// the button's own label. The kind picks the ending, so a hand-off's says
-    /// confirming opens a form.
+    /// confirming opens it.
     ///
     ///     return proposal.modelReceipt(notYet: "Jaws is not marked as opened yet.")
     ///     // Jaws is not marked as opened yet. Nothing changes until the
@@ -140,7 +145,7 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
         case .perform:
             return "\(sentence) Nothing changes until \(button) is confirmed."
         case .handOff:
-            return "\(sentence) Nothing opens until \(button) is confirmed, and confirming it opens a form to finish it."
+            return "\(sentence) Nothing opens until \(button) is confirmed, and confirming it opens it in the app."
         }
     }
 
@@ -155,8 +160,11 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
         let became = switch outcome {
         case nil, .declined: "It has not been confirmed, so nothing has changed."
         case .confirmed(let line): ["It was confirmed and is done.", line.flatMap(Self.sentence)].compactMap(\.self).joined(separator: " ")
-        case .handedOff: "It was confirmed, and a form opened to finish it."
+        case .handedOff: "It was confirmed, and the app opened it. What was done there is not known."
+        case .cancelled: "It was confirmed, and the app opened it, but it was closed before it was finished, so nothing has changed."
         case .failed: "It was confirmed, but it did not work."
+        case .performing where kind == .handOff:
+            "It was confirmed, and the app opened it. Whether it was finished is not known yet."
         case .performing: "It was confirmed. Whether it worked is not known yet."
         case .undoing: "It was confirmed and done, and then undoing it was asked for. Whether that worked is not known yet."
         case .undone(let line):
@@ -276,16 +284,21 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
 @nonexhaustive
 nonisolated public enum AskProposalOutcome: Codable, Sendable, Equatable {
     /// The reader confirmed and the app carried it out, or did it again after
-    /// an undo. The line is the app's, returned by `AskDomain.perform(_:)` or
-    /// `performWithUndo(_:)`; nil reads "That's done".
+    /// an undo, or the reader finished in what a `.handOff` opened. The line is
+    /// the app's, returned by `AskDomain.perform(_:)` or `performWithUndo(_:)`
+    /// or reported by the hand-off; nil reads "That's done".
     case confirmed(String?)
-    /// The reader confirmed a `.handOff` and the app opened its editor. The
-    /// line is the app's; nil reads a generic one.
+    /// The reader confirmed a `.handOff` and the app opened something it
+    /// reports nothing from. The line is the app's; nil reads a generic one.
     ///
-    /// **Never "done".** What the reader does in the editor is theirs, and
-    /// cancelling there isn't a failure, so this is a third outcome rather
-    /// than `confirmed` with a softer line.
+    /// **Never "done".** What the reader does there is theirs, and closing it
+    /// isn't a failure, so this is an outcome of its own rather than
+    /// `confirmed` with a softer line.
     case handedOff(String?)
+    /// The reader confirmed a `.handOff` and closed what it opened without
+    /// finishing, so nothing changed. The card offers it again while its turn
+    /// is the newest.
+    case cancelled
     /// The reader said not now.
     case declined
     /// The reader confirmed and the app could not carry it out. The line is
@@ -306,6 +319,11 @@ nonisolated public enum AskProposalOutcome: Codable, Sendable, Equatable {
     /// later AskKit wrote, reads back as this too.
     ///
     /// Set again as the reader does an undone change again.
+    ///
+    /// **And while what a `.handOff` opened has still to report.** Nothing is
+    /// done by opening it, so it opens without waiting for the write, and read
+    /// back with nothing open, the card says it can't tell and offers to open
+    /// it again.
     case performing
     /// The reader undid what the app had done, and nothing has said what came
     /// of that yet: `performing`'s rule for an undo. Written to disk before

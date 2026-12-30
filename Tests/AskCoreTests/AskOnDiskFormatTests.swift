@@ -203,6 +203,7 @@ import Testing
         .confirmed(nil),
         .handedOff("Opened in the app."),
         .handedOff(nil),
+        .cancelled,
         .declined,
         .failed("The library couldn't be reached."),
         .failed(nil),

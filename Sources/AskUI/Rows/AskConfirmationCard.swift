@@ -16,10 +16,24 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
     case performing
     /// Carried out. The app's line, or nil for "That's done".
     case done(String?)
-    /// The reader confirmed a hand-off and the app opened its own editor. The
-    /// app's line, or nil for a generic one. It never becomes `done`: what the
-    /// reader does in the editor never comes back.
+    /// The reader confirmed a hand-off and the app opened something it reports
+    /// nothing from. The app's line, or nil for a generic one. It never becomes
+    /// `done`: what the reader does there never comes back.
     case handedOff(String?)
+    /// The reader confirmed a hand-off, and what the app opened has still to
+    /// say what came of it (`AskHandOffReport`). The card says that it was
+    /// opened, and while `canOpenAgain`, which holds as `canRetry` does, offers
+    /// to open it again: what never reports would otherwise leave the card with
+    /// no tap for good.
+    case handingOff(canOpenAgain: Bool)
+    /// The reader closed what a hand-off opened before finishing there, and
+    /// nothing changed. `canRetry` as for `failed`.
+    case cancelled(canRetry: Bool)
+    /// A hand-off was opened, and nothing says what came of it: the app quit
+    /// with it open. The card says that it can't tell, and unlike
+    /// `outcomeUnknown` offers the action again while `canRetry`: opening it
+    /// does nothing by itself, and the reader sees there what is done.
+    case handOffUnknown(canRetry: Bool)
     /// The reader said not now.
     case declined
     /// The app couldn't carry it out. The app's line, or nil for a generic
@@ -59,17 +73,20 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
     public var takesATap: Bool {
         switch self {
         case .awaiting: true
-        case .failed(_, let canRetry): canRetry
+        case .failed(_, let canRetry), .cancelled(let canRetry), .handOffUnknown(let canRetry): canRetry
         case .performing, .done, .undoing, .undone, .undoFailed, .undoUnknown, .redoing, .redoFailed,
-             .handedOff, .declined, .notDone, .outcomeUnknown: false
+             .handedOff, .handingOff, .declined, .notDone, .outcomeUnknown: false
         }
     }
+
+    /// Whether the card offers to open again what it has open.
+    var canOpenAgain: Bool { self == .handingOff(canOpenAgain: true) }
 
     /// Whether the app has been asked for something and hasn't said what came
     /// of it, so the card has no outcome to say yet.
     var isUnderWay: Bool {
         switch self {
-        case .performing, .undoing, .redoing: true
+        case .performing, .undoing, .redoing, .handingOff: true
         default: false
         }
     }
@@ -84,10 +101,9 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
 ///
 /// **Confirming forks on the proposal's kind, and the fork is here rather than
 /// in the store.** A `.perform` goes to `AskDomain.performWithUndo(_:)` by way
-/// of `onConfirm`. A `.handOff` never reaches the domain: it opens the host's
-/// editor through `askDraftOpener`, which is an environment value, and
-/// `AskConversationStore.confirmProposal` runs in a task that has no
-/// environment to read it from. For the same reason the enabling test is here
+/// of `onConfirm`. A `.handOff` never reaches the domain: `onOpen` hands the
+/// store the host's `askDraftOpener`, which is an environment value and so read
+/// here. For the same reason the enabling test is here
 /// too: `AskProposalPhase.takesATap` can't see whether a host wired an opener,
 /// so a hand-off with nowhere to go has its action disabled rather than
 /// offering a tap that does nothing. Not Now stays live: saying no needs
@@ -100,12 +116,13 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
 /// that settles above the question the reader has just asked does not move
 /// the thread under them. They leave rather than fade: a button at zero
 /// opacity is still in the accessibility tree, and VoiceOver still lands on
-/// it. Only what a tap came to nothing over adds a line: a failure that offers
-/// the action again, on the newest turn, and an undo or a redo that did
-/// nothing, under the line of what still stands.
+/// it. Only what a tap came to nothing over adds a line: what offers
+/// the action again, on the newest turn, over its buttons, and an undo or a
+/// redo that did nothing, under the line of what still stands.
 ///
 /// **Undo stands beside what the card did**, in the button height it has kept,
-/// and leaves with the change it undid.
+/// and leaves with the change it undid. Beside a hand-off that is still open
+/// stands the button that opens it again.
 struct AskConfirmationCard: View {
     let proposal: AskProposal
     let phase: AskProposalPhase
@@ -119,15 +136,19 @@ struct AskConfirmationCard: View {
     /// rather than this card's: a question asked meanwhile drops it, and a
     /// card rebuilt while the app worked still takes it.
     let awaitsOutcome: Bool
+    /// The outcome line's place in the thread, which scrolls to it as it comes
+    /// (`AskScrollFollow.outcomeArrived(of:)`).
+    let outcomePlace: AskOutcomePlace
     /// Handed the window's undo manager, which the change goes on once it is
     /// made. Read here rather than captured by whoever builds the card, which
     /// can be a row SwiftUI skips since the window came to have one.
     let onConfirm: (UndoManager?) -> Void
     /// Handed the window's undo manager, for `onConfirm`'s reason.
     var onUndo: (UndoManager?) -> Void = { _ in }
-    /// The turn records that the host's editor opens, and nothing more. Says
-    /// whether the card still took the tap: only then does the editor open.
-    let onHandOff: () -> Bool
+    /// Handed the host's opener for a hand-off, whether the tap was on the
+    /// button that opens it again, and the window's undo manager, for
+    /// `onConfirm`'s reason.
+    let onOpen: (AskDraftOpenAction, _ again: Bool, UndoManager?) -> Void
     let onDecline: () -> Void
     /// The outcome line has been asked to take the focus `awaitsOutcome`
     /// waited for, so the store can let the request go.
@@ -164,34 +185,26 @@ struct AskConfirmationCard: View {
         case .perform:
             onConfirm(undoManager)
         case .handOff:
-            guard let draftOpener else { return }
-            // No focus to move: the host's editor opens over the thread and
-            // takes VoiceOver with it, and a focus set behind it would pull
-            // the reader back out.
-            Self.handOff(proposal, to: draftOpener, recording: onHandOff)
+            open(again: false)
         }
     }
 
-    /// Open the host's editor for the tap the turn took, and for no other: a
-    /// second one can land before the buttons have gone, and would open the
-    /// editor twice in a host that pushes it or gives it a window. The store
-    /// holds `.perform` to one yes the same way.
-    static func handOff(_ proposal: AskProposal, to opener: AskDraftOpenAction, recording record: () -> Bool) {
-        guard record() else { return }
-        opener(proposal)
+    private func open(again: Bool) {
+        guard let draftOpener else { return }
+        onOpen(draftOpener, again, undoManager)
     }
 
     var body: some View {
         AskAnswerCard {
             VStack(alignment: .leading, spacing: 10) {
                 header
-                if case .failed(let line, canRetry: true) = phase, let retryLine = AskAnnouncement.proposal(.failed(line)) {
-                    statusLabel(retryLine, systemImage: "exclamationmark.triangle")
-                }
-                if let status {
+                if let status, phase.takesATap {
+                    statusLabel(status.line, systemImage: status.systemImage)
+                } else if let status {
                     settled(status)
                         .frame(minHeight: buttonsHeight, alignment: .leading)
-                } else {
+                }
+                if status == nil || phase.takesATap {
                     buttons
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
                 }
@@ -320,13 +333,13 @@ struct AskConfirmationCard: View {
     }
 
     /// The line where the buttons were, with Undo beside it while the change
-    /// can be undone. Under it at the accessibility sizes, where the two don't
-    /// fit side by side.
+    /// can be undone, or the button that opens a hand-off again. Under it at
+    /// the accessibility sizes, where the two don't fit side by side.
     @ViewBuilder private func settled(_ status: (line: String, systemImage: String)) -> some View {
         // What came to nothing is the line the reader waited for, where there
         // is one.
         let line = statusLabel(status.line, systemImage: status.systemImage, isTheOutcome: Self.note(for: phase) == nil)
-        if canUndo || phase.isUnderWay {
+        if canUndo || phase.canOpenAgain || Self.isUndoing(phase) {
             let layout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
@@ -334,6 +347,8 @@ struct AskConfirmationCard: View {
                 if case .redoing = phase {
                     ProgressView()
                         .controlSize(.small)
+                } else if phase.canOpenAgain {
+                    openAgainButton
                 } else {
                     undoButton
                 }
@@ -345,7 +360,7 @@ struct AskConfirmationCard: View {
     }
 
     private var undoButton: some View {
-        let isUndoing = phase.isUnderWay
+        let isUndoing = Self.isUndoing(phase)
         let undo = Text("Undo", bundle: #bundle, comment: "Button on the card under an Ask answer, beside the line that says what the card did (\"Marked as lent.\"): puts it back as it was. The word the system's own Edit menu uses.")
         return Button { onUndo(undoManager) } label: {
             undo
@@ -369,12 +384,36 @@ struct AskConfirmationCard: View {
         .accessibilityIdentifier(AskAccessibility.proposalUndo)
     }
 
-    /// The line where the buttons were, once there is nothing left to tap.
+    /// Whether an undo or a redo is out, over whose control the spinner is.
+    private static func isUndoing(_ phase: AskProposalPhase) -> Bool {
+        switch phase {
+        case .undoing, .redoing: true
+        default: false
+        }
+    }
+
+    /// The action once more, in Undo's quiet look and place: the reader is
+    /// still in what it opened, and this is for when they aren't and nothing
+    /// said so.
+    private var openAgainButton: some View {
+        Button { open(again: true) } label: {
+            Text(verbatim: proposal.actionLabel)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(.bordered)
+        .tint(.primary)
+        .disabled(draftOpener == nil)
+        .accessibilityIdentifier(AskAccessibility.proposalOpenAgain)
+    }
+
+    /// The line that says what came of it, or nil while there is none to say:
+    /// in place of the buttons, or over them where they are offered again.
     private var status: (line: String, systemImage: String)? {
         Self.status(for: phase)
     }
 
-    /// The line a phase draws in place of the buttons, or nil while they stay.
+    /// The line a phase draws, or nil for one that has only the buttons.
     static func status(for phase: AskProposalPhase) -> (line: String, systemImage: String)? {
         let outcome: (AskProposalOutcome, String)
         switch phase {
@@ -382,15 +421,17 @@ struct AskConfirmationCard: View {
             outcome = (.confirmed(line), "checkmark.circle.fill")
         case .undone(let line), .redoing(let line), .redoFailed(_, undone: let line):
             outcome = (.undone(line), "arrow.uturn.backward.circle")
-        // Not a checkmark: nothing was saved, and the reader may yet cancel in
-        // the editor. The mark says a door opened, which is all that happened.
+        // Not a checkmark: nothing says it was finished there. The mark says a
+        // door opened, which is all that happened.
         case .handedOff(let line): outcome = (.handedOff(line), "arrow.up.forward.app")
+        case .handingOff: outcome = (.handedOff(nil), "arrow.up.forward.app")
         case .declined, .notDone: outcome = (.declined, "minus.circle")
-        case .failed(let line, canRetry: false): outcome = (.failed(line), "exclamationmark.triangle")
-        // In place of the buttons, which even switched off would read as
-        // something the reader could still do.
-        case .outcomeUnknown: return (AskAnnouncement.outcomeUnknown, "questionmark.circle")
-        case .awaiting, .performing, .failed: return nil
+        case .cancelled: outcome = (.cancelled, "minus.circle")
+        case .failed(let line, _): outcome = (.failed(line), "exclamationmark.triangle")
+        // In place of the buttons where they do nothing: even switched off they
+        // would read as something the reader could still do.
+        case .outcomeUnknown, .handOffUnknown: return (AskAnnouncement.outcomeUnknown, "questionmark.circle")
+        case .awaiting, .performing: return nil
         }
         return AskAnnouncement.proposal(outcome.0).map { ($0, outcome.1) }
     }
@@ -423,7 +464,7 @@ struct AskConfirmationCard: View {
         .font(.subheadline)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: line))
-        .modifier(OutcomeFocus(isTheOutcome: isTheOutcome, isFocused: $outcomeIsFocused))
+        .modifier(TheOutcome(is: isTheOutcome, isFocused: $outcomeIsFocused, place: outcomePlace))
         .accessibilityIdentifier(identifier)
         // In a task, once the line is in the accessibility tree
         // (`AskThinkingRow` says why). Not watched under VoiceOver: no
@@ -441,14 +482,22 @@ struct AskConfirmationCard: View {
         }
     }
 
-    /// VoiceOver's focus, for the one line of the card that can take it: two
-    /// views that share a focus state would each answer for the other.
-    private struct OutcomeFocus: ViewModifier {
+    /// VoiceOver's focus and the thread's scroll, for the one line of the card
+    /// that can take them: two views that share a focus state would each answer
+    /// for the other.
+    private struct TheOutcome: ViewModifier {
         let isTheOutcome: Bool
         let isFocused: AccessibilityFocusState<Bool>.Binding
+        let place: AskOutcomePlace
+
+        init(is isTheOutcome: Bool, isFocused: AccessibilityFocusState<Bool>.Binding, place: AskOutcomePlace) {
+            self.isTheOutcome = isTheOutcome
+            self.isFocused = isFocused
+            self.place = place
+        }
 
         func body(content: Content) -> some View {
-            if isTheOutcome { content.accessibilityFocused(isFocused) } else { content }
+            if isTheOutcome { content.accessibilityFocused(isFocused).id(place) } else { content }
         }
     }
 }
@@ -460,7 +509,7 @@ nonisolated enum AskConfirmationOutcomeFocus {
     /// now or an Undo the reader gave on it and is waiting on (`awaitsOutcome`).
     ///
     /// **Every phase but those that wait draws an outcome line**
-    /// (`AskConfirmationCard.status(for:)`, or the line above the buttons of a failure that offers the action again), so a
+    /// (`AskConfirmationCard.status(for:)`), so a
     /// request made here always has a line to take it. Made for a phase that
     /// drew none, it would sit until the next one did and take the focus from
     /// wherever the reader had gone.
@@ -474,7 +523,7 @@ nonisolated enum AskConfirmationOutcomeFocus {
 nonisolated struct AskConfirmationTaps: Equatable {
     /// The action: while the card takes a tap, and only where confirming has
     /// somewhere to go. A `.perform` always has the domain; a `.handOff` has
-    /// only the editor the host wired (`askDraftOpener`).
+    /// only what the host wired (`askDraftOpener`).
     let confirms: Bool
     /// Not Now: whenever the card takes a tap. **Never on the host's opener.**
     /// Switched off with the action, a hand-off with nowhere to go would leave

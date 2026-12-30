@@ -63,13 +63,14 @@ nonisolated enum AskUnclaimedEnding {
     /// holds the turn the reader waited on. A not now records the request and
     /// the outcome in one change.
     ///
-    /// **Nil for an outcome nobody waited on at the card.** A hand-off opens
-    /// the host's editor, which takes the focus, and an announcement would
-    /// speak over what VoiceOver reads there. A host's own control that
-    /// confirms or declines leaves the speaking to the host, which hears
-    /// `proposalAnnouncement` itself. And a question asked while the app
-    /// worked drops the request: the reader is waiting on their question now,
-    /// and the outcome's line on the card is left for them to come back to.
+    /// **Nil for an outcome nobody waited on at the card.** What a hand-off
+    /// opens takes the focus, and an announcement would speak over what
+    /// VoiceOver reads there, so the reader waits on it only once that has gone
+    /// (`AskHandOffReport`). A host's own control that confirms or declines
+    /// leaves the speaking to the host, which hears `proposalAnnouncement`
+    /// itself. And a question asked while the app worked drops the request: the
+    /// reader is waiting on their question now, and the outcome's line on the
+    /// card is left for them to come back to.
     static func outcomeToSpeak(from old: ProposalWatch, to new: ProposalWatch) -> AskProposalAnnouncement? {
         guard let announcement = new.announcement, announcement != old.announcement,
               new.awaitedTurn != nil || announcement.isTheSystems else { return nil }

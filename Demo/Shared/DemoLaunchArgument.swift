@@ -33,7 +33,8 @@ nonisolated enum DemoLaunchArgument {
     /// domains' folders, once, at launch. The domain the demo was left on is
     /// forgotten too, so the launch opens on the library (or the assistant
     /// under `assistant`), and a switch from there is remembered as usual. So
-    /// are the books marked as lent (`DemoLoans`).
+    /// are the books marked as lent (`DemoLoans`) and the reviews of them
+    /// (`DemoReviews`).
     ///
     /// For the history test, which needs a domain that keeps its chats and a
     /// list holding only what the test filed itself. Read in Debug builds
@@ -333,4 +334,12 @@ nonisolated enum DemoAccessibility {
     /// and the button that takes it back.
     static let loan = "demo.loan"
     static let returned = "demo.returned"
+    /// The review editor a card opens over the chat: its field and its Save
+    /// (`DemoReviewEditor`).
+    static let reviewField = "demo.review.field"
+    static let reviewSave = "demo.review.save"
+    /// What the reader wrote about a book, on its page (`DemoRowPage`).
+    static let review = "demo.review"
+    /// The page of the library's years a card opens (`DemoYearsPage`).
+    static let yearsPage = "demo.years"
 }

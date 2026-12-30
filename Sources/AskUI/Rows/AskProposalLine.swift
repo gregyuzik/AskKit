@@ -64,9 +64,9 @@ struct AskProposalLine: View {
         let waits = switch proposal.kind {
         case .handOff:
             String(
-                localized: "Choose “\(button)” to open a form. Nothing changes until you finish it.",
+                localized: "Choose “\(button)” to open this in the app. Nothing changes just by opening it.",
                 bundle: #bundle,
-                comment: "Line over the card under an Ask answer that offers to do something in the app's own form, while the card waits for the reader. The argument is the label of the card's button, in the app's words, such as Add or Edit. Choose, and not tap or click: the reader may be on iPhone, Mac or Apple Vision Pro."
+                comment: "Line over the card under an Ask answer that offers to open something of the app's own, such as a form, the camera or a page of statistics, while the card waits for the reader. The argument is the label of the card's button, in the app's words, such as Add, Edit or Show. \"This\" is what the card offers. Choose, and not tap or click: the reader may be on iPhone, Mac or Apple Vision Pro."
             )
         case .perform:
             String(

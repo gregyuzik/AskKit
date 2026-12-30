@@ -230,6 +230,7 @@ nonisolated enum AskOnDiskFormatFixtures {
       {"confirmed": {}},
       {"handedOff": {"_0": "Opened in the app."}},
       {"handedOff": {}},
+      {"cancelled": {}},
       {"declined": {}},
       {"failed": {"_0": "The library couldn't be reached."}},
       {"failed": {}},

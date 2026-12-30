@@ -252,6 +252,7 @@ import FoundationModels
         #expect(AskProposalPhase.failed(nil, canRetry: true) != .notDone)
         #expect(!AskProposalPhase.outcomeUnknown.takesATap)
         #expect(!AskProposalPhase.handedOff(nil).takesATap && !AskProposalPhase.declined.takesATap)
+        #expect(AskProposalPhase.cancelled(canRetry: true).takesATap && !AskProposalPhase.handingOff(canOpenAgain: true).takesATap)
         let undos: [AskProposalPhase] = [
             .undoing(nil), .undone("Back."), .undoFailed(nil, done: "Lent."), .undoUnknown(nil), .redoing(nil), .redoFailed(nil, undone: nil)
         ]
@@ -538,7 +539,7 @@ extension CrossPostureTests {
         #expect(AskProposal.modelReceipt.hasPrefix("Proposed, not done"))
         #expect(AskProposal.handOffReceipt.hasPrefix("Proposed, not done"))
         #expect(proposal.modelReceipt(notYet: "The Peregrine is not lent yet.").hasPrefix("The Peregrine is not lent yet. "))
-        for outcome in [AskProposalOutcome.handedOff("Opened the form."), .declined, .undoing, .undone("Back on the shelf.")] {
+        for outcome in [AskProposalOutcome.handedOff("Opened the form."), .cancelled, .declined, .undoing, .undone("Back on the shelf.")] {
             let kept = try JSONEncoder().encode(outcome)
             #expect(try JSONDecoder().decode(AskProposalOutcome.self, from: kept) == outcome)
         }

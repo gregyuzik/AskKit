@@ -141,7 +141,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     let evidenceExpansion: Binding<Bool>
     let onConfirmProposal: (UndoManager?) -> Void
     var onUndoProposal: (UndoManager?) -> Void = { _ in }
-    let onHandOffProposal: () -> Bool
+    let onOpenProposal: (AskDraftOpenAction, _ again: Bool, UndoManager?) -> Void
     let onDeclineProposal: () -> Void
     /// The proposal's outcome line has asked for the focus
     /// `awaitsProposalOutcome` waited for.
@@ -473,9 +473,10 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                         proposal: proposal, phase: proposalPhase,
                         canUndo: turn.proposalState?.canUndo == true, accent: accent,
                         awaitsOutcome: awaitsProposalOutcome || waitRowHandoff == .outcome,
+                        outcomePlace: AskOutcomePlace(turn: turn.id),
                         onConfirm: onConfirmProposal,
                         onUndo: onUndoProposal,
-                        onHandOff: onHandOffProposal,
+                        onOpen: onOpenProposal,
                         onDecline: onDeclineProposal,
                         onOutcomeFocused: {
                             if waitRowHandoff == .outcome { waitRowHandoff = nil }

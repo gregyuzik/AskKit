@@ -1302,7 +1302,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
                 }
                 // **An answered card leaves the thread at its end**
-                // (`AskScrollFollow.cardAnswered()`), and an opening chat is
+                // (`AskScrollFollow.cardAnswered(of:)`), and an opening chat is
                 // kept at its own. Instant, and from `onChange` where the
                 // scrolls above are tasks: the row is built already, and a
                 // task's scroll could come a frame after the card moved. To the
@@ -1310,6 +1310,14 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // (`askThreadEnd`).
                 .onChange(of: follow.endRequests) { _, _ in
                     scrollThreadItself { proxy.scrollTo(askThreadEnd, anchor: .bottom) }
+                }
+                // **What came of a tap on a card is shown**, and no further than
+                // it takes (`AskScrollFollow.outcomeArrived(of:)`). Instant, as
+                // the card's change is.
+                .onChange(of: follow.arrivedOutcome) { _, outcome in
+                    guard let outcome else { return }
+                    follow.endGlide()
+                    scrollThreadItself { proxy.scrollTo(outcome.place) }
                 }
                 // **What the system's Undo or Redo changed is shown**, where the
                 // reader has scrolled away from its card: "Show the results of

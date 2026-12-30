@@ -181,24 +181,29 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 // The card's own yes, not now and Undo wait on the outcome for
                 // VoiceOver's focus; a host's control confirming leaves it.
                 // The follow hears first, while the thread is as it was
-                // (`AskScrollFollow.cardAnswered()`).
+                // (`AskScrollFollow.cardAnswered(of:)`).
                 onConfirmProposal: { undoManager in
-                    follow.cardAnswered()
+                    follow.cardAnswered(of: pair.turn.id)
                     store.confirmProposal(pair.turn, awaitingTheOutcome: true, undoManager: undoManager)
                 },
                 onUndoProposal: { undoManager in
-                    follow.cardAnswered()
+                    follow.cardAnswered(of: pair.turn.id)
                     store.undoProposal(pair.turn, awaitingTheOutcome: true, undoManager: undoManager)
                 },
-                onHandOffProposal: {
-                    follow.cardAnswered()
-                    return store.takeHandOff(pair.turn)
+                onOpenProposal: { opener, again, undoManager in
+                    follow.cardAnswered(of: pair.turn.id)
+                    store.openProposal(
+                        pair.turn, with: opener, again: again, awaitingTheOutcome: true, undoManager: undoManager
+                    )
                 },
                 onDeclineProposal: {
-                    follow.cardAnswered()
+                    follow.cardAnswered(of: pair.turn.id)
                     store.declineProposal(pair.turn, awaitingTheOutcome: true)
                 },
-                onProposalOutcomeFocused: { store.proposalOutcomeFocused(pair.turn.id) },
+                onProposalOutcomeFocused: {
+                    follow.outcomeArrived(of: pair.turn.id)
+                    store.proposalOutcomeFocused(pair.turn.id)
+                },
                 // Claimed as VoiceOver's focus lands on the outcome line, as
                 // the failure line's ending is, where the line says what the
                 // store's newest announcement says.
