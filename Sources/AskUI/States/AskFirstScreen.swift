@@ -578,7 +578,8 @@ struct AskFirstScreen<Mark: View>: View {
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         // The style's white, or black where white falls
-                        // under 4.5:1 on the accent (`AskOnAccentLabel`).
+                        // under 4.5:1 on the accent, and `.primary` in a Mac
+                        // window that isn't active (`AskOnAccentLabel`).
                         .modifier(AskOnAccentLabel(accent: actionAccent))
                 }
                 .askGlassButton(prominent: true)

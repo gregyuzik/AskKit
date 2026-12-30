@@ -65,6 +65,9 @@ hand-offs say that they were opened, as before.
   returns `String?`.
 - **An answer or a question no longer loses its last line to "…" with room below it.** A turn offered a hair
   less height than its words need, as in a narrow pane, gave up a whole line.
+- **On the Mac a card's main button can be read in a window that isn't active.** The system draws the button gray
+  there, and words that are black on a light accent stayed black, on dark gray in dark mode. They take the system's
+  label color there now, whatever the accent, and so do those of the first screen's button.
 - **On Vision Pro a button lights once as the reader looks at it.** The suggested questions, the composer's
   buttons, the evidence line and AskKit's other plain buttons lit twice, once in their own shape and once
   4 points outside it, so they shone too bright.

@@ -118,7 +118,8 @@ extension View {
     /// `.bordered` on visionOS, where the style doesn't exist and a bordered
     /// button already reads as glass.
     ///
-    /// **Prominent is a fill of the tint everywhere but visionOS.**
+    /// **Prominent is a fill of the tint everywhere but visionOS**, and a gray
+    /// in a Mac window that isn't active.
     /// `.glassProminent` fills with the environment's tint, so a label drawn
     /// on it is judged on that color (`AskOnAccentLabel`) and the button is
     /// tinted with the color its label is judged on. visionOS's is the same

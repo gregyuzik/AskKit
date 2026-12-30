@@ -1948,7 +1948,8 @@ what it is.
 - **Contrast.** Text is held to 4.5:1 and a glyph to 3:1, WCAG 2's ratios, against its ground: on glass
   an estimated ground, where the words stay hierarchical and the glass gives way where `.primary` falls
   short too (`AskGlassForeground`, `AskComposer.tint(for:isLight:)`); on a fill of the host's accent,
-  white or black, whichever clears the bar (`AskOnAccent`, `AskOnAccentLabel`, `AskOnFill`); on an
+  white or black, whichever clears the bar (`AskOnAccent`, `AskOnAccentLabel`, `AskOnFill`); on a
+  prominent button in a Mac window that isn't active, which the system draws gray, `.primary`; on an
   opaque ground, a link in the accent only where the accent clears it (`AskProseLinks.look`), and
   deemphasized text in a stronger gray than `.secondary` in light mode
   (`askDeemphasizedText`, and `AskSnippetRow`'s detail in the same gray, `AskQuietGray`), stronger again on

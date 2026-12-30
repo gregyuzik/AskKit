@@ -168,6 +168,15 @@ nonisolated struct AskOnAccent: ShapeStyle {
 /// button wears the same `accent` as its tint, so the fill under the words is
 /// the color they were judged on.
 ///
+/// **In a Mac window that isn't active the label is `.primary`**, whatever the
+/// accent. The system takes a control's color away there ("macOS window
+/// states" in the Human Interface Guidelines' Windows page), so the button is
+/// a gray that follows the appearance and the accent is under no words at all:
+/// black on it is about 2:1 in dark mode. `.primary` is over 8:1 on it in
+/// either appearance. The style's own label is no answer:
+/// `.borderedProminent`'s is `.primary` already, but `.glassProminent` dims
+/// its own to about 2:1.
+///
 /// **visionOS keeps the style's own label.** Its prominent button is a
 /// `.bordered` platter with no fill of the accent (`askGlassButton`), so no
 /// accent sits under the words to judge them on, and black there would be
@@ -182,13 +191,29 @@ struct AskOnAccentLabel: ViewModifier {
     @Environment(\.self) private var environment
 
     func body(content: Content) -> some View {
-        if environment.isEnabled, Self.isBlack(on: AskContrast.RGB(accent.resolve(in: environment))) {
+        let ground = AskContrast.RGB(accent.resolve(in: environment))
+        if environment.isEnabled, let color = Self.color(on: ground, windowAppearsActive: environment.appearsActive) {
             content
-                .foregroundStyle(.black)
-                .tint(.black)
+                .foregroundStyle(color)
+                .tint(color)
         } else {
             content
         }
+    }
+
+    /// What the words are drawn in on an enabled button tinted with `accent`,
+    /// or nil for the style's own color.
+    ///
+    /// **Only the Mac asks about the window.** `appearsActive` is documented
+    /// as always true elsewhere, and yet an iPad window behind another can
+    /// read as inactive (docs/ARCHITECTURE.md, "A host's request for the
+    /// composer"): the gray is the Mac's rule, so no other platform's label
+    /// may follow it.
+    nonisolated static func color(on accent: AskContrast.RGB, windowAppearsActive: Bool) -> Color? {
+        #if os(macOS)
+        if !windowAppearsActive { return .primary }
+        #endif
+        return isBlack(on: accent) ? .black : nil
     }
 
     /// Whether the words on `accent` are black rather than the style's white:
