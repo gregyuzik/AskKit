@@ -138,7 +138,7 @@ nonisolated struct AskHourReader {
             }
             return expression
         }
-        if let or = count(.or, at: first.end), var other = self.time(at: first.end + or, hasLead: true),
+        if let or = count(.or, at: first.end), var other = self.time(at: first.end + or),
            first.hasClock || first.hasLead || other.hasClock || other.hasLead {
             first.hasLead = true
             other.hasLead = true
@@ -328,22 +328,18 @@ nonisolated struct AskHourReader {
     private func time(at start: Int, before: Before = Before(), hasLead: Bool = false) -> Time? {
         var before = before
         var index = start
-        var hasLead = hasLead
+        var hasPart = false
         var hasAt = false
         words: while index < tokens.count {
             // Noon, unless a number follows: "中午12点" is twelve at midday.
-            if let noon = noon(at: index, isAfterLead: hasLead || hasAt), number(at: noon.end) == nil {
-                var noon = noon
-                noon.hasLead = hasLead || hasAt
-                return noon
-            }
+            if let noon = noon(at: index, isAfterLead: hasLead || hasAt), number(at: noon.end) == nil { return noon }
             if let (count, half) = leadingHalf(at: index) {
                 before.half = half
                 index += count
             } else if let part = part(at: index) {
                 before.part = part.term.part
                 index = afterDays(index + part.count)
-                hasLead = true
+                hasPart = true
             } else if let at = count(.at, at: index) {
                 index += at
                 hasAt = true
@@ -362,12 +358,15 @@ nonisolated struct AskHourReader {
             guard hasAt, index < tokens.count, count(.quarter, at: index) != nil else { return nil }
             return Time(end: index + 1, minutes: [], hasClock: true)
         }
-        // "At one point".
-        if hasAt, time.isSpelled, !time.hasClock, time.minutes.contains(60), isUnknownWord(at: time.end) { return nil }
-        time.hasLead = hasLead || hasAt
+        time.hasLead = hasLead || hasAt || hasPart
         time.before = before
         if hasAt { time.isMaybeLength = false }
-        if hasAt, time.isSpelled, !time.hasClock, isUnknownWord(at: time.end) {
+        guard !time.hasClock, isUnknownWord(at: time.end) else { return time }
+        // "This morning 9 people came."
+        if hasPart, !hasAt, !hasLead { return nil }
+        if hasAt, time.isSpelled {
+            // "At nine remind me" has an hour, and "at one point" none.
+            guard !time.minutes.contains(60) else { return nil }
             time.isUnsure = true
             time.isSpelled = false
         }
@@ -432,7 +431,9 @@ nonisolated struct AskHourReader {
     private func clockMinutes(at index: Int) -> (count: Int, end: Int, hasUnit: Bool)? {
         guard index < tokens.count else { return nil }
         if let quarter = count(.quarter, at: index), !isUnit(at: index + quarter) { return (15, index + quarter, true) }
-        if let length = length(at: index, isAfterLasting: isAfterLasting(index)), !length.isMaybeHour, let minutes = length.minutes { return (minutes, length.end, true) }
+        if let length = length(at: index, isAfterLasting: isAfterLasting(index)), !length.isMaybeHour, let minutes = length.minutes {
+            return (minutes, length.end, true)
+        }
         guard let number = number(at: index), number.minute == nil, (1...59).contains(number.value) else { return nil }
         // "一刻", one quarter.
         if let quarter = count(.quarter, at: number.end) { return (number.value * 15, number.end + quarter, true) }
@@ -452,7 +453,9 @@ nonisolated struct AskHourReader {
     /// `time` moved by minutes said after it: "9時の30分前", "9'u 10 geçe".
     private func moved(_ time: Time) -> Time? {
         let joint = [AskHourWord.article, .fromPost, .to].lazy.compactMap { count($0, at: time.end) }.first
-        guard let minutes = clockMinutes(at: time.end + (joint ?? 0)), minutes.hasUnit || joint != nil && !lexicon.numberSuffixes.isEmpty else { return nil }
+        guard let minutes = clockMinutes(at: time.end + (joint ?? 0)),
+              minutes.hasUnit || joint != nil && !lexicon.numberSuffixes.isEmpty
+        else { return nil }
         let before = count(.beforePost, at: minutes.end)
         guard let post = before ?? count(.afterPost, at: minutes.end) else { return nil }
         var moved = shifted(time, by: before == nil ? minutes.count : -minutes.count)
@@ -472,13 +475,13 @@ nonisolated struct AskHourReader {
               !isLargeNumber(at: number.end), start == 0 || !isLargeNumber(at: start - 1)
         else { return nil }
         var end = number.end
-        // "930pm" and "kl. 2200".
-        if number.minute == nil, (3...4).contains(number.digits), halfOfDay(at: end) != nil || number.digits == 4 && isAfterAt(start) {
-            (number.minute, number.isColon) = (number.value % 100, true)
-            (number.value, number.digits) = (number.value / 100, number.digits - 2)
-        }
         // "1,5" and "1.5" are no times.
         guard number.minute == nil || number.isColon || number.isDotted && number.fractionDigits == 2 else { return nil }
+        // "930pm" and "kl. 2200".
+        if number.minute == nil, (3...4).contains(number.digits), halfOfDay(at: end) != nil || number.digits == 4 && isAfterAt(start) {
+            number.minute = number.value % 100
+            (number.value, number.digits) = (number.value / 100, number.digits - 2)
+        }
         var minute = number.minute
         var hasClock = number.minute != nil && number.isColon || before.half != nil || before.isSmallHours
         var isMaybeLength = false
@@ -622,7 +625,8 @@ nonisolated struct AskHourReader {
         guard isAfterClock, let number = number(at: index), number.minute == nil, number.value < 60 else { return nil }
         if let quarter = count(.quarter, at: number.end) { return (number.value * 15, number.end + quarter) }
         if let unit = count(.minutes, at: number.end) { return (number.value, number.end + unit) }
-        guard number.isSpelled ? number.value >= 10 : number.digits == 2, !isUnit(at: number.end), count(.clock, at: number.end) == nil else { return nil }
+        guard number.isSpelled ? number.value >= 10 : number.digits == 2, !isUnit(at: number.end), count(.clock, at: number.end) == nil
+        else { return nil }
         return (number.value, number.end)
     }
 
@@ -702,16 +706,21 @@ nonisolated struct AskHourReader {
                 length.amounts += more.amounts
                 length.end = more.end
                 length.isMaybeHour = false
-            } else if last.unit == .hours, next == length.end, case .number(let minutes, let digits) = tokens[next].kind, minutes < 60,
-                      case let hasUnit = next + 1 < tokens.count && tokens[next + 1].word == "m", hasUnit || digits == 2 && tokens[next].gap == .none {
-                // "1h30", and "1h 30m", whose "m" is a meter elsewhere.
-                length.amounts.append((.minutes, minutes))
-                length.end = next + (hasUnit ? 2 : 1)
+            } else if last.unit == .hours, next == length.end, let minutes = minutesAfterHours(at: next) {
+                length.amounts.append((.minutes, minutes.count))
+                length.end = minutes.end
             } else {
                 break
             }
         }
         return length
+    }
+
+    /// The minutes of "1h30", and of "1h 30m", whose "m" is a meter elsewhere.
+    private func minutesAfterHours(at index: Int) -> (count: Int, end: Int)? {
+        guard case .number(let minutes, let digits) = tokens[index].kind, minutes < 60 else { return nil }
+        if index + 1 < tokens.count, tokens[index + 1].word == "m" { return (minutes, index + 2) }
+        return digits == 2 && tokens[index].gap == .none ? (minutes, index + 1) : nil
     }
 
     /// A unit that is one of it with no number: Russian's "на час", for an hour.
@@ -731,6 +740,9 @@ nonisolated struct AskHourReader {
             switch term.kind {
             case .length(let unit, let amount):
                 return withHalf(Length(end: start + count, amounts: [(unit, amount)], isOne: amount == 1))
+            case .numberAndHalf(let value):
+                guard let (unitCount, unit) = unit(at: start + count) else { continue }
+                return Length(end: start + count + unitCount, amounts: unit == .hours ? [(.hours, value), (.minutes, 30)] : [])
             case .word(.halfHour):
                 return Length(end: start + count, amounts: [(.minutes, 30)])
             case .word(.quarterHour):
@@ -739,10 +751,6 @@ nonisolated struct AskHourReader {
             }
         }
         var index = start
-        for case (let count, let term) in longest(at: start) {
-            guard case .numberAndHalf(let value) = term.kind, let (unitCount, unit) = unit(at: start + count) else { continue }
-            return Length(end: start + count + unitCount, amounts: unit == .hours ? [(.hours, value), (.minutes, 30)] : [])
-        }
         let one = count(.one, at: index)
         if let half = count(.half, at: index + (one ?? 0)) {
             index += (one ?? 0) + half
