@@ -10,6 +10,8 @@ nonisolated struct AskDateReader {
         /// month beside a number that can't be read, as in "January 2027".
         var dates: [DateComponents]
         var isUnsure = false
+        /// Whether its month is said by name.
+        var isNamed = false
     }
 
     private let tokens: [AskTimeText.Token]
@@ -24,7 +26,7 @@ nonisolated struct AskDateReader {
         var found: [Found] = []
         var index = 0
         while index < tokens.count {
-            if let date = named(at: index) ?? numeric(at: index) {
+            if let date = named(at: index, from: found.last?.range.upperBound ?? 0) ?? numeric(at: index) {
                 found.append(date)
                 index = max(date.range.upperBound, index + 1)
             } else {
@@ -36,17 +38,21 @@ nonisolated struct AskDateReader {
 
     // MARK: A month's name
 
-    private func named(at index: Int) -> Found? {
+    /// The date of the month at `index`, whose day is no token before `start`:
+    /// the 3 of "Jan 3-Feb 5" is January's.
+    private func named(at index: Int, from start: Int) -> Found? {
         let matches = lexicon.months.matches(at: index, in: tokens)
         guard let count = matches.first?.count, let month = matches.first?.value.month else { return nil }
         let isLeading = matches.contains { $0.count == count && $0.value.leadsDay }
         let after = isLeading ? dayAfter(index + count) : nil
         // The 9 of "at 9 January 3" is an hour.
-        let before = dayBefore(index).flatMap { after != nil && says([.at], endingAt: $0.range.lowerBound) ? nil : $0 }
+        let before = dayBefore(index).flatMap { day in
+            day.range.lowerBound < start || after != nil && says([.at], endingAt: day.range.lowerBound) ? nil : day
+        }
         guard let day = after ?? before else {
             // French's "sept" is seven too.
             guard isBesideNumber(index, count: count), matches.contains(where: { !$0.value.isShort }) else { return nil }
-            return Found(range: index..<index + count, dates: [], isUnsure: true)
+            return Found(range: index..<index + count, dates: [], isUnsure: true, isNamed: true)
         }
 
         var range = min(index, day.range.lowerBound)..<max(index + count, day.range.upperBound)
@@ -61,7 +67,8 @@ nonisolated struct AskDateReader {
         let isOtherWord = Self.monthsThatAreWords.contains(tokens[index].word ?? "") && isUnknownWord(at: range.upperBound)
         var dates = [DateComponents(year: year, month: month, day: day.value)]
         if after != nil, let before { dates.append(DateComponents(year: year, month: month, day: before.value)) }
-        return Found(range: range, dates: dates, isUnsure: dates.count > 1 || day.isOneOfSeveral || isOtherWord || !isLikely(year))
+        let isUnsure = dates.count > 1 || day.isOneOfSeveral || isOtherWord || !isLikely(year)
+        return Found(range: range, dates: dates, isUnsure: isUnsure, isNamed: true)
     }
 
     /// Whether `year` is one people name in the calendar. The 2200 of "January 3
@@ -122,7 +129,8 @@ nonisolated struct AskDateReader {
     /// ordinal: "3rd", "1er", "3-го". "9am" is an hour.
     private func isEnding(_ index: Int) -> Bool {
         guard index > 0, index < tokens.count, tokens[index].gap != .space, case .word(let word, _) = tokens[index].kind else { return false }
-        return word.count <= 3 && lexicon.hours.matches(at: index, in: tokens).isEmpty && day(at: index - 1) != nil
+        return word.count <= 3 && lexicon.isUnknownWord(at: index, in: tokens) && lexicon.months.matches(at: index, in: tokens).isEmpty
+            && day(at: index - 1) != nil
     }
 
     private static let dayLinks: Set<String> = ["of", "de"]

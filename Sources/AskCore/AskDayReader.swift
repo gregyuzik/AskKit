@@ -48,13 +48,13 @@ nonisolated struct AskDayReader {
             case .weekday(let weekday, let which):
                 if lexicon.language.weekdaysHoldWeek, lexicon.isAfterNumber(items[index].range.lowerBound, in: tokens) { continue }
                 // "Saturday, January 3" is one day.
-                if which == nil, let date = dates.firstIndex(where: { isBeside($0.range, items[index].range) }) {
+                if which == nil, let date = Self.nearest(to: items[index].range, in: dates, where: isBeside) {
                     for one in dates[date].dates.indices { dates[date].dates[one].weekday = weekday }
                     continue
                 }
                 day = .weekday(Self.weekdays[weekday - 1], which ?? around?.which ?? .coming)
             case .weakWeekday(let weekday, let isShort):
-                if let date = dates.firstIndex(where: { isBeside($0.range, items[index].range) }) {
+                if let date = Self.nearest(to: items[index].range, in: dates, where: isBeside) {
                     for one in dates[date].dates.indices { dates[date].dates[one].weekday = weekday }
                     continue
                 }
@@ -128,6 +128,21 @@ nonisolated struct AskDayReader {
         return starts.contains { start in
             (1...4).contains { lexicon.says([.not], at: start - $0, in: tokens, count: $0) }
         }
+    }
+
+    /// The date a weekday belongs to: the nearest one it stands at that has none
+    /// yet, and of two as near the one after it.
+    private static func nearest(
+        to weekday: Range<Int>, in dates: [AskDateReader.Found], where isBeside: (Range<Int>, Range<Int>) -> Bool
+    ) -> Int? {
+        dates.indices
+            .filter { dates[$0].dates.first?.weekday == nil && !dates[$0].dates.isEmpty && isBeside(dates[$0].range, weekday) }
+            .min { one, other in
+                func distance(_ date: Range<Int>) -> Int {
+                    date.lowerBound >= weekday.upperBound ? 2 * (date.lowerBound - weekday.upperBound) : 2 * (weekday.lowerBound - date.upperBound) + 1
+                }
+                return distance(dates[one].range) < distance(dates[other].range)
+            }
     }
 
     /// Whether a weekday stands at a date: "Saturday, January 3", 1月3日(土曜日).

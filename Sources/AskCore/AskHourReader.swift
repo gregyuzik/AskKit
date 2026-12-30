@@ -62,7 +62,7 @@ nonisolated struct AskHourReader {
         self.lexicon = lexicon
         hourMatches = tokens.indices.map { lexicon.hours.matches(at: $0, in: tokens) }
         partMatches = tokens.indices.map { lexicon.parts.matches(at: $0, in: tokens) }
-        dates = AskDateReader(tokens, lexicon: lexicon).dates().map(\.range).filter { $0.count > 1 }
+        dates = AskDateReader(tokens, lexicon: lexicon).dates().filter(\.isNamed).map(\.range)
         dayCounts = tokens.indices.map { lexicon.days.matches(at: $0, in: tokens).first?.count ?? 0 }
     }
 
