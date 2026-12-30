@@ -19,8 +19,8 @@ notes: `.claude/references/`.
   `#if canImport(FoundationModels) && !os(tvOS)`, plus `&& !os(watchOS)` around `SystemLanguageModel`
   and `GenerationError`, which the watch's SDK marks unavailable (`platform-gates.md`).
 - **`nonisolated` public API.** Spell every public value type, protocol and extension in AskActions,
-  AskActionsTesting, AskCore and AskEvaluations `nonisolated`. The package defaults to the main actor, and with
-  `InferIsolatedConformances` a type left on it has main-actor conformances, which a host can't use off
+  AskActionsTesting, AskCore and AskEvaluations `nonisolated`. The package defaults to the main actor, and
+  with `InferIsolatedConformances` a type left on it has main-actor conformances, which a host can't use off
   it. Only `AskCrossPostureTests` can catch it (no `swiftSettings`, on purpose), and only for API it
   calls, so add new public API there (`concurrency.md`).
 - **`@concurrent`.** For the same reason a tool body or file I/O needs `@concurrent`, or it runs on the
@@ -39,8 +39,9 @@ notes: `.claude/references/`.
 - **Strings.** Every user-facing string ships in 25 languages and is looked up with `bundle: #bundle`,
   since the default is the host's own bundle. Edit a catalog as TRANSLATION.md's "Editing a catalog"
   says.
-- **The docs' samples.** The Swift blocks in README.md's Adopt section, docs/ADOPTING.md's on Spotlight
-  docs/EVALUATING.md and docs/ACTIONS.md are lines of the files in `Tests/AskCrossPostureTests`: change them together.
+- **The docs' samples.** The Swift blocks in README.md's Adopt section, docs/ADOPTING.md's on Spotlight,
+  docs/EVALUATING.md and docs/ACTIONS.md are lines of the files in `Tests/AskCrossPostureTests`: change
+  them together.
   `Tests/AskReadmeApproachableTests` holds symlinks to those files: edit the files, never the links.
 - **The demo's project**, how to change it and why its settings are what they are:
   `docs/DEMO-PROJECT.md`.

@@ -171,6 +171,24 @@ struct AskActionUndoTests {
         #expect(shelf.books["dune"]?.borrower == "Ben")
     }
 
+    /// Both keys before the undo has said anything. Made again, the change would
+    /// write over the later one that the undo left alone.
+    @Test func aRedoAfterARefusedUndoDoesNothing() async throws {
+        let manager = UndoManager()
+        let said = Outcomes()
+        let runs = Outcomes()
+        let count = AskAction(
+            id: "count", title: "Count", systemImage: "plus", needs: .nothing,
+            change: { @MainActor _ in runs.all.append(.undone); return .changed("Counted.", undo: 1) },
+            undo: { (_: Int) in .changedSince })
+        _ = try await AskActionList { count }.run(count.request(), undoManager: manager) { said.all.append($0) }
+        manager.undo()
+        manager.redo()
+        await settled { !said.all.isEmpty && !manager.canUndo && !manager.canRedo }
+        #expect(said.all == [.changedSince])
+        #expect(runs.all.count == 1)
+    }
+
     @Test func twoChangesAreTwoUndos() async throws {
         let manager = UndoManager()
         _ = try await shelf.actions.run(shelf.lend.request("dune", "Ana"), undoManager: manager)

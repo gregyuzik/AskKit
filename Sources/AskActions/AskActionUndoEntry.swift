@@ -64,7 +64,10 @@ final class AskActionUndoEntry {
         return outcome == .undone
     }
 
+    /// Only once the change has been taken back: a Redo can be asked for while
+    /// its Undo is still out, and that Undo can be refused.
     private func runAgain() async -> Bool {
+        guard undo == nil else { return false }
         undo = try? await actions.run(request).undo
         return undo != nil
     }

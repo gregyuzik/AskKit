@@ -107,8 +107,9 @@ reads: a short English phrase for a reader that isn't a person, where the id doe
 What can't be taken back, such as emptying a trash, is of the second kind: open the page that does it, where
 you already ask first.
 
-**A closure runs where it is called from.** One that touches the main actor's state starts with `{
-@MainActor in`, and one that has to stay off it, such as reading a large file, with `{ @concurrent in`.
+**A closure runs where it is called from.** One that touches the main actor's state is marked `@MainActor`
+before its parameters, as here, and one that has to stay off it, such as reading a large file,
+`@concurrent`.
 
 **`refusal:` is the one check.** It says why the action can't be done now, and every place asks it: before
 offering the action, with nil where nothing is chosen yet, and again as it runs. For a line only the work
@@ -229,8 +230,8 @@ An undo returns what came of it, and each has a line in the reader's language:
 | `.undone` | It is as it was. |
 | `.changedSince` | It was changed again, or this was undone already. It stays as it is. |
 | `.gone` | It was deleted for good. |
-| `.refused("…")` | It can't be done here and now, for a reason of yours. |
-| `.notSaved` | It couldn't be saved. An error your undo throws reads as this, and it can be tried again. |
+| `.refused("…")` | It can't be done here and now, for a reason of yours. An `AskActionFailure` your undo throws reads as this. |
+| `.notSaved` | It couldn't be saved. Any other error your undo throws reads as this, and it can be tried again. |
 | `.unknown` | This version of the app no longer has the action, or can't read what it kept. |
 
 A setting needs no undo of its own: give `get:`, `set:` and `line:` in place of `change:` and `undo:`, as

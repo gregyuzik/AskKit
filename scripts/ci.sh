@@ -320,15 +320,15 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 2,783 (AskCoreTests 1,360, AskUITests 1,128, AskCrossPostureTests 145,
-#   AskEvaluationsTests 93, AskActionsTests 49, AskReadmeApproachableTests 8).
+#   in: 2,784 (AskCoreTests 1,360, AskUITests 1,128, AskCrossPostureTests 145,
+#   AskEvaluationsTests 93, AskActionsTests 50, AskReadmeApproachableTests 8).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 3,636. The gate's record holds it, and the
+#   runs' count less the skipped: 3,637. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=2783
-SWIFT_TEST_FLOOR=3636
+SWIFT_TEST_FUNCTIONS_FLOOR=2784
+SWIFT_TEST_FLOOR=3637
 
 # The keys the compiler extracted, against the catalogs: with the type of each
 # value a key carries, which scripts/check-strings.py can't read in the source.
@@ -532,15 +532,15 @@ ios_sim() {
 # a known issue as an expected failure, not a pass. One floor a way of counting,
 # as `step_test`'s:
 # - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
-#   test function once: 2,734.
+#   test function once: 2,735.
 # - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart:
-#   3,584.
+#   3,585.
 # Like `step_test`'s, both leave no room and move with the tests.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
-IOS_TEST_FUNCTIONS_FLOOR=2734
-IOS_TEST_FLOOR=3584
+IOS_TEST_FUNCTIONS_FLOOR=2735
+IOS_TEST_FLOOR=3585
 step_build_ios_tests() { # simulator
   local log="$logs/build-ios-tests.log"
   say "AskKit-Package tests, built for iPhone 18 Pro ($1)"
