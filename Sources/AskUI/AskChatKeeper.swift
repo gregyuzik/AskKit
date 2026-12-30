@@ -83,6 +83,9 @@ final class AskChatKeeper<Row: AskRow> {
     /// Where a rated answer's feedback attachment is kept for the diagnostics
     /// row to share.
     @ObservationIgnored private let feedbackAttachments: AskFeedbackAttachments
+    /// Where an undo value too heavy for its turn is kept
+    /// (`keepingItsUndoApart(_:)`).
+    @ObservationIgnored private let undoFiles: AskUndoFiles
     /// The last write queued. Each later one waits for it rather than racing
     /// it, so the writes land in the order they were made. Out of order, a
     /// save landing after New Chat's clear would bring the ended chat back on
@@ -146,8 +149,8 @@ final class AskChatKeeper<Row: AskRow> {
     @ObservationIgnored private(set) var filingsOwed: [[AskThreadEntry<Row>]] = []
     /// What the disk wouldn't delete: what Delete All Chats couldn't (the
     /// files set aside beside the thread, the thread itself), the thread a
-    /// chat New Chat filed was still in, and the feedback attachments a chat
-    /// left. Tried again when a save is. A thread saved since stands in the
+    /// chat New Chat filed was still in, the feedback attachments a chat
+    /// left, and its undo values. Tried again when a save is. A thread saved since stands in the
     /// deleted one's place, so a save pays off the thread's share, and
     /// nothing else does: New Chat deletes it too, and never sets it aside or
     /// holds it.
@@ -173,6 +176,9 @@ final class AskChatKeeper<Row: AskRow> {
         /// retry removes these and never one a verdict in a later chat kept
         /// since (`AskFeedbackAttachments.removeEvery()`).
         var attachments: Set<String> = []
+        /// Undo values may be left that no chat names (`tidyUndos(beside:)`).
+        /// Which they are is found out again each time, at a launch too.
+        var undos = false
         var isEmpty: Bool { self == DeletionOwed() }
     }
     #if os(iOS) || os(visionOS)
@@ -262,6 +268,12 @@ final class AskChatKeeper<Row: AskRow> {
     /// the write missed.
     @ObservationIgnored private var lateProposalOutcomes: [UUID: AskProposalState] = [:]
 
+    /// The undo values in use that their turn doesn't answer for: of a change
+    /// made and not yet written onto its turn, and of an undo that is out. The
+    /// chat can be deleted meanwhile, and its values go with it, but not one of
+    /// these until it is done with (`doneWithUndo(of:into:for:)`).
+    @ObservationIgnored private var undosInUse: Set<UUID> = []
+
     // MARK: The host's
 
     /// Whether the domain keeps its chats (`AskPersistence.thread`), asked
@@ -292,9 +304,11 @@ final class AskChatKeeper<Row: AskRow> {
             appDirectory: brand.appDirectory, logSubsystem: brand.logSubsystem
         )
         self.thread = thread
-        self.archive = archive ?? AskThreadArchive<Row>(
+        let archive = archive ?? AskThreadArchive<Row>(
             appDirectory: brand.appDirectory, logSubsystem: brand.logSubsystem
         )
+        self.archive = archive
+        undoFiles = AskUndoFiles(beside: thread.fileURL, archive: archive.folderURL, logSubsystem: brand.logSubsystem)
         self.feedbackAttachments = feedbackAttachments ?? AskFeedbackAttachments(
             appDirectory: brand.appDirectory, logSubsystem: brand.logSubsystem
         )
@@ -519,6 +533,7 @@ final class AskChatKeeper<Row: AskRow> {
         if heldThread == .unfiled || saveOwed, threadEnds == ends {
             _ = await writeThread(screen.endedTurns)
         }
+        if deletionOwed.undos { await tidyUndos(beside: screen) }
     }
 
     private var writesAreOwed: Bool {
@@ -539,7 +554,10 @@ final class AskChatKeeper<Row: AskRow> {
     /// and the store ends the listening where the read left nothing waiting
     /// (`stopWatchingIfNothingWaits()`).
     func restore(onto screen: any AskChatScreen<Row>) async -> [AskThreadEntry<Row>] {
-        defer { threadIsRead = true }
+        defer {
+            threadIsRead = true
+            queueTidying(for: screen)
+        }
         guard keepsChats else {
             forgetLastLaunchsAttachments()
             return []
@@ -759,6 +777,8 @@ final class AskChatKeeper<Row: AskRow> {
             queueWrite(for: screen) { keeper, _ in
                 await keeper.endingWrites(filing: outgoing, anew: anew, listed: listed, held: held)
             }
+            // The filing can have taken the oldest chat's place.
+            queueTidying(for: screen)
         } else {
             history = []
             filingsUnderWay = []
@@ -942,6 +962,7 @@ final class AskChatKeeper<Row: AskRow> {
         // and never held again. A New Chat before this one may have held it
         // again after the tap.
         heldThread = nil
+        deletionOwed.undos = await !removeEveryUndo()
         if !deletionOwed.isEmpty { watchForProtectedData() }
         await loadHistory()
     }
@@ -960,10 +981,11 @@ final class AskChatKeeper<Row: AskRow> {
         history.removeAll { $0.id == summary.id }
         filingsUnderWay.removeAll { $0.summary.id == summary.id }
         removalsUnderWay.insert(summary.id)
-        await queueWrite(for: screen) { keeper, _ in
+        await queueWrite(for: screen) { keeper, screen in
             // Read here, once New Chat's writes have said where it was filed.
             await keeper.archive.remove(keeper.filedElsewhere[summary.id]?.id ?? summary.id)
             await keeper.loadHistory { _ = keeper.removalsUnderWay.remove(summary.id) }
+            await keeper.tidyUndos(beside: screen)
         }.value
     }
 
@@ -974,7 +996,8 @@ final class AskChatKeeper<Row: AskRow> {
             let filed = await keeper.archive.removeAll()
             let left = await keeper.thread.removeEverySetAside()
             let cleared = await keeper.thread.clear()
-            return filed && left.isEmpty && cleared
+            let undone = await keeper.removeEveryUndo()
+            return filed && left.isEmpty && cleared && undone
         }.value
     }
 
@@ -1166,6 +1189,7 @@ final class AskChatKeeper<Row: AskRow> {
             }
             await keeper.loadHistory()
         }
+        queueTidying(for: screen)
         return .tookTheScreen(entries)
     }
 
@@ -1296,6 +1320,107 @@ final class AskChatKeeper<Row: AskRow> {
         forgetFeedbackAttachments()
     }
 
+    // MARK: - Undo values
+
+    /// `state`, which says that a change was made, with an undo value too heavy
+    /// for its turn in a file of its own, on disk by the time anything says so.
+    ///
+    /// **Left in the turn where the file can't be written**, on a full disk or a
+    /// locked device: the change is made by now, and a card that said it can't
+    /// be undone would be the disk's fault and not the reader's. The turn takes
+    /// it to disk with the word that the change was made, whenever the disk next
+    /// takes a chat, so neither is there without the other.
+    func keepingItsUndoApart(_ state: AskProposalState) async -> AskProposalState {
+        guard keepsItsUndoApart(state), let value = state.undo?.value else { return state }
+        let id = UUID()
+        undosInUse.insert(id)
+        if await undoFiles.keep(value, as: id) { return state.keepingItsUndo(in: id) }
+        undosInUse.remove(id)
+        return state
+    }
+
+    /// Whether `state` has an undo value too heavy for its turn, in a chat that
+    /// is kept.
+    func keepsItsUndoApart(_ state: AskProposalState) -> Bool {
+        keepsChats && (state.undo?.value?.count ?? 0) > AskUndoFiles.maxBytesInAChat
+    }
+
+    /// The change an undo is out for, as the host is handed it.
+    enum UndoneChange: Sendable {
+        case change(AskPerformed?)
+        /// Its undo value was in a file that has gone.
+        case gone
+        /// It is in one that can't be read now.
+        case unreadable
+    }
+
+    /// The change `state` is an undo of, its value read from its file where it
+    /// has one.
+    func change(undoneBy state: AskProposalState) async -> UndoneChange {
+        guard let id = state.undo?.kept else { return .change(state.performed) }
+        switch await undoFiles.value(of: id) {
+        case .value(let value):
+            var state = state
+            state.undo?.value = value
+            return .change(state.performed)
+        case .gone: return .gone
+        case .unreadable: return .unreadable
+        }
+    }
+
+    /// An undo has been asked for, and its value stays until it is done with.
+    func useUndo(of state: AskProposalState) {
+        if let id = state.undo?.kept { undosInUse.insert(id) }
+    }
+
+    /// What came of `asked` is on its turn, or wherever that is now, and the
+    /// chats answer for its undo value from here on: one that was used, or
+    /// whose chat was deleted meanwhile, goes.
+    func doneWithUndo(of asked: AskProposalState, into came: AskProposalState, for screen: any AskChatScreen<Row>) {
+        let ids = Set([asked.undo?.kept, came.undo?.kept].compactMap(\.self))
+        guard !ids.isEmpty else { return }
+        undosInUse.subtract(ids)
+        queueTidying(for: screen)
+    }
+
+    private func queueTidying(for screen: any AskChatScreen<Row>) {
+        guard keepsChats else { return }
+        queueWrite(for: screen) { await $0.tidyUndos(beside: $1) }
+    }
+
+    /// Remove the undo values that no chat has any more (`AskUndoFiles`). In
+    /// the write queue, so no chat is between two files while they are read:
+    /// after each change that can leave one behind, and at a launch, for what a
+    /// quit left.
+    ///
+    /// Not while another store is alive over the same thread, the misuse the
+    /// store's "One per app" warns of: the last save wins, so a chat on its
+    /// screen can be on disk nowhere.
+    private func tidyUndos(beside screen: any AskChatScreen<Row>) async {
+        guard keepsChats, let censusPlace, storeCensus.withLock({ $0.isAlone(over: censusPlace) }) else { return }
+        // Listed before anything here is asked whether it holds one: a value
+        // written since isn't on the list.
+        let names = await undoFiles.names()
+        let inMemory = ([screen.endedTurns] + filingsUnderWay.map(\.entries) + filingsOwed).joined()
+        let held = undosInUse.union(inMemory.compactMap { $0.proposalState?.undo?.kept })
+        var values = (names ?? []).subtracting(held).reduce(into: [UUID: Set<UUID>]()) { $0[$1] = [] }
+        // One whose turn has yet to be written with it stays while a chat has
+        // that turn (`lateProposalOutcomes`).
+        for (turn, late) in lateProposalOutcomes {
+            if let id = late.undo?.kept { values[id]?.insert(turn) }
+        }
+        let isSettled = await undoFiles.removeUnnamed(values)
+        deletionOwed.undos = names == nil || !isSettled
+        if deletionOwed.undos { watchForProtectedData() }
+    }
+
+    /// Remove every undo value but those in use, as Delete All Chats does, and
+    /// say whether they are gone.
+    private func removeEveryUndo() async -> Bool {
+        guard let names = await undoFiles.names() else { return false }
+        return await undoFiles.remove(names.subtracting(undosInUse))
+    }
+
     // MARK: - Protected data
 
     /// Listen for protected data coming back while a thread waits on it, or
@@ -1351,6 +1476,9 @@ nonisolated struct AskStoreCensus: Sendable {
         guard count > 1 else { return false }
         return reported.insert(place).inserted
     }
+
+    /// Whether no more than one store is alive over the thread at `place`.
+    func isAlone(over place: String) -> Bool { alive[place, default: 0] <= 1 }
 
     /// A store over the thread at `place` was let go.
     mutating func leave(_ place: String) {

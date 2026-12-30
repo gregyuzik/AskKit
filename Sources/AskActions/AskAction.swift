@@ -63,9 +63,15 @@ nonisolated public struct AskAction<Input: Sendable, Undo: Codable & Sendable>: 
     ///   - summary: what running it with this would do, in a few words naming
     ///     the thing: "Lend Dune to Ana". Nil, as when the thing is gone, reads
     ///     the title.
+    ///   - button: what the button that runs it with this says, where `title`
+    ///     says too little: "Mute for 4 Hours". Nil reads the title.
+    ///   - consequence: what follows from running it with this, where that
+    ///     depends on it: "Its three photos go too." Nil reads `detail`.
     ///   - refusal: why it can't be done now, in the reader's language, or nil
-    ///     where it can. Asked before each offer, with nil where nothing has
-    ///     been chosen yet, and again as it is run, so it holds for every front.
+    ///     where it can. Asked before each offer, with nil where not everything
+    ///     has been chosen yet, and again as it is run, so it holds for every
+    ///     front. What depends on one value alone, such as whether that book
+    ///     can be lent at all, goes with that value (`AskNeed.refusing(_:)`).
     ///   - change: does it, and says what it did. Throw `AskActionFailure` for
     ///     a line of the app's own.
     ///   - undo: takes it back: whole or not at all, and only where what it
@@ -81,13 +87,16 @@ nonisolated public struct AskAction<Input: Sendable, Undo: Codable & Sendable>: 
         isConfirmedFirst: Bool = false,
         needs: AskNeed<Input>,
         summary: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
+        button: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
+        consequence: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
         refusal: (nonisolated(nonsending) @Sendable (Input?) async -> String?)? = nil,
         change: nonisolated(nonsending) @escaping @Sendable (Input) async throws -> AskChange<Undo>,
         undo: nonisolated(nonsending) @escaping @Sendable (Undo) async throws -> AskUndoOutcome
     ) {
         self.init(
             AskAnyAction.Words(id: id, title: title, detail: detail, guide: guide, systemImage: systemImage),
-            isConfirmedFirst: isConfirmedFirst, needs: needs, opens: nil, summary: summary, refusal: refusal,
+            isConfirmedFirst: isConfirmedFirst, needs: needs, opens: nil,
+            says: Says(summary: summary, button: button, consequence: consequence), refusal: refusal,
             change: change, undo: undo
         )
     }
@@ -104,14 +113,24 @@ nonisolated public struct AskAction<Input: Sendable, Undo: Codable & Sendable>: 
         systemImage: String,
         needs: AskNeed<Input>,
         summary: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
+        button: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
+        consequence: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
         refusal: (nonisolated(nonsending) @Sendable (Input?) async -> String?)? = nil,
         opens: AskActionOpening,
         undo: nonisolated(nonsending) @escaping @Sendable (Undo) async throws -> AskUndoOutcome
     ) {
         self.init(
             AskAnyAction.Words(id: id, title: title, detail: detail, guide: guide, systemImage: systemImage),
-            isConfirmedFirst: false, needs: needs, opens: opens, summary: summary, refusal: refusal, change: nil, undo: undo
+            isConfirmedFirst: false, needs: needs, opens: opens,
+            says: Says(summary: summary, button: button, consequence: consequence), refusal: refusal, change: nil, undo: undo
         )
+    }
+
+    /// What it says of being run with one input, where the app wrote that.
+    fileprivate struct Says {
+        let summary: (nonisolated(nonsending) @Sendable (Input) async -> String?)?
+        let button: (nonisolated(nonsending) @Sendable (Input) async -> String?)?
+        let consequence: (nonisolated(nonsending) @Sendable (Input) async -> String?)?
     }
 
     fileprivate init(
@@ -119,7 +138,7 @@ nonisolated public struct AskAction<Input: Sendable, Undo: Codable & Sendable>: 
         isConfirmedFirst: Bool,
         needs: AskNeed<Input>,
         opens: AskActionOpening?,
-        summary: (nonisolated(nonsending) @Sendable (Input) async -> String?)?,
+        says: Says,
         refusal: (nonisolated(nonsending) @Sendable (Input?) async -> String?)?,
         change: (nonisolated(nonsending) @Sendable (Input) async throws -> AskChange<Undo>)?,
         undo: (nonisolated(nonsending) @Sendable (Undo) async throws -> AskUndoOutcome)?
@@ -127,15 +146,18 @@ nonisolated public struct AskAction<Input: Sendable, Undo: Codable & Sendable>: 
         self.needs = needs
         erased = AskAnyAction(
             words: words, isConfirmedFirst: isConfirmedFirst, needs: needs.parts, opens: opens,
-            fits: { needs.input(of: $0.values) != nil },
-            sumUp: { request in
-                guard let summary, let input = needs.input(of: request.values) else { return nil }
-                return await summary(input)
+            says: AskAnyAction.Says(
+                summary: Self.reading(says.summary, from: needs), button: Self.reading(says.button, from: needs),
+                consequence: Self.reading(says.consequence, from: needs)
+            ),
+            fits: { needs.input(of: $0) != nil },
+            refuse: { values, isWhole in
+                if let failure = await needs.refusal(knowing: values) { return failure }
+                return await refusal?(isWhole ? needs.input(of: values) : nil).map { AskActionFailure(.refused, line: $0) }
             },
-            refuse: { request in await refusal?(request.flatMap { needs.input(of: $0.values) }) },
             work: change.map { change in
-                { @Sendable request in
-                    guard let input = needs.input(of: request.values) else { throw AskActionFailure(.unreadable) }
+                { @Sendable values in
+                    guard let input = needs.input(of: values) else { throw AskActionFailure(.unreadable) }
                     return switch try await change(input) {
                     case .changed(let line, let undo): AskActionDone(line, undo: undo, of: words.id)
                     case .unchanged(let line): AskActionDone(line)
@@ -149,6 +171,16 @@ nonisolated public struct AskAction<Input: Sendable, Undo: Codable & Sendable>: 
                 }
             }
         )
+    }
+
+    /// `words` over the values of a request, or nil where they don't fit.
+    private static func reading(
+        _ words: (nonisolated(nonsending) @Sendable (Input) async -> String?)?, from needs: AskNeed<Input>
+    ) -> AskAnyAction.Says.Line {
+        { values in
+            guard let words, let input = needs.input(of: values) else { return nil }
+            return await words(input)
+        }
     }
 
     // MARK: Asking for one
@@ -184,6 +216,26 @@ nonisolated public struct AskAction<Input: Sendable, Undo: Codable & Sendable>: 
         request.action == id ? needs.input(of: request.values) : nil
     }
 
+    /// Why the action can't be done to `first`, the first of the values it
+    /// needs, whatever the others turn out to be, or nil where it can: for a
+    /// menu on one thing, or an intent or a tool that has yet to ask for the
+    /// rest.
+    ///
+    /// It asks the action's `refusal` with nothing chosen, and what is refused
+    /// of that value (`AskNeed.refusing(_:)`).
+    nonisolated(nonsending) public func refusal<First, Second>(
+        knowing first: First
+    ) async -> AskActionFailure? where Input == (First, Second) {
+        await erased.refuse(needs.values(ofFirst: first) ?? [:], false)
+    }
+
+    /// The same, for an action that needs three values.
+    nonisolated(nonsending) public func refusal<First, Second, Third>(
+        knowing first: First
+    ) async -> AskActionFailure? where Input == (First, Second, Third) {
+        await erased.refuse(needs.values(ofFirst: first) ?? [:], false)
+    }
+
     /// What a sheet the action opened did, with what takes it back.
     public func done(_ line: String, undo: Undo) -> AskActionDone { AskActionDone(line, undo: undo, of: id) }
 }
@@ -202,12 +254,15 @@ nonisolated extension AskAction where Undo == Never {
         systemImage: String,
         needs: AskNeed<Input>,
         summary: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
+        button: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
+        consequence: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
         refusal: (nonisolated(nonsending) @Sendable (Input?) async -> String?)? = nil,
         opens: AskActionOpening
     ) {
         self.init(
             AskAnyAction.Words(id: id, title: title, detail: detail, guide: guide, systemImage: systemImage),
-            isConfirmedFirst: false, needs: needs, opens: opens, summary: summary, refusal: refusal, change: nil, undo: nil
+            isConfirmedFirst: false, needs: needs, opens: opens,
+            says: Says(summary: summary, button: button, consequence: consequence), refusal: refusal, change: nil, undo: nil
         )
     }
 }
@@ -238,6 +293,8 @@ nonisolated extension AskAction where Input: Codable & Equatable, Undo == AskRew
         isConfirmedFirst: Bool = false,
         needs: AskNeed<Input>,
         summary: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
+        button: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
+        consequence: (nonisolated(nonsending) @Sendable (Input) async -> String?)? = nil,
         refusal: (nonisolated(nonsending) @Sendable (Input?) async -> String?)? = nil,
         get: nonisolated(nonsending) @escaping @Sendable () async throws -> Input,
         set: nonisolated(nonsending) @escaping @Sendable (Input) async throws -> Void,
@@ -245,7 +302,7 @@ nonisolated extension AskAction where Input: Codable & Equatable, Undo == AskRew
     ) {
         self.init(
             id: id, title: title, detail: detail, guide: guide, systemImage: systemImage, isConfirmedFirst: isConfirmedFirst,
-            needs: needs, summary: summary, refusal: refusal,
+            needs: needs, summary: summary, button: button, consequence: consequence, refusal: refusal,
             change: { wanted in
                 let before = try await get()
                 // Set even where it reads so already: one that failed half

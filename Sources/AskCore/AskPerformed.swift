@@ -1,3 +1,4 @@
+import AskActions
 public import Foundation
 import os
 
@@ -21,6 +22,10 @@ import os
 ///
 /// Behind no platform gate, like `AskProposal`.
 nonisolated public struct AskPerformed: Sendable {
+    /// The most an undo value may weigh as JSON: 8 MiB, as
+    /// `AskActionUndo.maxBytes`.
+    public static var maxUndoBytes: Int { AskActionUndo.maxBytes }
+
     /// The line the card shows, in the app's words, or nil for "That's done".
     public let line: String?
     /// What takes the change back, as JSON, or nil for a change with no undo.
@@ -32,22 +37,26 @@ nonisolated public struct AskPerformed: Sendable {
     }
 
     /// A change that can be undone with `undo`, which AskKit encodes as JSON
-    /// for `undo(as:)` to read back: ids and the values to put back, never a
-    /// copy of a row.
+    /// for `undo(as:)` to read back: ids and the values to put back.
+    ///
+    /// A value heavier than a card should carry, such as every item a bulk
+    /// change moved, is kept in a file of its own beside the chats, which goes
+    /// when the chat does. It is written before the card says that the change is
+    /// done.
     ///
     /// **Never throws, unlike a proposal's payload**: the change is made by
     /// now, and a card that said it wasn't would be untrue. A value that
-    /// doesn't encode, or weighs more than `AskProposal.maxPayloadBytes`, is
+    /// doesn't encode, or weighs more than `maxUndoBytes`, is
     /// left out, so the card shows no Undo, and logged as a fault: it is a
     /// mistake in the domain's type.
     public init(_ line: String?, undo: some Encodable) {
         let logger = Logger(subsystem: AskBrand.subsystem(nil), category: "ask")
         do {
             let encoded = try AskPayloadCoding.encode(undo)
-            guard encoded.count <= AskProposal.maxPayloadBytes else {
+            guard encoded.count <= Self.maxUndoBytes else {
                 logger.fault("""
-                    an undo value of \(encoded.count) bytes is over the \(AskProposal.maxPayloadBytes) a card \
-                    keeps, so its card shows no Undo
+                    an undo value of \(encoded.count) bytes is over the \(Self.maxUndoBytes) AskKit keeps, \
+                    so its card shows no Undo
                     """)
                 self.init(line)
                 return
@@ -91,8 +100,13 @@ nonisolated package struct AskUndoRecord: Codable, Sendable, Equatable {
         package init(line: String?) { self.line = line }
     }
 
-    /// The undo value `AskPerformed` carried, or nil once it is used.
+    /// The undo value `AskPerformed` carried, or nil once it is used, or where
+    /// it is in a file of its own (`kept`).
     package var value: Data?
+    /// The file that holds an undo value too heavy for the turn
+    /// (`AskUndoFiles`), or nil once it is used. A build from before there were
+    /// any drops it, and shows no Undo.
+    package var kept: UUID?
     /// How many undos and redos have been asked for. Of two copies of a turn
     /// the one that has been asked more is the later
     /// (`AskProposalState.isFurther(_:than:)`).
@@ -104,8 +118,9 @@ nonisolated package struct AskUndoRecord: Codable, Sendable, Equatable {
     /// another is asked for.
     package var refusal: Refusal?
 
-    package init(value: Data?, asked: Int = 0, line: String? = nil, refusal: Refusal? = nil) {
+    package init(value: Data?, kept: UUID? = nil, asked: Int = 0, line: String? = nil, refusal: Refusal? = nil) {
         self.value = value
+        self.kept = kept
         self.asked = asked
         self.line = line
         self.refusal = refusal
@@ -116,6 +131,7 @@ nonisolated package struct AskUndoRecord: Codable, Sendable, Equatable {
     package init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         value = (try? container.decodeIfPresent(Data.self, forKey: .value)) ?? nil
+        kept = (try? container.decodeIfPresent(UUID.self, forKey: .kept)) ?? nil
         asked = ((try? container.decodeIfPresent(Int.self, forKey: .asked)) ?? nil) ?? 0
         line = (try? container.decodeIfPresent(String.self, forKey: .line)) ?? nil
         refusal = (try? container.decodeIfPresent(Refusal.self, forKey: .refusal)) ?? nil
@@ -142,7 +158,7 @@ nonisolated package struct AskProposalState: Sendable, Equatable {
 
     /// Whether the change is done and can be undone.
     package var canUndo: Bool {
-        if case .confirmed = outcome { undo?.value != nil } else { false }
+        if case .confirmed = outcome { undo?.value != nil || undo?.kept != nil } else { false }
     }
 
     /// Whether the change was undone and can be done again.
@@ -156,13 +172,22 @@ nonisolated package struct AskProposalState: Sendable, Equatable {
         return AskPerformed(undo.line, encodedUndo: undo.value)
     }
 
+    /// This change with its undo value in the file named `id`, and not in the
+    /// turn.
+    package func keepingItsUndo(in id: UUID) -> Self {
+        var state = self
+        state.undo?.value = nil
+        state.undo?.kept = id
+        return state
+    }
+
     // MARK: Asked for
 
     /// This change with an undo of it asked for, or nil where there is nothing
     /// to undo.
     package var askedToUndo: Self? {
         guard canUndo, case .confirmed(let line) = outcome, let undo else { return nil }
-        return Self(.undoing, undo: AskUndoRecord(value: undo.value, asked: undo.asked + 1, line: line))
+        return Self(.undoing, undo: AskUndoRecord(value: undo.value, kept: undo.kept, asked: undo.asked + 1, line: line))
     }
 
     /// This change with a redo of it asked for, or nil where it wasn't undone.
@@ -193,7 +218,18 @@ nonisolated package struct AskProposalState: Sendable, Equatable {
     package func cameToNothing(_ line: String?) -> Self {
         guard let undo, undo.asked > 0 else { return Self(.failed(line)) }
         let before: AskProposalOutcome = outcome == .undoing ? .confirmed(undo.line) : .undone(undo.line)
-        return Self(before, undo: AskUndoRecord(value: undo.value, asked: undo.asked, refusal: .init(line: line)))
+        return Self(before, undo: AskUndoRecord(
+            value: undo.value, kept: undo.kept, asked: undo.asked, refusal: .init(line: line)
+        ))
+    }
+
+    /// An undo that was out, now that the file its value was in has gone: the
+    /// change stands for good, and the card says so and offers none again.
+    package func canNoLongerBeUndone(_ line: String) -> Self {
+        var state = cameToNothing(line)
+        state.undo?.value = nil
+        state.undo?.kept = nil
+        return state
     }
 
     // MARK: Two copies of one turn
