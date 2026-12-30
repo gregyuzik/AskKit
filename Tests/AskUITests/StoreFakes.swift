@@ -1,5 +1,6 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
+import AskActions
 import AskCore
 import CoreGraphics
 import Foundation
@@ -443,11 +444,15 @@ nonisolated struct UIDomain: AskDomain {
     /// What a change hands back to be undone with, or nil for a domain whose
     /// changes can't be.
     var undoValue: String?
+    /// What the app can do, for a domain whose cards offer its actions, as
+    /// `AskActionList` has a host write it.
+    var actions: AskActionList?
     /// What `undo` was handed, and what it answers.
     let undone = UndoLog()
 
     func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
         let line = try await perform(proposal)
+        if let actions { return try await actions.perform(proposal) }
         return undoValue.map { AskPerformed(line, undo: $0) } ?? AskPerformed(line)
     }
 
@@ -455,6 +460,7 @@ nonisolated struct UIDomain: AskDomain {
         undone.handed.withLock { $0.append(performed) }
         await undone.log.record(proposal)
         if let error = undone.error.withLock({ $0 }) { throw error }
+        if let actions { return try await actions.undo(performed, of: proposal) }
         return undone.line.withLock { $0 }
     }
 }

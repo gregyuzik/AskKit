@@ -16,9 +16,11 @@ final class Library {
 
     private(set) var titles = ["b1": "Dune", "b2": "Emma"]
     private(set) var borrowers: [String: String] = [:]
+    private(set) var holds: [String: Duration] = [:]
     private(set) var sortsByAuthor = false
 
     func setBorrower(_ borrower: String?, of book: String) { borrowers[book] = borrower }
+    func setHold(_ length: Duration?, on book: String) { holds[book] = length }
     func setSortsByAuthor(_ isOn: Bool) { sortsByAuthor = isOn }
 }
 
@@ -31,18 +33,21 @@ nonisolated struct Loan: Codable {
 nonisolated struct LibraryActions: Sendable {
     let library: Library
 
+    /// One of the library's books, which is what most of these need.
+    var book: AskNeed<String> {
+        .thing("book").refusing { @MainActor id in
+            library.titles[id] == nil ? String(localized: "That book isn't in your library.") : nil
+        }
+    }
+
     var lend: AskAction<(String, String), Loan> {
         AskAction(
             id: "lend",
             title: String(localized: "Mark as Lent"),
             systemImage: "book.closed",
-            needs: .all(.thing("book"), .text("borrower")),
+            needs: .all(book, .text("borrower")),
             summary: { @MainActor book, borrower in
                 library.titles[book].map { String(localized: "Lend \($0) to \(borrower)") }
-            },
-            refusal: { @MainActor input in
-                guard let (book, _) = input, library.titles[book] == nil else { return nil }
-                return String(localized: "That book isn't in your library.")
             },
             change: { @MainActor book, borrower in
                 let loan = Loan(book: book, borrower: AskRewrite(before: library.borrowers[book], after: borrower))
@@ -78,9 +83,41 @@ nonisolated struct LibraryActions: Sendable {
     var all: AskActionList {
         AskActionList {
             lend
+            hold
             sortByAuthor
             statistics
         }
+    }
+}
+
+/// Which book is held, and for how long before and since.
+nonisolated struct Hold: Codable {
+    let book: String
+    let length: AskRewrite<Duration?>
+}
+
+nonisolated extension LibraryActions {
+    var hold: AskAction<(String, Duration), Hold> {
+        AskAction(
+            id: "hold",
+            title: String(localized: "Put on Hold"),
+            systemImage: "hourglass",
+            needs: .all(book, .length("for", in: .seconds(86_400)...(.seconds(30 * 86_400)))),
+            button: { _, length in
+                String(localized: "Hold for \(length.formatted(.units(allowed: [.days, .hours], width: .wide)))")
+            },
+            consequence: { @MainActor book, _ in
+                library.borrowers[book].map { String(localized: "\($0) has it now.") }
+            },
+            change: { @MainActor book, length in
+                let hold = Hold(book: book, length: AskRewrite(before: library.holds[book], after: length))
+                library.setHold(length, on: book)
+                return .changed(String(localized: "On hold."), undo: hold)
+            },
+            undo: { @MainActor (hold: Hold) in
+                hold.length.putBack(over: library.holds[hold.book]) { library.setHold($0, on: hold.book) }
+            }
+        )
     }
 }
 
@@ -147,12 +184,23 @@ nonisolated struct BookEntityQuery: EntityQuery {
         let problems = await actions.all.problems(
             with: [
                 AskActionSample(actions.lend.request("b1", "Ana")) { @MainActor in library.setBorrower("Ben", of: "b1") },
+                AskActionSample(actions.hold.request("b1", .seconds(7 * 86_400))) { @MainActor in library.setHold(nil, on: "b1") },
                 AskActionSample(actions.sortByAuthor.request(true)) { @MainActor in library.setSortsByAuthor(false) },
                 AskActionSample(opening: actions.statistics.request())
             ],
-            reading: { [AnyHashable(library.borrowers), AnyHashable(library.sortsByAuthor)] }
+            reading: { [AnyHashable(library.borrowers), AnyHashable(library.holds), AnyHashable(library.sortsByAuthor)] }
         )
         #expect(problems.isEmpty, "\(problems)")
+    }
+
+    @Test func aCardSaysWhatWasAskedFor() async {
+        let library = Library(), actions = LibraryActions(library: library)
+        library.setBorrower("Ana", of: "b1")
+        let week = actions.hold.request("b1", .seconds(7 * 86_400))
+        #expect(await actions.all.button(of: week)?.isEmpty == false)
+        #expect(await actions.all.consequence(of: week) == "Ana has it now.")
+        #expect(await actions.hold.refusal(knowing: "b1") == nil)
+        #expect(await actions.hold.refusal(knowing: "b3")?.line == "That book isn't in your library.")
     }
 
     /// Run as the system runs it, but with no undo manager: only the system

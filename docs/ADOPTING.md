@@ -158,8 +158,8 @@ nonisolated struct SetQuietHours: Tool {
 }
 ```
 
-It reads a day (`day(in:)`, or `date(in:now:)` for its date), a part of the day, hours and a length, in the
-language of the calendar you give it, one of AskKit's 25, and in English. The calendar needs a locale, which
+It reads a day (`day(in:)`, or `date(in:now:)` for its date), a part of the day, hours and a length
+(`length(in:)`, or `duration(in:now:)` for how long it is), in the language of the calendar you give it, one of AskKit's 25, and in English. The calendar needs a locale, which
 `Calendar.current` has. An answer is `.notSaid`, `.said` with the value, or `.unclear` with every reading the
 words leave open, such as 9:00 and 21:00 for "at 9", and that one is for the reader to settle: ask, or offer
 one on the card. "January 3" is one day (`.said`) and, without its year, two dates: take the one ahead or the
@@ -167,7 +167,8 @@ one behind, as your tool looks. Give it only words the model copied out for an a
 what a request is for. Building one makes its lists of words, so keep it for as long as the calendar stays
 the same.
 A time is an `AskClockTime`, which [an action](ACTIONS.md) takes as it is. It is declared in `AskActions`,
-so a target built with `MemberImportVisibility` imports that too to read its `hour`.
+so a target built with `MemberImportVisibility` imports that too to read its `hour`. A length is a `Duration`,
+which an action's `.length` need takes where it is in the range or on the list you gave.
 
 **`context.rowLimit` caps what a result shows, not what a tool reads.** Read all that the call asks
 about, show the first `rowLimit` rows in the order that matters, and say how many more there were, as
@@ -395,8 +396,9 @@ setting that can't work yet, such as a reminder while notifications are off for 
 
 **A card's change can be undone from it** for as long as the chat is kept: after a relaunch, and in an
 earlier chat opened again. `AskPerformed` is the card's line and an undo value, any `Encodable` of yours up
-to `AskProposal.maxPayloadBytes` as JSON, and `undo(_:of:)` is handed both back, perhaps weeks later and in
-a newer version of your app. So never put anything back unseen: keep in the undo value what the change
+to `AskPerformed.maxUndoBytes` as JSON, 8 MiB, and `undo(_:of:)` is handed both back, perhaps weeks later and in
+a newer version of your app. That is room for what every item of a bulk change was. AskKit keeps a heavy value in a
+file of its own beside the chats and removes it with the last chat that has the change, so keep none yourself. So never put anything back unseen: keep in the undo value what the change
 wrote, compare it with what is there now, and where they differ change nothing and throw an
 `AskProposalFailure` whose line says so, in the reader's language. The card shows that line under what it
 did, which still stands. `AddedBook` is the book as the app keeps it, so a book renamed since is no longer
@@ -893,6 +895,7 @@ folder, whichever app wrote it.
 | Path | Holds |
 |---|---|
 | `ask-thread.json` | The chat on screen, its newest 50 turns: each question, the prose, the answer with the rows behind it (your `Row` values, encoded), any failure, the model that answered, when it was asked, and the reader's thumbs. A photo is kept as its label and your reference, never its pixels. |
+| `ask-thread-undo/` | What takes back a card's change, where it is over 4 KB of your JSON: one `<id>.json` each, named in the chat's turn and removed with the last chat that names it, or once it is used. A lighter one is in the chat's own file. |
 | `threads/` | The earlier chats, at most 50, in the same format: `index.json` and one `<id>.json` each. |
 | `feedback/` | Feedback attachments, at most 10, only where diagnostics are on and the reader rated an answer. They leave the device only when the reader shares them from the settings card. |
 | `ask-thread-unreadable-<id>.json`, `ask-thread-original-<id>.json` | A thread this build couldn't decode, or read only in part, set aside whole until a launch that reads it puts it back. |
