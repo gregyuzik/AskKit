@@ -138,6 +138,12 @@ nonisolated struct AskTimeLanguage: Sendable {
     /// Names that are other words too, so they name a day only beside a word
     /// that asks for one: Portuguese's "segunda" is Monday, and second.
     var weakWeekdays: [Int: String] = [:]
+    /// Weekdays' abbreviations, as the calendar has them, that are other words
+    /// too: English's "sat" and "sun".
+    var weakShortNames = ""
+    /// Weekdays' and months' abbreviations that aren't read, since the other
+    /// word is said too often: Czech's "ne" is no, and "po" after.
+    var unreadShortNames = ""
     /// Words before a weekday that make a weak one a day: "na segunda".
     var weekdayLeads = ""
     /// Written around a weekday's name for the last one: Swedish's "i lördags".
@@ -188,6 +194,8 @@ nonisolated struct AskTimeLanguage: Sendable {
     /// Whether "am" is also the word for "on", and then no morning: German's
     /// "10 am Samstag".
     var amIsOn = false
+    /// Whether "not" stands after what it is about: "土曜日ではない".
+    var notFollows = false
     /// "Not" written onto its verb: Czech's "neposílej", don't send.
     var notPrefix = ""
     /// The same, at the verb's end. Turkish's "arama" is don't call, and a call.

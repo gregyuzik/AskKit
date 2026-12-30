@@ -26,6 +26,8 @@ nonisolated extension AskTimeLanguage {
             .thisWeek: "this week", .nextWeek: "next week", .lastWeek: "last week",
             .link: "on, of, the, in", .unread: "after next, week from, ago"
         ],
+        weakShortNames: "sat, sun, wed",
+        weekdayLeads: "on, every",
         parts: [
             .morning: "~morning, ~mornings, in the morning, this morning",
             .afternoon: "~afternoon, ~afternoons, in the afternoon, this afternoon",
@@ -86,6 +88,7 @@ nonisolated extension AskTimeLanguage {
             5: "يوم الخميس, بيوم الخميس, ليوم الخميس",
             6: "يوم الجمعة, يوم الجمعه, بيوم الجمعة, ليوم الجمعة, الجمعه", 7: "يوم السبت, بيوم السبت, ليوم السبت"
         ],
+        unreadShortNames: "أحد, اثنين",
         parts: [
             .morning: "الصباح, صباح, الصبح, صباحا, بالصباح, بالصبح, في الصباح, فجرا, الفجر",
             .midday: "الظهر, ظهرا",
@@ -143,6 +146,9 @@ nonisolated extension AskTimeLanguage {
             1: "neděli, nedělí", 2: "pondělka, pondělku", 3: "=úterka, =úterku", 4: "středu, středy, středě", 5: "čtvrtku, čtvrtka",
             6: "pátku", 7: "sobotu, soboty, sobotě"
         ],
+        weakShortNames: "st, pá",
+        unreadShortNames: "ne, po, led, dub, srp, lis, pro",
+        weekdayLeads: "v, ve",
         parts: [
             .morning: "ráno, ranní, rána, dopoledne", .afternoon: "odpoledne", .evening: "večer, večerní, večera",
             .night: "noc, ~noci, noční, v noci"
@@ -188,6 +194,8 @@ nonisolated extension AskTimeLanguage {
             .weekend: "weekenden", .this: "denne, kommende, førstkommende", .next: "næste", .last: "sidste, forrige",
             .thisWeek: "denne uge", .nextWeek: "næste uge", .lastWeek: "sidste uge, forrige uge", .link: "i, på"
         ],
+        weakShortNames: "man, søn",
+        weekdayLeads: "på, hver",
         lastWeekday: ("i ", "s"),
         parts: [
             .morning: """
@@ -237,6 +245,8 @@ nonisolated extension AskTimeLanguage {
             .nothing: "montage, am morgen, guten morgen, jeden morgen, diesen morgen, nächsten morgen, zum morgen, vom morgen"
         ],
         weekdays: [7: "sonnabend"],
+        weakShortNames: "so, do, di, mi",
+        weekdayLeads: "am, jeden",
         parts: [
             .morning: "am morgen, heute morgen, morgen früh, morgens, früh, vormittag, vormittags, am vormittag, vorm.",
             .midday: "mittag, mittags",
@@ -283,6 +293,7 @@ nonisolated extension AskTimeLanguage {
             // "Mañana" is also the morning.
             .nothing: "la mañana, cada mañana, una mañana"
         ],
+        weakShortNames: "dom, mar",
         parts: [
             .morning: "por la mañana, de la mañana, en la mañana, esta mañana, temprano, madrugada, de la madrugada, de madrugada",
             .midday: "del mediodía",
@@ -322,6 +333,9 @@ nonisolated extension AskTimeLanguage {
             .thisWeek: "cette semaine", .nextWeek: "semaine prochaine", .lastWeek: "semaine dernière", .link: "de, la, le",
             .unread: "en huit, en quinze"
         ],
+        weakShortNames: "sam, mar",
+        unreadShortNames: "jeu, mer",
+        weekdayLeads: "ce, chaque",
         parts: [
             .morning: "matin, matinée, du matin, ce matin, au matin",
             .afternoon: "après-midi, de l'après-midi, cet après-midi", .evening: "soir, soirée, du soir, ce soir",
@@ -422,6 +436,8 @@ nonisolated extension AskTimeLanguage {
         ],
         // "Malam Minggu", Sunday's eve, is Saturday night.
         weekdays: [1: "hari minggu", 6: "jum'at", 7: "malam minggu"],
+        weakShortNames: "sen, sel, kam",
+        unreadShortNames: "min",
         parts: [
             .morning: "pagi, dini hari, subuh", .midday: "siang, tengah hari", .afternoon: "sore, petang", .night: "~malam, semalam"
         ],
@@ -461,6 +477,8 @@ nonisolated extension AskTimeLanguage {
             // Dominican starts with Sunday's name.
             .nothing: "domenicano, domenicana, domenicani, domenicane"
         ],
+        weakShortNames: "dom, mar, gio",
+        unreadShortNames: "set",
         parts: [
             .morning: "mattina, mattino, stamattina, stamani, domattina, di mattina, del mattino, della mattina",
             .afternoon: "pomeriggio, di pomeriggio, del pomeriggio", .evening: "sera, serata, stasera, di sera, della sera",
@@ -518,12 +536,13 @@ nonisolated extension AskTimeLanguage {
             .nothing: "一時的, 一時停止, 十分, 忘れない, 間違いない",
             .after: "早くとも, 早くても",
             .until: "遅くとも, 遅くても",
-            .not: "ない, ません, なし, 無し, 不可, 禁止, 以外, やめて"
+            .not: "ない, ではない, じゃない, ではありません, ではなく, ません, なし, 無し, 不可, 禁止, 以外, やめて"
         ],
         numbers: [0: "零"],
         lengths: [.minutes: [10: "十分間"]],
         hoursNeedClock: true,
-        partsLead: true
+        partsLead: true,
+        notFollows: true
     )
 
     static let korean = AskTimeLanguage(
@@ -555,7 +574,7 @@ nonisolated extension AskTimeLanguage {
             .nothing: "시리즈, 시즌, 잊지 마, 잊지 말",
             .after: "빨라도, 일러도",
             .until: "늦어도",
-            .not: "지 마, 지 말, 지 않, 없, 아니, 말고, 못, 금지, 안 돼, 안 되, 안 해, 안 하, 안 받, 안 보, 안 울"
+            .not: "이 아니, 가 아니, 이 아닌, 가 아닌, 아닌, 지 마, 지 말, 지 않, 없, 아니, 말고, 못, 금지, 안 돼, 안 되, 안 됨, 안 됩, 안 해, 안 하, 안 받, 안 보, 안 울"
         ],
         // The hour is said in native numbers, and its minutes in the others.
         numbers: [
@@ -565,7 +584,8 @@ nonisolated extension AskTimeLanguage {
         ],
         lengths: [.days: [1: "하루", 2: "이틀", 3: "사흘", 4: "나흘"], .weeks: [1: "일주일"]],
         hoursNeedClock: true,
-        partsLead: true
+        partsLead: true,
+        notFollows: true
     )
 
     static let norwegian = AskTimeLanguage(
@@ -580,6 +600,8 @@ nonisolated extension AskTimeLanguage {
             .weekend: "helg, helgen, helga", .this: "denne, kommende, førstkommende", .next: "neste", .last: "forrige, sist, siste",
             .thisWeek: "denne uken, denne uka, denne uke", .nextWeek: "neste uke", .lastWeek: "forrige uke, sist uke", .link: "i, på"
         ],
+        weakShortNames: "man, tor",
+        weekdayLeads: "på, hver",
         parts: [
             .morning: """
                 morgen, morgenen, i morges, om morgenen, på morgenen, formiddag, formiddagen, i formiddag, \
@@ -623,6 +645,7 @@ nonisolated extension AskTimeLanguage {
             .lastWeek: "vorige week, afgelopen week", .link: "in, van, op, de",
             .nothing: "goede morgen, in de morgen, elke morgen, iedere morgen, deze morgen"
         ],
+        weakShortNames: "zo, ma, do, wo",
         parts: [
             .morning: """
                 ochtend, ochtends, 's ochtends, in de ochtend, morgens, 's morgens, morgenochtend, morgenvroeg, vanochtend, \
@@ -674,6 +697,9 @@ nonisolated extension AskTimeLanguage {
         ],
         weekdays: [3: "wtorku", 4: "środę, środy, środzie", 5: "czwartku", 6: "piątku", 7: "sobotę, soboty, sobocie"],
         weekdayStems: [1: "niedziel", 2: "poniedział"],
+        weakShortNames: "pt",
+        unreadShortNames: "mar, lip, sie, lis",
+        weekdayLeads: "w, we",
         parts: [
             .morning: "rano, rankiem, ranem, poranek, poranku, przed południem, przedpołudnie, przedpołudniem",
             .afternoon: "po południu, popołudnie, popołudniu, popołudniem",
@@ -725,6 +751,8 @@ nonisolated extension AskTimeLanguage {
         ],
         // The calendar says "segunda-feira", and people often leave "-feira" out.
         weakWeekdays: [2: "segunda", 3: "terça", 4: "quarta", 5: "quinta", 6: "sexta"],
+        weakShortNames: "dom, seg, qui, sex",
+        unreadShortNames: "ter, set",
         weekdayLeads: "na, =à, até",
         parts: [
             .morning: "manhã, de manhã, pela manhã, da manhã, madrugada, de madrugada, da madrugada",
@@ -770,6 +798,7 @@ nonisolated extension AskTimeLanguage {
         ],
         weekdays: [4: "среду, среды, среде"],
         weekdayStems: [1: "воскресень", 6: "пятниц", 7: "суббот"],
+        weakShortNames: "ср",
         parts: [
             .morning: "утро, утром, утра",
             // "2 дня" is two in the afternoon, and two days.
@@ -816,6 +845,8 @@ nonisolated extension AskTimeLanguage {
             .weekend: "helg, helgen", .this: "denna, den här, kommande", .next: "nästa", .last: "förra, senaste",
             .thisWeek: "denna vecka, den här veckan", .nextWeek: "nästa vecka", .lastWeek: "förra veckan", .link: "i, på"
         ],
+        weakShortNames: "tis",
+        weekdayLeads: "på, varje",
         lastWeekday: ("i ", "s"),
         parts: [
             .morning: "morgon, morgonen, på morgonen, i morse, förmiddag, förmiddagen, i förmiddag, på förmiddagen, bitti",
@@ -860,6 +891,7 @@ nonisolated extension AskTimeLanguage {
         weekdays: [4: "พุธ", 5: "พฤหัส, วันพฤหัส", 6: "ศุกร์", 7: "เสาร์"],
         // Without it, the moon, Mars, and a week.
         weakWeekdays: [1: "อาทิตย์", 2: "จันทร์", 3: "อังคาร"],
+        unreadShortNames: "อาทิตย์, จันทร์, อังคาร, พ.ย.",
         parts: [
             .morning: "เช้า, ตอนเช้า, ในตอนเช้า, เช้านี้", .midday: "กลางวัน, ตอนกลางวัน", .afternoon: "บ่าย, ตอนบ่าย, บ่ายนี้",
             // "เย็น" alone is also cool, and "คืน" to return.
@@ -879,7 +911,7 @@ nonisolated extension AskTimeLanguage {
             .minutes: "นาที", .hours: "ชั่วโมง", .days: "วัน", .weeks: "สัปดาห์, อาทิตย์", .months: "เดือน",
             .noon: "เที่ยง, เที่ยงวัน, ตอนเที่ยง", .midnight: "เที่ยงคืน", .minutesTo: "ก่อน", .half: "ครึ่ง", .halfAfter: "ครึ่ง",
             .nothing: "อย่าง, อย่าลืม, หรือไม่",
-            .not: "ไม่, อย่า, ห้าม, งด, ยกเว้น",
+            .not: "ไม่, ไม่ใช่, อย่า, ห้าม, งด, ยกเว้น",
             .notHour: "ไม่"
         ],
         writesTimesWithDot: true
@@ -905,6 +937,8 @@ nonisolated extension AskTimeLanguage {
         weekdays: [
             3: "salıya, salıdan, salıları, salısı", 6: "cumaya, cumadan, cumaları, cuması"
         ],
+        weakShortNames: "sal, çar, per",
+        unreadShortNames: "kas, ara",
         parts: [
             .morning: "~sabah, sabahı, sabahleyin, sabahları, sabaha, öğleden önce", .midday: "öğle, öğlen, öğleyin",
             .afternoon: "öğleden sonra, ikindi", .evening: "~akşam, akşamı, akşamleyin, akşamları, akşama, akşamüstü",
@@ -931,6 +965,7 @@ nonisolated extension AskTimeLanguage {
             "de", "da", "te", "ta", "den", "dan", "ten", "tan", "ye", "ya", "e", "a", "yi", "yı", "yu", "yü", "i", "ı", "u", "ü"
         ],
         partsLead: true,
+        notFollows: true,
         notSuffixes: ["ma", "me", "mayin", "meyin", "masin", "mesin", "maz", "mez", "miyor", "muyor"],
         notEnglish: "at, no"
     )
@@ -956,6 +991,7 @@ nonisolated extension AskTimeLanguage {
             1: "неділю, неділі", 2: "понеділка, понеділку", 3: "вівторка", 4: "середу, середи, середі", 5: "четверга",
             6: "п'ятницю, п'ятниці", 7: "суботу, суботи, суботі"
         ],
+        unreadShortNames: "лист",
         parts: [
             .morning: "ранок, ранку, ранком, вранці, зранку, ранковий, ранкова, ранкове",
             // "2 дня" is two in the afternoon, and two days.
@@ -1074,7 +1110,7 @@ nonisolated extension AskTimeLanguage {
             .quarterHour: "刻钟, 刻鐘",
             // Very, and enough, which is ten minutes with a word more.
             .nothing: "十分, 不过, 不過, 不错, 不錯, 不久, 差不多, 对不起, 對不起, 不好意思, 特别, 特別, 别的, 別的, 别人, 別人, 别忘, 別忘, 不要忘, 勿忘, 没问题, 沒問題, 是不是, 能不能, 可不可以, 要不要, 好不好",
-            .not: "不, 别, 別, 勿, 没, 沒, 无, 無, 免, 禁止, 除了"
+            .not: "不, 不是, 不在, 不要, 别, 別, 勿, 没, 沒, 无, 無, 免, 禁止, 除了"
         ],
         numbers: [
             0: "零", 1: "零一", 2: "两, 兩, 零二", 3: "零三", 4: "零四", 5: "零五", 6: "零六", 7: "零七", 8: "零八", 9: "零九"

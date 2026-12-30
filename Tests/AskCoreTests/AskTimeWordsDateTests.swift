@@ -32,7 +32,10 @@ struct AskTimeWordsDateTests {
         ("Wednesday", "? 01-13 | 01-20"), ("this Wednesday", "? 01-13 | 01-20"),
         ("the weekend", "01-16"), ("next weekend", "? 01-16 | 01-23"), ("last weekend", "01-09"),
         ("tomorrow, Thursday", "01-14"), ("Thursday or Friday", "? 01-14 | 01-15"),
-        ("the Friday after next", "?"), ("Friday, January 15", "? 01-15"), ("a walk", "")
+        ("the Friday after next", "?"), ("Friday, January 15", "01-15"), ("a walk", ""),
+        // January 2 was a Saturday this year, and is a Sunday next.
+        ("January 20", "? 01-20 | 01-20"), ("January 13", "01-13"), ("January 20, 2027", "01-20"), ("Saturday, January 2", "01-02"),
+        ("Saturday, January 20, 2027", "?"), ("February 30", "?"), ("February 29", "? 02-29 | 02-29")
     ])
     func fromWednesday(text: String, expected: String) throws {
         let words = Self.words()

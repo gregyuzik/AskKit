@@ -7,10 +7,40 @@ nonisolated enum AskDayTerm: Hashable {
     /// itself ("i lördags").
     case weekday(Int, AskNamedDay.Which?)
     /// A weekday's name that is another word too, and what makes it a day.
-    case weakWeekday(Int)
+    case weakWeekday(Int, isShort: Bool)
     case weekdayLead
     case weekend(AskNamedDay.Which?)
     case word(AskDayWord, AskDayWordSide)
+}
+
+/// A month by `Calendar`'s number.
+nonisolated struct AskMonthTerm: Hashable {
+    var month: Int
+    /// Whether its day can stand after it: "January 3", 1月3日.
+    var leadsDay: Bool
+    /// An abbreviation: "Jan".
+    var isShort: Bool
+}
+
+/// How a locale writes a month and a day in numbers, as `DateFormatter` has it.
+nonisolated struct AskNumericDate {
+    let isDayFirst: Bool
+    /// "/", "." or "-".
+    let mark: Character
+    /// Whether a space follows the mark: Czech's "23. 1.".
+    let isSpaced: Bool
+
+    init(_ locale: Locale) {
+        let pattern = DateFormatter.dateFormat(fromTemplate: "Md", options: 0, locale: locale) ?? ""
+        isDayFirst = Self.isDayFirst(pattern)
+        mark = pattern.first { $0 == "." || $0 == "-" } ?? "/"
+        isSpaced = pattern.contains(where: \.isWhitespace)
+    }
+
+    static func isDayFirst(_ pattern: String) -> Bool {
+        guard let day = pattern.firstIndex(of: "d"), let month = pattern.firstIndex(where: { "ML".contains($0) }) else { return false }
+        return day < month
+    }
 }
 
 /// What a phrase says about the part of the day; nil for a phrase that only
@@ -53,9 +83,11 @@ nonisolated struct AskTimeLexicon: Sendable {
     private(set) var days = AskPhraseBook<AskDayTerm>()
     private(set) var parts = AskPhraseBook<AskPartTerm>()
     private(set) var hours = AskPhraseBook<AskHourTerm>()
-    private(set) var months = AskPhraseBook<Bool>()
+    private(set) var months = AskPhraseBook<AskMonthTerm>()
     /// The calendar's own language, for the rules it is read by.
     let language: AskTimeLanguage
+    let numericDate: AskNumericDate
+    let isGregorian: Bool
 
     init(calendar: Calendar) {
         // A calendar made from an identifier alone has a locale of no language.
@@ -63,6 +95,8 @@ nonisolated struct AskTimeLexicon: Sendable {
         let languages = AskTimeLanguage.languages(of: locale)
         keepsMarks = AskTimeLanguage.keepsMarks(locale)
         language = languages[0]
+        numericDate = AskNumericDate(locale)
+        isGregorian = calendar.identifier == .gregorian
 
         let notEnglish = Set(Self.phrases(languages[0].notEnglish).map(\.text))
         for (index, language) in languages.enumerated() {
@@ -70,6 +104,10 @@ nonisolated struct AskTimeLexicon: Sendable {
             var named = calendar
             if isEnglish { named.locale = Locale(identifier: "en_US") }
             addDays(language, calendar: named)
+            // French's "mon" is my, so English's own short names are read in
+            // English alone.
+            if index == 0 { addShortNames(language, calendar: named) }
+            addMonths(language, calendar: named, isEnglish: isEnglish, hasShortNames: index == 0)
             addParts(language)
             addHours(language, calendar: named, notEnglish: notEnglish, isEnglish: isEnglish)
         }
@@ -119,6 +157,40 @@ nonisolated struct AskTimeLexicon: Sendable {
         }?.count ?? 0
     }
 
+    // MARK: Looking
+
+    /// Whether one of `words` is at `index`, and takes `count` tokens where that is given.
+    func says(_ words: Set<AskHourWord>, at index: Int, in tokens: [AskTimeText.Token], count: Int? = nil) -> Bool {
+        tokens.indices.contains(index) && hours.matches(at: index, in: tokens).contains { match in
+            guard case .word(let word) = match.value.kind else { return false }
+            return words.contains(word) && (count == nil || match.count == count)
+        }
+    }
+
+    /// Whether a small word that can stand before a day is at `index`: "on".
+    func isLink(_ index: Int, in tokens: [AskTimeText.Token]) -> Bool {
+        days.matches(at: index, in: tokens).contains { if case .word(.link, _) = $0.value { true } else { false } }
+    }
+
+    /// Whether a number, in digits or in words, ends right before `index`.
+    func isAfterNumber(_ index: Int, in tokens: [AskTimeText.Token]) -> Bool {
+        guard index > 0 else { return false }
+        if case .number = tokens[index - 1].kind { return true }
+        return (1...3).contains { back in
+            index >= back && hours.matches(at: index - back, in: tokens).contains { match in
+                guard match.count == back, case .number = match.value.kind else { return false }
+                return true
+            }
+        }
+    }
+
+    /// Whether a word that no list here has is at `index`.
+    func isUnknownWord(at index: Int, in tokens: [AskTimeText.Token]) -> Bool {
+        guard tokens.indices.contains(index), case .word = tokens[index].kind else { return false }
+        return days.matches(at: index, in: tokens).isEmpty && hours.matches(at: index, in: tokens).isEmpty
+            && parts.matches(at: index, in: tokens).isEmpty
+    }
+
     // MARK: Days
 
     private mutating func addDays(_ language: AskTimeLanguage, calendar: Calendar) {
@@ -157,17 +229,53 @@ nonisolated struct AskTimeLexicon: Sendable {
         }
         for (weekday, list) in language.weekdays { each(list, .weekday(weekday, nil), runsOn: true) }
         for (weekday, list) in language.weekdayStems { each(list, .weekday(weekday, nil), runsOn: true) }
-        for (weekday, list) in language.weakWeekdays { each(list, .weakWeekday(weekday)) }
+        for (weekday, list) in language.weakWeekdays { each(list, .weakWeekday(weekday, isShort: false)) }
         each(language.weekdayLeads, .weekdayLead)
-        for names in [calendar.monthSymbols, calendar.standaloneMonthSymbols] {
-            for (index, name) in names.enumerated() {
-                months.add(name, true, keepsMarks: keepsMarks)
-                // "בינואר", in January.
-                for prefix in language.numberPrefixes { months.add("\(prefix)\(name)", true, keepsMarks: keepsMarks) }
-                // Chinese's own are "一月", and a date is written "1月3日".
-                if name.hasSuffix("月") { months.add("\(index + 1)月", true, keepsMarks: keepsMarks) }
+    }
+
+    /// The calendar's abbreviations of its weekdays ("Fri", "ven.").
+    private mutating func addShortNames(_ language: AskTimeLanguage, calendar: Calendar) {
+        let (weak, left) = (Self.names(language.weakShortNames), Self.names(language.unreadShortNames))
+        for names in [calendar.shortWeekdaySymbols, calendar.shortStandaloneWeekdaySymbols] {
+            // Japanese's and Korean's are one character: 水 is water.
+            for (index, name) in names.enumerated() where name.count > 1 && !left.contains(Self.name(name)) {
+                let term = weak.contains(Self.name(name)) ? AskDayTerm.weakWeekday(index + 1, isShort: true) : .weekday(index + 1, nil)
+                for prefix in [""] + language.numberPrefixes.map(String.init) {
+                    days.add(prefix + name, term, keepsMarks: keepsMarks, needsAccents: true)
+                }
             }
         }
+    }
+
+    private mutating func addMonths(_ language: AskTimeLanguage, calendar: Calendar, isEnglish: Bool, hasShortNames: Bool) {
+        let pattern = DateFormatter.dateFormat(fromTemplate: "MMMMd", options: 0, locale: calendar.locale)
+        let leadsDay = isEnglish || !AskNumericDate.isDayFirst(pattern ?? "d")
+        let left = Self.names(language.unreadShortNames)
+        func add(_ names: [String], isShort: Bool) {
+            for (index, name) in names.enumerated() where !isShort || !left.contains(Self.name(name)) {
+                let term = AskMonthTerm(month: index + 1, leadsDay: leadsDay, isShort: isShort)
+                // "בינואר", in January.
+                for prefix in [""] + language.numberPrefixes.map(String.init) {
+                    months.add(prefix + name, term, keepsMarks: keepsMarks, needsAccents: isShort)
+                }
+                // Chinese's own are "一月", and a date is written "1月3日".
+                if name.hasSuffix("月") { months.add("\(index + 1)月", term, keepsMarks: keepsMarks) }
+            }
+        }
+        add(calendar.monthSymbols, isShort: false)
+        add(calendar.standaloneMonthSymbols, isShort: false)
+        guard hasShortNames else { return }
+        add(calendar.shortMonthSymbols, isShort: true)
+        add(calendar.shortStandaloneMonthSymbols, isShort: true)
+    }
+
+    private static func names(_ list: String) -> Set<String> {
+        Set(phrases(list).map { name($0.text) })
+    }
+
+    /// An abbreviation without its period, to compare.
+    private static func name(_ text: String) -> String {
+        text.lowercased().filter { $0 != "." }
     }
 
     private static func weekdayNames(_ calendar: Calendar) -> [(weekday: Int, name: String)] {

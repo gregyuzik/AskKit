@@ -8,16 +8,27 @@ public import Foundation
 /// ("the hours, as the request says them") and its code reads those here, by
 /// rules a test can hold.
 ///
-/// It says what the words name, never what the request wants: "not before 9"
-/// has "before 9" in it, and a sentence that only mentions Saturday has
-/// Saturday in it. What a request is for is the model's to decide
+/// It says what the words name, never what the request wants: "no alerts
+/// between 10 pm and 7 am" names those hours, and a sentence that only mentions
+/// Saturday has Saturday in it. What a request is for is the model's to decide
 /// (docs/ARCHITECTURE.md's house rule 7), and the tool or argument it picks
 /// carries that.
 ///
+/// "Not before 9" is after it. Where the "not" could as well be the verb's, as
+/// in "don't call before 9" or German's "nicht vor 9 Uhr stören", the hours are
+/// those before 9 or those after, and the reading is unclear with both.
+///
 /// Nothing is guessed. ``AskReading/unclear(_:)`` holds every reading when the
 /// words leave more than one, so the caller can ask: an hour with no am or pm
-/// is two, and so is "next Saturday" said on a Tuesday. A date with its month
-/// ("January 3") isn't read, and makes the day unclear.
+/// is two, and so is "next Saturday" said on a Tuesday, or "1/3", in either
+/// order. "January 3" is one day and two dates, the last and the next, and a
+/// tool that looks only ahead or only back takes the one on its side.
+///
+/// Known limits: a weekday inside another name is that weekday ("Sunday
+/// school"), and so is Czech's "středu", which is Wednesday and the middle, but
+/// after "do", "ke" and "od". An abbreviation that is also a word, such as
+/// "Sat", is a day by itself, after "on" or "next", and beside a date or
+/// another weekday. A day of the month without its month ("the 3rd") isn't read.
 ///
 /// The words are read in the calendar's language and in English, and the
 /// calendar's time zone, first weekday and weekend turn a day into a date.
@@ -45,7 +56,8 @@ public nonisolated struct AskTimeWords: Sendable {
         lexicon = AskTimeLexicon(calendar: calendar)
     }
 
-    /// The day `text` names: "tomorrow", "Saturday", "next weekend".
+    /// The day `text` names: "tomorrow", "Saturday", "January 3". It is named in
+    /// "before Saturday" too, where "before" isn't read.
     ///
     /// Two days are unclear, since which one a request is about isn't in the
     /// words.
@@ -87,9 +99,12 @@ public nonisolated struct AskTimeWords: Sendable {
     ///
     /// Said on a Saturday, "Saturday" is that day or a week later. "Next
     /// Saturday" said on any other day is the coming one or the one after it.
-    /// Both are unclear.
+    /// Both are unclear, and so is a date without its year, which is the last one
+    /// and the next, unless it is today or its weekday fits only one. A date no
+    /// year has, such as February 30, is unclear with no reading.
     public func date(of day: AskNamedDay, now: Date) -> AskReading<DateInterval> {
-        .of(dates(of: day, now: now))
+        let dates = dates(of: day, now: now)
+        return .of(dates, isUnsure: dates.isEmpty)
     }
 
     /// The date `text` names, said at `now`.
@@ -97,7 +112,8 @@ public nonisolated struct AskTimeWords: Sendable {
     /// Two ways to say one day are one date: "tomorrow, Saturday" on a Friday.
     public func date(in text: String, now: Date) -> AskReading<DateInterval> {
         let named = AskDayReader(lexicon.tokens(text), lexicon: lexicon).days()
-        return .of(named.days.flatMap { dates(of: $0, now: now) }.uniqued(), isUnsure: named.isUnsure)
+        let dates = named.days.flatMap { dates(of: $0, now: now) }.uniqued()
+        return .of(dates, isUnsure: named.isUnsure || dates.isEmpty && !named.days.isEmpty)
     }
 
     // MARK: Dates
@@ -109,7 +125,31 @@ public nonisolated struct AskTimeWords: Sendable {
         case .daysFromToday(let count): [self.day(count, from: now)].compactMap(\.self)
         case .weekday(let weekday, let which): dates(which, now: now) { calendar.component(.weekday, from: $0) == weekday.number }
         case .weekend(let which): weekends(which, now: now)
+        case .date(let date): days(matching: date, now: now)
         }
+    }
+
+    /// The day `date` is in its year. Without one it is today, or the last such
+    /// day and the next, and a weekday said with it leaves those it fits.
+    private func days(matching date: DateComponents, now: Date) -> [DateInterval] {
+        var day = DateComponents(year: date.year, month: date.month, day: date.day)
+        let today = calendar.startOfDay(for: now)
+        let starts: [Date?]
+        if date.year != nil {
+            // The calendar takes "February 30" for a day in March.
+            let start = calendar.date(from: day)
+            starts = [start.flatMap { calendar.date($0, matchesComponents: day) ? $0 : nil }]
+        } else if calendar.date(today, matchesComponents: day) {
+            starts = [today]
+        } else {
+            starts = [Calendar.SearchDirection.backward, .forward].map {
+                calendar.nextDate(after: today, matching: day, matchingPolicy: .strict, direction: $0)
+            }
+        }
+        day.weekday = date.weekday
+        return starts.compactMap(\.self)
+            .filter { calendar.date($0, matchesComponents: day) }
+            .compactMap { calendar.dateInterval(of: .day, for: $0) }
     }
 
     private func day(_ count: Int, from now: Date) -> DateInterval? {
@@ -184,7 +224,7 @@ private nonisolated extension AskHourReader.Length {
     }
 }
 
-private nonisolated extension Array where Element: Hashable {
+nonisolated extension Array where Element: Hashable {
     /// Each element once, in the order they come.
     func uniqued() -> [Element] {
         var seen: Set<Element> = []

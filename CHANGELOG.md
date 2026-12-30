@@ -56,6 +56,8 @@ new compiles unchanged, shows no Undo, and has its hand-offs say that they were 
   on-device model copies the reader's words well and turns them into numbers badly, so the tool takes the words.
   `AskReading` keeps what wasn't said apart from what can't be told, with every reading of the latter, so "at 9"
   is 9:00 and 21:00 and the caller asks. The calendar and the time it is now are passed in.
+  "Not before 9" is after 9, and "don't call before 9", whose "not" could be either's, can't be told. A date with
+  its month is read as Apple's formatters write it, in words and in numbers.
   `AskNamedDay`, `AskPartOfDay`, `AskClockTime` and `AskNamedHours` are what it answers with.
 
 ### Changed

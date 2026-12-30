@@ -54,12 +54,15 @@ nonisolated struct AskHourReader {
     private let hourMatches: [[(count: Int, value: AskHourTerm)]]
     private let partMatches: [[(count: Int, value: AskPartTerm)]]
     private let dayCounts: [Int]
+    /// The tokens of dates with a month's name, whose numbers are no hours.
+    private let dates: [Range<Int>]
 
     init(_ tokens: [AskTimeText.Token], lexicon: AskTimeLexicon) {
         self.tokens = tokens
         self.lexicon = lexicon
         hourMatches = tokens.indices.map { lexicon.hours.matches(at: $0, in: tokens) }
         partMatches = tokens.indices.map { lexicon.parts.matches(at: $0, in: tokens) }
+        dates = AskDateReader(tokens, lexicon: lexicon).dates().map(\.range).filter { $0.count > 1 }
         dayCounts = tokens.indices.map { lexicon.days.matches(at: $0, in: tokens).first?.count ?? 0 }
     }
 
@@ -142,12 +145,13 @@ nonisolated struct AskHourReader {
     private func negated(_ expression: Expression, by nots: [Range<Int>]) -> Expression {
         var expression = expression
         let before = nots.first { $0.upperBound == expression.start }
+        let isBeside = before != nil || lexicon.language.notFollows && nots.contains { $0.lowerBound == expression.end }
         let turned = expression.readings.compactMap(\.turnedRound)
         guard !turned.isEmpty, turned.allSatisfy(\.isBound) else {
             // "Not at 9", "not between 10 and 7": no hour is said for certain. A
             // "no" elsewhere, as in "no alerts between 10 and 7", is the
             // request's, and the hours are the ones it names.
-            guard before != nil else { return expression }
+            guard isBeside else { return expression }
             expression.readings += turned
             expression.isUnsure = true
             return expression
@@ -621,7 +625,7 @@ nonisolated struct AskHourReader {
         }
         // "At a" has no one in it, and Russian's "в час" is at one.
         if number.isArticle, counting == nil, count(.clock, at: start) == nil { return nil }
-        guard hasClock || !isUnit(at: end), hasClock || !isMonth(at: end + 1) else {
+        guard hasClock || !isUnit(at: end) else {
             // "2 дня" is two in the afternoon after a word like "at", and two
             // days elsewhere. By itself it could be either.
             guard let part = part(at: end), part.term.isOnlyBesideHour else { return nil }
@@ -869,8 +873,6 @@ nonisolated struct AskHourReader {
             return Length(end: start + hours + half, amounts: [(.hours, 1), (.minutes, 30)])
         }
         index = number.end
-        // The 9th in "1月9日".
-        if (1...3).contains(where: { start >= $0 && lexicon.months.matches(at: start - $0, in: tokens).first?.count == $0 }) { return nil }
         if start > 0, isLargeNumber(at: start - 1) { return nil }
         if isLargeNumber(at: index) {
             while isLargeNumber(at: index) || self.number(at: index) != nil { index = self.number(at: index)?.end ?? index + 1 }
@@ -881,8 +883,7 @@ nonisolated struct AskHourReader {
         if let quarters = count(.quarterHour, at: index) { return Length(end: index + quarters, amounts: [(.minutes, value * 15)]) }
         let half = count(.halfAfter, at: index).flatMap { unit(at: index + $0) == nil ? nil : $0 }
         index += half ?? 0
-        // "9 tháng 1" is the 9th of January, and no nine months.
-        guard let (count, unit) = unit(at: index), !number.isColon, !isMonth(at: index) else { return nil }
+        guard let (count, unit) = unit(at: index), !number.isColon else { return nil }
         let isMaybeHour = self.count(.clock, at: index) != nil
         var length = Length(
             end: index + count, amounts: [(unit, value)], isMaybeHour: isMaybeHour, isOne: number.isArticle,
@@ -1074,11 +1075,9 @@ nonisolated struct AskHourReader {
     /// time and a word, as in "9am-noon".
     private func dash(at index: Int) -> Int? {
         guard index < tokens.count else { return nil }
-        if case .mark(let mark) = tokens[index].kind { return Self.dashes.contains(mark) ? 1 : nil }
+        if case .mark(let mark) = tokens[index].kind { return AskTimeText.dashes.contains(mark) ? 1 : nil }
         return tokens[index].gap == .hyphen ? 0 : nil
     }
-
-    private static let dashes: Set<Character> = ["-", "\u{2010}", "–", "—", "~", "〜", "−"]
 
     private struct Number {
         var value: Int
@@ -1094,12 +1093,12 @@ nonisolated struct AskHourReader {
     }
 
     private func number(at index: Int, isAfterOffset: Bool = false) -> Number? {
-        guard index < tokens.count else { return nil }
+        guard index < tokens.count, !dates.contains(where: { $0.contains(index) }) else { return nil }
         switch tokens[index].kind {
         case .number(let value, let digits):
             return Number(value: value, digits: digits, end: index + 1)
         case .pair(let value, let digits, let mark, let minute, let minuteDigits):
-            guard mark != ":" || minuteDigits == 2 else { return nil }
+            guard mark != ":" || minuteDigits == 2, mark != "/" else { return nil }
             return Number(
                 value: value, digits: digits, minute: minute, fractionDigits: minuteDigits,
                 isColon: mark == ":", isDotted: mark == ".", end: index + 1
@@ -1126,7 +1125,7 @@ nonisolated struct AskHourReader {
         if start > 0, tokens[start].gap == .none {
             switch tokens[start - 1].kind {
             case .mark(let mark):
-                if !Self.dashes.contains(mark), !Self.openers.contains(mark) { return false }
+                if !AskTimeText.dashes.contains(mark), !Self.openers.contains(mark) { return false }
             case .word(let word, _):
                 if let last = word.last, !AskScripts.writesWordsWithoutSpaces(last), hourMatches[start - 1].isEmpty { return false }
             case .number, .pair, .otherNumber, .date: break

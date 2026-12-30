@@ -34,9 +34,10 @@ nonisolated struct AskDayReader {
 
     /// The days named, in the text's order, and whether they can't be told.
     func days() -> (days: [AskNamedDay], isUnsure: Bool) {
-        var days: [AskNamedDay] = []
-        var isUnsure = hasDate
-        for index in items.indices {
+        var dates = AskDateReader(tokens, lexicon: lexicon).dates()
+        var named: [(start: Int, days: [AskNamedDay])] = []
+        var isUnsure = false
+        for index in items.indices where !dates.contains(where: { $0.range.overlaps(items[index].range) }) {
             // "Pazarlama", marketing, starts with Turkish's Sunday.
             if case .word(.nothing, _) = items[index].terms.first { continue }
             guard let said = items[index].terms.first(where: \.isDay) else { continue }
@@ -45,28 +46,41 @@ nonisolated struct AskDayReader {
             switch said {
             case .daysFromToday(let count): day = .daysFromToday(count)
             case .weekday(let weekday, let which):
-                if lexicon.language.weekdaysHoldWeek, isAfterNumber(items[index].range.lowerBound) { continue }
+                if lexicon.language.weekdaysHoldWeek, lexicon.isAfterNumber(items[index].range.lowerBound, in: tokens) { continue }
+                // "Saturday, January 3" is one day.
+                if which == nil, let date = dates.firstIndex(where: { isBeside($0.range, items[index].range) }) {
+                    for one in dates[date].dates.indices { dates[date].dates[one].weekday = weekday }
+                    continue
+                }
                 day = .weekday(Self.weekdays[weekday - 1], which ?? around?.which ?? .coming)
-            case .weakWeekday(let weekday):
+            case .weakWeekday(let weekday, let isShort):
+                if let date = dates.firstIndex(where: { isBeside($0.range, items[index].range) }) {
+                    for one in dates[date].dates.indices { dates[date].dates[one].weekday = weekday }
+                    continue
+                }
                 let hasLead = index > 0 && items[index - 1].terms.contains(.weekdayLead) && isNext(index) || isBesideWeekday(index)
                 let isAlone = items[index].range == tokens.indices
                 guard hasLead || isAlone || around?.which != nil else { continue }
                 // "Na segunda vez" is the second time, and "segunda" by itself
                 // Monday or the second.
-                if around == nil, isAlone || isUnknownWord(at: items[index].range.upperBound) { isUnsure = true }
+                if around == nil, isAlone && !isShort || lexicon.isUnknownWord(at: items[index].range.upperBound, in: tokens) { isUnsure = true }
                 day = .weekday(Self.weekdays[weekday - 1], around?.which ?? .coming)
             case .weekend(let which): day = .weekend(which ?? around?.which ?? .coming)
             case .weekdayLead, .word: continue
             }
             // "Not on Saturday" is some other day.
-            isUnsure = isUnsure || isAfterNot(index)
+            isUnsure = isUnsure || isBesideNot(items[index].range)
             if case .daysFromToday = said {} else if around == .unread || isOfMonth(items[index].range) {
                 isUnsure = true
                 continue
             }
-            if !days.contains(day) { days.append(day) }
+            named.append((items[index].range.lowerBound, [day]))
         }
-        return (days, isUnsure)
+        for date in dates {
+            isUnsure = isUnsure || date.isUnsure || isBesideNot(date.range)
+            named.append((date.range.lowerBound, date.dates.map(AskNamedDay.date)))
+        }
+        return (named.sorted { $0.start < $1.start }.flatMap(\.days).uniqued(), isUnsure)
     }
 
     /// The parts of the day named, in the text's order.
@@ -105,12 +119,23 @@ nonisolated struct AskDayReader {
             ?? word(items.indices.suffix(from: index + 1), isBefore: false)
     }
 
-    /// Whether a "not" is right before item `index`, or before the "on" it has.
-    private func isAfterNot(_ index: Int) -> Bool {
-        var start = items[index].range.lowerBound
-        if index > 0, isNext(index), isLink(items[index - 1].range.lowerBound) { start = items[index - 1].range.lowerBound }
-        return (1...3).contains { back in
-            start >= back && lexicon.hours.matches(at: start - back, in: tokens).contains { $0.count == back && $0.value.kind == .word(.not) }
+    /// Whether a "not" is right before the day at `range`, or before the "on" it
+    /// has; after it in the languages that say it there.
+    private func isBesideNot(_ range: Range<Int>) -> Bool {
+        if lexicon.language.notFollows, lexicon.says([.not], at: range.upperBound, in: tokens) { return true }
+        let start = range.lowerBound
+        let starts = start > 0 && lexicon.isLink(start - 1, in: tokens) ? [start, start - 1] : [start]
+        return starts.contains { start in
+            (1...4).contains { lexicon.says([.not], at: start - $0, in: tokens, count: $0) }
+        }
+    }
+
+    /// Whether a weekday stands at a date: "Saturday, January 3", 1月3日(土曜日).
+    private func isBeside(_ date: Range<Int>, _ weekday: Range<Int>) -> Bool {
+        let between = min(date.upperBound, weekday.upperBound)..<max(date.lowerBound, weekday.lowerBound)
+        return between.count <= 2 && between.allSatisfy { index in
+            if case .mark(let mark) = tokens[index].kind { return !AskTimeText.dashes.contains(mark) }
+            return tokens[index].word.map { $0.count <= 3 } == true && !lexicon.says([.to, .and, .or], at: index, in: tokens)
         }
     }
 
@@ -119,20 +144,15 @@ nonisolated struct AskDayReader {
         items[index - 1].range.upperBound == items[index].range.lowerBound
     }
 
-    /// Whether another weekday is a word or a mark away from item `index`:
-    /// "segunda a sexta".
+    /// Whether another weekday is joined to item `index`: "segunda a sexta".
     private func isBesideWeekday(_ index: Int) -> Bool {
-        let range = items[index].range
+        let (range, weekday) = (items[index].range, items[index].terms.lazy.compactMap(\.weekday).first)
         return items.contains { item in
+            guard let other = item.terms.lazy.compactMap(\.weekday).first, other != weekday else { return false }
             let start = min(item.range.upperBound, range.upperBound)
             let gap = max(item.range.lowerBound, range.lowerBound) - start
-            let isJoined = (0...1).contains(gap) || (2...4).contains(gap) && lexicon.hours.matches(at: start, in: tokens).contains { $0.count == gap }
-            return isJoined && item.terms.contains {
-                switch $0 {
-                case .weekday, .weakWeekday: true
-                default: false
-                }
-            }
+            if gap == 1, case .mark = tokens[start].kind { return true }
+            return gap == 0 || (1...4).contains(gap) && lexicon.says([.to, .and, .or, .until], at: start, in: tokens, count: gap)
         }
     }
 
@@ -140,55 +160,25 @@ nonisolated struct AskDayReader {
         items.contains { $0.range.lowerBound == index && $0.terms.contains { if case .weekday = $0 { true } else { false } } }
     }
 
-    private func isUnknownWord(at index: Int) -> Bool {
-        guard index < tokens.count, case .word = tokens[index].kind else { return false }
-        return lexicon.days.matches(at: index, in: tokens).isEmpty && lexicon.hours.matches(at: index, in: tokens).isEmpty
-            && lexicon.parts.matches(at: index, in: tokens).isEmpty
-    }
-
-    // MARK: What isn't read
-
-    /// Whether the text has a date with its month, which isn't read, and which
-    /// a weekday beside it doesn't settle: "Saturday, January 3".
-    private var hasDate: Bool {
-        tokens.indices.contains { index in
-            if case .date = tokens[index].kind { return true }
-            guard let count = lexicon.months.matches(at: index, in: tokens).first?.count else { return false }
-            return isAfterNumber(index) || index > 0 && isLink(index - 1) && isAfterNumber(index - 1) || isNumber(at: index + count)
-        }
-    }
-
     /// Whether the weekday at `range` is counted in a month: "the first Saturday
     /// of the month".
     private func isOfMonth(_ range: Range<Int>) -> Bool {
         let around = max(0, range.lowerBound - 4)..<min(tokens.count, range.upperBound + 3)
         return around.contains { index in
-            lexicon.hours.matches(at: index, in: tokens).contains { $0.value.kind == .word(.months) } && !isAfterNumber(index)
-        }
-    }
-
-    private func isLink(_ index: Int) -> Bool {
-        lexicon.days.matches(at: index, in: tokens).contains { if case .word(.link, _) = $0.value { true } else { false } }
-    }
-
-    private func isNumber(at index: Int) -> Bool {
-        guard index < tokens.count, case .number = tokens[index].kind else { return false }
-        return true
-    }
-
-    /// Whether a number, in digits or in words, ends right before `index`.
-    private func isAfterNumber(_ index: Int) -> Bool {
-        guard index > 0 else { return false }
-        return isNumber(at: index - 1) || (1...3).contains { back in
-            index >= back && lexicon.hours.matches(at: index - back, in: tokens).contains { match in
-                guard match.count == back, case .number = match.value.kind else { return false }
-                return true
-            }
+            lexicon.says([.months], at: index, in: tokens) && !lexicon.isAfterNumber(index, in: tokens)
         }
     }
 }
 
 private nonisolated extension AskDayTerm {
+    /// The weekday it names, by `Calendar`'s number.
+    var weekday: Int? {
+        switch self {
+        case .weekday(let weekday, _), .weakWeekday(let weekday, _): weekday
+        default: nil
+        }
+    }
+
     /// Whether it names a day itself.
     var isDay: Bool {
         switch self {
