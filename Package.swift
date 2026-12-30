@@ -45,14 +45,33 @@ let package = Package(
     defaultLocalization: "en",
     platforms: [.iOS("27.3"), .macOS("27.3"), .visionOS("27.3"), .tvOS("27.3"), .watchOS("27.3")],
     products: [
+        .library(name: "AskActions", targets: ["AskActions"]),
+        .library(name: "AskActionsTesting", targets: ["AskActionsTesting"]),
         .library(name: "AskCore", targets: ["AskCore"]),
         .library(name: "AskUI", targets: ["AskUI"]),
         .library(name: "AskIntents", targets: ["AskIntents"]),
         .library(name: "AskEvaluations", targets: ["AskEvaluations"])
     ],
     targets: [
+        // What an app can do, with no chat in it: it depends on nothing here,
+        // and AskCore depends on it for the card an action is offered on.
+        .target(
+            name: "AskActions",
+            path: "Sources/AskActions",
+            resources: [.process("Resources")],
+            swiftSettings: memorySafe
+        ),
+        // Only a test target links it. It imports nothing an app can't launch
+        // with, and is apart so that no app ships its own test code.
+        .target(
+            name: "AskActionsTesting",
+            dependencies: ["AskActions"],
+            path: "Sources/AskActionsTesting",
+            swiftSettings: memorySafe
+        ),
         .target(
             name: "AskCore",
+            dependencies: ["AskActions"],
             path: "Sources/AskCore",
             resources: [.process("Resources")],
             swiftSettings: memorySafe
@@ -84,8 +103,14 @@ let package = Package(
             swiftSettings: memorySafe
         ),
         .testTarget(
+            name: "AskActionsTests",
+            dependencies: ["AskActions", "AskActionsTesting"],
+            path: "Tests/AskActionsTests",
+            swiftSettings: memorySafe
+        ),
+        .testTarget(
             name: "AskCoreTests",
-            dependencies: ["AskCore"],
+            dependencies: ["AskActions", "AskCore"],
             path: "Tests/AskCoreTests",
             swiftSettings: memorySafe
         ),
@@ -112,7 +137,7 @@ let package = Package(
         // stops it testing anything.
         .testTarget(
             name: "AskCrossPostureTests",
-            dependencies: ["AskCore", "AskUI", "AskIntents", "AskEvaluations"],
+            dependencies: ["AskActions", "AskActionsTesting", "AskCore", "AskUI", "AskIntents", "AskEvaluations"],
             path: "Tests/AskCrossPostureTests"
         ),
         // README.md's two samples and docs/ADOPTING.md's, built and run again
@@ -138,7 +163,7 @@ let package = Package(
         // `@concurrent` still satisfies `Tool`.
         .testTarget(
             name: "AskReadmeApproachableTests",
-            dependencies: ["AskCore", "AskUI", "AskEvaluations"],
+            dependencies: ["AskActions", "AskActionsTesting", "AskCore", "AskUI", "AskEvaluations"],
             path: "Tests/AskReadmeApproachableTests",
             swiftSettings: approachable
         )
