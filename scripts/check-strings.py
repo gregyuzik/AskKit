@@ -10,7 +10,7 @@ catalogs alone, and a host's checks scan the host's own tree, never a
 package's. What AskKit's code asks of its catalogs is checked here, in CI and
 the push gate alike.
 
-Both catalogs have to be there (`REQUIRED`).
+Every catalog has to be there (`REQUIRED`).
 
 A count key has to vary by plural in every locale whose counts take more than
 one form. A key is a count key when its source passes an integer (`%lld`,
@@ -79,11 +79,12 @@ NOT_COUNTS = {
     # No entries today. Add as `"key": "why"`, the key as the catalog spells it.
 }
 
-# The two catalogs the package must always carry. Discovery alone cannot tell a
+# The catalogs the package must always carry. Discovery alone cannot tell a
 # deleted catalog from one that never existed, and `.process("Resources")` fails
 # the build only for a missing *directory* — an empty one builds fine and takes
 # every AskUI string down to English with it.
 REQUIRED = [
+    "Sources/AskActions/Resources/Localizable.xcstrings",
     "Sources/AskCore/Resources/Localizable.xcstrings",
     "Sources/AskUI/Resources/Localizable.xcstrings",
 ]

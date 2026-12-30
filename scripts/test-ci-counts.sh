@@ -90,7 +90,7 @@ swift_keys() { # [key]
   python3 -I -c '
 import json, os, sys
 folder, repo, extra = sys.argv[1], sys.argv[2], sys.argv[3:]
-for target, more in ("AskCore", []), ("AskUI", extra):
+for target, more in ("AskActions", []), ("AskCore", []), ("AskUI", extra):
     with open(f"{repo}/Sources/{target}/Resources/Localizable.xcstrings", encoding="utf-8") as catalog:
         keys = [min(json.load(catalog)["strings"]), *more]
     with open(f"{folder}/{target}.stringsdata", "w", encoding="utf-8") as compiled:

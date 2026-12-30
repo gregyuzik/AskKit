@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """The docs' samples against the files they are copied from.
 
-Why it exists: README.md's Adopt section, a section of docs/ADOPTING.md and
-docs/EVALUATING.md show the code of files in Tests/AskCrossPostureTests, which
+Why it exists: README.md's Adopt section, a section of docs/ADOPTING.md,
+docs/EVALUATING.md and docs/ACTIONS.md show the code of files in
+Tests/AskCrossPostureTests, which
 the package's tests compile: ReadmeDomain.swift, a domain over the app's own
 rows, and ReadmeAssistantDomain.swift, a domain without rows, in the README;
 SpotlightLibrary.swift, a domain over what is in Spotlight, in docs/ADOPTING.md;
-and LibraryAnswers.swift, an evaluation of the first, in docs/EVALUATING.md. A copy
+LibraryAnswers.swift, an evaluation of the first, in docs/EVALUATING.md; and
+LibraryActions.swift, what an app can do, in docs/ACTIONS.md. A copy
 that drifts from its file shows an adopter code that nothing builds, and nothing
 else compares the two.
 
 The rule: every ```swift block between the README's `## Adopt` heading and the
 next `## ` heading, every one in docs/ADOPTING.md's section on Spotlight and
-every one in docs/EVALUATING.md, is a run of one of its page's sample files'
+every one in docs/EVALUATING.md and docs/ACTIONS.md, is a run of one of its page's sample files'
 lines, word for word. Each file is longer than any one
 block: the `#if` lines and the tests sit outside them, and a file's blocks are
 separate runs of it, so each block is looked for as a whole, as consecutive
@@ -41,6 +43,7 @@ PAGES = [
     ("README.md", "## Adopt", [TESTS / "ReadmeDomain.swift", TESTS / "ReadmeAssistantDomain.swift"]),
     ("docs/ADOPTING.md", "## Searching what is already in Spotlight", [TESTS / "SpotlightLibrary.swift"]),
     ("docs/EVALUATING.md", None, [TESTS / "LibraryAnswers.swift"]),
+    ("docs/ACTIONS.md", None, [TESTS / "LibraryActions.swift"]),
 ]
 
 

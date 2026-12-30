@@ -108,6 +108,9 @@
       ],
       "package-product-members": [
         {
+          "product-name": "AskActions",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "product-name": "AskCore",
           "build-phase": { "build-phase": "frameworks" },
         }, {
@@ -151,6 +154,9 @@
       ],
       "package-product-members": [
         {
+          "product-name": "AskActions",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "product-name": "AskCore",
           "build-phase": { "build-phase": "frameworks" },
         }, {
@@ -195,6 +201,9 @@
       ],
       "package-product-members": [
         {
+          "product-name": "AskActions",
+          "build-phase": { "build-phase": "frameworks" },
+        }, {
           "product-name": "AskCore",
           "build-phase": { "build-phase": "frameworks" },
         }, {

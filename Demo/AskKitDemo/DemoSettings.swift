@@ -1,3 +1,4 @@
+import AskActions
 import AskCore
 import AskUI
 import SwiftUI
@@ -87,9 +88,9 @@ struct DemoSettings: View {
     var body: some View {
         switch host.screen {
         case .library(let ask):
-            DemoSettingsForm(ask: ask) { DemoLoanSection(loans: ask.domain.loans) }
+            DemoSettingsForm(ask: ask) { DemoLoanSection(actions: ask.domain.actions) }
         case .assistant(let ask):
-            DemoSettingsForm(ask: ask) { DemoReminderSection(list: ask.domain.reminders) }
+            DemoSettingsForm(ask: ask) { DemoReminderSection(list: ask.domain.actions.reminders) }
         }
     }
 }
@@ -140,12 +141,17 @@ private struct DemoSettingsForm<Domain: AskDomain, Extra: View>: View {
 /// The books out on loan, where a host's own screen would show them, each
 /// with a way to take it back that isn't the card's: a loan ended here is one
 /// the card's Undo leaves alone.
+///
+/// The button runs the action a card or a shortcut would, on the window's undo
+/// stack. `Task.immediate`, so the row goes in the same update as the tap.
 struct DemoLoanSection: View {
-    let loans: DemoLoans
+    let actions: DemoLibraryActions
+
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         Section {
-            let books = DemoRow.all.filter { loans.loans[$0.id] != nil }
+            let books = DemoRow.all.filter { actions.loans.loans[$0.id] != nil }
             if books.isEmpty {
                 Text(verbatim: "None. Ask to lend a book, and mark it with the card under the answer.")
                     .askDeemphasizedText()
@@ -153,9 +159,11 @@ struct DemoLoanSection: View {
                 ForEach(books) { book in
                     LabeledContent {
                         Button {
-                            loans.takeBack(book.id)
+                            Task.immediate {
+                                _ = try? await actions.all.run(actions.takeBack.request(book.id), undoManager: undoManager)
+                            }
                         } label: {
-                            Text(verbatim: "Returned")
+                            Text(verbatim: actions.takeBack.title)
                         }
                         .accessibilityIdentifier(DemoAccessibility.returned)
                     } label: {

@@ -76,6 +76,8 @@ no dependencies.
 - **The right model for each question.** The on-device model answers whatever it can, photos included.
   Private Cloud Compute, if your app has the entitlement, takes only what the device can't, so its daily
   quota goes further.
+- **Actions written once.** `AskActions` describes what your app can do, runs it and undoes it, for a
+  button, an App Intent and a chat's card alike. It works [without the rest of AskKit](docs/ACTIONS.md).
 - **Search without writing one.** If your app files its items in Spotlight, describe them once, and
   AskKit finds them by words and by meaning.
 - **Answers you can measure.** `AskEvaluations` asks the model your own questions from your tests, scores
@@ -123,8 +125,10 @@ dependencies: [
 |---|---|---|
 | `AskCore` | The engine, and the `AskDomain` you implement | Your app |
 | `AskUI` | The Ask screen | Your app |
+| `AskActions` | What your app can do, written once, with its undo | Your app, [with or without Ask](docs/ACTIONS.md) |
 | `AskIntents` | One answer for Siri and Shortcuts | Your app, if it has [an App Intent that asks](docs/ADOPTING.md#siri-and-shortcuts) |
 | `AskEvaluations` | Your questions, asked and scored | [Your test target](docs/EVALUATING.md), never the app |
+| `AskActionsTesting` | Every action, run and undone | [Your test target](docs/ACTIONS.md#testing), never the app |
 
 > [!NOTE]
 > AskKit is at 0.x, where a minor version can break the API or raise the deployment target. The
@@ -554,6 +558,7 @@ and dropped.
 | Page | What it covers |
 |---|---|
 | [Adopting AskKit](docs/ADOPTING.md) | Every option, and what AskKit expects of your app |
+| [Writing what your app can do once](docs/ACTIONS.md) | `AskActions`: actions for a button, an App Intent and a chat, with undo and a test of them all |
 | [Evaluating your answers](docs/EVALUATING.md) | Asking the model your own questions from your tests, and scoring the answers |
 | [Architecture](docs/ARCHITECTURE.md) | How it works, why, and a glossary |
 | [The demo](docs/DEMO-PROJECT.md) | Running it, and its launch arguments |

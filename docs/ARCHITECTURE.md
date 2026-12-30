@@ -22,13 +22,15 @@ doc comments describe the API. Where this document and the code disagree, the co
 
 | Target | What it holds |
 |---|---|
-| `AskCore` | The engine, the model seam, triage, persistence and the evaluation harness. No UI. |
+| `AskActions` | What an app can do: its actions, the list that runs and undoes them, and what is saved of each ([ACTIONS.md](ACTIONS.md)). Depends on nothing here, and imports no Foundation Models, SwiftUI or App Intents. |
+| `AskCore` | The engine, the model seam, triage, persistence and the evaluation harness. No UI. Depends on `AskActions`, for the card that offers one. |
 | `AskUI` | The Ask screen, the conversation store that drives it, and a settings card. Depends on `AskCore`. |
 | `AskIntents` | One answer for an App Intent, and the snippet under it. Depends on `AskCore`. A library of its own because it links App Intents ([An answer for an App Intent](#an-answer-for-an-app-intent)). |
 | `AskEvaluations` | What a host's tests ask its questions with, on Apple's Evaluations framework ([EVALUATING.md](EVALUATING.md)). Depends on `AskCore`. Only a test target links it. |
-| `AskCoreTests`, `AskUITests`, `AskEvaluationsTests` | Swift Testing suites. |
+| `AskActionsTesting` | What a host's tests try its actions with ([ACTIONS.md](ACTIONS.md#testing)). Depends on `AskActions`. Only a test target links it. |
+| `AskActionsTests`, `AskCoreTests`, `AskUITests`, `AskEvaluationsTests` | Swift Testing suites. |
 | `AskCrossPostureTests` | Calls the public API, and in a file of its own the SPI, from a target with no settings. |
-| `AskReadmeApproachableTests` | README.md's two samples, ADOPTING.md's and EVALUATING.md's, `AskCrossPostureTests`' `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift`, `SpotlightLibrary.swift` and `LibraryAnswers.swift` through symlinks, built again, and the README's run, under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
+| `AskReadmeApproachableTests` | README.md's two samples, ADOPTING.md's, EVALUATING.md's and ACTIONS.md's, `AskCrossPostureTests`' `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift`, `SpotlightLibrary.swift`, `LibraryAnswers.swift` and `LibraryActions.swift` through symlinks, built again, and the README's and ACTIONS.md's run, under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
 
 The libraries compile for iOS, macOS, visionOS, tvOS and watchOS 27.3, since a host's shared package
 may link them on every platform it ships. Ask shows only where AskUI's views compile: iOS, macOS and
@@ -43,7 +45,7 @@ isolation, `NonisolatedNonsendingByDefault`, `InferIsolatedConformances`, `Membe
 their tests with strict memory safety too. So an `import` is internal unless a public or `@inlinable`
 signature (`public import`) or only a `package` one (`package import`) names its module, and every
 unsafe use is marked `unsafe`, with why it is sound. A host needn't share the posture, so the public API
-of AskCore and AskEvaluations spells out its isolation: value types, protocols and extensions are
+of AskActions, AskCore and AskEvaluations spells out its isolation: value types, protocols and extensions are
 `nonisolated`, the stateful parts actors and the screen's state `@MainActor`. `AskCrossPostureTests` has
 no settings, on purpose: it fails to compile when public API it calls has picked up a main-actor
 conformance, which no target sharing the posture can catch (`.claude/references/concurrency.md`).
@@ -59,6 +61,8 @@ conformance, which no target sharing the posture can catch (`.claude/references/
 - what a refine pass calls to choose its tiles and clean its follow-ups the engine's way:
   `AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)`, given the first answer's
   `questionKind`, and `AskAnswer.cleanedFollowUps(_:)`;
+- in AskActions, an action, its list and what they return, and in AskCore the card that offers one
+  (`AskActionList.proposal(for:)`, `perform(_:)` and `undo(_:of:)`);
 - in AskIntents, what an App Intent calls: `AskEngine.answerOnce(_:for:)`, `AskAnswerSnippet` and
   `AskSnippetRow`;
 - for a host with more of its own, `AppleAskSession` and `AskTriage.retryAfter(from:)` for a seam over
@@ -1308,6 +1312,31 @@ the card's action is disabled. (A hand-off is unrelated to the
 - **0.12.0 reads the file.** What finished reads as done, and what was opened as opened. A sheet that was
   closed (`.cancelled`), or is still open, reads as one it can't tell about, with no tap.
 
+### Actions
+
+`AskActions` holds what an app can do, apart from any chat, so that a button, an App Intent and a card run
+one piece of code. [ACTIONS.md](ACTIONS.md) is for the host; this is why it is as it is.
+
+**The types are the host's where it writes an action, and gone in the list.** `AskAction` keeps its input and
+its undo value typed, and hands the list closures over a request and JSON (`AskAnyAction`). Every run goes that
+way, a button's too, so a host's test of an action covers what a saved card does with it.
+
+**A request is values by name, not the host's own type.** `AskNeed` writes and reads both ways, so what a
+form, a shortcut or a model fills in by name is what a button's typed call makes, and one check holds them all
+to the ranges and choices the host wrote. A request carries its action's id, and one with a missing, unknown
+or misfitting value is refused whole.
+
+**A change can't be written without its undo**, since a card or Siri can make it on a word misheard. The
+initializer asks for both, and `AskChange` has no case for a change that can't be taken back. What can't be is
+an opening: the app's own page, with its own confirmation.
+
+**The library opens nothing.** An action that opens a sheet or a page can't be run from the list, which says
+so: what is on screen is a screen's to know, and an intent can run with none.
+
+**The card adds nothing to it.** An action's request is the card's payload, and its undo value is the turn's,
+as bytes, so both weigh what they would have. `AskSettingRequest` keeps its own payload and its own list,
+which saved chats and hosts have.
+
 ### An answer for an App Intent
 
 `AskIntents` asks one question from an App Intent's `perform()` (`AskEngine.answerOnce(_:for:within:after:)`)
@@ -2322,6 +2351,9 @@ Each is the obvious thing to try, ruled out for the reason given.
 
 Each term has one meaning in AskKit's docs and comments; a comment using it otherwise is a bug.
 
+- **action**: one thing an app can do (`AskAction`), written once with its check, its line and its undo, and
+  run by a button, an App Intent or a card. What a card offers is a **proposal**, whether or not an action
+  made it.
 - **bank**: chips laid out together (`AskChipRow`), the first screen's starters on glass in their own
   container and the thread's follow-ups and coaching on fills, or the tiles under an answer
   (`AskTileGrid`). Each tile is the host's view; the bank is AskKit's.

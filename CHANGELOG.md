@@ -18,6 +18,16 @@ hand-offs say that they were opened, as before.
 
 ### Added
 
+- **`AskActions`, a library that describes what an app can do, runs it and undoes it**
+  ([docs/ACTIONS.md](docs/ACTIONS.md)). An `AskAction` is written once, with what it needs, the check that says why
+  it can't be done now, its line and its undo, and a button, an App Intent and a chat's card all run it through an
+  `AskActionList`. A change can't be written without its undo, and an undo leaves alone what was changed since
+  (`AskRewrite`, `AskUndoOutcome`). It imports neither Foundation Models, SwiftUI nor App Intents, so an app with no
+  Ask screen can use it alone.
+- **`AskActionsTesting`**, for a test target: it runs each of an app's actions, undoes it, and names any that doesn't
+  put things back, writes over a later change, or has no sample.
+- **An action on a card.** `AskToolContext.offer(_:from:)` offers one, `AskActionList.perform(_:)` and `undo(_:of:)`
+  are a domain's `performWithUndo(_:)` and `undo(_:of:)`, and `AskPerformed(_:)` takes what a sheet's action did.
 - **Undo on a card.** `AskDomain.performWithUndo(_:)` carries out a proposal and returns an `AskPerformed`, the
   card's line with an undo value of the app's own, and `AskDomain.undo(_:of:)` is handed both back when the
   reader chooses Undo: on any turn, after a relaunch, and in an earlier chat opened again. The app can refuse

@@ -4,10 +4,12 @@
   Apple's page shows; AskKit's own code covers only what the framework lacks, and its comment names the
   Apple page that leaves the gap.
 
-`AskCore` is the engine, `AskUI` the Ask screen and `AskIntents` one answer for an App Intent; a host
-supplies its own `AskDomain`, and its tests ask that domain questions with `AskEvaluations`
-(`docs/EVALUATING.md`). How it works, the house rules and the glossary: `docs/ARCHITECTURE.md`.
-What a change has to pass: `CONTRIBUTING.md`. Deeper notes: `.claude/references/`.
+`AskActions` is what an app can do, with no chat in it (`docs/ACTIONS.md`): it depends on nothing here,
+and `AskCore` on it. `AskCore` is the engine, `AskUI` the Ask screen and `AskIntents` one answer for an
+App Intent; a host supplies its own `AskDomain`, and its tests ask that domain questions with
+`AskEvaluations` (`docs/EVALUATING.md`) and try its actions with `AskActionsTesting`. How it works, the
+house rules and the glossary: `docs/ARCHITECTURE.md`. What a change has to pass: `CONTRIBUTING.md`. Deeper
+notes: `.claude/references/`.
 
 - **The house rules.** Read ARCHITECTURE.md's eight house rules before changing engine or screen
   behaviour. Comments cite them by number.
@@ -16,8 +18,8 @@ What a change has to pass: `CONTRIBUTING.md`. Deeper notes: `.claude/references/
   package links AskCore on tvOS and watchOS too. Foundation Models files take
   `#if canImport(FoundationModels) && !os(tvOS)`, plus `&& !os(watchOS)` around `SystemLanguageModel`
   and `GenerationError`, which the watch's SDK marks unavailable (`platform-gates.md`).
-- **`nonisolated` public API.** Spell every public value type, protocol and extension in AskCore and
-  AskEvaluations `nonisolated`. The package defaults to the main actor, and with
+- **`nonisolated` public API.** Spell every public value type, protocol and extension in AskActions,
+  AskActionsTesting, AskCore and AskEvaluations `nonisolated`. The package defaults to the main actor, and with
   `InferIsolatedConformances` a type left on it has main-actor conformances, which a host can't use off
   it. Only `AskCrossPostureTests` can catch it (no `swiftSettings`, on purpose), and only for API it
   calls, so add new public API there (`concurrency.md`).
@@ -38,7 +40,7 @@ What a change has to pass: `CONTRIBUTING.md`. Deeper notes: `.claude/references/
   since the default is the host's own bundle. Edit a catalog as TRANSLATION.md's "Editing a catalog"
   says.
 - **The docs' samples.** The Swift blocks in README.md's Adopt section, docs/ADOPTING.md's on Spotlight
-  and docs/EVALUATING.md are lines of the files in `Tests/AskCrossPostureTests`: change them together.
+  docs/EVALUATING.md and docs/ACTIONS.md are lines of the files in `Tests/AskCrossPostureTests`: change them together.
   `Tests/AskReadmeApproachableTests` holds symlinks to those files: edit the files, never the links.
 - **The demo's project**, how to change it and why its settings are what they are:
   `docs/DEMO-PROJECT.md`.

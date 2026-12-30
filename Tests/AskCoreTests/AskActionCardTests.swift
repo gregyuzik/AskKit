@@ -42,9 +42,7 @@ struct AskActionCardTests {
     }
 
     @Test func aCardIsAnActionsOwnWords() async throws {
-        let id = UUID()
-        let card = try await shelf.actions.proposal(for: shelf.lend.request("dune", "Ana"), id: id)
-        #expect(card.id == id)
+        let card = try await shelf.actions.proposal(for: shelf.lend.request("dune", "Ana"))
         #expect(card.kind == .perform)
         #expect(card.title == "Lend Dune to Ana")
         #expect(card.detail == "It stays with your books.")
@@ -107,4 +105,20 @@ struct AskActionCardTests {
     @Test func aCardKeepsWhateverUndoAnActionDoes() {
         #expect(AskActionUndo.maxBytes == AskProposal.maxPayloadBytes)
     }
+
+    #if canImport(FoundationModels) && !os(tvOS)
+    /// A tool offers an action in one call: on the turn's card, or, where it
+    /// can't be done now, with the line that says why and no card.
+    @Test func aToolOffersAnAction() async throws {
+        let context = AskToolContext<AskNoRow>(
+            collector: AskCollector(), relay: AskActivityRelay(), rowLimit: 12, tier: .onDevice, isConversation: true)
+        shelf.isClosed = true
+        #expect(await context.offer(shelf.lend.request("dune", "Ana"), from: shelf.actions) == "The shelf is closed.")
+        #expect(await context.collector.turnProposal == nil)
+        shelf.isClosed = false
+        #expect(await context.offer(shelf.lend.request("dune", "Ana"), from: shelf.actions) == AskProposal.modelReceipt)
+        #expect(await context.collector.turnProposal?.title == "Lend Dune to Ana")
+        #expect(shelf.borrower == nil)
+    }
+    #endif
 }

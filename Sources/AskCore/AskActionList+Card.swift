@@ -1,5 +1,4 @@
 public import AskActions
-public import Foundation
 
 /// An app's actions on a chat's cards.
 ///
@@ -24,11 +23,10 @@ nonisolated extension AskActionList {
     ///
     /// Throws the `AskActionFailure` that says why, where it can't be done now:
     /// say its line in place of the offer.
-    nonisolated(nonsending) public func proposal(for request: AskActionRequest, id: UUID = UUID()) async throws -> AskProposal {
+    nonisolated(nonsending) public func proposal(for request: AskActionRequest) async throws -> AskProposal {
         if let refusal = await refusal(of: request) { throw refusal }
         guard let action = self[request.action] else { throw AskProposalFailure() }
         return try AskProposal(
-            id: id,
             kind: action.needsApp ? .handOff : .perform,
             title: await summary(of: request) ?? action.title,
             detail: action.detail,
@@ -71,3 +69,25 @@ nonisolated extension AskPerformed {
         self.init(done.line, encodedUndo: done.undo?.value)
     }
 }
+
+#if canImport(FoundationModels) && !os(tvOS)
+
+nonisolated extension AskToolContext {
+    /// Offer one of the app's actions on a card, and get back what the tool
+    /// returns to the model about it: what `offer(_:)` does, or, for an action
+    /// that can't be done now, the line that says why, with no card.
+    ///
+    ///     return (await context.offer(actions.lend.request(book.id, borrower), from: actions.all), report: nil)
+    nonisolated(nonsending) public func offer(_ request: AskActionRequest, from actions: AskActionList) async -> String {
+        do {
+            let card = try await actions.proposal(for: request)
+            return await offer { card }
+        } catch let refusal as AskActionFailure {
+            return refusal.line
+        } catch {
+            return await offer { throw error }
+        }
+    }
+}
+
+#endif

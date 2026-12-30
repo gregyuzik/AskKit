@@ -2329,7 +2329,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     // MARK: Undo
 
     private static let lent = "Marked The Peregrine as lent."
-    private static let notLent = "The Peregrine isn't marked as lent any more."
+    private static let undone = "Undone"
 
     /// Ask to lend a book and say yes on the card.
     @MainActor
@@ -2372,7 +2372,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(element(DemoAccessibility.loan, in: app).waitForExistence(timeout: uiTimeout), "The book is out.")
         closeTheSettings(in: app)
         undo.tap()
-        wait(element(Ids.proposalOutcome, in: app), label: Self.notLent)
+        wait(element(Ids.proposalOutcome, in: app), label: Self.undone)
         XCTAssertTrue(undo.waitForNonExistence(timeout: uiTimeout), "Undone once, and nothing left to undo.")
 
         app.buttons[DemoAccessibility.settings].tap()
@@ -2435,16 +2435,16 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = launchScripted(DemoLaunchArgument.assistant)
         sayYes(to: "Remind me to water the plants at 6 PM", in: app)
         let outcome = element(Ids.proposalOutcome, in: app)
-        let (added, removed) = ("Reminder added: water the plants, at 6 PM.", "Reminder removed: water the plants.")
+        let added = "Reminder added: water the plants, at 6 PM."
         wait(outcome, label: added)
 
         press("z", .command, in: app)
-        wait(outcome, label: removed)
+        wait(outcome, label: Self.undone)
         press("z", [.command, .shift], in: app)
         wait(outcome, label: added)
         // The card's own Undo is on that stack too, so Redo follows it.
         app.buttons[Ids.proposalUndo].tap()
-        wait(outcome, label: removed)
+        wait(outcome, label: Self.undone)
         press("z", [.command, .shift], in: app)
         wait(outcome, label: added)
     }
@@ -2479,7 +2479,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertFalse(app.buttons[Ids.proposalConfirm].exists, "Finished, there is nothing left to open.")
 
         app.buttons[Ids.proposalUndo].tap()
-        wait(outcome, label: "Your review was taken back.")
+        wait(outcome, label: Self.undone)
     }
 
     /// The app gone with the sheet up, as the system can end one behind the

@@ -5,6 +5,10 @@ them rather than a list: `grep -l '^#if canImport(FoundationModels)' Sources/Ask
 AskCore's gated files, and `grep -L '^#if' Sources/AskCore/*.swift` its ungated ones. What a grep
 won't tell you:
 
+## AskActions
+
+No gate: it imports Foundation and os alone, and builds the same on all five.
+
 ## AskCore
 
 - **Settle a symbol by the watchOS SDK's `FoundationModels.swiftinterface`**, not by guess. The watch
