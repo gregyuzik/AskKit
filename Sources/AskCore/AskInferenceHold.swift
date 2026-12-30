@@ -40,14 +40,14 @@ nonisolated public enum AskInferenceHold {
 
     /// Whether the host holds inference right now.
     public static var isHeld: Bool {
-        held.withLock { $0 }()
+        held.withLock { $0.closure }()
     }
 
     /// Let the host's own flag hold inference. The closure is asked on every
     /// read of `isHeld`, so it can be a switch; a repeat call replaces it.
     public static func setHeld(_ isHeld: @escaping @Sendable () -> Bool) {
-        held.withLock { $0 = isHeld }
+        held.withLock { $0.closure = isHeld }
     }
 
-    private static let held = Mutex<@Sendable () -> Bool>({ false })
+    private static let held = Mutex(AskLockedClosure<@Sendable () -> Bool> { false })
 }

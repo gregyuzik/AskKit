@@ -21,3 +21,6 @@
   `@concurrent` static function, off the seam's own.
 - **`@concurrent`.** Under the same feature a `nonisolated async` function runs on its caller's actor,
   not the global executor, so tool bodies and file I/O need `@concurrent`.
+- **A closure in a lock goes in an `AskLockedClosure`**, never straight in the `Mutex`: there each read
+  wraps it once more, until calling it overflows the stack. The type's comment says how to check whether
+  the compiler still does it.
