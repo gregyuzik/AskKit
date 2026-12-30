@@ -86,7 +86,7 @@ public actor AskCollector<Row: AskRow> {
     /// A `Mutex` rather than actor state so a turn can set and clear it
     /// synchronously from a `defer`: the tools are bound to this collector once
     /// per session and the session outlives the turn, but the listener does not.
-    private let observer = Mutex<(@Sendable (AskCollectorEvent) -> Void)?>(nil)
+    private let observer = Mutex(AskLockedClosure<(@Sendable (AskCollectorEvent) -> Void)?>(nil))
 
     /// An empty collector. The engine builds one per session and hands it to
     /// the tools in `AskToolContext`.
@@ -98,7 +98,7 @@ public actor AskCollector<Row: AskRow> {
     /// wait row's events. SPI (`AskKitInternal`), for a host's tests of its
     /// own tools.
     @_spi(AskKitInternal) public nonisolated func setObserver(_ observer: (@Sendable (AskCollectorEvent) -> Void)?) {
-        self.observer.withLock { $0 = observer }
+        self.observer.withLock { $0.closure = observer }
     }
 
     /// A turn is starting on this thread: its own row set begins empty.
@@ -233,7 +233,7 @@ public actor AskCollector<Row: AskRow> {
     @_spi(AskKitInternal) public func noteToolCall(_ activity: AskActivity? = nil) {
         toolCallCount += 1
         toolsInFlight += 1
-        if let activity { observer.withLock { $0 }?(.tool(activity)) }
+        if let activity { observer.withLock { $0.closure }?(.tool(activity)) }
     }
 
     /// A tool returned. When it was the last one outstanding, the wait row goes
@@ -245,7 +245,7 @@ public actor AskCollector<Row: AskRow> {
     @_spi(AskKitInternal) public func noteToolFinished() {
         toolsInFlight = max(0, toolsInFlight - 1)
         guard toolsInFlight == 0 else { return }
-        observer.withLock { $0 }?(.toolsIdle)
+        observer.withLock { $0.closure }?(.toolsIdle)
     }
 
     /// Record the rows a tool showed the model. An answer's tiles resolve only
