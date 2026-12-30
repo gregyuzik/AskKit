@@ -1,5 +1,6 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
+import SwiftUI
 import Testing
 
 @testable import AskUI
@@ -99,6 +100,43 @@ import Testing
             #endif
         }
     }
+
+    /// **An active window's label is what the accent asks for, and so is every
+    /// label off the Mac**, whatever the window: an iPad window behind another
+    /// can read as inactive, and its button is not the Mac's gray. In a Mac
+    /// window that isn't active no accent is under the words, a light one or
+    /// a dark one, and they are `.primary`.
+    @Test func onlyAMacWindowThatIsNotActiveTakesTheLabelOffTheAccent() {
+        for accent in [systemBlue, yellow, mint, .white, navy, .black] {
+            let onTheAccent: Color? = AskOnAccentLabel.isBlack(on: accent) ? .black : nil
+            #expect(AskOnAccentLabel.color(on: accent, windowAppearsActive: true) == onTheAccent, "\(accent)")
+            #if os(macOS)
+            #expect(AskOnAccentLabel.color(on: accent, windowAppearsActive: false) == .primary, "\(accent)")
+            #else
+            #expect(AskOnAccentLabel.color(on: accent, windowAppearsActive: false) == onTheAccent, "\(accent)")
+            #endif
+        }
+    }
+
+    #if os(macOS)
+    /// **`.primary` holds 4.5:1 on the gray in either appearance, which no
+    /// fixed color does.** The grays are the two styles' fills as drawn in an
+    /// inactive window, `.borderedProminent`'s and then `.glassProminent`'s:
+    /// #F0F0F0 and #F9F9F9 in light, #3F3F40 and #444445 in dark. Black is
+    /// 1.99:1 and 2.15:1 on the dark pair, and white 1.14:1 and 1.06:1 on the
+    /// light.
+    @Test(arguments: [true, false]) func primaryHoldsOnTheGrayOfAnInactiveWindow(isLight: Bool) {
+        let bar = AskGlassForeground.text
+        let blue = isLight ? 0 : 1.0
+        for step in isLight ? [240, 249] : [63, 68] {
+            let fill = AskContrast.RGB(
+                red: Double(step) / 255, green: Double(step) / 255, blue: (Double(step) + blue) / 255
+            )
+            #expect(AskContrast.ratio(AskContrast.primary(isLight: isLight), fill) >= bar, "\(fill)")
+            #expect(AskContrast.ratio(isLight ? .white : .black, fill) < 2.2, "\(fill)")
+        }
+    }
+    #endif
 }
 
 #endif
