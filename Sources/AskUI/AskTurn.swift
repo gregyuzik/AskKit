@@ -160,6 +160,11 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// as after an app quit, whose `.performing` or `.undoing` then reads as
     /// an outcome nobody knows.
     public internal(set) var isPerformingProposal = false
+    /// The reader chose Undo or Redo for the proposal's change, and it waits for
+    /// those chosen before it (`AskUndoQueue`). In memory alone: the app hasn't
+    /// been asked, so `proposalOutcome`, and the file, still say that the
+    /// change is done, or undone.
+    var isUndoWaiting = false
     /// Whether the model answering was sent the photo: the pixels went with the
     /// question to the tier answering, as they go to either tier. Set each
     /// time the tier is, a hand-down's and a hand-over's included, which take
@@ -250,6 +255,10 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
             proposalUndo = newValue?.undo
         }
     }
+
+    /// Whether the card offers Undo: the change is done and can be undone, and
+    /// no undo of it waits for its turn.
+    var canUndoProposal: Bool { !isUndoWaiting && proposalState?.canUndo == true }
 
     /// Whether there is anything to ask again: the question's words, or its
     /// photo while this process has the pixels. A photo sent alone and read
@@ -485,6 +494,7 @@ nonisolated extension AskTurn: Equatable {
             && lhs.proposalOutcome == rhs.proposalOutcome
             && lhs.proposalUndo == rhs.proposalUndo
             && lhs.isPerformingProposal == rhs.isPerformingProposal
+            && lhs.isUndoWaiting == rhs.isUndoWaiting
             && lhs.photo == rhs.photo
             && lhs.photoImage === rhs.photoImage
             && lhs.scope == rhs.scope
