@@ -1,7 +1,8 @@
 public import Foundation
 
 /// What an action is run with, and how it is kept in a request: a thing of the
-/// app's, a switch, a choice, a number, a day, some text, or several of them.
+/// app's, a switch, a choice, a number, a length of time, a day, some text, or
+/// several of them.
 ///
 ///     needs: .thing("book")
 ///     needs: .all(.thing("book"), .number("rating", in: 1...5))
@@ -14,15 +15,24 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
     public let parts: [AskAnyNeed]
     private let write: @Sendable (Value) -> [String: AskActionValue]
     private let read: @Sendable ([String: AskActionValue]) -> Value?
+    /// What is wrong with the values there are, passing over those there
+    /// aren't: one that doesn't fit, or one the app's own check refuses
+    /// (`refusing(_:)`).
+    private let check: nonisolated(nonsending) @Sendable ([String: AskActionValue]) async -> AskActionFailure?
+    /// Writes the first of several values by itself, handed in with its type
+    /// gone, or nil where there is only one.
+    private var writeFirst: (@Sendable (any Sendable) -> [String: AskActionValue]?)?
 
     fileprivate init(
         parts: [AskAnyNeed],
         write: @escaping @Sendable (Value) -> [String: AskActionValue],
-        read: @escaping @Sendable ([String: AskActionValue]) -> Value?
+        read: @escaping @Sendable ([String: AskActionValue]) -> Value?,
+        check: nonisolated(nonsending) @escaping @Sendable ([String: AskActionValue]) async -> AskActionFailure?
     ) {
         self.parts = parts
         self.write = write
         self.read = read
+        self.check = check
     }
 
     /// One value, by its name.
@@ -30,7 +40,11 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
         _ name: String, _ kind: AskNeedKind,
         write: @escaping @Sendable (Value) -> AskActionValue, read: @escaping @Sendable (AskActionValue) -> Value?
     ) {
-        self.init(parts: [AskAnyNeed(name: name, kind: kind)], write: { [name: write($0)] }, read: { $0[name].flatMap(read) })
+        let read: @Sendable ([String: AskActionValue]) -> Value? = { $0[name].flatMap(read) }
+        self.init(
+            parts: [AskAnyNeed(name: name, kind: kind)], write: { [name: write($0)] }, read: read,
+            check: { $0[name] == nil || read($0) != nil ? nil : AskActionFailure(.unreadable) }
+        )
     }
 
     /// One value kept as text, by its name.
@@ -44,8 +58,43 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
 
     /// The input `values` hold, or nil where one is missing, doesn't fit, or
     /// isn't one of these: what was asked for whole, or nothing.
-    func input(of values: [String: AskActionValue]) -> Value? {
-        values.keys.allSatisfy { name in parts.contains { $0.name == name } } ? read(values) : nil
+    func input(of values: [String: AskActionValue]) -> Value? { hasOnlyItsOwn(values) ? read(values) : nil }
+
+    /// `first`, the first of several values, alone.
+    func values(ofFirst first: some Sendable) -> [String: AskActionValue]? { writeFirst?(first) }
+
+    /// Why nothing can be done with `values`, which may leave some out, or nil
+    /// where it can.
+    nonisolated(nonsending) func refusal(knowing values: [String: AskActionValue]) async -> AskActionFailure? {
+        hasOnlyItsOwn(values) ? await check(values) : AskActionFailure(.unreadable)
+    }
+
+    private func hasOnlyItsOwn(_ values: [String: AskActionValue]) -> Bool {
+        values.keys.allSatisfy { name in parts.contains { $0.name == name } }
+    }
+
+    // MARK: Refusing one
+
+    /// The same, refused for a value of which `why` has something to say: the
+    /// reason, in the reader's language, or nil where it will do.
+    ///
+    ///     needs: .all(
+    ///         .thing("book").refusing { @MainActor id in library.has(id) ? nil : "That book isn't here any more." },
+    ///         .text("borrower")
+    ///     )
+    ///
+    /// It is asked as soon as the value is known, so a menu on a book can leave
+    /// out what can't be done to that book before a borrower is chosen
+    /// (`AskAction.refusal(knowing:)`), and again as the action is run. What
+    /// depends on every value at once is the action's own `refusal`.
+    public func refusing(_ why: nonisolated(nonsending) @escaping @Sendable (Value) async -> String?) -> AskNeed {
+        var need = AskNeed(parts: parts, write: write, read: read, check: { [check, read] values in
+            if let failure = await check(values) { return failure }
+            guard let value = read(values) else { return nil }
+            return await why(value).map { AskActionFailure(.refused, line: $0) }
+        })
+        need.writeFirst = writeFirst
+        return need
     }
 }
 
@@ -53,7 +102,7 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
 
 nonisolated extension AskNeed where Value == Void {
     /// Nothing at all.
-    public static var nothing: AskNeed { AskNeed(parts: [], write: { _ in [:] }, read: { _ in () }) }
+    public static var nothing: AskNeed { AskNeed(parts: [], write: { _ in [:] }, read: { _ in () }, check: { _ in nil }) }
 }
 
 nonisolated extension AskNeed where Value: AskThingID {
@@ -117,6 +166,37 @@ nonisolated extension AskNeed where Value == Double {
     }
 }
 
+nonisolated extension AskNeed where Value == Duration {
+    /// A length of time in `range`, such as how long to mute something for.
+    ///
+    /// It is kept as its seconds, a number: an action that took a
+    /// `.number(_:in:)` of seconds can take this in its place, and still reads
+    /// what it saved. `AskTimeWords.duration(in:now:)` reads one from what the
+    /// reader said, and `Duration.UnitsFormatStyle` says one in their language.
+    public static func length(_ name: String, in range: ClosedRange<Duration>) -> AskNeed {
+        let seconds = range.lowerBound.seconds...range.upperBound.seconds
+        return AskNeed(name, .length(range), write: { .number($0.seconds) }, read: { value in
+            // Compared as numbers, since a `Duration` made of one it can't hold
+            // traps. The nearest number to a bound can be just past it.
+            guard let number = value.number, seconds.contains(number) else { return nil }
+            return min(max(.seconds(number), range.lowerBound), range.upperBound)
+        })
+    }
+
+    /// One of `choices`, lengths of time, kept as `length(_:in:)` keeps one.
+    public static func length(_ name: String, oneOf choices: [Duration]) -> AskNeed {
+        AskNeed(name, .lengthChoice(choices), write: { .number($0.seconds) }, read: { value in
+            value.number.flatMap { number in choices.first { $0.seconds == number } }
+        })
+    }
+}
+
+nonisolated private extension Duration {
+    /// Its seconds as a request keeps them. Whole ones come out whole, which
+    /// one length divided by another doesn't promise.
+    var seconds: Double { Double(components.seconds) + Double(components.attoseconds) * 1e-18 }
+}
+
 nonisolated extension AskNeed where Value == AskDay {
     /// A day.
     public static func day(_ name: String) -> AskNeed { AskNeed(name, .day, text: \.description, read: AskDay.init) }
@@ -147,20 +227,27 @@ nonisolated extension AskNeed {
         AskNeed(
             parts: need.parts.map { AskAnyNeed(name: $0.name, kind: $0.kind, isOptional: true) },
             write: { $0.map(need.write) ?? [:] },
-            read: { values in need.parts.allSatisfy { values[$0.name] == nil } ? .some(nil) : need.read(values).map(Optional.some) }
+            read: { values in need.parts.allSatisfy { values[$0.name] == nil } ? .some(nil) : need.read(values).map(Optional.some) },
+            check: need.check
         )
     }
 
     /// Two values, each by a name of its own.
     public static func all<First, Second>(_ first: AskNeed<First>, _ second: AskNeed<Second>) -> AskNeed where Value == (First, Second) {
-        AskNeed(
+        var both = AskNeed(
             parts: first.parts + second.parts,
             write: { first.write($0.0).merging(second.write($0.1)) { $1 } },
             read: { values in
                 guard let first = first.read(values), let second = second.read(values) else { return nil }
                 return (first, second)
+            },
+            check: { values in
+                if let failure = await first.check(values) { return failure }
+                return await second.check(values)
             }
         )
+        both.writeFirst = { ($0 as? First).map(first.write) }
+        return both
     }
 
     /// Three values, each by a name of its own. For more, put one `all` in
@@ -169,14 +256,20 @@ nonisolated extension AskNeed {
         _ first: AskNeed<First>, _ second: AskNeed<Second>, _ third: AskNeed<Third>
     ) -> AskNeed where Value == (First, Second, Third) {
         let firstTwo = AskNeed<(First, Second)>.all(first, second)
-        return AskNeed(
+        var all = AskNeed(
             parts: firstTwo.parts + third.parts,
             write: { firstTwo.write(($0.0, $0.1)).merging(third.write($0.2)) { $1 } },
             read: { values in
                 guard let two = firstTwo.read(values), let third = third.read(values) else { return nil }
                 return (two.0, two.1, third)
+            },
+            check: { values in
+                if let failure = await firstTwo.check(values) { return failure }
+                return await third.check(values)
             }
         )
+        all.writeFirst = firstTwo.writeFirst
+        return all
     }
 }
 
@@ -217,6 +310,10 @@ nonisolated public enum AskNeedKind: Sendable, Equatable {
     case choice([AskChoice])
     /// A number in a range, whole or not, as `.number`.
     case number(ClosedRange<Double>, isWhole: Bool)
+    /// A length of time in a range: its seconds, as `.number`.
+    case length(ClosedRange<Duration>)
+    /// One of these lengths of time: its seconds, as `.number`.
+    case lengthChoice([Duration])
     /// A day, as `.text`: `AskDay.description`.
     case day
     /// A time of day, as `.text`: `AskClockTime.description`.

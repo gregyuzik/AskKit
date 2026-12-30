@@ -116,7 +116,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AskUITests",
-            dependencies: ["AskUI"],
+            dependencies: ["AskActions", "AskUI"],
             path: "Tests/AskUITests",
             swiftSettings: memorySafe
         ),

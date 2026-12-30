@@ -36,8 +36,13 @@ import Testing
         AskAction(
             id: "place", title: "Place", detail: "Moves it.", guide: "move a book", systemImage: "books.vertical",
             isConfirmedFirst: true,
-            needs: .all(.thing("shelf", named: "to"), .choice("order", Order.allCases) { "\($0)" }),
+            needs: .all(
+                .thing("shelf", named: "to").refusing { (shelf: ShelfID) in shelf.number > 9 ? "There are nine." : nil },
+                .choice("order", Order.allCases) { "\($0)" }
+            ),
             summary: { shelf, _ in "Place on \(shelf.number)" },
+            button: { _, order in "Place by \(order)" },
+            consequence: { shelf, _ in shelf.number == 1 ? nil : "Moves it to \(shelf.number)." },
             refusal: { input in input?.0.number == 0 ? "There is no shelf 0." : nil },
             change: { shelf, order in
                 let after = Placing(shelf: shelf.number, order: order)
@@ -74,7 +79,12 @@ import Testing
         #expect(place.input(of: request)?.1 == .author)
         #expect(await list.offered().count == 1)
         #expect(await list.summary(of: request) == "Place on 2")
+        #expect(await list.button(of: request) == "Place by author")
+        #expect(await list.consequence(of: request) == "Moves it to 2.")
+        #expect(await list.consequence(of: place.request(ShelfID(number: 1), .author)) == "Moves it.")
         #expect(await list.refusal(of: place.request(ShelfID(number: 0), .title))?.reason == .refused)
+        #expect(await place.refusal(knowing: ShelfID(number: 10))?.line == "There are nine.")
+        #expect(await list.refusal(knowing: AskActionRequest(action: "place", values: ["to": .text("10")]))?.line == "There are nine.")
 
         let done = try await list.run(request)
         let undo = try #require(done.undo)
@@ -91,6 +101,8 @@ import Testing
         let card = try await list.proposal(for: place.request(ShelfID(number: 2), .author))
         let performed = try await list.perform(card)
         #expect(performed.hasUndo)
+        #expect(card.actionLabel == "Place by author" && card.detail == "Moves it to 2.")
+        #expect(AskPerformed.maxUndoBytes >= AskActionUndo.maxBytes)
         #expect(try await list.undo(performed, of: card) == nil)
         #expect(AskPerformed(AskActionDone("Seen.")).line == "Seen.")
         // The same for a request read from another payload.
@@ -111,7 +123,7 @@ import Testing
         #expect(AskActionFailure().reason == .failed)
     }
 
-    @Test func everyKindOfNeedIsWrittenAndRead() throws {
+    @Test func everyKindOfNeedIsWrittenAndRead() async throws {
         let day = try #require(AskDay(year: 2027, month: 1, day: 3)), time = try #require(AskClockTime(hour: 7, minute: 30))
         #expect(AskDay(day.description) == day)
         #expect((day.year, day.month, day.day) == (2_027, 1, 3))
@@ -130,6 +142,14 @@ import Testing
             .onOff, .number(1...3, isWhole: true), .number(0...1, isWhole: false), .day, .time, .hours,
             .things("shelf", upTo: 2), .text(upTo: 10)
         ])
+        let lengths = AskNeed<(Duration, Duration, Bool)>.all(
+            .length("for", in: .seconds(60)...(.seconds(3_600))), .length("every", oneOf: [.seconds(60)]), .onOff())
+        #expect(lengths.parts.map(\.kind) == [.length(.seconds(60)...(.seconds(3_600))), .lengthChoice([.seconds(60)]), .onOff])
+        let timer = AskAction(id: "timer", title: "Timer", systemImage: "timer", needs: lengths, opens: .sheet)
+        #expect(await timer.refusal(knowing: .seconds(60)) == nil)
+        #expect(timer.input(of: timer.request(.seconds(90), .seconds(60), true))?.0 == .seconds(90))
+        #expect(AskActionProblem.Kind.refusedEarly != .noSample)
+
         let action = AskAction(id: "all", title: "All", systemImage: "star", needs: need, opens: .sheet)
         let request = action.request((true, 2, 0.5), (day, time, hours), ([ShelfID(number: 3)], nil))
         #expect(request.values["shelves"] == .list(["3"]))

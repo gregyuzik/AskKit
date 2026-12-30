@@ -24,8 +24,15 @@ new compiles unchanged, shows no Undo, and has its hand-offs say that they were 
   `AskActionList`. A change can't be written without its undo, and an undo leaves alone what was changed since
   (`AskRewrite`, `AskUndoOutcome`). It imports neither Foundation Models, SwiftUI nor App Intents, so an app with no
   Ask screen can use it alone.
+- **What an action says and refuses can depend on what was asked.** `button:` and `consequence:` write a card's
+  button and the line under its summary from the action's input, as `summary:` writes its title. `AskNeed.refusing(_:)`
+  puts a check on one value, and `refusal(knowing:)`, on an action or a list, asks "can this one be muted at all?"
+  before the rest is chosen.
+- **A length of time an action needs**, as a `Duration`: `.length(_:in:)` for any in a range, and `.length(_:oneOf:)`
+  for a list. `AskTimeWords.duration(in:now:)` reads one from the reader's words.
 - **`AskActionsTesting`**, for a test target: it runs each of an app's actions, undoes it, and names any that doesn't
-  put things back, writes over a later change, or has no sample.
+  put things back, writes over a later change, is refused before everything it needs is known though it can be done,
+  or has no sample.
 - **An action on a card.** `AskToolContext.offer(_:from:)` offers one, `AskActionList.perform(_:)` and `undo(_:of:)`
   are a domain's `performWithUndo(_:)` and `undo(_:of:)`, and `AskPerformed(_:)` takes what a sheet's action did.
   Both take a request as well as a card, for a card an earlier version of the app saved, and `AskSetting.action`
@@ -36,6 +43,10 @@ new compiles unchanged, shows no Undo, and has its hand-offs say that they were 
   with a line of its own, so an edit made since is left alone, and the card shows it. The intent to undo is
   saved before the app is asked, so it happens at most once. Both have defaults: `performWithUndo(_:)` calls
   `perform(_:)`, whose changes have no Undo.
+- **An undo value can weigh 8 MiB** (`AskPerformed.maxUndoBytes`, `AskActionUndo.maxBytes`), so a bulk change
+  undoes whole. One over 4,096 bytes is kept in a file beside the chats, under the protection they have and out of
+  backups, before the card says that the change was made. AskKit removes it once it is used, and with the last chat
+  that has the change. A card whose file has gone says that it can no longer be undone.
 - **The undos of a chat are carried out one after another**, since a later change can rest on an earlier one,
   and one the app hasn't returned from in ten seconds holds up the other cards no longer. One still waiting is
   saved as nothing yet: an app that quits, or a chat that leaves the screen, leaves its change done, with its
@@ -49,7 +60,8 @@ new compiles unchanged, shows no Undo, and has its hand-offs say that they were 
   `confirmProposal(_:undoManager:)` puts the change on a window's undo stack.
 - **`AskProposalOutcome.undoing` and `.undone`, and in AskUI's `AskProposalPhase` `.undoing`, `.undone`,
   `.undoFailed`, `.undoUnknown`, `.redoing` and `.redoFailed`.** Both are open enums. 0.12.0 opens a chat this
-  version saved: a change that can be undone reads as done, and an undone one as one it can't tell about.
+  version saved: a change that can be undone reads as done, however much its undo weighs, and an undone one as one it
+  can't tell about.
 
 - **A sheet a card opens says what came of it.** `askDraftOpener` takes an `AskHandOffRouter`, whose
   `open(_:reporting:)` is handed an `AskHandOffReport`. A sheet that keeps it says `finished(_:)`, with a line and

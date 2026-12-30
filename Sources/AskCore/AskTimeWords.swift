@@ -88,10 +88,28 @@ public nonisolated struct AskTimeWords: Sendable {
     ///
     /// Its components are the ones said, so 90 minutes stay minutes, and an
     /// hour and a half is an hour and 30 minutes. Add one to a date with the
-    /// calendar, which knows how long a day or a month is.
+    /// calendar, which knows how long a day or a month is. `duration(in:now:)`
+    /// reads the same words as one length of time.
     public func length(in text: String) -> AskReading<DateComponents> {
         let named = AskHourReader(lexicon.tokens(text), lexicon: lexicon).lengths()
         return .of(named.lengths.map(\.components).uniqued(), isUnsure: named.isUnsure)
+    }
+
+    /// The length `text` names, said at `now`, as a length of time: what an
+    /// action that needs one takes (`AskNeed.length(_:in:)`). 90 minutes and an
+    /// hour and a half are the same one.
+    ///
+    ///     guard case .said(let length) = words.duration(in: "for four hours", now: .now) else { … }
+    ///     return await context.offer(actions.mute.request(service, length), from: actions.all)
+    ///
+    /// A day is 24 hours and a week seven days, on a day the clocks change too,
+    /// as `Duration.UnitsFormatStyle` counts them. So "a day" is the day a list
+    /// of choices has. A month is as many of those days as the one that begins
+    /// at `now`.
+    public func duration(in text: String, now: Date) -> AskReading<Duration> {
+        let named = AskHourReader(lexicon.tokens(text), lexicon: lexicon).lengths()
+        let durations = named.lengths.compactMap { duration(of: $0.components, from: now) }.uniqued()
+        return .of(durations, isUnsure: named.isUnsure || durations.isEmpty && !named.lengths.isEmpty)
     }
 
     /// The date a day said at `now` is, from its midnight to the next, or a
@@ -114,6 +132,19 @@ public nonisolated struct AskTimeWords: Sendable {
         let named = AskDayReader(lexicon.tokens(text), lexicon: lexicon).days()
         let dates = named.days.flatMap { dates(of: $0, now: now) }.uniqued()
         return .of(dates, isUnsure: named.isUnsure || dates.isEmpty && !named.days.isEmpty)
+    }
+
+    // MARK: Lengths
+
+    /// Nil for more months than the calendar has.
+    private func duration(of length: DateComponents, from now: Date) -> Duration? {
+        var days = (length.day ?? 0) + 7 * (length.weekOfYear ?? 0)
+        if let months = length.month {
+            guard let end = calendar.date(byAdding: .month, value: months, to: now),
+                  let long = calendar.dateComponents([.day], from: now, to: end).day else { return nil }
+            days += long
+        }
+        return .seconds(60 * ((length.minute ?? 0) + 60 * ((length.hour ?? 0) + 24 * days)))
     }
 
     // MARK: Dates

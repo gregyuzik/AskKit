@@ -62,6 +62,9 @@ nonisolated public struct AskActionProblem: Sendable, Equatable, CustomStringCon
         /// The sample doesn't suit its action: it can't be read back, is
         /// refused, or fails.
         case sample
+        /// It can be done, and says that it can't while some of what it needs
+        /// isn't known, so no menu offers it.
+        case refusedEarly
         /// It ran and nothing the test reads was changed.
         case changedNothing
         /// It changed something and kept nothing to undo it with.

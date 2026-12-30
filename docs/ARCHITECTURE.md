@@ -969,7 +969,8 @@ budgets were measured with is a notice, once a process.
 phrases of the calendar's language and of English: AskKit's own lists (`AskTimeLanguages`), with the names of
 the weekdays, months and halves of the day from the calendar and the number words from `NumberFormatter`.
 `AskDayReader` finds the days and the parts of the day, `AskDateReader` the dates with a month, and
-`AskHourReader` the hours and the lengths, each bound turned round by a "not" that is its own. The
+`AskHourReader` the hours and the lengths (`duration(in:now:)` is a length as one `Duration`, for an action's
+need), each bound turned round by a "not" that is its own. The
 longest phrase at a place wins, so a list also holds phrases that only contain a day's word and name none.
 What Apple's own parsers leave open is in `AskTimeWords`'s doc comment. These word lists stand beside house
 rule 7: they cover all 25 languages, and they read a value out of words the model has already picked for an
@@ -1181,6 +1182,28 @@ one of its turns decoded.
 before left. Chats saved while the domain was `.thread` stay on disk: only the host knows it has moved for
 good, so it deletes them, with `AskConversationStore.deleteSavedChats()`.
 
+**An undo value too heavy for its turn is a file of its own** (`AskUndoFiles`): one over
+`AskProposal.maxPayloadBytes` goes in `ask-thread-undo/<id>.json` beside the thread, and the turn holds the
+id. A chat's file is written again whole at every turn and tap and read whole at every launch, so a heavy
+value in it would be paid for each time.
+- **Written before the change is said to be made.** The file is on disk before the turn, or the card, says so.
+  A quit between the two leaves a file no chat names, and a card read back with its outcome unknown, as a quit
+  before the turn's save always has. Where the disk refuses the file, the value goes in the turn after all: the
+  change is made by then, and the turn takes both to disk or neither.
+- **A file belongs to the chats that name it, and nothing else says when it can go.** A chat leaves in many
+  ways: deleted, the oldest past the cap, cut to its newest 50 turns, saved again by a version that leaves the
+  record out. So no way has a removal of its own to forget. After each, after an undo and at a launch, the keeper
+  lists the files and takes away those nothing names (`AskChatKeeper.tidyUndos(beside:)`), in the queue the
+  chats are written in, so none is between two files as they are read.
+- **Named in the bytes.** A chat this version can't decode, or one set aside, can be read by another, so the id
+  is looked for in each file's text. A chat that can't be read at all, as on a locked device, may name any of
+  them, so then none goes, and the next tidying settles it.
+- **In use, it stays.** An undo that is out has its value in memory, and the host may refuse, which leaves the
+  change to undo again. So the file outlasts the asking, and goes after it if the chat was deleted meanwhile.
+- **Two stores over one thread** is the misuse the store warns of: a chat on one's screen can be on disk
+  nowhere, so neither tidies while the other is alive.
+- **Delete All Chats and `deleteSavedChats()`** remove every one, named or not.
+
 **The files are the store's alone.** `AskThreadStore`, `AskThreadArchive` and `AskFeedbackAttachments` read
 and write only for `AskConversationStore`, with `package` reads and writes: the rules above live in its keeper
 (`AskChatKeeper`), and a host's own `clear()` could delete a chat's only copy. A host builds the three only to
@@ -1258,7 +1281,10 @@ So does one whose outcome this build can't decode, such as a case a later AskKit
 undo value with the line (`AskPerformed`), which is saved with the turn (`AskUndoRecord`), and AskKit hands
 both back to `AskDomain.undo(_:of:)` when the reader asks. AskKit can't know what else has changed since, so
 the host compares and may refuse with a line of its own: the change stands, the card says why under what it
-did, and Undo is offered again.
+did, and Undo is offered again. The value can weigh 8 MiB (`AskPerformed.maxUndoBytes`); a heavy one is in a
+file ([Persistence and history](#persistence-and-history)). Where that file has gone, the card says that the
+change can no longer be undone and offers it no more, and the host isn't asked; where it can't be read now, as on
+a locked device, nothing was undone and Undo is offered again.
 
 - **At most once for each time it is asked**, by a yes's rule. `.undoing` is saved before the host is asked;
   a write the disk refuses, or whose chat ends first, undoes nothing; and one read back with nothing carrying
@@ -1287,7 +1313,7 @@ did, and Undo is offered again.
 - **An earlier AskKit reads the file.** A change keeps the outcome `.confirmed` it had, with the undo record
   in a key of its own that an earlier version leaves out: it shows the change as done, with no Undo. It reads
   `.undoing` and `.undone` as the unknown outcome above. A turn it saves again loses the record, and with it
-  the Undo.
+  the Undo, and a value it had in a file is removed at the next launch of a version that knows of the folder.
 
 #### What a card opens
 
@@ -1335,7 +1361,19 @@ way, a button's too, so a host's test of an action covers what a saved card does
 **A request is values by name, not the host's own type.** `AskNeed` writes and reads both ways, so what a
 form, a shortcut or a model fills in by name is what a button's typed call makes, and one check holds them all
 to the ranges and choices the host wrote. A request carries its action's id, and one with a missing, unknown
-or misfitting value is refused whole.
+or misfitting value is refused whole. **That holds for a card saved before the needs changed**: a length dropped
+since, or a range narrowed, makes its request one nobody has checked, so confirming it does nothing and says that
+the app can no longer do that. A confirmed card isn't read again. It shows what was saved with it, and its Undo
+rests on the action's id and the undo value alone, so a change made under the old needs is still taken back.
+
+**One value can be asked about alone.** A need holds a check of its own (`AskNeed.refusing(_:)`), so "can this
+one be muted at all?" is asked before the rest is chosen (`AskAction.refusal(knowing:)`), with nothing made up to
+stand for it. The action's own `refusal:` is for what no one value decides, and is asked with nil until every
+value is there. A run asks both.
+
+**A length is kept as its seconds**, a number, so a request that held a number of seconds reads as one. It is
+seconds and not `DateComponents`, since "a month" is no length until it is known from when: `AskTimeWords` turns
+the reader's words into one, from now, with every day 24 hours long.
 
 **A change can't be written without its undo**, since a card or Siri can make it on a word misheard. The
 initializer asks for both, and `AskChange` has no case for a change that can't be taken back. What can't be is
@@ -1345,7 +1383,10 @@ an opening: the app's own page, with its own confirmation.
 so: what is on screen is a screen's to know, and an intent can run with none.
 
 **The card adds nothing to it.** An action's request is the card's payload, and its undo value is the turn's,
-as bytes, so both weigh what they would have. `AskSettingRequest` keeps its own payload and its own list,
+as bytes, so both weigh what they would have. What the card says is the action's too, written from the request
+where it gives `button:` and `consequence:`. A place other than a chat that keeps an undo value keeps the bytes
+itself: `AskActions` writes no file, and an intent's undo is in its undo manager, in memory, for as long as that
+lasts. `AskSettingRequest` keeps its own payload and its own list,
 which saved chats and hosts have, and `AskSetting.action` puts a setting in a host's list of actions. The list
 reads no payload but its own: a host says which action a setting's card, or one from before it had actions,
 asks for (`perform(_:)` over a request), so an id two lists share never runs the wrong one.
@@ -2429,7 +2470,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
 - **proposal**: an action a tool offers (`AskProposal`), which the app carries out, or hands to its own
   editor, only once the reader confirms its card, which in a conversation is the whole answer.
 - **undo record**: what a card keeps of a change it made so it can be undone (`AskUndoRecord`): the host's
-  undo value, how often it was asked for, and why the last undo or redo came to nothing.
+  undo value or the id of the file it is in, how often it was asked for, and why the last undo or redo came to
+  nothing.
 - **question kind**: what kind of question the model says it answered (`AskQuestionKind`), one of
   eleven words such as `count` and `pick`, which decides whether the answer shows tiles (house rule 7).
   A domain names its kinds by their static members (`questionKinds`); a chat file keeps each as its

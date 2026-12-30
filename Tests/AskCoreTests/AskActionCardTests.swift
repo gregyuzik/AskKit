@@ -119,7 +119,62 @@ struct AskActionCardTests {
 
     /// An action whose undo fits is one whose card has an Undo.
     @Test func aCardKeepsWhateverUndoAnActionDoes() {
-        #expect(AskActionUndo.maxBytes == AskProposal.maxPayloadBytes)
+        #expect(AskPerformed.maxUndoBytes == AskActionUndo.maxBytes)
+        #expect(AskPerformed.maxUndoBytes < AskStoredFile.maxBytes, "And its file reads back.")
+    }
+
+    // MARK: A card from before its action changed
+
+    /// Muting a service, as one version of the app has it. The next takes other
+    /// lengths, and one after that has no such action.
+    @MainActor private final class Muted {
+        /// For how many seconds each is muted.
+        var services: [String: Double] = [:]
+
+        nonisolated func actions(_ length: AskNeed<Duration>) -> AskActionList { AskActionList { mute(length) } }
+
+        nonisolated func mute(_ length: AskNeed<Duration>) -> AskAction<(String, Duration), AskRewrite<Double?>> {
+            AskAction(
+                id: "mute", title: "Mute", detail: "Its alerts wait.", systemImage: "bell.slash", needs: .all(.thing("service"), length),
+                button: { "Mute for \($1.components.seconds / 3_600) Hours" }, consequence: { service, _ in "\(service)'s badge goes too." },
+                change: { @MainActor [self] service, length in
+                    let seconds = Double(length.components.seconds)
+                    return .changed("Muted.", undo: AskRewrite(before: services.updateValue(seconds, forKey: service), after: seconds))
+                },
+                undo: { @MainActor [self] (mute: AskRewrite<Double?>) in
+                    mute.putBack(over: services["mail"]) { services["mail"] = $0 }
+                }
+            )
+        }
+    }
+
+    @Test func aCardsButtonAndWhatFollowsAreForWhatItOffers() async throws {
+        let muted = Muted(), hours = AskNeed<Duration>.length("seconds", in: .seconds(3_600)...(.seconds(86_400)))
+        let card = try await muted.actions(hours).proposal(for: muted.mute(hours).request("mail", .seconds(14_400)))
+        #expect(card.title == "Mute" && card.actionLabel == "Mute for 4 Hours" && card.detail == "mail's badge goes too.")
+    }
+
+    /// A range narrowed or an option dropped since the card was offered: it is
+    /// refused whole, changing nothing, and what it did before is still undone,
+    /// since that rests on the action's id and its undo value alone.
+    @Test(arguments: [
+        AskNeed<Duration>.length("seconds", in: .seconds(60)...(.seconds(3_600))), .length("seconds", oneOf: [.seconds(3_600)]),
+        .length("minutes", in: .seconds(60)...(.seconds(86_400)))
+    ]) func aCardWhoseRequestNoLongerFitsDoesNothingAndIsStillUndone(now narrowed: AskNeed<Duration>) async throws {
+        let muted = Muted(), before = AskNeed<Duration>.length("seconds", in: .seconds(60)...(.seconds(86_400)))
+        let card = try kept(await muted.actions(before).proposal(for: muted.mute(before).request("mail", .seconds(14_400))))
+        let done = try await muted.actions(before).perform(card)
+
+        let newer = muted.actions(narrowed)
+        #expect(try await newer.undo(done, of: card) == nil)
+        #expect(muted.services.isEmpty)
+        await #expect(throws: AskProposalFailure(line: "This app can no longer do that.")) { try await newer.perform(card) }
+        #expect(muted.services.isEmpty)
+        #expect(try muted.mute(narrowed).input(of: #require(card.payload(as: AskActionRequest.self))) == nil)
+
+        // And one the app has dropped is neither done nor undone.
+        await #expect(throws: AskProposalFailure(line: "This app can no longer do that.")) { try await AskActionList {}.perform(card) }
+        await #expect(throws: AskProposalFailure(line: "This app can no longer do that.")) { try await AskActionList {}.undo(done, of: card) }
     }
 
     #if canImport(FoundationModels) && !os(tvOS)

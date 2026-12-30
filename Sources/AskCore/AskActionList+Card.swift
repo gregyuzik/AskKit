@@ -19,8 +19,9 @@ public import AskActions
 /// `undo(_:of:)`), and a card `AskSettingTool` offered is its setting's
 /// (`AskSetting.action`).
 nonisolated extension AskActionList {
-    /// The card that offers `request`: titled with what it would do, and
-    /// confirmed with the action's own title. One that opens a sheet or a page
+    /// The card that offers `request`: titled with what it would do, with what
+    /// follows from it beneath, and confirmed with the button's words for it, or
+    /// the action's own title. One that opens a sheet or a page
     /// hands off to it (`AskProposalKind.handOff`), where the app's
     /// `AskHandOffRouter` reads what to open with `AskAction.input(of:)`.
     ///
@@ -32,8 +33,8 @@ nonisolated extension AskActionList {
         return try AskProposal(
             kind: action.needsApp ? .handOff : .perform,
             title: await summary(of: request) ?? action.title,
-            detail: action.detail,
-            actionLabel: action.title,
+            detail: await consequence(of: request),
+            actionLabel: await button(of: request) ?? action.title,
             systemImage: action.systemImage,
             payload: request
         )

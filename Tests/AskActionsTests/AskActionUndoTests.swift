@@ -94,10 +94,12 @@ struct AskActionUndoTests {
         #expect(shelf.books["dune"]?.borrower == "Ana")
     }
 
-    /// The change is made by then, so it is said to be, with no undo.
+    /// Every item of a bulk change goes with it, on the undo manager's stack or
+    /// in a file. Past 8 MiB the change is made by then, so it is said to be,
+    /// with no undo.
     @Test func anUndoValueTooLongToKeepIsLeftOut() async throws {
         let action = AskAction(
-            id: "write", title: "Write", systemImage: "pencil", needs: .text("text", upTo: 10_000),
+            id: "write", title: "Write", systemImage: "pencil", needs: .text("text", upTo: .max),
             change: { .changed("Written.", undo: $0) }, undo: { (_: String) in .undone })
         let list = AskActionList { action }
         let most = String(repeating: "a", count: AskActionUndo.maxBytes - 2)

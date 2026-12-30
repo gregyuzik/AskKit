@@ -31,9 +31,8 @@ nonisolated struct DemoLibraryActions: Sendable {
             title: "Mark as lent",
             detail: "It stays with your books, marked as out on loan.",
             systemImage: "book.closed",
-            needs: .thing("book"),
+            needs: Self.book,
             summary: { DemoRow.withID($0).map { "Mark \($0.displayTitle) as lent" } },
-            refusal: Self.isOnTheShelf,
             change: { @MainActor id in
                 guard loans.loans[id] == nil else { return .unchanged("\(Self.title(id)) is already marked as lent.") }
                 return .changed("Marked \(Self.title(id)) as lent.", undo: loans.change(id, to: UUID().uuidString))
@@ -48,9 +47,8 @@ nonisolated struct DemoLibraryActions: Sendable {
             title: "Returned",
             guide: "mark a lent book as returned",
             systemImage: "book",
-            needs: .thing("book"),
+            needs: Self.book,
             summary: { DemoRow.withID($0).map { "Mark \($0.displayTitle) as returned" } },
-            refusal: Self.isOnTheShelf,
             change: { @MainActor id in
                 guard loans.loans[id] != nil else { return .unchanged("\(Self.title(id)) isn't out on loan.") }
                 return .changed("\(Self.title(id)) is back.", undo: loans.change(id, to: nil))
@@ -66,9 +64,8 @@ nonisolated struct DemoLibraryActions: Sendable {
             title: "Write a review",
             detail: "It shows on the book's page.",
             systemImage: "square.and.pencil",
-            needs: .thing("book"),
+            needs: Self.book,
             summary: { DemoRow.withID($0).map { "Review \($0.displayTitle)" } },
-            refusal: Self.isOnTheShelf,
             opens: .sheet,
             undo: { @MainActor (edit: DemoReviewEdit) in reviews.undo(edit) }
         )
@@ -89,9 +86,9 @@ nonisolated struct DemoLibraryActions: Sendable {
 
     private static func title(_ id: String) -> String { DemoRow.withID(id)?.displayTitle ?? "It" }
 
-    private static let isOnTheShelf: @Sendable (String?) async -> String? = { id in
-        guard let id, DemoRow.withID(id) == nil else { return nil }
-        return "That isn't on the shelf any more."
+    /// One of the library's books.
+    private static let book = AskNeed<String>.thing("book").refusing { id in
+        DemoRow.withID(id) == nil ? "That isn't on the shelf any more." : nil
     }
 }
 

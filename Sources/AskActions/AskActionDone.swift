@@ -28,9 +28,11 @@ nonisolated public struct AskActionDone: Sendable, Equatable {
 /// It can be saved, and used weeks later, in a newer version of the app
 /// (`AskActionList.undo(_:)`).
 nonisolated public struct AskActionUndo: Codable, Sendable, Hashable {
-    /// The most the app's value may weigh as JSON: ids, what was there and what
-    /// was written fit many times over.
-    public static var maxBytes: Int { 4_096 }
+    /// The most the app's value may weigh as JSON, 8 MiB: every thing a change
+    /// to a whole library made, or what a deleted thing held. An undo manager
+    /// keeps it in memory, and AskKit's chats keep a heavy one in a file of its
+    /// own, away from the card.
+    public static var maxBytes: Int { 8 << 20 }
 
     /// The id of the action that made the change.
     public let action: String
