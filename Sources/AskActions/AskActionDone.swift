@@ -136,7 +136,7 @@ nonisolated enum AskActionWords {
     }
 
     static var unknown: String {
-        String(localized: "This app can't do that any more.", bundle: #bundle,
+        String(localized: "This app can no longer do that.", bundle: #bundle,
                comment: "Said when the reader asks for something an older version of the app offered, or to undo it, and this version no longer has it. Shown on a card or a message, or said by Siri.")
     }
 
@@ -146,7 +146,7 @@ nonisolated enum AskActionWords {
     }
 
     static var gone: String {
-        String(localized: "This isn't here any more, so nothing was put back.", bundle: #bundle,
+        String(localized: "This is no longer here, so nothing was put back.", bundle: #bundle,
                comment: "Said when the reader chose Undo on a change the app made, and the thing it changed has since been deleted for good, so Undo did nothing. “This” is whatever was changed: a book, a note.")
     }
 

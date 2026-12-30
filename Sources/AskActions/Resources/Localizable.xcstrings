@@ -156,13 +156,13 @@
         }
       }
     },
-    "This app can't do that any more." : {
+    "This app can no longer do that." : {
       "comment" : "Said when the reader asks for something an older version of the app offered, or to undo it, and this version no longer has it. Shown on a card or a message, or said by Siri.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This app can’t do that any more."
+            "value" : "This app can no longer do that."
           }
         }
       }
@@ -178,13 +178,13 @@
         }
       }
     },
-    "This isn't here any more, so nothing was put back." : {
+    "This is no longer here, so nothing was put back." : {
       "comment" : "Said when the reader chose Undo on a change the app made, and the thing it changed has since been deleted for good, so Undo did nothing. “This” is whatever was changed: a book, a note.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This isn’t here any more, so nothing was put back."
+            "value" : "This is no longer here, so nothing was put back."
           }
         }
       }
