@@ -1,0 +1,110 @@
+import AskActions
+import Foundation
+import Testing
+
+@testable import AskCore
+
+/// An action on a card: offered, confirmed and undone through its list.
+struct AskActionCardTests {
+    /// A shelf of one book.
+    @MainActor private final class Shelf {
+        var borrower: String?
+        var isClosed = false
+
+        nonisolated var lend: AskAction<(String, String), AskRewrite<String?>> {
+            AskAction(
+                id: "lend", title: "Mark as Lent", detail: "It stays with your books.", systemImage: "book.closed",
+                needs: .all(.thing("book"), .text("borrower")),
+                summary: { _, borrower in "Lend Dune to \(borrower)" },
+                refusal: { @MainActor [self] _ in isClosed ? "The shelf is closed." : nil },
+                change: { @MainActor [self] _, borrower in
+                    defer { self.borrower = borrower }
+                    return .changed("Lent.", undo: AskRewrite(before: self.borrower, after: borrower))
+                },
+                undo: { @MainActor [self] (loan: AskRewrite<String?>) in loan.putBack(over: borrower) { borrower = $0 } }
+            )
+        }
+
+        nonisolated var review: AskAction<String, AskRewrite<String?>> {
+            AskAction(
+                id: "review", title: "Write a Review", systemImage: "square.and.pencil", needs: .thing("book"), opens: .sheet,
+                undo: { (_: AskRewrite<String?>) in .undone })
+        }
+
+        nonisolated var actions: AskActionList { AskActionList { lend; review } }
+    }
+
+    private let shelf = Shelf()
+
+    /// As a chat's file keeps it.
+    private func kept(_ proposal: AskProposal) throws -> AskProposal {
+        try JSONDecoder().decode(AskProposal.self, from: JSONEncoder().encode(proposal))
+    }
+
+    @Test func aCardIsAnActionsOwnWords() async throws {
+        let id = UUID()
+        let card = try await shelf.actions.proposal(for: shelf.lend.request("dune", "Ana"), id: id)
+        #expect(card.id == id)
+        #expect(card.kind == .perform)
+        #expect(card.title == "Lend Dune to Ana")
+        #expect(card.detail == "It stays with your books.")
+        #expect(card.actionLabel == "Mark as Lent")
+        #expect(card.systemImage == "book.closed")
+        #expect(shelf.borrower == nil)
+    }
+
+    @Test func aSavedCardIsCarriedOutAndUndone() async throws {
+        let card = try kept(await shelf.actions.proposal(for: shelf.lend.request("dune", "Ana")))
+        let performed = try await shelf.actions.perform(card)
+        #expect(performed.line == "Lent.")
+        #expect(shelf.borrower == "Ana")
+        // The undo is kept with the turn as its bytes.
+        let restored = AskPerformed(performed.line, encodedUndo: performed.encodedUndo)
+        #expect(try await shelf.actions.undo(restored, of: card) == nil)
+        #expect(shelf.borrower == nil)
+        await #expect(throws: AskProposalFailure(line: AskUndoOutcome.changedSince.line)) {
+            try await shelf.actions.undo(restored, of: card)
+        }
+    }
+
+    @Test func aCardForWhatAScreenOpensHandsOff() async throws {
+        let card = try kept(await shelf.actions.proposal(for: shelf.review.request("dune")))
+        #expect(card.kind == .handOff)
+        #expect(card.title == "Write a Review")
+        let request = try #require(card.payload(as: AskActionRequest.self))
+        #expect(shelf.review.input(of: request) == "dune")
+        #expect(shelf.lend.input(of: request) == nil)
+        // What the sheet reports, and its Undo.
+        let performed = AskPerformed(shelf.review.done("Saved.", undo: AskRewrite(before: nil, after: "Good.")))
+        #expect(performed.line == "Saved.")
+        #expect(try await shelf.actions.undo(performed, of: card) == nil)
+        #expect(!AskPerformed(AskActionDone("Seen.")).hasUndo)
+    }
+
+    /// Refused as it is offered, and refused as it is confirmed where it was
+    /// offered before.
+    @Test func whatCantBeDoneNowSaysWhy() async throws {
+        let card = try await shelf.actions.proposal(for: shelf.lend.request("dune", "Ana"))
+        shelf.isClosed = true
+        let refused = await #expect(throws: AskActionFailure.self) {
+            try await shelf.actions.proposal(for: shelf.lend.request("dune", "Ana"))
+        }
+        #expect(refused?.line == "The shelf is closed.")
+        await #expect(throws: AskProposalFailure(line: "The shelf is closed.")) { try await shelf.actions.perform(card) }
+    }
+
+    /// An app has other cards, and one of theirs is never an action's.
+    @Test func anotherKindOfCardIsNotAnActions() async throws {
+        let setting = try AskProposal(title: "Daily Pick", actionLabel: "Turn On", payload: AskSettingRequest(setting: "lend", on: true))
+        await #expect(throws: AskProposalFailure()) { try await shelf.actions.perform(setting) }
+        await #expect(throws: AskProposalFailure()) {
+            try await shelf.actions.undo(AskPerformed("Lent.", undo: AskRewrite<String?>(before: nil, after: nil)), of: setting)
+        }
+        #expect(try await shelf.actions.proposal(for: shelf.lend.request("dune", "Ana")).payload(as: AskSettingRequest.self) == nil)
+    }
+
+    /// An action whose undo fits is one whose card has an Undo.
+    @Test func aCardKeepsWhateverUndoAnActionDoes() {
+        #expect(AskActionUndo.maxBytes == AskProposal.maxPayloadBytes)
+    }
+}

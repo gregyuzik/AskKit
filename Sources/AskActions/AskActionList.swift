@@ -52,11 +52,12 @@ nonisolated public struct AskActionList: Sendable {
         return offered
     }
 
-    /// Why `request` can't be run now, in the reader's language, or nil where
-    /// it can.
-    nonisolated(nonsending) public func refusal(of request: AskActionRequest) async -> String? {
-        guard let action = self[request.action] else { return AskActionFailure(.unknown).line }
-        return await action.problem(with: request)?.line
+    /// Why `request` can't be run now, with the line to say, or nil where it
+    /// can.
+    nonisolated(nonsending) public func refusal(of request: AskActionRequest) async -> AskActionFailure? {
+        guard let action = self[request.action] else { return AskActionFailure(.unknown) }
+        guard action.fits(request) else { return AskActionFailure(.unreadable) }
+        return await action.refuse(request).map { AskActionFailure(.refused, line: $0) }
     }
 
     /// What running `request` would do, in a few words: a card's title, or what
@@ -74,9 +75,8 @@ nonisolated public struct AskActionList: Sendable {
     /// open, and fails here (`AskActionFailure.Reason.opens`).
     @discardableResult
     nonisolated(nonsending) public func run(_ request: AskActionRequest) async throws(AskActionFailure) -> AskActionDone {
-        guard let action = self[request.action] else { throw AskActionFailure(.unknown) }
-        if let problem = await action.problem(with: request) { throw problem }
-        guard let work = action.work else { throw AskActionFailure(.opens) }
+        if let refusal = await refusal(of: request) { throw refusal }
+        guard let action = self[request.action], let work = action.work else { throw AskActionFailure(.opens) }
         do {
             return try await work(request)
         } catch {
@@ -150,7 +150,7 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     }
 
     private let words: Words
-    private let fits: @Sendable (AskActionRequest) -> Bool
+    let fits: @Sendable (AskActionRequest) -> Bool
     let sumUp: nonisolated(nonsending) @Sendable (AskActionRequest) async -> String?
     let refuse: nonisolated(nonsending) @Sendable (AskActionRequest?) async -> String?
     let work: (nonisolated(nonsending) @Sendable (AskActionRequest) async throws -> AskActionDone)?
@@ -173,11 +173,6 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
         self.refuse = refuse
         self.work = work
         self.takeBack = takeBack
-    }
-
-    nonisolated(nonsending) func problem(with request: AskActionRequest) async -> AskActionFailure? {
-        guard fits(request) else { return AskActionFailure(.unreadable) }
-        return await refuse(request).map { AskActionFailure(.refused, line: $0) }
     }
 }
 

@@ -17,7 +17,7 @@ struct AskActionRequestTests {
     @Test func aRequestIsSavedAsItsActionAndItsValuesByName() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
-        let saved = String(decoding: try encoder.encode(shelf.lend.request("dune", "Ana")), as: UTF8.self)
+        let saved = try #require(String(bytes: encoder.encode(shelf.lend.request("dune", "Ana")), encoding: .utf8))
         #expect(saved == #"{"action":"lend","kind":"action","values":{"book":"dune","borrower":"Ana"}}"#)
         #expect(try request(saved) == shelf.lend.request("dune", "Ana"))
     }

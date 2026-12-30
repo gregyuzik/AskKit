@@ -55,7 +55,7 @@ nonisolated extension AskActionList {
     nonisolated(nonsending) private func check<State: Equatable>(_ sample: AskActionSample, reading state: () async throws -> State) async throws {
         // As a chat or a shortcut keeps it.
         let request = try JSONDecoder().decode(AskActionRequest.self, from: JSONEncoder().encode(sample.request))
-        if let line = await refusal(of: request) { throw Found(kind: .sample, what: "it is refused, saying “\(line)”") }
+        if let refusal = await refusal(of: request) { throw Found(kind: .sample, what: "it is refused, saying “\(refusal.line)”") }
         guard let changeSince = sample.changeSince else {
             guard self[request.action]?.needsApp == true else {
                 throw Found(kind: .sample, what: "it changes something, so its sample has to say how that could change again")

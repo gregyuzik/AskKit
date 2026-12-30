@@ -56,7 +56,7 @@ struct AskActionListTests {
     @Test func aRefusedActionIsNeitherOfferedNorRun() async {
         #expect(await shelf.actions.offered().map(\.id) == ["lend", "theme", "rate", "statistics"])
         #expect(await shelf.actions.refusal(of: shelf.lend.request("dune", "Ana")) == nil)
-        #expect(await shelf.actions.refusal(of: shelf.lend.request("ulysses", "Ana")) == "That book isn't here.")
+        #expect(await shelf.actions.refusal(of: shelf.lend.request("ulysses", "Ana"))?.line == "That book isn't here.")
         let failed = await #expect(throws: AskActionFailure.self) {
             try await shelf.actions.run(shelf.lend.request("ulysses", "Ana"))
         }
@@ -67,7 +67,7 @@ struct AskActionListTests {
         #expect(await shelf.actions.offered().map(\.id) == ["theme", "rate", "statistics"])
         _ = await #expect(throws: AskActionFailure.self) { try await shelf.actions.run(shelf.lend.request("dune", "Ana")) }
         #expect(shelf.books["dune"]?.borrower == nil)
-        #expect(await shelf.actions.refusal(of: AskActionRequest(action: "gone")) == AskActionFailure(.unknown).line)
+        #expect(await shelf.actions.refusal(of: AskActionRequest(action: "gone")) == AskActionFailure(.unknown))
     }
 
     @Test func aMistakeInAListIsNamedAndItsFirstActionKept() {
