@@ -328,10 +328,10 @@ same thing could change again meanwhile, and a way to read everything the action
 ```
 
 It runs each action, undoes it and compares, asks for the undo again, then runs it once more, changes the
-thing in between and checks that the undo leaves that alone. It asks each as a menu does too, with nothing chosen
-and with one value known, and names one that says no there and could be done. An action with no sample is a problem too, so
-the test fails when someone adds one and forgets it. The list's own mistakes, such as two actions with one
-id, are named as well.
+thing in between and checks that the undo leaves that alone. It also asks as a menu does, with nothing chosen
+and with one value known, and names an action that is refused then though it can be done. An action with no
+sample is a problem too, so the test fails when someone adds one and forgets it. The list's own mistakes, such
+as two actions with one id, are named as well.
 
 ## What is saved
 
@@ -347,7 +347,7 @@ saved is checked against what the action needs now, since only that is known to 
 | Since it was saved | A request | An undo value |
 |---|---|---|
 | A need was added that is `.optional`, a range widened, a choice added | Runs | Undoes |
-| A choice dropped, a range narrowed, a value renamed, a need added that isn't optional | Is refused, "This app can no longer do that.", and nothing is done | Undoes: it rests on the action's `id` and on the value's own type |
+| A choice dropped, a range narrowed, a value renamed or no longer needed, a need added that isn't optional | Is refused, "This app can no longer do that.", and nothing is done | Undoes: it rests on the action's `id` and on the value's own type |
 | The type of the undo value changed so that the old one doesn't decode | Runs | Is `.unknown` |
 | The action is gone | Is refused | Is `.unknown` |
 
