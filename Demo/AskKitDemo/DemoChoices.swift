@@ -1,0 +1,98 @@
+import Foundation
+
+import AskActions
+import SwiftUI
+
+/// What the reader has set about their things: a rating, a note, what stays
+/// out of the picks, the bag, and the library's own settings. The actions
+/// change it (`DemoLibraryActions`), and the settings card lists it
+/// (`DemoChoicesSection`). Kept between launches as the loans are (`DemoLoans`).
+@Observable
+final class DemoChoices {
+    nonisolated struct Values: Codable, Sendable {
+        /// By the thing's id, as the notes and the rests are.
+        var ratings: [String: Int] = [:]
+        var notes: [String: String] = [:]
+        /// Until when a thing stays out of the picks.
+        var rests: [String: Date] = [:]
+        var bag: [String] = []
+        var order = Order.year
+        var dailyPick = false
+        var quietHours: AskHours?
+    }
+
+    nonisolated enum Order: String, Codable, Sendable, CaseIterable {
+        case year, title, kind
+
+        var name: String {
+            switch self {
+            case .year: "By Year"
+            case .title: "By Title"
+            case .kind: "By Kind"
+            }
+        }
+    }
+
+    private(set) var values: Values
+
+    @ObservationIgnored private let defaults: UserDefaults?
+
+    static let defaultsKey = "demo.choices"
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        values = defaults?.data(forKey: Self.defaultsKey).flatMap { try? JSONDecoder().decode(Values.self, from: $0) } ?? Values()
+    }
+
+    /// Set one of them, and return what puts it back.
+    @discardableResult
+    func set<Value: Codable & Equatable & Sendable>(_ part: WritableKeyPath<Values, Value>, to value: Value) -> AskRewrite<Value> {
+        defer {
+            values[keyPath: part] = value
+            defaults?.set(try? JSONEncoder().encode(values), forKey: Self.defaultsKey)
+        }
+        return AskRewrite(before: values[keyPath: part], after: value)
+    }
+
+    /// Put `part` back as it was before `change`, unless it has been set since.
+    func undo<Value: Codable & Equatable & Sendable>(_ change: AskRewrite<Value>, of part: WritableKeyPath<Values, Value>) -> AskUndoOutcome {
+        change.putBack(over: values[keyPath: part]) { set(part, to: $0) }
+    }
+}
+
+/// One thing's rating, note or rest as it was, and as an action left it.
+nonisolated struct DemoThingChange<Value: Codable & Equatable & Sendable>: Codable, Sendable {
+    let thing: String
+    let value: AskRewrite<Value?>
+}
+
+/// What the chat's cards have set, where a host's own screens would show it.
+struct DemoChoicesSection: View {
+    let choices: DemoChoices
+
+    var body: some View {
+        Section {
+            let lines = lines
+            if lines.isEmpty {
+                Text(verbatim: "Nothing yet. Ask to rate something, or to turn the daily pick on.")
+                    .askDeemphasizedText()
+            } else {
+                ForEach(lines, id: \.self) { Text(verbatim: $0) }
+            }
+        } header: {
+            Text(verbatim: "Set in the Chat")
+        }
+    }
+
+    private var lines: [String] {
+        let values = choices.values
+        func each<Value>(_ part: [String: Value], _ line: (String, Value) -> String) -> [String] {
+            DemoRow.all.compactMap { row in part[row.id].map { line(row.title, $0) } }
+        }
+        return each(values.ratings) { "\($0): \($1) of 5" } + each(values.notes) { "\($0): “\($1)”" }
+            + each(values.rests) { "\($0) rests until \($1.formatted(date: .abbreviated, time: .omitted))" }
+            + (values.bag.isEmpty ? [] : ["In the bag: " + values.bag.compactMap { DemoRow.withID($0)?.title }.formatted(.list(type: .and))])
+            + (values.order == .year ? [] : ["Sorted \(values.order.name.lowercased())"]) + (values.dailyPick ? ["A pick every day"] : [])
+            + (values.quietHours.map { ["Quiet from \($0.from) to \($0.until)"] } ?? [])
+    }
+}

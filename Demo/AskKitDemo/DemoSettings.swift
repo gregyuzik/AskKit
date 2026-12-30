@@ -74,7 +74,8 @@ struct DemoSettingsItem: ViewModifier {
 
 /// The settings of the domain on screen: where `AskPrivateCloudCard` can
 /// actually be looked at, and under it what the domain's cards have changed:
-/// the library's books on loan, or the assistant's reminders.
+/// the library's books on loan and what else they set, or the assistant's
+/// reminders.
 ///
 /// The demo holds no Private Cloud Compute entitlement, so the card reads
 /// "isn't enabled in this build" here, and its other states only in a host that
@@ -88,7 +89,10 @@ struct DemoSettings: View {
     var body: some View {
         switch host.screen {
         case .library(let ask):
-            DemoSettingsForm(ask: ask) { DemoLoanSection(actions: ask.domain.actions) }
+            DemoSettingsForm(ask: ask) {
+                DemoLoanSection(actions: ask.domain.actions)
+                DemoChoicesSection(choices: ask.domain.actions.choices)
+            }
         case .assistant(let ask):
             DemoSettingsForm(ask: ask) { DemoReminderSection(list: ask.domain.actions.reminders) }
         }

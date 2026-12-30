@@ -33,8 +33,8 @@ nonisolated enum DemoLaunchArgument {
     /// domains' folders, once, at launch. The domain the demo was left on is
     /// forgotten too, so the launch opens on the library (or the assistant
     /// under `assistant`), and a switch from there is remembered as usual. So
-    /// are the books marked as lent (`DemoLoans`) and the reviews of them
-    /// (`DemoReviews`).
+    /// are the books marked as lent (`DemoLoans`), the reviews of them
+    /// (`DemoReviews`) and what else the cards set (`DemoChoices`).
     ///
     /// For the history test, which needs a domain that keeps its chats and a
     /// list holding only what the test filed itself. Read in Debug builds
