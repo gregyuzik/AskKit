@@ -122,9 +122,17 @@ struct AskTimeWordsAppleTests {
         }
     }
 
+    /// `length` counted from `now`, with every day 24 hours long.
+    private static func duration(of length: DateComponents, _ calendar: Calendar, from now: Date) throws -> Duration {
+        var gmt = calendar
+        gmt.timeZone = .gmt
+        return .seconds(try #require(gmt.date(byAdding: length, to: now)).timeIntervalSince(now))
+    }
+
     @Test("Lengths, spelled out", arguments: locales)
     func lengths(locale: String) throws {
         let words = try Self.words(locale)
+        let now = try Self.date(words.calendar, hour: 12)
         for unitsStyle in [DateComponentsFormatter.UnitsStyle.full, .spellOut] {
             let formatter = DateComponentsFormatter()
             formatter.calendar = words.calendar
@@ -143,6 +151,8 @@ struct AskTimeWordsAppleTests {
                     formatter.allowedUnits = units
                     guard let text = formatter.string(from: components) else { continue }
                     #expect(words.length(in: text).readings == [expected], "\(text)")
+                    // And as one length of time, which an action's need takes.
+                    #expect(try words.duration(in: text, now: now).readings == [Self.duration(of: expected, words.calendar, from: now)], "\(text)")
                 }
             }
         }

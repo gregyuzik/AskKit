@@ -1,3 +1,4 @@
+import AskActions
 import Foundation
 import Testing
 @testable import AskCore
@@ -100,5 +101,53 @@ struct AskTimeWordsDateTests {
         #expect(Self.starts(AskTimeWords(calendar: calendar).date(of: .today, now: now), calendar) == "01-13")
         calendar.timeZone = try #require(TimeZone(identifier: "Asia/Tokyo"))
         #expect(Self.starts(AskTimeWords(calendar: calendar).date(of: .today, now: now), calendar) == "01-14")
+    }
+}
+
+// MARK: - Lengths of time
+
+/// What the reader said, as the length an action needs.
+struct AskTimeWordsDurationTests {
+    private static let words = AskTimeWords(calendar: AskTimeWordsTests.calendar("en_US"))
+    /// January 31, 2027, at noon in New York.
+    private static let now = Date(timeIntervalSince1970: 1_801_414_800)
+
+    nonisolated private static func hours(_ hours: Int) -> Duration { .seconds(hours * 3_600) }
+
+    @Test(arguments: [
+        ("for half an hour", .said(.seconds(1_800))), ("for 90 minutes", .said(.seconds(5_400))),
+        ("an hour and a half", .said(.seconds(5_400))), ("for 4 hours", .said(hours(4))), ("for a day", .said(hours(24))),
+        ("for two weeks", .said(hours(14 * 24))), ("1 day and 2 hours", .said(hours(26))),
+        // The end of February, and of March.
+        ("for a month", .said(hours(28 * 24))), ("for 2 months", .said(hours(59 * 24))),
+        ("2 or 3 days", .unclear([hours(48), hours(72)])), ("until Friday", .notSaid), ("mute it", .notSaid)
+    ] as [(String, AskReading<Duration>)])
+    func aLengthIsRead(_ text: String, as expected: AskReading<Duration>) {
+        #expect(Self.words.duration(in: text, now: Self.now) == expected)
+    }
+
+    /// The clocks go forward on March 14, and a day is a day.
+    @Test func aDayIsAsLongWhenTheClocksChange() throws {
+        let now = try Date("2027-03-13T17:00:00Z", strategy: .iso8601)
+        #expect(Self.words.duration(in: "for a day", now: now) == .said(Self.hours(24)))
+        #expect(Self.words.duration(in: "for a month", now: now) == .said(Self.hours(31 * 24)))
+    }
+
+    /// More months than the calendar has years for.
+    @Test func aLengthNoCalendarHasIsUnclear() {
+        let reading = Self.words.duration(in: "for 999999999 months", now: .distantFuture)
+        #expect(reading == .unclear([]) || reading.readings.count == 1)
+    }
+
+    /// What is read fits what an action asks for, in a list or in a range.
+    @Test(arguments: [
+        ("for an hour", true), ("for 60 minutes", true), ("for a day", true), ("for a week", true), ("for two hours", false)
+    ]) func whatIsSaidFitsTheNeed(_ text: String, isAChoice: Bool) throws {
+        let choices = [Self.hours(1), Self.hours(24), Self.hours(7 * 24)]
+        let closed = AskAction(id: "mute", title: "", systemImage: "", needs: .length("for", oneOf: choices), opens: .page)
+        let free = AskAction(id: "mute", title: "", systemImage: "", needs: .length("for", in: Self.hours(1)...Self.hours(7 * 24)), opens: .page)
+        guard case .said(let length) = Self.words.duration(in: text, now: Self.now) else { return #expect(Bool(false)) }
+        #expect(closed.input(of: closed.request(length)) == (isAChoice ? length : nil))
+        #expect(free.input(of: free.request(length)) == length)
     }
 }

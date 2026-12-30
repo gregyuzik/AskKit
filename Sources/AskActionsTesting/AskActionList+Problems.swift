@@ -19,7 +19,9 @@ nonisolated extension AskActionList {
     /// Each sample's action is run and undone, and what the test reads has to
     /// be as it was. It is undone again, which has to do nothing. Then it is
     /// run once more, the thing is changed as the sample says, and the undo has
-    /// to leave that alone. An action no sample runs is named.
+    /// to leave that alone. An action no sample runs is named, and so is one
+    /// that says it can't be done before everything it needs is known, and then
+    /// can be.
     ///
     /// - Parameter reading: everything the actions can change, by value. What
     ///   it leaves out isn't checked.
@@ -56,6 +58,11 @@ nonisolated extension AskActionList {
         // As a chat or a shortcut keeps it.
         let request = try JSONDecoder().decode(AskActionRequest.self, from: JSONEncoder().encode(sample.request))
         if let refusal = await refusal(of: request) { throw Found(kind: .sample, what: "it is refused, saying “\(refusal.line)”") }
+        // As a menu asks, with nothing chosen, and with one thing.
+        for known in [[:]] + request.values.sorted(by: { $0.key < $1.key }).map({ [$0.key: $0.value] }) {
+            guard let refusal = await refusal(knowing: AskActionRequest(action: request.action, values: known)) else { continue }
+            throw Found(kind: .refusedEarly, what: "it can be done, and with \(known.keys.first.map { "only \($0)" } ?? "nothing") known it is refused, saying “\(refusal.line)”")
+        }
         guard let changeSince = sample.changeSince else {
             guard self[request.action]?.needsApp == true else {
                 throw Found(kind: .sample, what: "it changes something, so its sample has to say how that could change again")

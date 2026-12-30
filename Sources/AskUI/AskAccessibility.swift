@@ -318,6 +318,17 @@ nonisolated enum AskAnnouncement {
         )
     }
 
+    /// The card's line, under what it did, where the reader chose Undo and what
+    /// would take the change back is no longer kept (`AskUndoFiles`): the
+    /// change stands, and Undo is offered no more.
+    static var noLongerUndoable: String {
+        String(
+            localized: "This can no longer be undone",
+            bundle: #bundle,
+            comment: "Line on the card under an Ask answer when the reader chose Undo, and what the app had kept to put the change back with is gone, so the change stands for good. \"This\" is what the card changed, such as fifty books it moved to another shelf. Also spoken by VoiceOver."
+        )
+    }
+
     /// The card's line, under what it did, where the reader chose Undo and
     /// nothing says what came of it (`AskProposalPhase.undoUnknown`).
     static var undoUnknown: String {

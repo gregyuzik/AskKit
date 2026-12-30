@@ -34,12 +34,12 @@ import Testing
     @Test func anUndoValueThatCantBeKeptCostsOnlyTheUndo() throws {
         for performed in [
             AskPerformed("Done.", undo: Double.infinity), AskPerformed("Done.", undo: Data("{}".utf8)),
-            AskPerformed("Done.", undo: String(repeating: "a", count: AskProposal.maxPayloadBytes - 1))
+            AskPerformed("Done.", undo: String(repeating: "a", count: AskPerformed.maxUndoBytes - 1))
         ] {
             #expect(performed.line == "Done." && !performed.hasUndo)
         }
         // Two quotes more than the text, and at the cap to the byte.
-        #expect(AskPerformed("Done.", undo: String(repeating: "a", count: AskProposal.maxPayloadBytes - 2)).hasUndo)
+        #expect(AskPerformed("Done.", undo: String(repeating: "a", count: AskPerformed.maxUndoBytes - 2)).hasUndo)
     }
 
     // MARK: - A yes, an undo and a redo
@@ -65,6 +65,23 @@ import Testing
         let again = redoing.done(AskPerformed("Lent again.", undo: Self.shelf))
         #expect(again.outcome == .confirmed("Lent again.") && again.canUndo)
         #expect(again.askedToUndo?.undo?.asked == 3)
+    }
+
+    /// A value in a file follows the turn as one in the turn does, and never
+    /// both. Used or gone, it is named no more.
+    @Test func aValueInAFileGoesBackAndForthToo() throws {
+        let file = UUID()
+        let done = Self.done.keepingItsUndo(in: file)
+        #expect(done.canUndo && done.undo == AskUndoRecord(value: nil, kept: file))
+        let undoing = try #require(done.askedToUndo)
+        #expect(undoing.undo?.kept == file && undoing.undo?.value == nil)
+        #expect(undoing.cameToNothing("Edited since.").undo?.kept == file && undoing.cameToNothing(nil).canUndo)
+        #expect(undoing.undone(nil).undo == AskUndoRecord(value: nil, asked: 1))
+
+        let gone = undoing.canNoLongerBeUndone("It has gone.")
+        #expect(gone.outcome == .confirmed("Lent.") && gone.undo == AskUndoRecord(value: nil, asked: 1, refusal: .init(line: "It has gone.")))
+        #expect(!gone.canUndo && gone.askedToUndo == nil && !gone.canRedo)
+        #expect(gone.settles(undoing))
     }
 
     @Test func aChangeWithNoUndoIsWrittenAsItAlwaysWas() {
@@ -163,11 +180,14 @@ import Testing
     /// its Undo and nothing else.
     @Test func theUndoIsKeptWithTheTurn() throws {
         let undoing = try #require(Self.done.askedToUndo)
-        for state in [Self.done, undoing, undoing.undone("Back."), undoing.cameToNothing("Edited since."), undoing.cameToNothing(nil)] {
+        for state in [
+            Self.done, undoing, undoing.undone("Back."), undoing.cameToNothing("Edited since."), undoing.cameToNothing(nil),
+            Self.done.keepingItsUndo(in: UUID())
+        ] {
             let read = try JSONDecoder().decode(Entry.self, from: JSONEncoder().encode(copy(state)))
             #expect(read.proposalState == state)
         }
-        for damaged in [#"12"#, #"{"value":12,"asked":"x","line":[],"refusal":3}"#, "null"] {
+        for damaged in [#"12"#, #"{"value":12,"kept":"x","asked":"x","line":[],"refusal":3}"#, "null"] {
             let turn = #"{"question":"q","proposalOutcome":{"confirmed":{"_0":"Lent."}},"proposalUndo":\#(damaged)}"#
             let read = try JSONDecoder().decode(Entry.self, from: Data(turn.utf8))
             #expect(read.proposalOutcome == .confirmed("Lent.") && read.proposalState?.canUndo == false, "\(damaged)")
@@ -208,10 +228,12 @@ import Testing
         let undoing = try #require(Self.done.askedToUndo)
         let states = [
             Self.done, undoing, undoing.undone("Back."), undoing.cameToNothing("Edited since."),
-            try #require(undoing.undone(nil).askedToRedo)
+            try #require(undoing.undone(nil).askedToRedo), Self.done.keepingItsUndo(in: UUID())
         ]
         let read = try JSONDecoder().decode([TurnOf0120].self, from: JSONEncoder().encode(states.map(copy)))
-        #expect(read.map(\.outcome) == [.confirmed("Lent."), .performing, .performing, .confirmed("Lent."), .performing])
+        #expect(read.map(\.outcome) == [
+            .confirmed("Lent."), .performing, .performing, .confirmed("Lent."), .performing, .confirmed("Lent.")
+        ])
         #expect(read.map(\.question) == states.map { _ in "Lend it?" })
     }
 

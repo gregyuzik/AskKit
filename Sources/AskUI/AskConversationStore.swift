@@ -1401,6 +1401,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         guard let current = turn(id), let proposal = current.answer?.proposal,
               let state = change(current.proposalState) else { return nil }
         performingProposals.insert(id)
+        keeper.useUndo(of: state)
         update(id) { turn in
             turn.isPerformingProposal = true
             turn.proposalState = state
@@ -1422,22 +1423,29 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
             logger.error("a proposal's yes, undo or redo could not be saved with its chat, so it was not carried out")
             came = asked.state.cameToNothing(nil)
         } else {
-            came = await Self.carryOut(asked.state, of: asked.proposal, by: domain, logger: logger)
+            switch await keeper.change(undoneBy: asked.state) {
+            case .change(let performed):
+                came = await keeper.keepingItsUndoApart(
+                    Self.carryOut(asked.state, taking: performed, of: asked.proposal, by: domain, logger: logger)
+                )
+            case .gone: came = asked.state.canNoLongerBeUndone(AskAnnouncement.noLongerUndoable)
+            case .unreadable: came = asked.state.cameToNothing(nil)
+            }
         }
         await settleProposal(of: asked, with: came)?.value
     }
 
-    /// Carry `proposal` out, or undo it, off every actor, as `overview(of:)`
+    /// Carry `proposal` out, or undo `performed`, off every actor, as `overview(of:)`
     /// reads the overview: a plain `nonisolated async` perform runs where it is
     /// called from, and a slow one on the main actor would hitch the screen.
     /// Says what came of it: the domain's line, an `AskProposalFailure`'s, or a
     /// failure with no words of its own for any other error.
     @concurrent nonisolated private static func carryOut(
-        _ asked: AskProposalState, of proposal: AskProposal, by domain: Domain, logger: Logger
+        _ asked: AskProposalState, taking performed: AskPerformed?, of proposal: AskProposal, by domain: Domain, logger: Logger
     ) async -> AskProposalState {
         do {
             guard asked.outcome == .undoing else { return asked.done(try await domain.performWithUndo(proposal)) }
-            guard let performed = asked.performed else { return asked.cameToNothing(nil) }
+            guard let performed else { return asked.cameToNothing(nil) }
             return asked.undone(try await domain.undo(performed, of: proposal))
         } catch let failure as AskProposalFailure {
             return asked.cameToNothing(failure.line)
@@ -1460,6 +1468,9 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         weak var undoManager: UndoManager?
         /// Whether it has said anything.
         var hasSpoken = false
+        /// The last word waiting to be heard, where one waits for an undo value
+        /// to be written to its file (`listen(to:from:)`).
+        var hearing: Task<Void, Never>?
 
         init(_ asked: ProposalAsk, undoManager: UndoManager?) {
             self.asked = asked
@@ -1518,7 +1529,23 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         handOffs[turn.id] = handOff
         if awaitingTheOutcome, stillShows(asked.turn) { handOffFocus = turn.id }
         // Holds the store until the report goes, as a perform's task does.
-        report.heard { self.hear($0, from: handOff) }
+        report.heard { self.listen(to: $0, from: handOff) }
+    }
+
+    /// Hear what a hand-off said, once the file of an undo value too heavy for
+    /// its turn is written, and in the order it was said: at once where there is
+    /// no such value.
+    private func listen(to word: AskHandOffReport.Word, from handOff: HandOff) {
+        var came: AskProposalState?
+        if case .finished(let performed) = word { came = handOff.asked.state.done(performed) }
+        guard handOff.hearing != nil || came.map(keeper.keepsItsUndoApart) == true else {
+            return hear(word, from: handOff, finishing: came)
+        }
+        handOff.hearing = Task { [before = handOff.hearing] in
+            await before?.value
+            if let finished = came { came = await keeper.keepingItsUndoApart(finished) }
+            hear(word, from: handOff, finishing: came)
+        }
     }
 
     /// What a hand-off said, written onto its turn (`settleProposal`).
@@ -1530,16 +1557,19 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     ///
     /// **What came of it is announced as what opened goes**, not over what the
     /// reader is still in, and the card's line takes VoiceOver's focus then.
-    private func hear(_ word: AskHandOffReport.Word, from handOff: HandOff) {
+    ///
+    /// `came` is what the change it finished came to.
+    private func hear(_ word: AskHandOffReport.Word, from handOff: HandOff, finishing came: AskProposalState?) {
         let id = handOff.asked.turn.id
         let isTheLast = handOffs[id] === handOff
         switch word {
-        case .finished(let performed):
+        case .finished:
+            guard let came else { return }
             guard finishedHandOffs.insert(id).inserted else {
                 logger.error("a hand-off opened more than once finished more than once, and its card says only what the first one did")
-                return
+                return keeper.doneWithUndo(of: handOff.asked.state, into: came, for: self)
             }
-            settle(handOff, with: handOff.asked.state.done(performed), announcing: !isTheLast)
+            settle(handOff, with: came, announcing: !isTheLast)
             if !isTheLast { handOffs[id] = nil }
             // On the stack of the window it was opened from, as a perform's is.
             if let undoManager = handOff.undoManager, turn(id)?.canUndoProposal == true {
@@ -1629,7 +1659,9 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         }
         // Its chat ended while the domain worked (New Chat, or an earlier chat
         // opened in its place), filed with the turn waiting on this.
-        return leftTheScreen ? keeper.settle(came, of: id, for: self) : nil
+        let writing = leftTheScreen ? keeper.settle(came, of: id, for: self) : nil
+        keeper.doneWithUndo(of: asked.state, into: came, for: self)
+        return writing
     }
 
     private func recordProposal(_ id: UUID, _ state: AskProposalState, bySystem: Bool = false, announcing: Bool = true) {

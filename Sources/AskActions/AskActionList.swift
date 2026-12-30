@@ -48,7 +48,7 @@ nonisolated public struct AskActionList: Sendable {
     /// them: a menu, a list of commands.
     nonisolated(nonsending) public func offered() async -> [AskAnyAction] {
         var offered: [AskAnyAction] = []
-        for action in actions where await action.refuse(nil) == nil { offered.append(action) }
+        for action in actions where await action.refuse([:], false) == nil { offered.append(action) }
         return offered
     }
 
@@ -56,15 +56,39 @@ nonisolated public struct AskActionList: Sendable {
     /// can.
     nonisolated(nonsending) public func refusal(of request: AskActionRequest) async -> AskActionFailure? {
         guard let action = self[request.action] else { return AskActionFailure(.unknown) }
-        guard action.fits(request) else { return AskActionFailure(.unreadable) }
-        return await action.refuse(request).map { AskActionFailure(.refused, line: $0) }
+        guard action.fits(request.values) else { return AskActionFailure(.unreadable) }
+        return await action.refuse(request.values, true)
+    }
+
+    /// Why `request`, which may leave out values that aren't known yet, can't
+    /// be run whatever they turn out to be, or nil where it can: whether to
+    /// offer the action on a thing, before asking for the rest.
+    ///
+    /// `AskAction.refusal(knowing:)` asks it with the thing itself.
+    nonisolated(nonsending) public func refusal(knowing request: AskActionRequest) async -> AskActionFailure? {
+        guard let action = self[request.action] else { return AskActionFailure(.unknown) }
+        return await action.refuse(request.values, action.fits(request.values))
     }
 
     /// What running `request` would do, in a few words: a card's title, or what
     /// to ask before running it (`AskAnyAction.isConfirmedFirst`).
     nonisolated(nonsending) public func summary(of request: AskActionRequest) async -> String? {
         guard let action = self[request.action] else { return nil }
-        return await action.sumUp(request) ?? action.title
+        return await action.says.summary(request.values) ?? action.title
+    }
+
+    /// What the button that runs `request` says: "Mute for 4 Hours", or the
+    /// action's title where that says enough.
+    nonisolated(nonsending) public func button(of request: AskActionRequest) async -> String? {
+        guard let action = self[request.action] else { return nil }
+        return await action.says.button(request.values) ?? action.title
+    }
+
+    /// What follows from running `request`, or nil where the action has nothing
+    /// to say of it.
+    nonisolated(nonsending) public func consequence(of request: AskActionRequest) async -> String? {
+        guard let action = self[request.action] else { return nil }
+        return await action.says.consequence(request.values) ?? action.detail
     }
 
     // MARK: Doing it
@@ -78,7 +102,7 @@ nonisolated public struct AskActionList: Sendable {
         if let refusal = await refusal(of: request) { throw refusal }
         guard let action = self[request.action], let work = action.work else { throw AskActionFailure(.opens) }
         do {
-            return try await work(request)
+            return try await work(request.values)
         } catch {
             throw AskActionFailure(error, from: action.id)
         }
@@ -141,6 +165,7 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     /// doesn't can run in the background.
     public var needsApp: Bool { opens != nil }
 
+    /// What it says of itself.
     struct Words {
         let id: String
         let title: String
@@ -149,27 +174,38 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
         let systemImage: String
     }
 
+    /// What it says of being run with these values, or nil where the app wrote
+    /// nothing of its own for them.
+    struct Says: Sendable {
+        typealias Line = nonisolated(nonsending) @Sendable ([String: AskActionValue]) async -> String?
+
+        let summary: Line
+        let button: Line
+        let consequence: Line
+    }
+
     private let words: Words
-    let fits: @Sendable (AskActionRequest) -> Bool
-    let sumUp: nonisolated(nonsending) @Sendable (AskActionRequest) async -> String?
-    let refuse: nonisolated(nonsending) @Sendable (AskActionRequest?) async -> String?
-    let work: (nonisolated(nonsending) @Sendable (AskActionRequest) async throws -> AskActionDone)?
+    let says: Says
+    let fits: @Sendable ([String: AskActionValue]) -> Bool
+    /// Why it can't be run with these values: all it needs, or, where the flag
+    /// is false, those known so far.
+    let refuse: nonisolated(nonsending) @Sendable ([String: AskActionValue], Bool) async -> AskActionFailure?
+    let work: (nonisolated(nonsending) @Sendable ([String: AskActionValue]) async throws -> AskActionDone)?
     let takeBack: (nonisolated(nonsending) @Sendable (AskActionUndo) async throws -> AskUndoOutcome)?
 
     init(
-        words: Words, isConfirmedFirst: Bool, needs: [AskAnyNeed], opens: AskActionOpening?,
-        fits: @escaping @Sendable (AskActionRequest) -> Bool,
-        sumUp: nonisolated(nonsending) @escaping @Sendable (AskActionRequest) async -> String?,
-        refuse: nonisolated(nonsending) @escaping @Sendable (AskActionRequest?) async -> String?,
-        work: (nonisolated(nonsending) @Sendable (AskActionRequest) async throws -> AskActionDone)?,
+        words: Words, isConfirmedFirst: Bool, needs: [AskAnyNeed], opens: AskActionOpening?, says: Says,
+        fits: @escaping @Sendable ([String: AskActionValue]) -> Bool,
+        refuse: nonisolated(nonsending) @escaping @Sendable ([String: AskActionValue], Bool) async -> AskActionFailure?,
+        work: (nonisolated(nonsending) @Sendable ([String: AskActionValue]) async throws -> AskActionDone)?,
         takeBack: (nonisolated(nonsending) @Sendable (AskActionUndo) async throws -> AskUndoOutcome)?
     ) {
         self.words = words
         self.isConfirmedFirst = isConfirmedFirst
         self.needs = needs
         self.opens = opens
+        self.says = says
         self.fits = fits
-        self.sumUp = sumUp
         self.refuse = refuse
         self.work = work
         self.takeBack = takeBack

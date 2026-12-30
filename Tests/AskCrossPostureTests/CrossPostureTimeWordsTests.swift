@@ -102,6 +102,7 @@ nonisolated struct QuietHours: Codable, Equatable {
         #expect(words.hours(in: "a walk") == .notSaid)
         #expect(words.hours(in: "after 9").readings.count == 2)
         #expect(words.length(in: "half an hour") == .said(DateComponents(minute: 30)))
+        #expect(words.duration(in: "half an hour", now: now) == .said(.seconds(1_800)))
 
         let tomorrow = try #require(words.date(in: "tomorrow", now: now).readings.first)
         #expect(words.date(of: .tomorrow, now: now) == .said(tomorrow))

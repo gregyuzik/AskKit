@@ -49,7 +49,8 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
     case undone(String?)
     /// The app put nothing back: what the card did, whose line is `done`,
     /// still stands, and the card says why beneath it, in the app's line or a
-    /// generic one where that is nil. Undo is offered again.
+    /// generic one where that is nil. Undo is offered again, unless what it
+    /// needs has gone (`AskConversationStore.canUndoProposal(_:)`).
     case undoFailed(String?, done: String?)
     /// The reader chose Undo, and nothing says what came of it: the app quit
     /// before it could. It takes no tap, as `outcomeUnknown` doesn't, and the
