@@ -34,6 +34,17 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
     }
 
     private static let english: Lines = [
+        (.hours, "at 9 and 10 pm", "? 09:00 | 21:00 | 22:00"),
+        (.hours, "at 9 and 10", "? 09:00 | 21:00 | 10:00 | 22:00"),
+        (.hours, "9 and 10 people", ""),
+        (.length, "at 5 for an hour", "1h"),
+        (.length, "from 9:30 for a week", "1w"),
+        (.length, "60 miles in an hour", "1h"),
+        (.length, "60 miles an hour", ""),
+        (.length, "two or three days", "? 2d | 3d"),
+        (.length, "2-3 days", "? 2d | 3d"),
+        (.length, "1.5 or 2 hours", "? 1h30m | 2h"),
+        (.length, "an hour or two", "? 1h | 2h"),
         (.day, "Remind me tomorrow.", "+1"),
         (.day, "the day after tomorrow", "+2"),
         (.day, "What did I do yesterday?", "-1"),
@@ -175,6 +186,11 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
     ]
 
     private static let czech: Lines = [
+        (.day, "Nedělej to.", ""),
+        (.day, "nedělitelné číslo", ""),
+        (.day, "do středu města", ""),
+        (.day, "v neděli", "sun"),
+        (.day, "kuchyňskou utěrku", ""),
         (.day, "Připomeň mi to zítra", "+1"),
         (.day, "pozítří", "+2"),
         (.day, "co jsem dělal včera", "-1"),
@@ -242,6 +258,8 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
     ]
 
     private static let german: Lines = [
+        (.day, "Montage der Regale", ""),
+        (.length, "ein oder zwei Tage", "? 1d | 2d"),
         (.day, "Erinnere mich morgen", "+1"),
         (.day, "übermorgen", "+2"),
         (.day, "Was war gestern?", "-1"),
@@ -405,6 +423,7 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
     ]
 
     private static let indonesian: Lines = [
+        (.day, "di selasar", ""),
         (.day, "Ingatkan saya besok", "+1"),
         (.day, "lusa", "+2"),
         (.day, "apa yang saya lakukan kemarin", "-1"),
@@ -443,6 +462,7 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
     ]
 
     private static let italian: Lines = [
+        (.day, "Repubblica Domenicana", ""),
         (.day, "Ricordamelo domani", "+1"),
         (.day, "dopodomani", "+2"),
         (.day, "cosa ho fatto ieri", "-1"),
@@ -629,6 +649,8 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
     ]
 
     private static let polish: Lines = [
+        (.day, "środek dnia", ""),
+        (.day, "Morze Śródziemne", ""),
         (.day, "Przypomnij mi jutro", "+1"),
         (.day, "pojutrze", "+2"),
         (.day, "co robiłem wczoraj", "-1"),
@@ -709,6 +731,7 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
     ]
 
     private static let russian: Lines = [
+        (.day, "окружающая среда", ""),
         (.day, "Напомни мне завтра", "+1"),
         (.day, "послезавтра", "+2"),
         (.day, "что я делал вчера", "-1"),
@@ -863,6 +886,9 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
     ]
 
     private static let ukrainian: Lines = [
+        (.day, "у середині дня", ""),
+        (.day, "четверо друзів", ""),
+        (.day, "у середу", "wed"),
         (.day, "Нагадай мені завтра", "+1"),
         (.day, "післязавтра", "+2"),
         (.day, "що я робив учора", "-1"),
@@ -957,6 +983,7 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.part, "周六下午", "afternoon"),
         (.part, "周六晚上", "evening"),
         (.part, "半夜", "night"),
+        (.part, "大家早上好", ""),
         (.hours, "晚上9点", "21:00"),
         (.hours, "9点", "? 09:00 | 21:00"),
         (.hours, "下午九点半", "21:30"),
@@ -996,6 +1023,7 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.part, "明天早上", "morning"),
         (.part, "週六下午", "afternoon"),
         (.part, "週六晚上", "evening"),
+        (.part, "晚上好", ""),
         (.hours, "晚上9點", "21:00"),
         (.hours, "9點", "? 09:00 | 21:00"),
         (.hours, "下午九點半", "21:30"),

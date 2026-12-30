@@ -318,15 +318,15 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 2,718 (AskCoreTests 1,353, AskUITests 1,128, AskCrossPostureTests 138,
+#   in: 2,740 (AskCoreTests 1,372, AskUITests 1,128, AskCrossPostureTests 141,
 #   AskEvaluationsTests 93, AskReadmeApproachableTests 6).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 3,544. The gate's record holds it, and the
+#   runs' count less the skipped: 4,827. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=2718
-SWIFT_TEST_FLOOR=3544
+SWIFT_TEST_FUNCTIONS_FLOOR=2740
+SWIFT_TEST_FLOOR=4827
 
 # The keys the compiler extracted, against the catalogs: with the type of each
 # value a key carries, which scripts/check-strings.py can't read in the source.
@@ -530,15 +530,15 @@ ios_sim() {
 # a known issue as an expected failure, not a pass. One floor a way of counting,
 # as `step_test`'s:
 # - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
-#   test function once: 2,669.
+#   test function once: 2,691.
 # - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart:
-#   3,492.
+#   4,775.
 # Like `step_test`'s, both leave no room and move with the tests.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
-IOS_TEST_FUNCTIONS_FLOOR=2669
-IOS_TEST_FLOOR=3492
+IOS_TEST_FUNCTIONS_FLOOR=2691
+IOS_TEST_FLOOR=4775
 step_build_ios_tests() { # simulator
   local log="$logs/build-ios-tests.log"
   say "AskKit-Package tests, built for iPhone 18 Pro ($1)"

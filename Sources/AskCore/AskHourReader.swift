@@ -141,7 +141,8 @@ nonisolated struct AskHourReader {
             }
             return expression
         }
-        if let or = count(.or, at: first.end), var other = self.time(at: first.end + or),
+        // "At 9 or 10 pm", and "at 9 and 10 pm".
+        if let joint = count(.or, at: first.end) ?? count(.and, at: first.end), var other = self.time(at: first.end + joint),
            first.hasClock || first.hasLead || other.hasClock || other.hasLead {
             first.hasLead = true
             other.hasLead = true
@@ -157,7 +158,7 @@ nonisolated struct AskHourReader {
             let times = first.minutes + first.minutes.map { $0 + minutes } + other.minutes
             return Expression(end: other.end, readings: times.map { .at(AskClockTime(minutes: $0)) }, isUnsure: true)
         }
-        guard first.hasClock || !isJoinedToNumber(first.end) else { return nil }
+        guard first.hasClock || first.hasLead || !isJoinedToNumber(first.end) else { return nil }
         let end = first.end
         if let post = count(.afterPost, at: end) ?? count(.fromPost, at: end) {
             first.end += post
@@ -679,14 +680,15 @@ nonisolated struct AskHourReader {
                 if isHour || length.isOne && isRate(index) {
                     index = end
                 } else {
-                    // "2 or 3 days" is either.
-                    if let other = joinedNumber(before: index), let unit = length.amounts.first?.unit, length.amounts.count == 1 {
-                        found.append(Length(end: end, amounts: [(unit, other)]))
-                        isUnsure = true
+                    let unit = length.amounts.count == 1 ? length.amounts[0].unit : nil
+                    func other(_ number: Number?) -> [Length] {
+                        guard let number, let unit else { return [] }
+                        return [Length(end: end, amounts: amounts(number, of: unit))]
                     }
-                    if length.isMaybeHour, part(at: end) != nil { isUnsure = true }
-                    isUnsure = isUnsure || length.isUnsure
-                    found.append(length)
+                    // "2 or 3 days" is either, and so is "a day or two".
+                    let named = other(numberJoined(before: index)) + [length] + other(numberJoined(after: end))
+                    isUnsure = isUnsure || length.isUnsure || named.count > 1 || length.isMaybeHour && part(at: end) != nil
+                    found += named
                     index = end
                 }
                 isAfterLasting = false
@@ -791,8 +793,8 @@ nonisolated struct AskHourReader {
         )
         if half != nil {
             length.amounts = unit == .hours ? [(.hours, value), (.minutes, 30)] : []
-        } else if let fraction = number.minute {
-            length.amounts = fractional(value, fraction, digits: number.fractionDigits, of: unit)
+        } else {
+            length.amounts = amounts(number, of: unit)
         }
         return withHalf(length)
     }
@@ -806,6 +808,11 @@ nonisolated struct AskHourReader {
         length.end += said
         length.amounts = amount.unit == .hours ? [amount, (.minutes, half == nil ? 15 : 30)] : []
         return length
+    }
+
+    private func amounts(_ number: Number, of unit: AskTimeUnit) -> [(unit: AskTimeUnit, count: Int)] {
+        guard let fraction = number.minute else { return [(unit, number.value)] }
+        return fractional(number.value, fraction, digits: number.fractionDigits, of: unit)
     }
 
     /// "1.5 hours" in hours and minutes. A part of another unit is no whole
@@ -847,10 +854,11 @@ nonisolated struct AskHourReader {
         index < tokens.count && !lexicon.months.matches(at: index, in: tokens).isEmpty
     }
 
-    /// Whether the "an hour" at `index` is a speed's or a wage's: "60 miles an hour".
+    /// Whether the "an hour" at `index` is a speed's or a wage's: "60 miles an
+    /// hour", and not "at 5 for an hour".
     private func isRate(_ index: Int) -> Bool {
         (1...2).contains { back in
-            guard index >= back else { return false }
+            guard index >= back, back == 1 || longest(at: index - 1).isEmpty || isUnit(at: index - 1) else { return false }
             return switch tokens[index - back].kind {
             case .number, .pair: true
             default: false
@@ -858,11 +866,29 @@ nonisolated struct AskHourReader {
         }
     }
 
-    /// The first number of "2 or 3 days", where `index` is at the second.
-    private func joinedNumber(before index: Int) -> Int? {
-        guard index > 1, case .number(let value, _) = tokens[index - 2].kind else { return nil }
-        let isJoined = dash(at: index - 1) == 1 || [AskHourWord.to, .or, .and].contains { count($0, at: index - 1) == 1 }
-        return isJoined ? value : nil
+    /// The first number of "2 or 3 days" and "two to three days", where `index`
+    /// is at the second.
+    private func numberJoined(before index: Int) -> Number? {
+        guard index > 0 else { return nil }
+        // The hyphen of "2-3 days" is no token.
+        let isHyphen = dash(at: index) == 0
+        let end = isHyphen ? index : index - 1
+        guard isHyphen || isJoint(at: end) else { return nil }
+        return (1...3).lazy.reversed().compactMap { back in
+            end >= back ? number(at: end - back) : nil
+        }.first { $0.end == end && !$0.isColon }
+    }
+
+    /// The second number of "a day or two", which has no unit of its own.
+    private func numberJoined(after index: Int) -> Number? {
+        guard index < tokens.count, let or = count(.or, at: index), let number = number(at: index + or), !number.isColon,
+              !isUnit(at: number.end), clock(at: index + or, before: Before())?.hasClock != true
+        else { return nil }
+        return number
+    }
+
+    private func isJoint(at index: Int) -> Bool {
+        dash(at: index) == 1 || [AskHourWord.to, .or, .and].contains { count($0, at: index) == 1 }
     }
 
     // MARK: Words and numbers

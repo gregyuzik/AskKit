@@ -7,6 +7,10 @@
 /// the rest (half past, "until", a weekday's or a number's other cases), which
 /// is each language's ordinary grammar, checked by nothing but
 /// `AskTimeWordsPhrases`.
+///
+/// A weekday's name is also read where more is written onto it. The words that
+/// only start with one ("Montage", assembly, in German) are under `.nothing`,
+/// found with `NSSpellChecker`'s `completions(forPartialWordRange:…)`.
 nonisolated extension AskTimeLanguage {
     static let english = AskTimeLanguage(
         days: [
@@ -126,10 +130,12 @@ nonisolated extension AskTimeLanguage {
             .weekend: "víkend, víkendu, víkendem, víkendy",
             .this: "tento, tuto, toto, tuhle, nejbližší", .next: "příští, příštím, příštího, následující",
             .last: "minulý, minulou, minulé, minulém, minulého",
-            .thisWeek: "tento týden", .nextWeek: "příští týden", .lastWeek: "minulý týden", .link: "v, ve, o, na"
+            .thisWeek: "tento týden", .nextWeek: "příští týden", .lastWeek: "minulý týden", .link: "v, ve, o, na",
+            // "Don't", "undivided" and "through the middle" start with Sunday's and Wednesday's names.
+            .nothing: "nedělej, nedělen, nedeleg, nedělit, nedělil, nedělíc, středem, středech, středěn, do středu, ke středu, od středu"
         ],
         weekdays: [
-            1: "neděli, nedělí", 2: "pondělka, pondělku", 3: "úterka, úterku", 4: "středu, středy, středě", 5: "čtvrtku, čtvrtka",
+            1: "neděli, nedělí", 2: "pondělka, pondělku", 3: "=úterka, =úterku", 4: "středu, středy, středě", 5: "čtvrtku, čtvrtka",
             6: "pátku", 7: "sobotu, soboty, sobotě"
         ],
         parts: [
@@ -217,7 +223,7 @@ nonisolated extension AskTimeLanguage {
             .thisWeek: "diese woche, dieser woche", .nextWeek: "nächste woche, nächster woche, nächsten woche, kommende woche, kommender woche",
             .lastWeek: "letzte woche, letzter woche, letzten woche, vergangene woche, vorige woche", .link: "am, in, der, im",
             .unread: "übernächsten, übernächster, übernächstes, übernächste",
-            .nothing: "am morgen, guten morgen, jeden morgen, diesen morgen, nächsten morgen, zum morgen, vom morgen"
+            .nothing: "montage, am morgen, guten morgen, jeden morgen, diesen morgen, nächsten morgen, zum morgen, vom morgen"
         ],
         weekdays: [7: "sonnabend"],
         parts: [
@@ -389,7 +395,7 @@ nonisolated extension AskTimeLanguage {
             // "Minggu" is Sunday, and a week.
             .thisWeek: "minggu ini, pekan ini", .nextWeek: "minggu depan, pekan depan", .lastWeek: "minggu lalu, pekan lalu",
             .link: "di, pada, hari",
-            .nothing: "setiap minggu, tiap minggu, per minggu, mingguan, beberapa minggu"
+            .nothing: "selasar, kamisol, setiap minggu, tiap minggu, per minggu, mingguan, beberapa minggu"
         ],
         // "Malam Minggu", Sunday's eve, is Saturday night.
         weekdays: [1: "hari minggu", 6: "jum'at", 7: "malam minggu"],
@@ -425,7 +431,9 @@ nonisolated extension AskTimeLanguage {
         dayWords: [
             .weekend: "fine settimana", .this: "questo, questa", .next: "prossimo, prossima, che viene", .last: "scorso, scorsa, passato, ultimo",
             .thisWeek: "questa settimana", .nextWeek: "prossima settimana, settimana prossima", .lastWeek: "scorsa settimana, settimana scorsa",
-            .link: "della, di, la, nel"
+            .link: "della, di, la, nel",
+            // Dominican starts with Sunday's name.
+            .nothing: "domenicano, domenicana, domenicani, domenicane"
         ],
         parts: [
             .morning: "mattina, mattino, stamattina, stamani, domattina, di mattina, del mattino, della mattina",
@@ -619,7 +627,9 @@ nonisolated extension AskTimeLanguage {
             .last: "zeszły, zeszłą, zeszła, zeszłym, ubiegły, ubiegłą, ostatni, ostatnią, miniony, minioną",
             .thisWeek: "w tym tygodniu, tego tygodnia",
             .nextWeek: "w przyszłym tygodniu, przyszłego tygodnia, w następnym tygodniu",
-            .lastWeek: "w zeszłym tygodniu, zeszłego tygodnia, w ubiegłym tygodniu", .link: "w, we, na"
+            .lastWeek: "w zeszłym tygodniu, zeszłego tygodnia, w ubiegłym tygodniu", .link: "w, we, na",
+            // "The middle" and "Mediterranean" start with Wednesday's name.
+            .nothing: "środek, środecz, śródziem, sobótek"
         ],
         weekdays: [3: "wtorku", 4: "środę, środy, środzie", 5: "czwartku", 6: "piątku", 7: "sobotę, soboty, sobocie"],
         weekdayStems: [1: "niedziel", 2: "poniedział"],
@@ -707,7 +717,9 @@ nonisolated extension AskTimeLanguage {
             .next: "следующий, следующую, следующее, следующей, следующего, следующие, следующих",
             .last: "прошлый, прошлую, прошлое, прошлой, прошлого, прошлые, прошлых",
             .thisWeek: "этой неделе, этой недели", .nextWeek: "следующей неделе, следующей недели",
-            .lastWeek: "прошлой неделе, прошлой недели", .link: "в, во, на"
+            .lastWeek: "прошлой неделе, прошлой недели", .link: "в, во, на",
+            // A day of volunteer work, and the environment.
+            .nothing: "субботник, окружающая среда, окружающей среды, окружающую среду, окружающей среде, окружающей средой"
         ],
         weekdays: [4: "среду, среды, среде"],
         weekdayStems: [1: "воскресень", 6: "пятниц", 7: "суббот"],
@@ -831,7 +843,7 @@ nonisolated extension AskTimeLanguage {
             .this: "bu, önümüzdeki", .next: "gelecek", .last: "geçen, geçtiğimiz",
             .thisWeek: "bu hafta", .nextWeek: "gelecek hafta, önümüzdeki hafta, haftaya", .lastWeek: "geçen hafta",
             // Marketing and a bargain start with Sunday's name.
-            .nothing: "pazarlama, pazarlık, pazarlığ"
+            .nothing: "pazarlama, pazarlık, pazarlığ, pazarcı, pazaryeri"
         ],
         // "Cuma" and "salı" are too short to run on into their cases ("cumaya",
         // for Friday) without running into other words.
@@ -878,7 +890,7 @@ nonisolated extension AskTimeLanguage {
             .last: "минулий, минулу, минула, минулої, минулого, минулі, минулих",
             .thisWeek: "цього тижня", .nextWeek: "наступного тижня", .lastWeek: "минулого тижня", .link: "у, в, на",
             // Fourth, whose forms start with Thursday's name, "четвер".
-            .nothing: "четвертий, четверта, четвертої, четвертій, четверту, четверте, четвертого, четверті"
+            .nothing: "четверт, четверо, середин"
         ],
         weekdays: [
             1: "неділю, неділі", 2: "понеділка, понеділку", 3: "вівторка", 4: "середу, середи, середі", 5: "четверга",
