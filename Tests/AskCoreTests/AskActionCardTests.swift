@@ -101,6 +101,22 @@ struct AskActionCardTests {
         #expect(try await shelf.actions.proposal(for: shelf.lend.request("dune", "Ana")).payload(as: AskSettingRequest.self) == nil)
     }
 
+    /// A card in a chat saved before the app had actions holds what that
+    /// version wrote, which the app reads as the action's request.
+    @Test func aCardSavedBeforeTheActionIsCarriedOutAndUndone() async throws {
+        struct OldLoan: Codable { let lentTo: String }
+        let card = try kept(AskProposal(title: "Lend Dune", actionLabel: "Lend", payload: OldLoan(lentTo: "Ana")))
+        await #expect(throws: AskProposalFailure()) { try await shelf.actions.perform(card) }
+        let request = shelf.lend.request("dune", try #require(card.payload(as: OldLoan.self)).lentTo)
+        let performed = try await shelf.actions.perform(request)
+        #expect(shelf.borrower == "Ana")
+        #expect(try await shelf.actions.undo(performed, of: request) == nil)
+        #expect(shelf.borrower == nil)
+        await #expect(throws: AskProposalFailure()) { try await shelf.actions.undo(AskPerformed("Lent."), of: request) }
+        shelf.isClosed = true
+        await #expect(throws: AskProposalFailure(line: "The shelf is closed.")) { try await shelf.actions.perform(request) }
+    }
+
     /// An action whose undo fits is one whose card has an Undo.
     @Test func aCardKeepsWhateverUndoAnActionDoes() {
         #expect(AskActionUndo.maxBytes == AskProposal.maxPayloadBytes)

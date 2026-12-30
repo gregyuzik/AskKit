@@ -104,6 +104,11 @@ nonisolated public struct AskActionFailure: LocalizedError, CustomLocalizedStrin
         self.init(.failed, line: line)
     }
 
+    /// A failure the app has nothing to say about: "That didn't work".
+    public init() {
+        self.init(.failed)
+    }
+
     init(_ reason: Reason, line: String? = nil) {
         self.reason = reason
         self.line = line ?? (reason == .unknown || reason == .unreadable ? AskActionWords.unknown : AskActionWords.failed)

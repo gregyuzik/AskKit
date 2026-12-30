@@ -13,8 +13,11 @@ public import AskActions
 ///         try await actions.undo(performed, of: proposal)
 ///     }
 ///
-/// A domain with cards of another kind too, such as `AskSettingRequest`'s,
-/// reads those payloads first.
+/// A domain with cards of another kind too reads those payloads first. One
+/// that says what an action does, such as a card in a chat saved before the
+/// app had the action, is that action's request (`perform(_:)`,
+/// `undo(_:of:)`), and a card `AskSettingTool` offered is its setting's
+/// (`AskSetting.action`).
 nonisolated extension AskActionList {
     /// The card that offers `request`: titled with what it would do, and
     /// confirmed with the action's own title. One that opens a sheet or a page
@@ -40,6 +43,18 @@ nonisolated extension AskActionList {
     /// `AskDomain.performWithUndo(_:)`.
     nonisolated(nonsending) public func perform(_ proposal: AskProposal) async throws(AskProposalFailure) -> AskPerformed {
         guard let request = proposal.payload(as: AskActionRequest.self) else { throw AskProposalFailure() }
+        return try await perform(request)
+    }
+
+    /// Runs what the reader confirmed on a card whose payload isn't a request,
+    /// once the app has read it as one: a chat's card is kept for as long as
+    /// the chat, and those an earlier version of the app offered hold what
+    /// that version wrote.
+    ///
+    ///     if let old = proposal.payload(as: LendRequest.self) {
+    ///         return try await actions.perform(lend.request(old.book, old.borrower))
+    ///     }
+    nonisolated(nonsending) public func perform(_ request: AskActionRequest) async throws(AskProposalFailure) -> AskPerformed {
         do {
             return AskPerformed(try await run(request))
         } catch {
@@ -53,9 +68,15 @@ nonisolated extension AskActionList {
     nonisolated(nonsending) public func undo(
         _ performed: AskPerformed, of proposal: AskProposal
     ) async throws(AskProposalFailure) -> String? {
-        guard let request = proposal.payload(as: AskActionRequest.self), let value = performed.encodedUndo else {
-            throw AskProposalFailure()
-        }
+        guard let request = proposal.payload(as: AskActionRequest.self) else { throw AskProposalFailure() }
+        return try await undo(performed, of: request)
+    }
+
+    /// Takes back what `perform(_:)` did with the same request.
+    nonisolated(nonsending) public func undo(
+        _ performed: AskPerformed, of request: AskActionRequest
+    ) async throws(AskProposalFailure) -> String? {
+        guard let value = performed.encodedUndo else { throw AskProposalFailure() }
         let outcome = await undo(AskActionUndo(action: request.action, value: value))
         guard outcome == .undone else { throw AskProposalFailure(line: outcome.line) }
         return nil

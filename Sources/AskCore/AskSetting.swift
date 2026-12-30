@@ -1,3 +1,4 @@
+public import AskActions
 import Foundation
 
 /// One of the app's own on/off settings, which Ask may offer to change.
@@ -99,6 +100,47 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
             payload: AskSettingRequest(setting: id, on: on)
         )
     }
+
+    /// The setting as an action, for an app that lists what it can do
+    /// (`AskActionList`): under the setting's own id and title, said in the
+    /// words its card has, and undone unless it was changed since.
+    ///
+    ///     static let actions = AskActionList {
+    ///         lend
+    ///         for setting in settings { setting.action }
+    ///     }
+    ///
+    /// The card is still the setting's own, and a domain runs it from the list:
+    ///
+    ///     if let change = proposal.payload(as: AskSettingRequest.self) {
+    ///         return try await actions.perform(change.actionRequest)
+    ///     }
+    ///
+    /// `refusal` stays the tool's: its line is written for the model, and an
+    /// action's for the reader.
+    public var action: AskAction<Bool, AskRewrite<Bool>> {
+        AskAction(
+            id: id, title: title, guide: guide, systemImage: systemImage, needs: .onOff(),
+            get: { [isOn] in await isOn() },
+            set: { [set] on in
+                do {
+                    try await set(on)
+                } catch let failure as AskProposalFailure {
+                    throw failure.line.map { AskActionFailure($0) } ?? AskActionFailure()
+                }
+            },
+            line: Self.line
+        )
+    }
+
+    /// What is said once a setting is as asked.
+    static func line(on: Bool) -> String {
+        on
+            ? String(localized: "Turned On", bundle: #bundle,
+                     comment: "Line on the Ask card once the reader confirmed turning one of the app's settings on.")
+            : String(localized: "Turned Off", bundle: #bundle,
+                     comment: "Line on the Ask card once the reader confirmed turning one of the app's settings off.")
+    }
 }
 
 /// What a card that offers to change a setting carries: which one, and whether
@@ -153,11 +195,13 @@ nonisolated public struct AskSettingRequest: Codable, Sendable, Equatable {
     nonisolated(nonsending) public func apply(to settings: [AskSetting]) async throws -> String {
         guard let setting = settings.first(where: { $0.id == setting }) else { throw AskProposalFailure() }
         try await setting.set(on)
-        return on
-            ? String(localized: "Turned On", bundle: #bundle,
-                     comment: "Line on the Ask card once the reader confirmed turning one of the app's settings on.")
-            : String(localized: "Turned Off", bundle: #bundle,
-                     comment: "Line on the Ask card once the reader confirmed turning one of the app's settings off.")
+        return AskSetting.line(on: on)
+    }
+
+    /// The same change as a request for the setting's action
+    /// (`AskSetting.action`), for the list of actions that has it.
+    public var actionRequest: AskActionRequest {
+        AskActionRequest(action: setting, values: ["on": .flag(on)])
     }
 
     /// What `apply(to:)` changed, for `undo(_:in:)` to put back: the value the
