@@ -1119,9 +1119,9 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// knows, and takes no tap.
     @ObservationIgnored private(set) var performingProposals: Set<UUID> = []
 
-    /// The chat's undos and redos, one after another in the order they were
-    /// chosen, and how many wait their turn.
-    @ObservationIgnored private(set) var undoing: Task<Void, Never>?
+    /// The undos and redos not yet ended, by turn, the last one chosen for
+    /// each, and how many of a turn's wait for those chosen before them.
+    @ObservationIgnored private(set) var undoing: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private(set) var undosWaiting: [UUID: Int] = [:]
 
     /// The changes on the window's own undo stack.
@@ -1294,13 +1294,16 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         for change in chosen where stillShows(change) {
             guard let current = turn(change.id), canUndoProposal(current) else { continue }
             undoProposal(current, undoManager: undoManager)
-            await undoing?.value
+            await undoing[change.id]?.value
             if stillShows(change), let undone = turn(change.id) { ended.append(undone) }
         }
         return ended
     }
 
-    /// Carry out an undo or a redo once those chosen before it have ended.
+    /// Carry out an undo or a redo once those chosen before it in this chat
+    /// have ended: a later change can be to what an earlier one made. Another
+    /// chat's hold up nothing, so an undo that never returns doesn't reach past
+    /// New Chat.
     ///
     /// **Shown and saved at the tap where it can be**, so a second tap finds
     /// it under way. Chosen while the turn's last one is still out, as Redo
@@ -1315,14 +1318,15 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         }
         let shown = shown(id)
         undosWaiting[id, default: 0] += 1
-        let previous = undoing
-        undoing = Task {
-            await previous?.value
+        let before = turns.compactMap { undoing[$0.id] }
+        undoing[id] = Task {
+            for undo in before { await undo.value }
             let left = (undosWaiting[id] ?? 1) - 1
             undosWaiting[id] = left > 0 ? left : nil
             if let asked = asked ?? (stillShows(shown) ? ask(change, of: id, bySystem: bySystem) : nil) {
                 await carryOut(asked)
             }
+            if undosWaiting[id] == nil { undoing[id] = nil }
             settleTheStack(for: id)
         }
     }

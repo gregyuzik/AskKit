@@ -699,7 +699,7 @@ extension AskConversationStore {
     /// leaves `performingProposals`.
     func flushProposal() async {
         await eventually { performingProposals.isEmpty && undosWaiting.isEmpty }
-        await undoing?.value
+        for undo in undoing.values { await undo.value }
         await flushPersistence()
     }
 }

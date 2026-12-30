@@ -1252,9 +1252,10 @@ did, and Undo is offered again.
   a write the disk refuses, or whose chat ends first, undoes nothing; and one read back with nothing carrying
   it out says it can't tell and takes no tap. A redo is a yes: `.performing` is saved, and
   `performWithUndo(_:)` called again.
-- **One at a time.** Undos and redos run in the order they were chosen, whichever turn each is for, since
-  a later change can rest on an earlier one. Each checks its card again when its turn comes, so a Redo
-  chosen while its undo is still out waits for it, and does nothing if the host refused.
+- **One at a time in a chat.** Undos and redos run in the order they were chosen, whichever turn each is
+  for, since a later change can rest on an earlier one. One that never returns holds up no other chat's.
+  Each checks its card again when its turn comes, so a Redo chosen while its undo is still out waits for
+  it, and does nothing if the host refused.
   `AskConversationStore.undoChanges(_:undoManager:)` takes several turns' changes back, the newest first.
 - **The card and the system's undo stack say the same** (`AskUndoStack`). A change is an entry on the undo
   stack of the window its card was confirmed in, named for the card's button. The card's Undo goes through

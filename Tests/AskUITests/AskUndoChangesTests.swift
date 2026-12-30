@@ -255,6 +255,54 @@ import Testing
         #expect(chat.domain.undone.log.proposals.count == 1)
     }
 
+    /// An undo whose host never returns holds up the ones after it in its own
+    /// chat, and no other chat's.
+    @Test func anUndoThatNeverReturnsHoldsUpNoOtherChat() async throws {
+        let chat = try await chat()
+        defer { chat.remove() }
+        let store = chat.store
+        let host = chat.domain.undone.log
+        host.parks.withLock { $0 = true }
+        store.undoProposal(try #require(store.turns.last))
+        await host.isParked()
+        host.parks.withLock { $0 = false }
+        store.startOver()
+
+        chat.asker.script(Self.offering("Rumours"))
+        store.ask("Lend Rumours.")
+        await settle(store)
+        let turn = try #require(store.turns.last)
+        store.confirmProposal(turn)
+        await eventually { store.canUndoProposal(turn) }
+        #expect(await store.undoChanges([turn]).map(\.proposalOutcome) == [.undone(Self.back)])
+        #expect(asked(host) == ["The Peregrine", "Rumours"])
+        host.release()
+        await store.flushProposal()
+    }
+
+    /// Opened again while its undo is out, a chat still undoes one change at a
+    /// time.
+    @Test func aChatOpenedAgainWaitsForItsOwnUndo() async throws {
+        let chat = try await chat(lending: ["The Peregrine", "Rumours"])
+        defer { chat.remove() }
+        let store = chat.store
+        let host = chat.domain.undone.log
+        host.parks.withLock { $0 = true }
+        store.undoProposal(try #require(store.turns.last))
+        await host.isParked()
+        host.parks.withLock { $0 = false }
+        store.startOver()
+        await store.flushPersistence()
+        await store.openThread(try #require(store.history.first))
+        store.undoProposal(try #require(store.turns.first))
+        await store.flushPersistence()
+        #expect(asked(host) == ["Rumours"], "The first is still out.")
+        host.release()
+        await store.flushProposal()
+        #expect(asked(host) == ["Rumours", "The Peregrine"])
+        #expect(store.turns.map { store.proposalPhase(for: $0) } == [.undone(Self.back), .undone(Self.back)])
+    }
+
     /// New Chat in the same moment: the undo was never saved, so nothing was
     /// put back, and the chat opened again offers it.
     @Test func anUndoWhoseChatEndsBeforeItIsSavedIsNotCarriedOut() async throws {

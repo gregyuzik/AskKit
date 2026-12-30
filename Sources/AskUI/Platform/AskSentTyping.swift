@@ -10,6 +10,9 @@ import AppKit
 /// words the field no longer held, and the first Command-Z did nothing anyone
 /// could see. Emptied, it passes on to the window's, where the card's change is
 /// (`AskUndoStack`).
+///
+/// Checked by hand in a Mac app, and by no test: an `NSApplication` in the test
+/// process changes what the drawing tests draw, and they fail.
 enum AskSentTyping {
     /// Forget what was typed in the focused field of `manager`'s window, whose
     /// own stack keeps what it holds.
