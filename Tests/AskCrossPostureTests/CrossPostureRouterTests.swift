@@ -37,9 +37,31 @@ import SwiftUI
         AskItemOpenAction(titles)("Rumours")
         #expect(titles.opened == ["Rumours"])
 
+        let sheets = CrossPostureSheets()
+        let reporting = AskDraftOpenAction(sheets)
+        reporting(proposal)
+        #expect(sheets.adding?.proposal == proposal && drafts != reporting)
+
         _ = EmptyView()
             .environment(\.askItemOpener, opener)
             .environment(\.askDraftOpener, drafts)
+    }
+
+    /// A host's own test of what its sheet says, through the router it wrote
+    /// and a report it made, with no store and no card.
+    @MainActor
+    @Test func aHostsSheetReportsWithoutThePosture() {
+        let (sheets, report) = (CrossPostureSheets(), AskHandOffReport())
+        let add = AskProposal(kind: .handOff, title: "Add Kind of Blue", actionLabel: "Add")
+        #expect(sheets.open(add, reporting: report) == .willReport)
+        #expect(report.outcome == nil)
+        sheets.adding?.report.failed("The library couldn't be reached.")
+        #expect(report.outcome == .failed("The library couldn't be reached."))
+        sheets.adding?.report.finished(AskPerformed("Added.", undo: "none"))
+        sheets.adding?.report.cancelled()
+        #expect(report.outcome == .confirmed("Added."))
+        let page = AskProposal(title: "By year", actionLabel: "Show")
+        #expect(sheets.open(page, reporting: AskHandOffReport()) == .opened)
     }
 
     /// Two actions on one router are one opener, compared where no actor is.
@@ -129,6 +151,24 @@ private final class CrossPostureRoutes: AskItemRouter, AskDraftRouter {
 
     func open(_ proposal: AskProposal) {
         drafted.append(proposal)
+    }
+}
+
+/// A host's sheets, which say what came of them, and its pages, which don't.
+@Observable
+private final class CrossPostureSheets: AskHandOffRouter {
+    var adding: Adding?
+
+    struct Adding: Identifiable {
+        let proposal: AskProposal
+        let report: AskHandOffReport
+        var id: UUID { proposal.id }
+    }
+
+    func open(_ proposal: AskProposal, reporting report: AskHandOffReport) -> AskHandOffOpening {
+        guard proposal.kind == .handOff else { return .opened }
+        adding = Adding(proposal: proposal, report: report)
+        return .willReport
     }
 }
 

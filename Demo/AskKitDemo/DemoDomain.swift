@@ -357,6 +357,9 @@ nonisolated struct DemoDomain: AskDomain {
     /// What `performWithUndo(_:)` changes. Made on the main actor and handed
     /// in, so the settings card that lists them shares them.
     let loans: DemoLoans
+    /// What the review editor changes (`DemoReviewEditor`), shared with it for
+    /// the same reason.
+    let reviews: DemoReviews
 
     /// `.perLaunch` under the reset launch argument, `.thread` otherwise — see
     /// `DemoLaunchArgument`, which both this target and the UI-test bundle
@@ -451,6 +454,39 @@ nonisolated struct DemoDomain: AskDomain {
                 )
             )
         }
+        // Two that hand off, for the smoke tests of what a card opens: a sheet
+        // that says what came of it, and a page that doesn't (`DemoRoutes`).
+        if question.localizedCaseInsensitiveContains("review"),
+           let book = DemoRow.withID("b4") {
+            return AskAnswer(
+                text: "",
+                matches: [book],
+                tiles: [book],
+                proposal: try AskProposal(
+                    kind: .handOff,
+                    title: "Review \(book.displayTitle)",
+                    detail: "It shows on the book's page.",
+                    actionLabel: "Write a review",
+                    systemImage: "square.and.pencil",
+                    payload: DemoHandOff.review(book.id)
+                )
+            )
+        }
+        if question.localizedCaseInsensitiveContains("by year") {
+            return AskAnswer(
+                text: "",
+                matches: [],
+                tiles: [],
+                proposal: try AskProposal(
+                    kind: .handOff,
+                    title: "Your library by year",
+                    detail: "How far back each shelf goes.",
+                    actionLabel: "Show",
+                    systemImage: "calendar",
+                    payload: DemoHandOff.years
+                )
+            )
+        }
         // A pick, for the smoke test of what sits under one: the basis line
         // and "Another pick". Not "the oldest" — a superlative has one right
         // answer, and another pick of it is a wrong one. A reroll asks the same
@@ -527,8 +563,15 @@ nonisolated struct DemoDomain: AskDomain {
 
     /// Takes the book back from the loan the card made, and leaves it where
     /// it is once it has come back since, or gone out again
-    /// (`DemoLoanSection`).
+    /// (`DemoLoanSection`). A review a card's editor saved goes the same way,
+    /// unless another has been written over it.
     func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
+        if case .review(let id) = proposal.payload(as: DemoHandOff.self) {
+            guard let edit = performed.undo(as: DemoReviewEdit.self), await reviews.undo(edit, of: id) else {
+                throw AskProposalFailure(line: "This was changed since, so it was left as it is.")
+            }
+            return "Your review was taken back."
+        }
         let book = try lentBook(proposal)
         guard let loan = performed.undo(as: String.self), await loans.undo(loan, of: book.id) else {
             throw AskProposalFailure(line: "This was changed since, so it was left as it is.")

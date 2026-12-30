@@ -4,7 +4,8 @@ import os
 /// What carrying out a proposal did: the line its card shows, and what takes
 /// the change back where it can be taken back.
 ///
-/// `AskDomain.performWithUndo(_:)` returns one. AskKit keeps it with the turn,
+/// `AskDomain.performWithUndo(_:)` returns one, and what a card opened reports
+/// one as it finishes (AskUI's `AskHandOffReport`). AskKit keeps it with the turn,
 /// in the chat's file, and hands it to `AskDomain.undo(_:of:)` when the reader
 /// chooses Undo, for as long as the chat is kept: after a relaunch, and in an
 /// earlier chat opened again.
@@ -201,12 +202,12 @@ nonisolated package struct AskProposalState: Sendable, Equatable {
     /// turn: nil for a card nobody has answered.
     ///
     /// The copy that has been asked for more undos and redos is the later. Of
-    /// two asked the same, a failure is offered again, so every other outcome
-    /// is further. One that is still out is further than a failure too: the
-    /// failure can be the attempt before the reader confirmed again, and
-    /// offered again on it, the action could be done twice. So a copy that
-    /// says something is out wins over a failure, and gives way only to what
-    /// came of it.
+    /// two asked the same, a failure is offered again, as is a hand-off closed
+    /// unfinished, so every other outcome is further. One that is still out is
+    /// further than a failure too: the failure can be the attempt before the
+    /// reader confirmed again, and offered again on it, the action could be
+    /// done twice. So a copy that says something is out wins over a failure,
+    /// and gives way only to what came of it.
     static func isFurther(_ state: Self?, than other: Self?) -> Bool {
         (state?.undo?.asked ?? 0, stage(of: state?.outcome)) > (other?.undo?.asked ?? 0, stage(of: other?.outcome))
     }
@@ -214,7 +215,7 @@ nonisolated package struct AskProposalState: Sendable, Equatable {
     private static func stage(of outcome: AskProposalOutcome?) -> Int {
         switch outcome {
         case nil: 0
-        case .failed: 1
+        case .failed, .cancelled: 1
         case .performing, .undoing: 2
         case .confirmed, .undone, .handedOff, .declined: 3
         }
@@ -222,8 +223,18 @@ nonisolated package struct AskProposalState: Sendable, Equatable {
 
     /// Whether this, what came of something asked for, is what `waiting` has
     /// been waiting on: the same turn's, out, and asked for no later.
+    ///
+    /// **Or says more than the first word of a hand-off did.** What one opened
+    /// can fail and then finish, as a form whose first save didn't go through,
+    /// or finish though it said it was closed. The change is made by then, so
+    /// a card that still offered it would have it made twice.
     package func settles(_ waiting: Self?) -> Bool {
-        guard let waiting, waiting.isOut else { return false }
-        return (waiting.undo?.asked ?? 0) <= (undo?.asked ?? 0)
+        guard let waiting, (waiting.undo?.asked ?? 0) <= (undo?.asked ?? 0) else { return false }
+        if waiting.isOut { return true }
+        return switch (waiting.outcome, outcome) {
+        case (.cancelled, .confirmed), (.failed, .confirmed), (.declined, .confirmed): true
+        case (.cancelled, .failed), (.failed, .failed): true
+        default: false
+        }
     }
 }

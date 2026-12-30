@@ -113,6 +113,14 @@ import Testing
         #expect(AskDraftOpenAction(routes) != AskDraftOpenAction(BothRoutes()))
     }
 
+    /// A router from before a hand-off could report is handed the proposal as it
+    /// was, and what it opens is a page to the card.
+    @Test func aRouterThatReportsNothingSaysItOpenedAPage() {
+        let routes = BothRoutes()
+        #expect(AskDraftOpenAction(routes).open(Self.addRecord, reporting: AskHandOffReport()) == .opened)
+        #expect(routes.openedProposals == [Self.addRecord])
+    }
+
     /// One object behind both doors, each opening only its own kind of thing.
     @Test func oneClassIsBothRouters() {
         let routes = BothRoutes()

@@ -80,11 +80,11 @@ struct AskScreenAnnouncements<Domain: AskDomain>: ViewModifier {
             // well, the reader heard it twice, or the announcement cut into the
             // focus's reading of it; left to the card alone, a move that missed
             // left the reader never hearing whether their tap took
-            // (`AskUnclaimedEnding`). A hand-off speaks nothing here: the host's
-            // editor opens over the thread and takes the focus, and what the
-            // reader hears is the editor. Nor does an outcome no card waited on,
-            // a host's own control's, which the host speaks from
-            // `proposalAnnouncement` itself. The system's Undo and Redo have no
+            // (`AskUnclaimedEnding`). A hand-off speaks nothing here as it
+            // opens: what opened takes the focus, and is what the reader hears.
+            // What came of it comes once that has gone. Nor does an outcome no
+            // card waited on, a host's own control's, which the host speaks
+            // from `proposalAnnouncement` itself. The system's Undo and Redo have no
             // control on the screen, so what came of one is spoken here.
             .onChange(
                 of: AskUnclaimedEnding.ProposalWatch(

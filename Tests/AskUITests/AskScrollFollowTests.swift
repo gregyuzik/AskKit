@@ -1214,7 +1214,7 @@ import Testing
         let follow = AskScrollFollow()
         follow.geometryChanged(Self.aCardWaiting, at: 100)
         #expect(follow.endRequests == 0)
-        follow.cardAnswered()
+        follow.cardAnswered(of: UUID())
         #expect(follow.endRequests == 1)
 
         // The card in its line's place and the thread at its new end ask for
@@ -1237,7 +1237,7 @@ import Testing
         var elsewhere = Self.aCardWaiting
         elsewhere.offset = offset
         follow.geometryChanged(elsewhere, at: 100)
-        follow.cardAnswered()
+        follow.cardAnswered(of: UUID())
         #expect(follow.endRequests == 0)
     }
 
@@ -1246,21 +1246,59 @@ import Testing
         let follow = AskScrollFollow()
         follow.geometryChanged(Self.aCardWaiting, at: 100)
         follow.scrollPhaseChanged(phase)
-        follow.cardAnswered()
+        follow.cardAnswered(of: UUID())
         #expect(follow.endRequests == 0)
     }
 
     @Test func aCardAnsweredInAThreadThatFitsMovesNothing() {
         let follow = AskScrollFollow()
         // Before the thread has reported any geometry, too.
-        follow.cardAnswered()
+        follow.cardAnswered(of: UUID())
         var fits = Self.aCardWaiting
         fits.contentHeight = 621
         fits.offset = -116
         follow.geometryChanged(fits, at: 100)
         #expect(abs(fits.distanceFromContentFoot) <= 1, "At its end, and all of it on screen.")
-        follow.cardAnswered()
+        follow.cardAnswered(of: UUID())
         #expect(follow.endRequests == 0)
+    }
+
+    // MARK: - What came of an answered card
+
+    /// The line that says so is asked for in the window whose card was
+    /// answered, once for each answer.
+    @Test func whatCameOfAnAnsweredCardIsBroughtIntoView() {
+        let (follow, elsewhere) = (AskScrollFollow(), AskScrollFollow())
+        for window in [follow, elsewhere] { window.geometryChanged(Self.aCardWaiting, at: 100) }
+        let card = UUID()
+        follow.cardAnswered(of: card)
+        #expect(follow.arrivedOutcome == nil, "Nothing has come of it yet.")
+        for window in [follow, elsewhere] { window.outcomeArrived(of: card) }
+        #expect(follow.arrivedOutcome?.place == AskOutcomePlace(turn: card))
+        #expect(elsewhere.arrivedOutcome == nil, "Another window's reader is somewhere of their own.")
+
+        let first = follow.arrivedOutcome
+        follow.outcomeArrived(of: card)
+        #expect(follow.arrivedOutcome == first)
+        follow.cardAnswered(of: card)
+        follow.outcomeArrived(of: card)
+        #expect(follow.arrivedOutcome != first && follow.arrivedOutcome?.place == first?.place, "An undo, after the yes.")
+    }
+
+    /// A hand on the thread since, or a thread that fits.
+    @Test func whatCameOfACardMovesNoReaderWhoWentElsewhere() {
+        let card = UUID()
+        let follow = AskScrollFollow()
+        follow.cardAnswered(of: card)
+        follow.outcomeArrived(of: card)
+        #expect(follow.arrivedOutcome == nil, "All of it is on screen.")
+
+        follow.geometryChanged(Self.aCardWaiting, at: 100)
+        follow.cardAnswered(of: card)
+        follow.scrollPhaseChanged(.interacting)
+        follow.scrollPhaseChanged(.idle)
+        follow.outcomeArrived(of: card)
+        #expect(follow.arrivedOutcome == nil)
     }
 
     // MARK: - The tab bar opening under the thread

@@ -184,7 +184,9 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
         // action again, and what a newer build wrote there, or a damaged
         // field held, may say it ran. Read as a perform nothing has answered,
         // the card takes no tap (`AskProposalPhase.outcomeUnknown`), so the
-        // action is never done twice. Absent or null is still none.
+        // action is never done twice, or for a hand-off offers to open it
+        // again, where the reader sees what is there. Absent or null is still
+        // none.
         do {
             proposalOutcome = try container.decodeIfPresent(AskProposalOutcome.self, forKey: .proposalOutcome)
         } catch {
@@ -345,8 +347,8 @@ nonisolated extension AskThreadEntry {
 
     /// `entries` with what came of the yes, the undo or the redo asked for on
     /// the turn `id`, in place of the `.performing` or `.undoing` it was
-    /// written with, or nil where none of them is that turn waiting on it
-    /// (`AskProposalState.settles(_:)`).
+    /// written with, or of what a hand-off said first, or nil where none of
+    /// them is that turn waiting on it (`AskProposalState.settles(_:)`).
     ///
     /// How a perform or an undo that returns once its turn has left the screen
     /// writes its outcome into the copy of the chat that holds the turn now:

@@ -54,6 +54,7 @@ import AskUI
         let turn = try #require(store.turns.last)
         let manager = UndoManager()
         store.confirmProposal(turn, undoManager: manager)
+        store.openProposal(turn, with: AskDraftOpenAction(TurnModeRouter()), undoManager: manager)
         store.undoProposal(turn, undoManager: manager)
         #expect(!store.canUndoProposal(turn) && store.undoableTurns.isEmpty && !manager.canUndo)
         #expect(await store.undoChanges(store.turns, undoManager: manager).isEmpty)
@@ -63,6 +64,14 @@ import AskUI
 }
 
 #if os(iOS) || os(macOS) || os(visionOS)
+/// Opens nothing, since no card here hands off.
+@MainActor
+private final class TurnModeRouter: AskDraftRouter {
+    func open(_ proposal: AskProposal) {
+        Issue.record("nothing was proposed")
+    }
+}
+
 /// A host's row type, plain: nonisolated by this target's default.
 private struct TurnModeRow: AskRow {
     let id: String

@@ -3,15 +3,15 @@
 public import AskCore
 public import SwiftUI
 
-/// How the host opens its own editor for a proposal that hands off
+/// How the host opens something of its own for a proposal that hands off
 /// (`AskProposalKind.handOff`).
 ///
 /// The sibling of `AskItemOpenAction`, and for the same reason: the door out of
 /// a thread belongs to the app, not to AskKit. That one opens a row the answer
-/// stood on; this one opens a form the answer offers to start: a host's
-/// editor for a new item, seeded with a draft, or, where the reader named
-/// nothing to seed it with, its menu of things to add, opened with nothing
-/// chosen.
+/// stood on; this one opens what the answer offered: a host's editor for a new
+/// item, seeded with a draft, the camera, a page of statistics, or, where the
+/// reader named nothing to seed it with, a menu of things to add, opened with
+/// nothing chosen.
 ///
 /// **A payload may carry an intent and no data.** That last case is the shape
 /// to know: "add an item" names nothing, so there is no seed, and the card's
@@ -27,40 +27,50 @@ public import SwiftUI
 /// `payload(as:)` for its own seed and is done. The seed is the domain's own
 /// encoding either way, so nothing here has to know what is in it.
 ///
-/// **Nothing is saved by the tap.** The host opens its editor and returns; what
-/// the reader does there is theirs, and a cancel isn't a failure. So this
-/// returns nothing: there is no outcome to report, and the card says what it
-/// opened rather than what came of it (`AskProposalOutcome.handedOff`).
+/// **Nothing is changed by the tap.** The host opens it and returns; what the
+/// reader does there is theirs, and closing it isn't a failure. A router that
+/// can say what came of it does, later, through the report it was handed
+/// (`AskHandOffRouter`), and the card then says that. With one that can't
+/// (`AskDraftRouter`) the card says what it opened rather than what came of it
+/// (`AskProposalOutcome.handedOff`).
 ///
 /// **Open, don't perform.** A host tempted to do the work here instead of
 /// opening should propose `.perform` and implement `AskDomain.perform(_:)`,
-/// which is the path with an outcome, a failure line and a retry.
+/// which runs off the main actor, once at most for each yes.
 ///
 /// **The host conforms a class, and the action holds it**, as its sibling
-/// does (`AskItemOpenAction`): the verb lives on the host's own object
-/// (`AskDraftRouter`), so the action stores no closure, and two actions on one
+/// does (`AskItemOpenAction`): the verb lives on the host's own object, so the
+/// action stores no closure, and two actions on one
 /// router are equal. An action built in a body is the same opener on every
 /// pass while its router is the same object; a new router draws every
 /// confirmation card in the thread again. Keep the router in `@State` or on an
 /// object the app holds.
 nonisolated public struct AskDraftOpenAction: Sendable, Equatable {
     /// The host's router, compared by identity.
-    private let router: any AskDraftRouter
+    private let router: any AskHandOffRouter
 
-    /// An action that opens the host's editor for a proposal through
-    /// `router`.
+    /// An action that opens what a proposal hands off to through `router`.
     ///
-    /// - Parameter router: The host's object that opens its editor for a
-    ///   proposal.
-    public init(_ router: some AskDraftRouter) {
+    /// - Parameter router: The host's object that opens it: an
+    ///   `AskHandOffRouter`, or an `AskDraftRouter`, which reports nothing.
+    public init(_ router: some AskHandOffRouter) {
         self.router = router
     }
 
-    /// Opens the host's editor for `proposal`. The confirmation card calls
-    /// it, once the turn has recorded the hand-off.
+    /// Opens what `proposal` hands off to, with nothing listening for what
+    /// comes of it. A host's own control that stands for the card asks the
+    /// store instead (`AskConversationStore.openProposal(_:with:undoManager:)`),
+    /// which records it on the turn.
     @MainActor
     public func callAsFunction(_ proposal: AskProposal) {
-        router.open(proposal)
+        _ = open(proposal, reporting: AskHandOffReport())
+    }
+
+    /// Opens what `proposal` hands off to, and says whether `report` will say
+    /// what came of it.
+    @MainActor
+    func open(_ proposal: AskProposal, reporting report: AskHandOffReport) -> AskHandOffOpening {
+        router.open(proposal, reporting: report)
     }
 
     /// Two actions are the same opener when they hold the same router.
@@ -69,22 +79,28 @@ nonisolated public struct AskDraftOpenAction: Sendable, Equatable {
     }
 }
 
-/// The host's object that opens its own editor for a proposal that hands off:
-/// what `askDraftOpener` carries, wrapped in an `AskDraftOpenAction`.
+/// A router whose hand-offs report nothing: it opens an editor or a page, and
+/// the card says that it was opened and no more.
 ///
-/// A class on the main actor, for the reasons `AskItemRouter` gives: compared
-/// by identity, so the same router written again is no change, and isolated
-/// where the tap lands and the host's navigation state lives. One class can be
-/// both routers: a proposal isn't `Hashable`, so its `open(_:)` never names an
-/// item router's `RowID`.
+/// For a card that says what came of it, conform to `AskHandOffRouter` itself.
+/// One class can be this and an `AskItemRouter`: a proposal isn't `Hashable`,
+/// so its `open(_:)` never names an item router's `RowID`.
 @MainActor
-public protocol AskDraftRouter: AnyObject, Sendable {
+public protocol AskDraftRouter: AskHandOffRouter {
     /// Opens the editor the proposal names, seeded from its payload where it
     /// carries one, and returns without waiting for the reader.
     ///
     /// - Parameter proposal: The proposal the reader confirmed, whose
     ///   `payload(as:)` holds the domain's own seed.
     func open(_ proposal: AskProposal)
+}
+
+extension AskDraftRouter {
+    /// Opens it with `open(_:)`, and lets the report go.
+    public func open(_ proposal: AskProposal, reporting report: AskHandOffReport) -> AskHandOffOpening {
+        open(proposal)
+        return .opened
+    }
 }
 
 extension EnvironmentValues {

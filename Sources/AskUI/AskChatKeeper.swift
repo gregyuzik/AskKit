@@ -680,10 +680,14 @@ final class AskChatKeeper<Row: AskRow> {
     /// Delete All Chats leaves nothing to write it into, which is what the
     /// reader asked for, but a copy it couldn't delete yet, which takes it
     /// and goes when its owed delete does (`retryOwedWrites`).
-    func settle(_ state: AskProposalState, of turn: UUID, for screen: any AskChatScreen<Row>) async {
+    ///
+    /// The write is queued as this returns, before the reader can do anything
+    /// else to the card. Nil where no chat is kept.
+    @discardableResult
+    func settle(_ state: AskProposalState, of turn: UUID, for screen: any AskChatScreen<Row>) -> Task<Void, Never>? {
         lateProposalOutcomes[turn] = state
-        guard keepsChats else { return }
-        await queueWrite(for: screen) { keeper, _ in await keeper.writeLateOutcome(state, for: turn) }.value
+        guard keepsChats else { return nil }
+        return queueWrite(for: screen) { keeper, _ in await keeper.writeLateOutcome(state, for: turn) }
     }
 
     /// Write what came of a proposal into the copies of its chat kept off

@@ -820,13 +820,15 @@ nonisolated public protocol AskDomain: Sendable {
     ///
     /// **Called again for a redo**, the system's Redo after an undo: the
     /// change is made as if for the first time, and returns an undo value of
-    /// its own.
+    /// its own. Never for a hand-off, which was done in something the app
+    /// opened, so it has no redo.
     func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed
 
     /// Take back what `proposal` did, and return the line the card then shows,
     /// or nil for "Undone".
     ///
-    /// `performed` is what `performWithUndo(_:)` returned, and its value reads
+    /// `performed` is what `performWithUndo(_:)` returned, or what a hand-off
+    /// said it finished with (AskUI's `AskHandOffReport`), and its value reads
     /// back with `performed.undo(as:)`. It can be weeks old, from an earlier
     /// version of the app and a chat opened again.
     ///

@@ -20,7 +20,7 @@ import Testing
     @Test func itNamesTheCardsButtonAndSaysNothingHasChanged() {
         #expect(AskProposalLine.words(for: Self.turnOn) == "Nothing changes until you choose “Turn On”.")
         #expect(AskProposalLine.words(for: Self.add)
-            == "Choose “Add” to open a form. Nothing changes until you finish it.")
+            == "Choose “Add” to open this in the app. Nothing changes just by opening it.")
     }
 
     @Test func aCardThatIsOneOfSeveralSaysToAskAgain() async throws {
@@ -39,6 +39,7 @@ import Testing
         #expect(AskProposalLine.shows(over: card(), at: .awaiting))
         let settled: [AskProposalPhase?] = [
             nil, .performing, .done(nil), .handedOff(nil), .declined, .notDone, .outcomeUnknown,
+            .handingOff(canOpenAgain: true), .cancelled(canRetry: true), .handOffUnknown(canRetry: true),
             .failed(nil, canRetry: true), .failed(nil, canRetry: false)
         ]
         for phase in settled { #expect(!AskProposalLine.shows(over: card(), at: phase)) }

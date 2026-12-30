@@ -157,7 +157,8 @@ extension AskEngineTests {
     nonisolated static let outcomes: [(AskProposalOutcome, String)] = [
         (.confirmed("Lent to Sam"), "It was confirmed and is done. Lent to Sam."),
         (.confirmed(nil), "It was confirmed and is done."),
-        (.handedOff(nil), "It was confirmed, and a form opened to finish it."),
+        (.handedOff(nil), "It was confirmed, and the app opened it. What was done there is not known."),
+        (.cancelled, "It was confirmed, and the app opened it, but it was closed before it was finished, so nothing has changed."),
         (.declined, "It has not been confirmed, so nothing has changed."),
         (.failed("Sam moved away."), "It was confirmed, but it did not work."),
         (.performing, "It was confirmed. Whether it worked is not known yet."),
@@ -165,6 +166,13 @@ extension AskEngineTests {
         (.undone("Back with you"), "It was confirmed and done, then undone, so nothing is changed now. Back with you."),
         (.undone(nil), "It was confirmed and done, then undone, so nothing is changed now.")
     ]
+
+    /// What a hand-off opened may yet be finished, and it was no failure of the
+    /// app's to do something.
+    @Test func whatIsStillOpenIsToldAsOpened() {
+        let add = AskProposal(kind: .handOff, title: "Add Rumours", actionLabel: "Add")
+        #expect(add.told(.performing).hasSuffix("It was confirmed, and the app opened it. Whether it was finished is not known yet."))
+    }
 
     /// What became of the card reaches the record, and the warm made before
     /// it is replaced by one that says so.
@@ -387,7 +395,7 @@ extension AskEngineTests {
         await engine.noteOutcome(.handedOff(nil), of: Self.lend)
         session.script(grounded("Two."))
         _ = await record(engine.ask("How many records do I own?"))
-        #expect(session.seededRecords.withLock { $0 }.last?.record.last?.reply.answer?.hasSuffix("a form opened to finish it.") == true)
+        #expect(session.seededRecords.withLock { $0 }.last?.record.last?.reply.answer?.hasSuffix("What was done there is not known.") == true)
     }
 
     // MARK: - Over a real session

@@ -57,7 +57,7 @@ import Testing
     @Test func everyOutcomeRoundTrips() throws {
         let outcomes: [AskProposalOutcome] = [
             .confirmed("Marked The Peregrine as lent."), .confirmed(nil), .declined, .failed("Not on the shelf"), .failed(nil),
-            .handedOff("Opened in Add"), .handedOff(nil), .performing, .undoing, .undone("Back on the shelf."), .undone(nil)
+            .handedOff("Opened in Add"), .handedOff(nil), .cancelled, .performing, .undoing, .undone("Back on the shelf."), .undone(nil)
         ]
         for outcome in outcomes {
             #expect(try JSONDecoder().decode(AskProposalOutcome.self, from: JSONEncoder().encode(outcome)) == outcome)
@@ -118,12 +118,12 @@ import Testing
         )
     }
 
-    /// A hand-off's has one more thing to deny: no form is open either.
-    @Test func aHandOffsReceiptSaysConfirmingOpensAForm() {
+    /// A hand-off's has one more thing to deny: nothing is open either.
+    @Test func aHandOffsReceiptSaysConfirmingOpensIt() {
         let handOff = AskProposal(kind: .handOff, title: "Add an item", actionLabel: "Open Add")
         #expect(
             handOff.modelReceipt(notYet: "Nothing is added yet.")
-                == "Nothing is added yet. Nothing opens until the Open Add button on the card below is confirmed, and confirming it opens a form to finish it."
+                == "Nothing is added yet. Nothing opens until the Open Add button on the card below is confirmed, and confirming it opens it in the app."
         )
     }
 

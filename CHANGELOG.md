@@ -12,8 +12,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
-A card's change can be undone from the card, for as long as the chat is kept. A host that writes nothing new
-compiles unchanged and shows no Undo.
+A card's change can be undone from the card, for as long as the chat is kept, and a card can open a sheet of the
+app's own that says what came of it. A host that writes nothing new compiles unchanged, shows no Undo, and has its
+hand-offs say that they were opened, as before.
 
 ### Added
 
@@ -34,8 +35,27 @@ compiles unchanged and shows no Undo.
   `.undoFailed`, `.undoUnknown`, `.redoing` and `.redoFailed`.** Both are open enums. 0.12.0 opens a chat this
   version saved: a change that can be undone reads as done, and an undone one as one it can't tell about.
 
+- **A sheet a card opens says what came of it.** `askDraftOpener` takes an `AskHandOffRouter`, whose
+  `open(_:reporting:)` is handed an `AskHandOffReport`. A sheet that keeps it says `finished(_:)`, with a line and
+  an undo value as `performWithUndo(_:)` returns them, `failed(_:)` or `cancelled()`, and one that closes without
+  a word wasn't done. The card shows it, with Undo or an offer to open it again, the saved chat keeps it and the
+  model is told. A page returns `.opened`, and the card says so. `AskDraftRouter` is now an `AskHandOffRouter`
+  that reports nothing, so a host that conforms to it compiles and behaves as it did.
+- **A card whose sheet was open when the app quit** says it can't tell whether it was done, and opens it again.
+- **`AskConversationStore.openProposal(_:with:undoManager:)`**, for a host's own control.
+- **`AskProposalOutcome.cancelled`, `AskProposalPhase.handingOff`, `.cancelled` and `.handOffUnknown`, and
+  `AskAccessibility.proposalOpenAgain`.** 0.12.0 opens a chat this version saved: what a sheet finished reads as
+  done, and one closed or still open as one it can't tell about.
+
+### Changed
+
+- **The line over a card that opens something reads "Choose “Add” to open this in the app. Nothing changes just
+  by opening it."** It said that the card opens a form, and not every one does. The model is told so too.
+
 ### Fixed
 
+- **What came of a card is brought into view.** At the accessibility text sizes the reason an Undo was refused
+  could sit behind the composer until the reader scrolled.
 - **docs/ADOPTING.md's `perform(_:)` returned `String`, which Swift doesn't take for the requirement's
   `String?`**: a host that copied it had every confirmed card fail with "That didn't work". Check that yours
   returns `String?`.
