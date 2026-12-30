@@ -54,29 +54,15 @@ nonisolated struct AskTimeLexicon: Sendable {
     private(set) var parts = AskPhraseBook<AskPartTerm>()
     private(set) var hours = AskPhraseBook<AskHourTerm>()
     private(set) var months = AskPhraseBook<Bool>()
-    private let numberPrefixes: Set<Character>
-    let numberSuffixes: [String]
-    /// Whether a number before a weekday's name counts weeks.
-    let weekdaysHoldWeek: Bool
-    let unitAloneIsOne: Bool
-    let writesTimesWithDot: Bool
-    let partsLead: Bool
-    let hoursNeedClock: Bool
-    let amIsOn: Bool
+    /// The calendar's own language, for the rules it is read by.
+    let language: AskTimeLanguage
 
     init(calendar: Calendar) {
         // A calendar made from an identifier alone has a locale of no language.
         let locale = calendar.locale ?? Locale(identifier: "")
         let languages = AskTimeLanguage.languages(of: locale)
         keepsMarks = AskTimeLanguage.keepsMarks(locale)
-        numberPrefixes = languages[0].numberPrefixes
-        numberSuffixes = languages[0].numberSuffixes
-        weekdaysHoldWeek = languages[0].weekdaysHoldWeek
-        unitAloneIsOne = languages[0].unitAloneIsOne
-        writesTimesWithDot = languages[0].writesTimesWithDot
-        partsLead = languages[0].partsLead
-        hoursNeedClock = languages[0].hoursNeedClock
-        amIsOn = languages[0].amIsOn
+        language = languages[0]
 
         let notEnglish = Set(Self.phrases(languages[0].notEnglish).map(\.text))
         for (index, language) in languages.enumerated() {
@@ -93,7 +79,7 @@ nonisolated struct AskTimeLexicon: Sendable {
     /// word (`AskTimeLanguage.numberPrefixes`, `numberSuffixes`) as one of its own.
     func tokens(_ text: String) -> [AskTimeText.Token] {
         let tokens = AskTimeText(text, keepsMarks: keepsMarks).tokens
-        guard !numberPrefixes.isEmpty || !numberSuffixes.isEmpty else { return tokens }
+        guard !language.numberPrefixes.isEmpty || !language.numberSuffixes.isEmpty else { return tokens }
         // Past "עשרים ואחת", twenty-one, whose own "and" stays.
         var end = 0
         return tokens.indices.flatMap { index in
@@ -110,11 +96,11 @@ nonisolated struct AskTimeLexicon: Sendable {
                 AskTimeText.Token(kind: .word(String(second), marked: String(second)), gap: .none)
             ]
         }
-        if let first = word.first, numberPrefixes.contains(first) {
+        if let first = word.first, language.numberPrefixes.contains(first) {
             let split = pair(String(first), word.dropFirst())
             if numberLength(at: 1, in: split) > 0 { return split }
         }
-        for suffix in numberSuffixes where word.hasSuffix(suffix) {
+        for suffix in language.numberSuffixes where word.hasSuffix(suffix) {
             let split = pair(word.dropLast(suffix.count), suffix)
             if numberLength(at: 0, in: split) > 0 { return split }
         }

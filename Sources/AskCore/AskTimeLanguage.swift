@@ -77,6 +77,14 @@ nonisolated enum AskHourWord: Hashable {
     case halfHour, quarterHour
     case quarter
 
+    /// "Not", "no", "without".
+    case not
+    /// One of those that is about the hour right after it: "not before 9".
+    case notHour
+    /// One that is only where nothing else is said. German's stands after its
+    /// verb, and "weck mich nicht vor 9" could be either.
+    case notHourAlone
+
     // Numbers.
     /// An article that is also the number one: "an hour", "une heure".
     case one
@@ -180,6 +188,10 @@ nonisolated struct AskTimeLanguage: Sendable {
     /// Whether "am" is also the word for "on", and then no morning: German's
     /// "10 am Samstag".
     var amIsOn = false
+    /// "Not" written onto its verb: Czech's "neposílej", don't send.
+    var notPrefix = ""
+    /// The same, at the verb's end. Turkish's "arama" is don't call, and a call.
+    var notSuffixes: [String] = []
     /// English words that mean something else here, so English's reading of
     /// them is left out: Danish's "at" is that.
     var notEnglish = ""

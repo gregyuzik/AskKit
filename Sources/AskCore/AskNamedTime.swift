@@ -108,4 +108,23 @@ public nonisolated enum AskNamedHours: Hashable, Sendable {
     case after(AskClockTime)
     /// "Until noon", "before 7 am".
     case until(AskClockTime)
+
+    /// The rest of the day's hours: those after 9 where these are before it.
+    /// Nil for a time, which has no other side.
+    var turnedRound: AskNamedHours? {
+        switch self {
+        case .at: nil
+        case .span(let from, let until): .span(from: until, until: from)
+        case .after(let time): .until(time)
+        case .until(let time): .after(time)
+        }
+    }
+
+    /// Whether only one end is said.
+    var isBound: Bool {
+        switch self {
+        case .after, .until: true
+        case .at, .span: false
+        }
+    }
 }

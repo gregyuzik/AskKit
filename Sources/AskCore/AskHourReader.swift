@@ -65,7 +65,14 @@ nonisolated struct AskHourReader {
 
     // MARK: Hours
 
+    /// The hours named, each turned round where a "not" says so.
     func expressions() -> [Expression] {
+        let found = plainExpressions()
+        let nots = nots(outside: found)
+        return nots.isEmpty ? found : found.map { negated($0, by: nots) }
+    }
+
+    private func plainExpressions() -> [Expression] {
         var found: [Expression] = []
         var at = 0
         while at < tokens.count {
@@ -93,6 +100,96 @@ nonisolated struct AskHourReader {
         }
         return isBeforeHour ? 1 : count
     }
+
+    // MARK: Not
+
+    /// Every "not" of the text but those that are part of an hour's own phrase,
+    /// as in "no later than 10 pm".
+    private func nots(outside found: [Expression]) -> [Range<Int>] {
+        var nots: [Range<Int>] = []
+        var index = 0
+        while index < tokens.count {
+            if let expression = found.first(where: { $0.start <= index && index < $0.end }) {
+                index = expression.end
+            } else if let count = count(.not, at: index) ?? (hasNotWrittenOn(index) ? 1 : nil) {
+                nots.append(index..<index + count)
+                index += count
+            } else {
+                index += max(hourMatches[index].first?.count ?? 1, 1)
+            }
+        }
+        return nots
+    }
+
+    /// Whether the word at `index` is a verb with its "not" written onto it, or
+    /// may be: Czech's "neposílej" is, and "nemocnice" is a hospital.
+    private func hasNotWrittenOn(_ index: Int) -> Bool {
+        guard case .word(let word, let marked) = tokens[index].kind, word.count >= 5, hourMatches[index].isEmpty,
+              partMatches[index].isEmpty, dayCounts[index] == 0 || isNoDay(at: index)
+        else { return false }
+        let prefix = lexicon.language.notPrefix
+        return !prefix.isEmpty && marked.hasPrefix(prefix) || lexicon.language.notSuffixes.contains(where: word.hasSuffix)
+    }
+
+    /// Whether a phrase that only holds a day's word is at `index`.
+    private func isNoDay(at index: Int) -> Bool {
+        if case .word(.nothing, _) = lexicon.days.matches(at: index, in: tokens).first?.value { true } else { false }
+    }
+
+    /// `expression` as the text's `nots` leave it. "Not before 9" is after it.
+    /// With a "not" elsewhere, as in "don't call before 9", the hours meant are
+    /// those before 9 or those after, and it is both.
+    private func negated(_ expression: Expression, by nots: [Range<Int>]) -> Expression {
+        var expression = expression
+        let before = nots.first { $0.upperBound == expression.start }
+        let turned = expression.readings.compactMap(\.turnedRound)
+        guard !turned.isEmpty, turned.allSatisfy(\.isBound) else {
+            // "Not at 9", "not between 10 and 7": no hour is said for certain. A
+            // "no" elsewhere, as in "no alerts between 10 and 7", is the
+            // request's, and the hours are the ones it names.
+            guard before != nil else { return expression }
+            expression.readings += turned
+            expression.isUnsure = true
+            return expression
+        }
+        guard nots.contains(where: { isOneSentence($0, expression) }) else { return expression }
+        if let before, belongs(before, to: expression) {
+            expression.readings = turned
+        } else {
+            expression.readings += turned
+            expression.isUnsure = true
+        }
+        return expression
+    }
+
+    /// Whether the "not" right before `expression` is about its hour, and not
+    /// about a verb. A word that is also "to" makes no bound of its own: "nicht
+    /// bis 22 Uhr" isn't after it.
+    private func belongs(_ not: Range<Int>, to expression: Expression) -> Bool {
+        guard count(.to, at: expression.start) == nil else { return false }
+        if count(.notHour, at: not.lowerBound) == not.count { return true }
+        // "Nicht vor 9 Uhr." is, and "Nicht vor 9 Uhr stören" may not be.
+        return count(.notHourAlone, at: not.lowerBound) == not.count
+            && isEdge(not.lowerBound - 1) && isEdge(afterDays(expression.end))
+    }
+
+    /// Whether the text starts or ends at `index`, or a mark is there.
+    private func isEdge(_ index: Int) -> Bool {
+        guard tokens.indices.contains(index) else { return true }
+        if case .mark = tokens[index].kind { return true }
+        return false
+    }
+
+    /// Whether no mark that ends a sentence is between the two. A period leaves
+    /// none (`AskTimeText`), so one doesn't count.
+    private func isOneSentence(_ not: Range<Int>, _ expression: Expression) -> Bool {
+        let between = min(not.upperBound, expression.end)..<max(not.lowerBound, expression.start)
+        return !tokens[between].contains { token in
+            if case .mark(let mark) = token.kind { Self.sentenceEnds.contains(mark) } else { false }
+        }
+    }
+
+    private static let sentenceEnds: Set<Character> = ["!", "?", ";", "。", "؟"]
 
     private func expression(at start: Int) -> Expression? {
         var index = start
@@ -298,7 +395,7 @@ nonisolated struct AskHourReader {
             if time.isMaybeLength { time.isUnsure = true }
             return true
         }
-        guard !time.isSpelled || !lexicon.hoursNeedClock else { return false }
+        guard !time.isSpelled || !lexicon.language.hoursNeedClock else { return false }
         let isFramed = isFramed || time.hasLead
         // A number by itself was copied out as the hour, and "an hour" wasn't.
         guard isFramed || start == 0 && time.end == tokens.count && count(.one, at: 0) == nil else { return false }
@@ -322,7 +419,8 @@ nonisolated struct AskHourReader {
         return switch tokens[index].kind {
         case .mark: false
         case .number, .pair, .otherNumber, .date: true
-        case .word: hourMatches[index].isEmpty && partMatches[index].isEmpty && dayCounts[index] == 0
+        case .word:
+            (hourMatches[index].isEmpty || count(.not, at: index) != nil) && partMatches[index].isEmpty && dayCounts[index] == 0
         }
     }
 
@@ -460,7 +558,7 @@ nonisolated struct AskHourReader {
     private func moved(_ time: Time) -> Time? {
         let joint = [AskHourWord.article, .fromPost, .to].lazy.compactMap { count($0, at: time.end) }.first
         guard let minutes = clockMinutes(at: time.end + (joint ?? 0)),
-              minutes.hasUnit || joint != nil && !lexicon.numberSuffixes.isEmpty
+              minutes.hasUnit || joint != nil && !lexicon.language.numberSuffixes.isEmpty
         else { return nil }
         let before = count(.beforePost, at: minutes.end)
         guard let post = before ?? count(.afterPost, at: minutes.end) else { return nil }
@@ -535,21 +633,21 @@ nonisolated struct AskHourReader {
             time?.part = part.term.part
             return time
         }
-        if number.isDotted, !hasClock, !lexicon.writesTimesWithDot, !isAfterAt(start) { return nil }
+        if number.isDotted, !hasClock, !lexicon.language.writesTimesWithDot, !isAfterAt(start) { return nil }
         guard minute ?? 0 < 60 else { return hasClock ? Time(end: end, minutes: [], hasClock: true) : nil }
 
         var said = before
         said.half = half
         var part: (count: Int, term: AskPartTerm)?
         var partStart = end
-        if half == nil, !(before.part != nil && lexicon.partsLead) {
+        if half == nil, !(before.part != nil && lexicon.language.partsLead) {
             part = self.part(at: end)
             if part == nil, dayCounts.indices.contains(end), dayCounts[end] > 0 {
                 partStart = afterDays(end)
                 part = self.part(at: partStart)
             }
             // "明天10点下午3点": the afternoon is the next hour's.
-            if let found = part, lexicon.partsLead, self.number(at: partStart + found.count) != nil { part = nil }
+            if let found = part, lexicon.language.partsLead, self.number(at: partStart + found.count) != nil { part = nil }
         }
         if let part {
             said.part = part.term.part
@@ -732,7 +830,7 @@ nonisolated struct AskHourReader {
 
     /// A unit that is one of it with no number: Russian's "на час", for an hour.
     private func unitAlone(at start: Int, isAfterLasting: Bool) -> Length? {
-        guard lexicon.unitAloneIsOne, let (count, unit) = unit(at: start) else { return nil }
+        guard lexicon.language.unitAloneIsOne, let (count, unit) = unit(at: start) else { return nil }
         let end = start + count
         // By itself, or with more after it: "שעה ו-30 דקות".
         let more = end < tokens.count ? oneUnit(at: end + (self.count(.and, at: end) ?? 0)) : nil
@@ -928,7 +1026,7 @@ nonisolated struct AskHourReader {
     private func halfOfDay(at index: Int) -> (count: Int, half: AskHourWord)? {
         if let am = count(.am, at: index) {
             let next = index + am
-            let isOn = lexicon.amIsOn && next < tokens.count && tokens[next].word != nil && hourMatches[next].isEmpty
+            let isOn = lexicon.language.amIsOn && next < tokens.count && tokens[next].word != nil && hourMatches[next].isEmpty
             return isOn ? nil : (am, .am)
         }
         return count(.pm, at: index).map { ($0, .pm) }
@@ -1011,6 +1109,8 @@ nonisolated struct AskHourReader {
         }
         for (count, term) in hourMatches[index] {
             switch term.kind {
+            // Vietnamese's "không" is zero, and not.
+            case .number(0) where self.count(.not, at: index) == count && self.count(.clock, at: index + count) == nil: return nil
             case .number(let value): return Number(value: value, isSpelled: true, end: index + count)
             case .offsetNumber(let value) where isAfterOffset: return Number(value: value, isSpelled: true, end: index + count)
             default: continue

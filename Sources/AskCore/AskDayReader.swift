@@ -45,7 +45,7 @@ nonisolated struct AskDayReader {
             switch said {
             case .daysFromToday(let count): day = .daysFromToday(count)
             case .weekday(let weekday, let which):
-                if lexicon.weekdaysHoldWeek, isAfterNumber(items[index].range.lowerBound) { continue }
+                if lexicon.language.weekdaysHoldWeek, isAfterNumber(items[index].range.lowerBound) { continue }
                 day = .weekday(Self.weekdays[weekday - 1], which ?? around?.which ?? .coming)
             case .weakWeekday(let weekday):
                 let hasLead = index > 0 && items[index - 1].terms.contains(.weekdayLead) && isNext(index) || isBesideWeekday(index)
@@ -58,6 +58,8 @@ nonisolated struct AskDayReader {
             case .weekend(let which): day = .weekend(which ?? around?.which ?? .coming)
             case .weekdayLead, .word: continue
             }
+            // "Not on Saturday" is some other day.
+            isUnsure = isUnsure || isAfterNot(index)
             if case .daysFromToday = said {} else if around == .unread || isOfMonth(items[index].range) {
                 isUnsure = true
                 continue
@@ -79,7 +81,7 @@ nonisolated struct AskDayReader {
             index += count
             guard let part = term.part else { continue }
             // Vietnamese's "sáng" is a morning before a weekday too.
-            if term.isOnlyBesideHour, !(lexicon.hoursNeedClock || term.makesHour) || !isWeekday(at: index) { continue }
+            if term.isOnlyBesideHour, !(lexicon.language.hoursNeedClock || term.makesHour) || !isWeekday(at: index) { continue }
             parts.append(part)
         }
         return parts
@@ -101,6 +103,15 @@ nonisolated struct AskDayReader {
         }
         return word(items.indices.prefix(upTo: index).reversed(), isBefore: true)
             ?? word(items.indices.suffix(from: index + 1), isBefore: false)
+    }
+
+    /// Whether a "not" is right before item `index`, or before the "on" it has.
+    private func isAfterNot(_ index: Int) -> Bool {
+        var start = items[index].range.lowerBound
+        if index > 0, isNext(index), isLink(items[index - 1].range.lowerBound) { start = items[index - 1].range.lowerBound }
+        return (1...3).contains { back in
+            start >= back && lexicon.hours.matches(at: start - back, in: tokens).contains { $0.count == back && $0.value.kind == .word(.not) }
+        }
     }
 
     /// Whether item `index` comes right after the one before it.
