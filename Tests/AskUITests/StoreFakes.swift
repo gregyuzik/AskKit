@@ -636,6 +636,7 @@ func makeStore(
     attachmentsDirectory: URL? = nil,
     files: HeldFiles? = nil,
     diagnosticsAreEnabled: @escaping () -> Bool = { AskDiagnostics.isEnabled },
+    undoClock: any Clock<Duration> = ContinuousClock(),
     clock: @escaping @Sendable () -> TimeInterval = { 0 }
 ) -> AskConversationStore<UIDomain> {
     AskConversationStore(
@@ -656,6 +657,7 @@ func makeStore(
             directory: attachmentsDirectory ?? temporaryLocation("askkit-ui-feedback")
         ),
         diagnosticsAreEnabled: diagnosticsAreEnabled,
+        undoClock: undoClock,
         clock: clock
     )
 }
@@ -698,8 +700,7 @@ extension AskConversationStore {
     /// redo after it, and what came of each written: its write is queued as it
     /// leaves `performingProposals`.
     func flushProposal() async {
-        await eventually { performingProposals.isEmpty && undosWaiting.isEmpty }
-        for undo in undoing.values { await undo.value }
+        await eventually { performingProposals.isEmpty && undoQueue.isEmpty }
         await flushPersistence()
     }
 }

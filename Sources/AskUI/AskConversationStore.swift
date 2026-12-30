@@ -513,6 +513,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// The clock the reveal is measured on. One `TimeInterval` origin for the
     /// whole thread, so every chunk is comparable.
     @ObservationIgnored private let clock: @Sendable () -> TimeInterval
+    @ObservationIgnored private let undoClock: any Clock<Duration>
     /// The thread for `engine`'s domain (`AskEngine.domain`), asked through
     /// `engine`: what a host builds.
     ///
@@ -589,7 +590,8 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// The same, with the reveal measured on `clock`, with files of a test's
     /// own in front of the real ones (`AskThreadFile`), and with diagnostics
     /// as `diagnosticsAreEnabled` says: a Debug build, which tests run, has
-    /// them always on.
+    /// them always on. `undoClock` counts how long an undo is waited for
+    /// (`AskUndoQueue.patience`).
     ///
     /// **Not public.** The views measure the reveal against the wall clock
     /// (`Date.timeIntervalSinceReferenceDate`), so a store on any other clock
@@ -601,6 +603,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         archive: (any AskChatArchive<Row>)? = nil,
         feedbackAttachments: AskFeedbackAttachments? = nil,
         diagnosticsAreEnabled: @escaping () -> Bool = { AskDiagnostics.isEnabled },
+        undoClock: any Clock<Duration> = ContinuousClock(),
         clock: @escaping @Sendable () -> TimeInterval
     ) {
         self.domain = domain
@@ -613,6 +616,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         )
         self.diagnosticsAreEnabled = diagnosticsAreEnabled
         self.clock = clock
+        self.undoClock = undoClock
         keeper.protectedDataReturned = { [weak self] in self?.protectedDataBecameAvailable() }
     }
 
@@ -1136,10 +1140,11 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// The last word sent to the engine of what became of a card.
     @ObservationIgnored private var toldTheEngine: Task<Void, Never>?
 
-    /// The undos and redos not yet ended, by turn, the last one chosen for
-    /// each, and how many of a turn's wait for those chosen before them.
-    @ObservationIgnored private(set) var undoing: [UUID: Task<Void, Never>] = [:]
-    @ObservationIgnored private(set) var undosWaiting: [UUID: Int] = [:]
+    /// The undos and redos not yet ended, and whose turn it is.
+    @ObservationIgnored private(set) lazy var undoQueue = AskUndoQueue(
+        clock: undoClock, logger: logger, isOnScreen: { [weak self] in self?.turn($0) != nil },
+        changed: { [weak self] in self?.undoQueueChanged(for: $0) }
+    )
 
     /// The changes on the window's own undo stack.
     @ObservationIgnored private lazy var undoStack = AskUndoStack { [weak self] choice in
@@ -1168,8 +1173,9 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// the reader had confirmed it: while that perform is still out in this
     /// process the card is carrying it out, and read back where nothing is,
     /// what came of it is unknown and the card takes no tap. An undo or a redo
-    /// that is out follows the same rule. A hand-off nobody can say the end of
-    /// is offered again: opening it does nothing twice.
+    /// that is out follows the same rule, and one that waits for those before
+    /// it (`AskUndoQueue`) reads as under way too. A hand-off nobody can say the
+    /// end of is offered again: opening it does nothing twice.
     ///
     /// Undo is on every card whose change has one, the newest or not
     /// (`canUndoProposal(_:)`).
@@ -1180,6 +1186,8 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         let isNewest = turns.last?.id == current.id && !questionWaits
         let undo = current.proposalUndo
         switch current.proposalOutcome {
+        case .confirmed(let line) where current.isUndoWaiting: return .undoing(line)
+        case .undone(let line) where current.isUndoWaiting: return .redoing(line)
         case .confirmed(let line):
             guard let refusal = undo?.refusal else { return .done(line) }
             return .undoFailed(refusal.line, done: line)
@@ -1251,7 +1259,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         // Weakly: a window closed while the domain works takes its undo stack.
         Task { [weak undoManager] in
             await self.carryOut(asked)
-            guard let undoManager, self.turn(turn.id)?.proposalState?.canUndo == true else { return }
+            guard let undoManager, canUndoProposal(turn) else { return }
             undoStack.add(turn.id, named: asked.proposal.actionLabel, on: undoManager)
         }
     }
@@ -1262,14 +1270,14 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// host gave what takes it back (`AskPerformed`), and nothing is being
     /// done to it now. On any turn of the chat, a chat read back included.
     public func canUndoProposal(_ turn: Turn) -> Bool {
-        self.turn(turn.id)?.proposalState?.canUndo == true
+        self.turn(turn.id)?.canUndoProposal == true
     }
 
     /// The turns whose change can be undone (`canUndoProposal(_:)`), newest
     /// first: the order to undo them in, since a later change can be to what
     /// an earlier one made.
     public var undoableTurns: [Turn] {
-        turns.reversed().filter { $0.proposalState?.canUndo == true }
+        turns.reversed().filter(\.canUndoProposal)
     }
 
     /// The reader undid what this turn's card did: the domain puts it back
@@ -1280,9 +1288,15 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// **At most once for each time it is asked**, by the rule of
     /// `confirmProposal(_:)`: the turn is saved as being undone
     /// (`AskProposalOutcome.undoing`) before the domain is asked. An undo the
-    /// disk refused to save is never carried out, and the change stands. The
-    /// undos and redos of a chat are carried out one after another, in the
-    /// order they were asked for.
+    /// disk refused to save is never carried out, and the change stands.
+    ///
+    /// **In the order they were asked for.** The undos and redos of a chat are
+    /// carried out one after another, since a later change can be to what an
+    /// earlier one made. One that waits is saved, and the domain asked, only
+    /// once its turn comes: an app that quits before then, or a chat that
+    /// leaves the screen, leaves the change done, with its Undo. One the
+    /// domain hasn't returned from in ten seconds holds up the others no
+    /// longer, and its card takes what comes of it whenever that is.
     ///
     /// With the window's `undoManager`, the change is on its redo stack after,
     /// so the system's Redo does it again. Not for a hand-off, which only the
@@ -1305,9 +1319,11 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// order: what "undo that" and "undo everything" ask for, with
     /// `undoableTurns` or as many of its first as the reader meant.
     ///
-    /// One the host refuses is left as it is, and the rest go on. A turn with
-    /// nothing to undo is passed over. A chat that leaves the screen meanwhile
-    /// keeps the changes not yet asked about.
+    /// One the host refuses is left as it is, and the rest go on. So they do
+    /// past one it hasn't returned from in ten seconds, which is handed back as
+    /// `AskProposalOutcome.undoing`: nothing says yet what came of it. A turn
+    /// with nothing to undo is passed over. A chat that leaves the screen
+    /// meanwhile keeps the changes not yet asked about.
     @discardableResult
     public func undoChanges(_ turns: [Turn], undoManager: UndoManager? = nil) async -> [Turn] {
         let ids = Set(turns.map(\.id))
@@ -1316,50 +1332,43 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         for change in chosen where stillShows(change) {
             guard let current = turn(change.id), canUndoProposal(current) else { continue }
             undoProposal(current, undoManager: undoManager)
-            await undoing[change.id]?.value
+            await undoQueue.othersGoOn(after: change.id)
             if stillShows(change), let undone = turn(change.id) { ended.append(undone) }
         }
         return ended
     }
 
-    /// Carry out an undo or a redo once those chosen before it in this chat
-    /// have ended: a later change can be to what an earlier one made. Another
-    /// chat's hold up nothing, so an undo that never returns doesn't reach past
-    /// New Chat.
+    /// Carry out an undo or a redo once its turn comes (`AskUndoQueue`), which
+    /// is at once where nothing in this chat is before it. Another chat's hold
+    /// up nothing, so an undo that never returns doesn't reach past New Chat.
     ///
-    /// **Shown and saved at the tap where it can be**, so a second tap finds
-    /// it under way. Chosen while the turn's last one is still out, as Redo
-    /// straight after Undo is, it waits, and is asked again whether there is
-    /// anything to do once that has ended: a Redo of an undo the host refused
-    /// does nothing.
+    /// **Shown and saved as its turn comes**, and asked again then whether there
+    /// is anything to do: a Redo chosen while its undo was out does nothing
+    /// where the host refused that.
     private func queue(_ side: AskUndoStack.Side, of id: UUID, bySystem: Bool) {
         let change: (AskProposalState?) -> AskProposalState? = side == .undo ? { $0?.askedToUndo } : { [self] in
             canRedo(id) ? $0?.askedToRedo : nil
         }
-        let asked = ask(change, of: id, bySystem: bySystem)
-        guard asked != nil || performingProposals.contains(id) || undosWaiting[id] != nil else {
-            return settleTheStack(for: id)
-        }
+        guard undoQueue.holds(id) || change(turn(id)?.proposalState) != nil else { return settleTheStack(for: id) }
         let shown = shown(id)
-        undosWaiting[id, default: 0] += 1
-        let before = turns.compactMap { undoing[$0.id] }
-        undoing[id] = Task {
-            for undo in before { await undo.value }
-            let left = (undosWaiting[id] ?? 1) - 1
-            undosWaiting[id] = left > 0 ? left : nil
-            if let asked = asked ?? (stillShows(shown) ? ask(change, of: id, bySystem: bySystem) : nil) {
-                await carryOut(asked)
-            }
-            if undosWaiting[id] == nil { undoing[id] = nil }
-            settleTheStack(for: id)
+        undoQueue.add(id) { [self] in
+            guard stillShows(shown), let asked = ask(change, of: id, bySystem: bySystem) else { return nil }
+            return { await self.carryOut(asked) }
         }
+    }
+
+    /// The card says whether an undo or a redo of its turn waits, and once none
+    /// is left the window's stack agrees with it.
+    private func undoQueueChanged(for id: UUID) {
+        let waits = undoQueue.waits(id)
+        if let turn = turn(id), turn.isUndoWaiting != waits { update(id) { $0.isUndoWaiting = waits } }
+        if !undoQueue.holds(id) { settleTheStack(for: id) }
     }
 
     /// The window's undo stack made to agree with the card, once nothing more
     /// is asked of this turn.
     private func settleTheStack(for id: UUID) {
-        guard undosWaiting[id] == nil else { return }
-        undoStack.settled(id, on: turn(id)?.proposalState?.canUndo == true ? .undo : canRedo(id) ? .redo : nil)
+        undoStack.settled(id, on: turn(id)?.canUndoProposal == true ? .undo : canRedo(id) ? .redo : nil)
     }
 
     /// Whether the change was undone and the app can make it again. A hand-off
@@ -1533,7 +1542,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
             settle(handOff, with: handOff.asked.state.done(performed), announcing: !isTheLast)
             if !isTheLast { handOffs[id] = nil }
             // On the stack of the window it was opened from, as a perform's is.
-            if let undoManager = handOff.undoManager, turn(id)?.proposalState?.canUndo == true {
+            if let undoManager = handOff.undoManager, turn(id)?.canUndoProposal == true {
                 undoStack.add(id, named: handOff.asked.proposal.actionLabel, on: undoManager)
             }
         case .failed(let line) where isTheLast: settle(handOff, with: AskProposalState(.failed(line)))
@@ -1834,13 +1843,15 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// What the store keeps of a chat besides its turns, let go as the chat
     /// leaves the screen, whatever takes its place: what the reader passed
     /// over, the turn that last ended, the card waiting to speak, the changes
-    /// the system's Undo would reach, and the question the quota refused.
+    /// the system's Undo would reach, the undos still waiting for their turn,
+    /// and the question the quota refused.
     private func forgetWhatTheChatLeft() {
         declinedStarters = []
         declinedFollowUps = []
         lastTerminalTurn = nil
         lastTerminalTurnEndedAt = nil
         letTheOutcomesFocusGo()
+        undoQueue.forgetWhatWaits()
         undoStack.removeAll()
         systemUndo = nil
         quotaRefusal = nil

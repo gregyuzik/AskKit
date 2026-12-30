@@ -854,7 +854,10 @@ nonisolated public protocol AskDomain: Sendable {
     /// follows: the store saves that the reader asked
     /// (`AskProposalOutcome.undoing`) before it calls this, off the main
     /// actor, and an undo the app quit during reads back as unknown and takes
-    /// no tap. The undos of a chat are carried out one after another.
+    /// no tap. The undos of a chat are carried out one after another, each once
+    /// the one before it has returned or has been out for ten seconds. So give
+    /// one that can hang, such as a request, a time limit of your own, and
+    /// throw where it passes: until this returns, its card offers nothing.
     ///
     /// The default throws. It is never called for a change made with no undo
     /// value, which the default `performWithUndo(_:)` makes.

@@ -24,6 +24,10 @@ hand-offs say that they were opened, as before.
   with a line of its own, so an edit made since is left alone, and the card shows it. The intent to undo is
   saved before the app is asked, so it happens at most once. Both have defaults: `performWithUndo(_:)` calls
   `perform(_:)`, whose changes have no Undo.
+- **The undos of a chat are carried out one after another**, since a later change can rest on an earlier one,
+  and one the app hasn't returned from in ten seconds holds up the other cards no longer. One still waiting is
+  saved as nothing yet: an app that quits, or a chat that leaves the screen, leaves its change done, with its
+  Undo.
 - **`AskSettingRequest.applyWithUndo(to:)` and `undo(_:in:)`**: a setting a card changed goes back to what it
   was, unless it has been changed since.
 - **The system's Undo and Redo** reach a card's change through the window's undo stack: Command-Z, Edit > Undo,
@@ -61,6 +65,9 @@ hand-offs say that they were opened, as before.
   returns `String?`.
 - **An answer or a question no longer loses its last line to "…" with room below it.** A turn offered a hair
   less height than its words need, as in a narrow pane, gave up a whole line.
+- **On the Mac a card's main button can be read in a window that isn't active.** The system draws the button gray
+  there, and words that are black on a light accent stayed black, on dark gray in dark mode. They take the system's
+  label color there now, whatever the accent, and so do those of the first screen's button.
 - **On Vision Pro a button lights once as the reader looks at it.** The suggested questions, the composer's
   buttons, the evidence line and AskKit's other plain buttons lit twice, once in their own shape and once
   4 points outside it, so they shone too bright.

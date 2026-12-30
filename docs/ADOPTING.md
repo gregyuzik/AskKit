@@ -323,6 +323,10 @@ wrote, compare it with what is there now, and where they differ change nothing a
 did, which still stands. `AddedBook` is the book as the app keeps it, so a book renamed since is no longer
 equal to the one the card added, and `remove` leaves it. A setting compares for itself.
 
+The undos of a chat are carried out one after another, in the order the reader chose them. One that hasn't
+returned in ten seconds holds up the others no longer, but its own card offers nothing until it returns, so
+give an undo that can hang, such as a request, a time limit, and throw where it passes.
+
 A change that can't be taken back, such as a message sent, returns `AskPerformed(line)`, and its card shows
 no Undo. Where none of yours can, write `perform(_:)`, which returns the line alone.
 
