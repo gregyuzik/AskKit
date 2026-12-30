@@ -205,6 +205,19 @@ card back to the list ([Actions and settings](ADOPTING.md#actions-and-settings))
 return (await context.offer(actions.lend.request(book.id, borrower), from: actions.all), report: nil)
 ```
 
+**The settings that chat may change** ([`AskSetting`](ADOPTING.md#actions-and-settings)) are actions already:
+list them with `for setting in settings { setting.action }`, and hand their cards to the list with
+`perform(change.actionRequest)`.
+
+**A chat that had cards before it had actions** has some saved, each holding what your app wrote then. Keep
+that type, read it as the action's request, and the list runs and undoes the old card too:
+
+```text
+if let old = proposal.payload(as: LendRequest.self) {
+    return try await actions.all.perform(actions.lend.request(old.book, old.borrower))
+}
+```
+
 ### From a list of commands
 
 `offered()` is the actions that can be done now, and each says its `title`, `systemImage`, `detail` and

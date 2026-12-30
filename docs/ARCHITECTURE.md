@@ -1346,7 +1346,9 @@ so: what is on screen is a screen's to know, and an intent can run with none.
 
 **The card adds nothing to it.** An action's request is the card's payload, and its undo value is the turn's,
 as bytes, so both weigh what they would have. `AskSettingRequest` keeps its own payload and its own list,
-which saved chats and hosts have.
+which saved chats and hosts have, and `AskSetting.action` puts a setting in a host's list of actions. The list
+reads no payload but its own: a host says which action a setting's card, or one from before it had actions,
+asks for (`perform(_:)` over a request), so an id two lists share never runs the wrong one.
 
 ### An answer for an App Intent
 

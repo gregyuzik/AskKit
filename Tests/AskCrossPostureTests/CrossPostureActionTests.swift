@@ -93,6 +93,22 @@ import Testing
         #expect(performed.hasUndo)
         #expect(try await list.undo(performed, of: card) == nil)
         #expect(AskPerformed(AskActionDone("Seen.")).line == "Seen.")
+        // The same for a request read from another payload.
+        let request = place.request(ShelfID(number: 3), .title)
+        #expect(try await list.undo(list.perform(request), of: request) == nil)
+    }
+
+    @Test func aSettingIsAnAction() async throws {
+        let isOn = Mutex(false)
+        let setting = AskSetting(
+            id: "pick", title: "Daily Pick", isOn: { isOn.withLock(\.self) }, set: { on in isOn.withLock { $0 = on } })
+        let action: AskAction<Bool, AskRewrite<Bool>> = setting.action
+        let request = AskSettingRequest(setting: "pick", on: true).actionRequest
+        #expect(request == action.request(true))
+        let done = try await AskActionList { action }.run(request)
+        #expect(isOn.withLock { $0 })
+        #expect(done.undo != nil)
+        #expect(AskActionFailure().reason == .failed)
     }
 
     @Test func everyKindOfNeedIsWrittenAndRead() throws {

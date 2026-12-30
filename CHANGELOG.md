@@ -28,6 +28,8 @@ new compiles unchanged, shows no Undo, and has its hand-offs say that they were 
   put things back, writes over a later change, or has no sample.
 - **An action on a card.** `AskToolContext.offer(_:from:)` offers one, `AskActionList.perform(_:)` and `undo(_:of:)`
   are a domain's `performWithUndo(_:)` and `undo(_:of:)`, and `AskPerformed(_:)` takes what a sheet's action did.
+  Both take a request as well as a card, for a card an earlier version of the app saved, and `AskSetting.action`
+  is one of the chat's settings as an action, so the app lists it with the rest.
 - **Undo on a card.** `AskDomain.performWithUndo(_:)` carries out a proposal and returns an `AskPerformed`, the
   card's line with an undo value of the app's own, and `AskDomain.undo(_:of:)` is handed both back when the
   reader chooses Undo: on any turn, after a relaunch, and in an earlier chat opened again. The app can refuse

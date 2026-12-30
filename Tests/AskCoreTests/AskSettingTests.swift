@@ -1,5 +1,6 @@
 #if canImport(FoundationModels) && !os(tvOS)
 
+import AskActions
 import Foundation
 import FoundationModels
 import Testing
@@ -353,6 +354,39 @@ private final class Switches {
         await #expect(throws: AskProposalFailure()) { try await request.undo(AskPerformed("Turned On"), in: switches.settings) }
         #expect(switches.writes == ["quietHours=true"])
         await #expect(throws: AskProposalFailure()) { try await request.applyWithUndo(to: []) }
+    }
+
+    // MARK: As an action
+
+    /// The card `change_setting` offered, run from the app's list of actions.
+    @Test func aSettingsCardRunsAsItsAction() async throws {
+        let actions = AskActionList { for setting in switches.settings { setting.action } }
+        #expect(actions.mistakes.isEmpty)
+        #expect(actions["quietHours"]?.title == "Respect Quiet Hours" && actions["quietHours"]?.guide == "hold alerts overnight")
+        #expect(actions["backup"]?.systemImage == "bell.badge")
+        let card = try switches.settings[0].proposal(on: true)
+        let request = try #require(card.payload(as: AskSettingRequest.self)).actionRequest
+        let performed = try await actions.perform(request)
+        #expect(performed.line == Self.line("Turned On") && switches.values["quietHours"] == true)
+        #expect(try await actions.undo(performed, of: request) == nil)
+        #expect(switches.values["quietHours"] == false)
+
+        let later = try await actions.perform(request)
+        switches.values["quietHours"] = false
+        await #expect(throws: AskProposalFailure(line: AskUndoOutcome.changedSince.line)) { try await actions.undo(later, of: request) }
+        #expect(switches.values["quietHours"] == false)
+        #expect(try await !actions.perform(AskSettingRequest(setting: "notifications", on: true).actionRequest).hasUndo)
+    }
+
+    /// What the app's own `set` throws is said, and a failure with no line of
+    /// its own reads the library's.
+    @Test func aSettingsFailureIsItsActions() async throws {
+        let actions = AskActionList { for setting in switches.settings { setting.action } }
+        let request = AskSettingRequest(setting: "quietHours", on: true).actionRequest
+        for (thrown, line) in [("Couldn't reach the server.", "Couldn't reach the server."), (nil, AskActionFailure().line)] {
+            switches.failure = AskProposalFailure(line: thrown)
+            await #expect(throws: AskProposalFailure(line: line)) { try await actions.perform(request) }
+        }
     }
 
     /// The six strings of the card, in every table the package ships, so
