@@ -1,0 +1,1006 @@
+/// Each language's words for days and hours, in the order of their codes after
+/// English. `AskTimeLanguage` says what the signs before a phrase mean.
+///
+/// `AskTimeWordsAppleTests` reads back what Apple's formatters write in every
+/// one of them: the days, the parts of the day at each hour, times, spans and
+/// lengths. What those have no words for (the weekend, "until", "after") was
+/// checked against the strings Apple's own apps show.
+nonisolated extension AskTimeLanguage {
+    static let english = AskTimeLanguage(
+        days: [
+            -2: "day before yesterday",
+            -1: "yesterday, last night",
+            0: "today, tonight, this morning, this afternoon, this evening",
+            1: "tomorrow",
+            2: "day after tomorrow"
+        ],
+        dayWords: [
+            .weekend: "weekend, weekends",
+            .this: "this, coming, this coming", .next: "next", .last: "last, past, this past",
+            .thisWeek: "this week", .nextWeek: "next week", .lastWeek: "last week",
+            .link: "on, of, the, in", .unread: "after next, week from, ago"
+        ],
+        parts: [
+            .morning: "~morning, ~mornings, in the morning, this morning",
+            .afternoon: "~afternoon, ~afternoons, in the afternoon, this afternoon",
+            .evening: "~evening, ~evenings, in the evening, this evening",
+            .night: "~night, ~nights, at night, tonight, last night"
+        ],
+        notAPart: "good morning, good afternoon, good evening, good night, goodnight",
+        hourWords: [
+            .at: "at, around", .from: "from, starting, starting at, starting from", .between: "between",
+            .to: "to, through, until, till, til", .and: "and", .or: "or",
+            .after: "after, past, no earlier than, from, starting, starting at, starting from", .until: "until, till, til, up to, before, by, no later than",
+            .lasting: "for, in, within, over", .afterPost: "onward, onwards",
+            .clock: "o'clock, oclock, h", .am: "am, a.m.", .pm: "pm, p.m.",
+            .minutes: "minute, minutes, min, mins", .hours: "hour, hours, hr, hrs, h", .days: "day, days",
+            .weeks: "week, weeks", .months: "month, months",
+            .noon: "noon, midday", .midnight: "midnight",
+            .half: "half", .halfAfter: "and a half", .quarter: "quarter, a quarter",
+            .minutesPast: "past, after", .minutesTo: "to, before, till",
+            .halfHour: "half hour, half an hour, a half hour",
+            .quarterHour: "quarter hour, a quarter hour, quarter of an hour, a quarter of an hour, quarters of an hour",
+            .nothing: "midnight blue, midnight black, once a, once an, twice a, twice an, times a, times an"
+        ],
+        offsets: [30: "half past"],
+        lengths: [
+            .minutes: [1: "a minute"], .hours: [1: "an hour"], .days: [1: "a day"], .weeks: [1: "a week"], .months: [1: "a month"]
+        ]
+    )
+
+    static let arabic = AskTimeLanguage(
+        days: [
+            -2: "أول أمس, أول من أمس",
+            -1: "أمس, البارحة",
+            // "النهاردة" is Egyptian.
+            0: "اليوم, واليوم, لليوم, النهاردة, النهارده, الليلة, والليلة, لليلة, بالليلة, هذا الصباح, هذا المساء",
+            // "بكرة" and "باجر" are colloquial, Levantine and Gulf.
+            1: "غدا, وغدا, غد, الغد, للغد, بالغد, بكرة, بكره, بكرا, باجر",
+            2: "بعد غد, بعد الغد, بعد بكرة, بعد بكره, بعد بكرا"
+        ],
+        dayWordSide: .either,
+        dayWords: [
+            // With and without the article and the prefixes, and with "ه" typed for "ة".
+            .weekend: """
+                عطلة نهاية الأسبوع, عطلة نهايه الأسبوع, لعطلة نهاية الأسبوع, نهاية الأسبوع, لنهاية الأسبوع, عطلة الأسبوع, \
+                العطلة الأسبوعية, الويكند, ويكند
+                """,
+            .this: "هذا, هذه", .next: "القادم, القادمة, المقبل, المقبلة, الجاي, الجاية", .last: "الماضي, الماضية, الفائت",
+            .thisWeek: "هذا الأسبوع", .nextWeek: "الأسبوع القادم, الأسبوع المقبل", .lastWeek: "الأسبوع الماضي",
+            .link: "من, في",
+            // "The newest" and "the events" start with the calendar's Sunday, "الأحد".
+            .nothing: "الأحدث, الأحداث"
+        ],
+        // The name follows "يوم" (day), and "ب" (on) and "ل" (for) are written onto that.
+        weekdays: [
+            1: "يوم الأحد, بيوم الأحد, ليوم الأحد", 2: "يوم الاثنين, يوم الإثنين, بيوم الاثنين, ليوم الاثنين, الإثنين",
+            3: "يوم الثلاثاء, بيوم الثلاثاء, ليوم الثلاثاء", 4: "يوم الأربعاء, بيوم الأربعاء, ليوم الأربعاء",
+            5: "يوم الخميس, بيوم الخميس, ليوم الخميس",
+            6: "يوم الجمعة, يوم الجمعه, بيوم الجمعة, ليوم الجمعة, الجمعه", 7: "يوم السبت, بيوم السبت, ليوم السبت"
+        ],
+        parts: [
+            .morning: "الصباح, صباح, الصبح, صباحا, بالصباح, بالصبح, في الصباح, فجرا, الفجر",
+            .midday: "الظهر, ظهرا",
+            .afternoon: "بعد الظهر, عصرا, العصر",
+            .evening: "المساء, مساء, مساءا, بالمساء, في المساء",
+            .night: "الليل, بالليل, ليلا, ليلة, الليلة, بالليلة"
+        ],
+        notAPart: "صباح الخير, صباح النور, مساء الخير, ليلة سعيدة, تصبح على خير",
+        hourWords: [
+            .at: "الساعة, الساعه, في الساعة, عند الساعة, عند", .from: "من, من الساعة", .between: "بين",
+            .to: "إلى, حتى, لغاية, إلى الساعة, حتى الساعة", .and: "و, والساعة", .or: "أو", .after: "بعد, بعد الساعة, من, من الساعة, منذ",
+            .until: "حتى, قبل, إلى, لغاية, حتى الساعة, قبل الساعة", .lasting: "لمدة, خلال, بعد",
+            .am: "ص", .pm: "م",
+            .minutes: "دقيقة, دقيقه, دقائق", .hours: "ساعة, ساعه, ساعات", .days: "يوم, يوما, أيام",
+            .weeks: "أسبوع, أسبوعا, أسابيع", .months: "شهر, شهرا, أشهر, شهور",
+            .noon: "^الظهر, ^ظهرا, منتصف النهار", .midnight: "منتصف الليل",
+            .minutesTo: "قبل, قبل الساعة", .half: "نصف", .halfAfter: "ونصف, والنصف", .quarter: "ربع, ربعا, وربع, والربع", .minutesLess: "إلا", .minutesAnd: "و",
+            .quarterHour: "ربع ساعة"
+        ],
+        // The hour is said as an ordinal, "الساعة العاشرة", and hours and minutes
+        // are counted in the feminine, "عشر دقائق".
+        numbers: [
+            1: "الواحدة", 2: "الثانية", 3: "الثالثة, ثلاث", 4: "الرابعة, أربع", 5: "الخامسة, خمس", 6: "السادسة, ست", 7: "السابعة, سبع",
+            8: "الثامنة, ثمان, ثماني", 9: "التاسعة, تسع", 10: "العاشرة, عشر", 11: "الحادية عشرة", 12: "الثانية عشرة", 15: "خمس عشرة"
+        ],
+        numberPrefixes: ["و", "ب", "ل"],
+        lengths: [
+            .minutes: [1: "دقيقة واحدة", 2: "دقيقتان, دقيقتين"], .hours: [1: "ساعة واحدة", 2: "ساعتان, ساعتين"],
+            .days: [1: "يوم واحد", 2: "يومان, يومين"], .weeks: [1: "أسبوع واحد", 2: "أسبوعان, أسبوعين"],
+            .months: [1: "شهر واحد", 2: "شهران, شهرين"]
+        ],
+        unitAloneIsOne: true
+    )
+
+    static let czech = AskTimeLanguage(
+        days: [
+            -2: "předevčírem",
+            -1: "včera",
+            0: "dnes, dneska, dnešní, dnešního, dnešek",
+            1: "zítra, zejtra, zítřek, zítřejší, zítřejšího",
+            2: "pozítří, pozejtří"
+        ],
+        dayWords: [
+            .weekend: "víkend, víkendu, víkendem, víkendy",
+            .this: "tento, tuto, toto, tuhle, nejbližší", .next: "příští, příštím, příštího, následující",
+            .last: "minulý, minulou, minulé, minulém, minulého",
+            .thisWeek: "tento týden", .nextWeek: "příští týden", .lastWeek: "minulý týden", .link: "v, ve, o, na"
+        ],
+        weekdays: [
+            1: "neděli, nedělí", 2: "pondělka, pondělku", 3: "úterka, úterku", 4: "středu, středy, středě", 5: "čtvrtku, čtvrtka",
+            6: "pátku", 7: "sobotu, soboty, sobotě"
+        ],
+        parts: [
+            .morning: "ráno, ranní, rána, dopoledne", .afternoon: "odpoledne", .evening: "večer, večerní, večera",
+            .night: "noc, ~noci, noční, v noci"
+        ],
+        notAPart: "dobré ráno, dobré jitro, dobré dopoledne, dobré odpoledne, dobrý večer, dobrou noc",
+        andAHalf: [1: "půldruhé"],
+        hourWords: [
+            .at: "v, ve, okolo, kolem", .from: "od", .between: "mezi", .to: "do, až do, až", .and: "a", .or: "nebo", .after: "po, od",
+            .until: "do, až do, před", .lasting: "na, po, během, za, každé, každou",
+            .clock: "h, hod, hodin, hodiny, hodině, hodina, hodinu, hodinou",
+            .minutes: "minuta, minuty, minut, minutu, min", .hours: "hodina, hodiny, hodin, hodinu, hod, h",
+            .days: "den, dny, dnů, dní", .weeks: "týden, týdny, týdnů", .months: "měsíc, měsíce, měsíců",
+            .noon: "poledne, poledni, polednem, v poledne", .midnight: "půlnoc, půlnoci, půlnocí, o půlnoci",
+            .minutesTo: "před", .half: "půl", .halfAfter: "a půl", .halfHour: "půlhodina, půlhodinu, půlhodiny",
+            .minutesToLead: "za", .quarterHour: "čtvrthodina, čtvrthodinu, čtvrthodiny, čtvrt hodiny",
+            .nothing: "jednou za hodinu, jednou za den, jednou za týden, jednou za měsíc"
+        ],
+        offsets: [-15: "tři čtvrtě na, třičtvrtě na", -30: "půl", -45: "čtvrt na"],
+        numbers: [
+            1: "jeden, jednu, jedné", 2: "dvě, dvou", 3: "tří", 4: "čtyř", 5: "pěti", 6: "šesti", 7: "sedmi", 8: "osmi",
+            9: "devíti", 10: "deseti", 11: "jedenácti", 12: "dvanácti"
+        ],
+        offsetNumbers: [
+            1: "jedné", 2: "druhé", 3: "třetí", 4: "čtvrté", 5: "páté", 6: "šesté", 7: "sedmé", 8: "osmé", 9: "deváté", 10: "desáté",
+            11: "jedenácté", 12: "dvanácté"
+        ],
+        unitAloneIsOne: true,
+        notEnglish: "by, to"
+    )
+
+    static let danish = AskTimeLanguage(
+        days: [
+            -2: "i forgårs, forgårs",
+            -1: "i går, igår, i aftes",
+            0: "i dag, idag, i aften, i nat, i morges, i formiddag, i eftermiddag",
+            1: "i morgen, imorgen",
+            2: "i overmorgen, overmorgen"
+        ],
+        dayWords: [
+            .weekend: "weekenden", .this: "denne, kommende, førstkommende", .next: "næste", .last: "sidste, forrige",
+            .thisWeek: "denne uge", .nextWeek: "næste uge", .lastWeek: "sidste uge, forrige uge", .link: "i, på"
+        ],
+        lastWeekday: ("i ", "s"),
+        parts: [
+            .morning: """
+                morgen, morgenen, i morges, om morgenen, formiddag, formiddagen, i formiddag, om formiddagen, ~tidlig
+                """,
+            .afternoon: "eftermiddag, eftermiddagen, i eftermiddag, om eftermiddagen",
+            .evening: "aften, aftenen, i aften, i aftes, om aftenen",
+            .night: "nat, natten, i nat, om natten"
+        ],
+        notAPart: "i morgen, imorgen, god morgen, godmorgen, god eftermiddag, god aften, godaften, god nat, godnat",
+        compoundParts: [.morning: "morgen, formiddag", .afternoon: "eftermiddag", .evening: "aften", .night: "nat"],
+        andAHalf: [1: "halvanden, halvandet"],
+        hourWords: [
+            .at: "kl, klokken", .from: "fra", .between: "mellem", .to: "til, indtil", .and: "og", .or: "eller", .after: "efter, fra",
+            .until: "til, indtil, før, inden, senest", .lasting: "i, om, inden for",
+            .minutes: "minut, minutter, min", .hours: "time, timer, t", .days: "dag, dage, døgn", .weeks: "uge, uger",
+            .months: "måned, måneder",
+            .noon: "?middag, midt på dagen", .midnight: "midnat",
+            .half: "halv, halvt, halve", .halfAfter: "og en halv", .quarter: "kvart",
+            .minutesPast: "over", .minutesTo: "i, før",
+            .quarterHour: "kvarter", .one: "en, et"
+        ],
+        offsets: [-30: "halv"],
+        writesTimesWithDot: true,
+        notEnglish: "at, by, to"
+    )
+
+    static let german = AskTimeLanguage(
+        days: [
+            -2: "vorgestern",
+            -1: "gestern, gestern morgen",
+            0: "heute, heute morgen, heute früh, heute abend, heute nacht",
+            1: "morgen",
+            2: "übermorgen"
+        ],
+        dayWords: [
+            .weekend: "wochenende, wochenenden",
+            .this: "diesen, dieser, dieses, diesem, kommenden, kommender, kommendes",
+            .next: "nächsten, nächster, nächstes, nächste, nächstem",
+            .last: "letzten, letzter, letztes, letzte, vergangenen, vergangenes, vorigen",
+            .thisWeek: "diese woche, dieser woche", .nextWeek: "nächste woche, nächster woche, nächsten woche, kommende woche, kommender woche",
+            .lastWeek: "letzte woche, letzter woche, letzten woche, vergangene woche, vorige woche", .link: "am, in, der, im",
+            .unread: "übernächsten, übernächster, übernächstes, übernächste",
+            .nothing: "am morgen, guten morgen, jeden morgen, diesen morgen, nächsten morgen, zum morgen, vom morgen"
+        ],
+        weekdays: [7: "sonnabend"],
+        parts: [
+            .morning: "am morgen, heute morgen, morgen früh, morgens, früh, vormittag, vormittags, am vormittag, vorm.",
+            .midday: "mittag, mittags",
+            .afternoon: "nachmittag, nachmittags, am nachmittag, nachm.", .evening: "abend, abends, am abend",
+            .night: "nacht, nachts, in der nacht"
+        ],
+        notAPart: "morgen, guten morgen, guten abend, gute nacht",
+        compoundParts: [.morning: "morgen, vormittag", .midday: "mittag", .afternoon: "nachmittag", .evening: "abend", .night: "nacht"],
+        morningAfterWeekday: "morgen",
+        andAHalf: [1: "anderthalb, eineinhalb", 2: "zweieinhalb", 3: "dreieinhalb", 4: "viereinhalb"],
+        hourWords: [
+            .at: "um, gegen", .from: "von, ab", .between: "zwischen", .to: "bis", .and: "und", .or: "oder", .after: "nach, ab",
+            .until: "bis, vor, spätestens", .lasting: "für, in, binnen",
+            .clock: "uhr, h", .minutes: "minute, minuten, min", .hours: "stunde, stunden, std, h", .days: "tag, tage, tagen",
+            .weeks: "woche, wochen", .months: "monat, monate, monaten",
+            .noon: "^mittag", .midnight: "mitternacht",
+            .half: "halbe, halben, halb, einhalb",
+            .halfAfter: "und eine halbe",
+            .minutesPast: "nach", .minutesTo: "vor", .quarter: "viertel", .quarterHour: "viertelstunde, viertelstunden", .one: "ein, eine, einen, einer, einem"
+        ],
+        // The quarters are said so in the east and the south.
+        offsets: [-15: "dreiviertel", -30: "halb", -45: "viertel"],
+        lengths: [.minutes: [45: "dreiviertelstunde"]],
+        amIsOn: true
+    )
+
+    static let spanish = AskTimeLanguage(
+        days: [
+            -2: "anteayer, antier, antes de ayer",
+            -1: "ayer, anoche",
+            0: "hoy, esta noche, esta mañana, esta tarde",
+            1: "mañana, mañana por la mañana",
+            2: "pasado mañana"
+        ],
+        dayWordSide: .either,
+        dayWords: [
+            .weekend: "fin de semana, finde", .this: "este, esta, que llega",
+            .next: "próximo, próxima, que viene", .last: "pasado, pasada, último",
+            .thisWeek: "esta semana", .nextWeek: "semana que viene, próxima semana, semana próxima", .lastWeek: "semana pasada",
+            .link: "de, la, el",
+            // "Mañana" is also the morning.
+            .nothing: "la mañana, cada mañana, una mañana"
+        ],
+        parts: [
+            .morning: "por la mañana, de la mañana, en la mañana, esta mañana, temprano, madrugada, de la madrugada, de madrugada",
+            .midday: "del mediodía",
+            // "Tarde" alone is also late.
+            .afternoon: "por la tarde, de la tarde, en la tarde, esta tarde",
+            .night: "noche, por la noche, de la noche, en la noche, esta noche, anoche"
+        ],
+        notAPart: "mañana, buenos días, buenas tardes, buenas noches, más temprano",
+        hourWords: [
+            .at: "a las, a la, a eso de las, sobre las, hacia las", .article: "las, la, los",
+            .from: "de, desde, a partir de, del", .between: "entre", .to: "a, a las, a la, al, hasta", .and: "y", .or: "o, u",
+            .after: "después de, después del, tras, pasadas, desde, a partir de", .until: "hasta, antes de, antes del",
+            .lasting: "durante, por, en, dentro de, cada",
+            .clock: "h, hs, hora, horas", .minutes: "minuto, minutos, min", .hours: "hora, horas, h, hs", .days: "día, días",
+            .weeks: "semana, semanas", .months: "mes, meses",
+            .noon: "mediodía, el mediodía", .midnight: "medianoche",
+            .half: "media, medio", .halfAfter: "y media", .quarter: "cuarto, y cuarto",
+            .quarterHour: "cuarto de hora, cuartos de hora", .minutesTo: "para, antes de, antes del", .minutesLess: "menos", .minutesAnd: "y", .one: "un, una"
+        ],
+        numbers: [1: "una"]
+    )
+
+    static let french = AskTimeLanguage(
+        days: [
+            -2: "avant-hier",
+            -1: "hier",
+            0: "aujourd'hui, ce soir, ce matin, cette nuit, cet après-midi",
+            1: "demain",
+            2: "après-demain"
+        ],
+        dayWordSide: .either,
+        dayWords: [
+            .weekend: "week-end, week-ends", .this: "ce, cette, qui vient", .next: "prochain, prochaine", .last: "dernier, dernière, passé",
+            .thisWeek: "cette semaine", .nextWeek: "semaine prochaine", .lastWeek: "semaine dernière", .link: "de, la, le",
+            .unread: "en huit, en quinze"
+        ],
+        parts: [
+            .morning: "matin, matinée, du matin, ce matin, au matin",
+            .afternoon: "après-midi, de l'après-midi, cet après-midi", .evening: "soir, soirée, du soir, ce soir",
+            .night: "nuit, de nuit, de la nuit, cette nuit"
+        ],
+        notAPart: "bonne nuit, bonne soirée, bonne matinée, bon après-midi",
+        hourWords: [
+            .at: "=à, vers", .from: "de, du, dès, depuis, à partir de, à partir du", .between: "entre", .to: "à, au, jusqu'à, jusqu'au",
+            .and: "et", .or: "ou", .after: "après, dès, depuis, à partir de, à partir du", .until: "jusqu'à, jusqu'au, avant",
+            .lasting: "pendant, durant, pour, dans, en, toutes les",
+            .clock: "h, heure, heures", .minutes: "minute, minutes, min, mn", .hours: "heure, heures, h", .days: "jour, jours",
+            .weeks: "semaine, semaines", .months: "mois",
+            .noon: "midi", .midnight: "minuit",
+            .minutesTo: "avant", .half: "demi, demie", .halfAfter: "et demie, et demi", .quarter: "quart, et quart, le quart",
+            .quarterHour: "quart d'heure, quarts d'heure", .minutesLess: "moins", .one: "un, une",
+            .nothing: "il y a"
+        ]
+    )
+
+    static let hebrew = AskTimeLanguage(
+        days: [
+            -2: "שלשום",
+            -1: "אתמול, אמש",
+            0: "היום, הערב, הלילה, הבוקר",
+            1: "מחר, למחר",
+            2: "מחרתיים"
+        ],
+        dayWordSide: .either,
+        dayWords: [
+            .weekend: "סוף השבוע, בסוף השבוע, סוף שבוע, סופ״ש, בסופ״ש",
+            .this: "הקרוב, הקרובה, הזה, הזאת", .next: "הבא, הבאה", .last: "שעבר, שעברה, האחרון, האחרונה",
+            .thisWeek: "השבוע", .nextWeek: "השבוע הבא, בשבוע הבא, שבוע הבא", .lastWeek: "השבוע שעבר, בשבוע שעבר, שבוע שעבר",
+            .link: "ב, של"
+        ],
+        // The calendar's names are "יום שבת"; the day is said with its
+        // preposition, or as the Sabbath alone, whose eve is Friday.
+        weekdays: [
+            1: "ביום ראשון, ליום ראשון, מיום ראשון, ויום ראשון", 2: "ביום שני, ליום שני, מיום שני, ויום שני", 3: "ביום שלישי, ליום שלישי, מיום שלישי, ויום שלישי", 4: "ביום רביעי, ליום רביעי, מיום רביעי, ויום רביעי",
+            5: "ביום חמישי, ליום חמישי, מיום חמישי, ויום חמישי", 6: "ביום שישי, ליום שישי, מיום שישי, ויום שישי, ערב שבת, בערב שבת", 7: "ביום שבת, ליום שבת, מיום שבת, ויום שבת, שבת, בשבת"
+        ],
+        parts: [
+            .morning: "בוקר, בבוקר, הבוקר, לפנות בוקר, לפני הצהריים",
+            .midday: "צהריים, בצהריים, הצהריים, צוהריים, בצוהריים",
+            .afternoon: "אחר הצהריים, אחרי הצהריים, אחר הצוהריים, אחה״צ", .evening: "ערב, בערב, הערב",
+            .night: "לילה, בלילה, הלילה"
+        ],
+        notAPart: """
+                בוקר טוב, צהריים טובים, ערב טוב, לילה טוב, ערב שבת, בערב שבת, ארוחת בוקר, ארוחת הבוקר, ארוחת צהריים, ארוחת הצהריים, \
+                ארוחת ערב, ארוחת הערב
+                """,
+        hourWords: [
+            .at: "בשעה, השעה, שעה, ב, בסביבות", .from: "מ, משעה, מהשעה, החל מ", .between: "בין, בין השעות",
+            .to: "עד, ל, לשעה, עד השעה, עד שעה", .and: "ו, ל, לבין", .or: "או", .after: "אחרי, לאחר, מ, החל מ",
+            .until: "עד, לפני, עד השעה, עד שעה", .lasting: "למשך, במשך, בעוד, עוד, תוך, ל",
+            .minutes: "דקה, דקות", .hours: "שעה, שעות", .days: "יום, ימים, ימ׳", .weeks: "שבוע, שבועות",
+            .months: "חודש, חודשים",
+            .noon: "^צהריים, ^הצהריים, ^צוהריים, ^הצוהריים", .midnight: "חצות, בחצות",
+            .half: "חצי", .halfAfter: "וחצי", .halfHour: "חצי שעה", .quarter: "רבע, ורבע", .quarterHour: "רבע שעה",
+            .minutesTo: "ל, לפני", .minutesAnd: "ו"
+        ],
+        // Days and weeks are counted in the masculine.
+        numbers: [
+            1: "אחד", 2: "שני, שתי, שניים, שתיים", 3: "שלושה", 4: "ארבעה", 5: "חמישה", 6: "שישה", 7: "שבעה", 8: "שמונה", 9: "תשעה", 10: "עשרה"
+        ],
+        numberPrefixes: ["ו", "ב", "ל", "מ"],
+        lengths: [
+            .minutes: [1: "דקה אחת", 2: "שתי דקות"], .hours: [1: "לשעה, שעה אחת", 2: "שעתיים, לשעתיים"],
+            .days: [1: "יום אחד", 2: "יומיים, ליומיים"], .weeks: [1: "לשבוע, שבוע אחד", 2: "שבועיים, לשבועיים"],
+            .months: [1: "לחודש, חודש אחד", 2: "חודשיים, לחודשיים"]
+        ],
+        unitAloneIsOne: true
+    )
+
+    static let indonesian = AskTimeLanguage(
+        days: [
+            -2: "kemarin lusa",
+            -1: "kemarin, tadi malam, semalam",
+            0: """
+                hari ini, malam ini, pagi ini, siang ini, sore ini, petang ini, nanti malam, nanti sore, nanti siang, \
+                tadi pagi, tadi siang
+                """,
+            1: "besok, esok",
+            2: "lusa"
+        ],
+        dayWordSide: .either,
+        dayWords: [
+            .weekend: "akhir pekan, akhir minggu", .this: "ini", .next: "depan, yang akan datang, mendatang", .last: "lalu, yang lalu",
+            // "Minggu" is Sunday, and a week.
+            .thisWeek: "minggu ini, pekan ini", .nextWeek: "minggu depan, pekan depan", .lastWeek: "minggu lalu, pekan lalu",
+            .link: "di, pada, hari",
+            .nothing: "setiap minggu, tiap minggu, per minggu, mingguan, beberapa minggu"
+        ],
+        // "Malam Minggu", Sunday's eve, is Saturday night.
+        weekdays: [1: "hari minggu", 6: "jum'at", 7: "malam minggu"],
+        parts: [
+            .morning: "pagi, dini hari, subuh", .midday: "siang, tengah hari", .afternoon: "sore, petang", .night: "~malam, semalam"
+        ],
+        notAPart: "selamat pagi, selamat siang, selamat sore, selamat petang, selamat malam, makan pagi, sarapan pagi, makan siang, makan malam",
+        hourWords: [
+            .at: "pukul, jam, pkl", .from: "dari, mulai, sejak", .between: "antara", .to: "sampai, hingga, sampai dengan, s.d.",
+            .and: "dan", .or: "atau", .after: "setelah, sesudah, lewat, mulai, dari, sejak", .until: "sampai, hingga, sebelum",
+            .lasting: "selama, dalam, untuk",
+            .minutes: "menit, mnt", .hours: "jam", .days: "hari", .weeks: "minggu, pekan", .months: "bulan",
+            .noon: "tengah hari", .midnight: "tengah malam",
+            .minutesTo: "sebelum", .half: "setengah", .halfAfter: "setengah", .quarter: "seperempat",
+            .minutesPast: "lewat", .minutesLess: "kurang", .minutesAnd: "lewat", .quarterHour: "seperempat jam",
+            .nothing: "sekali sehari, sekali seminggu, sekali sebulan, kali sehari, kali seminggu, kali sebulan"
+        ],
+        offsets: [-30: "setengah"],
+        lengths: [.minutes: [1: "semenit"], .hours: [1: "sejam"], .days: [1: "sehari"], .weeks: [1: "seminggu, sepekan"], .months: [1: "sebulan"]],
+        weekdaysHoldWeek: true,
+        writesTimesWithDot: true
+    )
+
+    static let italian = AskTimeLanguage(
+        days: [
+            -2: "l'altro ieri, altro ieri, ieri l'altro, avantieri",
+            -1: "ieri",
+            0: "oggi, stasera, stamattina, stamani, stanotte, questa mattina, questa sera, questo pomeriggio",
+            1: "domani, domattina",
+            2: "dopodomani"
+        ],
+        dayWordSide: .either,
+        dayWords: [
+            .weekend: "fine settimana", .this: "questo, questa", .next: "prossimo, prossima, che viene", .last: "scorso, scorsa, passato, ultimo",
+            .thisWeek: "questa settimana", .nextWeek: "prossima settimana, settimana prossima", .lastWeek: "scorsa settimana, settimana scorsa",
+            .link: "della, di, la, nel"
+        ],
+        parts: [
+            .morning: "mattina, mattino, stamattina, stamani, domattina, di mattina, del mattino, della mattina",
+            .afternoon: "pomeriggio, di pomeriggio, del pomeriggio", .evening: "sera, serata, stasera, di sera, della sera",
+            .night: "notte, stanotte, di notte, della notte"
+        ],
+        notAPart: "buona sera, buonasera, buona serata, buona notte, buonanotte, buon pomeriggio",
+        hourWords: [
+            .at: "alle, all', alle ore, ore, verso le", .article: "le, l'", .from: "da, dalle, dall', dal, a partire da, a partire dalle",
+            .between: "tra, fra", .to: "a, alle, all', al, fino a, fino alle, fino all', fino al", .and: "e", .or: "o, oppure",
+            .after: "dopo, da, dalle, dall', a partire da, a partire dalle", .until: "fino a, fino alle, fino all', fino al, prima di, prima delle, prima dell', entro",
+            .lasting: "per, tra, fra, entro, in",
+            .clock: "h", .minutes: "minuto, minuti, min", .hours: "ora, ore, h", .days: "giorno, giorni", .weeks: "settimana, settimane",
+            .months: "mese, mesi",
+            .noon: "mezzogiorno", .midnight: "mezzanotte",
+            .minutesTo: "prima di, prima delle, prima dell', prima del", .half: "mezza, mezzo, mezz'", .halfAfter: "e mezza, e mezzo", .quarter: "quarto, un quarto, e un quarto",
+            .quarterHour: "quarto d'ora, un quarto d'ora, quarti d'ora", .minutesLess: "meno", .minutesAnd: "e", .one: "un, uno, una"
+        ],
+        numbers: [1: "una"]
+    )
+
+    static let japanese = AskTimeLanguage(
+        days: [
+            -2: "一昨日, おととい",
+            -1: "昨日, きのう, 昨夜, 昨晩, ゆうべ",
+            0: "今日, きょう, 本日, 今夜, 今晩, 今朝",
+            1: "明日, あした, 明朝, 明晩",
+            2: "明後日, あさって",
+            3: "明々後日, しあさって"
+        ],
+        dayWordSide: .before,
+        dayWords: [
+            .weekend: "週末, 土日", .this: "この, 今度の", .next: "次の", .last: "前の",
+            .thisWeek: "今週", .nextWeek: "来週", .lastWeek: "先週", .link: "の, は, に"
+        ],
+        weekends: [.coming: "今週末", .next: "次の週末", .ofNextWeek: "来週末", .ofLastWeek: "先週末"],
+        // The calendar's names end in 日; the day is often said without it.
+        weekdays: [1: "日曜", 2: "月曜", 3: "火曜", 4: "水曜", 5: "木曜", 6: "金曜", 7: "土曜"],
+        parts: [
+            .morning: "朝, 午前, 今朝, 明朝, 早朝", .midday: "昼, お昼, 昼間", .afternoon: "午後", .evening: "夕方",
+            .night: "夜, 晩, 今夜, 今晩, 明晩, 昨夜, 昨晩, 夜中, 真夜中, 深夜"
+        ],
+        // Meals, and Korea and a newspaper.
+        notAPart: "朝鮮, 朝日, 朝食, 朝ごはん, 朝ご飯, 昼食, 昼ごはん, 昼ご飯, 晩ごはん, 晩ご飯, 夜食",
+        hourWords: [
+            .am: "午前", .pm: "午後", .clock: "時", .fromPost: "から, より", .untilPost: "まで, までに, より前",
+            .beforePost: "前",
+            .afterPost: "以降, 以後, 過ぎ, すぎ, 後, より後", .and: "と", .or: "か, または", .betweenPost: "の間, 間",
+            .article: "の", .lasting: "あと",
+            .minutes: "分, 分間", .hours: "時間", .days: "?日, 日間", .weeks: "週間, 週", .months: "か月, ヶ月, カ月, ヵ月, ケ月, か月間",
+            .noon: "正午", .half: "半", .halfAfter: "半",
+            // For a while, and enough, which is ten minutes with a word more.
+            .nothing: "一時的, 一時停止, 十分"
+        ],
+        numbers: [0: "零"],
+        lengths: [.minutes: [10: "十分間"]],
+        hoursNeedClock: true,
+        partsLead: true
+    )
+
+    static let korean = AskTimeLanguage(
+        days: [
+            -2: "그저께, 그제",
+            -1: "어제, 어젯밤",
+            0: "오늘",
+            1: "내일",
+            2: "모레, 내일모레",
+            3: "글피"
+        ],
+        dayWordSide: .before,
+        dayWords: [
+            .weekend: "주말", .this: "이번, 돌아오는, 오는", .next: "다음", .last: "지난",
+            .thisWeek: "이번 주, 금주", .nextWeek: "다음 주, 내주", .lastWeek: "지난주, 저번 주", .link: "의"
+        ],
+        weekends: [.coming: "이번 주말", .next: "다음 주말", .last: "지난 주말"],
+        parts: [
+            .morning: "아침, 오전, 새벽", .midday: "낮, 한낮", .afternoon: "오후", .evening: "저녁", .night: "밤, 한밤, 어젯밤, 심야"
+        ],
+        // Chestnut brown, and what is eaten.
+        notAPart: "밤색, 아침밥, 아침 식사, 저녁밥, 저녁 식사",
+        hourWords: [
+            .am: "오전", .pm: "오후", .clock: "시", .fromPost: "부터, 에서", .untilPost: "까지, 이전, 전까지", .beforePost: "전",
+            .afterPost: "이후, 후, 이후로, 넘어서", .and: "와, 과", .or: "또는, 이나, 나", .betweenPost: "사이",
+            .minutes: "분", .hours: "시간", .days: "?일, 일간, 일 동안", .weeks: "주, 주간, 주일", .months: "개월, 달",
+            .noon: "정오", .midnight: "자정", .half: "반", .halfAfter: "반",
+            // A series and a season start with the word for an hour.
+            .nothing: "시리즈, 시즌"
+        ],
+        // The hour is said in native numbers, and its minutes in the others.
+        numbers: [
+            1: "한", 2: "두", 3: "세", 4: "네", 5: "다섯", 6: "여섯", 7: "일곱", 8: "여덟", 9: "아홉", 10: "열", 11: "열한", 12: "열두",
+            13: "열세", 14: "열네", 15: "열다섯", 16: "열여섯", 17: "열일곱", 18: "열여덟", 19: "열아홉", 20: "스무", 21: "스물한", 22: "스물두",
+            23: "스물세", 24: "스물네"
+        ],
+        lengths: [.days: [1: "하루", 2: "이틀", 3: "사흘", 4: "나흘"], .weeks: [1: "일주일"]],
+        hoursNeedClock: true,
+        partsLead: true
+    )
+
+    static let norwegian = AskTimeLanguage(
+        days: [
+            -2: "i forgårs, forgårs",
+            -1: "i går, igår",
+            0: "i dag, idag, i kveld, i natt, i morges, i formiddag, i ettermiddag",
+            1: "i morgen, imorgen",
+            2: "i overmorgen, overmorgen"
+        ],
+        dayWords: [
+            .weekend: "helg, helgen, helga", .this: "denne, kommende, førstkommende", .next: "neste", .last: "forrige, sist, siste",
+            .thisWeek: "denne uken, denne uka, denne uke", .nextWeek: "neste uke", .lastWeek: "forrige uke, sist uke", .link: "i, på"
+        ],
+        parts: [
+            .morning: """
+                morgen, morgenen, i morges, om morgenen, på morgenen, formiddag, formiddagen, i formiddag, \
+                om formiddagen, på formiddagen, ~tidlig
+                """,
+            .afternoon: "ettermiddag, ettermiddagen, i ettermiddag, om ettermiddagen, på ettermiddagen",
+            .evening: "kveld, kvelden, i kveld, om kvelden, på kvelden",
+            .night: "natt, natten, natta, i natt, om natten, på natten"
+        ],
+        notAPart: "i morgen, imorgen, god morgen, god ettermiddag, god kveld, god natt",
+        compoundParts: [.morning: "morgen, formiddag", .afternoon: "ettermiddag", .evening: "kveld", .night: "natt"],
+        andAHalf: [1: "halvannen, halvannet"],
+        hourWords: [
+            .at: "kl, klokken, klokka", .from: "fra", .between: "mellom", .to: "til, fram til, frem til", .and: "og", .or: "eller", .after: "etter, fra",
+            .until: "til, fram til, frem til, før, innen, senest", .lasting: "i, om, innen", .clock: "t",
+            .minutes: "minutt, minutter, min", .hours: "time, timer, t", .days: "dag, dager, døgn", .weeks: "uke, uker",
+            .months: "måned, måneder",
+            .noon: "midt på dagen", .midnight: "midnatt",
+            .half: "halv, halvt, halve", .halfAfter: "og en halv", .halfHour: "halvtime",
+            .minutesPast: "over", .minutesTo: "på, før", .quarter: "kvart", .quarterHour: "kvarter", .one: "en, ett, et"
+        ],
+        offsets: [-30: "halv"],
+        numbers: [7: "syv", 20: "tyve"],
+        notEnglish: "at, by, to"
+    )
+
+    static let dutch = AskTimeLanguage(
+        days: [
+            -2: "eergisteren",
+            -1: "gisteren, gisteravond, gisterochtend, gistermiddag",
+            0: "vandaag, vanavond, vanochtend, vanmorgen, vanmiddag, vannacht",
+            1: "morgen, morgenochtend, morgenvroeg, morgenmiddag, morgenavond",
+            2: "overmorgen"
+        ],
+        dayWords: [
+            .weekend: "weekend, weekeinde", .this: "dit, deze, komend, komende, aanstaande", .next: "volgend, volgende",
+            .last: "vorig, vorige, afgelopen", .thisWeek: "deze week", .nextWeek: "volgende week, komende week",
+            .lastWeek: "vorige week, afgelopen week", .link: "in, van, op, de",
+            .nothing: "goede morgen, in de morgen, elke morgen, iedere morgen, deze morgen"
+        ],
+        parts: [
+            .morning: """
+                ochtend, ochtends, 's ochtends, in de ochtend, morgens, 's morgens, morgenochtend, morgenvroeg, vanochtend, \
+                vanmorgen, gisterochtend
+                """,
+            .afternoon: "middag, middags, 's middags, in de middag, namiddag, vanmiddag, morgenmiddag, gistermiddag",
+            .evening: "avond, avonds, 's avonds, in de avond, vanavond, morgenavond, gisteravond",
+            .night: "nacht, nachts, 's nachts, in de nacht, vannacht"
+        ],
+        notAPart: "morgen, goedemorgen, goedemiddag, goedenavond, goedenacht",
+        compoundParts: [.morning: "ochtend, morgen", .afternoon: "middag", .evening: "avond", .night: "nacht"],
+        morningAfterWeekday: "morgen",
+        andAHalf: [1: "anderhalf, anderhalve", 2: "tweeënhalf", 3: "drieënhalf", 4: "vierenhalf"],
+        hourWords: [
+            .at: "om, rond, tegen", .from: "van, vanaf", .between: "tussen", .to: "tot, tot en met", .and: "en", .or: "of", .after: "na, vanaf",
+            .until: "tot, voor, uiterlijk", .lasting: "voor, gedurende, over, binnen, in, elke, iedere",
+            .clock: "uur, u, h", .minutes: "minuut, minuten, min", .hours: "uur, uren", .days: "dag, dagen", .weeks: "week, weken",
+            .months: "maand, maanden",
+            .midnight: "middernacht",
+            .half: "half, halve", .halfHour: "halfuur, half uur",
+            .halfAfter: "en een half, en een halve", .minutesPast: "over", .minutesTo: "voor", .quarter: "kwart", .quarterHour: "kwartier", .one: "een"
+        ],
+        offsets: [-30: "half"],
+        notEnglish: "half"
+    )
+
+    static let polish = AskTimeLanguage(
+        days: [
+            -2: "przedwczoraj",
+            -1: "wczoraj",
+            0: "dziś, dzisiaj, dzisiejszy, dzisiejsza, dzisiejsze, dzisiejszego, dzisiejszej, dzisiejszym",
+            1: "jutro, jutra, jutrzejszy, jutrzejsza, jutrzejsze, jutrzejszego, jutrzejszej, jutrzejszym",
+            2: "pojutrze"
+        ],
+        dayWords: [
+            // Saturday and Sunday together are the weekend too.
+            .weekend: "weekendu, weekendzie, weekendem, weekendy, sobotę i niedzielę",
+            .this: "ten, tę, ta, najbliższy, najbliższą, najbliższa, najbliższym",
+            .next: "przyszły, przyszłą, przyszła, przyszłym, przyszłego, następny, następną, następna, następnym",
+            .last: "zeszły, zeszłą, zeszła, zeszłym, ubiegły, ubiegłą, ostatni, ostatnią, miniony, minioną",
+            .thisWeek: "w tym tygodniu, tego tygodnia",
+            .nextWeek: "w przyszłym tygodniu, przyszłego tygodnia, w następnym tygodniu",
+            .lastWeek: "w zeszłym tygodniu, zeszłego tygodnia, w ubiegłym tygodniu", .link: "w, we, na"
+        ],
+        weekdays: [3: "wtorku", 4: "środę, środy, środzie", 5: "czwartku", 6: "piątku", 7: "sobotę, soboty, sobocie"],
+        weekdayStems: [1: "niedziel", 2: "poniedział"],
+        parts: [
+            .morning: "rano, rankiem, ranem, poranek, poranku, przed południem, przedpołudnie, przedpołudniem",
+            .afternoon: "po południu, popołudnie, popołudniu, popołudniem",
+            .evening: "wieczór, wieczorem, wieczora, wieczoru, wieczorze, wieczorny, wieczorna, wieczorne",
+            .night: "noc, nocy, nocą, w nocy, nocny, nocna, nocne"
+        ],
+        notAPart: "dobry poranek, dobry wieczór, dobranoc, dobrej nocy",
+        andAHalf: [1: "półtorej, półtora"],
+        hourWords: [
+            .at: "o, godz, godzina, o godzinie, około", .article: "godziny, godziną, godzinie", .from: "od", .between: "między, pomiędzy",
+            .to: "do", .and: "a, i", .or: "lub, albo", .after: "po, od", .until: "do, przed", .lasting: "przez, na, za, w ciągu",
+            .clock: "h, godz", .minutes: "minuta, minuty, minut, minutę, min", .hours: "godzina, godziny, godzin, godzinę, godz, h",
+            .days: "dzień, dni", .weeks: "tydzień, tygodnie, tygodni", .months: "miesiąc, miesiące, miesięcy",
+            .noon: "w południe, ^południa, ^południem", .midnight: "o północy, ^północy, ^północą",
+            .half: "pół", .halfAfter: "i pół", .halfHour: "półgodziny",
+            .minutesPast: "po", .minutesTo: "przed", .minutesToLead: "za", .quarter: "kwadrans", .quarterHour: "kwadrans",
+            .nothing: "raz na godzinę, raz na dzień, raz na tydzień, raz na miesiąc"
+        ],
+        // The hour is said as an ordinal: "o dziesiątej".
+        offsets: [-30: "wpół do, pół do"],
+        numbers: [
+            1: "jedna, jedną, pierwszej, pierwszą", 2: "dwie, dwóch, drugiej, drugą", 3: "trzech, trzeciej, trzecią",
+            4: "czterech, czwartej, czwartą", 5: "pięciu, piątej, piątą", 6: "sześciu, szóstej, szóstą", 7: "siedmiu, siódmej, siódmą",
+            8: "ośmiu, ósmej, ósmą", 9: "dziewięciu, dziewiątej, dziewiątą", 10: "dziesięciu, dziesiątej, dziesiątą",
+            11: "jedenastu, jedenastej, jedenastą", 12: "dwunastu, dwunastej, dwunastą", 13: "trzynastej", 14: "czternastej",
+            15: "piętnastej", 16: "szesnastej", 17: "siedemnastej", 18: "osiemnastej", 19: "dziewiętnastej", 20: "dwudziestej",
+            21: "dwudziestej pierwszej", 22: "dwudziestej drugiej", 23: "dwudziestej trzeciej"
+        ],
+        unitAloneIsOne: true,
+        notEnglish: "by, to"
+    )
+
+    static let portuguese = AskTimeLanguage(
+        days: [
+            -2: "anteontem",
+            -1: "ontem",
+            0: "hoje, esta noite, esta manhã, esta tarde",
+            1: "amanhã",
+            2: "depois de amanhã"
+        ],
+        dayWordSide: .either,
+        dayWords: [
+            .weekend: "fim de semana, final de semana", .this: "este, esta, neste, nesta, esse, essa, nesse, nessa",
+            .next: "próximo, próxima, que vem", .last: "passado, passada, último, última",
+            .thisWeek: "esta semana, nesta semana", .nextWeek: "próxima semana, semana que vem", .lastWeek: "semana passada",
+            .link: "da, de, na, no, a"
+        ],
+        // The calendar says "segunda-feira", and people often leave "-feira" out.
+        weakWeekdays: [2: "segunda", 3: "terça", 4: "quarta", 5: "quinta", 6: "sexta"],
+        weekdayLeads: "na, =à, até",
+        parts: [
+            .morning: "manhã, de manhã, pela manhã, da manhã, madrugada, de madrugada, da madrugada",
+            .midday: "do meio-dia",
+            // "Tarde" alone is also late.
+            .afternoon: "à tarde, de tarde, da tarde, esta tarde", .night: "noite, à noite, de noite, da noite, esta noite"
+        ],
+        notAPart: "bom dia, boa tarde, boa noite, café da manhã",
+        hourWords: [
+            .at: "=às, =à, pelas", .article: "as, a", .from: "de, das, da, desde, a partir de, a partir das", .between: "entre",
+            .to: "a, as, ao, até", .and: "e", .or: "ou", .after: "depois de, depois das, depois da, após, desde, a partir de, a partir das", .until: "até, antes de, antes das, antes da, antes do",
+            .lasting: "por, durante, em, dentro de, daqui a, cada, a cada",
+            .clock: "h, hora, horas", .minutes: "minuto, minutos, min", .hours: "hora, horas, h", .days: "dia, dias",
+            .weeks: "semana, semanas", .months: "mês, meses",
+            .noon: "meio-dia, o meio-dia", .midnight: "meia-noite",
+            .half: "meia, meio", .halfAfter: "e meia", .quarter: "quarto, um quarto, e um quarto", .minutesTo: "para, antes de, antes das, antes da, antes do", .minutesLess: "menos", .minutesAnd: "e",
+            .quarterHour: "quarto de hora, um quarto de hora, quartos de hora", .one: "um, uma"
+        ],
+        numbers: [1: "uma", 2: "duas", 14: "quatorze"]
+    )
+
+    static let russian = AskTimeLanguage(
+        days: [
+            -2: "позавчера",
+            -1: "вчера",
+            0: "сегодня, сегодняшний, сегодняшнего",
+            1: "завтра, завтрашний, завтрашнего, завтрашнее",
+            2: "послезавтра"
+        ],
+        dayWords: [
+            .weekend: "выходные, выходных, выходным, выходными",
+            .this: "этот, эту, это, этой, этого, эти, этих, ближайший, ближайшую, ближайшее, ближайшие, ближайших",
+            .next: "следующий, следующую, следующее, следующей, следующего, следующие, следующих",
+            .last: "прошлый, прошлую, прошлое, прошлой, прошлого, прошлые, прошлых",
+            .thisWeek: "этой неделе, этой недели", .nextWeek: "следующей неделе, следующей недели",
+            .lastWeek: "прошлой неделе, прошлой недели", .link: "в, во, на"
+        ],
+        weekdays: [4: "среду, среды, среде"],
+        weekdayStems: [1: "воскресень", 6: "пятниц", 7: "суббот"],
+        parts: [
+            .morning: "утро, утром, утра",
+            // "2 дня" is two in the afternoon, and two days.
+            .midday: "днём, ^~дня", .afternoon: "после обеда", .evening: "вечер, вечером, ~вечера", .night: "ночь, ночью, ~ночи"
+        ],
+        notAPart: "доброе утро, добрый вечер, спокойной ночи, доброй ночи",
+        andAHalf: [1: "полтора, полутора"],
+        hourWords: [
+            .at: "в, во, около", .from: "с, со, от", .between: "между", .to: "до", .and: "и", .or: "или", .after: "после, с", .until: "до, к",
+            .lasting: "на, через, в течение, за, каждые, каждый",
+            .clock: "час, часа, часов, часам, ч", .minutes: "минута, минуты, минут, минуту, мин", .hours: "час, часа, часов, ч",
+            .days: "день, дня, дней, сутки, суток", .weeks: "неделя, недели, недель, неделю", .months: "месяц, месяца, месяцев",
+            .noon: "полдень, полудня", .midnight: "полночь, полуночи, полночи",
+            .halfHour: "полчаса, получаса", .halfAfter: "с половиной",
+            .minutesTo: "до", .minutesToLead: "без", .quarter: "четверти",
+            // "В час ночи" is one at night: the hour's word alone is its first.
+            .quarterHour: "четверть часа", .one: "час, часа", .nothing: "раз в час, раза в час, км в час, километров в час, в течение дня"
+        ],
+        offsets: [-30: "половина, половине", -45: "четверть"],
+        // "From ten to seven" takes the genitive: "с десяти до семи".
+        numbers: [
+            1: "одна, одну, одного", 2: "две, двух", 3: "трёх", 4: "четырёх", 5: "пяти", 6: "шести", 7: "семи", 8: "восьми", 9: "девяти",
+            10: "десяти", 11: "одиннадцати", 12: "двенадцати"
+        ],
+        offsetNumbers: [
+            1: "первого", 2: "второго", 3: "третьего", 4: "четвёртого", 5: "пятого", 6: "шестого", 7: "седьмого", 8: "восьмого",
+            9: "девятого", 10: "десятого", 11: "одиннадцатого", 12: "двенадцатого"
+        ],
+        halfPrefix: "пол",
+        unitAloneIsOne: true
+    )
+
+    static let swedish = AskTimeLanguage(
+        days: [
+            -2: "i förrgår, förrgår",
+            -1: "igår, i går",
+            0: "idag, i dag, ikväll, i kväll, inatt, i natt, i morse, i förmiddag, i eftermiddag",
+            1: "imorgon, i morgon, i morn, imorn",
+            2: "i övermorgon, övermorgon"
+        ],
+        dayWords: [
+            .weekend: "helg, helgen", .this: "denna, den här, kommande", .next: "nästa", .last: "förra, senaste",
+            .thisWeek: "denna vecka, den här veckan", .nextWeek: "nästa vecka", .lastWeek: "förra veckan", .link: "i, på"
+        ],
+        lastWeekday: ("i ", "s"),
+        parts: [
+            .morning: "morgon, morgonen, på morgonen, i morse, förmiddag, förmiddagen, i förmiddag, på förmiddagen, bitti",
+            .afternoon: "eftermiddag, eftermiddagen, i eftermiddag, på eftermiddagen",
+            .evening: "kväll, kvällen, ikväll, i kväll, på kvällen", .night: "natt, natten, inatt, i natt, på natten"
+        ],
+        notAPart: "i morgon, imorgon, i morn, imorn, god morgon, god eftermiddag, god kväll, god natt",
+        compoundParts: [.morning: "morgon, förmiddag", .afternoon: "eftermiddag", .evening: "kväll", .night: "natt"],
+        hourWords: [
+            .at: "kl, klockan", .from: "från, från och med", .between: "mellan", .to: "till, tills, fram till, till och med", .and: "och", .or: "eller", .after: "efter, från",
+            .until: "till, tills, fram till, före, innan, senast", .lasting: "i, om, under, inom",
+            .minutes: "minut, minuter, min", .hours: "timme, timmar, tim, h", .days: "dag, dagar, dygn", .weeks: "vecka, veckor",
+            .months: "månad, månader",
+            .noon: "?middag, mitt på dagen", .midnight: "midnatt",
+            .half: "halv, halvt", .halfHour: "halvtimme", .halfAfter: "och en halv",
+            .minutesPast: "över", .minutesTo: "i, före, innan", .quarter: "kvart", .quarterHour: "kvart", .one: "en, ett"
+        ],
+        offsets: [-30: "halv"],
+        notEnglish: "by"
+    )
+
+    static let thai = AskTimeLanguage(
+        days: [
+            -2: "เมื่อวานซืน",
+            -1: "เมื่อวาน, เมื่อวานนี้, เมื่อคืน",
+            0: "วันนี้, คืนนี้, เช้านี้, เย็นนี้, บ่ายนี้",
+            1: "พรุ่งนี้, วันพรุ่งนี้",
+            2: "มะรืนนี้, มะรืน"
+        ],
+        dayWordSide: .either,
+        dayWords: [
+            // "เสาร์อาทิตย์" is Saturday and Sunday.
+            .weekend: "สุดสัปดาห์, วันหยุดสุดสัปดาห์, วีคเอนด์, เสาร์อาทิตย์",
+            .this: "นี้", .next: "หน้า, ถัดไป", .last: "ที่แล้ว, ที่ผ่านมา",
+            .thisWeek: "สัปดาห์นี้, อาทิตย์นี้", .nextWeek: "สัปดาห์หน้า, อาทิตย์หน้า", .lastWeek: "สัปดาห์ที่แล้ว, อาทิตย์ที่แล้ว", .link: "ใน, ของ",
+            .nothing: "พระจันทร์, ดวงจันทร์, ดาวอังคาร"
+        ],
+        // The calendar's names start with "วัน" (day).
+        weekdays: [4: "พุธ", 5: "พฤหัส, วันพฤหัส", 6: "ศุกร์", 7: "เสาร์"],
+        // Without it, the moon, Mars, and a week.
+        weakWeekdays: [1: "อาทิตย์", 2: "จันทร์", 3: "อังคาร"],
+        parts: [
+            .morning: "เช้า, ตอนเช้า, ในตอนเช้า, เช้านี้", .midday: "กลางวัน, ตอนกลางวัน", .afternoon: "บ่าย, ตอนบ่าย, บ่ายนี้",
+            // "เย็น" alone is also cool, and "คืน" to return.
+            .evening: "ตอนเย็น, ในตอนเย็น, ช่วงเย็น, เย็นนี้, ทุกเย็น, ^เย็น, ค่ำ, ตอนค่ำ",
+            .night: "กลางคืน, ตอนกลางคืน, คืนนี้, ทุกคืน, เมื่อคืน"
+        ],
+        notAPart: """
+                สวัสดีตอนเช้า, อรุณสวัสดิ์, สวัสดีตอนบ่าย, สวัสดีตอนเย็น, ราตรีสวัสดิ์, อาหารเช้า, มื้อเช้า, ข้าวเช้า, อาหารกลางวัน, \
+                มื้อกลางวัน, ข้าวกลางวัน, อาหารเย็น, มื้อเย็น, ข้าวเย็น, อาหารค่ำ, มื้อค่ำ
+                """,
+        hourWords: [
+            .at: "เวลา, ตอน", .from: "ตั้งแต่, จาก", .between: "ระหว่าง", .to: "ถึง, จนถึง, ไปจนถึง", .and: "และ", .or: "หรือ",
+            .after: "หลัง, หลังจาก, ตั้งแต่", .until: "จนถึง, จนกระทั่ง, ถึง, ก่อน", .lasting: "เป็นเวลา, ภายใน, ในอีก, อีก",
+            // The day in four sixes, which is how hours are said, and in 24,
+            // which is how they are announced.
+            .clock: "โมง", .clock24: "นาฬิกา, น.", .eveningClock: "ทุ่ม", .smallHours: "ตี",
+            .minutes: "นาที", .hours: "ชั่วโมง", .days: "วัน", .weeks: "สัปดาห์, อาทิตย์", .months: "เดือน",
+            .noon: "เที่ยง, เที่ยงวัน, ตอนเที่ยง", .midnight: "เที่ยงคืน", .minutesTo: "ก่อน", .half: "ครึ่ง", .halfAfter: "ครึ่ง"
+        ],
+        writesTimesWithDot: true
+    )
+
+    static let turkish = AskTimeLanguage(
+        days: [
+            -2: "evvelsi gün, önceki gün",
+            -1: "dün",
+            0: "bugün, bu akşam, bu gece, bu sabah",
+            1: "yarın, yarınki",
+            2: "yarından sonra, yarından sonraki gün, öbür gün"
+        ],
+        dayWords: [
+            .weekend: "hafta sonu, hafta sonunda, hafta sonuna, haftasonu, hafta sonları",
+            .this: "bu, önümüzdeki", .next: "gelecek", .last: "geçen, geçtiğimiz",
+            .thisWeek: "bu hafta", .nextWeek: "gelecek hafta, önümüzdeki hafta, haftaya", .lastWeek: "geçen hafta",
+            // Marketing and a bargain start with Sunday's name.
+            .nothing: "pazarlama, pazarlık, pazarlığ"
+        ],
+        // "Cuma" and "salı" are too short to run on into their cases ("cumaya",
+        // for Friday) without running into other words.
+        weekdays: [
+            3: "salıya, salıdan, salıları, salısı", 6: "cumaya, cumadan, cumaları, cuması"
+        ],
+        parts: [
+            .morning: "~sabah, sabahı, sabahleyin, sabahları, sabaha, öğleden önce", .midday: "öğle, öğlen, öğleyin",
+            .afternoon: "öğleden sonra, ikindi", .evening: "~akşam, akşamı, akşamleyin, akşamları, akşama, akşamüstü",
+            .night: "=~gece, gecesi, geceleyin"
+        ],
+        notAPart: "günaydın, iyi akşamlar, iyi geceler, öğle yemeği, akşam yemeği",
+        hourWords: [
+            .at: "saat", .article: "+de, +da, +te, +ta, +i, +ı, +u, +ü, +yi, +yı, +yu, +yü", .fromPost: "+den, +dan, +ten, +tan, +den itibaren, +dan itibaren, +ten itibaren, +tan itibaren",
+            .to: "+e, +a, +ye, +ya", .untilPost: """
+                kadar, +e kadar, +a kadar, +ye kadar, +ya kadar, +den önce, +dan önce, +ten önce, +tan önce
+                """,
+            .beforePost: "önce, kala, var", .afterPost: "sonra, geçe, +den sonra, +dan sonra, +ten sonra, +tan sonra", .and: "ve, ile, ila", .or: "veya, ya da", .betweenPost: "arası, arasında, arasındaki",
+            .lasting: "boyunca",
+            .minutes: "dakika, dk", .hours: "saat", .days: "gün", .weeks: "hafta", .months: "ay",
+            .noon: "^öğle, ^öğlen, ^öğleye, ^öğleden", .midnight: "gece yarısı, gece yarısına, gece yarısından, gece yarısında",
+            .half: "yarım, buçuk", .halfAfter: "buçuk, buçuğ", .quarter: "çeyrek", .quarterHour: "çeyrek saat"
+        ],
+        numbers: [4: "dörd"],
+        numberSuffixes: [
+            "de", "da", "te", "ta", "den", "dan", "ten", "tan", "ye", "ya", "e", "a", "yi", "yı", "yu", "yü", "i", "ı", "u", "ü"
+        ],
+        partsLead: true,
+        notEnglish: "at"
+    )
+
+    static let ukrainian = AskTimeLanguage(
+        days: [
+            -2: "позавчора",
+            -1: "учора, вчора",
+            0: "сьогодні, сьогоднішній, сьогоднішня, сьогоднішнього",
+            1: "завтра, завтрашній, завтрашня, завтрашнього",
+            2: "післязавтра, післязавтрашній"
+        ],
+        dayWords: [
+            .weekend: "вихідні, вихідних, вихідними, суботу і неділю",
+            .this: "цей, цю, ця, це, цього, цієї, ці, цих, найближчий, найближчу, найближчі, найближчих",
+            .next: "наступний, наступну, наступна, наступної, наступного, наступні, наступних, наступними",
+            .last: "минулий, минулу, минула, минулої, минулого, минулі, минулих",
+            .thisWeek: "цього тижня", .nextWeek: "наступного тижня", .lastWeek: "минулого тижня", .link: "у, в, на",
+            // Fourth, whose forms start with Thursday's name, "четвер".
+            .nothing: "четвертий, четверта, четвертої, четвертій, четверту, четверте, четвертого, четверті"
+        ],
+        weekdays: [
+            1: "неділю, неділі", 2: "понеділка, понеділку", 3: "вівторка", 4: "середу, середи, середі", 5: "четверга",
+            6: "п'ятницю, п'ятниці", 7: "суботу, суботи, суботі"
+        ],
+        parts: [
+            .morning: "ранок, ранку, ранком, вранці, зранку, ранковий, ранкова, ранкове",
+            // "2 дня" is two in the afternoon, and two days.
+            .midday: "вдень, ^~дня", .afternoon: "пополудні, після обіду",
+            .evening: "вечір, вечора, вечором, ввечері, увечері, вечірній, вечірня, вечірнє",
+            .night: "ніч, ~ночі, вночі, уночі, ніччю"
+        ],
+        notAPart: "добрий ранок, доброго ранку, добрий вечір, доброго вечора, добраніч, доброї ночі",
+        andAHalf: [1: "півтори, півтора"],
+        hourWords: [
+            .at: "о, об, близько", .from: "з, із, від", .between: "між", .to: "до", .and: "і, та, й", .or: "або, чи", .after: "після, з, із", .until: "до, перед",
+            .lasting: "на, через, протягом, за, кожні, кожну",
+            .clock: "год, година, години, годині, годину, годин", .minutes: "хвилина, хвилини, хвилин, хвилину, хв",
+            .hours: "година, години, годин, годину, год", .days: "день, дні, днів, дня, доба, доби", .weeks: "тиждень, тижні, тижнів, тижня",
+            .months: "місяць, місяці, місяців, місяця",
+            .noon: "полудень, полудня, опівдні", .midnight: "опівночі, ^півночі",
+            .half: "пів", .halfHour: "півгодини", .halfAfter: "з половиною",
+            .minutesPast: "по", .minutesTo: "до, перед", .minutesToLead: "за, без", .quarter: "чверть, чверті",
+            .quarterHour: "чверть години",
+            .nothing: "раз на годину, раз на день, раз на тиждень, раз на місяць"
+        ],
+        offsets: [-30: "пів на", -45: "чверть на"],
+        // The hour is said as an ordinal: "о десятій", "з десятої до сьомої".
+        numbers: [
+            1: "одна, одну, перша, першу, першій, першої", 2: "дві, двох, друга, другій, другої", 3: "трьох, третя, третій, третьої",
+            4: "чотирьох, четверта, четвертій, четвертої", 5: "п'яти, п'ята, п'ятій, п'ятої", 6: "шести, шоста, шостій, шостої",
+            7: "семи, сьома, сьомій, сьомої", 8: "восьми, восьма, восьмій, восьмої", 9: "дев'яти, дев'ята, дев'ятій, дев'ятої",
+            10: "десяти, десята, десятій, десятої", 11: "одинадцяти, одинадцята, одинадцятій, одинадцятої",
+            12: "дванадцяти, дванадцята, дванадцятій, дванадцятої"
+        ],
+        offsetNumbers: [
+            2: "другу", 3: "третю", 4: "четверту", 5: "п'яту", 6: "шосту", 7: "сьому", 8: "восьму", 9: "дев'яту", 10: "десяту",
+            11: "одинадцяту", 12: "дванадцяту"
+        ],
+        unitAloneIsOne: true
+    )
+
+    static let vietnamese = AskTimeLanguage(
+        days: [
+            -2: "hôm kia",
+            -1: "hôm qua, tối qua, đêm qua",
+            0: "hôm nay, tối nay, sáng nay, trưa nay, chiều nay, đêm nay",
+            1: "ngày mai, sáng mai, trưa mai, chiều mai, tối mai",
+            2: "ngày kia, ngày mốt"
+        ],
+        dayWordSide: .either,
+        dayWords: [
+            .weekend: "cuối tuần", .this: "này", .next: "tới, sau", .last: "trước, vừa rồi, qua",
+            .thisWeek: "tuần này", .nextWeek: "tuần sau, tuần tới", .lastWeek: "tuần trước", .link: "vào, của"
+        ],
+        // The names are numbers, Monday the second, and are typed so too.
+        weekdays: [2: "thứ 2", 3: "thứ 3", 4: "thứ 4", 5: "thứ 5", 6: "thứ 6", 7: "thứ 7"],
+        parts: [
+            // Alone, "sáng" is also bright and "tối" dark.
+            .morning: "buổi sáng, sáng mai, sáng nay, sáng sớm, ^sáng",
+            .midday: "buổi trưa, trưa mai, trưa nay, giữa trưa, ^trưa",
+            .afternoon: "buổi chiều, chiều mai, chiều nay, ^chiều",
+            .evening: "buổi tối, tối mai, tối nay, tối qua, ^tối", .night: "ban đêm, đêm, đêm nay, đêm qua"
+        ],
+        hourWords: [
+            .at: "lúc, vào lúc, khoảng", .from: "từ", .between: "giữa, trong khoảng", .to: "đến, tới, cho đến", .and: "và", .or: "hoặc, hay", .after: "sau, từ",
+            .until: "đến, tới, cho đến, trước", .lasting: "trong, trong vòng, sau, mỗi",
+            .clock: "giờ, g, h", .minutes: "phút", .hours: "giờ, tiếng, tiếng đồng hồ, h", .days: "ngày", .weeks: "tuần", .months: "tháng",
+            .noon: "giữa trưa, ^trưa", .midnight: "nửa đêm", .minutesTo: "trước", .half: "nửa", .halfAfter: "rưỡi", .halfHour: "nửa tiếng, nửa giờ",
+            .minutesLess: "kém"
+        ],
+        hoursNeedClock: true
+    )
+
+    /// Both scripts, since either can be read whichever the calendar's is.
+    static let chinese = AskTimeLanguage(
+        days: [
+            -3: "大前天",
+            -2: "前天",
+            -1: "昨天, 昨日, 昨晚, 昨夜",
+            0: "今天, 今日, 今晚, 今夜, 今早",
+            1: "明天, 明日, 明早, 明晚",
+            2: "后天, 後天",
+            3: "大后天, 大後天"
+        ],
+        dayWordSide: .before,
+        dayWords: [
+            .weekend: "周末, 週末", .this: "这个, 這個", .next: "下个, 下個", .last: "上个, 上個",
+            .thisWeek: "本, 这, 這", .nextWeek: "下", .lastWeek: "上", .link: "的",
+            .nothing: """
+                然后, 然後, 以后, 以後, 之后, 之後, 早上, 晚上, 上午, 下午, \
+                一周, 两周, 二周, 三周, 几周, 半周, 一週, 兩週, 二週, 三週, 幾週, 半週, \
+                周一次, 週一次, 星期一次, 礼拜一次, 禮拜一次
+                """
+        ],
+        weekends: [.ofThisWeek: "本周末, 这周末, 本週末, 這週末", .ofNextWeek: "下周末, 下週末", .ofLastWeek: "上周末, 上週末"],
+        weekdays: [
+            1: "周日, 周天, 週日, 週天, 星期天, 礼拜天, 礼拜日, 禮拜天, 禮拜日", 2: "周一, 週一, 星期一, 礼拜一, 禮拜一",
+            3: "周二, 週二, 星期二, 礼拜二, 禮拜二", 4: "周三, 週三, 星期三, 礼拜三, 禮拜三", 5: "周四, 週四, 星期四, 礼拜四, 禮拜四",
+            6: "周五, 週五, 星期五, 礼拜五, 禮拜五", 7: "周六, 週六, 星期六, 礼拜六, 禮拜六"
+        ],
+        parts: [
+            .morning: "早上, 上午, 早晨, 清晨, 今早, 明早, 凌晨", .midday: "中午", .afternoon: "下午",
+            .evening: "晚上, 傍晚, 夜晚, 今晚, 明晚, 昨晚, 晚间, 晚間", .night: "夜里, 夜裡, 半夜, 深夜, 今夜, 昨夜"
+        ],
+        notAPart: "早上好, 上午好, 中午好, 下午好, 晚上好",
+        hourWords: [
+            .am: "上午", .pm: "下午", .from: "从, 從, 自", .between: "介于, 介於", .to: "到, 至, 直到, 直至",
+            .after: "从, 從, 自",
+            .and: "和, 与, 與", .or: "或, 或者, 还是, 還是", .until: "到, 至, 直到, 直至", .untilPost: "以前, 之前, 为止, 為止", .beforePost: "前",
+            .afterPost: "以后, 以後, 之后, 之後, 后, 後, 起, 开始, 開始", .betweenPost: "之间, 之間, 间, 間", .article: "的",
+            .clock: "点, 點, 点钟, 點鐘, 时, 時", .minutes: "分, 分钟, 分鐘", .hours: "小时, 小時, 个小时, 個小時, 个钟头, 個鐘頭",
+            .days: "天, ?日", .weeks: "周, 週, 星期, 个星期, 個星期, 礼拜, 個禮拜, 个礼拜", .months: "个月, 個月",
+            .noon: "正午, ^中午", .midnight: "午夜", .half: "半", .halfAfter: "半, 个半, 個半", .minutesToLead: "差", .minutesLess: "差", .quarter: "刻",
+            .quarterHour: "刻钟, 刻鐘",
+            // Very, and enough, which is ten minutes with a word more.
+            .nothing: "十分"
+        ],
+        numbers: [
+            0: "零", 1: "零一", 2: "两, 兩, 零二", 3: "零三", 4: "零四", 5: "零五", 6: "零六", 7: "零七", 8: "零八", 9: "零九"
+        ],
+        lengths: [.minutes: [10: "十分钟, 十分鐘"]],
+        weekdaysHoldWeek: true,
+        hoursNeedClock: true,
+        partsLead: true
+    )
+}
