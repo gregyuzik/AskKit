@@ -471,7 +471,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                     }
                     AskConfirmationCard(
                         proposal: proposal, phase: proposalPhase,
-                        canUndo: turn.proposalState?.canUndo == true, accent: accent,
+                        canUndo: turn.canUndoProposal, accent: accent,
                         awaitsOutcome: awaitsProposalOutcome || waitRowHandoff == .outcome,
                         outcomePlace: AskOutcomePlace(turn: turn.id),
                         onConfirm: onConfirmProposal,

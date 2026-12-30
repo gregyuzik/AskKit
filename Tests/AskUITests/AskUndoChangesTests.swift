@@ -37,6 +37,28 @@ import Testing
         let asker: ScriptedAsker
         let files: HeldFiles
         let folder: (folder: URL, thread: URL, archive: URL)
+        /// What an undo's wait is counted on, which stands until a test moves
+        /// it.
+        let clock: TestClock
+
+        /// The turns' cards, oldest first.
+        @MainActor var phases: [AskProposalPhase?] { store.turns.map { store.proposalPhase(for: $0) } }
+
+        /// Undo `turn`'s change and leave the app at it: that one parks, and
+        /// the ones after it don't.
+        @MainActor func leaveStuck(_ turn: AskTurn<UIRow>, in window: UndoManager? = nil) async {
+            let host = domain.undone.log
+            host.parks.withLock { $0 = true }
+            store.undoProposal(turn, undoManager: window)
+            await host.isParked()
+            host.parks.withLock { $0 = false }
+        }
+
+        /// Let the wait for the one that is out run out.
+        @MainActor func waitItOut() async {
+            await yieldUntil { clock.sleepers == 1 }
+            clock.advance(by: AskUndoQueue.patience)
+        }
 
         /// The same files, as a launch after this one opens them.
         @MainActor func relaunched() async -> AskConversationStore<UIDomain> {
@@ -66,7 +88,8 @@ import Testing
         let folder = try privateFolder()
         let files = HeldFiles(thread: folder.thread, archive: folder.archive)
         let asker = ScriptedAsker()
-        let store = makeStore(domain: domain, asker: asker, files: files)
+        let clock = TestClock()
+        let store = makeStore(domain: domain, asker: asker, files: files, undoClock: clock)
         for title in titles {
             asker.script(Self.offering(title))
             store.ask("Lend \(title).")
@@ -74,7 +97,7 @@ import Testing
             store.confirmProposal(try #require(store.turns.last), undoManager: undoManager)
             await store.flushProposal()
         }
-        return Chat(domain: domain, store: store, asker: asker, files: files, folder: folder)
+        return Chat(domain: domain, store: store, asker: asker, files: files, folder: folder, clock: clock)
     }
 
     // MARK: - The card's Undo
@@ -349,6 +372,202 @@ import Testing
         chat.store.undoProposal(turn)
         await chat.store.flushProposal()
         #expect(chat.store.proposalPhase(for: turn) == .undone(Self.back))
+    }
+
+    // MARK: - One that never returns
+
+    /// It holds up the others in its chat, since a later change can be to what
+    /// an earlier one made, but not for good. Its own card goes on saying that
+    /// it is under way, and takes its answer however late that comes.
+    @Test func anUndoThatNeverReturnsHoldsUpAnotherCardOnlySoLong() async throws {
+        let chat = try await chat(lending: ["The Peregrine", "Dune", "Rumours"])
+        defer { chat.remove() }
+        let (store, host) = (chat.store, chat.domain.undone.log)
+        await chat.leaveStuck(store.turns[2])
+        store.undoProposal(store.turns[1])
+        store.undoProposal(store.turns[1])
+        #expect(chat.phases == [.done(Self.lent), .undoing(Self.lent), .undoing(Self.lent)], "one that waits says it is under way")
+        #expect(store.undoableTurns == [store.turns[0]])
+        await store.flushPersistence()
+        #expect(asked(host) == ["Rumours"], "in the order they were chosen")
+
+        await chat.waitItOut()
+        await eventually { chat.phases[1] == .undone(Self.back) }
+        // Nothing waits for that one again.
+        store.undoProposal(store.turns[0])
+        await eventually { chat.phases[0] == .undone(Self.back) }
+        #expect(asked(host) == ["Rumours", "Dune", "The Peregrine"])
+        #expect(chat.phases[2] == .undoing(Self.lent))
+        await store.flushPersistence()
+        #expect(await chat.onDisk() == [.undone(Self.back), .undone(Self.back), .undoing])
+
+        host.release()
+        await store.flushProposal()
+        #expect(chat.phases == [.undone(Self.back), .undone(Self.back), .undone(Self.back)])
+        #expect(await chat.onDisk() == [.undone(Self.back), .undone(Self.back), .undone(Self.back)])
+        #expect(host.proposals.count == 3)
+    }
+
+    /// The app quit with one undo out and another behind it. Only the first
+    /// can have happened: the second was asked of nobody, so its change reads
+    /// back done, with its Undo.
+    @Test func anUndoStillWaitingAsTheAppQuitsWasNeverAskedFor() async throws {
+        let chat = try await chat(lending: ["The Peregrine", "Rumours"])
+        defer { chat.remove() }
+        let host = chat.domain.undone.log
+        await chat.leaveStuck(chat.store.turns[1])
+        chat.store.undoProposal(chat.store.turns[0])
+        // As any save of the chat would write it.
+        chat.store.rate(chat.store.turns[1], .positive)
+        await chat.store.flushPersistence()
+        #expect(await chat.onDisk() == [.confirmed(Self.lent), .undoing])
+
+        let relaunched = await chat.relaunched()
+        #expect(relaunched.turns.map { relaunched.proposalPhase(for: $0) } == [.done(Self.lent), .undoUnknown(Self.lent)])
+        #expect(relaunched.undoableTurns == [relaunched.turns[0]])
+        relaunched.undoProposal(relaunched.turns[0])
+        await relaunched.flushProposal()
+        #expect(relaunched.proposalPhase(for: relaunched.turns[0]) == .undone(Self.back))
+        #expect(asked(host) == ["Rumours", "The Peregrine"])
+    }
+
+    /// Its chat has gone by the time it answers. What came of it reaches the
+    /// chat where that is filed, and brings back none that was deleted. The one
+    /// that waited behind it goes with the chat, its change as it was.
+    @Test(arguments: ["filed", "deleted", "deleted with the rest"]) func anAnswerThatComesAfterItsChatLeft(chatIs now: String) async throws {
+        let chat = try await chat(lending: ["The Peregrine", "Rumours"])
+        defer { chat.remove() }
+        let (store, host) = (chat.store, chat.domain.undone.log)
+        await chat.leaveStuck(store.turns[1])
+        store.undoProposal(store.turns[0])
+        if now == "deleted with the rest" { store.deleteAllThreads() } else { store.startOver() }
+        await store.flushPersistence()
+        if now == "deleted" { await store.deleteThread(try #require(store.history.first)) }
+        await chat.waitItOut()
+        host.release()
+        await store.flushProposal()
+        await store.flushPersistence()
+        #expect(asked(host) == ["Rumours"])
+        #expect(store.turns.isEmpty)
+
+        await store.loadHistory()
+        #expect(await chat.files.threadOnDisk.load().entries.isEmpty)
+        guard now == "filed" else {
+            #expect(store.history.isEmpty)
+            #expect(await chat.files.archiveOnDisk.summaries().isEmpty)
+            return
+        }
+        let filed = try #require(store.history.first)
+        #expect(await chat.files.archiveOnDisk.entries(for: filed.id).entries.map(\.proposalOutcome) == [
+            .confirmed(Self.lent), .undone(Self.back)
+        ])
+        await store.openThread(filed)
+        #expect(chat.phases == [.done(Self.lent), .undone(Self.back)])
+        store.undoProposal(store.turns[0])
+        await store.flushProposal()
+        #expect(chat.phases == [.undone(Self.back), .undone(Self.back)])
+    }
+
+    /// Several at once keep their order, newest first, past one that never
+    /// returns, which is handed back as it stands.
+    @Test func undoingSeveralGoesPastOneThatNeverReturns() async throws {
+        let chat = try await chat(lending: ["The Peregrine", "Rumours", "Dune"])
+        defer { chat.remove() }
+        let (store, host) = (chat.store, chat.domain.undone.log)
+        host.parks.withLock { $0 = true }
+        let undoing = Task { await store.undoChanges(store.turns) }
+        await host.isParked()
+        host.parks.withLock { $0 = false }
+        await store.flushPersistence()
+        #expect(asked(host) == ["Dune"])
+        await chat.waitItOut()
+        let ended = await undoing.value
+        #expect(asked(host) == ["Dune", "Rumours", "The Peregrine"])
+        #expect(ended.map(\.id) == store.turns.reversed().map(\.id))
+        #expect(ended.map(\.proposalOutcome) == [.undoing, .undone(Self.back), .undone(Self.back)])
+        host.release()
+        await store.flushProposal()
+        #expect(chat.phases[2] == .undone(Self.back))
+    }
+
+    /// A Redo rests on what came of its own undo, so it waits for that however
+    /// long it takes, and holds up no other card meanwhile.
+    @Test func aRedoWaitsForItsOwnUndoAndHoldsUpNoOther() async throws {
+        let window = UndoManager()
+        let chat = try await chat(lending: ["The Peregrine", "Rumours"], undoManager: window)
+        defer { chat.remove() }
+        let (store, host) = (chat.store, chat.domain.undone.log)
+        await chat.leaveStuck(store.turns[1], in: window)
+        window.redo()
+        store.undoProposal(store.turns[0], undoManager: window)
+        await chat.waitItOut()
+        await eventually { chat.phases[0] == .undone(Self.back) }
+        #expect(chat.phases[1] == .undoing(Self.lent))
+        #expect(chat.domain.performed.proposals.count == 2, "nothing to redo yet")
+
+        host.release()
+        await store.flushProposal()
+        #expect(chat.phases == [.undone(Self.back), .done(Self.lent)])
+        #expect(asked(chat.domain.performed) == ["The Peregrine", "Rumours", "Rumours"])
+        #expect(window.canUndo && window.canRedo)
+    }
+
+    // MARK: - Chats saved before
+
+    /// A turn as a build saved it, whose card says `outcome`, with `undo`
+    /// where the build kept one.
+    private static func saved(_ outcome: String, undo: String? = nil, kind: String = "perform") -> String {
+        """
+        {
+          "id": "\(UUID().uuidString)", "question": "Lend it.", "text": "", "tier": "privateCloud", "replyReader": 1,
+          "askedAt": 820350894.5, "stopped": false, "failureIsRetryable": false, "summarizedBefore": false,
+          "answerSawPhoto": false, "proposalOutcome": \(outcome)\(undo.map { #", "proposalUndo": \#($0)"# } ?? ""),
+          "answer": {
+            "text": "", "matches": [], "tiles": [], "followUps": [], "isTruncated": false,
+            "proposal": {
+              "id": "\(UUID().uuidString)", "kind": "\(kind)", "title": "Mark it as lent", "actionLabel": "Mark as lent",
+              "payload": ""
+            }
+          }
+        }
+        """
+    }
+
+    /// The forms 0.12.0 wrote, which had no undo, and the ones a build that had
+    /// undo and saved each at the tap wrote. That one's file says the same of an
+    /// undo that waited as of one that was out, so neither says what came of it.
+    /// Saved again, each is as it was.
+    @Test func aChatSavedBeforeOpensUnchanged() async throws {
+        let out = #"{"asked": 1, "line": "Lent.", "value": "Im9mZmljZSI="}"#
+        let forms: [(turn: String, phase: AskProposalPhase)] = [
+            (Self.saved(#"{"confirmed": {"_0": "Lent."}}"#), .done("Lent.")),
+            (Self.saved(#"{"declined": {}}"#), .declined),
+            (Self.saved(#"{"handedOff": {}}"#, kind: "handOff"), .handedOff(nil)),
+            (Self.saved(#"{"performing": {}}"#), .outcomeUnknown),
+            (Self.saved(#"{"confirmed": {"_0": "Lent."}}"#, undo: #"{"asked": 0, "value": "Im9mZmljZSI="}"#), .done("Lent.")),
+            (
+                Self.saved(
+                    #"{"confirmed": {"_0": "Lent."}}"#,
+                    undo: #"{"asked": 1, "value": "Im9mZmljZSI=", "refusal": {"line": "Edited since."}}"#
+                ),
+                .undoFailed("Edited since.", done: "Lent.")
+            ),
+            (Self.saved(#"{"undone": {"_0": "Back."}}"#, undo: #"{"asked": 1}"#), .undone("Back.")),
+            (Self.saved(#"{"undoing": {}}"#, undo: out), .undoUnknown("Lent.")),
+            (Self.saved(#"{"undoing": {}}"#, undo: out), .undoUnknown("Lent."))
+        ]
+        let chat = try await chat(lending: [])
+        defer { chat.remove() }
+        let file = Data("[\(forms.map(\.turn).joined(separator: ","))]".utf8)
+        try file.write(to: chat.folder.thread)
+
+        let store = await chat.relaunched()
+        #expect(store.turns.map { store.proposalPhase(for: $0) } == forms.map(\.phase))
+        #expect(store.undoableTurns == [store.turns[5], store.turns[4]])
+        store.keeper.save(from: store)
+        await store.flushPersistence()
+        let again = try JSONSerialization.jsonObject(with: Data(contentsOf: chat.folder.thread)) as? NSArray
+        #expect(again == (try JSONSerialization.jsonObject(with: file) as? NSArray))
     }
 
     // MARK: - Several

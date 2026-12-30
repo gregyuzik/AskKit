@@ -1249,11 +1249,17 @@ did, and Undo is offered again.
   a write the disk refuses, or whose chat ends first, undoes nothing; and one read back with nothing carrying
   it out says it can't tell and takes no tap. A redo is a yes: `.performing` is saved, and
   `performWithUndo(_:)` called again.
-- **One at a time in a chat.** Undos and redos run in the order they were chosen, whichever turn each is
-  for, since a later change can rest on an earlier one. One that never returns holds up no other chat's.
-  Each checks its card again when its turn comes, so a Redo chosen while its undo is still out waits for
-  it, and does nothing if the host refused.
+- **One at a time in a chat** (`AskUndoQueue`). Undos and redos run in the order they were chosen, whichever
+  turn each is for, since a later change can rest on an earlier one and AskKit can't tell which do. One that
+  never returns holds up no other chat's.
   `AskConversationStore.undoChanges(_:undoManager:)` takes several turns' changes back, the newest first.
+- **For ten seconds, and no longer** (`AskUndoQueue.patience`). Past that the ones after it go ahead, and the
+  host's own comparison is what then keeps an undo from landing on a change it doesn't know. The card of the
+  one still out says that it is under way, and takes its answer however late it comes. A Redo of the same
+  turn waits for its undo as long as that takes, does nothing if the host refused, and holds up no other card.
+- **One that waits has been asked of nobody.** Its card reads as under way, from memory alone
+  (`AskTurn.isUndoWaiting`): `.undoing` is saved, and the host asked, only once its turn comes. An app that
+  quits first, or a chat that leaves the screen, leaves its change done, with its Undo.
 - **The card and the system's undo stack say the same** (`AskUndoStack`). A change is an entry on the undo
   stack of the window its card was confirmed in, named for the card's button. The card's Undo goes through
   that stack, so it leaves a Redo as Command-Z does, and brings its entry to the top first, from under
