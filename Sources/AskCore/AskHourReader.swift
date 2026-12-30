@@ -84,11 +84,14 @@ nonisolated struct AskHourReader {
     /// a longer phrase is read by itself: "twenty-one" isn't one.
     private func unread(at index: Int) -> Int {
         let part = partMatches[index].first?.count ?? 0
-        guard let (count, term) = hourMatches[index].first, count >= part else { return max(part, 1) }
-        return switch term.kind {
-        case .leadingHalf, .offset: 1
-        default: count
+        guard let count = hourMatches[index].first?.count, count >= part else { return max(part, 1) }
+        let isBeforeHour = longest(at: index).contains { match in
+            switch match.value.kind {
+            case .leadingHalf, .offset: true
+            default: false
+            }
         }
+        return isBeforeHour ? 1 : count
     }
 
     private func expression(at start: Int) -> Expression? {
@@ -324,8 +327,10 @@ nonisolated struct AskHourReader {
 
     // MARK: One time
 
-    /// The time at `start`, with the words before its number.
-    private func time(at start: Int, before: Before = Before(), hasLead: Bool = false) -> Time? {
+    /// The time at `start`, with the words before its number. After minutes
+    /// counted from it, it has none of its own (`isAfterMinutes`), so "ten to ten
+    /// to ten" isn't followed down however long it is.
+    private func time(at start: Int, before: Before = Before(), hasLead: Bool = false, isAfterMinutes: Bool = false) -> Time? {
         var before = before
         var index = start
         var hasPart = false
@@ -352,8 +357,8 @@ nonisolated struct AskHourReader {
                 break words
             }
         }
-        guard index < tokens.count, var time = shiftedClock(at: index, before: before, hasAt: hasAt) ?? clock(at: index, before: before)
-        else {
+        let shifted = isAfterMinutes ? nil : shiftedClock(at: index, before: before, hasAt: hasAt)
+        guard var time = shifted ?? clock(at: index, before: before) else {
             // "At a quarter": an hour is said, in a way this doesn't work out.
             guard hasAt, index < tokens.count, count(.quarter, at: index) != nil else { return nil }
             return Time(end: index + 1, minutes: [], hasClock: true)
@@ -414,7 +419,7 @@ nonisolated struct AskHourReader {
         guard let word = past ?? count(.minutesTo, at: minutes.end) else {
             // "10 minutos antes de las 9": before and until are one word here.
             guard minutes.hasUnit, let frame = frame(at: minutes.end), frame.words.isDisjoint(with: [.from, .between]),
-                  let hour = time(at: minutes.end + frame.count, hasLead: true)
+                  let hour = time(at: minutes.end + frame.count, hasLead: true, isAfterMinutes: true)
             else { return nil }
             return frame.words.contains(.after) ? shifted(hour, by: minutes.count) : Time(end: hour.end, minutes: [], hasClock: true)
         }
@@ -422,7 +427,7 @@ nonisolated struct AskHourReader {
         let isStretch = count(.to, at: minutes.end) != nil
         let isSpelled = if case .word = tokens[start].kind { true } else { false }
         guard minutes.hasUnit || (isStretch ? hasAt && isSpelled : minutes.count % 5 == 0),
-              let hour = time(at: minutes.end + word, before: before, hasLead: true)
+              let hour = time(at: minutes.end + word, before: before, hasLead: true, isAfterMinutes: true)
         else { return nil }
         return shifted(hour, by: past == nil ? -minutes.count : minutes.count)
     }

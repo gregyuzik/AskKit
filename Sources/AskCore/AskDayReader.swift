@@ -115,7 +115,7 @@ nonisolated struct AskDayReader {
         return items.contains { item in
             let start = min(item.range.upperBound, range.upperBound)
             let gap = max(item.range.lowerBound, range.lowerBound) - start
-            let isJoined = (0...1).contains(gap) || gap > 1 && lexicon.hours.matches(at: start, in: tokens).contains { $0.count == gap }
+            let isJoined = (0...1).contains(gap) || (2...4).contains(gap) && lexicon.hours.matches(at: start, in: tokens).contains { $0.count == gap }
             return isJoined && item.terms.contains {
                 switch $0 {
                 case .weekday, .weakWeekday: true

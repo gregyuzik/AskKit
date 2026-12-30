@@ -2,9 +2,11 @@
 /// English. `AskTimeLanguage` says what the signs before a phrase mean.
 ///
 /// `AskTimeWordsAppleTests` reads back what Apple's formatters write in every
-/// one of them: the days, the parts of the day at each hour, times, spans and
-/// lengths. What those have no words for (the weekend, "until", "after") was
-/// checked against the strings Apple's own apps show.
+/// one of them: the weekdays, yesterday to the day after tomorrow, the parts of
+/// the day at each hour, times, spans and lengths. Apple's data has no words for
+/// the rest (half past, "until", a weekday's or a number's other cases), which
+/// is each language's ordinary grammar, checked by nothing but
+/// `AskTimeWordsPhrases`.
 nonisolated extension AskTimeLanguage {
     static let english = AskTimeLanguage(
         days: [

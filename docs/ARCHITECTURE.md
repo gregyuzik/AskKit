@@ -55,7 +55,7 @@ conformance, which no target sharing the posture can catch (`.claude/references/
   none (`AskDefaultMark`, `AskDefaultTiles`);
 - what opens an item: `askItemDestination`, which pushes its page, and `askItemOpener(for:perform:)`;
 - what a tool calls: `AskToolContext.withToolCall(_:_:)`, `AskCollector`, `AskActivityRelay.report(_:)`
-  and `AskPrompt`'s clamps;
+  `AskPrompt`'s clamps, and `AskTimeWords`, which reads the day, the hours and the length a few words name;
 - what a refine pass calls to choose its tiles and clean its follow-ups the engine's way:
   `AskAnswer.tiles(named:for:showsEveryMatch:text:matches:turnMatches:)`, given the first answer's
   `questionKind`, and `AskAnswer.cleanedFollowUps(_:)`;
@@ -959,6 +959,16 @@ first group past five, once an engine; for instructions or a `promptPrefix` that
 session lacks, once an engine; and for instructions past three paragraphs, once a process. Where it
 counts an on-device session's fixed cost, as it seeds one, a cost past the 2,847 tokens AskKit's
 budgets were measured with is a notice, once a process.
+
+**Days and hours, read from words.** A tool whose argument is a day or an hour takes the words, and
+`AskTimeWords` reads them. `AskTimeText` cuts them into words, numbers and marks. `AskTimeLexicon` holds the
+phrases of the calendar's language and of English: AskKit's own lists (`AskTimeLanguages`), with the names of
+the weekdays, months and halves of the day from the calendar and the number words from `NumberFormatter`.
+`AskDayReader` finds the days and the parts of the day, and `AskHourReader` the hours and the lengths. The
+longest phrase at a place wins, so a list also holds phrases that only contain a day's word and name none.
+What Apple's own parsers leave open is in `AskTimeWords`'s doc comment. These word lists stand beside house
+rule 7: they cover all 25 languages, and they read a value out of words the model has already picked for an
+argument, never what kind of request it is.
 
 **Why AskKit's own value.** Apple's way to bundle "its own instructions and tools" is a custom
 `DynamicInstructions` ("Composing dynamic sessions with instructions and profiles"), but in the 27.2

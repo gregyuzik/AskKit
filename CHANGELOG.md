@@ -12,9 +12,9 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
-A card's change can be undone from the card, for as long as the chat is kept, and a card can open a sheet of the
-app's own that says what came of it. A host that writes nothing new compiles unchanged, shows no Undo, and has its
-hand-offs say that they were opened, as before.
+A card's change can be undone from the card, for as long as the chat is kept, a card can open a sheet of the app's
+own that says what came of it, and a tool can read the day and the hours a request names. A host that writes nothing
+new compiles unchanged, shows no Undo, and has its hand-offs say that they were opened, as before.
 
 ### Added
 
@@ -50,6 +50,13 @@ hand-offs say that they were opened, as before.
 - **`AskProposalOutcome.cancelled`, `AskProposalPhase.handingOff`, `.cancelled` and `.handOffUnknown`, and
   `AskAccessibility.proposalOpenAgain`.** 0.12.0 opens a chat this version saved: what a sheet finished reads as
   done, and one closed or still open as one it can't tell about.
+
+- **`AskTimeWords` reads the day, the hours and the length a request names**, in AskKit's 25 languages: "next
+  Saturday", "10 pm to 7 am", "22 bis 7 Uhr", "夜10時から朝7時", "half an hour". It is for a tool's argument: the
+  on-device model copies the reader's words well and turns them into numbers badly, so the tool takes the words.
+  `AskReading` keeps what wasn't said apart from what can't be told, with every reading of the latter, so "at 9"
+  is 9:00 and 21:00 and the caller asks. The calendar and the time it is now are passed in.
+  `AskNamedDay`, `AskPartOfDay`, `AskClockTime` and `AskNamedHours` are what it answers with.
 
 ### Changed
 

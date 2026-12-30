@@ -90,6 +90,41 @@ struct AskTimeWordsTests {
         #expect(words.hours(in: "at 25:00") == .unclear([]))
     }
 
+    /// A host may pass a whole request, however long.
+    @Test("A long text is read without running out of stack", arguments: ["ten to ", "10 minutes to "])
+    func longText(phrase: String) throws {
+        let words = try #require(Self.readers["en_US"])
+        let text = String(repeating: phrase, count: 2000)
+        #expect(words.hours(in: text).readings.count < 1000)
+    }
+
+    /// Where one phrase was listed for two of these, which one is read would
+    /// change from launch to launch, with a dictionary's order.
+    @Test("No phrase is listed as two parts of the day, two days or two numbers", arguments: Self.readers.keys.sorted())
+    func oneMeaning(locale: String) {
+        for language in AskTimeLanguage.languages(of: Locale(identifier: locale)) {
+            func check(_ lists: [String]) {
+                let phrases = lists.flatMap { list in
+                    // The same phrase twice in one list says one thing.
+                    Set(list.split(separator: ",").map { phrase in
+                        let needsAccents = phrase.trimmingCharacters(in: .whitespacesAndNewlines).first == "="
+                        return AskTimeText(String(phrase), keepsMarks: true).tokens.compactMap { needsAccents ? $0.marked : $0.word }
+                    })
+                }
+                let repeated = Dictionary(grouping: phrases) { $0 }.filter { $0.value.count > 1 }.keys
+                #expect(repeated.isEmpty)
+            }
+            check(Array(language.parts.values) + [language.notAPart])
+            check(Array(language.days.values))
+            check(Array(language.weekdays.values))
+            check(Array(language.weekends.values))
+            check(Array(language.numbers.values))
+            check(Array(language.offsets.values))
+            check([language.hourWords[.noon] ?? "", language.hourWords[.midnight] ?? ""])
+            check(language.lengths.values.flatMap(\.values))
+        }
+    }
+
     @Test("A clock's times, and no others")
     func clockTimes() {
         #expect(AskClockTime(hour: 23, minute: 59) != nil)
