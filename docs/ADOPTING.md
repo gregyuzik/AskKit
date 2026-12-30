@@ -162,9 +162,10 @@ It reads a day (`day(in:)`, or `date(in:now:)` for its date), a part of the day,
 language of the calendar you give it, one of AskKit's 25, and in English. The calendar needs a locale, which
 `Calendar.current` has. An answer is `.notSaid`, `.said` with the value, or `.unclear` with every reading the
 words leave open, such as 9:00 and 21:00 for "at 9", and that one is for the reader to settle: ask, or offer
-one on the card. Give it only words the model copied out for an argument. It can't tell what a request is
-for, and "not before 9" reads as before 9, so a wish such as "not before" is an argument of its own.
-Building one makes its lists of words, so keep it for as long as the calendar stays the same.
+one on the card. "January 3" is one day (`.said`) and, without its year, two dates: take the one ahead or the
+one behind, as your tool looks. Give it only words the model copied out for an argument, since it can't tell
+what a request is for. Building one makes its lists of words, so keep it for as long as the calendar stays
+the same.
 A time is an `AskClockTime`, which [an action](ACTIONS.md) takes as it is. It is declared in `AskActions`,
 so a target built with `MemberImportVisibility` imports that too to read its `hour`.
 

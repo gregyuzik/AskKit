@@ -28,6 +28,42 @@ struct AskTimeWordsAppleTests {
         }
     }
 
+    /// The 28th can't be a month or an hour, so its order in numbers is no question.
+    @Test("A date with its month, in words and in numbers", arguments: locales)
+    func dates(locale: String) throws {
+        let words = try Self.words(locale)
+        let date = try #require(words.calendar.date(from: DateComponents(year: 2027, month: 1, day: 28, hour: 12)))
+        var style = Date.FormatStyle(calendar: words.calendar, timeZone: words.calendar.timeZone)
+        style.locale = try #require(words.calendar.locale)
+        let day = DateComponents(month: 1, day: 28)
+        let named = DateComponents(month: 1, day: 28, weekday: 5)
+        let whole = DateComponents(year: 2027, month: 1, day: 28)
+        for (style, expected) in [
+            (style.month(.wide).day(), day), (style.month(.abbreviated).day(), day), (style.month(.defaultDigits).day(), day),
+            (style.month(.wide).day().year(), whole), (style.month(.abbreviated).day().year(), whole),
+            (style.month(.defaultDigits).day().year(), whole), (style.weekday(.wide).month(.wide).day(), named)
+        ] {
+            let text = date.formatted(style)
+            #expect(words.day(in: text) == .said(.date(expected)), "\(text)")
+        }
+        // A short weekday that is another word too says nothing here, or the same.
+        let short = date.formatted(style.weekday(.abbreviated).month(.abbreviated).day())
+        #expect([[.date(day)], [.date(named)]].contains(words.day(in: short).readings), "\(short)")
+    }
+
+    @Test("Every month's name, with its day", arguments: locales)
+    func months(locale: String) throws {
+        let words = try Self.words(locale)
+        var style = Date.FormatStyle(calendar: words.calendar, timeZone: words.calendar.timeZone)
+        style.locale = try #require(words.calendar.locale)
+        for month in 1...12 {
+            let date = try #require(words.calendar.date(from: DateComponents(year: 2027, month: month, day: 3, hour: 12)))
+            let text = date.formatted(style.month(.wide).day())
+            #expect(words.day(in: text) == .said(.date(DateComponents(month: month, day: 3))), "\(text)")
+            #expect(words.hours(in: text) == .notSaid, "\(text)")
+        }
+    }
+
     @Test("Yesterday, today and tomorrow, as the relative formatter says them", arguments: locales)
     func relativeDays(locale: String) throws {
         let words = try Self.words(locale)

@@ -968,7 +968,8 @@ budgets were measured with is a notice, once a process.
 `AskTimeWords` reads them. `AskTimeText` cuts them into words, numbers and marks. `AskTimeLexicon` holds the
 phrases of the calendar's language and of English: AskKit's own lists (`AskTimeLanguages`), with the names of
 the weekdays, months and halves of the day from the calendar and the number words from `NumberFormatter`.
-`AskDayReader` finds the days and the parts of the day, and `AskHourReader` the hours and the lengths. The
+`AskDayReader` finds the days and the parts of the day, `AskDateReader` the dates with a month, and
+`AskHourReader` the hours and the lengths, each bound turned round by a "not" that is its own. The
 longest phrase at a place wins, so a list also holds phrases that only contain a day's word and name none.
 What Apple's own parsers leave open is in `AskTimeWords`'s doc comment. These word lists stand beside house
 rule 7: they cover all 25 languages, and they read a value out of words the model has already picked for an

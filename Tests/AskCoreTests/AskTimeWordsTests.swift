@@ -18,7 +18,15 @@ nonisolated enum TimeWordsNotation {
         case .daysFromToday(let count): count > 0 ? "+\(count)" : "\(count)"
         case .weekday(let weekday, let which): named(weekday.rawValue, which)
         case .weekend(let which): named("weekend", which)
+        case .date(let date): self.date(date)
         }
+    }
+
+    /// "01-03", "2027-01-03", "sat 01-03".
+    private static func date(_ date: DateComponents) -> String {
+        func digits(_ value: Int?) -> String { value.map { $0 < 10 ? "0\($0)" : "\($0)" } ?? "?" }
+        let day = [date.year.map(String.init), digits(date.month), digits(date.day)].compactMap(\.self).joined(separator: "-")
+        return [date.weekday.map { AskDayReader.weekdays[$0 - 1].rawValue }, day].compactMap(\.self).joined(separator: " ")
     }
 
     private static func named(_ name: String, _ which: AskNamedDay.Which) -> String {

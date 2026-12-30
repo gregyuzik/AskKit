@@ -15,12 +15,15 @@ nonisolated struct AskTimeText {
             case word(String, marked: String)
             /// "9" or "09".
             case number(Int, digits: Int)
-            /// Two numbers with one mark between them: "22:30", "22.30", "1,5".
+            /// Two numbers with one mark between them: "22:30", "22.30", "1,5",
+            /// "30/12".
             case pair(Int, digits: Int, Character, Int, lastDigits: Int)
-            /// Numbers joined another way, which name no hour: "30/12".
+            /// Numbers joined another way.
             case otherNumber
-            /// A date in numbers: "2026-12-30", "30.12.2026".
-            case date
+            /// A date in numbers: "2026-12-30", "30.12.2026". The month and the
+            /// day are in the order they are written in, and the year is nil in
+            /// "12/30/26", which doesn't say which of its numbers that is.
+            case date(year: Int?, Int, Int, isYearFirst: Bool, Character)
             /// Punctuation that isn't dropped.
             case mark(Character)
         }
@@ -116,6 +119,20 @@ nonisolated struct AskTimeText {
             }
             return (value, count)
         }
+        // "30. 12. 2026" and "2026. 12. 30.", as Czech and Korean write one.
+        let start = index
+        func spacedDate() -> Token.Kind? {
+            var parts = [digits()]
+            while parts.count < 3, index + 2 < characters.count, characters[index] == ".", characters[index + 1].isWhitespace,
+                  digit(characters[index + 2]) != nil {
+                index += 2
+                parts.append(digits())
+            }
+            return date(parts, ".")
+        }
+        if let date = spacedDate() { return date }
+        index = start
+
         func isJoined(by marks: Set<Character>) -> Bool {
             index + 1 < characters.count && marks.contains(characters[index]) && digit(characters[index + 1]) != nil
         }
@@ -143,13 +160,26 @@ nonisolated struct AskTimeText {
         }
         guard let part = parts.first else { return .number(first.value, digits: first.count) }
         // The seconds of "10:30:05" are left out.
-        if parts.count == 1 && part.mark != "/" || parts.count == 2 && parts.allSatisfy({ $0.mark == ":" }) {
+        if parts.count == 1 || parts.count == 2 && parts.allSatisfy({ $0.mark == ":" }) {
             return .pair(first.value, digits: first.count, part.mark, part.value, lastDigits: part.digits)
         }
-        let lengths = [first.count] + parts.map(\.digits)
-        let isDate = parts.count == 2 && lengths.count { $0 == 4 } == 1 && lengths.count { $0 <= 2 } == 2
-        return isDate ? .date : .otherNumber
+        return date([first] + parts.map { ($0.value, $0.digits) }, part.mark) ?? .otherNumber
     }
+
+    /// `parts` as a date, where one end is a year and the rest can be its day
+    /// and its month.
+    private static func date(_ parts: [(value: Int, count: Int)], _ mark: Character) -> Token.Kind? {
+        guard parts.count == 3, mark != ":", mark != ",", parts[1].count <= 2 else { return nil }
+        if parts[0].count == 4, parts[2].count <= 2 {
+            return .date(year: parts[0].value, parts[1].value, parts[2].value, isYearFirst: true, mark)
+        }
+        guard parts[0].count <= 2 else { return nil }
+        if parts[2].count == 2, mark == "/" { return .date(year: nil, parts[0].value, parts[1].value, isYearFirst: false, mark) }
+        guard parts[2].count == 4 else { return nil }
+        return .date(year: parts[2].value, parts[0].value, parts[1].value, isYearFirst: false, mark)
+    }
+
+    static let dashes: Set<Character> = ["-", "\u{2010}", "–", "—", "~", "〜", "−"]
 
     static func digit(_ character: Character) -> Int? {
         guard character.unicodeScalars.count == 1, character.unicodeScalars.first?.properties.numericType == .decimal
