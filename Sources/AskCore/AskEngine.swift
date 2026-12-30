@@ -66,6 +66,12 @@ public actor AskEngine<Domain: AskDomain> {
     /// a copy of the record across its generation and writes that back as it
     /// ends, over anything written meanwhile. New Chat drops them.
     private var cardOutcomes: [AskProposal.ID: AskProposalOutcome] = [:]
+    /// What the app asked in place of the last order's card, until the next
+    /// request. In memory alone: a chat opened again asks afresh.
+    private var asked: AskOrderQuestion?
+    /// The session made ready to read the next request ahead of the chat's
+    /// (`AskPicker`), where the domain has actions.
+    private var readyPick: AskFormFiller.Ready?
     /// Which chat the thread's state belongs to. `reset()` moves it on, and a
     /// turn begun in an earlier chat writes nothing back: not its session and
     /// not its recap, which the next chat's first question would otherwise
@@ -278,6 +284,7 @@ public actor AskEngine<Domain: AskDomain> {
         warms.isWanted = false
         guard !hasKeptConversation else { return }
         warms.forget()
+        readyPick = nil
     }
 
     /// What the thread has said, as the next new session carries it on: the
@@ -300,7 +307,11 @@ public actor AskEngine<Domain: AskDomain> {
     @discardableResult
     private func startWarm(_ trigger: AskWarmTrigger) -> Task<Void, Never> {
         let id = warms.number()
-        let task = Task { await self.warmThread(id: id) }
+        let task = Task {
+            // Ahead of the thread's, as it is needed ahead of it.
+            await self.warmPick(id: id)
+            await self.warmThread(id: id)
+        }
         warms.started(id, for: trigger, in: task)
         return task
     }
@@ -395,6 +406,24 @@ public actor AskEngine<Domain: AskDomain> {
         warms.keep(made)
     }
 
+    /// Makes a session ready for reading the next request ahead of the chat's
+    /// (`AskPicker`), its instructions processed: they are the app's whole
+    /// list, and nearly all the form has to read. On the device alone,
+    /// whatever tier answers the question, and only where the domain has
+    /// actions.
+    private func warmPick(id: Int) async {
+        guard warmMayGoOn(id), let actions = domain.chatActions, !actions.isEmpty else { return }
+        let picker = AskPicker(actions: actions, asked: asked?.text)
+        if let readyPick, readyPick.instructions == picker.instructions, isYoung(readyPick) { return }
+        let ready = await filler.ready(picker.instructions, deadline: clock.now() + domain.turnDeadline)
+        guard let ready, warmMayGoOn(id) else { return }
+        readyPick = ready
+    }
+
+    private func isYoung(_ ready: AskFormFiller.Ready) -> Bool { clock.now() - ready.madeAt < Self.warmMaxAge }
+
+    private var filler: AskFormFiller { AskFormFiller(seam: seam, clock: clock) }
+
     // MARK: - Lifecycle
 
     /// End the chat, for New Chat: the turn in flight is stopped, a question
@@ -415,6 +444,7 @@ public actor AskEngine<Domain: AskDomain> {
         restoredRecord = []
         restoredCollector = nil
         cardOutcomes = [:]
+        asked = nil
     }
 
     /// Carry a thread read back from disk into the next session: its last
@@ -571,7 +601,21 @@ public actor AskEngine<Domain: AskDomain> {
         images: [AskImageAttachment],
         scope: String?
     ) -> AsyncThrowingStream<Event, any Error> {
-        ask(question, mode: mode, images: images, scope: scope, drawn: AskDrawn())
+        ask(question, mode: mode, images: images, scope: scope, isStarter: false)
+    }
+
+    /// Ask a question the app wrote itself, such as a starter
+    /// (`AskDomain.starters(overview:window:)`), where `isStarter` is true: it
+    /// is known to be one, so it isn't read for an order first
+    /// (`AskDomain.chatActions`). Otherwise this is `ask(_:mode:images:scope:)`.
+    public nonisolated func ask(
+        _ question: String,
+        mode: AskTurnMode,
+        images: [AskImageAttachment],
+        scope: String?,
+        isStarter: Bool
+    ) -> AsyncThrowingStream<Event, any Error> {
+        ask(question, mode: mode, images: images, scope: scope, isStarter: isStarter, drawn: AskDrawn())
     }
 
     /// `ask(_:mode:images:scope:)`, for a caller that reads the turn's own
@@ -581,11 +625,15 @@ public actor AskEngine<Domain: AskDomain> {
         mode: AskTurnMode,
         images: [AskImageAttachment],
         scope: String?,
+        isStarter: Bool = false,
         drawn: AskDrawn<Row>
     ) -> AsyncThrowingStream<Event, any Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
-                await self.run(question, mode: mode, images: images, scope: scope, drawn: drawn, continuation: continuation)
+                await self.run(
+                    question, mode: mode, images: images, scope: scope, isStarter: isStarter, drawn: drawn,
+                    continuation: continuation
+                )
             }
             continuation.onTermination = { _ in task.cancel() }
         }
@@ -596,6 +644,7 @@ public actor AskEngine<Domain: AskDomain> {
         mode: AskTurnMode,
         images: [AskImageAttachment],
         scope: String?,
+        isStarter: Bool,
         drawn: AskDrawn<Row>,
         continuation: AsyncThrowingStream<Event, any Error>.Continuation
     ) async {
@@ -636,7 +685,8 @@ public actor AskEngine<Domain: AskDomain> {
         let chat = self.chat
         let work = Task {
             try await self.turn(
-                question, mode: mode, images: images, scope: scope, chat: chat, drawn: drawn, continuation: continuation
+                question, mode: mode, images: images, scope: scope, isStarter: isStarter, chat: chat, drawn: drawn,
+                continuation: continuation
             )
         }
         if mode.joinsThread { inFlight = (id, work) }
@@ -704,6 +754,7 @@ public actor AskEngine<Domain: AskDomain> {
         mode: AskTurnMode,
         images: [AskImageAttachment],
         scope: String?,
+        isStarter: Bool,
         chat: Int,
         drawn: AskDrawn<Row>,
         continuation: AsyncThrowingStream<Event, any Error>.Continuation
@@ -722,13 +773,9 @@ public actor AskEngine<Domain: AskDomain> {
         // turn in flight past any deadline and any Stop, and every question
         // after it waits for that turn to end.
         let deadline = started + domain.turnDeadline
-        // Only what the reader could see, then clamped: a tag character draws
-        // nothing and spells ASCII to a model that reads it, and a bidi
-        // control draws the question in another order than it is sent, so
-        // neither is the reader's question. Dropped first, so the clamp
-        // counts what is left. Everything after this, the prompts, the
+        // As the reader saw it. Everything after this, the prompts, the
         // planner, the tail a recap is made from, takes this question.
-        let question = AskPrompt.clampQuestion(AskPrompt.droppingInvisibles(rawQuestion))
+        let question = AskPrompt.asked(rawQuestion)
         // A photo can be the whole question: its words are empty, and nothing
         // is written for the reader in their place.
         guard !question.isEmpty || !images.isEmpty else { throw AskError.couldNotAnswer }
@@ -821,6 +868,19 @@ public actor AskEngine<Domain: AskDomain> {
             )
         }
 
+        // 3. An order, where the domain has actions: read ahead of the
+        //    session and carried to its card by code. Anything else, and
+        //    whatever couldn't be read, goes on to the session.
+        if let step = try await order(in: turn, isStarter: isStarter, onDevice: servable.contains(.onDevice)) {
+            // The device's model read it, whichever tier would have answered.
+            if tier != .onDevice { continuation.yield(.tier(.onDevice)) }
+            settle(step, of: turn)
+            refreshStatusAside()
+            return
+        }
+
+        // 4. The question, on the tier.
+        //
         // The tier a failure hands the turn on to, once (`askHandsOver`): up to
         // Private Cloud Compute when the device's window can't hold the turn,
         // or down from Private Cloud Compute when it goes out.
@@ -907,6 +967,52 @@ public actor AskEngine<Domain: AskDomain> {
         // The mirror refreshed beside the turn: the turn is over when its
         // answer lands.
         refreshStatusAside()
+    }
+
+    // MARK: - An order
+
+    /// What the request comes to where it is an order (`AskOrderTaker`), or nil
+    /// where it is the session's to answer. Nil at once for a domain with no
+    /// actions.
+    private func order(in turn: AskEngineTurn<Row>, isStarter: Bool, onDevice: Bool) async throws -> AskOrderStep? {
+        guard let actions = domain.chatActions, !actions.isEmpty else { return nil }
+        if let why = AskPickReport.Skip(of: turn, isStarter: isStarter, onDevice: onDevice) {
+            log.pick(AskPickReport(outcome: .skipped(why), duration: .zero))
+            return nil
+        }
+        let taker = AskOrderTaker(
+            setup: setup, turn: turn, actions: actions, filler: filler, question: asked, last: threadRecord.last?.tail,
+            ready: readyPick.flatMap { isYoung($0) ? $0 : nil }
+        )
+        // What was asked is asked of this request alone, and a session fills
+        // in one form.
+        (asked, readyPick) = (nil, nil)
+        return try await taker.run()
+    }
+
+    /// Ends the turn with what its order came to, and puts that in the
+    /// thread's record.
+    ///
+    /// The kept session heard none of it, so it goes, as it does after a card
+    /// a tool put up, and the next question's is seeded with the record while
+    /// the reader reads.
+    private func settle(_ step: AskOrderStep, of turn: AskEngineTurn<Row>) {
+        var answer = AskAnswer<Row>(text: "")
+        var titles: [String] = []
+        var question: AskOrderQuestion?
+        switch step {
+        case .card(let card, let about): (answer, titles) = (AskAnswer(text: "", proposal: card), about)
+        case .asks(let asks):
+            (answer, question) = (AskAnswer(text: asks.text, followUps: asks.choices.map(\.title)), asks)
+        case .says(let line): answer = AskAnswer(text: line)
+        }
+        answer = setup.heldToTheCollectorsLimits(answer, from: "an order's card")
+        if isCurrent(turn.chat) {
+            asked = question
+            dropSession(adding: (AskRecordedExchange(ordering: turn.question, answer: answer, shape: setup.replyShape), titles))
+            warms.forget()
+        }
+        turn.continuation.yield(.answer(answer))
     }
 
     /// The stop path, for a turn's attempt on `tier` that ended in a stop:

@@ -107,6 +107,24 @@ nonisolated public protocol AskSession: Sendable {
         prompt: String
     ) async throws -> Arguments
 
+    /// One response on this session in the shape of `schema`, of no more than
+    /// `maximumTokens` tokens, or nil for a session that can't fill one in.
+    ///
+    /// **Why the engine asks.** Where a domain has actions
+    /// (`AskDomain.chatActions`), a request is read ahead of the chat's
+    /// session, by one that has no tools and nothing to do but fill in which
+    /// action it asks for. The choices are the app's own list, known only as
+    /// it runs, so the shape is a `GenerationSchema` made for it and no
+    /// `Generable` type. The engine builds such a session for one form, asks
+    /// this once and drops it.
+    ///
+    /// A response that reaches the cap throws, as a plan does: what it wrote
+    /// can read as finished.
+    ///
+    /// Nil by default: every request then goes to the chat's session, as in a
+    /// domain with no actions.
+    func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent?
+
     /// How many tool calls this session's transcript holds, across all its
     /// turns. The engine reads it before and after a generation, so a turn
     /// whose tool never reported to the collector still counts as having
@@ -255,6 +273,9 @@ nonisolated public protocol AskSession: Sendable {
 nonisolated extension AskSession {
     /// Nil: no attachment.
     public func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data? { nil }
+
+    /// Nil: it can't.
+    public func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent? { nil }
 
     /// Nothing reported, so no early rollover.
     public func usage() async -> AskUsage? { nil }

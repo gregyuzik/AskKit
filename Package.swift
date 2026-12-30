@@ -98,7 +98,7 @@ let package = Package(
         // not in the system, so an app that linked it wouldn't launch.
         .target(
             name: "AskEvaluations",
-            dependencies: ["AskCore"],
+            dependencies: ["AskActions", "AskCore"],
             path: "Sources/AskEvaluations",
             swiftSettings: memorySafe
         ),
@@ -122,7 +122,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AskEvaluationsTests",
-            dependencies: ["AskCore", "AskEvaluations"],
+            dependencies: ["AskActions", "AskCore", "AskEvaluations"],
             path: "Tests/AskEvaluationsTests",
             swiftSettings: memorySafe
         ),

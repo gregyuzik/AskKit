@@ -1,5 +1,6 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+import AskActions
 import AskCore
 import Evaluations
 import Foundation
@@ -38,6 +39,7 @@ nonisolated struct AskChecks {
             onlyIfRead.map { check(AskMetric.onlyIfRead, $0) },
             tiles.map { check(AskMetric.tiles, $0) },
             card.map { check(AskMetric.card, $0) },
+            values.map { check(AskMetric.values, $0) },
             kind.map { check(AskMetric.kind, $0) },
             grounding.map { check(AskMetric.grounding, $0) },
             language(locale: locale).map { check(AskMetric.language, $0) }
@@ -106,6 +108,17 @@ nonisolated struct AskChecks {
         guard !shape.allows(card: turn.card?.name) else { return [] }
         let offers = turn.card.map { "offers the card \($0.name)" } ?? "offers no card"
         return [isExpected ? "\(offers), \(shape.cardName ?? "one") expected" : offers]
+    }
+
+    /// Of an answer with no such card, that is all there is to say.
+    private var values: [String]? {
+        guard !expectation.values.isEmpty else { return nil }
+        guard let request = turn.card?.request else { return ["no action's card to hold them"] }
+        return expectation.values.sorted { $0.key < $1.key }.compactMap { name, expected in
+            let found = request.values[name]
+            guard found != expected else { return nil }
+            return "\(name) is \(found?.plain ?? "not given"), \(expected?.plain ?? "nothing") expected"
+        }
     }
 
     private var kind: [String]? {
@@ -199,6 +212,17 @@ nonisolated struct AskChecks {
         case 0: "no tile"
         case 1: "1 tile"
         default: "\(tiles.count) tiles"
+        }
+    }
+}
+
+nonisolated private extension AskActionValue {
+    var plain: String {
+        switch self {
+        case .flag(let flag): "\(flag)"
+        case .number(let number): "\(number)"
+        case .text(let text): "“\(text)”"
+        case .list(let list): "\(list)"
         }
     }
 }

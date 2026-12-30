@@ -1,5 +1,6 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+import AskActions
 public import AskCore
 public import CoreGraphics
 import Darwin
@@ -46,9 +47,10 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     public var checks: [AskCheck<Domain.Row>] = []
 
     /// What to call a confirmation card, for `AskExpectation.card` and the
-    /// report. The card's `AskProposalKind` unless you say otherwise, which
-    /// can't tell two kinds of card apart that a payload does.
-    public var cardName: @Sendable (AskProposal) -> String = { $0.kind.rawValue }
+    /// report. Its action's id for one of an `AskActionList`'s, and otherwise
+    /// the card's `AskProposalKind` unless you say otherwise, which can't tell
+    /// two kinds of card apart that a payload does.
+    public var cardName: @Sendable (AskProposal) -> String = { $0.payload(as: AskActionRequest.self)?.action ?? $0.kind.rawValue }
 
     /// What confirming a card would do, as text, for the record. The payload's
     /// JSON unless you say otherwise.
@@ -350,6 +352,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         record.generations = notes.generations
         record.log = notes.log
         record.tierChoice = notes.tierChoice
+        record.pick = notes.pick.map(AskTurnRecord.Pick.init)
         record.seconds = asked.duration / .seconds(1)
         record.secondsToFirstWord = notes.stats?.timeToFirstWord.map { $0 / .seconds(1) }
         record.tier = asked.tier
@@ -372,7 +375,8 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         record.card = answer.proposal.map { proposal in
             AskTurnRecord.Card(
                 name: cardName(proposal), title: proposal.title, detail: proposal.detail,
-                actionLabel: proposal.actionLabel, payload: cardPayload(proposal)
+                actionLabel: proposal.actionLabel, payload: cardPayload(proposal),
+                request: proposal.payload(as: AskActionRequest.self)
             )
         }
         return record

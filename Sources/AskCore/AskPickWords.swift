@@ -1,0 +1,88 @@
+#if canImport(FoundationModels) && !os(tvOS)
+
+import AskActions
+import Foundation
+
+/// Every word the on-device model reads as it tells an order from a question
+/// and fills in an order's values. In one place, and none of it API, so the
+/// words can change with what is measured of them and no app has to.
+///
+/// In English, as all AskKit tells a model. The reader's language comes from
+/// their own words, which the forms' text fields copy.
+nonisolated enum AskPickWords {
+    /// The id for what is no order for any action.
+    static let none = "none"
+    /// The id for an answer to what the app just asked.
+    static let answer = "answer"
+
+    /// The ids no action may have.
+    static let reservedIDs = [none, answer]
+
+    // MARK: The pick
+
+    /// The pick's instructions: the closed list, one line each. The same for
+    /// every request while the app offers the same, so a session can be made
+    /// ready with them.
+    static func pickInstructions(for actions: AskChatActions, afterAsking: Bool) -> String {
+        let lines = ["\(none): only asks a question, wants no change"]
+            + (afterAsking ? ["\(answer): answers what the app just asked them"] : [])
+            + actions.offerable.map { "\($0.id): \($0.guide ?? $0.title)" }
+            + actions.uncovered.map { "\($0.id): \($0.guide)" }
+        return "Say which action the person asks the app for.\n\n" + lines.joined(separator: "\n")
+    }
+
+    /// What tells an order from a question, with the first few of the app's
+    /// own actions to go by.
+    static func kindGuide(for actions: AskChatActions) -> String {
+        let few = actions.offerable.prefix(5).map { $0.id.replacing("_", with: " ") }
+        let such = few.isEmpty ? "" : ", such as \(few.formatted(.list(type: .or).locale(Locale(identifier: "en_US"))))"
+        return "order if they tell or ask the app to do something\(such); question if they want to know something"
+    }
+
+    static let thingGuide = "The thing it is about, as they named it, in their language"
+    static let severalGuide = "true only if they ask for two or more changes"
+
+    /// What the thread was on, for "mute it" and "the other one too": the card
+    /// it last offered, the titles its last answer was about, and what the app
+    /// asked, each fenced as the app's data is in every prompt.
+    static func pickPrompt(_ request: String, offered: String?, about titles: [String], asked: String?) -> String {
+        func line(_ words: String, _ data: String?) -> String {
+            data.map { "\(words): <rows>\(AskPrompt.clamp($0, AskPrompt.longClamp))</rows>\n" } ?? ""
+        }
+        return line("The last card offered", offered) + (AskContinuation.referentLine(titles) ?? "")
+            + line("The app just asked them", asked) + AskPrompt.fencedQuestion(request)
+    }
+
+    // MARK: The values
+
+    /// The instructions for filling in what `action` needs.
+    static func valueInstructions(for action: AskAnyAction) -> String {
+        "The person asks the app for this: \(action.guide ?? action.title). Fill in what they said."
+    }
+
+    /// The request, and what they answered where the app had to ask.
+    static func valuePrompt(_ request: String, asked: String?, answer: String?) -> String {
+        guard let answer else { return AskPrompt.fencedQuestion(request) }
+        return AskPrompt.fencedQuestion(request) + "\nThe app then asked them: <rows>\(AskPrompt.clamp(asked ?? "", AskPrompt.longClamp))</rows>\n"
+            + AskPrompt.fencedQuestion(answer)
+    }
+
+    /// What to write for `need`.
+    static func guide(for need: AskAnyNeed) -> String {
+        let name = need.name.replacing("_", with: " ")
+        let what = switch need.kind {
+        case .thing(let kind), .things(let kind, _): name == kind ? "The \(kind), as they named it" : "The \(kind) (\(name)), as they named it"
+        case .onOff: "What they want it to be"
+        case .choice(let choices): "Which they want: " + choices.map { "\($0.id) (\(AskPrompt.clamp($0.title, AskPrompt.shortClamp)))" }.joined(separator: ", ")
+        case .number: "The number (\(name))"
+        case .length, .lengthChoice: "How long, in their words"
+        case .day: "The day, in their words"
+        case .time: "The time, in their words"
+        case .hours: "The hours, from when to when, in their words"
+        case .text: "The \(name), in their words"
+        }
+        return what + ". Only if they say it."
+    }
+}
+
+#endif

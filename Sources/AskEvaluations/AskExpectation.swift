@@ -1,5 +1,6 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+public import AskActions
 public import AskCore
 public import Evaluations
 
@@ -34,6 +35,18 @@ nonisolated public struct AskExpectation: Codable, Sendable {
     /// The confirmation card it offers. In a conversation the card is the
     /// whole answer, with no words for `names` or `says` to find.
     public var card: Card
+    /// What the card's action is to be run with, by the names it gives its
+    /// values (`AskActionRequest.values`): the thing it is for, and the rest.
+    /// The card may hold more, and a value given as `nil` is one it must not
+    /// hold.
+    ///
+    ///     AskExpectation(card: "lend", values: ["book": .text("b6"), "to": .text("Sam")])
+    public var values: [String: AskActionValue?] {
+        get { cardValues ?? [:] }
+        set { cardValues = newValue.isEmpty ? nil : newValue }
+    }
+    /// Nil with none, as `titlesToRead` is.
+    private var cardValues: [String: AskActionValue?]?
     /// The question kinds that are right, when the kind matters
     /// (`AskDomain.questionKinds`).
     public var kinds: [AskQuestionKind]
@@ -61,6 +74,7 @@ nonisolated public struct AskExpectation: Codable, Sendable {
         onlyIfRead: [String] = [],
         tiles: Tiles = Tiles(),
         card: Card = .notOffered,
+        values: [String: AskActionValue?] = [:],
         kinds: [AskQuestionKind] = [],
         grounding: Bool? = nil,
         tools: [TrajectoryExpectation] = [],
@@ -76,6 +90,7 @@ nonisolated public struct AskExpectation: Codable, Sendable {
         self.tools = tools
         self.language = language
         self.onlyIfRead = onlyIfRead
+        self.values = values
     }
 
     /// What `scenario` expects, for a question `AskEval` asks in the app too.

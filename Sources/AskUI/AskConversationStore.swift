@@ -91,6 +91,17 @@ nonisolated public protocol AskAnswering<Row>: Sendable {
         images: [AskImageAttachment],
         scope: String?
     ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error>
+    /// `ask(_:mode:images:scope:)`, told whether the reader tapped a starter,
+    /// which the store calls: a question the app wrote, so an engine that
+    /// tells orders from questions needn't read it. Defaulted to the other,
+    /// for an engine that doesn't.
+    func ask(
+        _ question: String,
+        mode: AskTurnMode,
+        images: [AskImageAttachment],
+        scope: String?,
+        isStarter: Bool
+    ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error>
     /// Stop the turn in flight, if any. The store has already settled the
     /// turn on screen, or emptied the thread, and let its stream go.
     func stop() async
@@ -165,6 +176,17 @@ nonisolated public protocol AskAnswering<Row>: Sendable {
 }
 
 nonisolated extension AskAnswering {
+    /// Asks it as any other question.
+    public func ask(
+        _ question: String,
+        mode: AskTurnMode,
+        images: [AskImageAttachment],
+        scope: String?,
+        isStarter: Bool
+    ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error> {
+        ask(question, mode: mode, images: images, scope: scope)
+    }
+
     /// Does nothing. An engine with no route to offer leaves
     /// `status.hasLimitIncreaseSuggestion` false, so Show options never
     /// shows.
@@ -795,7 +817,9 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         task = Task { [weak self] in
             guard let self else { return }
             do {
-                for try await event in self.engine.ask(trimmed, mode: origin.mode, images: images, scope: scope) {
+                for try await event in self.engine.ask(
+                    trimmed, mode: origin.mode, images: images, scope: scope, isStarter: origin == .starter
+                ) {
                     if Task.isCancelled { return }
                     self.apply(event, to: id)
                 }

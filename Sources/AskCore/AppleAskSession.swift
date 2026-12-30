@@ -405,6 +405,23 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         return response.content
     }
 
+    /// One response in the shape of `schema` on this session, capped at
+    /// `maximumTokens`. One that reaches the cap throws, its tag `fillCap`.
+    public func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent? {
+        let response: LanguageModelSession.Response<GeneratedContent>
+        do {
+            response = try await session.respond(
+                to: prompt, schema: schema, options: GenerationOptions(maximumResponseTokens: maximumTokens)
+            )
+        } catch {
+            await noteFailure?(error)
+            throw error
+        }
+        noteUsage(response.usage)
+        if Self.reachedCap(response.usage.output.totalTokenCount, cap: maximumTokens) { throw AskTokenCapReached.fillCap }
+        return response.content
+    }
+
     /// Whether a response that wrote `outputTokens` stopped at `cap`.
     ///
     /// **The count is all there is to go on.** The SDK stops a response at its
@@ -580,6 +597,8 @@ nonisolated enum AskTokenCapReached: Error, Equatable {
     case answerCap
     /// The grounded retry's plan reached the session's planner cap.
     case planCap
+    /// A form reached the cap its caller gave it (`AskSession.fill(_:prompt:maximumTokens:)`).
+    case fillCap
 }
 
 #endif

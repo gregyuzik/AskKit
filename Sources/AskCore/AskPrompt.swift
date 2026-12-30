@@ -366,6 +366,13 @@ nonisolated public enum AskPrompt {
         return String(out)
     }
 
+    /// `text` as a question of the reader's is asked: only what they could
+    /// see, then clamped. A tag character draws nothing and spells ASCII to a
+    /// model that reads it, and a bidi control draws the question in another
+    /// order than it is sent, so neither is the reader's question. Dropped
+    /// first, so the clamp counts what is left.
+    static func asked(_ text: String) -> String { clampQuestion(droppingInvisibles(text)) }
+
     /// The question as it reaches a prompt: trimmed of whitespace and
     /// newlines, clamped to `maxQuestionLength` characters, and each
     /// character held to its first 16 Unicode scalars, as `clamp(_:_:)`

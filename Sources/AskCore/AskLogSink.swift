@@ -246,6 +246,9 @@ nonisolated public protocol AskLogSink: Sendable {
     /// A reader's verdict on an answer. Defaulted to a `routing` line, so a
     /// sink a host already bridges hears it with no change.
     func feedback(_ feedback: AskFeedback)
+    /// What came of reading a request ahead of the chat's session, where the
+    /// domain has actions. Defaulted to a `routing` line, as `feedback(_:)` is.
+    func pick(_ report: AskPickReport)
 }
 
 nonisolated extension AskLogSink {
@@ -261,6 +264,11 @@ nonisolated extension AskLogSink {
     /// Writes the verdict as a `routing` line (`AskFeedback.line`).
     public func feedback(_ feedback: AskFeedback) {
         routing(feedback.line)
+    }
+
+    /// Writes the report as a `routing` line (`AskPickReport.line`).
+    public func pick(_ report: AskPickReport) {
+        routing(report.line)
     }
 }
 

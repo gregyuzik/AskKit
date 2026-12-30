@@ -1,5 +1,6 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+public import AskActions
 public import AskCore
 public import Foundation
 
@@ -68,6 +69,10 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
     /// What the engine logged on this turn and not on every one, such as a
     /// tool group it left out or an answer it threw away.
     public var log: [String] = []
+    /// What the request was taken for before the session saw it, in a domain
+    /// with actions (`AskDomain.chatActions`), and how long that took. Nil in
+    /// one without.
+    public var pick: Pick?
     /// The engine's line on the tier it chose, and which could serve. Nil
     /// where it chose from none, as where the app answered without a model.
     public var tierChoice: String?
@@ -140,6 +145,10 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
             case plan
             /// A request of the domain's `refine` pass.
             case refine
+            /// A form filled in ahead of the session, in a domain with actions
+            /// (`AskDomain.chatActions`): what was asked for, or an action's
+            /// values.
+            case form
         }
     }
 
@@ -151,6 +160,22 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
         public var arguments: String
         /// What it returned. Nil when the turn ended before it did.
         public var output: String?
+    }
+
+    /// What a request was taken for before the session saw it
+    /// (`AskPickReport`).
+    nonisolated public struct Pick: Codable, Sendable, Equatable {
+        /// It was taken for an order.
+        public var isOrder: Bool
+        /// The id it was taken to be an order for: an action's, or that of
+        /// something the app said the chat can't do. Nil for an order for
+        /// anything else.
+        public var action: String?
+        /// Why it wasn't read, or how reading it failed. It then went on to
+        /// the session, as a question does.
+        public var unread: String?
+        /// How long reading it took.
+        public var seconds: Double
     }
 
     /// The confirmation card an answer offers.
@@ -165,6 +190,9 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
         public var actionLabel: String
         /// What confirming it would do, as text (`AskEvaluation.cardPayload`).
         public var payload: String
+        /// The action it is for and its values, where it is one of an
+        /// `AskActionList`'s.
+        public var request: AskActionRequest?
     }
 
     /// One thing an answer was held to.
@@ -182,6 +210,24 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
 
         /// It gave no verdict and no score.
         var isUnjudged: Bool { passed == nil && score == nil }
+    }
+}
+
+nonisolated extension AskTurnRecord.Pick {
+    init(_ report: AskPickReport) {
+        self.init(isOrder: false, seconds: report.duration / .seconds(1))
+        switch report.outcome {
+        case .question: break
+        case .order(let id): (isOrder, action) = (true, id)
+        case .uncovered(let id): (isOrder, action) = (true, id)
+        case .skipped(let why): unread = "skipped, \(why.rawValue)"
+        case .failed(let tag): unread = "failed, \(tag)"
+        }
+    }
+
+    var line: String {
+        let time = seconds.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US_POSIX")))
+        return (unread ?? (isOrder ? "an order, \(action ?? "for nothing it has")" : "a question")) + ", in \(time) s"
     }
 }
 
@@ -236,6 +282,7 @@ nonisolated extension AskTurnRecord {
             ].compactMap(\.self).joined(separator: " · "))
             if !followUps.isEmpty { lines.append("  offered   " + followUps.joined(separator: " · ")) }
         }
+        if let pick { lines.append("  read as   \(pick.line)") }
         // Not `tierChoice`, which every turn has and which explains no answer.
         lines += log.map { "  logged    \($0)" }
         switch outcome {
