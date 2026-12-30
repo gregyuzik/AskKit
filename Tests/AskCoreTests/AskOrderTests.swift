@@ -136,8 +136,9 @@ struct AskOrderTests {
         #expect(try await take("sell", "Dune", "Sell Dune").said == "Selling is done in the shop.")
         for id in ["print", nil] {
             let line = try #require(try await take(id, "Dune", "Print a label for Dune").said)
-            #expect(line.contains("Mark as Lent") && line.contains("Quiet Hours"))
+            #expect(line.contains("Mark as Lent") && line.contains("Rate"))
         }
+        #expect(try await take("undo", "", "Undo that").said == AskOrderLines.undo)
     }
 
     @Test func theFirstOfSeveralOrdersSaysItIsOne() async throws {

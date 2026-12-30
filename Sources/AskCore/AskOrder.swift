@@ -78,6 +78,7 @@ nonisolated struct AskOrderDesk: Sendable {
     /// nothing the chat can do.
     nonisolated(nonsending) func take(_ pick: AskPick, for id: String?, of request: String) async throws -> AskOrderStep {
         guard let id, let action = actions.offerable.first(where: { $0.id == id }) else {
+            if id == AskPickWords.undo { return .says(AskOrderLines.undo) }
             if let line = actions.uncovered.first(where: { $0.id == id })?.line { return .says(line) }
             return .says(AskOrderLines.cannot(await possible()))
         }
@@ -259,7 +260,7 @@ nonisolated struct AskOrderDesk: Sendable {
     /// The first few titles of what can be done now.
     private nonisolated(nonsending) func possible() async -> [String] {
         let offerable = Set(actions.offerable.map(\.id))
-        return await actions.list.offered().filter { offerable.contains($0.id) }.prefix(6).map(\.title)
+        return await actions.list.offered().filter { offerable.contains($0.id) }.prefix(4).map(\.title)
     }
 }
 
@@ -294,18 +295,24 @@ nonisolated enum AskOrderLines {
     }
 
     static var whichOfMany: String {
-        String(localized: "Which one do you mean? There are more than these, so you can also write its full name.", bundle: #bundle,
+        String(localized: "Which one do you mean? There are more than these, so you can also type its full name.", bundle: #bundle,
                comment: "Answer in Ask when the reader asks the app to do something to one of their things and the name they used fits many of them. Below it are the first five, to choose from. \"One\" is a thing of the app's, such as a book, a service or a setting, so use a word or a gender that fits any.")
+    }
+
+    static var undo: String {
+        String(localized: "To undo a change, use Undo on its card.", bundle: #bundle,
+               comment: "Answer in Ask when the reader asks to undo a change they made in this chat. Each change is a card in the chat, and Undo is the button on it.")
     }
 
     /// That it can't be done, and some of what can.
     static func cannot(_ possible: [String]) -> String {
         guard !possible.isEmpty else {
-            return String(localized: "That can't be done from here.", bundle: #bundle,
+            return String(localized: "That can't be done in this chat.", bundle: #bundle,
                           comment: "Answer in Ask when the reader asks the app to do something the chat can't do.")
         }
-        let list = possible.map { "“\($0)”" }.formatted(.list(type: .and))
-        return String(localized: "That can't be done from here. Some of what can: \(list).", bundle: #bundle,
+        let (opening, closing) = (Locale.current.quotationBeginDelimiter ?? "“", Locale.current.quotationEndDelimiter ?? "”")
+        let list = possible.map { opening + $0 + closing }.formatted(.list(type: .and))
+        return String(localized: "That can't be done in this chat. Some of what can: \(list).", bundle: #bundle,
                       comment: "Answer in Ask when the reader asks the app to do something the chat can't do. The argument is a list of a few things it can do, each the label of a button in quotation marks, such as “Mark as Lent”, “Write a Review” and “Change Theme”.")
     }
 

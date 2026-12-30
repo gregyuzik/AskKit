@@ -12,11 +12,13 @@ import Foundation
 nonisolated enum AskPickWords {
     /// The id for what is no order for any action.
     static let none = "none"
+    /// The id for taking back what a card did, which its own Undo does.
+    static let undo = "undo"
     /// The id for an answer to what the app just asked.
     static let answer = "answer"
 
     /// The ids no action may have.
-    static let reservedIDs = [none, answer]
+    static let reservedIDs = [none, undo, answer]
 
     // MARK: The pick
 
@@ -27,7 +29,7 @@ nonisolated enum AskPickWords {
         let lines = ["\(none): only asks a question, wants no change"]
             + (afterAsking ? ["\(answer): answers what the app just asked them"] : [])
             + actions.offerable.map { "\($0.id): \($0.guide ?? $0.title)" }
-            + actions.uncovered.map { "\($0.id): \($0.guide)" }
+            + actions.uncovered.map { "\($0.id): \($0.guide)" } + ["\(undo): take back a change they just made here"]
         return "Say which action the person asks the app for.\n\n" + lines.joined(separator: "\n")
     }
 

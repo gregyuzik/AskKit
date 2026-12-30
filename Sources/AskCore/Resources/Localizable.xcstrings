@@ -760,6 +760,12 @@
         }
       }
     },
+    "At what time?" : {
+      "comment" : "Question in Ask when the reader asks the app to do something at a time of day, and didn't say when, or it could be morning or evening. Below it may be the times it can be, to choose from.",
+      "localizations" : {
+
+      }
+    },
     "Changes this in Settings, where you can change it back any time." : {
       "comment" : "Detail on the Ask card that offers to turn one of the app's settings on or off. Settings is the app's own settings screen, not the system's. The setting's name is the card's title.",
       "localizations" : {
@@ -1380,6 +1386,17 @@
         }
       }
     },
+    "Couldn't find “%@”." : {
+      "comment" : "Answer in Ask when the reader asks the app to do something to one of their things, such as a book, and nothing they have is called that. The argument is the name as they wrote it.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t find “%@”."
+          }
+        }
+      }
+    },
     "Couldn't reach Apple Intelligence right now. Try again later." : {
       "comment" : "Shown when no model can answer for a reason the app cannot name — a tier that is not ready, no network behind Private Cloud Compute, or a reason newer than this build.",
       "localizations" : {
@@ -1845,6 +1862,24 @@
         }
       }
     },
+    "For how long?" : {
+      "comment" : "Question in Ask when the reader asks the app to do something for a length of time, such as to mute something, and didn't say how long.",
+      "localizations" : {
+
+      }
+    },
+    "From when to when?" : {
+      "comment" : "Question in Ask when the reader asks the app to do something between two times of day, such as to be quiet at night, and didn't say from when to when.",
+      "localizations" : {
+
+      }
+    },
+    "On or off?" : {
+      "comment" : "Question in Ask when the reader asks the app to change a setting that is on or off, and it isn't clear which they want.",
+      "localizations" : {
+
+      }
+    },
     "Private Cloud Compute has reached today's limit." : {
       "comment" : "Shown when Private Cloud Compute's daily quota, the reader's iCloud account's, is spent. When it comes back is a sentence of its own after this one, on the quota banner and on the settings card, as a time or as a day and a time.",
       "localizations" : {
@@ -1996,6 +2031,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Private Cloud Compute已達到今日上限。"
+          }
+        }
+      }
+    },
+    "That can't be done in this chat." : {
+      "comment" : "Answer in Ask when the reader asks the app to do something the chat can't do.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That can’t be done in this chat."
+          }
+        }
+      }
+    },
+    "That can't be done in this chat. Some of what can: %@." : {
+      "comment" : "Answer in Ask when the reader asks the app to do something the chat can't do. The argument is a list of a few things it can do, each the label of a button in quotation marks, such as “Mark as Lent”, “Write a Review” and “Change Theme”.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That can’t be done in this chat. Some of what can: %@."
           }
         }
       }
@@ -2759,6 +2816,12 @@
         }
       }
     },
+    "To undo a change, use Undo on its card." : {
+      "comment" : "Answer in Ask when the reader asks to undo a change they made in this chat. Each change is a card in the chat, and Undo is the button on it.",
+      "localizations" : {
+
+      }
+    },
     "Turn Off" : {
       "comment" : "Button on the Ask card that turns one of the app's settings off.",
       "localizations" : {
@@ -3377,6 +3440,41 @@
             "value" : "已開啟"
           }
         }
+      }
+    },
+    "What number, from %@ to %@?" : {
+      "comment" : "Question in Ask when the reader asks the app for something that takes a number, such as a rating, and gave none or one that is too low or too high. The arguments are the lowest and the highest number it can be.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What number, from %1$@ to %2$@?"
+          }
+        }
+      }
+    },
+    "What should it say?" : {
+      "comment" : "Question in Ask when the reader asks the app to write something down, such as a name or a note, and didn't say what.",
+      "localizations" : {
+
+      }
+    },
+    "Which day?" : {
+      "comment" : "Question in Ask when the reader asks the app to do something on a day, and didn't say which, or it could be more than one. Below it may be the dates it can be, to choose from.",
+      "localizations" : {
+
+      }
+    },
+    "Which one do you mean?" : {
+      "comment" : "Answer in Ask when the reader asks the app to do something to one of their things and named none, or a name that fits more than one. Below it are the ones it can be, to choose from, or they type the name. \"One\" is a thing of the app's, such as a book, a service or a setting, so use a word or a gender that fits any.",
+      "localizations" : {
+
+      }
+    },
+    "Which one do you mean? There are more than these, so you can also type its full name." : {
+      "comment" : "Answer in Ask when the reader asks the app to do something to one of their things and the name they used fits many of them. Below it are the first five, to choose from. \"One\" is a thing of the app's, such as a book, a service or a setting, so use a word or a gender that fits any.",
+      "localizations" : {
+
       }
     }
   },

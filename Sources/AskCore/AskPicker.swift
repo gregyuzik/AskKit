@@ -75,7 +75,7 @@ nonisolated struct AskPicker: Sendable {
 
     func form() throws -> AskForm {
         let ids = [AskPickWords.none] + (asked == nil ? [] : [AskPickWords.answer])
-            + actions.offerable.map(\.id) + actions.uncovered.map(\.id)
+            + actions.offerable.map(\.id) + actions.uncovered.map(\.id) + [AskPickWords.undo]
         let root = DynamicGenerationSchema(name: "Request", properties: [
             .init(
                 name: "kind", description: AskPickWords.kindGuide(for: actions),
