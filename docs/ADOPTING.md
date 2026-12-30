@@ -52,8 +52,8 @@ a later version adds then goes instead of breaking your build. The open ones are
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
 `AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`,
-`AskPersistence`, `AskPrivateCloudCompute`, `AskFeedback.Sentiment` and `AskArrival.Kind`. A new case in
-a closed one is a breaking change, allowed in a 0.x minor version.
+`AskPersistence`, `AskPrivateCloudCompute`, `AskFeedback.Sentiment` and `AskArrival.Kind`; and in AskUI
+`AskHandOffOpening`. A new case in a closed one is a breaking change, allowed in a 0.x minor version.
 
 ## The domain
 
@@ -323,6 +323,16 @@ wrote, compare it with what is there now, and where they differ change nothing a
 did, which still stands. `AddedBook` is the book as the app keeps it, so a book renamed since is no longer
 equal to the one the card added, and `remove` leaves it. A setting compares for itself.
 
+A change that can't be taken back, such as a message sent, returns `AskPerformed(line)`, and its card shows
+no Undo. Where none of yours can, write `perform(_:)`, which returns the line alone.
+
+**The system's Undo works too, with nothing to set up**: ⌘Z, Edit > Undo, a shake and the three-finger
+gestures reach the change through the window's own undo stack while its chat is on screen, and Redo makes it
+again, by another call of `performWithUndo(_:)`. A control of your own asks the store: `canUndoProposal(_:)`
+and `undoProposal(_:undoManager:)` for one turn's card, and `undoChanges(_:undoManager:)` for several, such
+as `store.undoableTurns`, one after another with the newest first. Hand each your view's
+`@Environment(\.undoManager)`.
+
 **A card can open a sheet or a page of yours instead**, for what the reader has to do themselves: an editor
 filled in, the camera, a file picker, a paywall, a list. Offer it with `kind: .handOff`, and conform a class to
 `AskHandOffRouter`, which opens it:
@@ -331,7 +341,9 @@ filled in, the camera, a file picker, a paywall, a list. Offer it with `kind: .h
 @Observable
 final class ShelfRoutes: AskHandOffRouter {
     var adding: Adding?
-    var showsStatistics = false
+    var page: Page?
+
+    nonisolated enum Page: Hashable { case statistics }
 
     struct Adding: Identifiable {
         let id = UUID()
@@ -341,7 +353,7 @@ final class ShelfRoutes: AskHandOffRouter {
 
     func open(_ proposal: AskProposal, reporting report: AskHandOffReport) -> AskHandOffOpening {
         guard let book = proposal.payload(as: NewBook.self) else {
-            showsStatistics = true
+            page = .statistics
             return .opened
         }
         adding = Adding(book: book, report: report)
@@ -359,6 +371,7 @@ AskScreen(store: store)
             adding.report.finished(AskPerformed("Added \(saved.title)", undo: saved))
         }
     }
+    .askItemDestination(item: $routes.page) { _ in StatisticsPage() }
     .environment(\.askDraftOpener, AskDraftOpenAction(routes))
 ```
 
@@ -371,19 +384,11 @@ keep the report elsewhere, call `cancelled()` as it closes, and let the report g
 stays off the card. Work that goes on after the sheet has closed can keep the report until it is done.
 
 What a sheet says reaches the card after New Chat too. If the app quits with it open, the card says it can't
-tell, and opens it again; so open the sheet on what is there now, and never assume nothing was saved. Push a page
-with a second `askItemDestination(item:destination:)`, after your rows' own ([below](#opening-an-item)). Keep a
-permanent change, such as emptying a trash, on its page, with the confirmation you already have there.
-
-A change that can't be taken back, such as a message sent, returns `AskPerformed(line)`, and its card shows
-no Undo. Where none of yours can, write `perform(_:)`, which returns the line alone.
-
-**The system's Undo works too, with nothing to set up**: ⌘Z, Edit > Undo, a shake and the three-finger
-gestures reach the change through the window's own undo stack while its chat is on screen, and Redo makes it
-again, by another call of `performWithUndo(_:)`. A control of your own asks the store: `canUndoProposal(_:)`
-and `undoProposal(_:undoManager:)` for one turn's card, and `undoChanges(_:undoManager:)` for several, such
-as `store.undoableTurns`, one after another with the newest first. Hand each your view's
-`@Environment(\.undoManager)`.
+tell, and opens it again; so open the sheet on what is there now, and never assume nothing was saved. A page's
+`askItemDestination(item:destination:)` goes after your rows' own ([below](#opening-an-item)). Keep a
+permanent change, such as emptying a trash, on its page, with the confirmation you already have there. What a
+sheet did has Undo and no Redo, since only the reader can do it again. A control of your own that stands for
+the card calls `openProposal(_:with:undoManager:)`.
 
 **A setting kept in `UserDefaults`** reads it from a property on the main actor, where the closures run:
 

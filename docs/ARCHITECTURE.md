@@ -1214,9 +1214,9 @@ The answer carries the proposal to its card in the host's words, never the model
 the row it acts on or, with none (a reminder), showing what it will keep as it will keep it, the model's
 reading of the request clamped inside the host's words. The button's label is the host's alone, and only
 the reader's tap reaches `AskDomain.performWithUndo(_:)`, whose default calls `perform(_:)`. A `.handOff`
-proposal never reaches either:
-confirming it opens something of the host's own ([below](#what-a-card-opens)). A standalone
-turn has no card to confirm on, so a domain leaves proposing tools out of it.
+proposal never reaches either: confirming it opens something of the host's own
+([below](#what-a-card-opens)). A standalone turn has no card to confirm on, so a domain leaves proposing
+tools out of it.
 
 `AskSettingTool`, `change_setting`, is AskKit's own proposing tool, for the host's on/off settings. The
 host lists the ones Ask may change (`AskSetting`), and the tool's schema gives the model their ids as a
