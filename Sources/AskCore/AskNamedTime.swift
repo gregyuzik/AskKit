@@ -1,6 +1,6 @@
 public import Foundation
 
-/// A day as a request names it: "tomorrow", "Saturday", "next weekend". Which
+/// A day as a request names it: "tomorrow", "Saturday", "January 3". Which
 /// date that is depends on the day it is said, and is
 /// ``AskTimeWords/date(of:now:)``'s to work out.
 ///
@@ -14,6 +14,9 @@ public nonisolated enum AskNamedDay: Hashable, Sendable {
     case weekday(Locale.Weekday, Which)
     /// "The weekend", "next weekend".
     case weekend(Which)
+    /// "January 3": its month and day, and its year (2027) and weekday (1 is
+    /// Sunday) where they are said.
+    case date(DateComponents)
 
     public static let yesterday = AskNamedDay.daysFromToday(-1)
     public static let today = AskNamedDay.daysFromToday(0)
@@ -108,4 +111,23 @@ public nonisolated enum AskNamedHours: Hashable, Sendable {
     case after(AskClockTime)
     /// "Until noon", "before 7 am".
     case until(AskClockTime)
+
+    /// The rest of the day's hours: those after 9 where these are before it.
+    /// Nil for a time, which has no other side.
+    var turnedRound: AskNamedHours? {
+        switch self {
+        case .at: nil
+        case .span(let from, let until): .span(from: until, until: from)
+        case .after(let time): .until(time)
+        case .until(let time): .after(time)
+        }
+    }
+
+    /// Whether only one end is said.
+    var isBound: Bool {
+        switch self {
+        case .after, .until: true
+        case .at, .span: false
+        }
+    }
 }

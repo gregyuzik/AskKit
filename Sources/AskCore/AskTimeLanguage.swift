@@ -77,6 +77,14 @@ nonisolated enum AskHourWord: Hashable {
     case halfHour, quarterHour
     case quarter
 
+    /// "Not", "no", "without".
+    case not
+    /// One of those that is about the hour right after it: "not before 9".
+    case notHour
+    /// One that is only where nothing else is said. German's stands after its
+    /// verb, and "weck mich nicht vor 9" could be either.
+    case notHourAlone
+
     // Numbers.
     /// An article that is also the number one: "an hour", "une heure".
     case one
@@ -130,6 +138,12 @@ nonisolated struct AskTimeLanguage: Sendable {
     /// Names that are other words too, so they name a day only beside a word
     /// that asks for one: Portuguese's "segunda" is Monday, and second.
     var weakWeekdays: [Int: String] = [:]
+    /// Weekdays' abbreviations, as the calendar has them, that are other words
+    /// too: English's "sat" and "sun".
+    var weakShortNames = ""
+    /// Weekdays' and months' abbreviations that aren't read, since the other
+    /// word is said too often: Czech's "ne" is no, and "po" after.
+    var unreadShortNames = ""
     /// Words before a weekday that make a weak one a day: "na segunda".
     var weekdayLeads = ""
     /// Written around a weekday's name for the last one: Swedish's "i lördags".
@@ -180,6 +194,12 @@ nonisolated struct AskTimeLanguage: Sendable {
     /// Whether "am" is also the word for "on", and then no morning: German's
     /// "10 am Samstag".
     var amIsOn = false
+    /// Whether "not" stands after what it is about: "土曜日ではない".
+    var notFollows = false
+    /// "Not" written onto its verb: Czech's "neposílej", don't send.
+    var notPrefix = ""
+    /// The same, at the verb's end. Turkish's "arama" is don't call, and a call.
+    var notSuffixes: [String] = []
     /// English words that mean something else here, so English's reading of
     /// them is left out: Danish's "at" is that.
     var notEnglish = ""

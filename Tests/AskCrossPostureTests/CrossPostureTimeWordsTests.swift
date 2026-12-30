@@ -94,6 +94,7 @@ nonisolated struct QuietHours: Codable, Equatable {
         #expect(words.day(in: "next Saturday") == .said(.weekday(.saturday, .next)))
         #expect(words.day(in: "tomorrow") == .said(.tomorrow))
         #expect(Set([AskNamedDay.yesterday, .today, .tomorrow, .weekend(.coming)]).count == 4)
+        #expect(words.day(in: "January 3, 2027") == .said(.date(DateComponents(year: 2027, month: 1, day: 3))))
         #expect(words.partOfDay(in: "in the evening") == .said(.evening))
 
         let noon = try #require(AskClockTime(hour: 12))

@@ -61,8 +61,8 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "tomorrow or Saturday", "? +1 | sat"),
         (.day, "the Saturday after next", "?"),
         (.day, "the first Saturday of the month", "?"),
-        (.day, "Saturday, January 3", "? sat"),
-        (.day, "on 2026-12-30", "?"),
+        (.day, "Saturday, January 3", "sat 01-03"),
+        (.day, "on 2026-12-30", "2026-12-30"),
         (.day, "Saturday last call", "sat"),
         (.part, "tomorrow morning", "morning"),
         (.part, "Saturday afternoon", "afternoon"),
@@ -148,7 +148,63 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "10 evening walks", ""),
         (.length, "60 miles an hour", ""),
         (.length, "once a week", ""),
-        (.length, "at 9 h", "")
+        (.length, "at 9 h", ""),
+        (.hours, "not before 9", "? after 09:00 | after 21:00"),
+        (.hours, "not after 10 pm", "until 22:00"),
+        (.hours, "not until 9 am", "after 09:00"),
+        (.hours, "not later than 10 pm", "until 22:00"),
+        (.hours, "no earlier than 9 am", "after 09:00"),
+        (.hours, "Don't call me before 9 am", "? until 09:00 | after 09:00"),
+        (.hours, "No alerts after 10 pm", "? after 22:00 | until 22:00"),
+        (.hours, "After 10 pm no alerts", "? after 22:00 | until 22:00"),
+        (.hours, "Don't forget to call after 10 pm", "after 22:00"),
+        (.hours, "No alerts between 10 pm and 7 am", "22:00-07:00"),
+        (.hours, "not between 10 pm and 7 am", "? 22:00-07:00 | 07:00-22:00"),
+        (.hours, "not at 9 am", "? 09:00"),
+        (.hours, "except after 10 pm", "until 22:00"),
+        (.hours, "nothing after 10 pm", "? after 22:00 | until 22:00"),
+        (.hours, "I have no plans. Not before 9 am!", "after 09:00"),
+        (.day, "not on Saturday", "? sat"),
+        (.day, "not tomorrow", "? +1"),
+        (.day, "Don't work on Saturday", "sat"),
+        (.day, "on January 3rd at 9 pm", "01-03"),
+        (.hours, "on January 3rd at 9 pm", "21:00"),
+        (.day, "the 3rd of January", "01-03"),
+        (.day, "January 3, 2027", "2027-01-03"),
+        (.day, "3 January", "01-03"),
+        (.day, "January 3 to 5", "? 01-03"),
+        (.day, "3-5 January", "? 01-05"),
+        (.day, "in January", ""),
+        (.day, "January 2027", "?"),
+        (.day, "1/23", "01-23"),
+        (.day, "1/3", "? 01-03 | 03-01"),
+        (.day, "1/3/2027", "? 2027-01-03 | 2027-03-01"),
+        (.day, "2027-01-03", "2027-01-03"),
+        (.day, "1/2 hour", ""),
+        (.day, "24/7", ""),
+        (.day, "I may 3 times", "? 05-03"),
+        (.day, "February 30", "02-30"),
+        (.day, "Sat, Jan 3", "sat 01-03"),
+        (.day, "at 9 am January 3", "01-03"),
+        (.day, "on Sat", "sat"),
+        (.day, "next Sat", "next sat"),
+        (.day, "Sat", "sat"),
+        (.day, "Fri at 9", "fri"),
+        (.day, "Sat and Sun", "? sat | sun"),
+        (.day, "I sat down", ""),
+        (.day, "in the sun", ""),
+        (.day, "they wed in May", ""),
+        (.hours, "half past nine pm on January 3", "21:30"),
+        (.hours, "after 3 January 9 pm", "21:00"),
+        (.day, "12/30/26", "?"),
+        (.day, "Friday January 1, 2027, Saturday January 2, 2027", "? fri 2027-01-01 | sat 2027-01-02"),
+        (.day, "January 1 Friday, January 2 Saturday", "? fri 01-01 | sat 01-02"),
+        (.day, "Jan 3-Feb 5", "? 01-03 | 02-05"),
+        (.day, "Jan 3-May 5", "? 01-03 | 05-05"),
+        (.day, "Sunday school", "sun"),
+        (.day, "January 3 2200", "? 2200-01-03"),
+        (.hours, "I'm not in. Call after 10 pm!", "? after 22:00 | until 22:00"),
+        (.hours, "Are you not in? Call after 10 pm", "after 22:00")
     ]
 
     private static let arabic: Lines = [
@@ -182,7 +238,13 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "الأحداث الأخيرة", ""),
         (.hours, "9 كتب", ""),
         (.hours, "بعد 3 أيام", ""),
-        (.hours, "بعد الظهر", "")
+        (.hours, "بعد الظهر", ""),
+        (.hours, "ليس قبل الساعة 9 صباحا", "after 09:00"),
+        (.hours, "ليس بعد الساعة 10 مساء", "until 22:00"),
+        (.hours, "لا ترسل تنبيهات بعد الساعة 10 مساء", "? after 22:00 | until 22:00"),
+        (.hours, "لا تنس بعد الساعة 10 مساء", "after 22:00"),
+        (.day, "3 يناير", "01-03"),
+        (.day, "أحد الأصدقاء", "")
     ]
 
     private static let czech: Lines = [
@@ -219,7 +281,19 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.length, "na hodinu", "1h"),
         (.hours, "9 lidí", ""),
         (.hours, "za 3 dny", ""),
-        (.day, "sobotní nálada", "")
+        (.day, "sobotní nálada", ""),
+        (.hours, "ne před 9 ráno", "after 09:00"),
+        (.hours, "ne po 22. hodině", "until 22:00"),
+        (.hours, "nejpozději do 22:00", "until 22:00"),
+        (.hours, "nejdříve v 9 ráno", "after 09:00"),
+        (.hours, "Neposílej nic po 22:00", "? after 22:00 | until 22:00"),
+        (.hours, "nebuď mě před 9 ráno", "? until 09:00 | after 09:00"),
+        (.hours, "v neděli po 22:00", "after 22:00"),
+        (.day, "3. ledna", "01-03"),
+        (.day, "2 pro mě", ""),
+        (.day, "Ne, díky", ""),
+        (.day, "po obědě", ""),
+        (.day, "čt v 9", "thu")
     ]
 
     private static let danish: Lines = [
@@ -254,7 +328,17 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.length, "et kvarter", "15m"),
         (.hours, "9 mennesker", ""),
         (.hours, "om 3 dage", ""),
-        (.day, "en god dag", "")
+        (.day, "en god dag", ""),
+        (.hours, "ikke før kl. 9 om morgenen", "after 09:00"),
+        (.hours, "ikke efter kl. 22", "until 22:00"),
+        (.hours, "tidligst kl. 9 om morgenen", "after 09:00"),
+        (.hours, "Ring ikke efter kl. 22", "? after 22:00 | until 22:00"),
+        (.hours, "Ingen beskeder efter kl. 22", "? after 22:00 | until 22:00"),
+        (.hours, "ikke senere end kl. 22", "until 22:00"),
+        (.day, "den 3. januar", "01-03"),
+        (.day, "kan man", ""),
+        (.day, "min søn", ""),
+        (.day, "tors. kl. 9", "thu")
     ]
 
     private static let german: Lines = [
@@ -272,7 +356,7 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "am Sonnabend", "sat"),
         (.day, "am Wochenende", "weekend"),
         (.day, "am Morgen", ""),
-        (.day, "am Samstag, 3. Januar", "? sat"),
+        (.day, "am Samstag, 3. Januar", "sat 01-03"),
         (.part, "morgen früh", "morning"),
         (.part, "Samstag Morgen", "morning"),
         (.part, "morgen", ""),
@@ -305,7 +389,28 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "um 9 am Samstag", "? 09:00 | 21:00"),
         (.hours, "9 Leute", ""),
         (.hours, "in 3 Tagen", ""),
-        (.day, "ein Tag am Meer", "")
+        (.day, "ein Tag am Meer", ""),
+        (.hours, "nicht vor 9 Uhr morgens", "after 09:00"),
+        (.hours, "nicht nach 22 Uhr", "until 22:00"),
+        (.hours, "frühestens um 9 Uhr morgens", "after 09:00"),
+        (.hours, "nicht später als 22 Uhr", "until 22:00"),
+        (.hours, "Weck mich nicht vor 9 Uhr morgens", "? until 09:00 | after 09:00"),
+        (.hours, "Nicht nach 22 Uhr stören", "? after 22:00 | until 22:00"),
+        (.hours, "Keine Hinweise nach 22 Uhr", "? after 22:00 | until 22:00"),
+        (.hours, "Nach 22 Uhr nicht stören", "? after 22:00 | until 22:00"),
+        (.hours, "Keine Hinweise zwischen 22 und 7 Uhr", "22:00-07:00"),
+        (.hours, "nicht bis 22 Uhr", "? until 22:00 | after 22:00"),
+        (.hours, "erst ab 22 Uhr", "after 22:00"),
+        (.day, "am 3. Januar", "01-03"),
+        (.day, "Sa., 3. Jan. 2027", "sat 2027-01-03"),
+        (.day, "am 25.12.", "12-25"),
+        (.day, "um 10.10 Uhr", ""),
+        (.day, "nächsten Mo", "next mon"),
+        (.day, "Mo bis Fr", "? mon | fri"),
+        (.day, "Sa", "sat"),
+        (.day, "so spät", ""),
+        (.day, "am Do", "thu"),
+        (.day, "What do I do?", "")
     ]
 
     private static let spanish: Lines = [
@@ -345,7 +450,17 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.length, "un cuarto de hora", "15m"),
         (.hours, "9 personas", ""),
         (.hours, "de 2 a 3 días", ""),
-        (.day, "una mañana tranquila", "")
+        (.day, "una mañana tranquila", ""),
+        (.hours, "no antes de las 9 de la mañana", "after 09:00"),
+        (.hours, "no después de las 22:00", "until 22:00"),
+        (.hours, "a más tardar a las 22:00", "until 22:00"),
+        (.hours, "no más tarde de las 22:00", "until 22:00"),
+        (.hours, "No me avises después de las 22:00", "? after 22:00 | until 22:00"),
+        (.hours, "Sin avisos después de las 22:00", "? after 22:00 | until 22:00"),
+        (.day, "el 3 de enero de 2027", "2027-01-03"),
+        (.day, "jue 9:00", "thu"),
+        (.day, "mar azul", ""),
+        (.day, "3/1", "? 01-03 | 03-01")
     ]
 
     private static let french: Lines = [
@@ -385,7 +500,22 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "pendant 2 heures", ""),
         (.hours, "9 personnes", ""),
         (.hours, "il y a 3 jours", ""),
-        (.day, "une bonne semaine", "")
+        (.day, "une bonne semaine", ""),
+        (.hours, "pas avant 9 h du matin", "after 09:00"),
+        (.hours, "pas après 22 h", "until 22:00"),
+        (.hours, "au plus tôt à 9 h du matin", "after 09:00"),
+        (.hours, "au plus tard à 22 h", "until 22:00"),
+        (.hours, "pas plus tard que 22 h", "until 22:00"),
+        (.hours, "Ne m'appelle pas après 22 h", "? after 22:00 | until 22:00"),
+        (.hours, "Aucune alerte après 22 h", "? after 22:00 | until 22:00"),
+        (.day, "le 1er mars", "03-01"),
+        (.day, "sam. 3 janv.", "sat 01-03"),
+        (.day, "ven. à 9 h", "fri"),
+        (.day, "Appelle Sam", ""),
+        (.day, "un jeu vidéo", ""),
+        (.day, "la mer", ""),
+        (.day, "mon réveil", ""),
+        (.day, "à sept 30", "")
     ]
 
     private static let hebrew: Lines = [
@@ -419,7 +549,13 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "9 אנשים", ""),
         (.hours, "ארוחת צהריים", ""),
         (.hours, "אחרי הצהריים", ""),
-        (.day, "ספר טוב", "")
+        (.day, "ספר טוב", ""),
+        (.hours, "לא לפני 9 בבוקר", "after 09:00"),
+        (.hours, "לא אחרי 22:00", "until 22:00"),
+        (.hours, "אל תתקשר אחרי 22:00", "? after 22:00 | until 22:00"),
+        (.hours, "בלי התראות אחרי 22:00", "? after 22:00 | until 22:00"),
+        (.day, "ב-3 בינואר", "01-03"),
+        (.day, "ביום ו׳", "fri")
     ]
 
     private static let indonesian: Lines = [
@@ -458,7 +594,15 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "9 orang", ""),
         (.hours, "2 jam", ""),
         (.hours, "3 malam di hotel", ""),
-        (.day, "surat kabar mingguan", "")
+        (.day, "surat kabar mingguan", ""),
+        (.hours, "jangan sebelum jam 9 pagi", "after 09:00"),
+        (.hours, "tidak lebih dari jam 22.00", "until 22:00"),
+        (.hours, "paling lambat jam 22.00", "until 22:00"),
+        (.hours, "Jangan hubungi saya setelah jam 22.00", "? after 22:00 | until 22:00"),
+        (.hours, "Jangan lupa setelah jam 22.00", "after 22:00"),
+        (.day, "3 Januari", "01-03"),
+        (.day, "jum jam 9", "fri"),
+        (.day, "min 5", "")
     ]
 
     private static let italian: Lines = [
@@ -496,7 +640,16 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "9 persone", ""),
         (.hours, "da 2 a 3 giorni", ""),
         (.hours, "3 volte a settimana", ""),
-        (.day, "una bella giornata", "")
+        (.day, "una bella giornata", ""),
+        (.hours, "non prima delle 9 di mattina", "after 09:00"),
+        (.hours, "non dopo le 22", "until 22:00"),
+        (.hours, "non oltre le 22", "until 22:00"),
+        (.hours, "Non chiamarmi dopo le 22", "? after 22:00 | until 22:00"),
+        (.hours, "Niente avvisi dopo le 22", "? after 22:00 | until 22:00"),
+        (.day, "il 3 gennaio", "01-03"),
+        (.day, "3 set", ""),
+        (.day, "gio 9:00", ""),
+        (.day, "ven alle 9", "fri")
     ]
 
     private static let japanese: Lines = [
@@ -509,7 +662,7 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "来週の土曜日", "sat of next week"),
         (.day, "先週の月曜日", "mon of last week"),
         (.day, "週末", "weekend"),
-        (.day, "1月3日土曜日", "? sat"),
+        (.day, "1月3日土曜日", "sat 01-03"),
         (.part, "明日の朝", "morning"),
         (.part, "土曜日の午後", "afternoon"),
         (.part, "土曜日の夜", "night"),
@@ -539,7 +692,17 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "2時間", ""),
         (.hours, "一時停止", ""),
         (.hours, "9人", ""),
-        (.day, "いい天気", "")
+        (.day, "いい天気", ""),
+        (.hours, "早くとも午前9時", "after 09:00"),
+        (.hours, "遅くとも22時", "until 22:00"),
+        (.hours, "22時以降は通知しないで", "? after 22:00 | until 22:00"),
+        (.hours, "22時以降は、通知なし", "? after 22:00 | until 22:00"),
+        (.hours, "22時以降も忘れないで", "after 22:00"),
+        (.day, "1月3日", "01-03"),
+        (.day, "2027年1月3日", "2027-01-03"),
+        (.day, "水を飲む", ""),
+        (.day, "土曜日ではない", "? sat"),
+        (.hours, "21時ではない", "? 21:00")
     ]
 
     private static let korean: Lines = [
@@ -578,7 +741,17 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.length, "이틀", "2d"),
         (.hours, "2시간", ""),
         (.hours, "9명", ""),
-        (.day, "좋은 날씨", "")
+        (.day, "좋은 날씨", ""),
+        (.hours, "늦어도 22시까지", "until 22:00"),
+        (.hours, "빨라도 오전 9시", "after 09:00"),
+        (.hours, "22시 이후에는 알리지 마", "? after 22:00 | until 22:00"),
+        (.hours, "22시 이후 알림 금지", "? after 22:00 | until 22:00"),
+        (.hours, "22시까지 마쳐", "until 22:00"),
+        (.day, "1월 3일", "01-03"),
+        (.day, "2027년 1월 3일", "2027-01-03"),
+        (.day, "토마토", ""),
+        (.day, "토요일이 아니라", "? sat"),
+        (.hours, "22시 이후 안 됨", "? after 22:00 | until 22:00")
     ]
 
     private static let norwegian: Lines = [
@@ -610,7 +783,16 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.length, "et kvarter", "15m"),
         (.hours, "9 personer", ""),
         (.hours, "om 3 dager", ""),
-        (.day, "en fin dag", "")
+        (.day, "en fin dag", ""),
+        (.hours, "ikke før kl. 9 om morgenen", "after 09:00"),
+        (.hours, "ikke etter kl. 22", "until 22:00"),
+        (.hours, "ikke senere enn kl. 22", "until 22:00"),
+        (.hours, "Ikke ring etter kl. 22", "? after 22:00 | until 22:00"),
+        (.hours, "Ingen varsler etter kl. 22", "? after 22:00 | until 22:00"),
+        (.day, "3. januar", "01-03"),
+        (.day, "kan man", ""),
+        (.day, "tors. kl. 9", ""),
+        (.day, "fre. kl. 9", "fri")
     ]
 
     private static let dutch: Lines = [
@@ -645,7 +827,15 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.length, "drie kwartier", "45m"),
         (.hours, "9 mensen", ""),
         (.hours, "over 3 dagen", ""),
-        (.day, "een mooie dag", "")
+        (.day, "een mooie dag", ""),
+        (.hours, "niet voor 9 uur 's ochtends", "after 09:00"),
+        (.hours, "niet na 22 uur", "until 22:00"),
+        (.hours, "niet later dan 22 uur", "until 22:00"),
+        (.hours, "Bel me niet na 22 uur", "? after 22:00 | until 22:00"),
+        (.hours, "Geen meldingen na 22 uur", "? after 22:00 | until 22:00"),
+        (.day, "3 januari", "01-03"),
+        (.day, "vr om 9 uur", "fri"),
+        (.day, "zo laat", "")
     ]
 
     private static let polish: Lines = [
@@ -685,7 +875,17 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "za 3 dni", ""),
         (.hours, "po południu", ""),
         (.hours, "na północ", ""),
-        (.day, "ładny dzień", "")
+        (.day, "ładny dzień", ""),
+        (.hours, "nie przed 9 rano", "after 09:00"),
+        (.hours, "nie po 22", "until 22:00"),
+        (.hours, "nie później niż o 22", "until 22:00"),
+        (.hours, "nie wcześniej niż o 9 rano", "after 09:00"),
+        (.hours, "Nie dzwoń po 22", "? after 22:00 | until 22:00"),
+        (.hours, "Bez powiadomień po 22", "? after 22:00 | until 22:00"),
+        (.day, "3 stycznia", "01-03"),
+        (.day, "o 9 się zaczyna", ""),
+        (.day, "czw. o 9", "thu"),
+        (.day, "film pt. Ida", "")
     ]
 
     private static let portuguese: Lines = [
@@ -727,7 +927,17 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.length, "um quarto de hora", "15m"),
         (.hours, "9 pessoas", ""),
         (.hours, "as 9 fotos", ""),
-        (.hours, "de 2 a 3 dias", "")
+        (.hours, "de 2 a 3 dias", ""),
+        (.hours, "não antes das 9 da manhã", "after 09:00"),
+        (.hours, "não depois das 22h", "until 22:00"),
+        (.hours, "no máximo até as 22h", "until 22:00"),
+        (.hours, "Não me ligue depois das 22h", "? after 22:00 | until 22:00"),
+        (.hours, "Sem alertas depois das 22h", "? after 22:00 | until 22:00"),
+        (.hours, "no sábado depois das 22h", "after 22:00"),
+        (.day, "3 de janeiro de 2027", "2027-01-03"),
+        (.day, "vou ter tempo", ""),
+        (.day, "sáb às 9", "sat"),
+        (.day, "30 seg", "")
     ]
 
     private static let russian: Lines = [
@@ -771,7 +981,15 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "с 9 утра до 2 дня", "09:00-14:00"),
         (.hours, "3 ночи в отеле", ""),
         (.hours, "90 км в час", ""),
-        (.day, "вкусный завтрак", "")
+        (.day, "вкусный завтрак", ""),
+        (.hours, "не раньше 9 утра", "after 09:00"),
+        (.hours, "не позже 22:00", "until 22:00"),
+        (.hours, "не после 22:00", "until 22:00"),
+        (.hours, "Не звони после 22:00", "? after 22:00 | until 22:00"),
+        (.hours, "Без уведомлений после 22:00", "? after 22:00 | until 22:00"),
+        (.day, "3 января 2027 г.", "2027-01-03"),
+        (.day, "3-го января", "01-03"),
+        (.day, "в пт", "fri")
     ]
 
     private static let swedish: Lines = [
@@ -803,7 +1021,16 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.length, "en kvart", "15m"),
         (.hours, "9 personer", ""),
         (.hours, "om 3 dagar", ""),
-        (.day, "en fin dag", "")
+        (.day, "en fin dag", ""),
+        (.hours, "inte före kl. 9 på morgonen", "after 09:00"),
+        (.hours, "inte efter kl. 22", "until 22:00"),
+        (.hours, "inte förrän kl. 22", "after 22:00"),
+        (.hours, "Ring inte efter kl. 22", "? after 22:00 | until 22:00"),
+        (.hours, "Inga aviseringar efter kl. 22", "? after 22:00 | until 22:00"),
+        (.day, "den 3 januari", "01-03"),
+        (.day, "kan man", ""),
+        (.day, "min son", ""),
+        (.day, "fre kl. 9", "fri")
     ]
 
     private static let thai: Lines = [
@@ -842,7 +1069,15 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.length, "หนึ่งชั่วโมงครึ่ง", "1h30m"),
         (.hours, "9 คน", ""),
         (.hours, "2 ชั่วโมง", ""),
-        (.day, "อากาศดี", "")
+        (.day, "อากาศดี", ""),
+        (.hours, "ไม่ก่อน 9 โมงเช้า", "after 09:00"),
+        (.hours, "ไม่เกิน 22:00 น.", "until 22:00"),
+        (.hours, "อย่าโทรหลัง 22:00 น.", "? after 22:00 | until 22:00"),
+        (.hours, "อย่าลืมหลัง 22:00 น.", "after 22:00"),
+        (.hours, "อย่างช้า 22:00 น.", "until 22:00"),
+        (.day, "3 มกราคม", "01-03"),
+        (.day, "ไม่ใช่วันเสาร์", "? sat"),
+        (.day, "3 มกราคม 2570", "? 2570-01-03")
     ]
 
     private static let turkish: Lines = [
@@ -882,7 +1117,18 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "9 kişi", ""),
         (.hours, "2 saat", ""),
         (.hours, "3 gece otelde", ""),
-        (.day, "pazarlama toplantısı", "")
+        (.day, "pazarlama toplantısı", ""),
+        (.hours, "en geç 22:00", "until 22:00"),
+        (.hours, "en erken sabah 9", "after 09:00"),
+        (.hours, "22:00'den sonra arama", "? after 22:00 | until 22:00"),
+        (.hours, "22:00'den sonra değil", "? after 22:00 | until 22:00"),
+        (.hours, "22:00'den sonra bildirim gönderme", "? after 22:00 | until 22:00"),
+        (.hours, "22:00'den sonra unutma", "after 22:00"),
+        (.day, "3 Ocak", "01-03"),
+        (.day, "3 kas", ""),
+        (.day, "per favore", ""),
+        (.day, "cum 9:00", "fri"),
+        (.day, "cumartesi değil", "? sat")
     ]
 
     private static let ukrainian: Lines = [
@@ -923,7 +1169,14 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "9 людей", ""),
         (.hours, "через 3 дні", ""),
         (.hours, "на північ", ""),
-        (.day, "четверта спроба", "")
+        (.day, "четверта спроба", ""),
+        (.hours, "не раніше 9 ранку", "after 09:00"),
+        (.hours, "не пізніше 22:00", "until 22:00"),
+        (.hours, "не після 22:00", "until 22:00"),
+        (.hours, "Не дзвони після 22:00", "? after 22:00 | until 22:00"),
+        (.hours, "Без сповіщень після 22:00", "? after 22:00 | until 22:00"),
+        (.day, "3 січня", "01-03"),
+        (.day, "у пт", "fri")
     ]
 
     private static let vietnamese: Lines = [
@@ -961,7 +1214,14 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "9 người", ""),
         (.hours, "3 đêm ở khách sạn", ""),
         (.hours, "ăn trưa", ""),
-        (.day, "trời đẹp", "")
+        (.day, "trời đẹp", ""),
+        (.hours, "không trước 9 giờ sáng", "after 09:00"),
+        (.hours, "không sau 22 giờ", "until 22:00"),
+        (.hours, "không muộn hơn 22 giờ", "until 22:00"),
+        (.hours, "Đừng gọi tôi sau 22 giờ", "? after 22:00 | until 22:00"),
+        (.hours, "Đừng quên sau 22 giờ", "after 22:00"),
+        (.day, "ngày 3 tháng 1", "01-03"),
+        (.day, "CN lúc 9 giờ", "sun")
     ]
 
     private static let simplifiedChinese: Lines = [
@@ -978,7 +1238,7 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "然后天气变好", ""),
         (.day, "周六上班", "sat"),
         (.day, "两周一次", ""),
-        (.day, "1月3日星期六", "? sat"),
+        (.day, "1月3日星期六", "sat 01-03"),
         (.part, "明天早上", "morning"),
         (.part, "周六下午", "afternoon"),
         (.part, "周六晚上", "evening"),
@@ -1007,7 +1267,17 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "快一点", ""),
         (.hours, "2小时", ""),
         (.hours, "9个人", ""),
-        (.day, "天气很好", "")
+        (.day, "天气很好", ""),
+        (.hours, "不早于上午9点", "after 09:00"),
+        (.hours, "不晚于22点", "until 22:00"),
+        (.hours, "最晚22点", "until 22:00"),
+        (.hours, "22点以后不要提醒我", "? after 22:00 | until 22:00"),
+        (.hours, "不要在22点以后提醒我", "? after 22:00 | until 22:00"),
+        (.hours, "22点以后别打扰", "? after 22:00 | until 22:00"),
+        (.hours, "对不起，22点以后", "after 22:00"),
+        (.day, "1月3日", "01-03"),
+        (.day, "1月3号", "01-03"),
+        (.day, "不是周六", "? sat")
     ]
 
     private static let traditionalChinese: Lines = [
@@ -1038,6 +1308,11 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.length, "一個半小時", "1h30m"),
         (.hours, "快一點", ""),
         (.hours, "9個人", ""),
-        (.day, "天氣很好", "")
+        (.day, "天氣很好", ""),
+        (.hours, "不早於上午9點", "after 09:00"),
+        (.hours, "不晚於22點", "until 22:00"),
+        (.hours, "22點以後不要提醒我", "? after 22:00 | until 22:00"),
+        (.hours, "別忘了22點以後", "after 22:00"),
+        (.day, "1月3號", "01-03")
     ]
 }
