@@ -53,7 +53,7 @@ nonisolated public struct AskPerformed: Sendable {
             }
             self.init(line, encodedUndo: encoded)
         } catch {
-            logger.fault("an undo value doesn't encode, so its card shows no Undo: \(AskTriage.tag(for: error), privacy: .public)")
+            logger.fault("an undo value doesn't encode, so its card shows no Undo: \(AskStoredFile.tag(for: error), privacy: .public)")
             self.init(line)
         }
     }
