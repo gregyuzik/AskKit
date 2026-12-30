@@ -1,3 +1,4 @@
+import AskActions
 import AskCore
 import CoreGraphics
 import Foundation
@@ -289,8 +290,8 @@ nonisolated struct DemoSearchTool: Tool {
 
 // MARK: - The loans
 
-/// The books out on loan: what the library's one action changes, which the
-/// settings card's On Loan section lists (`DemoLoanSection`).
+/// The books out on loan: what `DemoLibraryActions` lends and takes back, which
+/// the settings card's On Loan section lists (`DemoLoanSection`).
 ///
 /// **Kept between launches**, as a host's own data is, so what a card did
 /// before the app quit can be undone from it after. Nothing is read or kept
@@ -312,30 +313,28 @@ final class DemoLoans {
         loans = defaults?.dictionary(forKey: Self.defaultsKey) as? [String: String] ?? [:]
     }
 
-    /// Lend a book, and return its loan, or nil for one already out.
-    func lend(_ book: String) -> String? {
-        guard loans[book] == nil else { return nil }
-        let loan = UUID().uuidString
-        keep(loan, for: book)
-        return loan
+    /// Put a book out on `loan`, or take it back with nil, and return what
+    /// undoes that.
+    func change(_ book: String, to loan: String?) -> DemoLoanChange {
+        defer { keep(loan, for: book) }
+        return DemoLoanChange(book: book, loan: AskRewrite(before: loans[book], after: loan))
     }
 
-    /// Take a book back, whichever loan it is out on.
-    func takeBack(_ book: String) {
-        keep(nil, for: book)
-    }
-
-    /// Take a book back from `loan`, and say whether it was still out on it.
-    func undo(_ loan: String, of book: String) -> Bool {
-        guard loans[book] == loan else { return false }
-        keep(nil, for: book)
-        return true
+    /// Put a book back on the loan it was on, unless it has changed since.
+    func undo(_ change: DemoLoanChange) -> AskUndoOutcome {
+        change.loan.putBack(over: loans[change.book]) { keep($0, for: change.book) }
     }
 
     private func keep(_ loan: String?, for book: String) {
         loans[book] = loan
         defaults?.set(loans, forKey: Self.defaultsKey)
     }
+}
+
+/// The loan a book was on before a change, and the one it was given.
+nonisolated struct DemoLoanChange: Codable, Sendable {
+    let book: String
+    let loan: AskRewrite<String?>
 }
 
 // MARK: - The domain
@@ -354,12 +353,8 @@ nonisolated struct DemoDomain: AskDomain {
     typealias Row = DemoRow
     typealias SearchArguments = DemoSearchArguments
 
-    /// What `performWithUndo(_:)` changes. Made on the main actor and handed
-    /// in, so the settings card that lists them shares them.
-    let loans: DemoLoans
-    /// What the review editor changes (`DemoReviewEditor`), shared with it for
-    /// the same reason.
-    let reviews: DemoReviews
+    /// What its cards offer, carry out and undo.
+    let actions: DemoLibraryActions
 
     /// `.perLaunch` under the reset launch argument, `.thread` otherwise — see
     /// `DemoLaunchArgument`, which both this target and the UI-test bundle
@@ -445,13 +440,7 @@ nonisolated struct DemoDomain: AskDomain {
                 text: "",
                 matches: [book],
                 tiles: [book],
-                proposal: try AskProposal(
-                    title: "Mark \(book.displayTitle) as lent",
-                    detail: "It stays with your books, marked as out on loan.",
-                    actionLabel: "Mark as lent",
-                    systemImage: "book.closed",
-                    payload: book.id
-                )
+                proposal: try await actions.all.proposal(for: actions.lend.request(book.id))
             )
         }
         // Two that hand off, for the smoke tests of what a card opens: a sheet
@@ -462,14 +451,7 @@ nonisolated struct DemoDomain: AskDomain {
                 text: "",
                 matches: [book],
                 tiles: [book],
-                proposal: try AskProposal(
-                    kind: .handOff,
-                    title: "Review \(book.displayTitle)",
-                    detail: "It shows on the book's page.",
-                    actionLabel: "Write a review",
-                    systemImage: "square.and.pencil",
-                    payload: DemoHandOff.review(book.id)
-                )
+                proposal: try await actions.all.proposal(for: actions.review.request(book.id))
             )
         }
         if question.localizedCaseInsensitiveContains("by year") {
@@ -477,14 +459,7 @@ nonisolated struct DemoDomain: AskDomain {
                 text: "",
                 matches: [],
                 tiles: [],
-                proposal: try AskProposal(
-                    kind: .handOff,
-                    title: "Your library by year",
-                    detail: "How far back each shelf goes.",
-                    actionLabel: "Show",
-                    systemImage: "calendar",
-                    payload: DemoHandOff.years
-                )
+                proposal: try await actions.all.proposal(for: actions.years.request())
             )
         }
         // A pick, for the smoke test of what sits under one: the basis line
@@ -547,44 +522,15 @@ nonisolated struct DemoDomain: AskDomain {
     /// payload as well overrides `isRerollable` to check.
     var rerollableKinds: Set<AskQuestionKind> { [AskQuestionKind.pick] }
 
-    /// The library's one action, offered by its scripted answer about lending
-    /// a book.
-    ///
-    /// **What it hands back to be undone with is what it wrote**, the loan
-    /// itself, so `undo(_:of:)` can tell this loan from a later one. A book
-    /// already out is left as it was, with nothing to undo.
+    /// Every card of the library's offers one of its actions, so the list
+    /// carries it out, and takes it back only where what it wrote is still
+    /// there.
     func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
-        let book = try lentBook(proposal)
-        guard let loan = await loans.lend(book.id) else {
-            return AskPerformed("\(book.displayTitle) is already marked as lent.")
-        }
-        return AskPerformed("Marked \(book.displayTitle) as lent.", undo: loan)
+        try await actions.all.perform(proposal)
     }
 
-    /// Takes the book back from the loan the card made, and leaves it where
-    /// it is once it has come back since, or gone out again
-    /// (`DemoLoanSection`). A review a card's editor saved goes the same way,
-    /// unless another has been written over it.
     func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
-        if case .review(let id) = proposal.payload(as: DemoHandOff.self) {
-            guard let edit = performed.undo(as: DemoReviewEdit.self), await reviews.undo(edit, of: id) else {
-                throw AskProposalFailure(line: "This was changed since, so it was left as it is.")
-            }
-            return "Your review was taken back."
-        }
-        let book = try lentBook(proposal)
-        guard let loan = performed.undo(as: String.self), await loans.undo(loan, of: book.id) else {
-            throw AskProposalFailure(line: "This was changed since, so it was left as it is.")
-        }
-        return "\(book.displayTitle) isn't marked as lent any more."
-    }
-
-    /// The book the card named by its id.
-    private func lentBook(_ proposal: AskProposal) throws -> DemoRow {
-        guard let id = proposal.payload(as: String.self), let row = DemoRow.withID(id) else {
-            throw AskProposalFailure(line: "That isn't on the shelf any more.")
-        }
-        return row
+        try await actions.all.undo(performed, of: proposal)
     }
 
     /// The folder under Application Support that AskKit keeps the library's

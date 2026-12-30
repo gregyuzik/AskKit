@@ -2,7 +2,7 @@
 
 - **A host needn't share AskKit's posture** (`Package.swift`'s `approachable` and `memorySafe`;
   ARCHITECTURE.md's "Concurrency posture"): its package may keep nonisolated default isolation, or
-  leave `NonisolatedNonsendingByDefault` off. So AskCore's public API states its isolation: actors,
+  leave `NonisolatedNonsendingByDefault` off. So AskCore's public API, and AskActions', states its isolation: actors,
   `nonisolated`, `@Sendable` closures and `Sendable` values.
 - **`nonisolated` everywhere public.** Every public enum, struct, protocol and extension in AskCore is
   `nonisolated`, the `AskDomain` defaults extension included, and so is anything internal that runs off

@@ -25,6 +25,9 @@ struct AskKitDemoApp: App {
         // The engine `AskDemoIntent` asks, which is the library's own: the
         // system launches the app with no window to run an intent.
         AppDependencyManager.shared.add { await host.libraryAsk().engine }
+        // What `DemoReminderIntent` runs, on the list the assistant's own
+        // cards add to.
+        AppDependencyManager.shared.add { await host.assistantAsk().domain.actions }
         Self.startTips()
         #if DEBUG && os(macOS)
         // `DemoLaunchArgument.captureWindow`: the window written to a PNG for
@@ -422,7 +425,9 @@ extension DemoAsk where Domain == DemoDomain {
     convenience init(seam: any AskModelSeam) {
         let defaults: UserDefaults? = CommandLine.arguments.contains(DemoLaunchArgument.resetThread) ? nil : .standard
         self.init(
-            domain: DemoDomain(loans: DemoLoans(defaults: defaults), reviews: DemoReviews(defaults: defaults)),
+            domain: DemoDomain(actions: DemoLibraryActions(
+                loans: DemoLoans(defaults: defaults), reviews: DemoReviews(defaults: defaults)
+            )),
             scenarios: DemoDomain.scenarios, seam: seam
         )
     }
@@ -432,7 +437,8 @@ extension DemoAsk where Domain == DemoAssistantDomain {
     /// The assistant, with the list its reminders go to.
     convenience init(seam: any AskModelSeam) {
         self.init(
-            domain: DemoAssistantDomain(reminders: DemoReminderList()), scenarios: DemoAssistantDomain.scenarios, seam: seam
+            domain: DemoAssistantDomain(actions: DemoAssistantActions(reminders: DemoReminderList())),
+            scenarios: DemoAssistantDomain.scenarios, seam: seam
         )
     }
 }
@@ -450,7 +456,13 @@ struct ContentView: View {
     /// Which tab is up, so the slot holds the face on Ask's alone.
     @State private var selectedTab = DemoTab.ask
     /// What a card has opened, over this window's chat.
-    @State private var routes = DemoRoutes()
+    @State private var routes: DemoRoutes
+
+    init(ask: DemoAsk<DemoDomain>, host: DemoHost) {
+        self.ask = ask
+        self.host = host
+        _routes = State(initialValue: DemoRoutes(actions: ask.domain.actions))
+    }
 
     var body: some View {
         #if os(iOS)
@@ -560,16 +572,16 @@ struct ContentView: View {
             // with more than one window would open another.
             #if os(macOS)
             .askItemOpener(for: DemoRow.ID.self) { openedRow = DemoRow.withID($0) }
-            .sheet(item: $openedRow) { DemoRowDetail(row: $0, review: ask.domain.reviews.reviews[$0.id]) }
+            .sheet(item: $openedRow) { DemoRowDetail(row: $0, review: ask.domain.actions.reviews.reviews[$0.id]) }
             #else
             .askItemDestination(for: DemoRow.ID.self) { id in
-                if let row = DemoRow.withID(id) { DemoRowPage(row: row, review: ask.domain.reviews.reviews[id]) }
+                if let row = DemoRow.withID(id) { DemoRowPage(row: row, review: ask.domain.actions.reviews.reviews[id]) }
             }
             #endif
             // What a card opens (`DemoRoutes`): a page on the same stack,
             // after the rows' own, and a sheet that reports back.
             .askItemDestination(item: $routes.page) { _ in DemoYearsPage() }
-            .sheet(item: $routes.review) { DemoReviewEditor(review: $0, reviews: ask.domain.reviews) }
+            .sheet(item: $routes.review) { DemoReviewEditor(review: $0, actions: ask.domain.actions) }
             .environment(\.askDraftOpener, AskDraftOpenAction(routes))
         }
         .onOpenURL { host.open($0) }

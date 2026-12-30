@@ -1,3 +1,4 @@
+public import AskActions
 public import Foundation
 
 /// A day as a request names it: "tomorrow", "Saturday", "January 3". Which
@@ -73,29 +74,8 @@ public nonisolated enum AskPartOfDay: Hashable, Sendable {
     }
 }
 
-/// A time on a 24-hour clock.
-public nonisolated struct AskClockTime: Hashable, Sendable {
-    /// 0 to 23.
-    public let hour: Int
-    /// 0 to 59.
-    public let minute: Int
-
-    /// Nil for a time no clock shows.
-    public init?(hour: Int, minute: Int = 0) {
-        guard (0...23).contains(hour), (0...59).contains(minute) else { return nil }
-        self.hour = hour
-        self.minute = minute
-    }
-
-    /// The time `minutes` after midnight, round the clock.
-    init(minutes: Int) {
-        let minutes = ((minutes % 1440) + 1440) % 1440
-        hour = minutes / 60
-        minute = minutes % 60
-    }
-
-    var minutes: Int { hour * 60 + minute }
-}
+/// A time on a 24-hour clock, which an action takes too (`AskNeed.time(_:)`).
+public typealias AskClockTime = AskActions.AskClockTime
 
 /// The hours a request names: a time, or a stretch of the day.
 ///

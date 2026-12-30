@@ -1,18 +1,11 @@
 import SwiftUI
 
+import AskActions
 import AskCore
 import AskUI
 
-/// What the library's two hand-offs open, as their cards' payload carries it:
-/// a sheet that says what came of it, and a page that doesn't.
-nonisolated enum DemoHandOff: Codable, Hashable, Sendable {
-    /// The review editor, for the book with this id.
-    case review(String)
-    /// The page of what years each shelf spans.
-    case years
-}
-
-/// Opens what a card hands off to: the router a host copies.
+/// Opens what a card hands off to, a sheet that says what came of it or a page
+/// that doesn't: the router a host copies.
 ///
 /// **One for each screen, in its `@State`**, so in an app with two windows the
 /// sheet comes up over the chat it was opened from.
@@ -24,7 +17,19 @@ final class DemoRoutes: AskHandOffRouter {
     /// (`AskHandOffReport`).
     var review: Review?
     /// The page over the chat.
-    var page: DemoHandOff?
+    var page: Page?
+
+    /// Whose cards these are.
+    private let actions: DemoLibraryActions
+
+    init(actions: DemoLibraryActions) {
+        self.actions = actions
+    }
+
+    nonisolated enum Page {
+        /// What years each shelf spans.
+        case years
+    }
 
     struct Review: Identifiable {
         let id = UUID()
@@ -33,32 +38,27 @@ final class DemoRoutes: AskHandOffRouter {
     }
 
     func open(_ proposal: AskProposal, reporting report: AskHandOffReport) -> AskHandOffOpening {
-        switch proposal.payload(as: DemoHandOff.self) {
-        case .review(let id):
-            guard let book = DemoRow.withID(id) else {
-                // Nothing opened, and the card says why.
-                report.failed("That isn't on the shelf any more.")
-                return .willReport
-            }
+        let request = proposal.payload(as: AskActionRequest.self)
+        if let request, let book = actions.review.input(of: request).flatMap(DemoRow.withID) {
             review = Review(book: book, report: report)
             return .willReport
-        case .years:
+        }
+        if let request, actions.years.input(of: request) != nil {
             page = .years
             return .opened
-        case nil:
-            report.failed()
-            return .willReport
         }
+        // Nothing opened, and the card says so.
+        report.failed()
+        return .willReport
     }
 }
 
 // MARK: - The sheet
 
-/// What a book's review said before one was saved and what was saved, so an
-/// undo can tell whether it has been written over since.
+/// What a book's review said before one was saved, and what was saved.
 nonisolated struct DemoReviewEdit: Codable, Sendable {
-    let was: String?
-    let wrote: String
+    let book: String
+    let review: AskRewrite<String?>
 }
 
 /// What the reader wrote about their books, which a book's page shows
@@ -80,17 +80,14 @@ final class DemoReviews {
 
     /// Save a book's review, and return what takes it back.
     func save(_ review: String, of book: String) -> DemoReviewEdit {
-        let edit = DemoReviewEdit(was: reviews[book], wrote: review)
-        keep(review, for: book)
-        return edit
+        defer { keep(review, for: book) }
+        return DemoReviewEdit(book: book, review: AskRewrite(before: reviews[book], after: review))
     }
 
-    /// Put back what was there before `edit`, and say whether what it wrote
-    /// was still there.
-    func undo(_ edit: DemoReviewEdit, of book: String) -> Bool {
-        guard reviews[book] == edit.wrote else { return false }
-        keep(edit.was, for: book)
-        return true
+    /// Put back what was there before `edit`, unless it has been written over
+    /// since.
+    func undo(_ edit: DemoReviewEdit) -> AskUndoOutcome {
+        edit.review.putBack(over: reviews[edit.book]) { keep($0, for: edit.book) }
     }
 
     private func keep(_ review: String?, for book: String) {
@@ -103,7 +100,7 @@ final class DemoReviews {
 /// finished, with what undoes it, and closing it any other way says nothing.
 struct DemoReviewEditor: View {
     let review: DemoRoutes.Review
-    let reviews: DemoReviews
+    let actions: DemoLibraryActions
 
     @State private var text = ""
     @FocusState private var isWriting: Bool
@@ -137,14 +134,14 @@ struct DemoReviewEditor: View {
         .frame(width: 420, height: 260)
         #endif
         .onAppear {
-            text = reviews.reviews[review.book.id] ?? ""
+            text = actions.reviews.reviews[review.book.id] ?? ""
             isWriting = true
         }
     }
 
     private func save() {
-        let edit = reviews.save(text, of: review.book.id)
-        review.report.finished(AskPerformed("Saved your review of \(review.book.displayTitle).", undo: edit))
+        let edit = actions.reviews.save(text, of: review.book.id)
+        review.report.finished(AskPerformed(actions.review.done("Saved your review of \(review.book.displayTitle).", undo: edit)))
         dismiss()
     }
 }

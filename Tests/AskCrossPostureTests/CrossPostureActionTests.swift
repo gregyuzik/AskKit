@@ -1,0 +1,165 @@
+import AskActions
+import AskActionsTesting
+import AskCore
+import Foundation
+import Synchronization
+import Testing
+
+/// AskActions' public API from a target with none of its settings, and none of
+/// it on the main actor: LibraryActions.swift calls it from there.
+@Suite struct CrossPostureActionTests {
+    /// An app's own id type.
+    private struct ShelfID: AskThingID, Codable {
+        let number: Int
+        var thingID: String { String(number) }
+
+        init(number: Int) { self.number = number }
+        init?(thingID: String) {
+            guard let number = Int(thingID) else { return nil }
+            self.number = number
+        }
+    }
+
+    private enum Order: Int, CaseIterable, Codable { case title, author }
+
+    private struct Placing: Codable, Equatable {
+        let shelf: Int
+        let order: Order
+    }
+
+    /// A store behind a lock, which no actor owns.
+    private final class Store: Sendable {
+        let placing = Mutex(Placing(shelf: 1, order: .title))
+    }
+
+    private static func place(_ store: Store) -> AskAction<(ShelfID, Order), AskRewrite<Placing>> {
+        AskAction(
+            id: "place", title: "Place", detail: "Moves it.", guide: "move a book", systemImage: "books.vertical",
+            isConfirmedFirst: true,
+            needs: .all(.thing("shelf", named: "to"), .choice("order", Order.allCases) { "\($0)" }),
+            summary: { shelf, _ in "Place on \(shelf.number)" },
+            refusal: { input in input?.0.number == 0 ? "There is no shelf 0." : nil },
+            change: { shelf, order in
+                let after = Placing(shelf: shelf.number, order: order)
+                let before = store.placing.withLock { placing in
+                    defer { placing = after }
+                    return placing
+                }
+                return before == after ? .unchanged("It's there.") : .changed("Placed.", undo: AskRewrite(before: before, after: after))
+            },
+            undo: { (placed: AskRewrite<Placing>) in store.placing.withLock { now in placed.putBack(over: now) { now = $0 } } }
+        )
+    }
+
+    @Test func anActionIsReadRunAndUndoneOffTheMainActor() async throws {
+        let store = Store(), place = Self.place(store)
+        let list = AskActionList { place }
+        let action = try #require(list["place"])
+        #expect(list.actions.map(\.id) == ["place"])
+        #expect(list.mistakes.isEmpty)
+        #expect((action.title, action.detail, action.guide) == ("Place", "Moves it.", "move a book"))
+        #expect((action.systemImage, action.isConfirmedFirst, action.needsApp) == ("books.vertical", true, false))
+        #expect(action.opens == nil)
+        #expect(action.needs.map(\.name) == ["to", "order"])
+        #expect(action.needs.first?.kind == .thing("shelf"))
+        #expect(action.needs.first?.isOptional == false)
+        guard case .choice(let choices) = action.needs.last?.kind else { return #expect(Bool(false)) }
+        #expect(choices.map(\.id) == ["0", "1"])
+        #expect(choices.map(\.title) == ["title", "author"])
+
+        // As code that fills in the needs by name writes one.
+        let request = AskActionRequest(action: "place", values: ["to": .text("2"), "order": .text("1")])
+        #expect(request == place.request(ShelfID(number: 2), .author))
+        #expect(request.action == "place")
+        #expect(place.input(of: request)?.1 == .author)
+        #expect(await list.offered().count == 1)
+        #expect(await list.summary(of: request) == "Place on 2")
+        #expect(await list.refusal(of: place.request(ShelfID(number: 0), .title))?.reason == .refused)
+
+        let done = try await list.run(request)
+        let undo = try #require(done.undo)
+        #expect(done.line == "Placed.")
+        #expect(undo.value.count <= AskActionUndo.maxBytes)
+        #expect(await list.undo(AskActionUndo(action: undo.action, value: undo.value)) == .undone)
+        #expect(store.placing.withLock(\.self) == Placing(shelf: 1, order: .title))
+        #expect(await list.undo(undo).line?.isEmpty == false)
+    }
+
+    @Test func anActionGoesOnACard() async throws {
+        let store = Store(), place = Self.place(store)
+        let list = AskActionList { place }
+        let card = try await list.proposal(for: place.request(ShelfID(number: 2), .author))
+        let performed = try await list.perform(card)
+        #expect(performed.hasUndo)
+        #expect(try await list.undo(performed, of: card) == nil)
+        #expect(AskPerformed(AskActionDone("Seen.")).line == "Seen.")
+    }
+
+    @Test func everyKindOfNeedIsWrittenAndRead() throws {
+        let day = try #require(AskDay(year: 2027, month: 1, day: 3)), time = try #require(AskClockTime(hour: 7, minute: 30))
+        #expect(AskDay(day.description) == day)
+        #expect((day.year, day.month, day.day) == (2_027, 1, 3))
+        #expect(day.start(in: .gmt).map { AskDay($0, in: .gmt) } == day)
+        #expect((time.hour, time.minute, time.description) == (7, 30, "07:30"))
+        let hours = AskHours(from: time, until: time)
+        #expect(AskHours(hours.description) == hours)
+        #expect(hours.from == hours.until)
+
+        let need = AskNeed<((Bool, Int, Double), (AskDay, AskClockTime, AskHours), ([ShelfID], String?))>.all(
+            .all(.onOff(), .number("count", in: 1...3), .number("size", in: 0...1)),
+            .all(.day("day"), .time("time"), .hours("hours")),
+            .all(.things("shelf", named: "shelves", upTo: 2), .optional(.text("note", upTo: 10)))
+        )
+        #expect(need.parts.map(\.kind) == [
+            .onOff, .number(1...3, isWhole: true), .number(0...1, isWhole: false), .day, .time, .hours,
+            .things("shelf", upTo: 2), .text(upTo: 10)
+        ])
+        let action = AskAction(id: "all", title: "All", systemImage: "star", needs: need, opens: .sheet)
+        let request = action.request((true, 2, 0.5), (day, time, hours), ([ShelfID(number: 3)], nil))
+        #expect(request.values["shelves"] == .list(["3"]))
+        #expect(action.input(of: request)?.2.0 == [ShelfID(number: 3)])
+        #expect(action.opens == .sheet)
+    }
+
+    @Test func aFailureIsTheAppsOrTheLibrarys() async {
+        let action = AskAction(
+            id: "write", title: "Write", systemImage: "pencil", needs: .nothing,
+            change: { @concurrent _ in throw AskActionFailure("There's no room.") }, undo: { (_: Int) in .undone })
+        let failure = await #expect(throws: AskActionFailure.self) { try await AskActionList { action }.run(action.request()) }
+        #expect(failure?.reason == .failed)
+        #expect(failure?.errorDescription == "There's no room.")
+        #expect(name(.gone) == "gone")
+    }
+
+    private func name(_ outcome: AskUndoOutcome) -> String {
+        switch outcome {
+        case .undone: "undone"
+        case .changedSince, .notSaved, .unknown: "other"
+        case .gone: "gone"
+        case .refused(let line): line
+        @unknown default: "new"
+        }
+    }
+
+    @Test func theTestKitTriesASheetsWork() async {
+        let store = Store()
+        let sheet = AskAction(
+            id: "sheet", title: "Sort", systemImage: "books.vertical", needs: .nothing, opens: .sheet,
+            undo: { (placed: AskRewrite<Placing>) in store.placing.withLock { now in placed.putBack(over: now) { now = $0 } } })
+        let after = Placing(shelf: 1, order: .author)
+        let problems = await AskActionList { sheet; Self.place(store) }.problems(
+            with: [
+                AskActionSample(sheet.request()) {
+                    store.placing.withLock { $0 = after }
+                    return sheet.done("Sorted.", undo: AskRewrite(before: Placing(shelf: 1, order: .title), after: after))
+                } changedSince: {
+                    store.placing.withLock { $0 = Placing(shelf: 9, order: .title) }
+                }
+            ],
+            reading: { store.placing.withLock(\.self) }
+        )
+        #expect(problems.map(\.kind) == [.noSample])
+        #expect(problems.first?.action == "place")
+        #expect(problems.first?.description.isEmpty == false)
+    }
+}

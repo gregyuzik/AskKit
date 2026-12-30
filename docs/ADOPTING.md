@@ -3,18 +3,21 @@
 The README's [Adopt](../README.md#adopt) gets an app answering. This page has the rest: every option,
 and what AskKit expects of a host. The doc comments describe each API, and
 [ARCHITECTURE.md](ARCHITECTURE.md) how it all works. To ask the model your own questions from your tests
-and score the answers, see [EVALUATING.md](EVALUATING.md). Besides the domain and the screen, a host can
+and score the answers, see [EVALUATING.md](EVALUATING.md). To write what your app can do once, for its
+buttons, its App Intents and a chat, see [ACTIONS.md](ACTIONS.md). Besides the domain and the screen, a host can
 use `AskEval` (scenarios run through a real engine, in the app), `AskLink` (a deep link that prefills the
 composer and never sends), `AskProposal`, `AskPrompt`'s clamps and `AskIntents` (one answer outside the
 thread, for [Siri and Shortcuts](#siri-and-shortcuts)).
 
 ## Install
 
-A target that needs only the engine, or a type such as `AskLink`, takes `AskCore` alone. `AskEvaluations`
-is for a test target and no other ([EVALUATING.md](EVALUATING.md)). The module names are generic, so check
-that nothing else in your build is called `AskCore`, `AskUI`, `AskIntents` or `AskEvaluations`. AskKit has
-no dependencies of its own. A shared package that also builds for tvOS or watchOS adds `.tvOS("27.3")` and
-`.watchOS("27.3")`; an app's project sets its deployment target itself.
+A target that needs only the engine, or a type such as `AskLink`, takes `AskCore` alone, and one that
+needs only actions `AskActions`. `AskEvaluations` and `AskActionsTesting` are for a test target and no
+other ([EVALUATING.md](EVALUATING.md), [ACTIONS.md](ACTIONS.md#testing)). The module names are generic, so
+check that nothing else in your build is called `AskCore`, `AskUI`, `AskIntents`, `AskActions`,
+`AskEvaluations` or `AskActionsTesting`. AskKit has no dependencies of its own. A shared package that also
+builds for tvOS or watchOS adds `.tvOS("27.3")` and `.watchOS("27.3")`; an app's project sets its
+deployment target itself.
 
 ### Platforms
 
@@ -46,14 +49,17 @@ An enum that grows is open (`@nonexhaustive`): a `switch` over one needs `@unkno
 a later version adds then goes instead of breaking your build. The open ones are `AskError`,
 `AskUnavailability`, `AskTier`, `AskActivity`, `AskTurnEvent`, `AskReasoningLevel`, `AskGrounding`,
 `AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome`, `AskOutcome.Miss`,
-`AskSpotlightField`, `AskNamedDay`, `AskNamedDay.Which`, `AskPartOfDay` and `AskNamedHours`; in AskUI `AskOrigin`, `AskProposalPhase`, `AskPrivateCloudState` and
-`AskProseLinkLook`; and in AskEvaluations `AskExpectation.Card`, `AskTurnRecord.Outcome` and
-`AskTurnRecord.Generation.Purpose`.
+`AskSpotlightField`, `AskNamedDay`, `AskNamedDay.Which`, `AskPartOfDay` and `AskNamedHours`; in AskActions
+`AskActionOpening`, `AskNeedKind`, `AskActionFailure.Reason` and `AskUndoOutcome`; in AskUI `AskOrigin`,
+`AskProposalPhase`, `AskPrivateCloudState` and `AskProseLinkLook`; in AskEvaluations
+`AskExpectation.Card`, `AskTurnRecord.Outcome` and `AskTurnRecord.Generation.Purpose`; and in
+AskActionsTesting `AskActionProblem.Kind`.
 
 The rest are closed, sets fixed by what they are, which a `switch` covers case by case: `AskTurnMode`,
-`AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`,
-`AskPersistence`, `AskPrivateCloudCompute`, `AskFeedback.Sentiment`, `AskArrival.Kind` and `AskReading`;
-and in AskUI `AskHandOffOpening`. A new case in a closed one is a breaking change, allowed in a 0.x minor version.
+`AskOutcome.Failure`, `AskGroundingPolicy`, `AskReplyShape`, `AskEvidencePresentation`, `AskPersistence`,
+`AskPrivateCloudCompute`, `AskFeedback.Sentiment`, `AskArrival.Kind` and `AskReading`; in AskUI
+`AskHandOffOpening`; and in AskActions `AskChange` and `AskActionValue`. A new case in a closed one is a
+breaking change, allowed in a 0.x minor version.
 
 ## The domain
 
@@ -160,6 +166,8 @@ one on the card. "January 3" is one day (`.said`) and, without its year, two dat
 one behind, as your tool looks. Give it only words the model copied out for an argument, since it can't tell
 what a request is for. Building one makes its lists of words, so keep it for as long as the calendar stays
 the same.
+A time is an `AskClockTime`, which [an action](ACTIONS.md) takes as it is. It is declared in `AskActions`,
+so a target built with `MemberImportVisibility` imports that too to read its `hour`.
 
 **`context.rowLimit` caps what a result shows, not what a tool reads.** Read all that the call asks
 about, show the first `rowLimit` rows in the order that matters, and say how many more there were, as
@@ -306,6 +314,30 @@ button. So the card's `title` and `detail` have to say on their own what will ha
 An answer holds one card. Asked for two changes at once, it offers the first, and the line over it says to
 ask again for another. Where a card can't be made there is none, the model answers, and the log says why. A
 tool that has to know whether its card is up reads `context.collector.turnProposal`.
+
+**If your app does it elsewhere too, write it once.** An [action](ACTIONS.md) has the check, the line and the
+undo, and a button and an App Intent run the same one. A tool offers it in one call, which makes the card from the
+action's own words, or returns why it can't be done now:
+
+```swift
+return (await context.offer(actions.lend.request(book.id, borrower), from: actions.all), report: nil)
+```
+
+The domain hands the card back to the list, and what is below about undo is done:
+
+```swift
+func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
+    try await actions.all.perform(proposal)
+}
+
+func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
+    try await actions.all.undo(performed, of: proposal)
+}
+```
+
+A domain with other cards reads their payloads first. For an action that opens something, your
+`AskHandOffRouter` (below) reads the card's `AskActionRequest`, finds what to open with the action's
+`input(of:)`, and has the sheet say `finished(AskPerformed(actions.review.done("Saved.", undo: edit)))`.
 
 **For the app's own on/off settings the tool is written.** Describe each setting Ask may change, once:
 
@@ -709,7 +741,8 @@ detail the title already contains is left out. Put `.appEntityIdentifier(…)` o
 
 ## Siri and Shortcuts
 
-An App Intent of yours can ask one question and show the answer on a card. That takes the `AskIntents`
+An App Intent that does one thing of your app's runs its [action](ACTIONS.md#from-an-app-intent). One of yours
+can also ask a question and show the answer on a card. That takes the `AskIntents`
 library, which is a product of its own so that an app with no such intent doesn't link App Intents.
 
 ```swift
@@ -894,8 +927,9 @@ third party. `AskUI` calls none of these APIs and carries no manifest.
 ## Localization
 
 The screen ships in 25 languages, `en ar cs da de es es-MX fr he id it ja ko nb nl pl pt-BR ru sv th tr uk
-vi zh-Hans zh-Hant`, from two String Catalogs: AskUI's for the screen, AskCore's for the error lines and
-the card that changes one of your settings.
+vi zh-Hans zh-Hant`, from three String Catalogs: AskUI's for the screen, AskCore's for the error lines and
+the card that changes one of your settings, and AskActions' for the few lines an action or its undo has
+where you gave none.
 
 Your copy is yours to localize: AskKit shows your `AskBrand`'s strings, your starters and what your
 domain returns, such as `phrase(for:)` and `basis(for:)`, as you give them. Resolve each from your own

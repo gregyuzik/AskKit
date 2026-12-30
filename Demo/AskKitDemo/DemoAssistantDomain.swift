@@ -1,15 +1,12 @@
+import AskActions
 import AskCore
 import Foundation
 import FoundationModels
 
 // MARK: - The reminders
 
-/// A reminder the reader confirmed: what to remember, and when, in the words
-/// the card showed them.
-///
-/// The proposal's payload, so it is the intent the card offered and nothing
-/// else (`AskProposal.payload`). `id` is the proposal's own, so a tap that
-/// reaches `performWithUndo` twice adds it once.
+/// A reminder as it is kept: what to remember, and when, in the words the card
+/// showed.
 nonisolated struct DemoReminder: Codable, Sendable, Equatable, Identifiable {
     let id: UUID
     let text: String
@@ -22,15 +19,13 @@ nonisolated struct DemoReminder: Codable, Sendable, Equatable, Identifiable {
 /// **In memory, on purpose.** No EventKit and no permission prompt: the
 /// demo shows the shape of an action the model proposes and the reader
 /// confirms, and a real calendar would put a system alert in front of every
-/// UI test. A host's `performWithUndo` writes to its own store.
+/// UI test. A host's action writes to its own store.
 @MainActor
 @Observable
 final class DemoReminderList {
     private(set) var reminders: [DemoReminder] = []
 
-    /// Adds a reminder once, however many times its card is confirmed.
     func add(_ reminder: DemoReminder) {
-        guard !reminders.contains(where: { $0.id == reminder.id }) else { return }
         reminders.append(reminder)
     }
 
@@ -128,9 +123,9 @@ nonisolated struct DemoReminderArguments: Sendable {
     var when: String?
 }
 
-/// `propose_reminder`: a proposing tool. It offers an `AskProposal` on a card
-/// (`AskToolContext.offer(_:)`), which is the whole answer; nothing is added until the reader
-/// confirms it, which reaches `DemoAssistantDomain.performWithUndo(_:)`.
+/// `propose_reminder`: a proposing tool. It offers the app's own action on a
+/// card (`AskToolContext.offer(_:from:)`), which is the whole answer; nothing is
+/// added until the reader confirms it.
 ///
 /// Offered only in a conversation, in a `conversationOnly` group
 /// (`DemoAssistantDomain.toolGroups(_:)`): a standalone turn has no card to
@@ -149,31 +144,21 @@ nonisolated struct DemoReminderTool: Tool {
     typealias Arguments = DemoReminderArguments
 
     let context: AskToolContext<AskNoRow>
+    let actions: DemoAssistantActions
 
+    /// **The card shows what will be kept, as it will be kept.** A reminder has
+    /// no row of the app's to be written from, so its words are the model's
+    /// reading of the request: cut to a line and flattened (`AskPrompt.clamp`),
+    /// and shown on the card verbatim, so the reader confirms the reminder
+    /// itself rather than a description of it.
     @concurrent func call(arguments: DemoReminderArguments) async throws -> String {
         await context.withToolCall { _ in
-            guard let reminder = DemoReminder(arguments) else {
-                return ("Nothing to remind about: ask what the reminder should say.", report: nil)
-            }
-            return (await context.offer { try DemoAssistantDomain.proposal(for: reminder) }, report: nil)
+            let what = AskPrompt.clamp(arguments.what, AskPrompt.shortClamp)
+            guard !what.isEmpty else { return ("Nothing to remind about: ask what the reminder should say.", report: nil) }
+            let when = arguments.when.map { AskPrompt.clamp($0, AskPrompt.shortClamp) }
+            let request = actions.remind.request(what, when?.isEmpty == false ? when : nil)
+            return (await context.offer(request, from: actions.all), report: nil)
         }
-    }
-}
-
-nonisolated extension DemoReminder {
-    /// The reminder the model's arguments describe, or nil when they name
-    /// nothing to remember.
-    ///
-    /// **The card shows what will be kept, as it will be kept.** A
-    /// reminder has no row of the app's to be written from, so its words are
-    /// the model's reading of the request: cut to a line and flattened
-    /// (`AskPrompt.clamp`), and shown on the card verbatim, so the reader
-    /// confirms the reminder itself rather than a description of it.
-    init?(_ arguments: DemoReminderArguments) {
-        let text = AskPrompt.clamp(arguments.what, AskPrompt.shortClamp)
-        guard !text.isEmpty else { return nil }
-        let when = arguments.when.map { AskPrompt.clamp($0, AskPrompt.shortClamp) }
-        self.init(id: UUID(), text: text, when: when?.isEmpty == false ? when : nil)
     }
 }
 
@@ -192,9 +177,8 @@ nonisolated extension DemoReminder {
 /// Its copy is English literals, as `DemoDomain`'s is: the demo carries no
 /// catalog.
 nonisolated struct DemoAssistantDomain: AskDomain {
-    /// Where confirmed reminders go. Made on the main actor and handed in, so
-    /// the screen that lists them and `performWithUndo` share one list.
-    let reminders: DemoReminderList
+    /// What its cards offer, carry out and undo.
+    let actions: DemoAssistantActions
 
     /// `.notRequired`: an answer no tool grounded is kept. Most of what an
     /// assistant is asked ("a name for a houseplant", "thanks") needs no
@@ -257,7 +241,7 @@ nonisolated struct DemoAssistantDomain: AskDomain {
             AskToolGroup(
                 "When the reader asks to be reminded of something, call propose_reminder.",
                 conversationOnly: true,
-                tools: [DemoReminderTool(context: context)]
+                tools: [DemoReminderTool(context: context, actions: actions)]
             )
         ]
     }
@@ -301,48 +285,16 @@ nonisolated struct DemoAssistantDomain: AskDomain {
         answer.grounding == .toolCall ? .line(DemoAssistantWords.fromItsTools) : .counted
     }
 
-    /// What the card offers, in the app's words around the reminder's own.
-    ///
-    /// **The model's words only as the reminder it would keep.** A reminder
-    /// has no row of the app's to be written from, so its text and its time
-    /// are the model's reading of the request, clamped (`DemoReminder`), and
-    /// the card shows the reminder as it will be kept, as `AskProposal` asks
-    /// of a proposal with no row behind it. Everything else is the app's:
-    /// the words around them, the sentence after, and the action label, a
-    /// fixed "Add Reminder", so the button the reader taps never says what
-    /// the model wrote.
-    ///
-    /// Throws as `AskProposal`'s initializer does when a payload doesn't
-    /// encode, which a reminder of strings never makes it do.
-    static func proposal(for reminder: DemoReminder) throws -> AskProposal {
-        try AskProposal(
-            id: reminder.id,
-            title: "Remind you to \(reminder.text)",
-            detail: (reminder.when.map { "\($0.prefix(1).uppercased() + $0.dropFirst()). " } ?? "")
-                + "Kept in this demo until it quits.",
-            actionLabel: "Add Reminder",
-            systemImage: "bell",
-            payload: reminder
-        )
-    }
-
-    /// Adds the reminder the card offered, once, and says so in the app's
-    /// words. The reminder as it was added is what it is undone with.
+    /// Every card of the assistant's offers its one action
+    /// (`DemoAssistantActions.remind`), so the list carries it out and undoes
+    /// it. A reminder that isn't in the list any more, as none is after a
+    /// relaunch, is nothing to undo, and the card says so.
     func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
-        guard let reminder = proposal.payload(as: DemoReminder.self) else {
-            throw AskProposalFailure(line: "That reminder couldn't be read.")
-        }
-        await reminders.add(reminder)
-        return AskPerformed("Reminder added: \(reminder.text)" + (reminder.when.map { ", \($0)." } ?? "."), undo: reminder)
+        try await actions.all.perform(proposal)
     }
 
-    /// Takes the reminder away again. One that isn't in the list any more, as
-    /// none is after a relaunch, is nothing to undo, and the card says so.
     func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
-        guard let reminder = performed.undo(as: DemoReminder.self), await reminders.remove(reminder) else {
-            throw AskProposalFailure(line: "That reminder isn't in the list any more.")
-        }
-        return "Reminder removed: \(reminder.text)."
+        try await actions.all.undo(performed, of: proposal)
     }
 
     // MARK: Scripted answers
@@ -365,11 +317,10 @@ nonisolated struct DemoAssistantDomain: AskDomain {
     func deterministicAnswer(for question: String) async throws -> AskAnswer<AskNoRow>? {
         guard answersWithoutModel else { return nil }
         if question.localizedCaseInsensitiveContains("remind") {
-            let reminder = DemoReminder(id: UUID(), text: "water the plants", when: "at 6 PM")
             // No words: the card is the whole answer, as a model's turn has it.
             return AskAnswer(
                 text: "",
-                proposal: try Self.proposal(for: reminder),
+                proposal: try await actions.all.proposal(for: actions.remind.request("water the plants", "at 6 PM")),
                 grounding: .toolCall
             )
         }

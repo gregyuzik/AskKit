@@ -12,10 +12,11 @@ guide in Xcode 27, follow the guide and correct the row.
 
 | Catalog | Holds |
 |---|---|
+| `Sources/AskActions/Resources/Localizable.xcstrings` | What an action or its undo says where the host gave no line: that it didn't work, that the app no longer has it, and why an undo put nothing back. Each is about whatever was changed, so it names no kind of thing. |
 | `Sources/AskCore/Resources/Localizable.xcstrings` | The error copy: what the reader is told when a turn can't finish. And the card that turns one of the host's settings on or off: its detail line, its button, its line once done, and why an undo left it as it is. |
 | `Sources/AskUI/Resources/Localizable.xcstrings` | The screen: the wait row, the evidence line, the chips, the composer, the settings card. |
 
-Both carry `en` and these 24, each with every translatable key before a push:
+Each carries `en` and these 24, each with every translatable key before a push:
 `ar cs da de es es-MX fr he id it ja ko nb nl pl pt-BR ru sv th tr uk vi zh-Hans zh-Hant`. The one
 exemption is `"shouldTranslate": false` on the key. Copy that names the app (the title, the help text,
 the first-screen sentences, any error line naming it) is the host's: it stays in the host's catalog and
