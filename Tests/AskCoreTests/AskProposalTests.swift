@@ -57,7 +57,7 @@ import Testing
     @Test func everyOutcomeRoundTrips() throws {
         let outcomes: [AskProposalOutcome] = [
             .confirmed("Marked The Peregrine as lent."), .confirmed(nil), .declined, .failed("Not on the shelf"), .failed(nil),
-            .handedOff("Opened in Add"), .handedOff(nil), .performing
+            .handedOff("Opened in Add"), .handedOff(nil), .performing, .undoing, .undone("Back on the shelf."), .undone(nil)
         ]
         for outcome in outcomes {
             #expect(try JSONDecoder().decode(AskProposalOutcome.self, from: JSONEncoder().encode(outcome)) == outcome)

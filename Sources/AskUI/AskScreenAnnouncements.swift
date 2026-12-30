@@ -84,7 +84,8 @@ struct AskScreenAnnouncements<Domain: AskDomain>: ViewModifier {
             // editor opens over the thread and takes the focus, and what the
             // reader hears is the editor. Nor does an outcome no card waited on,
             // a host's own control's, which the host speaks from
-            // `proposalAnnouncement` itself.
+            // `proposalAnnouncement` itself. The system's Undo and Redo have no
+            // control on the screen, so what came of one is spoken here.
             .onChange(
                 of: AskUnclaimedEnding.ProposalWatch(
                     announcement: store.proposalAnnouncement, awaitedTurn: store.proposalOutcomeFocus
@@ -96,7 +97,7 @@ struct AskScreenAnnouncements<Domain: AskDomain>: ViewModifier {
                         .proposalOutcome(outcome.id), after: AskUnclaimedEnding.beat,
                         // Still on a card on the thread: New Chat, or another
                         // chat opening, takes the line away.
-                        stands: { store.turns.contains { $0.proposalOutcome.flatMap(AskAnnouncement.proposal) == outcome.line } },
+                        stands: { store.turns.contains { $0.proposalState.flatMap(AskAnnouncement.proposal) == outcome.line } },
                         // `.high`, as an ending is: the focus the line missed went
                         // somewhere VoiceOver is reading.
                         announce: { AskSpeech.announce(outcome.line, priority: .high) }

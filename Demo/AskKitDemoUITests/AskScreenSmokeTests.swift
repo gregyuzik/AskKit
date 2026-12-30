@@ -2326,6 +2326,119 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         )
     }
 
+    // MARK: Undo
+
+    private static let lent = "Marked The Peregrine as lent."
+    private static let notLent = "The Peregrine isn't marked as lent any more."
+
+    /// Ask to lend a book and say yes on the card.
+    @MainActor
+    private func lendTheBook(in app: XCUIApplication) {
+        let field = app.textFields[Ids.field]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        field.tap()
+        enter("Can I lend The Peregrine to Sam?", into: field)
+        app.buttons[Ids.send].tap()
+        let confirm = app.buttons[Ids.proposalConfirm]
+        XCTAssertTrue(confirm.waitForExistence(timeout: turnTimeout), "The answer offers to do it.")
+        confirm.tap()
+        wait(element(Ids.proposalOutcome, in: app), label: Self.lent)
+    }
+
+    /// A card says what it did with Undo beside it, for as long as the chat is
+    /// kept: here in the chat a second launch opens on. Undone, it says so,
+    /// has no Undo left, and what it changed is changed back.
+    @MainActor
+    func testAChangeIsUndoneFromItsCardAfterARelaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedAnswer]
+        app.launch()
+        lendTheBook(in: app)
+        XCTAssertTrue(app.buttons[Ids.proposalUndo].exists, "Undo is beside what the card did.")
+        app.terminate()
+
+        app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.scriptedAnswer]
+        app.launch()
+        let undo = app.buttons[Ids.proposalUndo]
+        XCTAssertTrue(undo.waitForExistence(timeout: uiTimeout), "And still there on the next launch.")
+        app.buttons[DemoAccessibility.settings].tap()
+        XCTAssertTrue(element(DemoAccessibility.loan, in: app).waitForExistence(timeout: uiTimeout), "The book is out.")
+        closeTheSettings(in: app)
+        undo.tap()
+        wait(element(Ids.proposalOutcome, in: app), label: Self.notLent)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: uiTimeout), "Undone once, and nothing left to undo.")
+
+        app.buttons[DemoAccessibility.settings].tap()
+        XCTAssertTrue(app.staticTexts["On Loan"].waitForExistence(timeout: uiTimeout))
+        XCTAssertFalse(element(DemoAccessibility.loan, in: app).exists, "The book is back.")
+    }
+
+    /// A change the reader has since made again somewhere else is left as it
+    /// is: the card keeps what it did, and says why under it.
+    @MainActor
+    func testAnUndoLeavesALaterChangeAlone() {
+        let app = launchScripted()
+        lendTheBook(in: app)
+        app.buttons[DemoAccessibility.settings].tap()
+        let returned = app.buttons[DemoAccessibility.returned]
+        XCTAssertTrue(returned.waitForExistence(timeout: uiTimeout), "The settings card lists the book.")
+        returned.tap()
+        XCTAssertTrue(returned.waitForNonExistence(timeout: uiTimeout))
+        closeTheSettings(in: app)
+
+        app.buttons[Ids.proposalUndo].tap()
+        let refusal = element(Ids.proposalUndoOutcome, in: app)
+        XCTAssertTrue(refusal.waitForExistence(timeout: uiTimeout), "The card says why nothing was undone.")
+        XCTAssertEqual(refusal.label, "This was changed since, so it was left as it is.")
+        XCTAssertEqual(element(Ids.proposalOutcome, in: app).label, Self.lent, "What it did still stands over it.")
+        XCTAssertTrue(app.buttons[Ids.proposalUndo].isEnabled, "And Undo can be tried again.")
+    }
+
+    /// Command-Z undoes the card's change and Shift-Command-Z makes it again,
+    /// through the window's own undo stack, with the card following, whether
+    /// the keyboard undid it or the card.
+    @MainActor
+    func testTheKeyboardUndoesAndRedoesTheCardsChange() {
+        let app = launchScripted(DemoLaunchArgument.assistant)
+        let field = app.textFields[Ids.field]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        field.tap()
+        enter("Remind me to water the plants at 6 PM", into: field)
+        app.buttons[Ids.send].tap()
+        let confirm = app.buttons[Ids.proposalConfirm]
+        XCTAssertTrue(confirm.waitForExistence(timeout: turnTimeout), "The answer offers the reminder.")
+        confirm.tap()
+        let outcome = element(Ids.proposalOutcome, in: app)
+        let (added, removed) = ("Reminder added: water the plants, at 6 PM.", "Reminder removed: water the plants.")
+        wait(outcome, label: added)
+
+        press("z", .command, in: app)
+        wait(outcome, label: removed)
+        press("z", [.command, .shift], in: app)
+        wait(outcome, label: added)
+        // The card's own Undo is on that stack too, so Redo follows it.
+        app.buttons[Ids.proposalUndo].tap()
+        wait(outcome, label: removed)
+        press("z", [.command, .shift], in: app)
+        wait(outcome, label: added)
+    }
+
+    /// Press a shortcut, after one that does nothing: the simulated keyboard
+    /// goes a few seconds after its last key, and the first key that brings it
+    /// back reaches no app.
+    @MainActor
+    private func press(_ key: String, _ modifiers: XCUIElement.KeyModifierFlags, in app: XCUIApplication) {
+        app.typeKey(key, modifierFlags: [.command, .option])
+        app.typeKey(key, modifierFlags: modifiers)
+    }
+
+    @MainActor
+    private func closeTheSettings(in app: XCUIApplication) {
+        app.navigationBars["Settings"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForNonExistence(timeout: uiTimeout))
+    }
+
     /// A card answered at the thread's end leaves the thread there: the card
     /// takes its line's place and gives up the line's height, and what stands
     /// under it stays where it was.

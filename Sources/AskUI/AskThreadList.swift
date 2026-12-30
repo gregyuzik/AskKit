@@ -178,13 +178,17 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                     follow.questionPlaced(frame, of: pair.shown)
                 },
                 evidenceExpansion: $expandedEvidence[contains: pair.shown],
-                // The card's own yes and not now wait on the outcome for
+                // The card's own yes, not now and Undo wait on the outcome for
                 // VoiceOver's focus; a host's control confirming leaves it.
                 // The follow hears first, while the thread is as it was
                 // (`AskScrollFollow.cardAnswered()`).
-                onConfirmProposal: {
+                onConfirmProposal: { undoManager in
                     follow.cardAnswered()
-                    store.confirmProposal(pair.turn, awaitingTheOutcome: true)
+                    store.confirmProposal(pair.turn, awaitingTheOutcome: true, undoManager: undoManager)
+                },
+                onUndoProposal: { undoManager in
+                    follow.cardAnswered()
+                    store.undoProposal(pair.turn, awaitingTheOutcome: true, undoManager: undoManager)
                 },
                 onHandOffProposal: {
                     follow.cardAnswered()

@@ -369,7 +369,7 @@ public actor AskEngine<Domain: AskDomain> {
               warmIsForTheDraft || tier == .onDevice
         else { return }
 
-        if let kept = conversation, await kept.canGoOn(on: tier, deadline: deadline, setup: setup) {
+        if let kept = conversation, await kept.canGoOn(on: tier, deadline: deadline, setup: setup, knowing: cardOutcomes) {
             // On the model that generates, which the box names: a warm of a
             // kept session on Private Cloud Compute has no documented cost to
             // its quota, and isn't risked.
@@ -455,14 +455,17 @@ public actor AskEngine<Domain: AskDomain> {
     }
 
     /// What became of a card the thread put up, so what the model reads of that
-    /// turn from the next new session on is true: that this was offered, and
-    /// whether it was done. One that lands while a turn is in flight is told
-    /// from the next session on too, that turn's own card included. Ignored
-    /// for a card the engine's record doesn't hold.
+    /// turn from the next question on is true: that this was offered, and
+    /// whether it was done, or done and undone. A kept session that was told
+    /// something else doesn't go on, so the next question starts a new one
+    /// (`AskConversation.canGoOn`). One that lands while a turn is in flight is
+    /// told from the question after it on, that turn's own card included.
+    /// Ignored for a card neither the engine's record nor its session holds.
     public func noteOutcome(_ outcome: AskProposalOutcome, of proposal: AskProposal) {
         // A turn's card is on the reader's screen before the turn has put its
         // exchange in the record.
-        guard inFlight != nil || threadRecord.contains(where: { $0.tail.card?.id == proposal.id }) else { return }
+        guard inFlight != nil || threadRecord.contains(where: { $0.tail.card?.id == proposal.id })
+                || conversation?.tells(of: proposal.id) == true else { return }
         cardOutcomes[proposal.id] = outcome
         // The warm was seeded with the record as it was.
         warms.forget()
@@ -1064,7 +1067,9 @@ public actor AskEngine<Domain: AskDomain> {
         let scopeLine = turn.scope.flatMap { domain.scopeLine(for: $0) }
         // A standalone turn always builds its own session.
         let joinsThread = turn.mode.joinsThread
-        if joinsThread, let kept = conversation, await kept.canGoOn(on: tier, deadline: turn.deadline, setup: setup) {
+        if joinsThread, let kept = conversation, await kept.canGoOn(
+            on: tier, deadline: turn.deadline, setup: setup, knowing: cardOutcomes
+        ) {
             // A warm built to replace this conversation (`warmThread`) is
             // let go: the conversation goes on after all.
             warms.forget()
@@ -1122,7 +1127,7 @@ public actor AskEngine<Domain: AskDomain> {
             var kept = AskConversation(
                 tier: tier, open: generation.open, turns: 1, record: carried, appRetrieved: answered.appRetrieved,
                 needsFreshSession: generated.session != .goesOn, holdsItsAnswer: generated.session != .isLost,
-                lastReferent: domain.referent(from: generated.answer)
+                lastReferent: domain.referent(from: generated.answer), toldCards: carried.map(\.tail).filter { $0.card != nil }
             )
             kept.remember(await generation.exchange(of: generated, appRetrieved: answered.appRetrieved))
             // Asked again, as `goOn` asks after its own: New Chat can end the

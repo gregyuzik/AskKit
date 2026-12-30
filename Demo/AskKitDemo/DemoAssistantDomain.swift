@@ -9,7 +9,7 @@ import FoundationModels
 ///
 /// The proposal's payload, so it is the intent the card offered and nothing
 /// else (`AskProposal.payload`). `id` is the proposal's own, so a tap that
-/// reaches `perform` twice adds it once.
+/// reaches `performWithUndo` twice adds it once.
 nonisolated struct DemoReminder: Codable, Sendable, Equatable, Identifiable {
     let id: UUID
     let text: String
@@ -22,7 +22,7 @@ nonisolated struct DemoReminder: Codable, Sendable, Equatable, Identifiable {
 /// **In memory, on purpose.** No EventKit and no permission prompt: the
 /// demo shows the shape of an action the model proposes and the reader
 /// confirms, and a real calendar would put a system alert in front of every
-/// UI test. A host's `perform` writes to its own store.
+/// UI test. A host's `performWithUndo` writes to its own store.
 @MainActor
 @Observable
 final class DemoReminderList {
@@ -32,6 +32,13 @@ final class DemoReminderList {
     func add(_ reminder: DemoReminder) {
         guard !reminders.contains(where: { $0.id == reminder.id }) else { return }
         reminders.append(reminder)
+    }
+
+    /// Takes a reminder away, and says whether it was there as it was added.
+    func remove(_ reminder: DemoReminder) -> Bool {
+        guard let index = reminders.firstIndex(of: reminder) else { return false }
+        reminders.remove(at: index)
+        return true
     }
 }
 
@@ -123,7 +130,7 @@ nonisolated struct DemoReminderArguments: Sendable {
 
 /// `propose_reminder`: a proposing tool. It offers an `AskProposal` on a card
 /// (`AskToolContext.offer(_:)`), which is the whole answer; nothing is added until the reader
-/// confirms it, which reaches `DemoAssistantDomain.perform(_:)`.
+/// confirms it, which reaches `DemoAssistantDomain.performWithUndo(_:)`.
 ///
 /// Offered only in a conversation, in a `conversationOnly` group
 /// (`DemoAssistantDomain.toolGroups(_:)`): a standalone turn has no card to
@@ -186,7 +193,7 @@ nonisolated extension DemoReminder {
 /// catalog.
 nonisolated struct DemoAssistantDomain: AskDomain {
     /// Where confirmed reminders go. Made on the main actor and handed in, so
-    /// the screen that lists them and `perform` share one list.
+    /// the screen that lists them and `performWithUndo` share one list.
     let reminders: DemoReminderList
 
     /// `.notRequired`: an answer no tool grounded is kept. Most of what an
@@ -320,13 +327,22 @@ nonisolated struct DemoAssistantDomain: AskDomain {
     }
 
     /// Adds the reminder the card offered, once, and says so in the app's
-    /// words.
-    func perform(_ proposal: AskProposal) async throws -> String? {
+    /// words. The reminder as it was added is what it is undone with.
+    func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
         guard let reminder = proposal.payload(as: DemoReminder.self) else {
             throw AskProposalFailure(line: "That reminder couldn't be read.")
         }
         await reminders.add(reminder)
-        return "Reminder added: \(reminder.text)" + (reminder.when.map { ", \($0)." } ?? ".")
+        return AskPerformed("Reminder added: \(reminder.text)" + (reminder.when.map { ", \($0)." } ?? "."), undo: reminder)
+    }
+
+    /// Takes the reminder away again. One that isn't in the list any more, as
+    /// none is after a relaunch, is nothing to undo, and the card says so.
+    func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
+        guard let reminder = performed.undo(as: DemoReminder.self), await reminders.remove(reminder) else {
+            throw AskProposalFailure(line: "That reminder isn't in the list any more.")
+        }
+        return "Reminder removed: \(reminder.text)."
     }
 
     // MARK: Scripted answers

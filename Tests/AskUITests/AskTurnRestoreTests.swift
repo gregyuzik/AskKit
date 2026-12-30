@@ -230,7 +230,7 @@ import Testing
             "id", "question", "origin", "askedAt", "photo", "photoImage", "scope",
             "tier", "activity", "text", "rowsRead", "answer", "failure",
             "stopped", "summarizedBefore", "revision", "feedback",
-            "proposalOutcome", "isPerformingProposal", "answerSawPhoto",
+            "proposalOutcome", "proposalUndo", "isPerformingProposal", "answerSawPhoto",
             "parsed", "chunks", "links", "waitTrail"
         ])
     }

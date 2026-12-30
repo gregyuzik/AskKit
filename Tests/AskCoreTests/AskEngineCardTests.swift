@@ -160,7 +160,10 @@ extension AskEngineTests {
         (.handedOff(nil), "It was confirmed, and a form opened to finish it."),
         (.declined, "It has not been confirmed, so nothing has changed."),
         (.failed("Sam moved away."), "It was confirmed, but it did not work."),
-        (.performing, "It was confirmed. Whether it worked is not known yet.")
+        (.performing, "It was confirmed. Whether it worked is not known yet."),
+        (.undoing, "It was confirmed and done, and then undoing it was asked for. Whether that worked is not known yet."),
+        (.undone("Back with you"), "It was confirmed and done, then undone, so nothing is changed now. Back with you."),
+        (.undone(nil), "It was confirmed and done, then undone, so nothing is changed now.")
     ]
 
     /// What became of the card reaches the record, and the warm made before
@@ -231,6 +234,38 @@ extension AskEngineTests {
         let seeded = session.seededRecords.withLock { $0 }
         #expect(seeded.count == seeds + 1, "the turn took the session it was warmed, and the next question's is new")
         #expect(seeded.last?.record.map(\.reply.answer) == [Self.done] + (isKept ? ["Six."] : []) + ["Two."])
+    }
+
+    /// **A session told the card was done doesn't go on once it is undone**:
+    /// what its transcript says can't be taken back, so the next question
+    /// starts a new one, warmed ahead of it, that says it was undone. Told the
+    /// same again, it goes on. Also where the card is too old for the record,
+    /// which keeps the newest three exchanges, while the session still tells
+    /// of it.
+    @Test(arguments: [1, 3]) func anUndoneCardStartsANewSession(questionsSince: Int) async throws {
+        var domain = FakeDomain()
+        domain.maxTurnsOverride = 10
+        let (engine, session, _) = makeDeviceEngine(domain: domain)
+        session.scripts([offers()] + (0...(questionsSince + 1)).map { grounded("\($0).") })
+        _ = await record(engine.ask("Lend Rumours to Sam."))
+        await confirmTheCard(on: engine)
+        for question in 1...questionsSince { _ = await record(engine.ask("Question \(question)?")) }
+        await engine.settledWarm()
+        let seeds = session.seededRecords.withLock { $0 }.count
+        #expect(session.seededRecords.withLock { $0 }.last?.record.map(\.reply.answer) == [Self.done])
+
+        await engine.noteOutcome(.confirmed("Lent to Sam"), of: Self.lend)
+        await engine.settledWarm()
+        _ = await record(engine.ask("The same again?"))
+        #expect(session.seededRecords.withLock { $0 }.count == seeds, "nothing changed, and the session went on")
+
+        await engine.noteOutcome(.undoing, of: Self.lend)
+        await engine.noteOutcome(.undone(nil), of: Self.lend)
+        _ = await record(engine.ask("Is Rumours lent?"))
+        let seeded = try #require(session.seededRecords.withLock { $0 }.last?.record.map(\.reply.answer))
+        #expect(!seeded.contains(Self.done))
+        let undone = "A card offered this: Lend Rumours to Sam (Lend). It was confirmed and done, then undone, so nothing is changed now."
+        #expect(seeded.contains(undone) == (questionsSince == 1))
     }
 
     /// **A hand-down carries it too**: the thread's record, taken as the turn

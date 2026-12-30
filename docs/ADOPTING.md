@@ -223,8 +223,8 @@ The evals of the three apps built on AskKit measured these too, on Apple's on-de
 
 ### Actions and settings
 
-**A tool never changes anything itself.** It offers to, on a card, and `perform(_:)` makes the change once
-the reader confirms it. `context.offer(_:)`, called inside the tool's `withToolCall`, puts the card up and
+**A tool never changes anything itself.** It offers to, on a card, and `performWithUndo(_:)` makes the
+change once the reader confirms it. `context.offer(_:)`, called inside the tool's `withToolCall`, puts the card up and
 returns what the tool tells the model:
 
 ```swift
@@ -275,7 +275,8 @@ nonisolated enum ShelfSettings {
 }
 ```
 
-Then give the list to both halves, the tool that offers a change and the `perform(_:)` that makes it:
+Then give the list to every half: the tool that offers a change, the `performWithUndo(_:)` that makes it
+and the `undo(_:of:)` that takes it back:
 
 ```swift
 func toolGroups(_ context: AskToolContext<Book>) -> [AskToolGroup] {
@@ -288,12 +289,22 @@ func toolGroups(_ context: AskToolContext<Book>) -> [AskToolGroup] {
     ]
 }
 
-func perform(_ proposal: AskProposal) async throws -> String {
+func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
     if let change = proposal.payload(as: AskSettingRequest.self) {
-        return try await change.apply(to: ShelfSettings.all)
+        return try await change.applyWithUndo(to: ShelfSettings.all)
     }
     guard let book = proposal.payload(as: NewBook.self) else { throw AskProposalFailure() }
-    return await Shelf.shared.add(book.bookTitle)
+    return AskPerformed("Added", undo: await Shelf.shared.add(book.bookTitle))
+}
+
+func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
+    if let change = proposal.payload(as: AskSettingRequest.self) {
+        return try await change.undo(performed, in: ShelfSettings.all)
+    }
+    guard let added = performed.undo(as: AddedBook.self), await Shelf.shared.remove(added) else {
+        throw AskProposalFailure(line: "This was edited since, so it was left as it is.")
+    }
+    return nil
 }
 ```
 
@@ -302,6 +313,25 @@ purchase. `title` is the name your settings screen shows, and the rest of the ca
 in its 25 languages. The closures run on the main actor, and `set` does everything your own switch does. A
 setting that can't work yet, such as a reminder while notifications are off for your app, says so through
 `refusal:` in place of a card.
+
+**A card's change can be undone from it** for as long as the chat is kept: after a relaunch, and in an
+earlier chat opened again. `AskPerformed` is the card's line and an undo value, any `Encodable` of yours up
+to `AskProposal.maxPayloadBytes` as JSON, and `undo(_:of:)` is handed both back, perhaps weeks later and in
+a newer version of your app. So never put anything back unseen: keep in the undo value what the change
+wrote, compare it with what is there now, and where they differ change nothing and throw an
+`AskProposalFailure` whose line says so, in the reader's language. The card shows that line under what it
+did, which still stands. `AddedBook` is the book as the app keeps it, so a book renamed since is no longer
+equal to the one the card added, and `remove` leaves it. A setting compares for itself.
+
+A change that can't be taken back, such as a message sent, returns `AskPerformed(line)`, and its card shows
+no Undo. Where none of yours can, write `perform(_:)`, which returns the line alone.
+
+**The system's Undo works too, with nothing to set up**: ⌘Z, Edit > Undo, a shake and the three-finger
+gestures reach the change through the window's own undo stack while its chat is on screen, and Redo makes it
+again, by another call of `performWithUndo(_:)`. A control of your own asks the store: `canUndoProposal(_:)`
+and `undoProposal(_:undoManager:)` for one turn's card, and `undoChanges(_:undoManager:)` for several, such
+as `store.undoableTurns`, one after another with the newest first. Hand each your view's
+`@Environment(\.undoManager)`.
 
 **A setting kept in `UserDefaults`** reads it from a property on the main actor, where the closures run:
 
@@ -376,7 +406,7 @@ for first:
 | `promptLines(question:overview:)` | none | Lines such as today's date, sent when a question starts a fresh session. |
 | `promptPrefix` | empty | Fixed words that open every prompt. Keep them byte-stable: a warm session caches them. |
 | `phrase(for:)`, `basis(for:)`, `evidenceScope(from:)` | none | The wait row's words for a tool event, a factual line under an answer's tiles, and the part of your data the evidence line names. |
-| `perform(_:)` | throws | Carries out a proposal the reader confirmed. |
+| `perform(_:)` or `performWithUndo(_:)`, with `undo(_:of:)` | throws | Carries out a proposal the reader confirmed, and takes it back ([Actions and settings](#actions-and-settings)). |
 | `deterministicAnswer(for:)`, `answersWithoutModel` | none, false | An answer with no model, such as small talk, whose payload is your own type and whose throw fails the turn, and whether such answers cover your starters. If they do, a device where nothing can serve keeps the starters and the composer under its reason, and closes on your brand's `disclosureSentenceWithoutModel` in place of `disclosureSentence`, where you give one. |
 | `turnDeadline` | 45 seconds | How long one turn may run, counted from the question. |
 | `rowLimit(for:)`, `maxTurns(for:)` | 40 and 8 on Private Cloud Compute, 12 and 3 on the device | The rows a tool result may show, and the turns a session carries before it rolls over. |
@@ -557,7 +587,7 @@ detail the title already contains is left out. Put `.appEntityIdentifier(…)` o
 | Piece | How | Notes |
 |---|---|---|
 | Names in the prose that open their rows | `askItemDestination` or `askItemOpener`, as [above](#opening-an-item) | In the screen's accent, underlined under Button Shapes, Differentiate Without Color and Increase Contrast (on visionOS in the system's primary color, always underlined). An accent under 4.5:1 on white or on a dark window, or `.proseLinkLook(.prose)` on the screen, draws them in the prose's own color, your foreground style's where you set one, always underlined. An opener for another id type than your rows' opens nothing, and AskKit logs that once per id type. |
-| Actions the model proposes | A tool offers an `AskProposal`, and you implement `AskDomain.perform(_:)` ([Actions and settings](#actions-and-settings)) | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches `perform`, off the main actor and once AskKit has saved the yes, so it runs at most once per yes. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept in `@State` as an `AskItemRouter` is; `perform` is then never called. Put a proposing tool in a `conversationOnly` group. |
+| Actions the model proposes | A tool offers an `AskProposal`, and you implement `AskDomain.performWithUndo(_:)` and `undo(_:of:)`, or `perform(_:)` alone ([Actions and settings](#actions-and-settings)) | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches it, off the main actor and once AskKit has saved the yes, so it runs at most once per yes, and an undo at most once per Undo. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open your own editor instead, conform a class to `AskDraftRouter` (`func open(_ proposal: AskProposal)`) and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept in `@State` as an `AskItemRouter` is; neither is then called, and the card has no Undo. Put a proposing tool in a `conversationOnly` group. |
 | A photo or a scan | `acceptsPhotoAttachments`, `AskScreen(store:onAttach:)` and `store.attachPhoto(_:label:reference:)`, or `AskScreen(store:composerAccessory:)` | The composer has one accessory button: yours (`AskComposerAccessory`), which wins when you pass both, or the photo button. The photo goes to whichever model answers, the on-device one by default; a model that can't see fails the question with `.photosNotSupported`. On iOS and macOS an image pasted into the field attaches too, with no label (VoiceOver calls it "Photo attached") and no reference. |
 | A spectrum look | `AskScreen(store:spectrum:)` with `.aurora`, or `AskSpectrum([…])` of your colors | The reveal's caret takes a gradient of the colors; the rest keeps `accent`, the composer's send circle included. Increase Contrast puts the accent back. |
 | The Ask tab's glyph | An SF Symbol such as `Image(systemName: "text.bubble.badge.sparkles")`, or a custom symbol through `Image(_:)`, as the tab's `Label` icon | In one color like the bar's other items; AskKit ships none, and the bar swaps in the `.fill` variant itself, a custom symbol's `.fill` sibling included. The demo wears `askkit.bubbles`, a custom symbol in its asset catalog; `Image(systemName:)` finds only SF Symbols. With `.symbolRenderingMode(.palette)` (sparkles first, bubble second) the bar draws the colors as given and doesn't mark the selection, so pass a fixed selected color, resolved for the color scheme: in a tab item's palette, `.tint` and `Color.accentColor` come out system blue, `.primary` black on a dark bar, and a gradient its first color. |

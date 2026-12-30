@@ -10,3 +10,17 @@
 // A comment starts with //. The digester reads this file through the C
 // preprocessor, and a line starting with # makes it read the whole list as
 // empty, so `ci.sh api` refuses one.
+//
+// The undo of a card's change: new cases of two open enums, and three
+// functions of the package's own, which no host can call.
+API breakage: enumelement AskProposalOutcome.undoing has been added as a new enum case
+API breakage: enumelement AskProposalOutcome.undone has been added as a new enum case
+API breakage: func AskThreadArchive.settleProposal(of:with:) has parameter 1 type change from AskCore.AskProposalOutcome to AskCore.AskProposalState
+API breakage: func AskThreadEntry.settlingProposal(of:with:in:) has parameter 1 type change from AskCore.AskProposalOutcome to AskCore.AskProposalState
+API breakage: func AskThreadStore.settleProposal(of:with:) has parameter 1 type change from AskCore.AskProposalOutcome to AskCore.AskProposalState
+API breakage: enumelement AskProposalPhase.undoing has been added as a new enum case
+API breakage: enumelement AskProposalPhase.undone has been added as a new enum case
+API breakage: enumelement AskProposalPhase.undoFailed has been added as a new enum case
+API breakage: enumelement AskProposalPhase.undoUnknown has been added as a new enum case
+API breakage: enumelement AskProposalPhase.redoing has been added as a new enum case
+API breakage: enumelement AskProposalPhase.redoFailed has been added as a new enum case

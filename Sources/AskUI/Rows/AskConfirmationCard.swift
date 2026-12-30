@@ -28,6 +28,25 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
     case failed(String?, canRetry: Bool)
     /// Left unanswered when the reader asked something else.
     case notDone
+    /// The reader chose Undo and the app is putting back what the card did,
+    /// whose line, nil for "That's done", the card still shows.
+    case undoing(String?)
+    /// Undone. The app's line, or nil for "Undone".
+    case undone(String?)
+    /// The app put nothing back: what the card did, whose line is `done`,
+    /// still stands, and the card says why beneath it, in the app's line or a
+    /// generic one where that is nil. Undo is offered again.
+    case undoFailed(String?, done: String?)
+    /// The reader chose Undo, and nothing says what came of it: the app quit
+    /// before it could. It takes no tap, as `outcomeUnknown` doesn't, and the
+    /// line of what the card did stays.
+    case undoUnknown(String?)
+    /// The reader chose Redo, and the app is making an undone change again.
+    /// The line is the one that said it was undone.
+    case redoing(String?)
+    /// The app couldn't make an undone change again: it is still undone, whose
+    /// line is `undone`, and the card says why beneath it.
+    case redoFailed(String?, undone: String?)
     /// The reader confirmed, and nothing says what came of it: the app was
     /// asked to carry it out and quit before it said, so the turn was read
     /// back with the perform still out (`AskProposalOutcome.performing`). It
@@ -35,26 +54,37 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
     /// card says that it can't tell.
     case outcomeUnknown
 
-    /// Whether the card's buttons do anything.
+    /// Whether the card's buttons, its yes and Not Now, do anything. Undo is
+    /// asked about apart (`AskConversationStore.canUndoProposal(_:)`).
     public var takesATap: Bool {
         switch self {
         case .awaiting: true
         case .failed(_, let canRetry): canRetry
-        case .performing, .done, .handedOff, .declined, .notDone, .outcomeUnknown: false
+        case .performing, .done, .undoing, .undone, .undoFailed, .undoUnknown, .redoing, .redoFailed,
+             .handedOff, .declined, .notDone, .outcomeUnknown: false
+        }
+    }
+
+    /// Whether the app has been asked for something and hasn't said what came
+    /// of it, so the card has no outcome to say yet.
+    var isUnderWay: Bool {
+        switch self {
+        case .performing, .undoing, .redoing: true
+        default: false
         }
     }
 }
 
 /// The card under an answer that offers to do something: what it would do,
-/// and the reader's yes or not now.
+/// the reader's yes or not now, and Undo once it is done.
 ///
 /// **Nothing here acts.** The buttons call back, the store asks the domain,
 /// and the card shows what came of it. The title and detail are the app's own
 /// words about its own rows (`AskProposal`), drawn verbatim.
 ///
 /// **Confirming forks on the proposal's kind, and the fork is here rather than
-/// in the store.** A `.perform` goes to `AskDomain.perform(_:)` by way of
-/// `onConfirm`. A `.handOff` never reaches the domain: it opens the host's
+/// in the store.** A `.perform` goes to `AskDomain.performWithUndo(_:)` by way
+/// of `onConfirm`. A `.handOff` never reaches the domain: it opens the host's
 /// editor through `askDraftOpener`, which is an environment value, and
 /// `AskConversationStore.confirmProposal` runs in a task that has no
 /// environment to read it from. For the same reason the enabling test is here
@@ -70,19 +100,31 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
 /// that settles above the question the reader has just asked does not move
 /// the thread under them. They leave rather than fade: a button at zero
 /// opacity is still in the accessibility tree, and VoiceOver still lands on
-/// it. Only a failure that offers the action again adds a line, and only on
-/// the newest turn, at the foot of the thread.
+/// it. Only what a tap came to nothing over adds a line: a failure that offers
+/// the action again, on the newest turn, and an undo or a redo that did
+/// nothing, under the line of what still stands.
+///
+/// **Undo stands beside what the card did**, in the button height it has kept,
+/// and leaves with the change it undid.
 struct AskConfirmationCard: View {
     let proposal: AskProposal
     let phase: AskProposalPhase
+    /// Whether what the card did can be undone
+    /// (`AskConversationStore.canUndoProposal(_:)`).
+    var canUndo = false
     let accent: Color
-    /// Whether the reader said yes or not now on this card and is waiting on
+    /// Whether the reader said yes, not now or Undo on this card and is waiting on
     /// what came of it, so the outcome line takes VoiceOver's focus once it
     /// is there (`AskConversationStore.proposalOutcomeFocus`). The store's
     /// rather than this card's: a question asked meanwhile drops it, and a
     /// card rebuilt while the app worked still takes it.
     let awaitsOutcome: Bool
-    let onConfirm: () -> Void
+    /// Handed the window's undo manager, which the change goes on once it is
+    /// made. Read here rather than captured by whoever builds the card, which
+    /// can be a row SwiftUI skips since the window came to have one.
+    let onConfirm: (UndoManager?) -> Void
+    /// Handed the window's undo manager, for `onConfirm`'s reason.
+    var onUndo: (UndoManager?) -> Void = { _ in }
     /// The turn records that the host's editor opens, and nothing more. Says
     /// whether the card still took the tap: only then does the editor open.
     let onHandOff: () -> Bool
@@ -98,7 +140,10 @@ struct AskConfirmationCard: View {
     /// the action rather than dropping the reader's tap.
     @Environment(\.askDraftOpener) private var draftOpener
 
-    /// How tall the buttons were while they were shown.
+    @Environment(\.undoManager) private var undoManager
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// How tall the buttons were while they were shown, Undo's row included.
     @State private var buttonsHeight: CGFloat?
     /// Whether the outcome has come and its line is to take VoiceOver's focus:
     /// a request that the line, once it is in the accessibility tree, takes
@@ -117,7 +162,7 @@ struct AskConfirmationCard: View {
     private func confirm() {
         switch proposal.kind {
         case .perform:
-            onConfirm()
+            onConfirm(undoManager)
         case .handOff:
             guard let draftOpener else { return }
             // No focus to move: the host's editor opens over the thread and
@@ -144,11 +189,16 @@ struct AskConfirmationCard: View {
                     statusLabel(retryLine, systemImage: "exclamationmark.triangle")
                 }
                 if let status {
-                    statusLabel(status.line, systemImage: status.systemImage)
+                    settled(status)
                         .frame(minHeight: buttonsHeight, alignment: .leading)
                 } else {
                     buttons
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
+                }
+                if let note = Self.note(for: phase) {
+                    statusLabel(
+                        note.line, systemImage: note.systemImage, identifier: AskAccessibility.proposalUndoOutcome
+                    )
                 }
             }
         }
@@ -156,8 +206,8 @@ struct AskConfirmationCard: View {
         // **The outcome takes VoiceOver's focus from the button the reader
         // pressed.** That button leaves as the line arrives, and VoiceOver's
         // focus would go wherever the system put it, often the top of the
-        // screen. Only for a yes or a not now on this card: an outcome the
-        // reader didn't wait on here, such as "Not done" once they asked
+        // screen. Only for a yes, a not now or an Undo on this card: an outcome
+        // the reader didn't wait on here, such as "Not done" once they asked
         // something else, leaves their focus where it is. A failure that
         // offers the action again keeps the buttons, and its line takes the
         // focus all the same, since it is what the reader is waiting to hear.
@@ -269,6 +319,56 @@ struct AskConfirmationCard: View {
         .accessibilityIdentifier(AskAccessibility.proposalDecline)
     }
 
+    /// The line where the buttons were, with Undo beside it while the change
+    /// can be undone. Under it at the accessibility sizes, where the two don't
+    /// fit side by side.
+    @ViewBuilder private func settled(_ status: (line: String, systemImage: String)) -> some View {
+        // What came to nothing is the line the reader waited for, where there
+        // is one.
+        let line = statusLabel(status.line, systemImage: status.systemImage, isTheOutcome: Self.note(for: phase) == nil)
+        if canUndo || phase.isUnderWay {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                line.frame(maxWidth: .infinity, alignment: .leading)
+                if case .redoing = phase {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    undoButton
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = max($0, buttonsHeight ?? 0) }
+        } else {
+            line
+        }
+    }
+
+    private var undoButton: some View {
+        let isUndoing = phase.isUnderWay
+        let undo = Text("Undo", bundle: #bundle, comment: "Button on the card under an Ask answer, beside the line that says what the card did (\"Marked as lent.\"): puts it back as it was. The word the system's own Edit menu uses.")
+        return Button { onUndo(undoManager) } label: {
+            undo
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(isUndoing ? 0 : 1)
+                .overlay {
+                    if isUndoing {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                }
+        }
+        // Not Now's look, for its reason: the quiet button, whose tint is its
+        // label's color.
+        .buttonStyle(.bordered)
+        .tint(.primary)
+        .disabled(isUndoing)
+        // Said outright, as the confirm button's name is.
+        .accessibilityLabel(undo)
+        .accessibilityIdentifier(AskAccessibility.proposalUndo)
+    }
+
     /// The line where the buttons were, once there is nothing left to tap.
     private var status: (line: String, systemImage: String)? {
         Self.status(for: phase)
@@ -278,7 +378,10 @@ struct AskConfirmationCard: View {
     static func status(for phase: AskProposalPhase) -> (line: String, systemImage: String)? {
         let outcome: (AskProposalOutcome, String)
         switch phase {
-        case .done(let line): outcome = (.confirmed(line), "checkmark.circle.fill")
+        case .done(let line), .undoing(let line), .undoFailed(_, done: let line), .undoUnknown(let line):
+            outcome = (.confirmed(line), "checkmark.circle.fill")
+        case .undone(let line), .redoing(let line), .redoFailed(_, undone: let line):
+            outcome = (.undone(line), "arrow.uturn.backward.circle")
         // Not a checkmark: nothing was saved, and the reader may yet cancel in
         // the editor. The mark says a door opened, which is all that happened.
         case .handedOff(let line): outcome = (.handedOff(line), "arrow.up.forward.app")
@@ -292,9 +395,26 @@ struct AskConfirmationCard: View {
         return AskAnnouncement.proposal(outcome.0).map { ($0, outcome.1) }
     }
 
+    /// The line under `status`, which still stands: why the last undo or redo
+    /// came to nothing, or that nothing says what came of it. Nil for every
+    /// other phase.
+    static func note(for phase: AskProposalPhase) -> (line: String, systemImage: String)? {
+        switch phase {
+        case .undoFailed(let line, _): (line ?? AskAnnouncement.notUndone, "exclamationmark.triangle")
+        case .redoFailed(let line, _): AskAnnouncement.proposal(.failed(line)).map { ($0, "exclamationmark.triangle") }
+        case .undoUnknown: (AskAnnouncement.undoUnknown, "questionmark.circle")
+        default: nil
+        }
+    }
+
     /// One element whose label is the line alone: SF Symbols carry names of
     /// their own ("Selected" for the checkmark), which are not what happened.
-    private func statusLabel(_ line: String, systemImage: String) -> some View {
+    /// `isTheOutcome` where it is the line the reader's tap came to, which
+    /// takes VoiceOver's focus.
+    private func statusLabel(
+        _ line: String, systemImage: String, isTheOutcome: Bool = true,
+        identifier: String = AskAccessibility.proposalOutcome
+    ) -> some View {
         Label {
             Text(verbatim: line)
         } icon: {
@@ -303,13 +423,13 @@ struct AskConfirmationCard: View {
         .font(.subheadline)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: line))
-        .accessibilityFocused($outcomeIsFocused)
-        .accessibilityIdentifier(AskAccessibility.proposalOutcome)
+        .modifier(OutcomeFocus(isTheOutcome: isTheOutcome, isFocused: $outcomeIsFocused))
+        .accessibilityIdentifier(identifier)
         // In a task, once the line is in the accessibility tree
         // (`AskThinkingRow` says why). Not watched under VoiceOver: no
         // simulator runs it.
         .task(id: focusesOutcome) {
-            guard focusesOutcome else { return }
+            guard focusesOutcome, isTheOutcome else { return }
             outcomeIsFocused = true
             focusesOutcome = false
         }
@@ -317,7 +437,18 @@ struct AskConfirmationCard: View {
         // assistive technology has moved its focus here (`AskFailureRow`
         // says how that was measured).
         .onChange(of: outcomeIsFocused) { _, focused in
-            if focused { onOutcomeHeard(line) }
+            if focused, isTheOutcome { onOutcomeHeard(line) }
+        }
+    }
+
+    /// VoiceOver's focus, for the one line of the card that can take it: two
+    /// views that share a focus state would each answer for the other.
+    private struct OutcomeFocus: ViewModifier {
+        let isTheOutcome: Bool
+        let isFocused: AccessibilityFocusState<Bool>.Binding
+
+        func body(content: Content) -> some View {
+            if isTheOutcome { content.accessibilityFocused(isFocused) } else { content }
         }
     }
 }
@@ -325,16 +456,16 @@ struct AskConfirmationCard: View {
 /// Whether a phase is the outcome whose line takes VoiceOver's focus, apart
 /// from the view so it can be tested (`AskConfirmationCard.focusesOutcome`).
 nonisolated enum AskConfirmationOutcomeFocus {
-    /// Whether `phase`, which the card is at, is the outcome of a yes or a not
-    /// now the reader gave on it and is waiting on (`awaitsOutcome`).
+    /// Whether `phase`, which the card is at, is the outcome of a yes, a not
+    /// now or an Undo the reader gave on it and is waiting on (`awaitsOutcome`).
     ///
-    /// **Every phase but the two that wait draws an outcome line**
+    /// **Every phase but those that wait draws an outcome line**
     /// (`AskConfirmationCard.status(for:)`, or the line above the buttons of a failure that offers the action again), so a
     /// request made here always has a line to take it. Made for a phase that
     /// drew none, it would sit until the next one did and take the focus from
     /// wherever the reader had gone.
     static func requested(awaitsOutcome: Bool, arriving phase: AskProposalPhase) -> Bool {
-        awaitsOutcome && phase != .performing && phase != .awaiting
+        awaitsOutcome && phase != .awaiting && !phase.isUnderWay
     }
 }
 

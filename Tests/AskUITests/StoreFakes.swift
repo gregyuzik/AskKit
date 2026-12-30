@@ -439,6 +439,33 @@ nonisolated struct UIDomain: AskDomain {
         if let performError { throw performError }
         return performLine
     }
+
+    /// What a change hands back to be undone with, or nil for a domain whose
+    /// changes can't be.
+    var undoValue: String?
+    /// What `undo` was handed, and what it answers.
+    let undone = UndoLog()
+
+    func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
+        let line = try await perform(proposal)
+        return undoValue.map { AskPerformed(line, undo: $0) } ?? AskPerformed(line)
+    }
+
+    func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
+        undone.handed.withLock { $0.append(performed) }
+        await undone.log.record(proposal)
+        if let error = undone.error.withLock({ $0 }) { throw error }
+        return undone.line.withLock { $0 }
+    }
+}
+
+/// The changes a domain was asked to undo, held and watched as its performs
+/// are, and what it answers.
+nonisolated final class UndoLog: Sendable {
+    let log = PerformLog()
+    let handed = Mutex<[AskPerformed]>([])
+    let line = Mutex<String?>("Back on the shelf.")
+    let error = Mutex<(any Error)?>(nil)
 }
 
 /// Holds whatever waits in it, while `parks` is set, until `release()`: a
@@ -667,10 +694,12 @@ extension AskConversationStore {
         await keeper.feedbackTask?.value
     }
 
-    /// Wait for every confirmed proposal to be carried out, and what came of
-    /// each written: its write is queued as it leaves `performingProposals`.
+    /// Wait for every confirmed proposal to be carried out, every undo and
+    /// redo after it, and what came of each written: its write is queued as it
+    /// leaves `performingProposals`.
     func flushProposal() async {
-        await eventually { performingProposals.isEmpty }
+        await eventually { performingProposals.isEmpty && undosWaiting.isEmpty }
+        await undoing?.value
         await flushPersistence()
     }
 }

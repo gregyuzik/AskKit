@@ -386,6 +386,18 @@ import Testing
         #expect(AskAnnouncement.proposal(.failed("Not reachable")) == "Not reachable")
         #expect(AskAnnouncement.proposal(.declined) == "Not done")
         #expect(AskAnnouncement.proposal(.performing) == nil)
+        #expect(AskAnnouncement.proposal(.undoing) == nil)
+        #expect(AskAnnouncement.proposal(.undone("Back.")) == "Back.")
+        #expect(AskAnnouncement.proposal(.undone(nil)) == "Undone")
+
+        // What an undo or a redo that came to nothing says, over what stands.
+        func refused(_ outcome: AskProposalOutcome, _ line: String?) -> String? {
+            AskAnnouncement.proposal(AskProposalState(outcome, undo: AskUndoRecord(value: nil, asked: 1, refusal: .init(line: line))))
+        }
+        #expect(refused(.confirmed("Lent."), "Edited since.") == "Edited since.")
+        #expect(refused(.confirmed("Lent."), nil) == "Couldn\u{2019}t undo that")
+        #expect(refused(.undone("Back."), nil) == "That didn\u{2019}t work")
+        #expect(AskAnnouncement.proposal(AskProposalState(.undone("Back."))) == "Back.")
     }
 }
 

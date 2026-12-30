@@ -10,7 +10,8 @@ public import Foundation
 /// `switch` over it takes `@unknown default`.
 @nonexhaustive
 nonisolated public enum AskProposalKind: String, Codable, Sendable {
-    /// The app carries it out where it stands, in `AskDomain.perform(_:)`.
+    /// The app carries it out where it stands, in `AskDomain.perform(_:)` or
+    /// `performWithUndo(_:)`.
     case perform
     /// The app opens its own editor, seeded from the payload.
     ///
@@ -28,8 +29,9 @@ nonisolated public enum AskProposalKind: String, Codable, Sendable {
 /// **The model proposes, the reader confirms, the app performs.** A proposing
 /// tool offers one of these with `AskToolContext.offer(_:)`; it never acts
 /// itself. AskUI draws the proposal as a card, and only the reader's tap
-/// reaches `AskDomain.perform(_:)`. For the app's own on/off settings the tool
-/// is written already (`AskSettingTool`).
+/// reaches `AskDomain.performWithUndo(_:)`, whose default calls `perform(_:)`.
+/// For the app's own on/off settings the tool is written already
+/// (`AskSettingTool`).
 ///
 /// **In a conversation the card is the whole answer.** The turn ends once it
 /// is up, and the model writes nothing: asked for a change, it would say the
@@ -156,6 +158,10 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
         case .handedOff: "It was confirmed, and a form opened to finish it."
         case .failed: "It was confirmed, but it did not work."
         case .performing: "It was confirmed. Whether it worked is not known yet."
+        case .undoing: "It was confirmed and done, and then undoing it was asked for. Whether that worked is not known yet."
+        case .undone(let line):
+            ["It was confirmed and done, then undone, so nothing is changed now.", line.flatMap(Self.sentence)]
+                .compactMap(\.self).joined(separator: " ")
         }
         return "A card offered this: \(title) (\(button)). \(became)"
     }
@@ -269,8 +275,9 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
 /// `switch` over it takes `@unknown default`.
 @nonexhaustive
 nonisolated public enum AskProposalOutcome: Codable, Sendable, Equatable {
-    /// The reader confirmed and the app carried it out. The line is the app's,
-    /// returned by `AskDomain.perform(_:)`; nil reads "That's done".
+    /// The reader confirmed and the app carried it out, or did it again after
+    /// an undo. The line is the app's, returned by `AskDomain.perform(_:)` or
+    /// `performWithUndo(_:)`; nil reads "That's done".
     case confirmed(String?)
     /// The reader confirmed a `.handOff` and the app opened its editor. The
     /// line is the app's; nil reads a generic one.
@@ -291,17 +298,32 @@ nonisolated public enum AskProposalOutcome: Codable, Sendable, Equatable {
     /// that quits meanwhile never offers the action again: confirmed a second
     /// time, it could be done twice.
     ///
-    /// AskUI replaces it with the outcome when `AskDomain.perform(_:)`
+    /// AskUI replaces it with the outcome when the domain
     /// returns, wherever the turn is by then: on screen, or filed with the
     /// earlier chats. Read back where nothing is carrying it out, as after an
     /// app quit before it returned, what came of it is unknown, and the card
     /// takes no tap. An outcome this build can't decode, such as a case a
     /// later AskKit wrote, reads back as this too.
+    ///
+    /// Set again as the reader does an undone change again.
     case performing
+    /// The reader undid what the app had done, and nothing has said what came
+    /// of that yet: `performing`'s rule for an undo. Written to disk before
+    /// the app is asked, so an undo is carried out once at most, and read back
+    /// where nothing is carrying it out, what came of it is unknown and the
+    /// card takes no tap.
+    ///
+    /// An undo that comes to nothing leaves the change done, so it goes back
+    /// to `confirmed`, and the card says why.
+    case undoing
+    /// The app carried it out, and then the reader undid it. The line is the
+    /// app's, returned by `AskDomain.undo(_:of:)`; nil reads "Undone".
+    case undone(String?)
 }
 
-/// Thrown from `AskDomain.perform(_:)` when a proposal cannot be carried out,
-/// with the line the card shows.
+/// Thrown from `AskDomain.perform(_:)` or `performWithUndo(_:)` when a
+/// proposal cannot be carried out, and from `AskDomain.undo(_:of:)` when nothing was put back, with the line
+/// the card shows.
 ///
 /// **The only error whose words reach the card.** Anything else thrown reads a
 /// generic line: an arbitrary error's description is written for a log, not a

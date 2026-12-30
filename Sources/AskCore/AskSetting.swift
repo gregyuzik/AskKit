@@ -2,9 +2,10 @@ import Foundation
 
 /// One of the app's own on/off settings, which Ask may offer to change.
 ///
-/// Write a list of them once, and give it to both halves: `AskSettingTool`,
-/// which offers a change on a card, and `AskSettingRequest.apply(to:)`, which
-/// makes it once the reader confirms.
+/// Write a list of them once, and give it to every half: `AskSettingTool`,
+/// which offers a change on a card, and `AskSettingRequest`, whose
+/// `applyWithUndo(to:)` makes it once the reader confirms and whose
+/// `undo(_:in:)` puts it back.
 ///
 ///     static let settings = [
 ///         AskSetting(
@@ -103,11 +104,15 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
 /// What a card that offers to change a setting carries: which one, and whether
 /// to turn it on or off.
 ///
-/// `AskDomain.perform(_:)` reads it back and applies it to the list the tool
-/// was given:
+/// `AskDomain.performWithUndo(_:)` reads it back and applies it to the list
+/// the tool was given, and `AskDomain.undo(_:of:)` puts the setting back:
 ///
 ///     if let request = proposal.payload(as: AskSettingRequest.self) {
-///         return try await request.apply(to: Self.settings)
+///         return try await request.applyWithUndo(to: Self.settings)
+///     }
+///
+///     if let request = proposal.payload(as: AskSettingRequest.self) {
+///         return try await request.undo(performed, in: Self.settings)
 ///     }
 ///
 /// A chat's file holds it as `{"kind":"setting","setting":"…","on":true}`. The
@@ -153,5 +158,41 @@ nonisolated public struct AskSettingRequest: Codable, Sendable, Equatable {
                      comment: "Line on the Ask card once the reader confirmed turning one of the app's settings on.")
             : String(localized: "Turned Off", bundle: #bundle,
                      comment: "Line on the Ask card once the reader confirmed turning one of the app's settings off.")
+    }
+
+    /// What `apply(to:)` changed, for `undo(_:in:)` to put back: the value the
+    /// setting had. The one it was given is the request's own.
+    private nonisolated struct Undo: Codable {
+        let was: Bool
+    }
+
+    /// Make the change as `apply(to:)` does, and return its line with what
+    /// puts the setting back, which gives the card its Undo. A setting that
+    /// had the value already has nothing to put back, and no Undo.
+    nonisolated(nonsending) public func applyWithUndo(to settings: [AskSetting]) async throws -> AskPerformed {
+        let was = await settings.first { $0.id == setting }?.isOn()
+        let line = try await apply(to: settings)
+        guard let was, was != on else { return AskPerformed(line) }
+        return AskPerformed(line, undo: Undo(was: was))
+    }
+
+    /// Put the setting back as it was before `applyWithUndo(to:)`, and return
+    /// nil, for the card to say "Undone".
+    ///
+    /// Does nothing for a setting changed since, and throws an
+    /// `AskProposalFailure` whose line says so, in the reader's language.
+    /// Throws one with no line when `settings` no longer has this setting, and
+    /// whatever the setting's own change throws.
+    nonisolated(nonsending) public func undo(_ performed: AskPerformed, in settings: [AskSetting]) async throws -> String? {
+        guard let undo = performed.undo(as: Undo.self),
+              let setting = settings.first(where: { $0.id == setting }) else { throw AskProposalFailure() }
+        guard await setting.isOn() == on else {
+            throw AskProposalFailure(line: String(
+                localized: "This setting was changed since, so it was left as it is.", bundle: #bundle,
+                comment: "Line on the Ask card when the reader chose Undo on a change to one of the app's settings, and the setting has been changed again since then, so Undo did nothing."
+            ))
+        }
+        try await setting.set(undo.was)
+        return nil
     }
 }

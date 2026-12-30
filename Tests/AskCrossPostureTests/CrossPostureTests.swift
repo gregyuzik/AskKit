@@ -229,6 +229,8 @@ import FoundationModels
         #expect(AskAccessibility.proposalConfirm == "ask.proposal.confirm")
         #expect(AskAccessibility.proposalDecline == "ask.proposal.decline")
         #expect(AskAccessibility.proposalOutcome == "ask.proposal.outcome")
+        #expect(AskAccessibility.proposalUndo == "ask.proposal.undo")
+        #expect(AskAccessibility.proposalUndoOutcome == "ask.proposal.undo.outcome")
     }
 
     /// Two turns compared off any actor, as a host's own view builder or a
@@ -250,6 +252,11 @@ import FoundationModels
         #expect(AskProposalPhase.failed(nil, canRetry: true) != .notDone)
         #expect(!AskProposalPhase.outcomeUnknown.takesATap)
         #expect(!AskProposalPhase.handedOff(nil).takesATap && !AskProposalPhase.declined.takesATap)
+        let undos: [AskProposalPhase] = [
+            .undoing(nil), .undone("Back."), .undoFailed(nil, done: "Lent."), .undoUnknown(nil), .redoing(nil), .redoFailed(nil, undone: nil)
+        ]
+        #expect(undos.allSatisfy { !$0.takesATap })
+        #expect(AskProposalPhase.undone("Back.") != .undone(nil))
         let state = AskPrivateCloudState.of(quotaReached: false, quotaApproaching: false, unavailability: .notEntitled)
         #expect(state == .notEntitled)
         #expect(!state.isServing)
@@ -531,7 +538,7 @@ extension CrossPostureTests {
         #expect(AskProposal.modelReceipt.hasPrefix("Proposed, not done"))
         #expect(AskProposal.handOffReceipt.hasPrefix("Proposed, not done"))
         #expect(proposal.modelReceipt(notYet: "The Peregrine is not lent yet.").hasPrefix("The Peregrine is not lent yet. "))
-        for outcome in [AskProposalOutcome.handedOff("Opened the form."), .declined] {
+        for outcome in [AskProposalOutcome.handedOff("Opened the form."), .declined, .undoing, .undone("Back on the shelf.")] {
             let kept = try JSONEncoder().encode(outcome)
             #expect(try JSONDecoder().decode(AskProposalOutcome.self, from: kept) == outcome)
         }

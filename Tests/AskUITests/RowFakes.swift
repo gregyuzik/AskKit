@@ -51,7 +51,7 @@ import Testing
         onFollowUp: { _ in }, onCoaching: { _ in }, onDecline: { _ in }, onRerollPick: {},
         onRetry: {}, onStop: {}, onWaitRowFocused: {}, onEndingHeard: {}, onRate: { _ in },
         onCopy: { _ in }, onCopyAnswer: {}, onEdit: {},
-        onAskAgain: {}, showsMenuTip: showsMenuTip, evidenceExpansion: .constant(true), onConfirmProposal: {},
+        onAskAgain: {}, showsMenuTip: showsMenuTip, evidenceExpansion: .constant(true), onConfirmProposal: { _ in },
         onHandOffProposal: { true }, onDeclineProposal: {}, onProposalOutcomeFocused: {}
     )
 }

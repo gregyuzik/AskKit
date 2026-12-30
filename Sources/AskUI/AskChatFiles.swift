@@ -24,7 +24,7 @@ nonisolated protocol AskThreadFile<Row>: Sendable {
     func setAsideIfNotAThread() async -> Bool
     func setAside() async -> Bool
     @discardableResult
-    func settleProposal(of id: UUID, with outcome: AskProposalOutcome) async -> Bool
+    func settleProposal(of id: UUID, with state: AskProposalState) async -> Bool
     func removeEverySetAside() async -> Set<String>
     func removeSetAside(named names: Set<String>) async -> Set<String>
 }
@@ -50,7 +50,7 @@ nonisolated protocol AskChatArchive<Row>: Sendable {
     func fileProvisionally(_ entries: [AskThreadEntry<Row>], as id: UUID, at now: Date) async -> AskThreadSummary?
     @discardableResult func endProvisional(removing: Bool) async -> Bool
     @discardableResult
-    func settleProposal(of id: UUID, with outcome: AskProposalOutcome) async -> Bool
+    func settleProposal(of id: UUID, with state: AskProposalState) async -> Bool
     @discardableResult func remove(_ id: UUID) async -> Bool
     @discardableResult func removeAll() async -> Bool
 }

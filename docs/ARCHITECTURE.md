@@ -1114,7 +1114,7 @@ New Chat files the finished turns into `AskThreadArchive`:
   turns' dates tell;
 - New Chat and an open file the chat on screen in one write, which takes a provisional filing's place; an
   open files it again, each filing replacing the last, while the reader marks it meanwhile (a verdict,
-  a card's answer).
+  a card's answer, an undo).
 
 The History button lists these chats, opens one, and deletes one or all. A chat deleted while it opens
 opens nothing, and the chat on screen stays as it was.
@@ -1213,7 +1213,8 @@ the app gave itself.
 The answer carries the proposal to its card in the host's words, never the model's: written from
 the row it acts on or, with none (a reminder), showing what it will keep as it will keep it, the model's
 reading of the request clamped inside the host's words. The button's label is the host's alone, and only
-the reader's tap reaches `AskDomain.perform(_:)`. A `.handOff` proposal never reaches `perform`:
+the reader's tap reaches `AskDomain.performWithUndo(_:)`, whose default calls `perform(_:)`. A `.handOff`
+proposal never reaches either:
 confirming it opens the host's own editor, through the `askDraftOpener` environment value (an
 `AskDraftOpenAction` over the host's `AskDraftRouter`). Its receipt says confirming opens a form
 (`AskProposal.handOffReceipt`), and with no opener the card's action is disabled. (A
@@ -1223,7 +1224,7 @@ turn has no card to confirm on, so a domain leaves proposing tools out of it.
 `AskSettingTool`, `change_setting`, is AskKit's own proposing tool, for the host's on/off settings. The
 host lists the ones Ask may change (`AskSetting`), and the tool's schema gives the model their ids as a
 closed list, so no question reaches a setting the host left out. The card carries an `AskSettingRequest`,
-which the host's `perform(_:)` applies to the same list. A setting already as asked gets no card, nor
+which the host's `performWithUndo(_:)` applies to the same list and its `undo(_:of:)` puts back. A setting already as asked gets no card, nor
 does one whose own check says why it can't change now.
 
 A proposal is carried out at most once for each yes. The yes is saved with the turn
@@ -1240,6 +1241,34 @@ aside beside the thread or held in its place. The turn has the same id in each o
 back with its yes still out and nothing in the process carrying it out, as after an app quit, takes no
 tap and says that it can't tell, since its outcome is unknown and confirmed again it could be done twice.
 So does one whose outcome this build can't decode, such as a case a later AskKit wrote.
+
+**What a card did can be undone from it, on any turn, for as long as the chat is kept.** The host returns an
+undo value with the line (`AskPerformed`), which is saved with the turn (`AskUndoRecord`), and AskKit hands
+both back to `AskDomain.undo(_:of:)` when the reader asks. AskKit can't know what else has changed since, so
+the host compares and may refuse with a line of its own: the change stands, the card says why under what it
+did, and Undo is offered again.
+
+- **At most once for each time it is asked**, by a yes's rule. `.undoing` is saved before the host is asked;
+  a write the disk refuses, or whose chat ends first, undoes nothing; and one read back with nothing carrying
+  it out says it can't tell and takes no tap. A redo is a yes: `.performing` is saved, and
+  `performWithUndo(_:)` called again.
+- **One at a time.** Undos and redos run in the order they were chosen, whichever turn each is for, since
+  a later change can rest on an earlier one. Each checks its card again when its turn comes, so a Redo
+  chosen while its undo is still out waits for it, and does nothing if the host refused.
+  `AskConversationStore.undoChanges(_:undoManager:)` takes several turns' changes back, the newest first.
+- **The card and the system's undo stack say the same** (`AskUndoStack`). A change is an entry on the undo
+  stack of the window its card was confirmed in, named for the card's button. The card's Undo goes through
+  that stack, so it leaves a Redo as Command-Z does, and brings its entry to the top first, from under
+  whatever was done since. An entry whose undo or redo came to nothing goes, and so do all a chat's entries
+  when it leaves the screen or its store is let go. A chat read back starts with none, since an undo stack
+  lasts for a window: its cards' own Undo still works.
+  On the Mac the composer keeps the focus and undoes its own typing first, so what it held is forgotten as it
+  is sent (`AskSentTyping`): Command-Z after a card's yes is the card's.
+- **The model is told**, as of every other outcome: "It was confirmed and done, then undone".
+- **An earlier AskKit reads the file.** A change keeps the outcome `.confirmed` it had, with the undo record
+  in a key of its own that an earlier version leaves out: it shows the change as done, with no Undo. It reads
+  `.undoing` and `.undone` as the unknown outcome above. A turn it saves again loses the record, and with it
+  the Undo.
 
 ### An answer for an App Intent
 
@@ -1841,13 +1870,14 @@ what it is.
     alert, which VoiceOver reads: "Couldn't open “…”".
   - Edit & Resend sends it to the field, as does a tap on the face in a host's slot, held until the
     composer comes up over the face, which is then hidden from VoiceOver.
-  - After the reader's yes or not now, the card moves it to its outcome line once that line is in the
+  - After the reader's yes, not now or Undo, the card moves it to its outcome line once that line is in the
     tree, and VoiceOver reads the outcome there; if the focus isn't on the line a beat after the outcome
     came, the screen announces it. A hand-off moves and announces nothing: the host's editor takes the
     focus. The request is the store's (`proposalOutcomeFocus`), not the card's, so a question asked
     while the app works drops it, and a card the thread rebuilt meanwhile still takes it. The screen
-    speaks `proposalAnnouncement` for nothing else; the store publishes it for a host whose own control
-    confirms or declines a proposal.
+    speaks `proposalAnnouncement` for nothing else but an undo or a redo the system's own command asked for,
+    which has no button to take the focus from, and scrolls that window's thread to the card; the store
+    publishes it for a host whose own control confirms, declines or undoes a proposal.
 - **Identifiers.** Every control has an `ask.*` identifier (`AskAccessibility`), so one UI-test recipe
   drives every host, the history sheet's search field excepted: `searchable` takes none.
 - **A bare button says for itself what a system control says on its own** (`AskBareButton.swift`), each
@@ -2048,7 +2078,8 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    those first words (`AskEngine.restartFloor`); with less, the failure renders beneath the prose
    instead. The grounded retry reports `.restarted` too but takes nothing back: it runs only under
    `.retrieval`, which never draws ungrounded prose. A card's buttons, and AskKit's line over them, go once
-   the reader has answered: they say what can still be done, not what was said.
+   the reader has answered: they say what can still be done, not what was said. An undone card says so in
+   place of what it did, since that is no longer so, and an undo that came to nothing says why under it.
 
    *Why:* text that changes or vanishes while someone reads it teaches them to trust nothing on screen.
 6. **A session's tool set is fixed for its life, and a warm session only ever starts a new session.
@@ -2309,6 +2340,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
 - **pill**: the "Jump to Latest" button (`AskJumpToLatestPill`).
 - **proposal**: an action a tool offers (`AskProposal`), which the app carries out, or hands to its own
   editor, only once the reader confirms its card, which in a conversation is the whole answer.
+- **undo record**: what a card keeps of a change it made so it can be undone (`AskUndoRecord`): the host's
+  undo value, how often it was asked for, and why the last undo or redo came to nothing.
 - **question kind**: what kind of question the model says it answered (`AskQuestionKind`), one of
   eleven words such as `count` and `pick`, which decides whether the answer shows tiles (house rule 7).
   A domain names its kinds by their static members (`questionKinds`); a chat file keeps each as its

@@ -798,7 +798,65 @@ nonisolated public protocol AskDomain: Sendable {
     /// The default throws: a domain that proposes nothing is never asked, and
     /// one that proposes without saying how to perform fails on the card
     /// rather than claiming it succeeded.
+    ///
+    /// Write `performWithUndo(_:)` instead for a change the reader can undo.
     func perform(_ proposal: AskProposal) async throws -> String?
+
+    /// Carry out a proposal the reader confirmed, as `perform(_:)` does, and
+    /// return the card's line with what takes the change back, which gives the
+    /// card its Undo.
+    ///
+    ///     func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
+    ///         let was = try await library.shelf(of: book)
+    ///         try await library.move(book, to: .lent)
+    ///         return AskPerformed("Marked as lent.", undo: ShelfUndo(was: was, wrote: .lent))
+    ///     }
+    ///
+    /// AskKit calls this one, whose default returns `perform(_:)`'s line and
+    /// no undo. A domain with changes of both kinds writes only this, and
+    /// returns `AskPerformed(line)` for one that can't be undone. Everything
+    /// `perform(_:)` says of when it is called, where it runs and what to
+    /// throw holds here.
+    ///
+    /// **Called again for a redo**, the system's Redo after an undo: the
+    /// change is made as if for the first time, and returns an undo value of
+    /// its own.
+    func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed
+
+    /// Take back what `proposal` did, and return the line the card then shows,
+    /// or nil for "Undone".
+    ///
+    /// `performed` is what `performWithUndo(_:)` returned, and its value reads
+    /// back with `performed.undo(as:)`. It can be weeks old, from an earlier
+    /// version of the app and a chat opened again.
+    ///
+    /// **Compare before putting anything back.** The reader, or another
+    /// device, can have changed the same thing since. Keep in the undo value
+    /// what the change wrote, and where what is there now is something else,
+    /// throw `AskProposalFailure` with a line that says so, having changed
+    /// nothing:
+    ///
+    ///     func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
+    ///         guard let undo = performed.undo(as: ShelfUndo.self) else { throw AskProposalFailure() }
+    ///         guard try await library.shelf(of: book) == undo.wrote else {
+    ///             throw AskProposalFailure(line: String(localized: "This was edited since, so it was left as it is."))
+    ///         }
+    ///         try await library.move(book, to: undo.was)
+    ///         return nil
+    ///     }
+    ///
+    /// The card shows the line under what it did, which still stands, and
+    /// offers Undo again.
+    ///
+    /// **At most once for each time it is asked**, by the rule `perform(_:)`
+    /// follows: the store saves that the reader asked
+    /// (`AskProposalOutcome.undoing`) before it calls this, off the main
+    /// actor, and an undo the app quit during reads back as unknown and takes
+    /// no tap. The undos of a chat are carried out one after another.
+    ///
+    /// The default throws. It is never called for a change made with no undo
+    /// value, which the default `performWithUndo(_:)` makes.
+    func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String?
 
     // MARK: Optional hooks
 
@@ -975,6 +1033,17 @@ nonisolated extension AskDomain {
     /// Throws `AskProposalFailure` with no line, so the card reads the generic
     /// failure rather than a success nothing performed.
     public func perform(_ proposal: AskProposal) async throws -> String? {
+        throw AskProposalFailure()
+    }
+
+    /// What `perform(_:)` does, with its line and no undo.
+    public func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
+        AskPerformed(try await perform(proposal))
+    }
+
+    /// Throws `AskProposalFailure` with no line, so the card says it couldn't
+    /// be undone rather than that it was.
+    public func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
         throw AskProposalFailure()
     }
 

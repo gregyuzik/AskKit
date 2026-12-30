@@ -39,7 +39,7 @@ import AskUI
     /// A host's own button asking Another pick through the store: its engine
     /// runs the question as a reroll, not as a typed question.
     @MainActor
-    @Test func aRerollAHostAsksTheStoreReachesItsEngineAsAReroll() async {
+    @Test func aRerollAHostAsksTheStoreReachesItsEngineAsAReroll() async throws {
         let engine = TurnModeEngine(status: AskModelStatus())
         let store = AskConversationStore(domain: TurnModeDomain(), engine: engine)
         store.ask("What else should I play?", origin: .reroll)
@@ -50,6 +50,13 @@ import AskUI
         }
         #expect(engine.modes.withLock { $0 } == [.reroll])
         #expect(store.turns.map(\.origin) == [.reroll])
+        // The card's calls a host's own control makes, on a turn with no card.
+        let turn = try #require(store.turns.last)
+        let manager = UndoManager()
+        store.confirmProposal(turn, undoManager: manager)
+        store.undoProposal(turn, undoManager: manager)
+        #expect(!store.canUndoProposal(turn) && store.undoableTurns.isEmpty && !manager.canUndo)
+        #expect(await store.undoChanges(store.turns, undoManager: manager).isEmpty)
         store.stop()
     }
     #endif

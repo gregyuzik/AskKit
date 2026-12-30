@@ -1,0 +1,192 @@
+import Foundation
+import Testing
+
+@testable import AskCore
+
+/// The value a host's change comes back with, and the rules a turn's yes,
+/// undo and redo follow, apart from the store that saves them.
+@Suite(.hangBackstop) struct AskUndoTests {
+    nonisolated private struct Shelf: Codable, Equatable {
+        let was: String
+        let wrote: String
+    }
+
+    private static let shelf = Shelf(was: "office", wrote: "lent")
+    private typealias Entry = AskThreadEntry<Record>
+    nonisolated private struct Record: AskRow {
+        let id: String
+        var displayTitle: String { id }
+    }
+
+    // MARK: - What a change comes back with
+
+    @Test func anUndoValueComesBackAsTheDomainsOwn() {
+        let performed = AskPerformed("Marked as lent.", undo: Self.shelf)
+        #expect(performed.line == "Marked as lent." && performed.hasUndo)
+        #expect(performed.undo(as: Shelf.self) == Self.shelf)
+        #expect(performed.undo(as: [Int].self) == nil, "another version's type reads as none, and never throws")
+        #expect(!AskPerformed("Marked as lent.").hasUndo)
+        #expect(AskPerformed(nil).undo(as: Shelf.self) == nil)
+    }
+
+    /// The change is made by the time its undo value is: one AskKit can't keep
+    /// costs the card its Undo, never its line.
+    @Test func anUndoValueThatCantBeKeptCostsOnlyTheUndo() throws {
+        for performed in [
+            AskPerformed("Done.", undo: Double.infinity), AskPerformed("Done.", undo: Data("{}".utf8)),
+            AskPerformed("Done.", undo: String(repeating: "a", count: AskProposal.maxPayloadBytes - 1))
+        ] {
+            #expect(performed.line == "Done." && !performed.hasUndo)
+        }
+        // Two quotes more than the text, and at the cap to the byte.
+        #expect(AskPerformed("Done.", undo: String(repeating: "a", count: AskProposal.maxPayloadBytes - 2)).hasUndo)
+    }
+
+    // MARK: - A yes, an undo and a redo
+
+    private static let done = AskProposalState(.performing).done(AskPerformed("Lent.", undo: shelf))
+
+    @Test func aChangeWithAnUndoGoesBackAndForth() throws {
+        #expect(Self.done.outcome == .confirmed("Lent.") && Self.done.canUndo && !Self.done.canRedo)
+        #expect(Self.done.askedToRedo == nil)
+
+        let undoing = try #require(Self.done.askedToUndo)
+        #expect(undoing.outcome == .undoing && undoing.isOut && !undoing.canUndo)
+        #expect(undoing.askedToUndo == nil && undoing.askedToRedo == nil, "one at a time")
+        // The host is handed what it returned.
+        #expect(undoing.performed?.line == "Lent." && undoing.performed?.undo(as: Shelf.self) == Self.shelf)
+
+        let undone = undoing.undone("Back on the shelf.")
+        #expect(undone.outcome == .undone("Back on the shelf.") && undone.canRedo && !undone.canUndo)
+        #expect(undone.askedToUndo == nil)
+
+        let redoing = try #require(undone.askedToRedo)
+        #expect(redoing.outcome == .performing && redoing.isOut)
+        let again = redoing.done(AskPerformed("Lent again.", undo: Self.shelf))
+        #expect(again.outcome == .confirmed("Lent again.") && again.canUndo)
+        #expect(again.askedToUndo?.undo?.asked == 3)
+    }
+
+    @Test func aChangeWithNoUndoIsWrittenAsItAlwaysWas() {
+        let done = AskProposalState(.performing).done(AskPerformed("Lent."))
+        #expect(done == AskProposalState(.confirmed("Lent.")))
+        #expect(!done.canUndo && done.askedToUndo == nil)
+        #expect(AskProposalState(.performing).cameToNothing("Not on the shelf.") == AskProposalState(.failed("Not on the shelf.")))
+    }
+
+    /// The change still stands, or is still undone, and the card says why.
+    @Test func whatCameToNothingLeavesThingsAsTheyWere() throws {
+        let refused = try #require(Self.done.askedToUndo).cameToNothing("Edited since.")
+        #expect(refused.outcome == .confirmed("Lent.") && refused.undo?.refusal?.line == "Edited since.")
+        #expect(refused.canUndo, "offered again")
+        #expect(refused.askedToUndo?.performed?.undo(as: Shelf.self) == Self.shelf)
+        #expect(refused.askedToUndo?.undo?.refusal == nil, "gone as the next is asked for")
+
+        let undone = try #require(Self.done.askedToUndo).undone("Back.")
+        let failedRedo = try #require(undone.askedToRedo).cameToNothing(nil)
+        #expect(failedRedo.outcome == .undone("Back.") && failedRedo.undo?.refusal == .init(line: nil))
+        #expect(failedRedo.canRedo)
+    }
+
+    // MARK: - Two copies of a turn
+
+    private func copy(_ state: AskProposalState?) -> Entry {
+        var entry = Entry(
+            question: "Lend it?", text: "", answer: AskAnswer(text: "", proposal: AskProposal(title: "Lend it", actionLabel: "Lend")),
+            tier: .onDevice, askedAt: Date(timeIntervalSince1970: 1_750_000_000)
+        )
+        entry.proposalState = state
+        return entry
+    }
+
+    /// Each state is further on than every one before it, whichever copy is
+    /// the base: an undo that landed isn't lost to the copy that says done,
+    /// nor a redo to the one that says undone.
+    @Test func ofTwoCopiesTheOneAskedMoreIsKept() throws {
+        let undoing = try #require(Self.done.askedToUndo)
+        let undone = undoing.undone(nil)
+        let redoing = try #require(undone.askedToRedo)
+        let again = redoing.done(AskPerformed("Lent.", undo: Self.shelf))
+        let refusing = try #require(again.askedToUndo)
+        let states: [AskProposalState?] = [
+            nil, AskProposalState(.failed(nil)), AskProposalState(.performing), Self.done,
+            undoing, undone, redoing, again, refusing, refusing.cameToNothing("Edited since.")
+        ]
+        for (index, later) in states.enumerated() {
+            for earlier in states[..<index] {
+                #expect(Entry.merging([copy(later)], into: [copy(earlier)]).map(\.proposalState) == [later])
+                #expect(Entry.merging([copy(earlier)], into: [copy(later)]).map(\.proposalState) == [later])
+            }
+        }
+    }
+
+    @Test func whatCameOfAnUndoSettlesOnlyTheUndoItCameOf() throws {
+        let undoing = try #require(Self.done.askedToUndo)
+        let undone = undoing.undone(nil)
+        let entry = copy(undoing)
+        #expect(Entry.settlingProposal(of: entry.id, with: undone, in: [entry])?.first?.proposalState == undone)
+        // A copy that missed the undo being asked, its perform still out.
+        #expect(Entry.settlingProposal(of: entry.id, with: undone, in: [copy(.init(.performing))])?.first?.proposalState == undone)
+        // Not one that waits on something asked since, nor one that waits on nothing.
+        #expect(Entry.settlingProposal(of: entry.id, with: undone, in: [copy(undone.askedToRedo)]) == nil)
+        #expect(Entry.settlingProposal(of: entry.id, with: undone, in: [copy(Self.done)]) == nil)
+    }
+
+    // MARK: - On disk
+
+    /// The undo goes through the file whole, and a damaged one costs the card
+    /// its Undo and nothing else.
+    @Test func theUndoIsKeptWithTheTurn() throws {
+        let undoing = try #require(Self.done.askedToUndo)
+        for state in [Self.done, undoing, undoing.undone("Back."), undoing.cameToNothing("Edited since."), undoing.cameToNothing(nil)] {
+            let read = try JSONDecoder().decode(Entry.self, from: JSONEncoder().encode(copy(state)))
+            #expect(read.proposalState == state)
+        }
+        for damaged in [#"12"#, #"{"value":12,"asked":"x","line":[],"refusal":3}"#, "null"] {
+            let turn = #"{"question":"q","proposalOutcome":{"confirmed":{"_0":"Lent."}},"proposalUndo":\#(damaged)}"#
+            let read = try JSONDecoder().decode(Entry.self, from: Data(turn.utf8))
+            #expect(read.proposalOutcome == .confirmed("Lent.") && read.proposalState?.canUndo == false, "\(damaged)")
+        }
+    }
+
+    /// What 0.12.0 made of a turn's outcome, copied from it: its cases, and
+    /// its rule for one it can't decode.
+    private nonisolated enum OutcomeOf0120: Codable, Equatable {
+        case confirmed(String?)
+        case handedOff(String?)
+        case declined
+        case failed(String?)
+        case performing
+    }
+
+    private nonisolated struct TurnOf0120: Decodable {
+        let question: String
+        let outcome: OutcomeOf0120?
+
+        private enum CodingKeys: String, CodingKey { case question, proposalOutcome }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            question = try container.decode(String.self, forKey: .question)
+            do {
+                outcome = try container.decodeIfPresent(OutcomeOf0120.self, forKey: .proposalOutcome)
+            } catch {
+                outcome = .performing
+            }
+        }
+    }
+
+    /// A chat this version saves opens in the one before it: a change that
+    /// stands reads as done, and one undone, or being undone, as one it can't
+    /// tell about, whose card takes no tap. Neither is offered again.
+    @Test func theVersionBeforeUndoOpensAChatThisOneSaved() throws {
+        let undoing = try #require(Self.done.askedToUndo)
+        let states = [
+            Self.done, undoing, undoing.undone("Back."), undoing.cameToNothing("Edited since."),
+            try #require(undoing.undone(nil).askedToRedo)
+        ]
+        let read = try JSONDecoder().decode([TurnOf0120].self, from: JSONEncoder().encode(states.map(copy)))
+        #expect(read.map(\.outcome) == [.confirmed("Lent."), .performing, .performing, .confirmed("Lent."), .performing])
+        #expect(read.map(\.question) == states.map { _ in "Lend it?" })
+    }
+}

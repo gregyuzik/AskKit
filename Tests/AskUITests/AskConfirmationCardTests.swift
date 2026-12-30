@@ -86,6 +86,53 @@ import Testing
             #expect(AskConfirmationCard.status(for: phase) == nil, "\(phase)")
         }
     }
+
+    /// **An undone card says so with a mark of its own**, and while an undo or
+    /// a redo runs it still says what stood before the tap.
+    @Test func aCardSaysWhatStandsThroughAnUndoAndARedo() throws {
+        func status(_ phase: AskProposalPhase) throws -> [String] {
+            let status = try #require(AskConfirmationCard.status(for: phase), "\(phase)")
+            return [status.line, status.systemImage]
+        }
+        let done = try status(.done("Lent."))
+        let undone = try status(.undone("Back."))
+        #expect(done.first == "Lent." && undone.first == "Back.")
+        #expect(done.last != undone.last)
+        #expect(try status(.undoing("Lent.")) == done)
+        #expect(try status(.undoFailed(nil, done: "Lent.")) == done)
+        #expect(try status(.undoUnknown("Lent.")) == done)
+        #expect(try status(.redoing("Back.")) == undone)
+        #expect(try status(.redoFailed(nil, undone: "Back.")) == undone)
+        // A host with no line of its own.
+        #expect(try status(.undone(nil)).first == "Undone")
+    }
+
+    /// Why an undo or a redo came to nothing is said under what still stands,
+    /// in the host's words where it had some, and nothing is said there else.
+    @Test func whatCameToNothingIsSaidUnderWhatStands() {
+        #expect(AskConfirmationCard.note(for: .undoFailed("Changed since.", done: nil))?.line == "Changed since.")
+        #expect(AskConfirmationCard.note(for: .undoFailed(nil, done: nil))?.line == "Couldn’t undo that")
+        #expect(AskConfirmationCard.note(for: .undoUnknown(nil))?.line == "Can’t tell whether this was undone")
+        #expect(AskConfirmationCard.note(for: .redoFailed("It's gone.", undone: nil))?.line == "It's gone.")
+        #expect(AskConfirmationCard.note(for: .redoFailed(nil, undone: nil)) != nil)
+        for phase: AskProposalPhase in [
+            .awaiting, .performing, .done(nil), .undoing(nil), .undone(nil), .redoing(nil), .outcomeUnknown
+        ] {
+            #expect(AskConfirmationCard.note(for: phase) == nil, "\(phase)")
+        }
+    }
+
+    /// Once the card has done it, Undo is the one button: the action and Not
+    /// Now take no tap in any phase of an undo.
+    @Test func anUndoLeavesTheOfferAnswered() {
+        for phase: AskProposalPhase in [
+            .undoing(nil), .undone(nil), .undoFailed(nil, done: nil), .undoUnknown(nil),
+            .redoing(nil), .redoFailed(nil, undone: nil)
+        ] {
+            let taps = AskConfirmationTaps(phase: phase, kind: .perform, hasDraftOpener: true)
+            #expect(!taps.confirms && !taps.declines, "\(phase)")
+        }
+    }
 }
 
 #endif

@@ -199,7 +199,7 @@ public actor AskCollector<Row: AskRow> {
 
     /// Record what this turn offers to do. **Nothing is done here**: the
     /// answer carries the proposal to a card, and only the reader's tap reaches
-    /// `AskDomain.perform(_:)`. **A tool calls `AskToolContext.offer(_:)`**,
+    /// `AskDomain.performWithUndo(_:)`. **A tool calls `AskToolContext.offer(_:)`**,
     /// which records here and words what the model is told, a refusal included.
     ///
     /// **In a conversation the card is the answer**: the request ends once the

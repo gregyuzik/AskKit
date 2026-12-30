@@ -494,8 +494,9 @@ public actor AskThreadArchive<Row: AskRow> {
     }
 
     /// Write what came of a proposal into the filing that holds the turn it
-    /// was made on, `id`, in place of the `.performing` it was filed with
-    /// (`AskThreadEntry.settlingProposal`), and say whether a filing took it.
+    /// was made on, `id`, in place of the `.performing` or `.undoing` it was
+    /// filed with (`AskThreadEntry.settlingProposal`), and say whether a
+    /// filing took it.
     ///
     /// How a perform that outlasts its chat on screen, ended by New Chat or by
     /// an earlier chat opened in its place, still reaches the card: the chat
@@ -509,7 +510,7 @@ public actor AskThreadArchive<Row: AskRow> {
     /// one out (`AskThreadStore.encodeEntries(_:logger:)`): kept, it would
     /// refuse the outcome every write.
     @discardableResult
-    package func settleProposal(of id: UUID, with outcome: AskProposalOutcome) -> Bool {
+    package func settleProposal(of id: UUID, with state: AskProposalState) -> Bool {
         var settledAny = false
         // Every filing, not only those whose listed dates span the turn: a
         // list written before its chat's last filing names older dates, and a
@@ -519,7 +520,7 @@ public actor AskThreadArchive<Row: AskRow> {
         for summary in readIndex().threads where !pendingDeletions.contains(summary.id) {
             guard let url = url(for: summary.id), case let read = contents(of: url), read.droppedRows == 0,
                   case .thread(let entries, dropped: 0) = read.read,
-                  let settled = AskThreadEntry.settlingProposal(of: id, with: outcome, in: entries)
+                  let settled = AskThreadEntry.settlingProposal(of: id, with: state, in: entries)
             else { continue }
             do {
                 try write(AskThreadStore<Row>.encodeEntries(settled, logger: logger), to: url)

@@ -66,6 +66,9 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
     /// `.performing` too when an outcome was written that this build can't
     /// decode (`init(from:)`).
     public private(set) var proposalOutcome: AskProposalOutcome?
+    /// What takes the proposal's change back, and how far its undos and redos
+    /// have got. Nil, and out of the file, for a change with no undo.
+    private(set) var proposalUndo: AskUndoRecord?
     /// The photo the question was asked with: what it shows and where the
     /// host keeps it, never its pixels.
     public let photo: AskQuestionPhoto?
@@ -121,6 +124,7 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
         self.summarizedBefore = summarizedBefore
         self.feedback = feedback
         self.proposalOutcome = proposalOutcome
+        proposalUndo = nil
         self.photo = photo
         self.answerSawPhoto = answerSawPhoto
         replyReader = AskReplyReader.version
@@ -186,6 +190,8 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
         } catch {
             proposalOutcome = .performing
         }
+        // `try?`: one that is damaged costs the card its Undo, never the turn.
+        proposalUndo = try? container.decodeIfPresent(AskUndoRecord.self, forKey: .proposalUndo)
         // And again: a photo a newer build described differently costs the
         // thumbnail and the line under the question, never the turn.
         photo = try? container.decodeIfPresent(AskQuestionPhoto.self, forKey: .photo)
@@ -298,30 +304,26 @@ nonisolated extension AskThreadEntry {
     }
 
     /// This copy of a turn with what `other`'s settled that this one hadn't:
-    /// a proposal's outcome further on, or a verdict where this one has none.
+    /// a proposal further on (`AskProposalState.isFurther(_:than:)`), or a
+    /// verdict where this one has none.
     /// Two verdicts that differ keep this one's. Everything else is this
     /// copy's: a copy, so a field added later is kept too.
     private func settled(with other: Self) -> Self {
         var settled = self
-        if Self.progress(of: other.proposalOutcome) > Self.progress(of: proposalOutcome) {
-            settled.proposalOutcome = other.proposalOutcome
+        if AskProposalState.isFurther(other.proposalState, than: proposalState) {
+            settled.proposalState = other.proposalState
         }
         if feedback == nil { settled.feedback = other.feedback }
         return settled
     }
 
-    /// How far on a proposal's outcome is. A failure is offered again, so
-    /// every other outcome is further. A perform nothing has answered yet is
-    /// further than a failure too: the failure can be the attempt before the
-    /// reader confirmed again, and offered again on it, the action could be
-    /// done twice. So of two copies, one that says a perform is out wins over
-    /// a failure, and gives way only to what came of it.
-    private static func progress(of outcome: AskProposalOutcome?) -> Int {
-        switch outcome {
-        case nil: 0
-        case .failed: 1
-        case .performing: 2
-        case .confirmed, .handedOff, .declined: 3
+    /// Where the turn's proposal stands, or nil while nobody has answered it:
+    /// the outcome and the undo record, read and written together.
+    package var proposalState: AskProposalState? {
+        get { proposalOutcome.map { AskProposalState($0, undo: proposalUndo) } }
+        set {
+            proposalOutcome = newValue?.outcome
+            proposalUndo = newValue?.undo
         }
     }
 
@@ -337,26 +339,28 @@ nonisolated extension AskThreadEntry {
         )
         replaced.id = id
         replaced.replyReader = replyReader
+        replaced.proposalUndo = proposalUndo
         return replaced
     }
 
-    /// `entries` with what came of the proposal made on the turn `id` in place
-    /// of the `.performing` it was written with, or nil where none of them is
-    /// that turn waiting on its perform.
+    /// `entries` with what came of the yes, the undo or the redo asked for on
+    /// the turn `id`, in place of the `.performing` or `.undoing` it was
+    /// written with, or nil where none of them is that turn waiting on it
+    /// (`AskProposalState.settles(_:)`).
     ///
-    /// How a perform that returns once its turn has left the screen writes
-    /// its outcome into the copy of the chat that holds the turn now: replaced
-    /// outright rather than joined (`merging`), since a failure is further
-    /// back than a perform that is out, and this one is the perform's own
-    /// answer.
+    /// How a perform or an undo that returns once its turn has left the screen
+    /// writes its outcome into the copy of the chat that holds the turn now:
+    /// replaced outright rather than joined (`merging`), since a failure is
+    /// further back than a perform that is out, and this one is the perform's
+    /// own answer.
     ///
     /// By id alone, where a join of two copies has another way to know a turn
     /// (`isSameTurn(as:)`): a copy that says this perform is out was written
     /// by the process carrying it out, with the turn's id.
-    package static func settlingProposal(of id: UUID, with outcome: AskProposalOutcome, in entries: [Self]) -> [Self]? {
-        guard let index = entries.firstIndex(where: { $0.id == id && $0.proposalOutcome == .performing }) else { return nil }
+    package static func settlingProposal(of id: UUID, with state: AskProposalState, in entries: [Self]) -> [Self]? {
+        guard let index = entries.firstIndex(where: { $0.id == id && state.settles($0.proposalState) }) else { return nil }
         var settled = entries
-        settled[index].proposalOutcome = outcome
+        settled[index].proposalState = state
         return settled
     }
 }
@@ -727,14 +731,14 @@ public actor AskThreadStore<Row: AskRow> {
     /// decoded, it would lose the rest, which it keeps for a build that reads
     /// them.
     @discardableResult
-    package func settleProposal(of id: UUID, with outcome: AskProposalOutcome) -> Bool {
+    package func settleProposal(of id: UUID, with state: AskProposalState) -> Bool {
         var files = setAsideFiles()
         if let url { files.append(url) }
         var settledAny = false
         for file in files {
             guard let data = try? AskStoredFile.contents(of: file),
                   case let (entries, 0, 0)? = try? Self.decodeEntries(from: data),
-                  let settled = AskThreadEntry.settlingProposal(of: id, with: outcome, in: entries)
+                  let settled = AskThreadEntry.settlingProposal(of: id, with: state, in: entries)
             else { continue }
             do {
                 try write(Self.encodeEntries(settled, logger: logger), to: file)

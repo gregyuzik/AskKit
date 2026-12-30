@@ -10,10 +10,11 @@ import os
 ///         AskSettingTool(Self.settings, context: context)
 ///     ])
 ///
-/// It changes nothing itself. The card's yes reaches `AskDomain.perform(_:)`,
-/// which hands it to the same list (`AskSettingRequest.apply(to:)`). Put the
-/// tool in a `conversationOnly` group, as any tool that offers a card
-/// (`AskProposal` says why).
+/// It changes nothing itself. The card's yes reaches
+/// `AskDomain.performWithUndo(_:)`, which hands it to the same list
+/// (`AskSettingRequest.applyWithUndo(to:)`). Put the tool in a
+/// `conversationOnly` group, as any tool that offers a card (`AskProposal`
+/// says why).
 ///
 /// **The schema is the limit.** The model fills in one of the list's ids and
 /// on or off, so it can't name a setting the app left out, and the
