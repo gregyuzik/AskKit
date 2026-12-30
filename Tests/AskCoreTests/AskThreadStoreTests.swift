@@ -371,7 +371,7 @@ import Testing
         let newer = try setAside(newerBytes, in: folder)
         let store = AskThreadStore<FakeRow>(appDirectory: "unused", url: url)
 
-        #expect(await store.settleProposal(of: waiting.id, with: .confirmed("Lent.")))
+        #expect(await store.settleProposal(of: waiting.id, with: AskProposalState(.confirmed("Lent."))))
         for file in [url, aside] {
             let (entries, dropped, droppedRows) = try AskThreadStore<FakeRow>.decodeEntries(from: Data(contentsOf: file))
             #expect(dropped == 0 && droppedRows == 0)
@@ -379,7 +379,7 @@ import Testing
         }
         #expect(try Data(contentsOf: newer) == newerBytes, "a copy holding a row this build can't read was written back")
         // Nothing else waits on it now, so a second outcome writes nothing.
-        #expect(await store.settleProposal(of: waiting.id, with: .failed(nil)) == false)
+        #expect(await store.settleProposal(of: waiting.id, with: AskProposalState(.failed(nil))) == false)
     }
 
     // MARK: - Turns that don't decode
@@ -957,14 +957,14 @@ import Testing
             Entry(question: "Lend it?", text: "Sure.", answer: AskAnswer(text: "Sure."), askedAt: asked, proposalOutcome: .performing),
             answered("And the other?", at: 1_750_000_060)
         ]
-        let settled = try #require(Entry.settlingProposal(of: chat[0].id, with: .failed(nil), in: chat))
+        let settled = try #require(Entry.settlingProposal(of: chat[0].id, with: AskProposalState(.failed(nil)), in: chat))
         #expect(settled.map(\.proposalOutcome) == [.failed(nil), nil])
         #expect(settled.map(\.question) == chat.map(\.question))
         #expect(settled.map(\.id) == chat.map(\.id))
         // Only that turn, and only while its perform is out.
-        #expect(Entry.settlingProposal(of: chat[1].id, with: .declined, in: chat) == nil)
-        #expect(Entry.settlingProposal(of: UUID(), with: .declined, in: chat) == nil)
-        #expect(Entry.settlingProposal(of: chat[0].id, with: .declined, in: settled) == nil)
+        #expect(Entry.settlingProposal(of: chat[1].id, with: AskProposalState(.declined), in: chat) == nil)
+        #expect(Entry.settlingProposal(of: UUID(), with: AskProposalState(.declined), in: chat) == nil)
+        #expect(Entry.settlingProposal(of: chat[0].id, with: AskProposalState(.declined), in: settled) == nil)
     }
 
     private func answered(_ question: String, at seconds: TimeInterval?) -> Entry {

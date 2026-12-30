@@ -74,7 +74,7 @@ import Testing
         let other = try #require(await archive.archive(chat(["Anything from 1969?"], from: Date(timeIntervalSince1970: 3_000_000))))
         let summary = try #require(await archive.archive(entries))
 
-        #expect(await archive.settleProposal(of: entries[1].id, with: .confirmed("Lent.")))
+        #expect(await archive.settleProposal(of: entries[1].id, with: AskProposalState(.confirmed("Lent."))))
         guard case .thread(let read, 0) = await archive.entries(for: summary.id) else {
             Issue.record("the filing reads back whole")
             return
@@ -83,8 +83,8 @@ import Testing
         // The list is as it was, and so is every other chat.
         #expect(await archive.summaries().map(\.id) == [other.id, summary.id])
         // Settled, there is no perform left out to write over.
-        #expect(await !archive.settleProposal(of: entries[1].id, with: .failed(nil)))
-        #expect(await !archive.settleProposal(of: UUID(), with: .declined))
+        #expect(await !archive.settleProposal(of: entries[1].id, with: AskProposalState(.failed(nil))))
+        #expect(await !archive.settleProposal(of: UUID(), with: AskProposalState(.declined)))
     }
 
     @Test func theChatAskedInLastIsListedFirst() async throws {
@@ -648,7 +648,7 @@ import Testing
         let filed = file(for: summary.id, in: directory)
         let written = try withARowANewerBuildWrote(in: filed)
 
-        #expect(await archive.settleProposal(of: entries[1].id, with: .confirmed("Lent.")) == false)
+        #expect(await archive.settleProposal(of: entries[1].id, with: AskProposalState(.confirmed("Lent."))) == false)
         #expect(try Data(contentsOf: filed) == written)
     }
 
@@ -714,7 +714,7 @@ import Testing
         turns[1]["answer"] = answer
         try JSONSerialization.data(withJSONObject: turns).write(to: filed)
 
-        #expect(await archive.settleProposal(of: entries[1].id, with: .confirmed("Lent.")))
+        #expect(await archive.settleProposal(of: entries[1].id, with: AskProposalState(.confirmed("Lent."))))
         guard case .thread(let read, 0) = await archive.entries(for: summary.id) else {
             Issue.record("the filing reads back whole")
             return

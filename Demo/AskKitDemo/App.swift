@@ -240,6 +240,7 @@ final class DemoHost {
             forgetEveryChat(appDirectory: DemoDomain.appDirectory)
             forgetEveryChat(appDirectory: DemoAssistantDomain.appDirectory)
             defaults.removeObject(forKey: DemoDomainChoice.defaultsKey)
+            defaults.removeObject(forKey: DemoLoans.defaultsKey)
         }
         #endif
         let remembersChoice = !arguments.contains(DemoLaunchArgument.resetThread)
@@ -415,9 +416,12 @@ final class DemoAsk<Domain: AskDomain> {
 }
 
 extension DemoAsk where Domain == DemoDomain {
-    /// The library: thirty things behind one search.
+    /// The library: thirty things behind one search, and the books lent out.
     convenience init(seam: any AskModelSeam) {
-        self.init(domain: DemoDomain(), scenarios: DemoDomain.scenarios, seam: seam)
+        let keepsLoans = !CommandLine.arguments.contains(DemoLaunchArgument.resetThread)
+        self.init(
+            domain: DemoDomain(loans: DemoLoans(defaults: keepsLoans ? .standard : nil)), scenarios: DemoDomain.scenarios, seam: seam
+        )
     }
 }
 

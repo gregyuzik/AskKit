@@ -2604,6 +2604,161 @@
         }
       }
     },
+    "This setting was changed since, so it was left as it is." : {
+      "comment" : "Line on the Ask card when the reader chose Undo on a change to one of the app's settings, and the setting has been changed again since then, so Undo did nothing.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم تغيير هذا الإعداد منذ ذلك الحين، لذلك تُرك على حاله."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toto nastavení bylo mezitím změněno, proto zůstalo tak, jak je."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne indstilling er blevet ændret siden da, så den er ladt stå, som den er."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Einstellung wurde seitdem geändert, deshalb bleibt sie unverändert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This setting was changed since, so it was left as it is."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este ajuste se ha cambiado desde entonces, así que se ha dejado como está."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta configuración se cambió desde entonces, así que se dejó como está."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce réglage a été modifié depuis, il a donc été laissé tel quel."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ההגדרה שונתה מאז, ולכן נשארה כפי שהיא."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pengaturan ini telah diubah sejak itu, jadi dibiarkan apa adanya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa impostazione è stata modificata nel frattempo, quindi è stata lasciata com’è."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この項目はその後変更されたため、そのままにしました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 항목은 그 후 변경되어 그대로 두었습니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innstillingen er endret siden da, så den er latt stå som den er."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze instelling is sindsdien gewijzigd, dus die is ongewijzigd gelaten."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To ustawienie zostało od tego czasu zmienione, więc pozostawiono je bez zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este ajuste foi alterado depois, por isso foi deixado como está."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот параметр с тех пор изменили, поэтому его оставили как есть."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här inställningen har ändrats sedan dess, så den har lämnats som den är."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "การตั้งค่านี้เปลี่ยนไปตั้งแต่นั้นแล้ว จึงคงไว้ตามเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu ayar sonradan değiştirildiği için olduğu gibi bırakıldı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей параметр з того часу змінено, тож його залишено без змін."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cài đặt này đã được thay đổi sau đó, nên được giữ nguyên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此设置之后已有更改，因此保持原样。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此設定之後已有更改，因此保持原樣。"
+          }
+        }
+      }
+    },
     "Turn Off" : {
       "comment" : "Button on the Ask card that turns one of the app's settings off.",
       "localizations" : {
@@ -3225,5 +3380,5 @@
       }
     }
   },
-  "version" : "1.1"
+  "version" : "1.3"
 }

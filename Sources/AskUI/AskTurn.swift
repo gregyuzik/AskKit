@@ -150,11 +150,15 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// anything: `.performing` from their yes until the app says what came of
     /// it, written to disk with the turn so the yes outlives the screen.
     public internal(set) var proposalOutcome: AskProposalOutcome?
-    /// This process is carrying out the proposal the reader confirmed: on the
-    /// turn they confirmed it on, and on the same turn read back in its chat
-    /// opened again before the app said what came of it. False on a turn read
-    /// back where nothing is carrying it out, such as after an app quit, whose
-    /// `.performing` then reads as an outcome nobody knows.
+    /// What takes the proposal's change back, and how far its undos and redos
+    /// have got. Nil for a change with no undo.
+    var proposalUndo: AskUndoRecord?
+    /// This process is carrying out the proposal the reader confirmed, or an
+    /// undo or a redo of it: on the turn they chose it on, and on the same
+    /// turn read back in its chat opened again before the app said what came
+    /// of it. False on a turn read back where nothing is carrying it out, such
+    /// as after an app quit, whose `.performing` or `.undoing` then reads as
+    /// an outcome nobody knows.
     public internal(set) var isPerformingProposal = false
     /// Whether the model answering was sent the photo: the pixels went with the
     /// question to the tier answering, as they go to either tier. Set each
@@ -236,6 +240,16 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// before a word would settle as an "answer" with no prose and no tiles,
     /// a bare "From 40 items" where **Try Again** belongs.
     public var hasContent: Bool { !text.isEmpty }
+
+    /// Where the turn's proposal stands, or nil while nobody has answered it:
+    /// the outcome and the undo record, read and written together.
+    var proposalState: AskProposalState? {
+        get { proposalOutcome.map { AskProposalState($0, undo: proposalUndo) } }
+        set {
+            proposalOutcome = newValue?.outcome
+            proposalUndo = newValue?.undo
+        }
+    }
 
     /// Whether there is anything to ask again: the question's words, or its
     /// photo while this process has the pixels. A photo sent alone and read
@@ -331,6 +345,7 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
             answerSawPhoto: answerSawPhoto
         )
         entry.id = id
+        entry.proposalState = proposalState
         return entry
     }
 
@@ -366,7 +381,8 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
         stopped = entry.stopped
         summarizedBefore = entry.summarizedBefore
         feedback = entry.feedback
-        proposalOutcome = entry.proposalOutcome
+        proposalOutcome = entry.proposalState?.outcome
+        proposalUndo = entry.proposalState?.undo
         answerSawPhoto = entry.answerSawPhoto
         // Re-rendered from the typed error where the thread carries one, so a
         // reader who changed device language doesn't find the old locale's
@@ -467,6 +483,7 @@ nonisolated extension AskTurn: Equatable {
             && lhs.revision == rhs.revision
             && lhs.feedback == rhs.feedback
             && lhs.proposalOutcome == rhs.proposalOutcome
+            && lhs.proposalUndo == rhs.proposalUndo
             && lhs.isPerformingProposal == rhs.isPerformingProposal
             && lhs.photo == rhs.photo
             && lhs.photoImage === rhs.photoImage

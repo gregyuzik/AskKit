@@ -139,7 +139,8 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     /// line isn't built again whenever the row is; left out of `==` with the
     /// callbacks, since `isEvidenceExpanded` carries its value.
     let evidenceExpansion: Binding<Bool>
-    let onConfirmProposal: () -> Void
+    let onConfirmProposal: (UndoManager?) -> Void
+    var onUndoProposal: (UndoManager?) -> Void = { _ in }
     let onHandOffProposal: () -> Bool
     let onDeclineProposal: () -> Void
     /// The proposal's outcome line has asked for the focus
@@ -469,9 +470,11 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                         )
                     }
                     AskConfirmationCard(
-                        proposal: proposal, phase: proposalPhase, accent: accent,
+                        proposal: proposal, phase: proposalPhase,
+                        canUndo: turn.proposalState?.canUndo == true, accent: accent,
                         awaitsOutcome: awaitsProposalOutcome || waitRowHandoff == .outcome,
                         onConfirm: onConfirmProposal,
+                        onUndo: onUndoProposal,
                         onHandOff: onHandOffProposal,
                         onDecline: onDeclineProposal,
                         onOutcomeFocused: {

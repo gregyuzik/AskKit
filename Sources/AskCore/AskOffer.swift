@@ -15,7 +15,8 @@ nonisolated extension AskToolContext {
     ///
     /// Call it inside the tool's own `withToolCall(_:_:)`, once the tool knows
     /// there is something to offer. It changes nothing of the app's: the card
-    /// waits for the reader's tap, which reaches `AskDomain.perform(_:)`.
+    /// waits for the reader's tap, which reaches
+    /// `AskDomain.performWithUndo(_:)`.
     ///
     /// **In a conversation the card is the whole answer.** The model writes
     /// nothing once one is up, and AskKit puts a line of its own above it,

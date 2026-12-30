@@ -163,15 +163,36 @@ nonisolated struct AskConversation<Row: AskRow>: Sendable {
         return record.dropLast() + [newest]
     }
 
+    /// The exchanges of the session's opening that were a card alone, as its
+    /// transcript tells them. No later one joins them: a turn that ends at a
+    /// card is the last on its session.
+    var toldCards: [AskThreadTail] = []
+
+    /// Whether the session's transcript tells of `card`, which the record can
+    /// have let go of since.
+    func tells(of card: AskProposal.ID) -> Bool { toldCards.contains { $0.card?.id == card } }
+
+    /// Whether what the session was told of its cards still stands, now that
+    /// `outcomes` came of them. A change undone since reads in the transcript
+    /// as done, and nothing written there can be taken back.
+    private func tellsTheTruth(of outcomes: [AskProposal.ID: AskProposalOutcome]) -> Bool {
+        toldCards.allSatisfy { told in
+            guard let card = told.card, let outcome = outcomes[card.id] else { return true }
+            return told.settled(with: outcome) == told
+        }
+    }
+
     /// Whether this can carry the next question on `tier`: the rule a kept
-    /// conversation continues by (`AskContinuation.shouldContinue`), and not
-    /// due to roll over (`shouldRollOver`). One predicate, so a turn and the
-    /// warm ahead of it never disagree about which session the next question
-    /// runs on.
+    /// conversation continues by (`AskContinuation.shouldContinue`), what its
+    /// session was told of the thread's cards still true (`tellsTheTruth`),
+    /// and not due to roll over (`shouldRollOver`). One predicate, so a turn
+    /// and the warm ahead of it never disagree about which session the next
+    /// question runs on.
     func canGoOn(
-        on tier: AskTier, deadline: ContinuousClock.Instant, setup: AskEngineSetup<some AskDomain>
+        on tier: AskTier, deadline: ContinuousClock.Instant, setup: AskEngineSetup<some AskDomain>,
+        knowing outcomes: [AskProposal.ID: AskProposalOutcome]
     ) async -> Bool {
-        guard AskContinuation.shouldContinue(
+        guard tellsTheTruth(of: outcomes), AskContinuation.shouldContinue(
             keptTier: self.tier,
             servable: [tier],
             turns: turns,

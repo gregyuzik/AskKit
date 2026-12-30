@@ -228,6 +228,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// under `askDrawsAtRest`, which takes that answer without the system's.
     private var reduceMotion: Bool { systemReducesMotion || drawsAtRest }
     @Environment(\.scenePhase) private var scenePhase
+    /// The window's, to tell its own Undo from another window's
+    /// (`AskConversationStore.systemUndo`).
+    @Environment(\.undoManager) private var undoManager
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Whether the host rests the composer in its tab bar's slot
     /// (`askComposerSlot`), which keeps this screen's own composer down until
@@ -771,6 +774,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // while the composer has focus.
             #if os(iOS) || os(visionOS)
             if thinking { putKeyboardAway() }
+            #else
+            if thinking, isComposerFocused, store.draft.isEmpty { AskSentTyping.forget(in: undoManager) }
             #endif
         }
         .onChange(of: isComposerFocused) { _, focused in
@@ -1305,6 +1310,18 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // (`askThreadEnd`).
                 .onChange(of: follow.endRequests) { _, _ in
                     scrollThreadItself { proxy.scrollTo(askThreadEnd, anchor: .bottom) }
+                }
+                // **What the system's Undo or Redo changed is shown**, where the
+                // reader has scrolled away from its card: "Show the results of
+                // an undo or redo", to "keep people from thinking that the
+                // action had no effect" (Human Interface Guidelines, *Undo and
+                // redo*). In the window it was chosen in, and no further than
+                // it takes: a card on screen moves nothing.
+                .onChange(of: store.systemUndo) { _, undo in
+                    guard let undo, let undoManager, undo.manager == ObjectIdentifier(undoManager),
+                          follow.isScrollable else { return }
+                    follow.endGlide()
+                    scrollThreadItself { proxy.scrollTo(undo.turn) }
                 }
                 .onChange(of: jumpRequest) { _, _ in
                     // The stack's bottom, not the foot inside it:

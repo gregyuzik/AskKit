@@ -11,21 +11,40 @@ import Testing
 // together. Built here with none of the package's settings, as a host's target
 // may be.
 
+/// A book on the shelf, as the app keeps it.
+nonisolated struct AddedBook: Codable, Equatable {
+    var id = UUID()
+    var title: String
+}
+
 /// The app's own state, where its switch and its Add button write.
 @MainActor
 final class Shelf {
     static let shared = Shelf()
 
     private(set) var dailyPick = false
-    private(set) var added: [String] = []
+    private(set) var added: [AddedBook] = []
 
     func setDailyPick(_ on: Bool) {
         dailyPick = on
     }
 
-    func add(_ title: String) -> String {
-        added.append(title)
-        return "Added"
+    func add(_ title: String) -> AddedBook {
+        let book = AddedBook(title: title)
+        added.append(book)
+        return book
+    }
+
+    func rename(_ id: UUID, to title: String) {
+        guard let index = added.firstIndex(where: { $0.id == id }) else { return }
+        added[index].title = title
+    }
+
+    /// Takes a book away, unless it isn't there as it is given.
+    func remove(_ book: AddedBook) -> Bool {
+        guard let index = added.firstIndex(of: book) else { return false }
+        added.remove(at: index)
+        return true
     }
 }
 
@@ -76,17 +95,40 @@ private struct ShelfDomain: AskDomain {
         ]
     }
 
-    func perform(_ proposal: AskProposal) async throws -> String {
+    func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
         if let change = proposal.payload(as: AskSettingRequest.self) {
-            return try await change.apply(to: ShelfSettings.all)
+            return try await change.applyWithUndo(to: ShelfSettings.all)
         }
         guard let book = proposal.payload(as: NewBook.self) else { throw AskProposalFailure() }
-        return await Shelf.shared.add(book.bookTitle)
+        return AskPerformed("Added", undo: await Shelf.shared.add(book.bookTitle))
+    }
+
+    func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
+        if let change = proposal.payload(as: AskSettingRequest.self) {
+            return try await change.undo(performed, in: ShelfSettings.all)
+        }
+        guard let added = performed.undo(as: AddedBook.self), await Shelf.shared.remove(added) else {
+            throw AskProposalFailure(line: "This was edited since, so it was left as it is.")
+        }
+        return nil
     }
 
     // What the guide leaves out.
     typealias SearchArguments = BookQuery
 
+    func overview() async -> AskOverview { .empty }
+    func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String { "Answer questions about books." }
+    func search(_ arguments: BookQuery, context: AskToolContext<Book>) async throws -> String { "" }
+}
+
+private struct LineOnlyDomain: AskDomain {
+    typealias Row = Book
+    typealias SearchArguments = BookQuery
+
+    let brand = LibraryDomain().brand
+
+    func makeTools(_ context: AskToolContext<Book>) -> [any Tool] { [SearchBooks(context: context)] }
+    func perform(_ proposal: AskProposal) async throws -> String? { "Added" }
     func overview() async -> AskOverview { .empty }
     func instructions(tier: AskTier, isConversation: Bool, answerLanguage: String?) -> String { "Answer questions about books." }
     func search(_ arguments: BookQuery, context: AskToolContext<Book>) async throws -> String { "" }
@@ -118,14 +160,57 @@ private struct ShelfDomain: AskDomain {
         #expect(await context.collector.turnProposal?.id == setting.id)
 
         #expect(await !Shelf.shared.dailyPick)
-        #expect(try await !domain.perform(setting).isEmpty)
+        let turnedOn = try await perform(setting, by: domain)
+        #expect(turnedOn.hasUndo && turnedOn.line?.isEmpty == false)
         #expect(await Shelf.shared.dailyPick)
+        #expect(try await undo(turnedOn, of: setting, by: domain) == nil)
+        #expect(await !Shelf.shared.dailyPick)
+        // Changed since, it is left as it is.
+        await #expect(throws: AskProposalFailure.self) { try await undo(turnedOn, of: setting, by: domain) }
+        #expect(await !Shelf.shared.dailyPick)
 
         let next = self.context()
         let addNext = AddBook(context: next)
         #expect(try await addNext.call(arguments: NewBook(bookTitle: "Gilead")) == AskProposal.modelReceipt)
-        #expect(try await domain.perform(#require(await next.collector.turnProposal)) == "Added")
-        #expect(await Shelf.shared.added == ["Gilead"])
+        let offer = try #require(await next.collector.turnProposal)
+        let added = try await perform(offer, by: domain)
+        #expect(added.line == "Added")
+        #expect(await Shelf.shared.added.map(\.title) == ["Gilead"])
+        #expect(try await undo(added, of: offer, by: domain) == nil)
+        #expect(await Shelf.shared.added.isEmpty)
+        let again = try await perform(offer, by: domain)
+        await Shelf.shared.rename(try #require(again.undo(as: AddedBook.self)).id, to: "Home")
+        await #expect(throws: AskProposalFailure(line: "This was edited since, so it was left as it is.")) {
+            try await undo(again, of: offer, by: domain)
+        }
+        #expect(await Shelf.shared.added.map(\.title) == ["Home"])
+    }
+
+    /// Through the protocol, as AskKit calls them: a method the compiler
+    /// doesn't take for the requirement would leave AskKit the default, which
+    /// throws.
+    @concurrent private func perform(_ proposal: AskProposal, by domain: some AskDomain) async throws -> AskPerformed {
+        try await domain.performWithUndo(proposal)
+    }
+
+    @concurrent private func undo(_ performed: AskPerformed, of proposal: AskProposal, by domain: some AskDomain) async throws -> String? {
+        try await domain.undo(performed, of: proposal)
+    }
+
+    /// A domain that writes only `perform(_:)`, as one did before there was
+    /// an undo: its line reaches the card, and nothing offers to undo it.
+    @Test func aDomainWithNoUndoIsPerformedAsItWas() async throws {
+        let proposal = AskProposal(title: "Add Gilead", actionLabel: "Add")
+        let performed = try await perform(proposal, by: LineOnlyDomain())
+        #expect(performed.line == "Added" && !performed.hasUndo && performed.undo(as: AddedBook.self) == nil)
+        await #expect(throws: AskProposalFailure()) { try await undo(performed, of: proposal, by: LineOnlyDomain()) }
+    }
+
+    /// The value a change hands back, built and read off any actor.
+    @Test func whatAChangeHandsBackIsReadOffAnyActor() {
+        let book = AddedBook(title: "Gilead")
+        #expect(AskPerformed("Added", undo: book).undo(as: AddedBook.self) == book)
+        #expect(AskPerformed(nil).line == nil && !AskPerformed(nil).hasUndo)
     }
 
     /// Every value of it read, built, encoded and compared synchronously and

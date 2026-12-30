@@ -125,6 +125,11 @@ nonisolated public enum AskAccessibility {
     /// there is nothing left to tap, or above them while a failure offers the
     /// action again.
     public static let proposalOutcome = "ask.proposal.outcome"
+    /// The Undo beside what the card did.
+    public static let proposalUndo = "ask.proposal.undo"
+    /// The line under what the card did, or undid, that says why the last Undo
+    /// or Redo of it came to nothing.
+    public static let proposalUndoOutcome = "ask.proposal.undo.outcome"
     /// The photo waiting in the composer.
     public static let pendingPhoto = "ask.photo.pending"
     /// The button that takes the waiting photo back out.
@@ -248,11 +253,20 @@ nonisolated enum AskAnnouncement {
         )
     }
 
+    /// What came of the last thing asked of a proposal: why an undo or a redo
+    /// came to nothing, or else its outcome (`proposal(_:)`).
+    static func proposal(_ state: AskProposalState) -> String? {
+        guard let refusal = state.undo?.refusal else { return proposal(state.outcome) }
+        if let line = refusal.line { return line }
+        return state.canRedo ? proposal(.failed(nil)) : notUndone
+    }
+
     /// What came of a proposal, as the card says it and VoiceOver speaks it:
-    /// the app's own line where it gave one. Nil for a perform that hasn't
-    /// returned (`AskProposalOutcome.performing`): nothing has come of it yet.
-    /// A card read back with it, and nothing carrying it out, says that nobody
-    /// knows (`AskProposalPhase.outcomeUnknown`).
+    /// the app's own line where it gave one. Nil for a perform or an undo that
+    /// hasn't returned (`AskProposalOutcome.performing`, `.undoing`): nothing
+    /// has come of it yet. A card read back with one, and nothing carrying it
+    /// out, says that nobody knows (`AskProposalPhase.outcomeUnknown`,
+    /// `.undoUnknown`).
     static func proposal(_ outcome: AskProposalOutcome) -> String? {
         switch outcome {
         case .confirmed(let line):
@@ -279,9 +293,36 @@ nonisolated enum AskAnnouncement {
                 bundle: #bundle,
                 comment: "Line on the card under an Ask answer when the app could not do what the answer offered. Also spoken by VoiceOver."
             )
-        case .performing:
+        case .undone(let line):
+            line ?? String(
+                localized: "Undone",
+                bundle: #bundle,
+                comment: "Line on the card under an Ask answer once the reader chose Undo and the app put back what the card had changed, when the app gave no line of its own. Also spoken by VoiceOver."
+            )
+        case .performing, .undoing:
             nil
         }
+    }
+
+    /// The card's line, under what it did, where the reader chose Undo and the
+    /// app could not put it back and gave no line of its own: what the card
+    /// did still stands.
+    static var notUndone: String {
+        String(
+            localized: "Couldn't undo that",
+            bundle: #bundle,
+            comment: "Line on the card under an Ask answer when the reader chose Undo and the app could not put back what the card had changed, so the change still stands. Also spoken by VoiceOver."
+        )
+    }
+
+    /// The card's line, under what it did, where the reader chose Undo and
+    /// nothing says what came of it (`AskProposalPhase.undoUnknown`).
+    static var undoUnknown: String {
+        String(
+            localized: "Can't tell whether this was undone",
+            bundle: #bundle,
+            comment: "Line on the card under an Ask answer when the reader chose Undo, and the app quit before it could record whether the change was undone. It may or may not have been. \"This\" is what the card changed, such as a reminder it added. Also read by VoiceOver."
+        )
     }
 
     /// The card's line where the reader confirmed and nothing says what came
@@ -304,11 +345,19 @@ nonisolated public struct AskProposalAnnouncement: Equatable, Sendable {
     public let id: UUID
     /// What VoiceOver says, as `AskAnnouncement.proposal(_:)` words it.
     public let line: String
+    /// Whether the system's Undo or Redo brought it: no card was tapped and no
+    /// host's control either, so the screen speaks it (`AskUnclaimedEnding`).
+    let isTheSystems: Bool
 
     /// An announcement of `line`.
     public init(line: String) {
+        self.init(line: line, isTheSystems: false)
+    }
+
+    init(line: String, isTheSystems: Bool) {
         id = UUID()
         self.line = line
+        self.isTheSystems = isTheSystems
     }
 }
 

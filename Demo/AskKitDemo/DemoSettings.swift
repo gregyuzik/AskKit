@@ -72,8 +72,8 @@ struct DemoSettingsItem: ViewModifier {
 }
 
 /// The settings of the domain on screen: where `AskPrivateCloudCard` can
-/// actually be looked at, and under it, on the assistant, the reminders it has
-/// added.
+/// actually be looked at, and under it what the domain's cards have changed:
+/// the library's books on loan, or the assistant's reminders.
 ///
 /// The demo holds no Private Cloud Compute entitlement, so the card reads
 /// "isn't enabled in this build" here, and its other states only in a host that
@@ -87,7 +87,7 @@ struct DemoSettings: View {
     var body: some View {
         switch host.screen {
         case .library(let ask):
-            DemoSettingsForm(ask: ask) { EmptyView() }
+            DemoSettingsForm(ask: ask) { DemoLoanSection(loans: ask.domain.loans) }
         case .assistant(let ask):
             DemoSettingsForm(ask: ask) { DemoReminderSection(list: ask.domain.reminders) }
         }
@@ -134,6 +134,39 @@ private struct DemoSettingsForm<Domain: AskDomain, Extra: View>: View {
             extra
         }
         .task { await ask.seam.refreshStatus() }
+    }
+}
+
+/// The books out on loan, where a host's own screen would show them, each
+/// with a way to take it back that isn't the card's: a loan ended here is one
+/// the card's Undo leaves alone.
+struct DemoLoanSection: View {
+    let loans: DemoLoans
+
+    var body: some View {
+        Section {
+            let books = DemoRow.all.filter { loans.loans[$0.id] != nil }
+            if books.isEmpty {
+                Text(verbatim: "None. Ask to lend a book, and mark it with the card under the answer.")
+                    .askDeemphasizedText()
+            } else {
+                ForEach(books) { book in
+                    LabeledContent {
+                        Button {
+                            loans.takeBack(book.id)
+                        } label: {
+                            Text(verbatim: "Returned")
+                        }
+                        .accessibilityIdentifier(DemoAccessibility.returned)
+                    } label: {
+                        Text(verbatim: book.displayTitle)
+                            .accessibilityIdentifier(DemoAccessibility.loan)
+                    }
+                }
+            }
+        } header: {
+            Text(verbatim: "On Loan")
+        }
     }
 }
 

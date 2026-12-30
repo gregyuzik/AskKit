@@ -109,8 +109,8 @@ nonisolated private struct HeldThread: AskThreadFile {
         await held.making(.setAsideIfNotAThread, refusal: false) { await files.setAsideIfNotAThread() }
     }
     func setAside() async -> Bool { await held.making(.setAside, refusal: false) { await files.setAside() } }
-    func settleProposal(of id: UUID, with outcome: AskProposalOutcome) async -> Bool {
-        await held.making(.settleInThread, refusal: false) { await files.settleProposal(of: id, with: outcome) }
+    func settleProposal(of id: UUID, with state: AskProposalState) async -> Bool {
+        await held.making(.settleInThread, refusal: false) { await files.settleProposal(of: id, with: state) }
     }
     func removeEverySetAside() async -> Set<String> {
         await held.making(.removeEverySetAside) { await files.removeEverySetAside() }
@@ -143,8 +143,8 @@ nonisolated private struct HeldArchive: AskChatArchive {
     func endProvisional(removing: Bool) async -> Bool {
         await held.making(.endProvisional, refusal: false) { await files.endProvisional(removing: removing) }
     }
-    func settleProposal(of id: UUID, with outcome: AskProposalOutcome) async -> Bool {
-        await held.making(.settleInArchive, refusal: false) { await files.settleProposal(of: id, with: outcome) }
+    func settleProposal(of id: UUID, with state: AskProposalState) async -> Bool {
+        await held.making(.settleInArchive, refusal: false) { await files.settleProposal(of: id, with: state) }
     }
     func remove(_ id: UUID) async -> Bool { await held.making(.remove, refusal: false) { await files.remove(id) } }
     func removeAll() async -> Bool { await held.making(.removeAll, refusal: false) { await files.removeAll() } }

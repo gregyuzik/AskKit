@@ -233,7 +233,23 @@ nonisolated enum AskOnDiskFormatFixtures {
       {"declined": {}},
       {"failed": {"_0": "The library couldn't be reached."}},
       {"failed": {}},
-      {"performing": {}}
+      {"performing": {}},
+      {"undoing": {}},
+      {"undone": {"_0": "Abbey Road is back on the shelf."}},
+      {"undone": {}}
+    ]
+    """#
+
+    /// Every form of a turn's `proposalUndo`: a change that can be undone, an
+    /// undo that is out, one carried out, and one the app refused with a line
+    /// and without.
+    static let undos = #"""
+    [
+      {"value": "eyJ3YXMiOiJvZmZpY2UifQ==", "asked": 0},
+      {"value": "eyJ3YXMiOiJvZmZpY2UifQ==", "asked": 1, "line": "Marked Abbey Road as lent."},
+      {"asked": 1},
+      {"value": "eyJ3YXMiOiJvZmZpY2UifQ==", "asked": 1, "refusal": {"line": "Abbey Road was moved since."}},
+      {"value": "eyJ3YXMiOiJvZmZpY2UifQ==", "asked": 1, "refusal": {}}
     ]
     """#
 

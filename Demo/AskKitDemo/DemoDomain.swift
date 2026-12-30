@@ -287,6 +287,57 @@ nonisolated struct DemoSearchTool: Tool {
     }
 }
 
+// MARK: - The loans
+
+/// The books out on loan: what the library's one action changes, which the
+/// settings card's On Loan section lists (`DemoLoanSection`).
+///
+/// **Kept between launches**, as a host's own data is, so what a card did
+/// before the app quit can be undone from it after. Nothing is read or kept
+/// under `DemoLaunchArgument.resetThread`, whose chats aren't either.
+@MainActor
+@Observable
+final class DemoLoans {
+    /// Each lent book's id, and its loan's own: a book taken back and lent
+    /// again is another loan, which the first one's card has no say over.
+    private(set) var loans: [String: String]
+
+    @ObservationIgnored private let defaults: UserDefaults?
+
+    /// Where the loans are kept between launches.
+    static let defaultsKey = "demo.loans"
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        loans = defaults?.dictionary(forKey: Self.defaultsKey) as? [String: String] ?? [:]
+    }
+
+    /// Lend a book, and return its loan, or nil for one already out.
+    func lend(_ book: String) -> String? {
+        guard loans[book] == nil else { return nil }
+        let loan = UUID().uuidString
+        keep(loan, for: book)
+        return loan
+    }
+
+    /// Take a book back, whichever loan it is out on.
+    func takeBack(_ book: String) {
+        keep(nil, for: book)
+    }
+
+    /// Take a book back from `loan`, and say whether it was still out on it.
+    func undo(_ loan: String, of book: String) -> Bool {
+        guard loans[book] == loan else { return false }
+        keep(nil, for: book)
+        return true
+    }
+
+    private func keep(_ loan: String?, for book: String) {
+        loans[book] = loan
+        defaults?.set(loans, forKey: Self.defaultsKey)
+    }
+}
+
 // MARK: - The domain
 
 /// An app's worth of `AskDomain` with no app behind it.
@@ -302,6 +353,10 @@ nonisolated struct DemoSearchTool: Tool {
 nonisolated struct DemoDomain: AskDomain {
     typealias Row = DemoRow
     typealias SearchArguments = DemoSearchArguments
+
+    /// What `performWithUndo(_:)` changes. Made on the main actor and handed
+    /// in, so the settings card that lists them shares them.
+    let loans: DemoLoans
 
     /// `.perLaunch` under the reset launch argument, `.thread` otherwise — see
     /// `DemoLaunchArgument`, which both this target and the UI-test bundle
@@ -456,15 +511,37 @@ nonisolated struct DemoDomain: AskDomain {
     /// payload as well overrides `isRerollable` to check.
     var rerollableKinds: Set<AskQuestionKind> { [AskQuestionKind.pick] }
 
-    /// The demo's one action, offered by its scripted answer about lending a
-    /// book. There is no shelf behind it to change, so it keeps nothing and
-    /// says what a host would have done.
-    func perform(_ proposal: AskProposal) async throws -> String? {
-        guard let id = proposal.payload(as: String.self),
-              let row = DemoRow.withID(id) else {
+    /// The library's one action, offered by its scripted answer about lending
+    /// a book.
+    ///
+    /// **What it hands back to be undone with is what it wrote**, the loan
+    /// itself, so `undo(_:of:)` can tell this loan from a later one. A book
+    /// already out is left as it was, with nothing to undo.
+    func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
+        let book = try lentBook(proposal)
+        guard let loan = await loans.lend(book.id) else {
+            return AskPerformed("\(book.displayTitle) is already marked as lent.")
+        }
+        return AskPerformed("Marked \(book.displayTitle) as lent.", undo: loan)
+    }
+
+    /// Takes the book back from the loan the card made, and leaves it where
+    /// it is once it has come back since, or gone out again
+    /// (`DemoLoanSection`).
+    func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
+        let book = try lentBook(proposal)
+        guard let loan = performed.undo(as: String.self), await loans.undo(loan, of: book.id) else {
+            throw AskProposalFailure(line: "This was changed since, so it was left as it is.")
+        }
+        return "\(book.displayTitle) isn't marked as lent any more."
+    }
+
+    /// The book the card named by its id.
+    private func lentBook(_ proposal: AskProposal) throws -> DemoRow {
+        guard let id = proposal.payload(as: String.self), let row = DemoRow.withID(id) else {
             throw AskProposalFailure(line: "That isn't on the shelf any more.")
         }
-        return "Marked \(row.displayTitle) as lent."
+        return row
     }
 
     /// The folder under Application Support that AskKit keeps the library's

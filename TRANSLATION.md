@@ -12,7 +12,7 @@ guide in Xcode 27, follow the guide and correct the row.
 
 | Catalog | Holds |
 |---|---|
-| `Sources/AskCore/Resources/Localizable.xcstrings` | The error copy: what the reader is told when a turn can't finish. And the card that turns one of the host's settings on or off: its detail line, its button and its line once done. |
+| `Sources/AskCore/Resources/Localizable.xcstrings` | The error copy: what the reader is told when a turn can't finish. And the card that turns one of the host's settings on or off: its detail line, its button, its line once done, and why an undo left it as it is. |
 | `Sources/AskUI/Resources/Localizable.xcstrings` | The screen: the wait row, the evidence line, the chips, the composer, the settings card. |
 
 Both carry `en` and these 24, each with every translatable key before a push:

@@ -195,6 +195,10 @@ import Testing
         let turn = UUID()
         let asked = Watch(announcement: nil, awaitedTurn: nil)
         #expect(AskUnclaimedEnding.outcomeToSpeak(from: Watch(awaitedTurn: turn), to: asked) == nil)
+        // The system's Undo has no control on the screen to speak for it.
+        let undone = AskProposalAnnouncement(line: "Undone", isTheSystems: true)
+        #expect(AskUnclaimedEnding.outcomeToSpeak(from: Watch(announcement: opened), to: Watch(announcement: undone)) == undone)
+
         let late = AskProposalAnnouncement(line: "That's done")
         #expect(AskUnclaimedEnding.outcomeToSpeak(from: asked, to: Watch(announcement: late)) == nil)
     }

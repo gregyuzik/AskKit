@@ -12,8 +12,33 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
+A card's change can be undone from the card, for as long as the chat is kept. A host that writes nothing new
+compiles unchanged and shows no Undo.
+
+### Added
+
+- **Undo on a card.** `AskDomain.performWithUndo(_:)` carries out a proposal and returns an `AskPerformed`, the
+  card's line with an undo value of the app's own, and `AskDomain.undo(_:of:)` is handed both back when the
+  reader chooses Undo: on any turn, after a relaunch, and in an earlier chat opened again. The app can refuse
+  with a line of its own, so an edit made since is left alone, and the card shows it. The intent to undo is
+  saved before the app is asked, so it happens at most once. Both have defaults: `performWithUndo(_:)` calls
+  `perform(_:)`, whose changes have no Undo.
+- **`AskSettingRequest.applyWithUndo(to:)` and `undo(_:in:)`**: a setting a card changed goes back to what it
+  was, unless it has been changed since.
+- **The system's Undo and Redo** reach a card's change through the window's undo stack: Command-Z, Edit > Undo,
+  a shake and the three-finger gestures.
+- **`AskConversationStore.undoProposal(_:undoManager:)`, `canUndoProposal(_:)`, `undoableTurns` and
+  `undoChanges(_:undoManager:)`**, for a host's own control: one turn's change, or several, newest first.
+  `confirmProposal(_:undoManager:)` puts the change on a window's undo stack.
+- **`AskProposalOutcome.undoing` and `.undone`, and in AskUI's `AskProposalPhase` `.undoing`, `.undone`,
+  `.undoFailed`, `.undoUnknown`, `.redoing` and `.redoFailed`.** Both are open enums. 0.12.0 opens a chat this
+  version saved: a change that can be undone reads as done, and an undone one as one it can't tell about.
+
 ### Fixed
 
+- **docs/ADOPTING.md's `perform(_:)` returned `String`, which Swift doesn't take for the requirement's
+  `String?`**: a host that copied it had every confirmed card fail with "That didn't work". Check that yours
+  returns `String?`.
 - **An answer or a question no longer loses its last line to "…" with room below it.** A turn offered a hair
   less height than its words need, as in a narrow pane, gave up a whole line.
 - **On Vision Pro a button lights once as the reader looks at it.** The suggested questions, the composer's

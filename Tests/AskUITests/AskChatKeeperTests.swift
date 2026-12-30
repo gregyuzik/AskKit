@@ -214,7 +214,7 @@ import Testing
         await keeper.persisting?.value
         #expect(keeper.filingsOwed.count == 1)
 
-        await keeper.settle(.confirmed("Lent."), of: turn, for: screen)
+        await keeper.settle(AskProposalState(.confirmed("Lent.")), of: turn, for: screen)
         #expect(keeper.filingsOwed.first?.map(\.proposalOutcome) == [.confirmed("Lent.")])
         files.allow(.file)
         files.allow(.save)

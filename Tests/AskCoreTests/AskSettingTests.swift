@@ -313,7 +313,49 @@ private final class Switches {
         #expect(switches.writes.isEmpty)
     }
 
-    /// The five strings of the card, in every table the package ships, so
+    // MARK: - The undo
+
+    @Test func anUndoPutsTheSettingBack() async throws {
+        for on in [true, false] {
+            switches.values["quietHours"] = !on
+            let request = AskSettingRequest(setting: "quietHours", on: on)
+            let performed = try await request.applyWithUndo(to: switches.settings)
+            #expect(performed.line == Self.line(on ? "Turned On" : "Turned Off") && performed.hasUndo)
+            #expect(switches.values["quietHours"] == on)
+            #expect(try await request.undo(performed, in: switches.settings) == nil)
+            #expect(switches.values["quietHours"] == !on)
+        }
+    }
+
+    /// A setting that had the value already has nothing to put back, and its
+    /// card no Undo that would flip what the reader had set themselves.
+    @Test func aChangeThatChangedNothingHasNoUndo() async throws {
+        let performed = try await AskSettingRequest(setting: "notifications", on: true).applyWithUndo(to: switches.settings)
+        #expect(performed.line == Self.line("Turned On") && !performed.hasUndo)
+    }
+
+    @Test func anUndoLeavesASettingChangedSinceAsItIs() async throws {
+        let request = AskSettingRequest(setting: "quietHours", on: true)
+        let performed = try await request.applyWithUndo(to: switches.settings)
+        switches.values["quietHours"] = false
+        await #expect(throws: AskProposalFailure(line: Self.line("This setting was changed since, so it was left as it is."))) {
+            try await request.undo(performed, in: switches.settings)
+        }
+        #expect(switches.values["quietHours"] == false && switches.writes == ["quietHours=true"])
+    }
+
+    /// A setting the app has dropped, and a change made with no undo value,
+    /// each fail with the generic line and touch nothing.
+    @Test func anUndoWithNothingToPutBackFails() async throws {
+        let request = AskSettingRequest(setting: "quietHours", on: true)
+        let performed = try await request.applyWithUndo(to: switches.settings)
+        await #expect(throws: AskProposalFailure()) { try await request.undo(performed, in: []) }
+        await #expect(throws: AskProposalFailure()) { try await request.undo(AskPerformed("Turned On"), in: switches.settings) }
+        #expect(switches.writes == ["quietHours=true"])
+        await #expect(throws: AskProposalFailure()) { try await request.applyWithUndo(to: []) }
+    }
+
+    /// The six strings of the card, in every table the package ships, so
     /// none reads in English elsewhere.
     @Test func theCardIsTranslatedInEveryTableThePackageShips() throws {
         let locales = Bundle.module.localizations.filter { $0 != "en" && $0 != "Base" }
@@ -323,7 +365,7 @@ private final class Switches {
             let table = try #require(Bundle(url: url), "\(locale)")
             for key in [
                 "Changes this in Settings, where you can change it back any time.",
-                "Turn On", "Turn Off", "Turned On", "Turned Off"
+                "Turn On", "Turn Off", "Turned On", "Turned Off", "This setting was changed since, so it was left as it is."
             ] {
                 let line = String(localized: String.LocalizationValue(key), bundle: table)
                 #expect(!line.isEmpty && line != key, "\(locale): \(key)")

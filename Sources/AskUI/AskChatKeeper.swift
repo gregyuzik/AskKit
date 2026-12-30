@@ -246,21 +246,21 @@ final class AskChatKeeper<Row: AskRow> {
     // MARK: What came of a proposal, off the screen
 
     /// What came of the proposals whose turn had left the screen when their
-    /// perform returned, by their turn's id, which the turn keeps on disk.
+    /// perform, their undo or their redo returned, by their turn's id, which
+    /// the turn keeps on disk.
     ///
     /// Written into the filing that holds the turn, and kept here as well, so
     /// a chat read back before that write lands, or from a copy it didn't
     /// reach, still says what came of it (`withLateOutcomes`). In memory only:
     /// the write it backs is the one the disk may have refused.
     ///
-    /// **Each belongs to the yes that produced it**, and the turn's next yes
-    /// retires it (`saveTheYes`). Kept, a failure would be read back over
-    /// that yes's `.performing`: the card would offer the action while it is
-    /// carried out, and a tap would do it twice. Until then it stays, whether
-    /// its write landed or not, since only it covers a copy the write missed.
-    /// Only a failure is ever followed by another yes: a card that says done
-    /// takes no tap.
-    @ObservationIgnored private var lateProposalOutcomes: [UUID: AskProposalOutcome] = [:]
+    /// **Each belongs to the yes, undo or redo that produced it**, and the
+    /// turn's next one retires it (`saveTheYes`). Kept, a failure would be
+    /// read back over the next one's `.performing`: the card would offer the
+    /// action while it is carried out, and a tap would do it twice. Until then
+    /// it stays, whether its write landed or not, since only it covers a copy
+    /// the write missed.
+    @ObservationIgnored private var lateProposalOutcomes: [UUID: AskProposalState] = [:]
 
     // MARK: The host's
 
@@ -347,10 +347,11 @@ final class AskChatKeeper<Row: AskRow> {
         }
     }
 
-    /// Save the reader's yes to `turn`'s proposal as the thread, after every
-    /// write queued before it, and say whether it is on disk with its chat
-    /// still on screen once the write has returned: only then is the domain
-    /// asked. Nil where no chat is kept, which has no quit to outlive.
+    /// Save the reader's yes to `turn`'s proposal, or their undo or redo of
+    /// it, as the thread, after every write queued before it, and say whether
+    /// it is on disk with its chat still on screen once the write has
+    /// returned: only then is the domain asked. Nil where no chat is kept,
+    /// which has no quit to outlive.
     ///
     /// What came of a yes before this one is that yes's, and goes: read back
     /// over this one's `.performing`, it would offer the action while this one
@@ -679,10 +680,10 @@ final class AskChatKeeper<Row: AskRow> {
     /// Delete All Chats leaves nothing to write it into, which is what the
     /// reader asked for, but a copy it couldn't delete yet, which takes it
     /// and goes when its owed delete does (`retryOwedWrites`).
-    func settle(_ outcome: AskProposalOutcome, of turn: UUID, for screen: any AskChatScreen<Row>) async {
-        lateProposalOutcomes[turn] = outcome
+    func settle(_ state: AskProposalState, of turn: UUID, for screen: any AskChatScreen<Row>) async {
+        lateProposalOutcomes[turn] = state
         guard keepsChats else { return }
-        await queueWrite(for: screen) { keeper, _ in await keeper.writeLateOutcome(outcome, for: turn) }.value
+        await queueWrite(for: screen) { keeper, _ in await keeper.writeLateOutcome(state, for: turn) }.value
     }
 
     /// Write what came of a proposal into the copies of its chat kept off
@@ -693,12 +694,12 @@ final class AskChatKeeper<Row: AskRow> {
     /// read whatever `heldThread` says: a New Chat tapped while this waits in
     /// the write queue clears it at the tap, and moves what it held only
     /// once this has run (`AskThreadStore.settleProposal`).
-    private func writeLateOutcome(_ outcome: AskProposalOutcome, for turn: UUID) async {
+    private func writeLateOutcome(_ state: AskProposalState, for turn: UUID) async {
         filingsOwed = filingsOwed.map { chat in
-            AskThreadEntry.settlingProposal(of: turn, with: outcome, in: chat) ?? chat
+            AskThreadEntry.settlingProposal(of: turn, with: state, in: chat) ?? chat
         }
-        await archive.settleProposal(of: turn, with: outcome)
-        await thread.settleProposal(of: turn, with: outcome)
+        await archive.settleProposal(of: turn, with: state)
+        await thread.settleProposal(of: turn, with: state)
     }
 
     /// `entries`, read back, with what came of a proposal this process
@@ -1040,7 +1041,7 @@ final class AskChatKeeper<Row: AskRow> {
         //
         // **Filed again while it changes under the filing.** The chat stays on
         // screen while the archive writes it, and a thumb, a hand-off, a
-        // decline or a yes tapped then, or a perform's outcome landing, changes
+        // decline, a yes or an undo tapped then, or what came of one landing, changes
         // a turn the filing has already taken. That change's own save is
         // queued behind the filing and runs once the chat has ended, so it
         // writes nothing (`save(from:)`): lost from the filing, the chat would
@@ -1170,12 +1171,12 @@ final class AskChatKeeper<Row: AskRow> {
     private struct ReadersMarks: Equatable {
         let id: UUID
         let feedback: AskFeedback.Sentiment?
-        let proposalOutcome: AskProposalOutcome?
+        let proposal: AskProposalState?
 
         init(_ turn: AskThreadEntry<Row>) {
             id = turn.id
             feedback = turn.feedback
-            proposalOutcome = turn.proposalOutcome
+            proposal = turn.proposalState
         }
     }
 

@@ -206,7 +206,10 @@ import Testing
         .declined,
         .failed("The library couldn't be reached."),
         .failed(nil),
-        .performing
+        .performing,
+        .undoing,
+        .undone("Abbey Road is back on the shelf."),
+        .undone(nil)
     ]
 
     /// Every grounding an answer can be written with. Listed rather than
@@ -345,6 +348,34 @@ import Testing
     @Test func thePinnedFormOfEveryProposalOutcomeReadsBack() throws {
         let data = Data(AskOnDiskFormatFixtures.outcomes.utf8)
         #expect(try JSONDecoder().decode([AskProposalOutcome].self, from: data) == outcomes)
+    }
+
+    /// Every form a turn's undo record is written in.
+    private let undos: [AskUndoRecord] = {
+        let value = Data(#"{"was":"office"}"#.utf8)
+        return [
+            AskUndoRecord(value: value),
+            AskUndoRecord(value: value, asked: 1, line: "Marked Abbey Road as lent."),
+            AskUndoRecord(value: nil, asked: 1),
+            AskUndoRecord(value: value, asked: 1, refusal: .init(line: "Abbey Road was moved since.")),
+            AskUndoRecord(value: value, asked: 1, refusal: .init(line: nil))
+        ]
+    }()
+
+    @Test func everyUndoIsWrittenInThePinnedFormAndReadsBack() throws {
+        let pinned = Data(AskOnDiskFormatFixtures.undos.utf8)
+        #expect(try canonical(JSONEncoder().encode(undos)) == canonical(pinned))
+        #expect(try JSONDecoder().decode([AskUndoRecord].self, from: pinned) == undos)
+    }
+
+    /// Under its own key, and only on a turn that has one, so the file of a
+    /// host with no undo is as it was.
+    @Test func aTurnsUndoIsUnderItsOwnKeyAndOnlyWhereThereIsOne() throws {
+        var entry = AskThreadEntry<Row>(question: "q", text: "", answer: nil, proposalOutcome: .confirmed("Lent."))
+        #expect(try !#require(String(bytes: JSONEncoder().encode(entry), encoding: .utf8)).contains("proposalUndo"))
+        entry.proposalState = AskProposalState(.confirmed("Lent."), undo: undos[0])
+        let written = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as? [String: Any])
+        #expect(written["proposalUndo"] is [String: Any])
     }
 
     /// A proposal whose perform hadn't returned when its turn was written: an

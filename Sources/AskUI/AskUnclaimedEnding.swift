@@ -54,6 +54,8 @@ nonisolated enum AskUnclaimedEnding {
 
     /// The outcome the screen speaks if the card's line doesn't claim it
     /// within a beat: one that has just come, while the reader waits on it.
+    /// Command-Z and the system's other gestures leave the reader's focus where
+    /// it is, so what came of one is always spoken.
     ///
     /// **Read as the outcome arrives.** The card lets the store's request go
     /// once its line has asked for the focus, in an action of the update the
@@ -70,7 +72,7 @@ nonisolated enum AskUnclaimedEnding {
     /// and the outcome's line on the card is left for them to come back to.
     static func outcomeToSpeak(from old: ProposalWatch, to new: ProposalWatch) -> AskProposalAnnouncement? {
         guard let announcement = new.announcement, announcement != old.announcement,
-              new.awaitedTurn != nil else { return nil }
+              new.awaitedTurn != nil || announcement.isTheSystems else { return nil }
         return announcement
     }
 
