@@ -113,6 +113,22 @@ struct AskActionProblemsTests {
         #expect(problems.contains { $0.description == "lend: it is refused, saying “That book isn't here.”" })
     }
 
+    /// A menu asks before a borrower is chosen, and would leave it out.
+    @Test func anActionRefusedBeforeEverythingIsKnownIsNamed() async {
+        let lend: AskAction<(String, String), Never> = AskAction(
+            id: "lend", title: "Lend", systemImage: "book.closed", needs: .all(.thing("book"), .text("borrower")),
+            refusal: { $0 == nil ? "Lend it to whom?" : nil }, opens: .sheet)
+        let open: AskAction<(String, String), Never> = AskAction(
+            id: "open", title: "Open", systemImage: "book", needs: .all(.thing("book").refusing { _ in nil }, .text("page")),
+            refusal: { $0?.0 == "emma" ? "Emma is shut." : nil }, opens: .page)
+        let list = AskActionList { lend; open }
+        let problems = await list.problems(
+            with: [AskActionSample(opening: lend.request("dune", "Ana")), AskActionSample(opening: open.request("dune", "1"))],
+            reading: { 0 })
+        #expect(problems.map(\.kind) == [.refusedEarly])
+        #expect(problems.first?.description == "lend: it can be done, and with nothing known it is refused, saying “Lend it to whom?”")
+    }
+
     @Test func aListsOwnMistakeIsNamed() async {
         let shelf = shelf
         let list = AskActionList { shelf.statistics; shelf.statistics }
