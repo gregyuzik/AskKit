@@ -685,17 +685,20 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         let resting = runsOnAnIPad ? field : element(Ids.slotField, in: app)
-        let answers = app.descendants(matching: .any).matching(identifier: Ids.answer)
         for turn in 1...4 {
             resting.tap()
-            let words = [DemoScriptedWords.inShort] + (turn > 1 ? [DemoScriptedWords.lateLine] : [])
-            enter("Question \(turn), " + words.joined(separator: ", "), into: field)
+            let words = ["Question \(turn)", DemoScriptedWords.inShort] + (turn > 1 ? [DemoScriptedWords.lateLine] : [])
+            let asked = words.joined(separator: ", ")
+            enter(asked, into: field)
             app.buttons[Ids.send].tap()
-            XCTAssertTrue(answers.element(boundBy: turn - 1).waitForExistence(timeout: turnTimeout))
+            // Under this turn's own question. Answers can't be counted: the
+            // thread is lazy, and lets go of the first ones as it grows.
             _ = restingReadings(
-                "Turn \(turn), the follow-up over the composer",
-                reading: { [lowestFrame(of: [Ids.followUps], in: app), frame(of: resting)] },
-                where: { $0[0].maxY <= $0[1].minY }
+                "Turn \(turn), its follow-up over the composer", within: turnTimeout,
+                reading: {
+                    [frame(of: question(asked, in: app)), lowestFrame(of: [Ids.followUps], in: app), frame(of: resting)]
+                },
+                where: { $0[1].minY > $0[0].maxY && $0[1].maxY <= $0[2].minY }
             )
         }
     }
@@ -1342,10 +1345,12 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// reading as though it were the place.
     @MainActor
     private func restingReadings(
-        _ what: String, reading read: () -> [CGRect], where endsHere: ([CGRect]) -> Bool = { _ in true },
+        _ what: String, within timeout: TimeInterval? = nil,
+        reading read: () -> [CGRect], where endsHere: ([CGRect]) -> Bool = { _ in true },
         file: StaticString = #filePath, line: UInt = #line
     ) -> [CGRect] {
-        let deadline = Date().addingTimeInterval(uiTimeout)
+        let timeout = timeout ?? uiTimeout
+        let deadline = Date().addingTimeInterval(timeout)
         var last = read()
         while Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.15))
@@ -1353,7 +1358,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             if endsHere(now), Self.agree(now, last) { return now }
             last = now
         }
-        XCTFail("\(what): not at rest there within \(Int(uiTimeout)) s. Last read \(last).", file: file, line: line)
+        XCTFail("\(what): not at rest there within \(Int(timeout)) s. Last read \(last).", file: file, line: line)
         return last
     }
 
