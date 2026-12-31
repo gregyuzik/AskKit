@@ -30,7 +30,10 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             setup.log.pick(AskPickReport(outcome: outcome, duration: setup.clock.now() - started))
         }
         let request = turn.question
-        let desk = AskOrderDesk(actions: actions, filler: filler, log: setup.log, locale: setup.locale, deadline: turn.deadline)
+        let desk = AskOrderDesk(
+            actions: actions, filler: filler, log: setup.log, locale: setup.locale, deadline: turn.deadline,
+            thread: ([last?.card?.title].compactMap(\.self) + (last?.rowTitles ?? [])).joined(separator: "\n")
+        )
         if let question, let choice = question.choice(request) {
             report(.skipped(.choice))
             return try await inTime { try await desk.take(choice, for: question) }
@@ -51,7 +54,10 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             report(AskPickReport.Outcome(failure: error))
             return nil
         }
-        switch (pick.kind, question) {
+        var kind = pick.kind
+        if case .order(let id?) = kind, let question,
+           try await inTime({ await desk.isAnswer(pick, for: id, in: request, to: question) }) { kind = .answer }
+        switch (kind, question) {
         case (.answer, let question?):
             report(.order(question.order.action.id))
             return try await inTime { try await desk.take(request, naming: pick.thing, for: question) }
@@ -66,7 +72,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
 
     /// `work`, inside the turn's deadline: the app's own lookups and checks are
     /// awaited in it, and one can fail to return.
-    private nonisolated(nonsending) func inTime(_ work: @escaping @Sendable () async throws -> AskOrderStep) async throws -> AskOrderStep {
+    private nonisolated(nonsending) func inTime<Step: Sendable>(_ work: @escaping @Sendable () async throws -> Step) async throws -> Step {
         do {
             if let step = try await AskDeadline.run(until: turn.deadline, on: setup.clock, work) { return step }
         } catch {

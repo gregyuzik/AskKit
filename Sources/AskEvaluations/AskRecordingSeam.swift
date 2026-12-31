@@ -281,9 +281,11 @@ nonisolated struct AskRecordingSession: AskSession {
         }
     }
 
-    func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent? {
+    func fill(
+        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+    ) async throws -> GeneratedContent? {
         let index = begin(.form, prompt: prompt)
-        return try await noting(index) { try await base.fill(schema, prompt: prompt, maximumTokens: maximumTokens) }
+        return try await noting(index) { try await base.fill(schema, prompt: prompt, maximumTokens: maximumTokens, until: isEnough) }
     }
 
     private func noting<Content: ConvertibleToGeneratedContent & Sendable>(

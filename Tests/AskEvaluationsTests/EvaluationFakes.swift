@@ -280,7 +280,9 @@ nonisolated final class ScriptedSession: AskSession {
         return try (output as? String).orThrow("\(tool.name) returned no text")
     }
 
-    func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent? {
+    func fill(
+        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+    ) async throws -> GeneratedContent? {
         let reply = seam.reply(prompt: prompt, instructions: instructions, tools: [], photos: [])
         if let error = reply.error { throw error }
         return try GeneratedContent(json: reply.answer)

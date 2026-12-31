@@ -58,12 +58,14 @@ nonisolated struct AskGatedSession: AskSession {
         }
     }
 
-    func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent? {
+    func fill(
+        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+    ) async throws -> GeneratedContent? {
         try Task.checkCancellation()
         onGeneration()
         let base = self.base
         return try await seam.withGeneration(onDevice: onDevice) {
-            try await base.fill(schema, prompt: prompt, maximumTokens: maximumTokens)
+            try await base.fill(schema, prompt: prompt, maximumTokens: maximumTokens, until: isEnough)
         }
     }
 

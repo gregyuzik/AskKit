@@ -13,9 +13,11 @@ import Testing
 extension AskEngineTests {
     /// An engine whose domain has `books`' actions, on sessions that fill in
     /// `forms`, one each, and answer whatever else they are asked.
+    /// On a clock that stands still unless a test moves it: a pick held here
+    /// would run out of its few seconds on a busy machine.
     private func makeOrderEngine(
         _ books: BookActions, _ forms: [Result<String, any Error>]?,
-        states: [AskTierState] = [.serving(.onDevice)], clock: TestClock? = nil, warms: Bool = false
+        states: [AskTierState] = [.serving(.onDevice)], clock: TestClock = TestClock(), warms: Bool = false
     ) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink, FakeSeam) {
         var domain = FakeDomain()
         domain.chatActions = books.actions
@@ -217,10 +219,28 @@ extension AskEngineTests {
         #expect(log.picks.withLock { $0 }.last?.outcome == .skipped(.choice))
     }
 
+    /// "Give it four stars", where the model lost what "it" is: what the thread
+    /// was on is there to choose from, and the stars aren't asked for again.
+    @Test func whatTheThreadWasOnIsThereToChoose() async throws {
+        let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("return", "Emma"), picked("rate"), filled(#"{"stars":4}"#)])
+        _ = await record(engine.ask("Emma is back."))
+        #expect(await record(engine.ask("Give it four stars.")).answer?.followUps == ["Emma"])
+        #expect(request(on: await record(engine.ask("Emma")))?.values == ["book": .text("emma"), "stars": .number(4)])
+    }
+
     @Test func aQuestionBackIsAnsweredInWords() async throws {
         let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("lend", "Dune Messiah"), filled("{}"), picked("answer", "Sam"), filled(#"{"borrower":"Sam"}"#)])
         #expect(await record(engine.ask("Lend Dune Messiah.")).answer?.text == "Lend it to whom?")
         #expect(request(on: await record(engine.ask("To Sam.")))?.values == ["book": .text("messiah"), "borrower": .text("Sam")])
+    }
+
+    /// The model can take a bare answer for the same order again. It is one
+    /// only where it is about something else.
+    @Test(arguments: [("Four stars.", "stars", "emma", 4), ("Give The Hobbit 4 stars.", "The Hobbit", "hobbit", 4)])
+    func anAnswerReadAsTheOrderAgainIsAnAnswer(reply: String, thing: String, book: String, stars: Double) async throws {
+        let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("rate", "Emma"), filled("{}"), picked("rate", thing), filled(#"{"stars":4}"#)])
+        _ = await record(engine.ask("Rate Emma."))
+        #expect(request(on: await record(engine.ask(reply)))?.values == ["book": .text(book), "stars": .number(stars)])
     }
 
     /// Asked once: a question in between drops it.

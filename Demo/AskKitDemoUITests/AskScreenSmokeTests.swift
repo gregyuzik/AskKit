@@ -2370,8 +2370,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(app.buttons[Ids.proposalUndo].exists, "The list runs the action, and can take it back.")
 
         ask("What are my oldest books?", in: app)
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Your oldest books'")).firstMatch
-            .waitForExistence(timeout: turnTimeout), "A question goes on to the session.")
+        // A card has none.
+        XCTAssertTrue(element(Ids.followUps, in: app).waitForExistence(timeout: turnTimeout), "A question goes on to the session.")
     }
 
     /// A card says what it did with Undo beside it, for as long as the chat is

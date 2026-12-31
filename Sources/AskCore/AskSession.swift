@@ -121,9 +121,17 @@ nonisolated public protocol AskSession: Sendable {
     /// A response that reaches the cap throws, as a plan does: what it wrote
     /// can read as finished.
     ///
+    /// **A form can be enough before it is finished.** One that starts with
+    /// "question" says all the engine needs, and the rest would only keep the
+    /// answer waiting. So `isEnough` is asked of the form as it is written, and
+    /// once it says so, the generation is stopped and what there is returned. A
+    /// session that can't stop one part-way returns the whole.
+    ///
     /// Nil by default: every request then goes to the chat's session, as in a
     /// domain with no actions.
-    func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent?
+    func fill(
+        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+    ) async throws -> GeneratedContent?
 
     /// How many tool calls this session's transcript holds, across all its
     /// turns. The engine reads it before and after a generation, so a turn
@@ -275,7 +283,9 @@ nonisolated extension AskSession {
     public func feedbackAttachment(sentiment: AskFeedback.Sentiment) async -> Data? { nil }
 
     /// Nil: it can't.
-    public func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent? { nil }
+    public func fill(
+        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+    ) async throws -> GeneratedContent? { nil }
 
     /// Nothing reported, so no early rollover.
     public func usage() async -> AskUsage? { nil }

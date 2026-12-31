@@ -86,7 +86,7 @@ import AskUI
     @Test func aChatOnlyAnswersByDefault() async throws {
         #expect(SurfaceDomain().chatActions == nil)
         let schema = AskProseReply.generationSchema
-        #expect(try await SurfaceSession().fill(schema, prompt: "Lend Dune.", maximumTokens: 120) == nil)
+        #expect(try await SurfaceSession().fill(schema, prompt: "Lend Dune.", maximumTokens: 120, until: { _ in false }) == nil)
         let report = AskPickReport(outcome: .order("lend"), duration: .milliseconds(800))
         #expect(name(report.outcome) == "lend" && report.duration == .milliseconds(800))
         #expect(name(.skipped(.noOnDeviceModel)) == "noOnDeviceModel" && AskPickReport.Skip.allCases.contains(.starter))

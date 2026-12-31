@@ -93,8 +93,20 @@ nonisolated struct AskPicker: Sendable {
         ])
         return AskForm(
             instructions: instructions, schema: try GenerationSchema(root: root, dependencies: []),
-            maximumTokens: Self.maximumTokens
+            maximumTokens: Self.maximumTokens, isEnough: isQuestion
         )
+    }
+
+    /// Whether `form`, finished or not, is a question's, which needs no more
+    /// than its first field. What the app asked can be answered by what reads
+    /// as a question, so that is told from the action, the second.
+    private var isQuestion: @Sendable (GeneratedContent) -> Bool {
+        let isAnswering = asked != nil
+        return { form in
+            guard (try? form.value(String.self, forProperty: "kind")) == "question" else { return false }
+            guard isAnswering else { return true }
+            return (try? form.value(String.self, forProperty: "thing")) != nil && (try? form.value(String.self, forProperty: "action")) != AskPickWords.answer
+        }
     }
 
     /// The filled-in form as a pick.
@@ -103,11 +115,10 @@ nonisolated struct AskPicker: Sendable {
     /// first one" is no order. And a question is one whatever action follows
     /// it, since a card nobody asked for is worse than an answer.
     func read(_ content: GeneratedContent) throws -> AskPick {
+        guard !isQuestion(content) else { return AskPick(kind: .question, thing: "", isFirstOfSeveral: false) }
         let action = try content.value(String.self, forProperty: "action"), second = try content.value(String.self, forProperty: "second")
         let kind: AskPick.Kind = if action == AskPickWords.answer, asked != nil {
             .answer
-        } else if try content.value(String.self, forProperty: "kind") == "question" {
-            .question
         } else {
             .order(action == AskPickWords.none ? nil : action)
         }
@@ -154,6 +165,8 @@ nonisolated struct AskForm: Sendable {
     let instructions: String
     let schema: GenerationSchema
     let maximumTokens: Int
+    /// Whether what is written of it is all that will be read.
+    var isEnough: @Sendable (GeneratedContent) -> Bool = { _ in false }
 }
 
 /// Has the on-device model fill in a form, each on a session of its own.
@@ -199,7 +212,7 @@ nonisolated struct AskFormFiller: Sendable {
             if session == nil { session = try await Self.session(for: form.instructions, from: seam) }
             guard let session else { throw Failure.noSession }
             return try await seam.withGeneration(onDevice: true) {
-                guard let content = try await session.fill(form.schema, prompt: prompt, maximumTokens: form.maximumTokens) else {
+                guard let content = try await session.fill(form.schema, prompt: prompt, maximumTokens: form.maximumTokens, until: form.isEnough) else {
                     throw Failure.unsupported
                 }
                 return content

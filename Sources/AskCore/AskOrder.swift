@@ -82,6 +82,9 @@ nonisolated struct AskOrderDesk: Sendable {
     let locale: Locale?
     /// The turn's.
     let deadline: ContinuousClock.Instant
+    /// What the thread was last on, for a thing the reader didn't name: its
+    /// last card and the titles of its last answer.
+    var thread = ""
 
     /// The most choices offered at once: what fits under an answer and can be
     /// read at a glance.
@@ -117,6 +120,21 @@ nonisolated struct AskOrderDesk: Sendable {
             order.values[question.need.name] = choice.value
         }
         return try await goOn(&order)
+    }
+
+    /// Whether an order for the action the reader was just asked about is their
+    /// answer to that: "four stars", to a rating with no number, names nothing
+    /// of the app's but what the order has already.
+    nonisolated(nonsending) func isAnswer(_ pick: AskPick, for id: String, in reply: String, to question: AskOrderQuestion) async -> Bool {
+        let order = question.order
+        guard id == order.action.id, !question.need.isThing else { return false }
+        guard let need = order.action.needs.first(where: \.isThing) else { return true }
+        let known = switch order.values[need.name] {
+        case .text(let id): [id]
+        case .list(let ids): ids
+        default: [String]()
+        }
+        return await need.things(for: AskThingWords(pick.thing, in: reply)).allSatisfy { known.contains($0.id) }
     }
 
     /// The order `question` was about, with what the reader said to it.
@@ -161,7 +179,9 @@ nonisolated struct AskOrderDesk: Sendable {
                 // is as good as none.
                 guard !AskMatching.says(name, in: said) else { return .says(AskOrderLines.notFound(name)) }
                 guard !need.isOptional else { break }
-                return .asks(AskOrderQuestion(order: order, need: need, text: need.question ?? AskOrderLines.which, choices: []))
+                return .asks(AskOrderQuestion(
+                    order: order, need: need, text: need.question ?? AskOrderLines.which, choices: await choicesInTheThread(for: need, in: order)
+                ))
             case 1:
                 if let step = await add(things[0], for: need, in: &order) { return step }
             default:
@@ -175,17 +195,29 @@ nonisolated struct AskOrderDesk: Sendable {
         return nil
     }
 
+    /// The things the thread was last on, to choose from where the reader named
+    /// none. "Give it four stars" is about one of them more often than not, and
+    /// which is theirs to say.
+    private nonisolated(nonsending) func choicesInTheThread(for need: AskAnyNeed, in order: AskOrder) async -> [AskOrderChoice] {
+        guard !thread.isEmpty else { return [] }
+        let things = await able(await need.things(for: AskThingWords("", in: thread)), for: need, in: order)
+        return Self.choices(among: Array(things.prefix(Self.maximumChoices)))
+    }
+
     /// The names a form listed for `need`, less each that nobody wrote and
-    /// nothing has, or with none left the thing the pick took it to be about,
-    /// where the action needs one.
+    /// nothing has. Where nothing has any of them, the thing the pick took it
+    /// to be about, if the action needs one: a form can't tell what "it" is, and
+    /// can list the verb of "pack it" for want of a name.
     private nonisolated(nonsending) func names(_ listed: [String], for need: AskAnyNeed, in order: AskOrder) async -> [String] {
-        var names: [String] = []
+        var (names, isAnyFound) = ([String](), false)
         for name in listed {
-            var isTheirs = AskMatching.says(name, in: order.request)
-            if !isTheirs { isTheirs = await !need.things(for: AskThingWords(name, in: order.request)).isEmpty }
-            if isTheirs { names.append(name) }
+            let isFound = await !need.things(for: AskThingWords(name, in: order.request)).isEmpty
+            if isFound || AskMatching.says(name, in: order.request) { names.append(name) }
+            if isFound { isAnyFound = true }
         }
-        return names.isEmpty && !order.thing.isEmpty && !need.isOptional ? [order.thing] : names
+        guard !isAnyFound, !order.thing.isEmpty, !need.isOptional else { return names }
+        let isThePicks = await !need.things(for: AskThingWords(order.thing, in: order.request)).isEmpty
+        return names.isEmpty || isThePicks ? [order.thing] : names
     }
 
     /// `things` less those the action refuses, unless it refuses them all,

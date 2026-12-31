@@ -135,6 +135,13 @@ struct AskOrderTests {
         #expect(try await take("delete", "Dune Messiah", "Delete it", forms: [form]).values == ["book": .list(["messiah"])])
     }
 
+    /// Nor is the verb a name, where the pick knew what "it" is. One the pick
+    /// has no thing for either is said to be missing.
+    @Test func aVerbIsNoName() async throws {
+        #expect(try await take("delete", "Dune Messiah", "Delete it", forms: [#"{"book":["Delete"]}"#]).values == ["book": .list(["messiah"])])
+        #expect(try await take("delete", "Ulysses", "Delete Ulysses", forms: [#"{"book":["Ulysses"]}"#]).said?.contains("Ulysses") == true)
+    }
+
     // MARK: - The values
 
     @Test func valuesComeFromOneForm() async throws {
@@ -256,6 +263,20 @@ struct AskOrderTests {
     @Test func anAnswerIsOneOnlyToAQuestion() throws {
         #expect(try read(picked("answer", "the first", kind: "question"), asked: "Which?").kind == .answer)
         #expect(try read(picked("answer", "the first", kind: "question")).kind == .question)
+    }
+
+    /// A question says so in its first field, and the pick is read no further.
+    /// Asked something, the reader may be answering it, which the second says.
+    @Test func aQuestionIsReadNoFurther() throws {
+        func isEnough(_ written: String, asked: String? = nil) throws -> Bool {
+            try AskPicker(actions: books.actions, asked: asked).form().isEnough(GeneratedContent(json: written))
+        }
+        #expect(try isEnough(#"{"kind":"question"}"#))
+        #expect(try !isEnough(#"{"kind":"order"}"#))
+        #expect(try !isEnough(#"{"kind":"question","action":"ans"}"#, asked: "Which?"))
+        #expect(try !isEnough(#"{"kind":"question","action":"answer","thing":"Emma"}"#, asked: "Which?"))
+        #expect(try isEnough(#"{"kind":"question","action":"none","thing":""}"#, asked: "Which?"))
+        #expect(try read(.success(#"{"kind":"question"}"#)).kind == .question)
     }
 
     /// The same action twice is one order: "delete Jaws and Dune".
