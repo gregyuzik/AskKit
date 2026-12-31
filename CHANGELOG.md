@@ -26,8 +26,8 @@ hand-offs say that they were opened, as before.
   lengths from the reader's words, asks for what they left out (`AskNeed.asking(_:)`), and says so where the chat
   can't do it (`AskUncoveredAction`) rather than offer what comes closest. "Undo that" and "undo everything" are one
   card that names the last change still standing, or all of this chat's (`AskProposal.undoes`), and a yes to it undoes
-  them newest first. It needs the on-device model. A domain that
-  gives none runs no extra generation and works as before, as do the tools a domain offers cards with.
+  them newest first. It needs the on-device model. A domain that gives none runs no extra generation and works as
+  before, as do the tools a domain offers cards with.
 - **An evaluation can check an action's card**: `AskExpectation.values` is what it is to be done with, a record has how
   the request was read (`AskTurnRecord.pick`), and `AskLogSink.pick(_:)` hands a host the same.
 - **`AskActions`, a library that describes what an app can do, runs it and undoes it**
