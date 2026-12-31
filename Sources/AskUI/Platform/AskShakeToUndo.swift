@@ -3,22 +3,21 @@
 import SwiftUI
 import UIKit
 
-/// Has a shake of an iPhone ask whether to undo the change a card made, as it
-/// does while the reader is in a text field.
+/// Has a shake of an iPhone ask whether to undo the change a card made.
 ///
 /// **A shake goes to the first responder** and on up the chain from it
 /// (`UIResponder.motionBegan(_:with:)`, Apple), and UIKit asks about the undo
 /// manager it finds there. With no first responder, which is how a card's Yes
-/// leaves the screen, a shake did nothing (iOS 27.3 simulator), though the
-/// three-finger swipe undid the change.
+/// leaves the screen, a shake did nothing, though the three-finger swipe undid
+/// the change.
 ///
 /// So this view, behind the screen and nothing to see, touch or hear, is the
 /// first responder while the chat has a change to undo or redo and nobody else
 /// is. It takes no text, so it brings up no keyboard. It never takes over from
-/// a responder, and any that wants its place gets it. A host's own responders
-/// above it hear the shake first, as they would from a field. The question,
-/// Settings' Shake to Undo switch and `applicationSupportsShakeToEdit` stay
-/// UIKit's.
+/// a responder, and any that wants its place gets it: in a text field a shake
+/// is about what was typed there, as in any app. A host's own responders above
+/// this view hear the shake on its way up. The question, Settings' Shake to
+/// Undo switch and `applicationSupportsShakeToEdit` stay UIKit's.
 struct AskShakeToUndo: UIViewRepresentable {
     /// Whether the chat has a change on the window's undo stack.
     let hasChange: Bool
