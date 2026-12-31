@@ -4191,7 +4191,7 @@
         },
         "nl" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "Kies een taak"
           }
         },
@@ -18137,7 +18137,7 @@
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "종료"
           }
         },
@@ -18173,7 +18173,7 @@
         },
         "sv" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "Till"
           }
         },
@@ -18209,7 +18209,7 @@
         },
         "zh-Hant" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "結束"
           }
         }
@@ -18292,7 +18292,7 @@
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "어떤 것을 선택하시겠습니까?"
           }
         },
@@ -18441,7 +18441,7 @@
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "어떤 것들을 선택하시겠습니까?"
           }
         },
@@ -18590,7 +18590,7 @@
         },
         "ko" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "어떤 것들을 선택하시겠습니까? 최대 %lld개까지 선택할 수 있습니다."
           }
         },
@@ -18656,7 +18656,7 @@
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "machine_translated",
+            "state" : "translated",
             "value" : "哪些？你最多可以选取%lld个。"
           }
         },
