@@ -1413,7 +1413,8 @@ in a window UIKit keeps for text effects, which a scene doesn't have at first. I
 nobody ever first responder, the first three-finger touch came to the app as an action whose handler made that
 window (`_UIProductivityGestureAction`, in a debugger), so the first swipe undid nothing and the second did. A
 view that becomes first responder has UIKit make it ahead, and then the first swipe undoes. On an iPad the view
-gives the place back at once. No page of Apple's says any of this, and it hasn't been seen on a device.
+gives the place back at once, and a first swipe there has still now and then undone nothing, which isn't explained.
+No page of Apple's says any of this, and it hasn't been seen on a device.
 
 ### The list of actions
 
@@ -1543,6 +1544,8 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    thing empty: it writes "all services" for "stop watching everything", as it writes "Ulysses" for a service nobody
    has. So where nothing is found, one more generation chooses among these actions alone, each with its guide. What it
    says is one of them only where that is the app's one for nothing named. Else the name is said not to be found.
+   Where [two readings](#two-readings-of-an-order) differ it is asked before the choices are made up, or the action for
+   a single thing would take the place of the one that was meant.
 2. **The thing.** The need's own lookup is handed what the reader called it and all they said
    (`AskNeed.found(by:)`). One found goes on the card. Several are the reader's to choose between, less those the
    action would refuse. With none, the chat says it couldn't find it, and says so only of a name the reader wrote:
@@ -1555,9 +1558,16 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    was asked is kept in memory for the next request, which can answer it or be about something else. Only the actions
    a request was offered as are kept with the answer, so a chat opened again can still be told which.
 5. **The action's check** runs as soon as it can say no (`AskActionList.refusal(knowing:)`), and its line is the answer.
-6. **A switch that is so already has no card** (`AskOrderDesk.already`): the answer says that it is on, or off, which
+6. **Which way a switch is turned is read twice.** The form with the values writes "on" or "off" as readily where it
+   guessed, and a card for the wrong way looks like one for the right one. So an action with one switch has one short
+   generation more, which reads nothing but the way, beside what the app says the setting does
+   (`AskOrderDesk.isReadAsTheOther`). Where the two differ, the chat asks "On or off?" with both to tap. One that
+   fails says nothing against the first, and what the reader answers is taken as they said it. Of 60 orders in English,
+   German and Japanese for the demo's daily pick and seven switches made up beside it, few of which say "on" or "off",
+   the form had 7 the wrong way. Four of those were asked about, and one it had right, for 0.4 s more each.
+7. **A switch that is so already has no card** (`AskOrderDesk.already`): the answer says that it is on, or off, which
    also tells a reader who was misread. The way it is now never decides what a card says.
-7. **The card** is the one the action makes anywhere else, and the turn's whole answer
+8. **The card** is the one the action makes anywhere else, and the turn's whole answer
    ([Proposals](#proposals)). Asked for two changes, it says that it is for the first.
 
 **What the chat can't do, it says**, with a few of the things it can. The nearest action is never offered.
@@ -2667,6 +2677,12 @@ Each is the obvious thing to try, ruled out for the reason given.
   plain questions, where the pick put one under 2.
 - **A flag in the pick for "they asked for more than one thing".** The model raised it for one lone order in six in
   German and Japanese. Asked for the second action by its id, or none, it is right about nearly all of them.
+- **A second reading of what the first took for a question about an action.** The pick often names an action beside
+  `question`, at no cost, and an order it misses can be one of those. On the demo's list with a few actions more, in
+  the same three languages, it named one for 22 of 48 plain questions, and each would have waited 0.6 s longer. Of the
+  10 orders that were read as questions it would have found one at most: for 5 the pick named no action, and the
+  second reading took 4 of the others for questions too. And it would have offered the action to 3 of 18 who only asked
+  whether or how something can be done.
 - **`GenerationOptions(toolCallingMode: .required)` on a first request.** The model must call a tool at
   every step of such a request, so it never answers: it calls the search again and again until the turn's
   deadline. Only a session built

@@ -12,8 +12,8 @@ package import UIKit
 /// **UIKit's undo swipe is in a window of its own**, which it makes with a
 /// scene's first first responder, or else at the first three-finger touch: too
 /// late for that touch, so the first swipe did nothing and the next one undid.
-/// Seen in iOS 27.3's simulator, where nothing but a first responder of the
-/// app's made it sooner (docs/ARCHITECTURE.md, Actions).
+/// Seen in iOS 27.3's simulator, not on a device (docs/ARCHITECTURE.md,
+/// Actions).
 ///
 /// This view has nothing to see, touch or hear, and takes no text, so it
 /// brings up no keyboard. It never takes over from a responder, and any that

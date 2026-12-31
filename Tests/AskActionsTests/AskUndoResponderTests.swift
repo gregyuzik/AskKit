@@ -8,15 +8,12 @@ import UIKit
 /// tests shake one that is (`testAWindowUndoesWhatAShortcutDidWithoutOne`).
 @MainActor
 struct AskUndoResponderTests {
-    /// An app's own undo manager can be a Core Data context's, on a queue of
-    /// its own, and posts there.
-    @Test func anUndoManagerOnAnotherThreadIsHeard() async {
+    /// Core Data undoes on its context's own queue, and the undo manager posts
+    /// there.
+    @Test func whatAnUndoManagerPostsOffTheMainThreadIsHeard() async {
         let responder = AskUndoResponder()
         await Task.detached {
-            let manager = UndoManager()
-            manager.groupsByEvent = false
-            manager.beginUndoGrouping()
-            manager.endUndoGrouping()
+            NotificationCenter.default.post(name: .NSUndoManagerDidCloseUndoGroup, object: nil)
         }.value
         #expect(!responder.isFirstResponder)
     }
