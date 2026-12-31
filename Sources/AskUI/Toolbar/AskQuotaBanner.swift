@@ -109,8 +109,8 @@ public struct AskQuotaBanner: View {
         // dark one (`AskContrast.ground(isLight:tint:)`), under the 4.5:1 the
         // sentence beside it is held to (`AskGlassForeground`); `.primary`
         // clears it in both. Semibold, since the hue no longer sets it apart
-        // from that sentence, and it has no fill to.
-        .tint(.primary)
+        // from that sentence, and on iOS it has no fill to.
+        .askQuietButtonTint()
         .fontWeight(.semibold)
         .accessibilityIdentifier(AskAccessibility.quotaShowOptions)
     }

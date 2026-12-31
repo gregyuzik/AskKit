@@ -114,27 +114,22 @@ extension View {
         #endif
     }
 
-    /// A button that reads as glass: `.glass` on iOS and macOS, and
-    /// `.bordered` on visionOS, where the style doesn't exist and a bordered
-    /// button already reads as glass.
+    /// The one button a screen asks for, in glass: `.glassProminent` on iOS and
+    /// macOS, and `.bordered` on visionOS, where the style doesn't exist and a
+    /// bordered button already reads as glass.
     ///
-    /// **Prominent is a fill of the tint everywhere but visionOS**, and a gray
-    /// in a Mac window that isn't active.
+    /// **A fill of the tint everywhere but visionOS**, and a gray in a Mac
+    /// window that isn't active.
     /// `.glassProminent` fills with the environment's tint, so a label drawn
     /// on it is judged on that color (`AskOnAccentLabel`) and the button is
-    /// tinted with the color its label is judged on. visionOS's is the same
-    /// `.bordered` platter, with no fill of the accent, and its label keeps
-    /// the style's own color. Not yet looked at on the visionOS simulator.
-    @ViewBuilder
-    func askGlassButton(prominent: Bool = false) -> some View {
+    /// tinted with the color its label is judged on. visionOS's is a plain
+    /// platter, with a fill only where the host tints the views around the
+    /// screen, and its label keeps the style's white.
+    func askGlassButton() -> some View {
         #if os(visionOS)
         buttonStyle(.bordered)
         #else
-        if prominent {
-            buttonStyle(.glassProminent)
-        } else {
-            buttonStyle(.glass)
-        }
+        buttonStyle(.glassProminent)
         #endif
     }
 }
