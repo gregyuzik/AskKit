@@ -2637,6 +2637,55 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         wait(outcome, label: Self.undone)
     }
 
+    /// The list goes for good as its card lands, with the software keyboard up
+    /// for a search of the things.
+    @MainActor
+    func testTheListStaysClosedAfterASearchOfTheThings() {
+        let app = launchScripted()
+        choose("Mark as lent", in: app)
+        let row = found("The Peregrine", among: Ids.actionThing, in: app)
+        waitForTheKeyboard(in: app)
+        row.tap()
+        expectTheListGone(in: app)
+    }
+
+    /// And up for a field of the form.
+    @MainActor
+    func testTheListStaysClosedAfterAFormThatWasTypedIn() {
+        let app = launchScripted()
+        choose("Add a note", in: app)
+        found("The Peregrine", among: Ids.actionThing, in: app).tap()
+        let form = element(Ids.actionForm, in: app)
+        XCTAssertTrue(form.waitForExistence(timeout: uiTimeout))
+        let note = form.descendants(matching: .any).matching(NSPredicate(
+            format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
+        )).firstMatch
+        note.tap()
+        note.typeText("Hawks")
+        waitForTheKeyboard(in: app)
+        let goOn = app.buttons[Ids.actionContinue]
+        XCTAssertTrue(goOn.wait(for: \.isEnabled, toEqual: true, timeout: uiTimeout))
+        goOn.tap()
+        expectTheListGone(in: app)
+    }
+
+    @MainActor
+    private func waitForTheKeyboard(in app: XCUIApplication) {
+        let foot = app.windows.firstMatch.frame.maxY
+        _ = restingReadings(
+            "The software keyboard, which goes as `typeText` types and comes back", reading: { [frame(of: app.keyboards.firstMatch)] },
+            where: { !$0[0].isEmpty && $0[0].maxY <= foot + 1 }
+        )
+    }
+
+    @MainActor
+    private func expectTheListGone(in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: uiTimeout), "The card is on the thread.", file: file, line: line)
+        // It came back within a second of going.
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        XCTAssertFalse(app.buttons[Ids.actionsClose].exists, "The list has gone for good.", file: file, line: line)
+    }
+
     /// Where the thing is all an action needs, choosing it is the way to the
     /// card. One it can't be done to says why and can't be chosen.
     @MainActor
