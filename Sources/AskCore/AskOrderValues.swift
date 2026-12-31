@@ -91,7 +91,7 @@ nonisolated struct AskValueReader: Sendable {
             guard let number = try? form.value(Double.self, forProperty: need.name) else { return .notSaid }
             // A field for a number is filled in with one, whether or not they
             // gave any. Asked for it, "top marks" is one too.
-            guard need.name == asked || words.numbers(in: said).contains(number) else { return .notSaid }
+            guard need.name == asked || words.numbers(in: said).contains(number.magnitude) else { return .notSaid }
             guard range.contains(number), !isWhole || number == number.rounded() else { return .unclear(Self.choices(for: need)) }
             return .value(.number(number))
         case .text(let limit):

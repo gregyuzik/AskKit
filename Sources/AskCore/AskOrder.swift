@@ -2,13 +2,14 @@
 
 import AskActions
 import Foundation
+import FoundationModels
 
 /// An order on its way to a card: the action the reader asked for, and what is
 /// known so far of what it needs.
 nonisolated struct AskOrder: Sendable {
     let action: AskAnyAction
     /// What they said, and nothing of the app's.
-    var request: String
+    let request: String
     /// They asked for more than this one change, and the card says that it is
     /// for one.
     let isFirstOfSeveral: Bool
@@ -19,11 +20,22 @@ nonisolated struct AskOrder: Sendable {
     var values: [String: AskActionValue] = [:]
     /// The names of things still to be found, by their need's name.
     var names: [String: [String]] = [:]
+    /// What was said and reads more than one way, by its need's name: the
+    /// readings to choose from, if there are any.
+    var unclear: [String: [AskOrderChoice]] = [:]
     /// The titles of the things found, for the next request to go by.
     var titles: [String] = []
+    /// The request has been read for its values. Which thing it is about can be
+    /// asked before that.
+    var isRead = false
 
-    /// What isn't known yet, in the action's order.
-    var open: [AskAnyNeed] { action.needs.filter { values[$0.name] == nil || names[$0.name] != nil } }
+    /// What isn't known yet, in the action's order, less a thing the action can
+    /// do without and nothing finds by words.
+    var open: [AskAnyNeed] {
+        action.needs.filter { need in
+            (values[need.name] == nil || names[need.name] != nil) && !(need.isThing && need.isOptional && !need.canBeFound)
+        }
+    }
     /// One card does it to more than one thing: "delete Jaws and Dune" is one
     /// change where the action takes a list.
     var isForSeveralThings: Bool { values.values.contains { if case .list(let ids) = $0 { ids.count > 1 } else { false } } }
@@ -87,12 +99,13 @@ nonisolated struct AskOrderDesk: Sendable {
         }
         var order = AskOrder(action: action, request: request, isFirstOfSeveral: pick.isFirstOfSeveral, thing: pick.thing)
         if let refusal = await actions.list.refusal(knowing: order.asRequest) { return .says(refusal.line) }
-        // The thing the pick copied is the first one the action needs. Several
-        // are the form's to list.
-        if let need = action.needs.first(where: \.isThing), case .thing = need.kind {
+        // The thing the pick copied is the first one the action can't do
+        // without. Several are the form's to list, and so is one that can be
+        // left out: "a note: buy milk" is about milk, and no shelf.
+        if let need = action.needs.first(where: { $0.isThing && !$0.isOptional }), case .thing = need.kind {
             if let step = await find([pick.thing], for: need, in: &order) { return step }
         }
-        return try await fillIn(&order, asked: nil)
+        return try await goOn(&order)
     }
 
     /// The order `question` was about, with one of its choices.
@@ -103,7 +116,7 @@ nonisolated struct AskOrderDesk: Sendable {
         } else {
             order.values[question.need.name] = choice.value
         }
-        return try await settle(&order)
+        return try await goOn(&order)
     }
 
     /// The order `question` was about, with what the reader said to it.
@@ -111,33 +124,42 @@ nonisolated struct AskOrderDesk: Sendable {
         var order = question.order
         let need = question.need
         if need.isThing {
-            order.request = reply
             let rest = order.names[need.name]?.dropFirst() ?? []
-            if let step = await find([thing] + rest, for: need, in: &order) { return step }
-            return try await settle(&order)
+            if let step = await find([thing] + rest, for: need, in: &order, answered: reply) { return step }
+            return try await goOn(&order)
         }
         if case .value(let value) = reader(of: reply).value(of: need, in: reply) {
             order.values[need.name] = value
-            return try await settle(&order)
+            return try await goOn(&order)
         }
         return try await fillIn(&order, asked: (question, reply))
+    }
+
+    /// The next step of `order`, once what it waited for is known: its values,
+    /// where the request hasn't been read for them, and then its card.
+    private nonisolated(nonsending) func goOn(_ order: inout AskOrder) async throws -> AskOrderStep {
+        order.isRead ? try await settle(&order) : try await fillIn(&order, asked: nil)
     }
 
     // MARK: The things
 
     /// Finds the things called `names` and gives them to `need`, or says or
     /// asks what stands in the way. An empty name is looked for in the whole
-    /// request.
-    private nonisolated(nonsending) func find(_ names: [String], for need: AskAnyNeed, in order: inout AskOrder) async -> AskOrderStep? {
+    /// request. The first can be one they `answered` with when asked, and is
+    /// then looked for in that, as the others are in the request.
+    private nonisolated(nonsending) func find(
+        _ names: [String], for need: AskAnyNeed, in order: inout AskOrder, answered: String? = nil
+    ) async -> AskOrderStep? {
         for (index, name) in names.enumerated() {
             order.names[need.name] = Array(names[index...])
-            let found = await need.things(for: AskThingWords(name, in: order.request))
+            let said = index == 0 ? answered ?? order.request : order.request
+            let found = await need.things(for: AskThingWords(name, in: said))
             let things = await able(found, for: need, in: order)
             switch things.count {
             case 0:
                 // Said only of a name they wrote. One the model came up with
                 // is as good as none.
-                guard !AskMatching.says(name, in: order.request) else { return .says(AskOrderLines.notFound(name)) }
+                guard !AskMatching.says(name, in: said) else { return .says(AskOrderLines.notFound(name)) }
                 guard !need.isOptional else { break }
                 return .asks(AskOrderQuestion(order: order, need: need, text: need.question ?? AskOrderLines.which, choices: []))
             case 1:
@@ -154,7 +176,8 @@ nonisolated struct AskOrderDesk: Sendable {
     }
 
     /// The names a form listed for `need`, less each that nobody wrote and
-    /// nothing has, or with none left the thing the pick took it to be about.
+    /// nothing has, or with none left the thing the pick took it to be about,
+    /// where the action needs one.
     private nonisolated(nonsending) func names(_ listed: [String], for need: AskAnyNeed, in order: AskOrder) async -> [String] {
         var names: [String] = []
         for name in listed {
@@ -162,7 +185,7 @@ nonisolated struct AskOrderDesk: Sendable {
             if !isTheirs { isTheirs = await !need.things(for: AskThingWords(name, in: order.request)).isEmpty }
             if isTheirs { names.append(name) }
         }
-        return names.isEmpty && !order.thing.isEmpty ? [order.thing] : names
+        return names.isEmpty && !order.thing.isEmpty && !need.isOptional ? [order.thing] : names
     }
 
     /// `things` less those the action refuses, unless it refuses them all,
@@ -216,48 +239,49 @@ nonisolated struct AskOrderDesk: Sendable {
         _ order: inout AskOrder, asked: (question: AskOrderQuestion, reply: String)?
     ) async throws -> AskOrderStep {
         let open = order.open
+        order.isRead = true
+        order.unclear = [:]
         guard !open.isEmpty else { return try await settle(&order) }
         let reader = reader(of: [order.request, asked?.reply].compactMap(\.self).joined(separator: "\n"), asked: asked?.question.need.name)
-        var unclear: [String: [AskOrderChoice]] = [:]
+        var filled: GeneratedContent?
         do {
-            let filled = try await filler.fill(
+            filled = try await filler.fill(
                 try AskValueForm(action: order.action, needs: open).form(),
                 for: AskPickWords.valuePrompt(order.request, asked: asked?.question.text, answer: asked?.reply), deadline: deadline
             )
-            for need in open {
-                if need.isThing {
-                    let names = await names(reader.names(of: need, in: filled), for: need, in: order)
-                    if !names.isEmpty, let step = await find(names, for: need, in: &order) { return step }
-                    continue
-                }
-                switch reader.value(of: need, in: filled) {
-                case .value(let value): order.values[need.name] = value
-                case .unclear(let choices): unclear[need.name] = choices
-                case .notSaid: break
-                }
-            }
         } catch {
             try Task.checkCancellation()
             log.routing("an order's values couldn't be read: \(AskTriage.tag(for: error))")
+        }
+        for need in open where !need.isThing {
+            switch filled.map({ reader.value(of: need, in: $0) }) {
+            case .value(let value): order.values[need.name] = value
+            case .unclear(let choices): order.unclear[need.name] = choices
+            case .notSaid, nil: break
+            }
         }
         // Something asked for in so many words, and answered in some that no
         // form made anything of, is those words.
         if let asked, case .text(let limit) = asked.question.need.kind, order.values[asked.question.need.name] == nil, asked.reply.count <= limit {
             order.values[asked.question.need.name] = .text(asked.reply)
         }
-        return try await settle(&order, unclear: unclear)
+        // After every value, since one of these can end in a question.
+        for need in open where need.isThing {
+            guard let filled else { break }
+            let names = await names(reader.names(of: need, in: filled), for: need, in: order)
+            if !names.isEmpty, let step = await find(names, for: need, in: &order) { return step }
+        }
+        return try await settle(&order)
     }
 
     /// The card, or what the reader is asked first.
-    private nonisolated(nonsending) func settle(
-        _ order: inout AskOrder, unclear: [String: [AskOrderChoice]] = [:]
-    ) async throws -> AskOrderStep {
-        for need in order.open where !need.isOptional || unclear[need.name] != nil || order.names[need.name] != nil {
+    private nonisolated(nonsending) func settle(_ order: inout AskOrder) async throws -> AskOrderStep {
+        for need in order.open where !need.isOptional || order.unclear[need.name] != nil || order.names[need.name] != nil {
             if let names = order.names[need.name] {
                 if let step = await find(names, for: need, in: &order) { return step }
                 continue
             }
-            let choices = unclear[need.name].flatMap { $0.isEmpty ? nil : $0 } ?? AskValueReader.choices(for: need)
+            let choices = order.unclear[need.name].flatMap { $0.isEmpty ? nil : $0 } ?? AskValueReader.choices(for: need)
             return .asks(AskOrderQuestion(
                 order: order, need: need, text: need.question ?? AskOrderLines.question(for: need),
                 choices: Array(choices.prefix(Self.maximumChoices))

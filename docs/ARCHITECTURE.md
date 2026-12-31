@@ -724,6 +724,8 @@ house rule 6), by the predicate the question continues by: a kept conversation c
   that refuses the seed (a host's own, or one whose window
   can't fit the record's newest exchange) is let go: the refusal is the answer, and the question builds
   its own, opened with a recap.
+- **The pick's session, in a domain with actions**, before either: a session of the pick's own with its
+  instructions read ([An order](#an-order)), kept until a request takes it or it is 300 s old.
 - **A question never waits on one.** A warm runs no generation: it reads the tiers, builds, counts,
   seeds and prewarms. A thread's question stops the warm being made as it takes its turn, without
   waiting for it. The warm asks after every suspension whether it may go on (not stopped, and no turn in
@@ -1444,7 +1446,8 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
 5. **The card** is the one the action makes anywhere else, and the turn's whole answer
    ([Proposals](#proposals)). Asked for two changes, it says that it is for the first.
 
-**What the chat can't do, it says**, with a few of the things it can. The nearest action is never offered.
+**What the chat can't do, it says**, with a few of the things it can. The nearest action is never offered. "Undo
+that" is told from the rest and not carried out: the chat says that Undo is on the change's card.
 
 **The kept session hears none of it.** An order's turn goes into the record as a card a tool put up does, the
 session is let go of, and the next question's is seeded with what was offered and what became of it.

@@ -234,6 +234,30 @@ extension AskEngineTests {
         #expect(session.formPrompts.withLock { $0 }.last?.contains("just asked") == false)
     }
 
+    /// A starter in between drops it as well, though nothing reads one.
+    @Test func aStarterDropsWhatWasAsked() async throws {
+        let (engine, _, log, _) = makeOrderEngine(BookActions(), [picked("rate", "Emma"), filled("{}"), picked("none", kind: "question")])
+        _ = await record(engine.ask("Rate Emma."))
+        _ = await record(engine.ask("What is lent?", mode: .conversation, images: [], scope: nil, isStarter: true))
+        #expect(await record(engine.ask("4")).answer?.text == "Three of them.")
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("rate"), .skipped(.starter), .question])
+    }
+
+    /// Try Again sends the same words, and they are still the answer.
+    @Test func anAnswerThatRanOutOfTimeCanBeGivenAgain() async throws {
+        let clock = TestClock()
+        let books = BookActions()
+        let (engine, _, _, _) = makeOrderEngine(books, [picked("return"), picked("answer", "Emma"), picked("answer", "Emma")], clock: clock)
+        #expect(await record(engine.ask("It is back.")).answer?.text == AskOrderLines.which)
+        books.lookup.arm()
+        async let recording = record(engine.ask("Emma."))
+        await books.lookup.isReached()
+        clock.advance(by: .seconds(45))
+        #expect(await recording.askError == .couldNotAnswer)
+        books.lookup.release()
+        #expect(request(on: await record(engine.ask("Emma.")))?.values == ["book": .text("emma")])
+    }
+
     // MARK: - The deadline, and being ready
 
     @Test func aLookupThatNeverReturnsEndsAtTheDeadline() async throws {

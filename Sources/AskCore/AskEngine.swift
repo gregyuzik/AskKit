@@ -818,6 +818,7 @@ public actor AskEngine<Domain: AskDomain> {
             let held = setup.heldToTheCollectorsLimits(deterministic, from: "the domain's answer without a model")
                 .cappingTiles()
                 .replacing(followUps: AskAnswer<Row>.dedupedFollowUps(deterministic.followUps))
+            if mode.joinsThread { asked = nil }
             continuation.yield(.answer(held.replacing(basis: held.basis ?? setup.basis(for: held))))
             return
         }
@@ -975,19 +976,29 @@ public actor AskEngine<Domain: AskDomain> {
     /// where it is the session's to answer. Nil at once for a domain with no
     /// actions.
     private func order(in turn: AskEngineTurn<Row>, isStarter: Bool, onDevice: Bool) async throws -> AskOrderStep? {
+        // What the app asked is asked of the chat's next request alone, however
+        // that one is read.
+        let question = turn.mode.joinsThread ? asked : nil
+        if turn.mode.joinsThread { asked = nil }
         guard let actions = domain.chatActions, !actions.isEmpty else { return nil }
         if let why = AskPickReport.Skip(of: turn, isStarter: isStarter, onDevice: onDevice) {
             log.pick(AskPickReport(outcome: .skipped(why), duration: .zero))
             return nil
         }
         let taker = AskOrderTaker(
-            setup: setup, turn: turn, actions: actions, filler: filler, question: asked, last: threadRecord.last?.tail,
+            setup: setup, turn: turn, actions: actions, filler: filler, question: question, last: threadRecord.last?.tail,
             ready: readyPick.flatMap { isYoung($0) ? $0 : nil }
         )
-        // What was asked is asked of this request alone, and a session fills
-        // in one form.
-        (asked, readyPick) = (nil, nil)
-        return try await taker.run()
+        // A session fills in one form.
+        readyPick = nil
+        do {
+            return try await taker.run()
+        } catch {
+            // Stopped or out of time, it is sent again, and Try Again sends the
+            // same: it is still the answer to what was asked.
+            if let question, isCurrent(turn.chat) { asked = question }
+            throw error
+        }
     }
 
     /// Ends the turn with what its order came to, and puts that in the

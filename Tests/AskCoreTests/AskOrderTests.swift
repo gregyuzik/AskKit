@@ -69,8 +69,36 @@ struct AskOrderTests {
         let step = try await desk.take(AskPick(kind: .order("lend"), thing: "Dune", isFirstOfSeveral: false), for: "lend", of: "Lend Dune to Sam")
         let question = try #require(step.question)
         #expect(question.choices.map(\.title) == ["Dune (1965)", "Dune (2003)", "Dune (2003) 2"])
-        // The rest of the order goes on once one is chosen.
-        #expect(try await desk.take(try #require(question.choice("Dune (2003)")), for: question).question?.need.name == "borrower")
+        // The rest of what they said is read once one is chosen.
+        #expect(try await desk.take(try #require(question.choice("Dune (2003)")), for: question).values == ["book": .text("b"), "borrower": .text("Sam")])
+    }
+
+    /// So it is where they name the one they mean, and each other thing they
+    /// asked for is looked for in the request, which named it.
+    @Test func theOthersAreStillTheRequests() async throws {
+        books.books = [.init(id: "one", title: "Potter One"), .init(id: "two", title: "Potter Two"), .init(id: "emma", title: "Emma")]
+        let desk = desk([#"{"book":["Potter","Emma"]}"#])
+        let pick = AskPick(kind: .order("delete"), thing: "Potter", isFirstOfSeveral: false)
+        let question = try #require(try await desk.take(pick, for: "delete", of: "Delete Potter and Emma").question)
+        #expect(question.choices.map(\.title) == ["Potter One", "Potter Two"])
+        #expect(try await desk.take("Potter Two", naming: "Potter Two", for: question).values == ["book": .list(["two", "emma"])])
+    }
+
+    /// Nothing finds the shelf by words, and the note can go without one.
+    @Test func aThingTheActionCanDoWithoutIsNotLookedForInTheNote() async throws {
+        let actions = AskChatActions(AskActionList {
+            AskAction(
+                id: "note", title: "Add a Note", systemImage: "note.text",
+                needs: .all(.optional(AskNeed<String>.thing("shelf")), AskNeed<String>.text("note", upTo: 40)), opens: .page
+            )
+        })
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+        seam.session(for: .onDevice).forms.withLock { $0 = [filled(#"{"note":"buy milk"}"#)] }
+        let desk = AskOrderDesk(
+            actions: actions, filler: AskFormFiller(seam: seam, clock: .continuous), log: FakeLogSink(), locale: nil, deadline: .now + .seconds(45)
+        )
+        let step = try await desk.take(AskPick(kind: .order("note"), thing: "milk", isFirstOfSeveral: false), for: "note", of: "Add a note: buy milk")
+        #expect(step.values == ["note": .text("buy milk")])
     }
 
     /// "Is back" is about the one that was lent, where two have the name.
@@ -136,6 +164,21 @@ struct AskOrderTests {
         let step = try await take("rate", "Emma", request, forms: [#"{"stars":4}"#], locale: locale)
         #expect(step.values?["stars"] == number.map { .number($0) })
         if number == nil { #expect(step.question?.need.name == "stars") }
+    }
+
+    /// A number is the one they wrote, however its thousands are parted, and
+    /// whatever its sign.
+    @Test(arguments: [
+        ("Set it to 1,500", "en_US", 1500), ("Set it to 1,500,000", "en_US", 1_500_000), ("Setz es auf 1.500", "de_DE", 1500),
+        ("Mets 1\u{202F}500", "fr_FR", 1500), ("Set it to 1.5", "en_US", 1.5), ("Setz es auf 1,5", "de_DE", 1.5), ("Set it to -5", "en_US", -5)
+    ])
+    func aNumberTheyWroteIsReadAsTheyWroteIt(said: String, locale: String, number: Double) throws {
+        let need = try #require(AskAction(
+            id: "goal", title: "Goal", systemImage: "flag", needs: AskNeed<Double>.number("goal", in: -10...2_000_000), opens: .page
+        ).needs.first)
+        let reader = AskValueReader(locale: Locale(identifier: locale), now: .now, said: said)
+        #expect(reader.value(of: need, in: try GeneratedContent(json: #"{"goal":\#(number)}"#)) == .value(.number(number)))
+        #expect(reader.value(of: need, in: try GeneratedContent(json: #"{"goal":7}"#)) == .notSaid)
     }
 
     /// Asked for, it is what they say, in whatever words.

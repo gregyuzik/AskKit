@@ -34,3 +34,5 @@ API breakage: protocol AskDraftRouter has added inherited protocol AskHandOffRou
 API breakage: enumelement AskProposalPhase.handingOff has been added as a new enum case
 API breakage: enumelement AskProposalPhase.cancelled has been added as a new enum case
 API breakage: enumelement AskProposalPhase.handOffUnknown has been added as a new enum case
+API breakage: enumelement AskTurnRecord.Generation.Purpose.form has been added as a new enum case
+API breakage: constructor AskExpectation.init(names:says:never:onlyIfRead:tiles:card:kinds:grounding:tools:language:) has been removed
