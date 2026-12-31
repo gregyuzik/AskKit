@@ -748,8 +748,8 @@ final class AskScrollFollow {
     /// Not while the reader is scrolling, who would be pulled along. With
     /// `atOnce` it is there in one step (`AskThreadGlide.goesAtOnce`).
     func glideToEnd(atOnce: Bool = false) {
-        guard glide == nil, isScrollable, !isReaderScrolling, let lastGeometry else { return }
-        glide = AskThreadGlide(from: lastGeometry.offset, atOnce: atOnce)
+        guard glide == nil, isScrollable, !isReaderScrolling, lastGeometry != nil else { return }
+        glide = AskThreadGlide(atOnce: atOnce)
         isGliding = true
     }
 
@@ -761,10 +761,10 @@ final class AskScrollFollow {
             return nil
         }
         let end = lastGeometry.offset + lastGeometry.distanceFromContentFoot
-        let hasArrived = glide.step(to: end, after: seconds)
+        let next = glide.step(from: lastGeometry.offset, to: end, after: seconds)
         self.glide = glide
-        if hasArrived { endGlide() }
-        return glide.offset + lastGeometry.insetTop
+        if glide.hasArrived { endGlide() }
+        return next + lastGeometry.insetTop
     }
 
     /// Leaves the thread where it is.

@@ -771,12 +771,61 @@ import Testing
         #expect(steps.allSatisfy { $0 >= 0 && $0 < 50 }, "no step back, and none a reader would see as a jump: \(steps)")
     }
 
+    /// The scroll view may take the thread to its end by itself as the content
+    /// grows, before the glide's first frame or on the way. The glide goes on
+    /// from there: a step from where it had the thread before would take the
+    /// reader back up, and read as theirs it would end the glide there.
+    ///
+    /// The numbers are an answer's cards and then its follow-ups landing on an
+    /// iPhone 18 Pro simulator, which rested 222 pt short of its end.
+    @Test(arguments: [0, 5])
+    func aThreadTheScrollViewTookToItsEndStaysThere(framesBefore: Int) {
+        let now: TimeInterval = 100
+        let follow = AskScrollFollow()
+        follow.streamingChanged(true, at: now)
+        var thread = AskThreadGeometry(contentHeight: 784, containerHeight: 619, insetTop: 116, offset: -116)
+        follow.geometryChanged(thread, at: now)
+        follow.glideToEnd()
+        _ = glide(follow, through: &thread, frames: framesBefore, at: now)
+
+        thread.contentHeight = 848
+        thread.offset = 113
+        follow.geometryChanged(thread, at: now + 0.1)
+        follow.streamingChanged(false, at: now + 0.1)
+        follow.glideToEnd()
+        let offsets = glide(follow, through: &thread, at: now + 0.1)
+
+        #expect(offsets.allSatisfy { $0 == 113 }, "\(offsets)")
+        #expect(thread.distanceFromContentFoot == 0)
+        #expect(follow.isAtFoot)
+        #expect(!follow.isGliding)
+    }
+
+    /// A question sent with the keyboard up: the follow-ups go and the wait row
+    /// comes before the glide's first frame, and the scroll view has moved the
+    /// thread meanwhile. Set off from where it was asked for, the glide's first
+    /// step was a leap.
+    @Test func aGlideSetsOffFromWhereTheThreadIsAtItsFirstFrame() {
+        let now: TimeInterval = 100
+        let follow = onAPhone(at: now)
+        var thread = Self.sample(distanceFromContentFoot: 100)
+        follow.geometryChanged(thread, at: now)
+        follow.glideToEnd()
+
+        thread.offset -= 87
+        thread.contentHeight += 40
+        follow.geometryChanged(thread, at: now + 0.1)
+        let start = thread.offset
+        let first = glide(follow, through: &thread, frames: 1, at: now + 0.1)
+        #expect(first.allSatisfy { $0 > start && $0 < start + 20 }, "\(first) from \(start)")
+    }
+
     @Test func aFrameThatComesLateGoesOnFromWhereTheThreadWas() {
-        var late = AskThreadGlide(from: 0)
+        var late = AskThreadGlide()
         var onTime = late
-        _ = late.step(to: 400, after: 0.5)
-        _ = onTime.step(to: 400, after: AskThreadGlide.longestStep)
-        #expect(late.offset == onTime.offset)
+        #expect(
+            late.step(from: 0, to: 400, after: 0.5) == onTime.step(from: 0, to: 400, after: AskThreadGlide.longestStep)
+        )
     }
 
     @Test func aGlideThatGoesAtOnceIsThereInTheNextFrame() {

@@ -666,6 +666,40 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         waitForTheFollowUpsOverTheComposer(in: app)
     }
 
+    /// **An answer that goes on growing as the thread sets off for its end is
+    /// all over the composer once the thread rests.** The second answer's cards
+    /// are what first runs past a phone's screen, and the last line of one of
+    /// them comes when the thread has been asked down to its end and hasn't
+    /// drawn a frame of the way there. In tabs, as a host usually has Ask, with
+    /// the composer's face in the slot where there is one, and on to a fourth
+    /// turn, which runs past an iPad's screen too.
+    ///
+    /// The failure it guards: `AskThreadGlide`'s, where the first step went from
+    /// where the thread had been, undid what the scroll view had done by itself,
+    /// and read as the reader's own scroll. The follow-up rested 222 pt too low,
+    /// under the tab bar.
+    @MainActor
+    func testAnAnswerThatGoesOnGrowingRestsOverTheComposer() {
+        let app = launch(with: [DemoLaunchArgument.scriptedStream, DemoLaunchArgument.tabs]
+            + (runsOnAnIPad ? [] : [DemoLaunchArgument.slot]))
+        let field = app.textFields[Ids.field]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        let resting = runsOnAnIPad ? field : element(Ids.slotField, in: app)
+        let answers = app.descendants(matching: .any).matching(identifier: Ids.answer)
+        for turn in 1...4 {
+            resting.tap()
+            let words = [DemoScriptedWords.inShort] + (turn > 1 ? [DemoScriptedWords.lateLine] : [])
+            enter("Question \(turn), " + words.joined(separator: ", "), into: field)
+            app.buttons[Ids.send].tap()
+            XCTAssertTrue(answers.element(boundBy: turn - 1).waitForExistence(timeout: turnTimeout))
+            _ = restingReadings(
+                "Turn \(turn), the follow-up over the composer",
+                reading: { [lowestFrame(of: [Ids.followUps], in: app), frame(of: resting)] },
+                where: { $0[0].maxY <= $0[1].minY }
+            )
+        }
+    }
+
     /// Wait for the newest answer's follow-ups to come to rest between the
     /// navigation bar and the composer, all of them in view.
     @MainActor

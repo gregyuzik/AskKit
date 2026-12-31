@@ -16,9 +16,13 @@ struct DemoSpanCard: View {
     /// else about the turn does, such as the reader's feedback or a
     /// proposal's outcome.
     private let span: DemoYearSpan?
+    /// `DemoScriptedWords.lateLine`.
+    private let hasLateLine: Bool
 
     init(turn: AskTurn<DemoRow>) {
         span = turn.answer?.payload(as: DemoYearSpan.self)
+        hasLateLine = CommandLine.arguments.contains(DemoLaunchArgument.scriptedStream)
+            && turn.question.contains(DemoScriptedWords.lateLine)
     }
 
     var body: some View {
@@ -40,6 +44,7 @@ struct DemoSpanCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .font(.subheadline)
+                if hasLateLine { DemoLateLine(text: "\(span.newest - span.oldest) years apart") }
             }
             .accessibilityIdentifier(DemoAccessibility.spanCard)
             // The footer's first piece, so the step after the evidence line.
@@ -63,5 +68,22 @@ struct DemoSpanCard: View {
 
     private func year(_ value: Int) -> String {
         value.formatted(.number.grouping(.never))
+    }
+}
+
+/// A line that draws nothing until two updates of the screen after it appears
+/// (`DemoScriptedWords.lateLine`).
+private struct DemoLateLine: View {
+    let text: String
+
+    @State private var updates = 0
+
+    var body: some View {
+        VStack {
+            if updates == 2 { Text(verbatim: text).font(.subheadline) }
+        }
+        .task(id: updates) {
+            if updates < 2 { updates += 1 }
+        }
     }
 }

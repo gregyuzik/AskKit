@@ -23,6 +23,16 @@ import AppKit
 /// and so is each step, `ScrollPosition.scrollTo(y:)`, and the end is read
 /// again for every one (`AskScrollFollow.glideStep(after:)`): content that
 /// grows on the way only moves the target, and the glide keeps its speed.
+///
+/// **From where the thread is, which isn't always where the glide had it.** "A
+/// scroll view may automatically adjust its content offset based on the current
+/// context" (`ScrollContentOffsetAdjustmentBehavior.automatic`), and no page
+/// says when. Traced on an iPhone 18 Pro simulator: an answer's follow-ups
+/// landed on its cards before the glide's first frame, and the scroll view took
+/// the thread to its new end by itself. The first step, taken from where the
+/// glide was asked for, brought it back up 222 pt, the follow read that as the
+/// reader scrolling up, and the thread rested there, the follow-ups under the
+/// composer.
 nonisolated struct AskThreadGlide {
     /// Critically damped, so it never passes the end and pulls the newest line
     /// back off the bottom edge. Long enough that an answer's tiles are carried
@@ -35,31 +45,48 @@ nonisolated struct AskThreadGlide {
     /// have been.
     static let longestStep: TimeInterval = 1.0 / 30
 
-    /// Where the thread is, as `AskThreadGeometry.offset` counts.
-    private(set) var offset: CGFloat
+    /// Where the last step put the thread, as `AskThreadGeometry.offset`
+    /// counts, or nil before the first.
+    private(set) var offset: CGFloat?
     /// In points a second, positive down the thread.
     private(set) var velocity: CGFloat = 0
+    /// Whether the last step put the thread at its end.
+    private(set) var hasArrived = false
 
     /// Whether the first step goes the whole way: Reduce Motion takes the
     /// position without the travel (house rule 8).
     private let goesAtOnce: Bool
 
-    init(from offset: CGFloat, atOnce: Bool = false) {
-        self.offset = offset
+    init(atOnce: Bool = false) {
         goesAtOnce = atOnce
     }
 
-    /// Moves on by one frame toward `end`, and says whether it has arrived.
-    mutating func step(to end: CGFloat, after seconds: TimeInterval) -> Bool {
+    /// Moves on by one frame toward `end` from `place`, where the thread is,
+    /// and answers with where that puts it.
+    ///
+    /// **From the glide's own last step unless the thread is nearer the end**,
+    /// which is the scroll view's doing or the reader's, and starts the glide
+    /// again from there. A thread further back is one the last step hasn't
+    /// reached yet, and a point's difference is the pixel the step was rounded
+    /// to: traced, up to 0.17 pt.
+    mutating func step(from place: CGFloat, to end: CGFloat, after seconds: TimeInterval) -> CGFloat {
+        var next = offset ?? place
+        if abs(end - place) < abs(end - next) - 1 {
+            next = place
+            velocity = 0
+        }
         if !goesAtOnce {
             Self.spring.update(
-                value: &offset, velocity: &velocity, target: end, deltaTime: min(seconds, Self.longestStep)
+                value: &next, velocity: &velocity, target: end, deltaTime: min(seconds, Self.longestStep)
             )
-            guard abs(end - offset) < 0.5, abs(velocity) < 30 else { return false }
         }
-        offset = end
-        velocity = 0
-        return true
+        hasArrived = goesAtOnce || (abs(end - next) < 0.5 && abs(velocity) < 30)
+        if hasArrived {
+            next = end
+            velocity = 0
+        }
+        offset = next
+        return next
     }
 }
 
