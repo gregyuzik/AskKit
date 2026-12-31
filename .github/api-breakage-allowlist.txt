@@ -36,3 +36,7 @@ API breakage: enumelement AskProposalPhase.cancelled has been added as a new enu
 API breakage: enumelement AskProposalPhase.handOffUnknown has been added as a new enum case
 API breakage: enumelement AskTurnRecord.Generation.Purpose.form has been added as a new enum case
 API breakage: constructor AskExpectation.init(names:says:never:onlyIfRead:tiles:card:kinds:grounding:tools:language:) has been removed
+//
+// A card chosen from the list of what the chat can do: a new case of an open
+// enum.
+API breakage: enumelement AskOrigin.action has been added as a new enum case
