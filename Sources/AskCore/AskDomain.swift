@@ -1,5 +1,6 @@
 #if canImport(FoundationModels) && !os(tvOS)
 
+import AskActions
 public import CoreGraphics
 import Foundation
 public import FoundationModels
@@ -865,6 +866,28 @@ nonisolated public protocol AskDomain: Sendable {
 
     // MARK: Optional hooks
 
+    /// What the chat can do for the reader when they ask it to, or nil for a
+    /// chat that only answers.
+    ///
+    ///     var chatActions: AskChatActions? { AskChatActions(Library.actions) }
+    ///
+    /// **With one, each request is read on the device before the session gets
+    /// it**, by a short generation of its own. A question goes on to the
+    /// session, as in a domain without: give that one the tools it answers
+    /// from, and leave what changes anything to the list. An order is carried
+    /// to a card by code: the thing is found by the need's own lookup
+    /// (`AskNeed.found(by:)`), what the reader left out is asked for, and the
+    /// card's action runs once they confirm it. `docs/ACTIONS.md` has the
+    /// whole of it.
+    ///
+    /// The tools a domain has for proposing a change, `AskSettingTool` among
+    /// them, go on working beside it.
+    ///
+    /// Read for each request, so it can change with what the app can do, such
+    /// as for a setting this device lacks. While it says the same, the session
+    /// that reads the next request can be made ready ahead of it.
+    var chatActions: AskChatActions? { get }
+
     /// An answer the app can give without a model: small talk, or a starter on
     /// a device where nothing can serve (`answersWithoutModel`). An answer
     /// returned here is the whole turn, and no model is asked; nil leaves the
@@ -1041,16 +1064,27 @@ nonisolated extension AskDomain {
         throw AskProposalFailure()
     }
 
-    /// What `perform(_:)` does, with its line and no undo.
+    /// Runs the action on a card one of `chatActions` is on, and otherwise does
+    /// what `perform(_:)` does, with its line and no undo.
     public func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
-        AskPerformed(try await perform(proposal))
+        if let actions = chatActions(for: proposal) { return try await actions.perform(proposal) }
+        return AskPerformed(try await perform(proposal))
     }
 
-    /// Throws `AskProposalFailure` with no line, so the card says it couldn't
-    /// be undone rather than that it was.
+    /// Takes back what one of `chatActions` did. For any other card, throws
+    /// `AskProposalFailure` with no line, so the card says it couldn't be
+    /// undone rather than that it was.
     public func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
-        throw AskProposalFailure()
+        guard let actions = chatActions(for: proposal) else { throw AskProposalFailure() }
+        return try await actions.undo(performed, of: proposal)
     }
+
+    private func chatActions(for proposal: AskProposal) -> AskActionList? {
+        proposal.payload(as: AskActionRequest.self) == nil ? nil : chatActions?.list
+    }
+
+    /// Nil: the chat only answers.
+    public var chatActions: AskChatActions? { nil }
 
     /// Nil: every question goes to a model.
     public func deterministicAnswer(for question: String) async throws -> AskAnswer<Row>? { nil }

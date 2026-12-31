@@ -1094,6 +1094,14 @@ nonisolated struct AskHourReader {
         var end: Int
     }
 
+    /// Every number there is, in digits or in words, whatever it counts.
+    func numbers() -> Set<Double> {
+        Set(tokens.indices.compactMap { number(at: $0) }.map { number in
+            guard number.isDotted || number.fractionDigits > 0, !number.isColon, let fraction = number.minute else { return Double(number.value) }
+            return Double("\(number.value).\(String(repeating: "0", count: max(0, number.fractionDigits - String(fraction).count)))\(fraction)") ?? Double(number.value)
+        })
+    }
+
     private func number(at index: Int, isAfterOffset: Bool = false) -> Number? {
         guard index < tokens.count, !dates.contains(where: { $0.contains(index) }) else { return nil }
         switch tokens[index].kind {

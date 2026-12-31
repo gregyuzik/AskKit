@@ -1,0 +1,74 @@
+/// What came of reading one request ahead of the chat's session, where the
+/// domain has actions (`AskDomain.chatActions`): what it was taken for, how
+/// long that took, or why it wasn't read. The engine hands one to
+/// `AskLogSink.pick(_:)` for each request the model would have got.
+nonisolated public struct AskPickReport: Sendable, Equatable {
+    /// What the request was taken for.
+    ///
+    /// **Open** (`@nonexhaustive`): a later version may add a case, so a host's
+    /// `switch` over it takes `@unknown default`.
+    @nonexhaustive
+    nonisolated public enum Outcome: Sendable, Equatable {
+        /// A question, which went on to the session.
+        case question
+        /// An order for the action with this id, or "undo" or "undo_all" for
+        /// changes the chat's own cards made. What came of it is the turn's
+        /// answer: a card, or what the app asks or says in place of one.
+        case order(String)
+        /// An order for something the chat can't do: one the app named
+        /// (`AskUncoveredAction.id`), or nil for anything else.
+        case uncovered(String?)
+        /// It wasn't read, and went on to the session.
+        case skipped(Skip)
+        /// Reading it failed, with the error's tag (`AskTriage.tag(for:)`), or
+        /// ran out of time, "timedOut". It went on to the session.
+        case failed(String)
+    }
+
+    /// Why a request wasn't read.
+    ///
+    /// **Open** (`@nonexhaustive`): a later version may add a case, so a host's
+    /// `switch` over it takes `@unknown default`.
+    @nonexhaustive
+    nonisolated public enum Skip: String, Sendable, Equatable, CaseIterable {
+        /// It was asked from outside the chat (`AskTurnMode.standalone`), where
+        /// there is no card.
+        case standalone
+        /// "Another pick" asks a question again.
+        case reroll
+        /// The app wrote it, as a starter is, and knows it for a question.
+        case starter
+        /// It came with a photo, which an action can't take.
+        case photo
+        /// The on-device model can't serve, whatever answers the question.
+        case noOnDeviceModel
+        /// The seam's sessions can't fill a form (`AskSession.fill(_:prompt:maximumTokens:until:)`).
+        case unsupported
+        /// It was one of the answers the app had offered, which code reads.
+        case choice
+    }
+
+    /// What the request was taken for.
+    public let outcome: Outcome
+    /// How long reading it took, and not what came after: for an order, its
+    /// values and its card.
+    public let duration: Duration
+
+    /// A report with each field as given.
+    public init(outcome: Outcome, duration: Duration) {
+        self.outcome = outcome
+        self.duration = duration
+    }
+
+    /// The `[pick]` line: ids of the app's own and nothing the reader said.
+    public var line: String {
+        let what = switch outcome {
+        case .question: "question"
+        case .order(let id): "order \(id)"
+        case .uncovered(let id): "order for what isn't covered\(id.map { " (\($0))" } ?? "")"
+        case .skipped(let why): "skipped, \(why.rawValue)"
+        case .failed(let tag): "failed, \(tag)"
+        }
+        return "[pick] \(what) in \(duration.wholeMilliseconds)ms"
+    }
+}

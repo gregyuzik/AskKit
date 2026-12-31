@@ -66,6 +66,16 @@ public nonisolated struct AskTimeWords: Sendable {
         return .of(named.days, isUnsure: named.isUnsure)
     }
 
+    /// Every number in `text`, in digits or in words, whatever it counts and
+    /// without its sign. "1,500" is both one and a half and fifteen hundred,
+    /// since the mark that groups in one language is another's decimal point.
+    func numbers(in text: String) -> Set<Double> {
+        let grouped = text.matches(of: /\d{1,3}(?:[.,'’\u{A0}\u{202F} ]\d{3})+/).compactMap { match in
+            Double(match.output.compactMap(\.wholeNumberValue).map(String.init).joined())
+        }
+        return AskHourReader(lexicon.tokens(text), lexicon: lexicon).numbers().union(grouped)
+    }
+
     /// The part of the day `text` names: "in the morning", "tonight", "noon".
     public func partOfDay(in text: String) -> AskReading<AskPartOfDay> {
         let text = lexicon.tokens(text)

@@ -1,3 +1,6 @@
+import AskActions
+import Foundation
+
 /// The engine's own rules for reading a title or a word in an answer, for
 /// AskKit's other modules.
 ///
@@ -18,6 +21,52 @@ nonisolated package enum AskMatching {
         AskAnswer<AskNoRow>.mention(of: title, in: text) != nil
     }
 
+    /// The things `text` names, in the order it names them, each outside every
+    /// longer title it names (`AskAnswer.mentioned(in:among:locale:)`).
+    static func named(in text: String, among things: [AskThing]) -> [AskThing] {
+        AskAnswer<AskThingRow>.mentioned(in: text, among: things.map { AskThingRow(thing: $0) }).map(\.thing)
+    }
+
+    /// Whether `request` can only mean the thing by `title`, which it names. A
+    /// title of one word can be an everyday word, as "Go" is, so one is a title
+    /// where it is written as one, and not where any word has a capital.
+    static func writes(_ title: String, in request: String) -> Bool {
+        guard words(of: title).count < 2 else { return true }
+        let request = plainPunctuation(request)
+        return request.range(of: plainPunctuation(title)).map { $0.lowerBound > request.startIndex } ?? false
+    }
+
+    /// Whether `request` holds `text`, whatever its case, accents, spaces and
+    /// punctuation: what a model says the reader wrote, and what they did.
+    static func says(_ text: String, in request: String) -> Bool {
+        func letters(_ text: String) -> String {
+            String(text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber })
+        }
+        let text = letters(text)
+        return !text.isEmpty && letters(request).contains(text)
+    }
+
+    /// The words of `name` long enough to look for: two characters, or one in a
+    /// script whose words are.
+    static func words(of name: String) -> [String] {
+        plainPunctuation(name).split { !$0.isLetter && !$0.isNumber }.map(String.init)
+            .filter { $0.count > 1 || $0.contains(where: writesWordsWithoutSpaces) }
+    }
+
+    /// Whether one of `title`'s words starts with `word`, whatever its case and
+    /// accents. Anywhere will do in a script that writes its words together.
+    static func opensAWord(_ word: String, of title: String) -> Bool {
+        let title = plainPunctuation(title), comparison = AskTitleComparison(.current)
+        var start = title.startIndex
+        while start < title.endIndex, let found = comparison.range(of: word, in: title, within: start..<title.endIndex) {
+            guard found.lowerBound > title.startIndex else { return true }
+            let before = title[title.index(before: found.lowerBound)]
+            if !(before.isLetter || before.isNumber) || writesWordsWithoutSpaces(before) { return true }
+            start = title.index(after: found.lowerBound)
+        }
+        return false
+    }
+
     /// `text` with its typographic quotation marks, dashes and ellipses made
     /// plain (`AskAnswer.plainPunctuation(_:)`).
     package static func plainPunctuation(_ text: String) -> String {
@@ -29,4 +78,11 @@ nonisolated package enum AskMatching {
     package static func writesWordsWithoutSpaces(_ character: Character) -> Bool {
         AskScripts.writesWordsWithoutSpaces(character)
     }
+}
+
+/// One of an app's things, as the title rules read a row.
+nonisolated private struct AskThingRow: AskRow {
+    let thing: AskThing
+    var id: String { thing.id }
+    var displayTitle: String { thing.title }
 }

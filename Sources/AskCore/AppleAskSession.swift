@@ -405,6 +405,51 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
         return response.content
     }
 
+    /// One response in the shape of `schema` on this session, capped at
+    /// `maximumTokens`, and stopped once `isEnough` says that what is written of
+    /// it will do. One that reaches the cap throws, its tag `fillCap`.
+    ///
+    /// The model takes its likeliest token each time
+    /// (`GenerationOptions.SamplingMode.greedy`, the "same output for a given
+    /// input"), so a request asked twice is read the same way twice.
+    ///
+    /// Read inside `AskGenerationGate.run`, the generation gate moves on once
+    /// the generation has returned, as a streamed answer's does
+    /// (`stream(_:)`).
+    public func fill(
+        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+    ) async throws -> GeneratedContent? {
+        let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: maximumTokens)
+        let holder = AskGenerationHolder.current
+        let forms = AsyncThrowingStream<GeneratedContent, any Error> { continuation in
+            let task = Task { [session, self] in
+                do {
+                    for try await partial in session.streamResponse(to: prompt, schema: schema, options: options) {
+                        self.noteUsage(partial.usage)
+                        guard !Self.reachedCap(partial.usage.output.totalTokenCount, cap: maximumTokens) else {
+                            return continuation.finish(throwing: AskTokenCapReached.fillCap)
+                        }
+                        continuation.yield(partial.rawContent)
+                    }
+                    continuation.finish()
+                } catch {
+                    await self.noteFailure?(error)
+                    continuation.finish(throwing: error)
+                }
+            }
+            holder?.adopt(task)
+            continuation.onTermination = { _ in task.cancel() }
+        }
+        var newest: GeneratedContent?
+        for try await form in forms {
+            newest = form
+            if isEnough(form) { break }
+        }
+        // A cancelled reader's loop ends as a finished form's does.
+        try Task.checkCancellation()
+        return newest
+    }
+
     /// Whether a response that wrote `outputTokens` stopped at `cap`.
     ///
     /// **The count is all there is to go on.** The SDK stops a response at its
@@ -580,6 +625,8 @@ nonisolated enum AskTokenCapReached: Error, Equatable {
     case answerCap
     /// The grounded retry's plan reached the session's planner cap.
     case planCap
+    /// A form reached the cap its caller gave it (`AskSession.fill(_:prompt:maximumTokens:)`).
+    case fillCap
 }
 
 #endif

@@ -33,8 +33,8 @@ nonisolated enum DemoLaunchArgument {
     /// domains' folders, once, at launch. The domain the demo was left on is
     /// forgotten too, so the launch opens on the library (or the assistant
     /// under `assistant`), and a switch from there is remembered as usual. So
-    /// are the books marked as lent (`DemoLoans`) and the reviews of them
-    /// (`DemoReviews`).
+    /// are the books marked as lent (`DemoLoans`), the reviews of them
+    /// (`DemoReviews`) and what else the cards set (`DemoChoices`).
     ///
     /// For the history test, which needs a domain that keeps its chats and a
     /// list holding only what the test filed itself. Read in Debug builds
@@ -59,6 +59,7 @@ nonisolated enum DemoLaunchArgument {
     /// Answer every question with a fixed answer written a few characters at a
     /// time, after a search of the demo's own things (`DemoScriptedSeam`): the
     /// same stream every time, at the on-device model's pace, with no model.
+    /// "Mark … as lent" is an order, and has its card.
     ///
     /// For what only shows while an answer is written, such as how the thread
     /// moves under it, which a real model writes differently each time and

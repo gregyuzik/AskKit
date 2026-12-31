@@ -1,0 +1,194 @@
+#if canImport(FoundationModels) && !os(tvOS)
+
+import AskActions
+import Foundation
+import FoundationModels
+
+/// One of the values an order can be settled with, as the reader is offered it.
+nonisolated struct AskOrderChoice: Sendable, Equatable {
+    let title: String
+    let value: AskActionValue
+}
+
+/// The generation that fills in what an order's action needs beside the thing
+/// it is about: that action's needs and nothing else, so the model has no other
+/// field to fill by mistake.
+nonisolated struct AskValueForm: Sendable {
+    let action: AskAnyAction
+    let needs: [AskAnyNeed]
+
+    /// The most tokens the form may take.
+    static let maximumTokens = 200
+
+    /// Every field can be left out, a required one too: what the reader didn't
+    /// say is asked of them, and a field that has to be filled is filled with
+    /// something.
+    func form() throws -> AskForm {
+        let root = DynamicGenerationSchema(name: "Values", properties: needs.map { need in
+            .init(name: need.name, description: AskPickWords.guide(for: need), schema: Self.schema(for: need), isOptional: true)
+        })
+        return AskForm(
+            instructions: AskPickWords.valueInstructions(for: action), schema: try GenerationSchema(root: root, dependencies: []),
+            maximumTokens: Self.maximumTokens
+        )
+    }
+
+    private static func schema(for need: AskAnyNeed) -> DynamicGenerationSchema {
+        switch need.kind {
+        case .onOff: DynamicGenerationSchema(name: need.name, anyOf: ["on", "off"])
+        case .choice(let choices): DynamicGenerationSchema(name: need.name, anyOf: choices.map(\.id))
+        // The range isn't the model's to keep to: held to it, one writes the
+        // nearest number it may for a number out of it.
+        case .number(_, isWhole: true): DynamicGenerationSchema(type: Int.self)
+        case .number: DynamicGenerationSchema(type: Double.self)
+        case .things(_, let limit): DynamicGenerationSchema(arrayOf: DynamicGenerationSchema(type: String.self), maximumElements: limit)
+        // Days, times and lengths among them: a model copies words well and
+        // turns them into numbers badly (`AskTimeWords`).
+        default: DynamicGenerationSchema(type: String.self)
+        }
+    }
+}
+
+/// Reads an action's values: from a form the model filled in, or from the
+/// reader's words alone.
+nonisolated struct AskValueReader: Sendable {
+    /// What came of reading one.
+    enum Reading: Sendable, Equatable {
+        case value(AskActionValue)
+        case notSaid
+        /// Something was said that leaves more than one reading, or none that
+        /// fits: the readings to choose from, if there are any.
+        case unclear([AskOrderChoice])
+    }
+
+    let words: AskTimeWords
+    let now: Date
+    /// What the reader said, all of it.
+    let said: String
+    /// The name of the value they were just asked for.
+    let asked: String?
+
+    init(locale: Locale?, now: Date, said: String, asked: String? = nil) {
+        self.asked = asked
+        var calendar = Calendar.current
+        if let locale { calendar.locale = locale }
+        words = AskTimeWords(calendar: calendar)
+        self.now = now
+        self.said = said
+    }
+
+    /// `need`'s value in a form. Things aren't read here: their names are for
+    /// the app to find.
+    func value(of need: AskAnyNeed, in form: GeneratedContent) -> Reading {
+        switch need.kind {
+        case .onOff:
+            guard let text = text(of: need, in: form) else { return .notSaid }
+            return .value(.flag(text == "on"))
+        case .choice(let choices):
+            guard let id = text(of: need, in: form), choices.contains(where: { $0.id == id }) else { return .notSaid }
+            return .value(.text(id))
+        case .number(let range, let isWhole):
+            guard let number = try? form.value(Double.self, forProperty: need.name) else { return .notSaid }
+            // A field for a number is filled in with one, whether or not they
+            // gave any. Asked for it, "top marks" is one too.
+            guard need.name == asked || words.numbers(in: said).contains(number.magnitude) else { return .notSaid }
+            guard range.contains(number), !isWhole || number == number.rounded() else { return .unclear(Self.choices(for: need)) }
+            return .value(.number(number))
+        case .text(let limit):
+            // Held to the reader's own words: a name nobody said is made up.
+            guard let text = text(of: need, in: form), AskMatching.says(text, in: said) else { return .notSaid }
+            return text.count <= limit ? .value(.text(text)) : .unclear([])
+        default:
+            guard let text = text(of: need, in: form) else { return .notSaid }
+            // One that isn't the reader's own words, as "Saturday" for
+            // "Samstag", says only that there is something to read.
+            return value(of: need, in: AskMatching.says(text, in: said) ? text : said)
+        }
+    }
+
+    /// `need`'s value in `text`, for a kind code can read: a day, a time, the
+    /// hours, a length.
+    func value(of need: AskAnyNeed, in text: String) -> Reading {
+        switch need.kind {
+        case .day: return reading(words.date(in: text, now: now)) { days(in: $0) }
+        case .time: return reading(words.hours(in: text)) { if case .at(let time) = $0 { [choice(time)] } else { [] } }
+        case .hours: return reading(words.hours(in: text)) { if case .span(let from, let until) = $0 { [choice(from, until)] } else { [] } }
+        case .length(let range): return reading(words.duration(in: text, now: now)) { range.contains($0) ? [Self.choice($0)] : [] }
+        case .lengthChoice(let choices):
+            let read = reading(words.duration(in: text, now: now)) { choices.contains($0) ? [Self.choice($0)] : [] }
+            return read == .unclear([]) ? .unclear(choices.map(Self.choice)) : read
+        default: return .notSaid
+        }
+    }
+
+    /// The names of the things a form holds for `need`.
+    func names(of need: AskAnyNeed, in form: GeneratedContent) -> [String] {
+        let names = if case .things = need.kind { try? form.value([String].self, forProperty: need.name) } else { text(of: need, in: form).map { [$0] } }
+        return (names ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    /// What to choose from where nothing was said, for a kind that is a short
+    /// list.
+    static func choices(for need: AskAnyNeed) -> [AskOrderChoice] {
+        switch need.kind {
+        case .onOff: [
+            AskOrderChoice(title: AskSetting.actionLabel(on: true), value: .flag(true)),
+            AskOrderChoice(title: AskSetting.actionLabel(on: false), value: .flag(false))
+        ]
+        case .choice(let choices): choices.map { AskOrderChoice(title: $0.title, value: .text($0.id)) }
+        case .lengthChoice(let lengths): lengths.map(choice)
+        case .number(let range, isWhole: true) where range.upperBound - range.lowerBound < 5:
+            stride(from: range.lowerBound, through: range.upperBound, by: 1).map {
+                AskOrderChoice(title: $0.formatted(.number.precision(.fractionLength(0))), value: .number($0))
+            }
+        default: []
+        }
+    }
+
+    // MARK: -
+
+    private func text(of need: AskAnyNeed, in form: GeneratedContent) -> String? {
+        let text = (try? form.value(String.self, forProperty: need.name))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text?.isEmpty == false ? text : nil
+    }
+
+    /// `named` as a value where it can only be one, and otherwise as what it
+    /// can be. Something said that is none of what the need takes, such as an
+    /// hour where hours are wanted, is unclear with nothing to choose from.
+    private func reading<Named>(_ named: AskReading<Named>, _ choices: (Named) -> [AskOrderChoice]) -> Reading {
+        if case .notSaid = named { return .notSaid }
+        let choices = named.readings.flatMap(choices)
+        return choices.count == 1 ? .value(choices[0].value) : .unclear(choices)
+    }
+
+    /// Each day of `interval`, which is two for a weekend.
+    private func days(in interval: DateInterval) -> [AskOrderChoice] {
+        sequence(first: interval.start) { words.calendar.date(byAdding: .day, value: 1, to: $0) }
+            .prefix { $0 < interval.end }
+            .map { start in
+                AskOrderChoice(
+                    title: start.formatted(.dateTime.weekday(.wide).day().month(.wide).year()),
+                    value: .text(AskDay(start, in: words.calendar.timeZone).description)
+                )
+            }
+    }
+
+    private func choice(_ time: AskClockTime) -> AskOrderChoice { AskOrderChoice(title: shown(time), value: .text(time.description)) }
+
+    private func choice(_ from: AskClockTime, _ until: AskClockTime) -> AskOrderChoice {
+        AskOrderChoice(title: "\(shown(from)) – \(shown(until))", value: .text(AskHours(from: from, until: until).description))
+    }
+
+    private static func choice(_ length: Duration) -> AskOrderChoice {
+        AskOrderChoice(
+            title: length.formatted(.units(allowed: [.weeks, .days, .hours, .minutes, .seconds], width: .wide)), value: .length(length)
+        )
+    }
+
+    private func shown(_ time: AskClockTime) -> String {
+        let date = words.calendar.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: now) ?? now
+        return date.formatted(date: .omitted, time: .shortened)
+    }
+}
+
+#endif

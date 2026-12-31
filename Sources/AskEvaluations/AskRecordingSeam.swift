@@ -25,6 +25,8 @@ nonisolated final class AskTurnRecorder: AskReasonedLogSink {
         var tierChoice: String?
         /// The line that says the instructions name a tool the session lacks.
         var missingTool: String?
+        /// What reading the turn for an order came to.
+        var pick: AskPickReport?
     }
 
     private struct State {
@@ -126,6 +128,10 @@ nonisolated final class AskTurnRecorder: AskReasonedLogSink {
                 state.notes.log.append(line)
             }
         }
+    }
+
+    func pick(_ report: AskPickReport) {
+        state.withLock { $0.notes.pick = report }
     }
 
     func discard(_ discard: AskDiscard) {
@@ -275,7 +281,14 @@ nonisolated struct AskRecordingSession: AskSession {
         }
     }
 
-    private func noting<Content: Generable & Sendable>(
+    func fill(
+        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+    ) async throws -> GeneratedContent? {
+        let index = begin(.form, prompt: prompt)
+        return try await noting(index) { try await base.fill(schema, prompt: prompt, maximumTokens: maximumTokens, until: isEnough) }
+    }
+
+    private func noting<Content: ConvertibleToGeneratedContent & Sendable>(
         _ index: Int, _ request: () async throws -> Content
     ) async throws -> Content {
         do {

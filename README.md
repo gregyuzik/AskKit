@@ -64,8 +64,8 @@ no dependencies.
 
 - **Answers they can check.** Tiles show the items an answer names, the names in its text are links to
   the same items, and a line under it says how many items it read.
-- **Actions only they can approve.** A tool can propose something, such as adding a reminder, on a card.
-  Nothing happens until they tap yes.
+- **Actions only they can approve.** "Lend Dune to Ana" is a card with your app's own action on it, and so
+  is what a tool proposes. Nothing happens until they tap yes, and Undo takes it back.
 - **Siri and Shortcuts.** An App Intent of yours can ask one question and show the answer on a card, with
   up to three of the items.
 - **A screen that fits the device.** iPhone, iPhone Duo's fold included, iPad, Mac and Apple Vision Pro.
@@ -77,7 +77,8 @@ no dependencies.
   Private Cloud Compute, if your app has the entitlement, takes only what the device can't, so its daily
   quota goes further.
 - **Actions written once.** `AskActions` describes what your app can do, runs it and undoes it, for a
-  button, an App Intent and a chat's card alike. It works [without the rest of AskKit](docs/ACTIONS.md).
+  button, an App Intent and a chat's card alike. Give the chat the list, and it can offer
+  [all of it](docs/ACTIONS.md#from-a-chat). It works [without the rest of AskKit](docs/ACTIONS.md).
 - **Search without writing one.** If your app files its items in Spotlight, describe them once, and
   AskKit finds them by words and by meaning.
 - **Answers you can measure.** `AskEvaluations` asks the model your own questions from your tests, scores
@@ -518,7 +519,8 @@ with the entitlement and launch it with `ASK_LIVE_PCC=1` in its environment
 Open `Demo/AskKitDemo.xcodeproj` and run `AskKitDemo_macOS`, or `AskKitDemo_iOS` or `AskKitDemo_visionOS`
 on a simulator. None of them needs signing. The demo has two sides:
 
-- **Your Things**, a library of thirty books, records, tools and clothes behind one search tool.
+- **Your Things**, a library of thirty books, records, tools and clothes behind one search tool, and eleven
+  things to do with them: "mark The Peregrine as lent", "give Kind of Blue five stars".
 - **Assistant**, with no data of its own. It converts units and proposes reminders.
 
 It also adds an action to the Shortcuts app, Ask the Demo, which asks the library one question.

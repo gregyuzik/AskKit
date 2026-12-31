@@ -91,11 +91,7 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
             title: title,
             detail: String(localized: "Changes this in Settings, where you can change it back any time.", bundle: #bundle,
                            comment: "Detail on the Ask card that offers to turn one of the app's settings on or off. Settings is the app's own settings screen, not the system's. The setting's name is the card's title."),
-            actionLabel: on
-                ? String(localized: "Turn On", bundle: #bundle,
-                         comment: "Button on the Ask card that turns one of the app's settings on.")
-                : String(localized: "Turn Off", bundle: #bundle,
-                         comment: "Button on the Ask card that turns one of the app's settings off."),
+            actionLabel: Self.actionLabel(on: on),
             systemImage: systemImage,
             payload: AskSettingRequest(setting: id, on: on)
         )
@@ -131,6 +127,15 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
             },
             line: Self.line
         )
+    }
+
+    /// What turns a setting on or off.
+    static func actionLabel(on: Bool) -> String {
+        on
+            ? String(localized: "Turn On", bundle: #bundle,
+                     comment: "Button on the Ask card that turns one of the app's settings on.")
+            : String(localized: "Turn Off", bundle: #bundle,
+                     comment: "Button on the Ask card that turns one of the app's settings off.")
     }
 
     /// What is said once a setting is as asked.

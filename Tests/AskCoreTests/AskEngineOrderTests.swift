@@ -1,0 +1,329 @@
+#if canImport(FoundationModels) && !os(tvOS)
+
+import AskActions
+import Foundation
+import FoundationModels
+import Synchronization
+import Testing
+@testable import AskCore
+
+/// **An order is read before the session sees it**, and carried to its card by
+/// code. A question, and a request that couldn't be read, is the session's as
+/// if the domain had no actions.
+extension AskEngineTests {
+    /// An engine whose domain has `books`' actions, on sessions that fill in
+    /// `forms`, one each, and answer whatever else they are asked.
+    /// On a clock that stands still unless a test moves it: a pick held here
+    /// would run out of its few seconds on a busy machine.
+    private func makeOrderEngine(
+        _ books: BookActions, _ forms: [Result<String, any Error>]?,
+        states: [AskTierState] = [.serving(.onDevice)], clock: TestClock = TestClock()
+    ) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink, FakeSeam) {
+        var domain = FakeDomain()
+        domain.chatActions = books.actions
+        let (engine, seam, log) = makeEngine(domain: domain, states: states, clock: clock, warmsBetweenTurns: false)
+        for tier in [AskTier.onDevice, .privateCloud] {
+            let session = seam.session(for: tier)
+            session.seeds.withLock { $0 = true }
+            session.script(grounded("Three of them."))
+        }
+        seam.session(for: .onDevice).forms.withLock { $0 = forms }
+        return (engine, seam.session(for: .onDevice), log, seam)
+    }
+
+    private func request(on recording: TurnRecording) -> AskActionRequest? {
+        recording.answer?.proposal?.payload(as: AskActionRequest.self)
+    }
+
+    // MARK: - What is read, and what isn't
+
+    @Test func aDomainWithNoActionsAsksNothingMore() async throws {
+        let (engine, seam, log) = makeEngine(states: [.serving(.onDevice)])
+        seam.session(for: .onDevice).forms.withLock { $0 = [picked("lend")] }
+        seam.session(for: .onDevice).script(grounded("Three of them."))
+        #expect(await record(engine.ask("Lend Dune to Sam.")).answer?.text == "Three of them.")
+        #expect(seam.session(for: .onDevice).formPrompts.withLock { $0 }.isEmpty)
+        #expect(log.picks.withLock { $0 }.isEmpty)
+        #expect(log.routings.withLock { $0 }.allSatisfy { !$0.contains("[pick]") })
+    }
+
+    @Test func aQuestionGoesOnToTheSession() async throws {
+        let (engine, session, log, seam) = makeOrderEngine(BookActions(), [picked("lend", "Dune", kind: "question")])
+        let recording = await record(engine.ask("Who has Dune?"))
+        #expect(recording.answer?.text == "Three of them.")
+        #expect(session.prompts.withLock { $0 }.count == 1)
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.question])
+        // Read by a session of its own, on the device, through the gate.
+        #expect(seam.built(.onDevice).count == 2)
+        #expect(seam.generationsGated.withLock { $0 } == 2)
+        #expect(session.formPrompts.withLock { $0 }.allSatisfy { $0.contains(AskPrompt.fencedQuestion("Who has Dune?")) })
+    }
+
+    @Test func anOrderIsACardAndNoWordOfTheSessions() async throws {
+        let books = BookActions()
+        let (engine, session, log, _) = makeOrderEngine(books, [picked("return", "emma")])
+        let recording = await record(engine.ask("Emma is back."))
+        #expect(request(on: recording) == AskActionRequest(action: "return", values: ["book": .text("emma")]))
+        #expect(recording.answer?.text == "" && recording.answer?.grounding == nil)
+        #expect(session.prompts.withLock { $0 }.isEmpty)
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("return")])
+        // Offered, and nothing done.
+        #expect(books.done.isEmpty)
+    }
+
+    /// The pick runs on the device where Private Cloud Compute answers, and
+    /// what it makes of an order is the device's.
+    @Test func thePickIsTheDevicesWhateverAnswers() async throws {
+        let states: [AskTierState] = [.serving(.privateCloud), .serving(.onDevice)]
+        let (engine, _, _, seam) = makeOrderEngine(BookActions(), [picked("none", kind: "question"), picked("clear")], states: states)
+        let question = await record(engine.ask("Who has Dune?"))
+        #expect(question.answer?.text == "Three of them." && question.tiers.last == .privateCloud)
+        let order = await record(engine.ask("Clear the history."))
+        #expect(request(on: order)?.action == "clear" && order.tiers.last == .onDevice)
+        #expect(seam.session(for: .privateCloud).formPrompts.withLock { $0 }.isEmpty)
+    }
+
+    @Test func withNoModelOnTheDeviceNothingIsRead() async throws {
+        let (engine, session, log, _) = makeOrderEngine(
+            BookActions(), [picked("clear")], states: [.serving(.privateCloud), .down(.onDevice, .modelNotReady)]
+        )
+        #expect(await record(engine.ask("Clear the history.")).answer?.text == "Three of them.")
+        #expect(session.formPrompts.withLock { $0 }.isEmpty)
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.skipped(.noOnDeviceModel)])
+    }
+
+    @Test func whatTheAppAskedOrAPhotoIsNotRead() async throws {
+        let (engine, session, log, _) = makeOrderEngine(BookActions(), [])
+        _ = await record(engine.ask("What is lent?", mode: .conversation, images: [], scope: nil, isStarter: true, undoable: nil))
+        _ = await record(engine.ask("What is lent?", mode: .reroll, images: [], scope: nil))
+        _ = await record(engine.ask("What is this?", mode: .conversation, images: [testPhoto()], scope: nil))
+        _ = await record(engine.ask("What is lent?", mode: .standalone, images: [], scope: nil))
+        #expect(session.formPrompts.withLock { $0 }.isEmpty)
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.skipped(.starter), .skipped(.reroll), .skipped(.photo), .skipped(.standalone)])
+    }
+
+    @Test func aSessionThatFillsInNoFormAnswers() async throws {
+        let (engine, _, log, _) = makeOrderEngine(BookActions(), nil)
+        #expect(await record(engine.ask("Clear the history.")).answer?.text == "Three of them.")
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.skipped(.unsupported)])
+    }
+
+    // MARK: - A pick that fails
+
+    /// At its cap, by the guardrails or the network, cancelled from below with
+    /// nobody stopping the turn, or with a form that isn't whole.
+    @Test(arguments: [AskTokenCapReached.fillCap, URLError(.badServerResponse), CancellationError(), nil] as [(any Error)?])
+    func aFailedPickLeavesTheRequestToTheSession(failure: (any Error)?) async throws {
+        let (engine, _, log, _) = makeOrderEngine(BookActions(), [failure.map { .failure($0) } ?? .success(#"{"kind":"order"}"#)])
+        let recording = await record(engine.ask("Clear the history."))
+        #expect(recording.answer?.text == "Three of them." && recording.error == nil)
+        guard case .failed(let tag) = log.picks.withLock({ $0 }).first?.outcome else { Issue.record("not a failure"); return }
+        if let failure { #expect(tag == AskTriage.tag(for: failure)) }
+    }
+
+    @Test func aSlowPickIsLetGoOf() async throws {
+        let clock = TestClock()
+        let (engine, session, log, _) = makeOrderEngine(BookActions(), [picked("clear")], clock: clock)
+        session.formHold.arm()
+        async let recording = record(engine.ask("Clear the history."))
+        await session.formHold.isReached()
+        clock.advance(by: AskFormFiller.limit)
+        #expect(await recording.answer?.text == "Three of them.")
+        #expect(log.picks.withLock { $0 } == [AskPickReport(outcome: .failed("timedOut"), duration: AskFormFiller.limit)])
+        #expect(session.formHold.cancellations == 1)
+    }
+
+    /// Stop during the pick is the turn's stop: nothing is answered, and the
+    /// conversation goes on in the session it had.
+    @Test func stopDuringThePickStopsTheTurn() async throws {
+        let (engine, session, log, seam) = makeOrderEngine(BookActions(), [picked("none", kind: "question"), picked("none", kind: "question")])
+        _ = await record(engine.ask("What is lent?"))
+        session.formHold.arm()
+        async let stopped = record(engine.ask("Clear the history."))
+        await session.formHold.isReached()
+        await engine.stop()
+        let recording = await stopped
+        #expect(recording.answer == nil && recording.error is CancellationError)
+        #expect(log.picks.withLock { $0 }.count == 1)
+        session.formHold.release()
+        let sessions = seam.built(.onDevice).filter { !$0.prompts.withLock { $0 }.isEmpty }
+        _ = await record(engine.ask("And what isn't?"))
+        #expect(sessions.map { $0.prompts.withLock { $0 }.count } == [2])
+    }
+
+    @Test func newChatDuringThePickLeavesNothingOfIt() async throws {
+        let (engine, session, _, _) = makeOrderEngine(BookActions(), [picked("lend", "Dune"), filled("{}"), picked("clear")])
+        session.formHold.arm()
+        async let left = record(engine.ask("Lend Dune."))
+        await session.formHold.isReached()
+        await engine.reset()
+        #expect(await left.answer == nil)
+        session.formHold.release()
+        #expect(await engine.hasKeptConversation == false)
+        // Nothing was asked in this chat, so this is no answer to it.
+        session.forms.withLock { $0 = [picked("clear")] }
+        #expect(request(on: await record(engine.ask("Clear the history.")))?.action == "clear")
+        let prompt = try #require(session.formPrompts.withLock { $0 }.last)
+        #expect(!prompt.contains("just asked"))
+    }
+
+    /// The second stops the first, as two questions do, and only its card
+    /// comes up.
+    @Test func aRequestDuringThePickOfAnotherIsTheOneRead() async throws {
+        let (engine, session, log, _) = makeOrderEngine(BookActions(), [picked("return", "hobbit")])
+        session.formHold.arm()
+        async let first = record(engine.ask("Emma is back."))
+        await session.formHold.isReached()
+        async let second = record(engine.ask("The Hobbit is back."))
+        #expect(await first.answer == nil)
+        session.formHold.release()
+        #expect(request(on: await second)?.values == ["book": .text("hobbit")])
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("return")])
+    }
+
+    // MARK: - What the next request goes by
+
+    /// An order while a card waits is a card of its own, and "it" is the
+    /// thing the last one was about.
+    @Test func anOrderWhileACardWaitsKnowsWhatItIsAbout() async throws {
+        let (engine, session, _, _) = makeOrderEngine(BookActions(), [picked("return", "emma"), picked("rate", "Emma"), filled(#"{"stars":4}"#)])
+        let first = await record(engine.ask("Emma is back."))
+        #expect(first.answer?.proposal != nil)
+        let second = await record(engine.ask("And give it four stars."))
+        #expect(request(on: second) == AskActionRequest(action: "rate", values: ["book": .text("emma"), "stars": .number(4)]))
+        let prompt = try #require(session.formPrompts.withLock { $0.dropFirst().first })
+        #expect(prompt.contains("emma is back") && prompt.contains("Emma"))
+    }
+
+    /// The session that answers next is told the order and what became of
+    /// its card, as it is of a card a tool put up.
+    @Test func theNextQuestionKnowsOfTheCard() async throws {
+        let (engine, session, _, _) = makeOrderEngine(BookActions(), [picked("clear"), picked("none", kind: "question")])
+        let card = try #require(await record(engine.ask("Clear the history.")).answer?.proposal)
+        await engine.noteOutcome(.confirmed("Cleared."), of: card)
+        #expect(await record(engine.ask("What did I just do?")).answer?.text == "Three of them.")
+        let seed = try #require(session.seededRecords.withLock { $0 }.last?.record.last)
+        #expect(seed.prompt.contains("Clear the history."))
+        #expect("\(seed.toolEntries)".contains("Clear it"))
+    }
+
+    @Test func aQuestionBackIsAnsweredByAChip() async throws {
+        let (engine, session, log, _) = makeOrderEngine(BookActions(), [picked("rate", "Emma"), filled("{}")])
+        let asked = await record(engine.ask("Rate Emma."))
+        #expect(asked.answer?.proposal == nil)
+        #expect(asked.answer?.followUps == ["1", "2", "3", "4", "5"])
+        let card = await record(engine.ask("4"))
+        #expect(request(on: card)?.values == ["book": .text("emma"), "stars": .number(4)])
+        // Code read it: no form more.
+        #expect(session.formPrompts.withLock { $0 }.count == 2)
+        #expect(log.picks.withLock { $0 }.last?.outcome == .skipped(.choice))
+    }
+
+    /// "Give it four stars", where the model lost what "it" is: what the thread
+    /// was on is there to choose from, and the stars aren't asked for again.
+    @Test func whatTheThreadWasOnIsThereToChoose() async throws {
+        let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("return", "Emma"), picked("rate"), filled(#"{"stars":4}"#)])
+        _ = await record(engine.ask("Emma is back."))
+        #expect(await record(engine.ask("Give it four stars.")).answer?.followUps == ["Emma"])
+        #expect(request(on: await record(engine.ask("Emma")))?.values == ["book": .text("emma"), "stars": .number(4)])
+    }
+
+    @Test func aQuestionBackIsAnsweredInWords() async throws {
+        let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("lend", "Dune Messiah"), filled("{}"), picked("answer", "Sam"), filled(#"{"borrower":"Sam"}"#)])
+        #expect(await record(engine.ask("Lend Dune Messiah.")).answer?.text == "Lend it to whom?")
+        #expect(request(on: await record(engine.ask("To Sam.")))?.values == ["book": .text("messiah"), "borrower": .text("Sam")])
+    }
+
+    /// The model can take a bare answer for the same order again. It is one
+    /// only where it is about something else.
+    @Test(arguments: [("Four stars.", "stars", "emma", 4), ("Give The Hobbit 4 stars.", "The Hobbit", "hobbit", 4)])
+    func anAnswerReadAsTheOrderAgainIsAnAnswer(reply: String, thing: String, book: String, stars: Double) async throws {
+        let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("rate", "Emma"), filled("{}"), picked("rate", thing), filled(#"{"stars":4}"#)])
+        _ = await record(engine.ask("Rate Emma."))
+        #expect(request(on: await record(engine.ask(reply)))?.values == ["book": .text(book), "stars": .number(stars)])
+    }
+
+    /// The order given again, about something the app doesn't have, isn't an
+    /// answer: the value in it was never for the first one.
+    @Test func theOrderAgainAboutSomethingMissingIsNoAnswer() async throws {
+        let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("rate", "Emma"), filled("{}"), picked("rate", "Ulysses"), filled(#"{"stars":4}"#)])
+        _ = await record(engine.ask("Rate Emma."))
+        let answer = await record(engine.ask("Rate Ulysses four stars.")).answer
+        #expect(answer?.proposal == nil && answer?.text.contains("Ulysses") == true)
+    }
+
+    /// A word of the answer's own taken for a thing is still the answer.
+    @Test(arguments: ["Four stars.", "I’d say four stars."]) func aWordOfTheAnswersIsNoThing(reply: String) async throws {
+        let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("rate", "Emma"), filled("{}"), picked("rate", "stars"), filled(#"{"stars":4}"#)])
+        _ = await record(engine.ask("Rate Emma."))
+        #expect(request(on: await record(engine.ask(reply)))?.values == ["book": .text("emma"), "stars": .number(4)])
+    }
+
+    /// Asked once: a question in between drops it.
+    @Test func whatWasAskedIsAskedOfOneRequest() async throws {
+        let (engine, session, _, _) = makeOrderEngine(
+            BookActions(), [picked("rate", "Emma"), filled("{}"), picked("none", kind: "question"), picked("none", kind: "question")]
+        )
+        _ = await record(engine.ask("Rate Emma."))
+        #expect(await record(engine.ask("What is lent?")).answer?.text == "Three of them.")
+        #expect(await record(engine.ask("4")).answer?.text == "Three of them.")
+        #expect(session.formPrompts.withLock { $0 }.last?.contains("just asked") == false)
+    }
+
+    /// A starter in between drops it as well, though nothing reads one.
+    @Test func aStarterDropsWhatWasAsked() async throws {
+        let (engine, _, log, _) = makeOrderEngine(BookActions(), [picked("rate", "Emma"), filled("{}"), picked("none", kind: "question")])
+        _ = await record(engine.ask("Rate Emma."))
+        _ = await record(engine.ask("What is lent?", mode: .conversation, images: [], scope: nil, isStarter: true, undoable: nil))
+        #expect(await record(engine.ask("4")).answer?.text == "Three of them.")
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("rate"), .skipped(.starter), .question])
+    }
+
+    /// Try Again sends the same words, and they are still the answer.
+    @Test func anAnswerThatRanOutOfTimeCanBeGivenAgain() async throws {
+        let clock = TestClock()
+        let books = BookActions()
+        let (engine, _, _, _) = makeOrderEngine(books, [picked("return"), picked("answer", "Emma"), picked("answer", "Emma")], clock: clock)
+        #expect(await record(engine.ask("It is back.")).answer?.text == AskOrderLines.which)
+        books.lookup.arm()
+        async let recording = record(engine.ask("Emma."))
+        await books.lookup.isReached()
+        clock.advance(by: .seconds(45))
+        #expect(await recording.askError == .couldNotAnswer)
+        books.lookup.release()
+        #expect(request(on: await record(engine.ask("Emma.")))?.values == ["book": .text("emma")])
+    }
+
+    // MARK: - Undo in words
+
+    /// The engine is told what can be undone and puts it on a card. The log
+    /// says that it was an order, and the session hears nothing.
+    @Test func undoThatIsACardForTheNewestChange() async throws {
+        let (engine, session, log, _) = makeOrderEngine(BookActions(), [picked("undo"), picked("undo_all"), picked("undo")])
+        let changes = [AskProposal(title: "Lend Dune", actionLabel: "Lend"), AskProposal(title: "Rate Emma", actionLabel: "Rate")]
+        func undone(_ request: String, _ undoable: [AskProposal]?) async -> AskAnswer<FakeRow>? {
+            await record(engine.ask(request, mode: .conversation, images: [], scope: nil, isStarter: false, undoable: undoable)).answer
+        }
+        #expect(await undone("Undo that.", changes)?.proposal?.undoes == [changes[0].id])
+        #expect(await undone("Undo everything.", changes)?.proposal?.undoes == changes.map(\.id))
+        #expect(await undone("Undo that.", [])?.text == AskOrderLines.nothingToUndo)
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("undo"), .order("undo_all"), .order("undo")])
+        #expect(session.prompts.withLock { $0 }.isEmpty)
+    }
+
+    // MARK: - The deadline
+
+    @Test func aLookupThatNeverReturnsEndsAtTheDeadline() async throws {
+        let clock = TestClock()
+        let books = BookActions()
+        let (engine, _, _, _) = makeOrderEngine(books, [picked("return", "emma")], clock: clock)
+        books.lookup.arm()
+        async let recording = record(engine.ask("Emma is back."))
+        await books.lookup.isReached()
+        clock.advance(by: .seconds(45))
+        #expect(await recording.askError == .couldNotAnswer)
+        books.lookup.release()
+    }
+}
+
+#endif

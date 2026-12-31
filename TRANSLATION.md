@@ -13,7 +13,7 @@ guide in Xcode 27, follow the guide and correct the row.
 | Catalog | Holds |
 |---|---|
 | `Sources/AskActions/Resources/Localizable.xcstrings` | What an action or its undo says where the host gave no line: that it didn't work, that the app no longer has it, and why an undo put nothing back. Each is about whatever was changed, so it names no kind of thing. |
-| `Sources/AskCore/Resources/Localizable.xcstrings` | The error copy: what the reader is told when a turn can't finish. And the card that turns one of the host's settings on or off: its detail line, its button, its line once done, and why an undo left it as it is. |
+| `Sources/AskCore/Resources/Localizable.xcstrings` | The error copy: what the reader is told when a turn can't finish. What a chat with actions says or asks before it can offer a card: that it couldn't find the thing, which one is meant, for how long. And the card that turns one of the host's settings on or off: its detail line, its button, its line once done, and why an undo left it as it is. |
 | `Sources/AskUI/Resources/Localizable.xcstrings` | The screen: the wait row, the evidence line, the chips, the composer, the settings card. |
 
 Each carries `en` and these 24, each with every translatable key before a push:

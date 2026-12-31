@@ -1,5 +1,6 @@
 #if canImport(FoundationModels) && !os(tvOS)
 
+import Foundation
 public import FoundationModels
 
 /// One exchange of a thread as the engine records it, which a session the
@@ -216,6 +217,36 @@ nonisolated struct AskRecordedExchange: Sendable {
                     tiles: showedNoTiles == true ? [] : tail.rowTitles, followUps: tail.followUps
                 ),
                 shape: shape
+            ),
+            restored: true
+        )
+    }
+
+    /// An order's exchange (`AskOrderDesk`), which no session streamed: the
+    /// request as its prompt, fenced as one read back from disk is, and what
+    /// the reader was shown as its reply.
+    ///
+    /// **A card is told as the tool call that would have offered it**, with
+    /// AskKit's receipt as its output, so a seed says what became of it where
+    /// it says so of every card's (`AskExchange.telling(_:)`).
+    init(ordering request: String, answer: AskAnswer<some AskRow>, shape: AskReplyShape) {
+        let tail = AskThreadTail(question: request, answer: answer)
+        var entries: [Transcript.Entry] = []
+        if let card = tail.card {
+            let call = Transcript.ToolCall(id: card.id.uuidString, toolName: "offer_card", arguments: GeneratedContent(properties: [:]))
+            let receipt = card.kind == .handOff ? AskProposal.handOffReceipt : AskProposal.modelReceipt
+            entries = [
+                .toolCalls(Transcript.ToolCalls([call])),
+                .toolOutput(Transcript.ToolOutput(
+                    id: call.id, toolName: call.toolName, segments: [.text(Transcript.TextSegment(content: receipt))]
+                ))
+            ]
+        }
+        self.init(
+            tail: tail,
+            exchange: AskExchange(
+                prompt: AskPrompt.fencedQuestion(request), toolEntries: entries,
+                reply: AskExchange.shown(answer.replacing(text: tail.answer), showsEveryMatch: false), shape: shape
             ),
             restored: true
         )

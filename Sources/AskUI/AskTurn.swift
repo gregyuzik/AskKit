@@ -260,6 +260,9 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// no undo of it waits for its turn.
     var canUndoProposal: Bool { !isUndoWaiting && proposalState?.canUndo == true }
 
+    /// Whether the change was made and then undone.
+    var isProposalUndone: Bool { if case .undone = proposalOutcome { true } else { false } }
+
     /// Whether there is anything to ask again: the question's words, or its
     /// photo while this process has the pixels. A photo sent alone and read
     /// back from disk has neither.

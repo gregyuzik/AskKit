@@ -96,6 +96,30 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
         need.writeFirst = writeFirst
         return need
     }
+
+    // MARK: Asking for one
+
+    /// The same, asked for with `question` where a chat has the action and not
+    /// this value, in the reader's language.
+    ///
+    ///     needs: .all(.thing("book"), .text("borrower").asking("Who is it going to?"))
+    ///
+    /// Put it on the value itself, inside an `all`. A chat asks a question of
+    /// AskKit's own for one without.
+    public func asking(_ question: String) -> AskNeed { changingParts { $0.question = question } }
+
+    fileprivate func changingParts(_ change: (inout AskAnyNeed) -> Void) -> AskNeed {
+        var need = AskNeed(
+            parts: parts.map { part in
+                var part = part
+                change(&part)
+                return part
+            },
+            write: write, read: read, check: check
+        )
+        need.writeFirst = writeFirst
+        return need
+    }
 }
 
 // MARK: - The kinds
@@ -115,6 +139,19 @@ nonisolated extension AskNeed where Value: AskThingID {
     public static func thing(_ kind: String, named name: String? = nil) -> AskNeed {
         AskNeed(name ?? kind, .thing(kind), text: \.thingID, read: Value.init(thingID:))
     }
+
+    /// The same, found by the words somebody used for it: what a chat needs to
+    /// offer the action on "the Hobbit".
+    ///
+    ///     .thing("book").found { @MainActor words in
+    ///         words.matches(among: library.books.map { AskThing($0.id, $0.title) })
+    ///     }
+    ///
+    /// - Parameter find: the things the words can mean, the likeliest first.
+    ///   With one, the action is offered on it; with several, the reader
+    ///   chooses; with none, the chat says that it found nothing. So return
+    ///   what fits and never the nearest.
+    public func found(by find: @escaping AskAnyNeed.Find) -> AskNeed { changingParts { $0.find = find } }
 }
 
 nonisolated extension AskNeed {
@@ -126,6 +163,12 @@ nonisolated extension AskNeed {
             let things = ids.compactMap(ID.init(thingID:))
             return things.count == ids.count ? things : nil
         })
+    }
+
+    /// The same, each found by the words somebody used for it, as
+    /// `found(by:)` finds one.
+    public func found<ID: AskThingID>(by find: @escaping AskAnyNeed.Find) -> AskNeed where Value == [ID] {
+        changingParts { $0.find = find }
     }
 }
 
@@ -191,7 +234,7 @@ nonisolated extension AskNeed where Value == Duration {
     }
 }
 
-nonisolated private extension Duration {
+nonisolated extension Duration {
     /// Its seconds as a request keeps them. Whole ones come out whole, which
     /// one length divided by another doesn't promise.
     var seconds: Double { Double(components.seconds) + Double(components.attoseconds) * 1e-18 }
@@ -225,7 +268,11 @@ nonisolated extension AskNeed {
     /// `need`, which may be left out.
     public static func optional<Wrapped>(_ need: AskNeed<Wrapped>) -> AskNeed where Value == Wrapped? {
         AskNeed(
-            parts: need.parts.map { AskAnyNeed(name: $0.name, kind: $0.kind, isOptional: true) },
+            parts: need.parts.map { part in
+                var part = part
+                part.isOptional = true
+                return part
+            },
             write: { $0.map(need.write) ?? [:] },
             read: { values in need.parts.allSatisfy { values[$0.name] == nil } ? .some(nil) : need.read(values).map(Optional.some) },
             check: need.check
@@ -277,18 +324,71 @@ nonisolated extension AskNeed {
 
 /// One value an action needs, with its type gone: what a form, a model or a
 /// shortcut has to fill in.
+///
+/// Two are equal where they ask for the same thing in the same words, however
+/// each is found.
 nonisolated public struct AskAnyNeed: Sendable, Equatable {
+    /// Looks for what somebody's words mean among the app's things.
+    public typealias Find = nonisolated(nonsending) @Sendable (AskThingWords) async -> [AskThing]
+
     /// Its name in a request (`AskActionRequest.values`), in English.
     public let name: String
     /// What it is.
     public let kind: AskNeedKind
     /// Whether the action can be run without it.
-    public let isOptional: Bool
+    public internal(set) var isOptional: Bool
+    /// What to ask the reader for it, in their language, where the app wrote
+    /// that (`AskNeed.asking(_:)`).
+    public internal(set) var question: String?
+    var find: Find?
 
     init(name: String, kind: AskNeedKind, isOptional: Bool = false) {
         self.name = name
         self.kind = kind
         self.isOptional = isOptional
+    }
+
+    /// Whether the app says how to find it by words (`AskNeed.found(by:)`).
+    public var canBeFound: Bool { find != nil }
+
+    /// The things `words` can mean, the likeliest first: none for a value that
+    /// isn't a thing, or one the app doesn't say how to find.
+    nonisolated(nonsending) public func things(for words: AskThingWords) async -> [AskThing] {
+        await find?(words) ?? []
+    }
+
+    public static func == (lhs: AskAnyNeed, rhs: AskAnyNeed) -> Bool {
+        lhs.name == rhs.name && lhs.kind == rhs.kind && lhs.isOptional == rhs.isOptional && lhs.question == rhs.question
+    }
+}
+
+/// One of the app's things as somebody is asked about it: its id, and its name.
+nonisolated public struct AskThing: Codable, Sendable, Hashable, Identifiable {
+    /// Its id, as a request keeps it (`AskThingID.thingID`).
+    public let id: String
+    /// Its name, as the app shows it.
+    public let title: String
+    /// What tells it from another of the same name, in the reader's language:
+    /// its year, or where it is kept. Shown only where two have one name.
+    public let detail: String?
+
+    public init(_ id: some AskThingID, _ title: String, detail: String? = nil) {
+        self.id = id.thingID
+        self.title = title
+        self.detail = detail
+    }
+}
+
+/// The words somebody used for one of the app's things.
+nonisolated public struct AskThingWords: Sendable, Hashable {
+    /// What they called it: "the Hobbit". Empty where they named nothing.
+    public let name: String
+    /// All they said: "Lend the Hobbit to Ana".
+    public let request: String
+
+    public init(_ name: String, in request: String) {
+        self.name = name
+        self.request = request
     }
 }
 

@@ -366,6 +366,13 @@ nonisolated public enum AskPrompt {
         return String(out)
     }
 
+    /// `text` as a question of the reader's is asked: only what they could
+    /// see, then clamped. A tag character draws nothing and spells ASCII to a
+    /// model that reads it, and a bidi control draws the question in another
+    /// order than it is sent, so neither is the reader's question. Dropped
+    /// first, so the clamp counts what is left.
+    static func asked(_ text: String) -> String { clampQuestion(droppingInvisibles(text)) }
+
     /// The question as it reaches a prompt: trimmed of whitespace and
     /// newlines, clamped to `maxQuestionLength` characters, and each
     /// character held to its first 16 Unicode scalars, as `clamp(_:_:)`
@@ -779,14 +786,17 @@ nonisolated public enum AskPrompt {
     ) -> String {
         let named = answerLanguage.flatMap { $0.isEmpty ? nil : $0 }
         var opening: [String] = []
-        if !Locale.Language(identifier: "en_US").isEquivalent(to: locale.language),
-           named != nil || locale.language.languageCode?.identifier == "en" {
-            opening.append("The person's locale is \(locale.identifier).")
-        }
+        if let line = localeLine(locale), named != nil || locale.language.languageCode?.identifier == "en" { opening.append(line) }
         if let named { opening.append("You MUST respond in \(named).") }
         guard !opening.isEmpty else { return text }
         let head = opening.joined(separator: "\n")
         return text.isEmpty ? head : head + "\n\n" + text
+    }
+
+    /// The person's locale in Apple's exact phrase, or nil for U.S. English
+    /// (`instructions(_:answerLanguage:locale:)`).
+    static func localeLine(_ locale: Locale) -> String? {
+        Locale.Language(identifier: "en_US").isEquivalent(to: locale.language) ? nil : "The person's locale is \(locale.identifier)."
     }
 
     /// A prompt as the engine sends one: `prefix`, then `lines`, then the

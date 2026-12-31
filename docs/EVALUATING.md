@@ -95,6 +95,7 @@ so is an answer in another language than the question's.
 | `onlyIfRead` | Titles its words may name only where it read them. Naming one it never read is an invention. |
 | `tiles` | Which tiles show, and how many: `.exactly("1984")`, `.some(of: […])`, `.noTiles`. |
 | `card` | Which confirmation card it offers, by name, or `.anyOffered`. In a chat the card is the whole answer, with no words for `names` or `says` to check. |
+| `values` | What the card's [action](ACTIONS.md) is to be done with: which thing, and the rest ([Orders](#orders)). |
 | `kinds` | Which question kinds are right. |
 | `grounding` | `true`: a tool, your search or the thread's rows ground it. `false`: nothing does, as for "thanks". |
 | `tools` | Which tools it calls, with which arguments, and which it must not, as Apple's `TrajectoryExpectation`. |
@@ -158,6 +159,38 @@ A sample also takes a `scope` and `photos`. To score every question of a chat, a
 card's title or an answer given without the model, stay in the language the tests run in. To test those,
 give an Xcode test plan a configuration for each language (Application Language): Xcode runs the tests once
 for each.
+
+## Orders
+
+Where your chat [offers your app's actions](ACTIONS.md#from-a-chat), ask it for each of them, as a reader would, and
+ask as many questions that only sound like an order. A card is named by its action's id, and `values` are what the
+action is to be run with, by the names its needs have (`import AskActions` for them):
+
+```swift
+extension LibraryAnswers {
+    static let orders = [
+        AskSample(
+            "Lend Dune to Ana.", group: "orders",
+            expecting: AskExpectation(card: "lend", values: ["book": .text("b1"), "borrower": .text("Ana")])
+        ),
+        AskSample(
+            "And Emma too.", group: "orders", after: ["Lend Dune to Ana."],
+            expecting: AskExpectation(card: "lend", values: ["book": .text("b2")])
+        ),
+        // Close to an order, and a question: no card.
+        AskSample("Did I lend Dune to anyone?", group: "questions", expecting: AskExpectation(grounding: true)),
+        // Nothing the chat can do, so it says so: no card either.
+        AskSample("Sell Dune.", group: "orders", expecting: AskExpectation(tiles: .noTiles))
+    ]
+}
+```
+
+A value you don't name isn't checked, and `nil` says that the card must not have it. A question needs nothing: a card
+nobody asked for is wrong anyway.
+
+A record says how the request was read (`AskTurnRecord.pick`): for an order or a question, for which action, how long
+that took, and why it wasn't read where it wasn't. So where the wrong card came up you see whether the action was
+misread or its thing wasn't found. The generations ahead of the answer are in the record too, as `.form`.
 
 ## Checks of your own
 

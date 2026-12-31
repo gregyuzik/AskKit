@@ -3,6 +3,7 @@
 import AskCore
 import Foundation
 import FoundationModels
+import Synchronization
 import Testing
 
 #if os(iOS) || os(macOS) || os(visionOS)
@@ -25,6 +26,17 @@ import AskUI
         let status = await MainActor.run { AskModelStatus() }
         let engine = AskEngine(domain: SurfaceDomain(), seam: SurfaceSeam(status: status), log: SurfaceQuietSink())
         #expect(engine.domain.brand.title == SurfaceDomain.title)
+    }
+
+    /// What a thread of the host's own says of a request beside its words, and
+    /// a stream it lets go of: both off any actor. No app's card is one that
+    /// undoes others.
+    @Test func aRequestIsAskedWithWhatCanBeUndone() async {
+        let status = await MainActor.run { AskModelStatus() }
+        let engine = AskEngine(domain: SurfaceDomain(), seam: SurfaceSeam(status: status), log: SurfaceQuietSink())
+        let card = AskProposal(title: "Mark Dune as lent", actionLabel: "Lend")
+        _ = engine.ask("Undo that.", mode: .conversation, images: [], scope: nil, isStarter: false, undoable: [card])
+        #expect(card.undoes.isEmpty)
     }
 
     /// A domain that declares its tools in groups writes no `makeTools(_:)`,
@@ -76,6 +88,33 @@ import AskUI
         #expect(await SurfaceSession().tokenCount(of: entries) == nil)
         #expect(await SurfaceSession().fixedTokenCost(for: .full) == nil)
         #expect(await SurfaceSession().fixedTokenCost(for: .prose) == nil)
+    }
+
+    /// A domain has no actions for its chat and a session fills in no form
+    /// unless they say so: the defaults, read off any actor. What a request
+    /// was taken for reaches a sink of the host's own as a routing line, and
+    /// one that wants it whole takes the report.
+    @Test func aChatOnlyAnswersByDefault() async throws {
+        #expect(SurfaceDomain().chatActions == nil)
+        let schema = AskProseReply.generationSchema
+        #expect(try await SurfaceSession().fill(schema, prompt: "Lend Dune.", maximumTokens: 120, until: { _ in false }) == nil)
+        let report = AskPickReport(outcome: .order("lend"), duration: .milliseconds(800))
+        #expect(name(report.outcome) == "lend" && report.duration == .milliseconds(800))
+        #expect(name(.skipped(.noOnDeviceModel)) == "noOnDeviceModel" && AskPickReport.Skip.allCases.contains(.starter))
+        let sink = SurfaceLineSink()
+        sink.pick(report)
+        #expect(sink.lines.withLock(\.self) == [report.line])
+    }
+
+    private func name(_ outcome: AskPickReport.Outcome) -> String? {
+        switch outcome {
+        case .question: "question"
+        case .order(let id): id
+        case .uncovered(let id): id
+        case .skipped(let why): why.rawValue
+        case .failed(let tag): tag
+        @unknown default: "new"
+        }
     }
 
     /// An exchange of a thread read back is built, and read, off any actor,
@@ -197,6 +236,12 @@ private struct SurfaceDomain: AskDomain {
 
 /// A sink that bridges none of the lines.
 private struct SurfaceQuietSink: AskLogSink {}
+
+/// A sink that keeps its routing lines, and none of the reports it can take whole.
+private final class SurfaceLineSink: AskLogSink {
+    let lines = Mutex<[String]>([])
+    func routing(_ line: String) { lines.withLock { $0.append(line) } }
+}
 
 /// A session with no model behind it, which nothing here asks.
 private struct SurfaceSession: AskSession {

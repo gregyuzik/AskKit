@@ -522,15 +522,14 @@ nonisolated struct DemoDomain: AskDomain {
     /// payload as well overrides `isRerollable` to check.
     var rerollableKinds: Set<AskQuestionKind> { [AskQuestionKind.pick] }
 
-    /// Every card of the library's offers one of its actions, so the list
-    /// carries it out, and takes it back only where what it wrote is still
-    /// there.
-    func performWithUndo(_ proposal: AskProposal) async throws -> AskPerformed {
-        try await actions.all.perform(proposal)
-    }
-
-    func undo(_ performed: AskPerformed, of proposal: AskProposal) async throws -> String? {
-        try await actions.all.undo(performed, of: proposal)
+    /// What the reader can ask the chat to do. Each card is one of these
+    /// actions, which AskKit runs and takes back through the list. And what
+    /// they may well ask for that the library can't do.
+    var chatActions: AskChatActions? {
+        AskChatActions(actions.all, uncovered: [
+            AskUncoveredAction("sell", guide: "sell or give away something they own"),
+            AskUncoveredAction("buy", guide: "buy or order something new")
+        ])
     }
 
     /// The folder under Application Support that AskKit keeps the library's

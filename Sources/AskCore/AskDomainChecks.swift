@@ -100,6 +100,9 @@ nonisolated final class AskDomainChecks: Sendable {
         if grounding != .retrieval, domain.brand.nothingToAskCopy != nil {
             mistake("brand.nothingToAskCopy is set and grounding is \(grounding.rawValue) — an empty overview shows the nothing-to-ask first screen to a domain that doesn't retrieve")
         }
+        // And an action the chat was given that no request can reach, which
+        // nothing else says: the reader is told that it can't be done.
+        for wrong in domain.chatActions?.mistakes ?? [] { mistake("chatActions: \(wrong)") }
     }
 
     /// The domain mistakes of Apple's on-device tool limit, said where the

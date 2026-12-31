@@ -245,6 +245,7 @@ final class DemoHost {
             defaults.removeObject(forKey: DemoDomainChoice.defaultsKey)
             defaults.removeObject(forKey: DemoLoans.defaultsKey)
             defaults.removeObject(forKey: DemoReviews.defaultsKey)
+            defaults.removeObject(forKey: DemoChoices.defaultsKey)
         }
         #endif
         let remembersChoice = !arguments.contains(DemoLaunchArgument.resetThread)
@@ -426,7 +427,7 @@ extension DemoAsk where Domain == DemoDomain {
         let defaults: UserDefaults? = CommandLine.arguments.contains(DemoLaunchArgument.resetThread) ? nil : .standard
         self.init(
             domain: DemoDomain(actions: DemoLibraryActions(
-                loans: DemoLoans(defaults: defaults), reviews: DemoReviews(defaults: defaults)
+                loans: DemoLoans(defaults: defaults), reviews: DemoReviews(defaults: defaults), choices: DemoChoices(defaults: defaults)
             )),
             scenarios: DemoDomain.scenarios, seam: seam
         )
