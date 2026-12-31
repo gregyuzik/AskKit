@@ -9,10 +9,11 @@ import SwiftUI
 /// refused are the app's.
 nonisolated enum AskActionLines {
     /// The question a form puts to a value: the app's own, or AskKit's for one
-    /// of its kind.
-    static func question(for need: AskAnyNeed) -> String {
+    /// of its kind, or of the kind the form asks for it as
+    /// (`AskActionForm.kind(of:)`).
+    static func question(for need: AskAnyNeed, askedAs kind: AskNeedKind) -> String {
         guard need.question == nil else { return need.asked }
-        return switch need.kind {
+        return switch kind {
         case .thing, .choice: which
         case .things(_, let limit): several(upTo: limit)
         case .choices: several
@@ -74,6 +75,9 @@ nonisolated enum AskActionLines {
         String(localized: "Optional", bundle: #bundle,
                comment: "In a form, shown in an empty text field that can be left empty. Use a word or a gender that fits any.")
     }
+
+    /// What an empty field shows: that it can be left so, or nothing.
+    static func prompt(isOptional: Bool) -> Text { Text(verbatim: isOptional ? optional : "") }
 
     static var nothingToChoose: String {
         String(localized: "There's nothing to choose from.", bundle: #bundle,

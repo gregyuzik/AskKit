@@ -27,7 +27,7 @@ struct AskActionThings: View {
                     if need.isOptional, query.isEmpty { none }
                     ForEach(shown) { candidate in row(candidate) }
                 } header: {
-                    Text(AskActionLines.question(for: need))
+                    Text(AskActionLines.question(for: need, askedAs: need.kind))
                 } footer: {
                     AskRefusalLine(form.refusals[need.name])
                 }

@@ -211,7 +211,7 @@ nonisolated extension AskNeed where Value: RawRepresentable, Value.RawValue: Los
     /// One of `choices`, each kept as its raw value and shown as `title` says.
     public static func choice(_ name: String, _ choices: [Value], title: (Value) -> String) -> AskNeed {
         AskNeed(
-            name, .choice(choices.map { AskChoice(id: String($0.rawValue), title: title($0)) }),
+            name, .choice(choices.map { AskChoice(String($0.rawValue), title($0)) }),
             text: { String($0.rawValue) }, read: { id in choices.first { String($0.rawValue) == id } }
         )
     }
@@ -233,7 +233,7 @@ nonisolated extension AskNeed {
     ) -> AskNeed where Value == [Choice], Choice.RawValue: LosslessStringConvertible {
         let ids = choices.map { String($0.rawValue) }
         return AskNeed(
-            name, .choices(zip(ids, choices).map { AskChoice(id: $0, title: title($1)) }),
+            name, .choices(zip(ids, choices).map { AskChoice($0, title($1)) }),
             write: { chosen in
                 let chosen = chosen.map { String($0.rawValue) }
                 // One that isn't among them is kept, and refused as it is read.
@@ -443,6 +443,8 @@ nonisolated public struct AskAnyNeed: Sendable, Equatable {
         await listing?() ?? []
     }
 
+    var isText: Bool { if case .text = kind { true } else { false } }
+
     public static func == (lhs: AskAnyNeed, rhs: AskAnyNeed) -> Bool {
         lhs.name == rhs.name && lhs.kind == rhs.kind && lhs.isOptional == rhs.isOptional && lhs.question == rhs.question
     }
@@ -519,6 +521,11 @@ nonisolated public struct AskChoice: Sendable, Equatable, Identifiable {
     public let id: String
     /// What the reader sees.
     public let title: String
+
+    public init(_ id: String, _ title: String) {
+        self.id = id
+        self.title = title
+    }
 }
 
 /// An id of one of the app's things, which can be kept as text and read back.

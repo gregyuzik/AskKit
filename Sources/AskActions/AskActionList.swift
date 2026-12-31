@@ -18,8 +18,9 @@ nonisolated public struct AskActionList: Sendable {
     /// The actions, in the order they were listed.
     public let actions: [AskAnyAction]
     /// What is wrong with the list, in English, for a test to find empty: two
-    /// actions with one id, of which the first is kept, or an action that needs
-    /// two values of one name.
+    /// actions with one id, of which the first is kept, an action that needs
+    /// two values of one name, or one that offers choices for a text it doesn't
+    /// need.
     public let mistakes: [String]
 
     /// A list of `actions`, each with an id of its own.
@@ -29,6 +30,9 @@ nonisolated public struct AskActionList: Sendable {
             let names = action.needs.map(\.name)
             for name in Set(names).sorted() where names.count(where: { $0 == name }) > 1 {
                 mistakes.append("\(action.id) needs two values called \(name)")
+            }
+            for name in action.offers.keys.sorted() where !action.needs.contains(where: { $0.name == name && $0.isText }) {
+                mistakes.append("\(action.id) offers choices for \(name), and needs no text of that name")
             }
             if kept.contains(where: { $0.id == action.id }) {
                 mistakes.append("two actions are called \(action.id)")
@@ -200,6 +204,9 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     /// What the rest of its values are now, as far as those chosen say
     /// (`AskAction.startingFrom(_:)`).
     var now: (nonisolated(nonsending) @Sendable ([String: AskActionValue]) async -> [String: AskActionValue]?)?
+    /// What a text can be chosen from, by its need's name, as far as the values
+    /// chosen say (`AskAction.offering(_:from:)`).
+    var offers: [String: nonisolated(nonsending) @Sendable ([String: AskActionValue]) async -> [AskChoice]] = [:]
 
     init(
         words: Words, isConfirmedFirst: Bool, needs: [AskAnyNeed], opens: AskActionOpening?, says: Says,

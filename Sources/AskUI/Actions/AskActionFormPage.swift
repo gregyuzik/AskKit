@@ -68,16 +68,16 @@ private struct AskNeedSection: View {
         }
     }
 
-    private var question: String { AskActionLines.question(for: need) }
+    private var question: String { AskActionLines.question(for: need, askedAs: form.kind(of: need)) }
 
     /// Whether the question stands over the control, which has no room for it
     /// beside what it shows.
     private var hasHeader: Bool {
-        switch need.kind {
+        switch form.kind(of: need) {
         case .text, .things, .thing, .choices: true
         case .choice(let choices): !AskNeedControl.isMenu(choices)
         case .hours, .length: !need.isOptional
-        case .number(let range, let isWhole): !need.isOptional && !AskNeedControl.isStepped(range, isWhole: isWhole)
+        case .number(let range, let isWhole): !AskNeedControl.isStepped(range, isWhole: isWhole)
         default: false
         }
     }

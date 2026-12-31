@@ -89,8 +89,7 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
     public func proposal(on: Bool) throws -> AskProposal {
         try AskProposal(
             title: title,
-            detail: String(localized: "Changes this in Settings, where you can change it back any time.", bundle: #bundle,
-                           comment: "Detail on the Ask card that offers to turn one of the app's settings on or off. Settings is the app's own settings screen, not the system's. The setting's name is the card's title."),
+            detail: Self.detail,
             actionLabel: Self.actionLabel(on: on),
             systemImage: systemImage,
             payload: AskSettingRequest(setting: id, on: on)
@@ -117,6 +116,7 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
     public var action: AskAction<Bool, AskRewrite<Bool>> {
         AskAction(
             id: id, title: title, guide: guide, systemImage: systemImage, needs: .onOff(),
+            button: { Self.actionLabel(on: $0) }, consequence: { _ in Self.detail },
             get: { [isOn] in await isOn() },
             set: { [set] on in
                 do {
@@ -127,6 +127,11 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
             },
             line: Self.line
         )
+    }
+
+    private static var detail: String {
+        String(localized: "Changes this in Settings, where you can change it back any time.", bundle: #bundle,
+               comment: "Detail on the Ask card that offers to turn one of the app's settings on or off. Settings is the app's own settings screen, not the system's. The setting's name is the card's title.")
     }
 
     /// What turns a setting on or off.

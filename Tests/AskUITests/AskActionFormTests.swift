@@ -83,6 +83,21 @@ import Testing
             .startingFrom { @MainActor [self] in notes[$0] }
         }
 
+        var grades = ["dune": "Fine", "emma": "Loved", "hobbit": "Good"]
+
+        /// A grade from a list of the book's own, or in the reader's words for
+        /// one that has none.
+        nonisolated var grade: AskAction<(String, String?), String> {
+            AskAction(
+                id: "grade", title: "Grade", systemImage: "checkmark.seal", needs: .all(book, .optional(.text("grade"))),
+                change: { _, _ in .changed("Graded.", undo: "") }, undo: { _ in .undone }
+            )
+            .startingFrom { @MainActor [self] in grades[$0] }
+            .offering("grade") { book in
+                book == "hobbit" ? [] : ["Fine", book == "dune" ? "Good" : "Poor"].map { AskChoice($0, $0) }
+            }
+        }
+
         /// Opens on the shelf a book is on, which is a thing too.
         nonisolated var move: AskAction<(String, String), String> {
             AskAction(
@@ -120,6 +135,7 @@ import Testing
                 pickTheme
                 pickSeasons
                 note
+                grade
                 move
                 goal
                 clear
@@ -293,6 +309,47 @@ import Testing
         #expect(gone.values["shelf"] == nil && !gone.canGoOn)
     }
 
+    // MARK: - What is offered for the thing chosen
+
+    private func offered(in form: AskActionForm) -> [String]? {
+        if case .choice(let choices) = form.kind(of: form.needs[1]) { choices.map(\.id) } else { nil }
+    }
+
+    /// What was chosen of one thing's list isn't carried to another's that
+    /// hasn't got it.
+    @Test func aTextIsChosenFromWhatTheThingHas() async throws {
+        let form = try form("grade")
+        await form.settle()
+        #expect(offered(in: form) == nil)
+        choose("dune", in: form)
+        await form.settle()
+        #expect(offered(in: form) == ["Fine", "Good"] && form.values["grade"] == .text("Fine") && !form.canGoOn)
+        form.choose(.text("Good"), for: "grade")
+        await form.settle()
+        #expect(form.canGoOn)
+
+        choose("emma", in: form)
+        await form.settle()
+        #expect(offered(in: form) == ["Fine", "Poor", "Loved"], "What it is now stays to be kept.")
+        #expect(form.values["grade"] == .text("Loved") && !form.canGoOn)
+        form.choose(nil, for: "grade")
+        await form.settle()
+        #expect(form.values["grade"] == nil && form.canGoOn)
+    }
+
+    @Test func aThingWithNothingToOfferIsWrittenOf() async throws {
+        let form = try form("grade")
+        choose("dune", in: form)
+        await form.settle()
+        form.choose(.text("Good"), for: "grade")
+        choose("hobbit", in: form)
+        await form.settle()
+        #expect(offered(in: form) == nil && form.values["grade"] == .text("Good"))
+        form.choose(.text("Read to bits"), for: "grade")
+        await form.settle()
+        #expect(form.canGoOn)
+    }
+
     // MARK: - What the app refuses
 
     /// What a number can be is the form's to say, and the app isn't asked about
@@ -302,6 +359,21 @@ import Testing
         form.choose(.number(500), for: "goal")
         await form.settle()
         #expect(form.refusals.isEmpty && form.refusal == nil && !form.canGoOn)
+    }
+
+    /// A number to type isn't there until it is typed, and what is no number is
+    /// refused in place of clearing the one there was.
+    @Test func aNumberToTypeOpensOnNone() async throws {
+        let form = try form("goal")
+        await form.settle()
+        #expect(form.values["goal"] == nil && !form.canGoOn)
+        #expect([" ", "12", "a few"].map(AskNumberText.value) == [nil, .number(12), .text("a few")])
+        form.choose(AskNumberText.value(of: "a few"), for: "goal")
+        await form.settle()
+        #expect(!form.canGoOn)
+        form.choose(AskNumberText.value(of: "12"), for: "goal")
+        await form.settle()
+        #expect(form.canGoOn)
     }
 
     @Test(arguments: [1.23456, 0.1 + 0.2, -20, 1_500_000.5, 0.000_001])
@@ -440,7 +512,7 @@ import Testing
     // MARK: - What the list shows
 
     @Test func anActionOnThingsNobodyListsIsntOffered() {
-        #expect(AskChatActions(books.list).choosable(opens: true).map(\.id) == ["lend", "delete", "theme", "seasons", "note", "move", "goal", "clear", "quiet"])
+        #expect(AskChatActions(books.list).choosable(opens: true).map(\.id) == ["lend", "delete", "theme", "seasons", "note", "grade", "move", "goal", "clear", "quiet"])
     }
 
     @Test func onlyOneThingIsChosenByATap() throws {

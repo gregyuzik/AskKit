@@ -143,7 +143,9 @@ import Testing
         let three = AskAction<(String, String, Int), Never>(
             id: "three", title: "Three", systemImage: "3.circle",
             needs: .all(.thing("shelf"), .text("label"), .number("row", in: 1...9)), opens: .sheet
-        ).startingFrom { shelf in (shelf, 2) }
+        ).startingFrom { shelf in (shelf, 2) }.offering("label") { shelf in [AskChoice(shelf, "Top")] }
+        #expect(await AskActionList { three }.choicesNow(for: AskActionRequest(action: "three", values: ["shelf": .text("7")]))
+            == ["label": [AskChoice("7", "Top")]])
         #expect(await AskActionList { three }.valuesNow(for: AskActionRequest(action: "three", values: ["shelf": .text("7")]))
             == ["label": .text("7"), "row": .number(2)])
     }

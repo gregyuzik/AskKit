@@ -130,6 +130,30 @@ struct AskActionFormValuesTests {
         #expect(await list.valuesNow(for: AskActionRequest(action: "lend", values: ["book": .text("dune")])).isEmpty)
     }
 
+    // MARK: - What a text is chosen from
+
+    @Test func aTextIsOfferedWhatTheFirstValueHas() async {
+        let list = AskActionList {
+            shelf.lend.offering("borrower") { book in
+                book == "dune" ? [AskChoice("ana", "Ana"), AskChoice(String(repeating: "a", count: 21), "Too long to take")] : []
+            }
+        }
+        #expect(list.mistakes.isEmpty)
+        #expect(await list.choicesNow(for: AskActionRequest(action: "lend", values: ["book": .text("dune")])) == ["borrower": [AskChoice("ana", "Ana")]])
+        // None for this one, none chosen, and an action that offers nothing.
+        #expect(await list.choicesNow(for: AskActionRequest(action: "lend", values: ["book": .text("emma")])).isEmpty)
+        #expect(await list.choicesNow(for: AskActionRequest(action: "lend")).isEmpty)
+        #expect(await shelf.actions.choicesNow(for: AskActionRequest(action: "lend", values: ["book": .text("dune")])).isEmpty)
+        #expect(await list.choicesNow(for: AskActionRequest(action: "gone")).isEmpty)
+    }
+
+    @Test func choicesForWhatIsNoTextOfTheActionsAreAMistake() {
+        let list = AskActionList {
+            shelf.lend.offering("book") { (_: String) in [] }.offering("lender") { (_: String) in [] }
+        }
+        #expect(list.mistakes == ["book", "lender"].map { "lend offers choices for \($0), and needs no text of that name" })
+    }
+
     @Test func threeValuesStartFromTwo() async {
         let action = AskAction<(String, Int, String?), Never>(
             id: "review", title: "Review", systemImage: "star",

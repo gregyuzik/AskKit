@@ -15,7 +15,7 @@ struct AskNeedControl: View {
     @Environment(\.timeZone) private var timeZone
 
     var body: some View {
-        switch need.kind {
+        switch form.kind(of: need) {
         case .thing, .things:
             things
         case .onOff:
@@ -30,7 +30,7 @@ struct AskNeedControl: View {
             if Self.isStepped(range, isWhole: isWhole) {
                 stepper(range)
             } else {
-                AskNumberField(question: question, range: range, value: value?.number) { choose($0.map(AskActionValue.number)) }
+                AskNumberField(question: question, isOptional: need.isOptional, range: range, value: value, onChange: choose)
             }
         case .length(let range):
             AskLengthPicker(range: range, length: length ?? AskLengthUnit.opensOn(range), question: question) { choose(.length($0)) }
@@ -106,7 +106,7 @@ struct AskNeedControl: View {
     // MARK: - A number
 
     /// Whether a number is stepped to, where a long way to one is typed.
-    static func isStepped(_ range: ClosedRange<Double>, isWhole: Bool) -> Bool {
+    nonisolated static func isStepped(_ range: ClosedRange<Double>, isWhole: Bool) -> Bool {
         isWhole && range.upperBound - range.lowerBound <= 30
     }
 
@@ -199,14 +199,15 @@ private struct AskLengthPicker: View {
 /// A number to type, read as the reader's language writes one.
 private struct AskNumberField: View {
     let question: String
+    let isOptional: Bool
     let range: ClosedRange<Double>
-    let value: Double?
-    let onChange: (Double?) -> Void
+    let value: AskActionValue?
+    let onChange: (AskActionValue?) -> Void
 
     @State private var text = ""
 
     var body: some View {
-        TextField(text: $text) { Text(question) }
+        TextField(text: $text, prompt: AskActionLines.prompt(isOptional: isOptional)) { Text(question) }
             .labelsHidden()
             .accessibilityLabel(question)
             #if !os(macOS)
@@ -214,11 +215,12 @@ private struct AskNumberField: View {
             .keyboardType(range.lowerBound < 0 ? .numbersAndPunctuation : .decimalPad)
             #endif
             .onChange(of: value, initial: true) { _, value in
-                guard let value, AskNumberText.number(in: text) != value else { return }
-                text = AskNumberText.text(value)
+                // What was typed here stays as it was typed.
+                guard value != AskNumberText.value(of: text) else { return }
+                text = value?.number.map(AskNumberText.text) ?? ""
             }
             .onChange(of: text) {
-                let read = AskNumberText.number(in: text)
+                let read = AskNumberText.value(of: text)
                 if read != value { onChange(read) }
             }
     }
@@ -228,6 +230,14 @@ private struct AskNumberField: View {
 /// that rounded what it opens on would offer that as a change.
 nonisolated enum AskNumberText {
     static func text(_ number: Double) -> String { number.formatted(.number.grouping(.never).precision(.significantDigits(1...17))) }
+
+    /// What a form keeps of `text`: nothing of a blank, and what is no number as
+    /// it was typed, which the need doesn't take. Kept as nothing, it would clear
+    /// what the reader meant to change.
+    static func value(of text: String) -> AskActionValue? {
+        if text.allSatisfy(\.isWhitespace) { return nil }
+        return number(in: text).map(AskActionValue.number) ?? .text(text)
+    }
 
     static func number(in text: String) -> Double? { try? Double(text, format: .number) }
 }
@@ -244,7 +254,8 @@ private struct AskTextField: View {
 
     var body: some View {
         // A line for a name, and as many as it takes for a note.
-        TextField(text: $typed, prompt: prompt, axis: limit > 80 ? .vertical : .horizontal) { Text(question) }
+        // The question stands over the field, so it isn't said again in it.
+        TextField(text: $typed, prompt: AskActionLines.prompt(isOptional: isOptional), axis: limit > 80 ? .vertical : .horizontal) { Text(question) }
             .labelsHidden()
             .accessibilityLabel(question)
             .onChange(of: text, initial: true) { _, text in
@@ -256,9 +267,6 @@ private struct AskTextField: View {
                 if typed != text { onChange(typed) }
             }
     }
-
-    /// The question stands over the field, so it isn't said again in it.
-    private var prompt: Text { Text(verbatim: isOptional ? AskActionLines.optional : "") }
 }
 
 #endif
