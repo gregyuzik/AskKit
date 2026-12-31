@@ -4,7 +4,7 @@ package import Foundation
 /// it again. What several requests did in one go is one change.
 ///
 /// **It can be on several stacks**, an App Intent's and then a window's. Undone
-/// from one it leaves the others, where it isn't on top either.
+/// from one it leaves the others, wherever on them it is.
 ///
 /// An undo manager doesn't wait for what it sets going, so each undo or redo
 /// waits here for the one before it. What came to nothing is taken off, since

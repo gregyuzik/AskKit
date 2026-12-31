@@ -8,11 +8,19 @@ import SwiftUI
 /// is over it.
 @MainActor
 final class AskIntentAlert {
-    #if os(iOS) || os(visionOS) || os(tvOS)
-    weak var view: UIView?
+    /// The app's own way to say it, or nil for the alert.
+    var instead: (@MainActor (AskUndoOutcome) -> Void)?
 
     func say(_ outcome: AskUndoOutcome) {
-        guard let line = outcome.line else { return }
+        if let instead { return instead(outcome) }
+        if let line = outcome.line { present(line) }
+    }
+
+    #if os(iOS) || os(visionOS) || os(tvOS)
+    typealias Anchor = UIView
+    weak var view: UIView?
+
+    private func present(_ line: String) {
         let alert = UIAlertController(title: line, message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: AskActionWords.ok, style: .cancel))
         Task(name: "ask.undo.refused") { [weak self] in
@@ -28,12 +36,13 @@ final class AskIntentAlert {
         }
     }
     #elseif os(macOS)
+    typealias Anchor = NSView
     weak var view: NSView?
 
-    func say(_ outcome: AskUndoOutcome) {
+    private func present(_ line: String) {
         // Sound: a view that is in a window is held by it, and one that has left
         // it reads nil.
-        guard let line = outcome.line, var window = unsafe view?.window else { return }
+        guard var window = unsafe view?.window else { return }
         while let sheet = window.attachedSheet { window = sheet }
         let alert = NSAlert()
         alert.messageText = line
@@ -41,7 +50,7 @@ final class AskIntentAlert {
     }
     #else
     /// The watch has no gesture for Undo.
-    func say(_ outcome: AskUndoOutcome) {}
+    private func present(_ line: String) {}
     #endif
 }
 
@@ -50,6 +59,14 @@ final class AskIntentAlert {
 /// three-finger swipe need (`AskUndoResponder`).
 struct AskIntentAlertAnchor {
     let alert: AskIntentAlert
+    let instead: (@MainActor (AskUndoOutcome) -> Void)?
+
+    #if !os(watchOS)
+    private func keep(_ view: AskIntentAlert.Anchor) {
+        alert.view = view
+        alert.instead = instead
+    }
+    #endif
 }
 
 #if os(iOS) || os(visionOS) || os(tvOS)
@@ -61,21 +78,21 @@ extension AskIntentAlertAnchor: UIViewRepresentable {
         let view = UIView()
         view.isUserInteractionEnabled = false
         #endif
-        alert.view = view
+        keep(view)
         return view
     }
 
-    func updateUIView(_ view: UIView, context: Context) { alert.view = view }
+    func updateUIView(_ view: UIView, context: Context) { keep(view) }
 }
 #elseif os(macOS)
 extension AskIntentAlertAnchor: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
-        alert.view = view
+        keep(view)
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) { alert.view = view }
+    func updateNSView(_ view: NSView, context: Context) { keep(view) }
 }
 #else
 extension AskIntentAlertAnchor: View {

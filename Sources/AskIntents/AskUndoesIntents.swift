@@ -41,10 +41,10 @@ private struct AskUndoesIntents: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background { AskIntentAlertAnchor(alert: alert) }
+            .background { AskIntentAlertAnchor(alert: alert, instead: onRefusal) }
             .onChange(of: undoManager.map { ObjectIdentifier($0) }, initial: true) {
                 guard let undoManager else { return }
-                undo.add(undoManager, onRefusal: onRefusal ?? { [alert] in alert.say($0) })
+                undo.add(undoManager) { [alert] in alert.say($0) }
             }
             .onChange(
                 of: Due(arrivals: undo.arrivals, isInFront: scenePhase == .active, manager: undoManager.map { ObjectIdentifier($0) }),
