@@ -2641,7 +2641,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// for a search of the things.
     @MainActor
     func testTheListStaysClosedAfterASearchOfTheThings() {
-        let app = launchScripted()
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         choose("Mark as lent", in: app)
         let row = found("The Peregrine", among: Ids.actionThing, in: app)
         waitForTheKeyboard(in: app)
@@ -2652,7 +2652,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// And up for a field of the form.
     @MainActor
     func testTheListStaysClosedAfterAFormThatWasTypedIn() {
-        let app = launchScripted()
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         choose("Add a note", in: app)
         found("The Peregrine", among: Ids.actionThing, in: app).tap()
         let form = element(Ids.actionForm, in: app)
