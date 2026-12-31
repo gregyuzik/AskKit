@@ -58,6 +58,16 @@ struct AskActionFormValuesTests {
         #expect(note.takes(.text("Four")) && !note.takes(.text("Five!")))
     }
 
+    /// Through what is put round it, and kept as other text is.
+    @Test func textCanBeHeldToOneLine() throws {
+        let needs = AskNeed<(String, String?)>.all(.line("name", upTo: 4).asking("What name?"), .optional(.line("author")))
+        #expect(needs.parts.map(\.isOneLine) == [true, true])
+        #expect(needs.parts.map(\.kind) == [.text(upTo: 4), .text(upTo: 500)])
+        let name = try #require(needs.parts.first), text = try #require(AskNeed<String>.text("name", upTo: 4).asking("What name?").parts.first)
+        #expect(name.takes(.text("Four")) && !name.takes(.text("Five!")))
+        #expect(name != text)
+    }
+
     // MARK: - Several of a list
 
     private enum Season: String, CaseIterable, Codable { case spring, summer, autumn, winter }

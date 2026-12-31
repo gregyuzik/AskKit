@@ -142,7 +142,7 @@ nonisolated extension LibraryActions {
             title: String(localized: "Title"),
             guide: "change the title of a book",
             systemImage: "character.cursor.ibeam",
-            needs: .all(book, .text("title")),
+            needs: .all(book, .line("title")),
             summary: { @MainActor book, title in
                 library.titles[book].map { String(localized: "Rename \($0) to \(title)") }
             },

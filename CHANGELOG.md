@@ -62,6 +62,9 @@ hand-offs say that they were opened, as before.
 - **`AskAction.offering(_:from:)`**, what a text is chosen from for the thing chosen: the grades a coin has, where a
   comic has others. The form lists them in place of a field to type in, and `AskActionList.choicesNow(for:)` reads
   them for a form of a host's own. `AskChoice` has a public `init(_:_:)`.
+- **`AskNeed.line(_:upTo:)`**, text that goes on one line, such as a name: Return in a form's field for it ends the
+  typing, where a `text` of more than 80 characters takes a new line. A value saved by one is read by the other.
+  `AskAnyNeed.isOneLine` tells them apart.
 - **`AskAnswering.offer(_:about:for:)`** puts a card on the thread that no model offered, as a turn whose
   `AskOrigin` is `.action`. An engine of a host's own has a default for it.
 - **An evaluation can check an action's card**: `AskExpectation.values` is what it is to be done with, a record has how
@@ -147,6 +150,9 @@ hand-offs say that they were opened, as before.
 - **A keyboard that goes as a sheet over Ask is updated no longer starts the sheet over.** In an app with tabs and
   the composer's slot, going on from a form that was typed in, or from a search of the things, put the card on the
   chat and left the list of actions over it, back at its top.
+- **The list of actions closes once its card is on the chat, though SwiftUI builds its sheet again on the way.** On
+  iPad, with the keyboard minimized to its bar, a form that was typed in last left the list over the card, back at its
+  top.
 - **What came of a card is brought into view.** At the accessibility text sizes the reason an Undo was refused
   could sit behind the composer until the reader scrolled.
 - **docs/ADOPTING.md's `perform(_:)` returned `String`, which Swift doesn't take for the requirement's

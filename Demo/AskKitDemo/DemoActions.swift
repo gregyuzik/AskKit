@@ -224,7 +224,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             title: "New shelf",
             guide: "make a new shelf for the things of one year",
             systemImage: "books.vertical",
-            needs: .all(.text("name"), .choice("year", DemoChoices.Shelf.Year.all, title: \.name).asking("Which year?")),
+            needs: .all(.line("name"), .choice("year", DemoChoices.Shelf.Year.all, title: \.name).asking("Which year?")),
             summary: { name, year in "New shelf for \(year.name): \(name)" },
             change: { @MainActor name, year in
                 .changed("Made the shelf \(name).", undo: choices.set(\.shelves, to: choices.values.shelves + [DemoChoices.Shelf(name: name, year: year)]))
@@ -240,7 +240,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             title: "Name the library",
             guide: "give the library a name",
             systemImage: "character.cursor.ibeam",
-            needs: .text("name"),
+            needs: .line("name"),
             summary: { "Call the library \($0)" },
             change: { @MainActor name in .changed("The library is called \(name).", undo: choices.set(\.libraryName, to: name)) },
             undo: { @MainActor (name: AskRewrite<String?>) in choices.undo(name, of: \.libraryName) }

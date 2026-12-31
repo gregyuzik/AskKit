@@ -539,7 +539,6 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     }
 
     public var body: some View {
-        _ = lrLog("screen body \(screenID.uuidString.prefix(4)) showsActions \(showsActions)")
         // Around iPhone Duo's fold where one runs through the screen: the
         // reader's chats beside the conversation, the first screen's two
         // halves before there are any, or the conversation clear of a bend

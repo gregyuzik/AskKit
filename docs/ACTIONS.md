@@ -111,6 +111,7 @@ reads: a short English phrase for a reader that isn't a person, where the id doe
 | `.length("for", in: .seconds(60)...(.seconds(86_400)))`, `.length("for", oneOf: choices)` | A `Duration`: any in a range, or one of a list |
 | `.day("due")`, `.time("at")`, `.hours("quiet")` | `AskDay`, `AskClockTime`, `AskHours` (`from:` and `until:`) |
 | `.text("note", upTo: 200)` | `String` |
+| `.line("name")` | `String`, on one line: Return in a form's field for it ends the typing |
 | `.optional(.text("note"))` | The same, or nil |
 | `.all(.thing("book"), .text("borrower"))` | Two or three values. Put one `all` in another for more. |
 | `.nothing` | `Void` |
@@ -417,7 +418,7 @@ nonisolated extension LibraryActions {
             title: String(localized: "Title"),
             guide: "change the title of a book",
             systemImage: "character.cursor.ibeam",
-            needs: .all(book, .text("title")),
+            needs: .all(book, .line("title")),
             summary: { @MainActor book, title in
                 library.titles[book].map { String(localized: "Rename \($0) to \(title)") }
             },

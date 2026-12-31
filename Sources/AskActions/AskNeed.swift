@@ -314,9 +314,21 @@ nonisolated extension AskNeed where Value == AskHours {
 }
 
 nonisolated extension AskNeed where Value == String {
-    /// Some text, of no more than `limit` characters: a name, a note.
+    /// Some text, of no more than `limit` characters: a note. A form's field
+    /// for it grows with it, and Return starts a new line, unless it is of 80
+    /// characters or fewer.
     public static func text(_ name: String, upTo limit: Int = 500) -> AskNeed {
         AskNeed(name, .text(upTo: limit), text: \.self, read: { $0.count <= limit ? $0 : nil })
+    }
+
+    /// Text that goes on one line, of no more than `limit` characters: a name,
+    /// a title. A form's field for it stays one line, and Return ends the
+    /// typing.
+    ///
+    /// It is kept as `text(_:upTo:)` keeps one, so an action can take either in
+    /// the other's place and still read what it saved.
+    public static func line(_ name: String, upTo limit: Int = 500) -> AskNeed {
+        text(name, upTo: limit).changingParts { $0.isOneLine = true }
     }
 }
 
@@ -406,6 +418,8 @@ nonisolated public struct AskAnyNeed: Sendable, Equatable {
     public let kind: AskNeedKind
     /// Whether the action can be run without it.
     public internal(set) var isOptional: Bool
+    /// Whether it is text that goes on one line (`AskNeed.line(_:upTo:)`).
+    public internal(set) var isOneLine = false
     /// What to ask the reader for it, in their language, where the app wrote
     /// that (`AskNeed.asking(_:)`).
     public internal(set) var question: String?
@@ -446,7 +460,8 @@ nonisolated public struct AskAnyNeed: Sendable, Equatable {
     var isText: Bool { if case .text = kind { true } else { false } }
 
     public static func == (lhs: AskAnyNeed, rhs: AskAnyNeed) -> Bool {
-        lhs.name == rhs.name && lhs.kind == rhs.kind && lhs.isOptional == rhs.isOptional && lhs.question == rhs.question
+        lhs.name == rhs.name && lhs.kind == rhs.kind && lhs.isOptional == rhs.isOptional && lhs.isOneLine == rhs.isOneLine
+            && lhs.question == rhs.question
     }
 }
 

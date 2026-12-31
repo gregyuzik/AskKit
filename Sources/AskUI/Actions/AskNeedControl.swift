@@ -46,7 +46,7 @@ struct AskNeedControl: View {
         case .hours:
             hours
         case .text(let limit):
-            AskTextField(question: question, isOptional: need.isOptional, limit: limit, text: value?.text ?? "") { text in
+            AskTextField(question: question, isOptional: need.isOptional, limit: limit, isOneLine: need.isOneLine || limit <= 80, text: value?.text ?? "") { text in
                 choose(text.allSatisfy(\.isWhitespace) ? nil : .text(text))
             }
         }
@@ -247,15 +247,17 @@ private struct AskTextField: View {
     let question: String
     let isOptional: Bool
     let limit: Int
+    /// A line for a name, whose Return ends the typing, or as many as it takes
+    /// for a note, whose Return starts another.
+    let isOneLine: Bool
     let text: String
     let onChange: (String) -> Void
 
     @State private var typed = ""
 
     var body: some View {
-        // A line for a name, and as many as it takes for a note.
         // The question stands over the field, so it isn't said again in it.
-        TextField(text: $typed, prompt: AskActionLines.prompt(isOptional: isOptional), axis: limit > 80 ? .vertical : .horizontal) { Text(question) }
+        TextField(text: $typed, prompt: AskActionLines.prompt(isOptional: isOptional), axis: isOneLine ? .horizontal : .vertical) { Text(question) }
             .labelsHidden()
             .accessibilityLabel(question)
             .onChange(of: text, initial: true) { _, text in

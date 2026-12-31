@@ -2666,16 +2666,20 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         expectTheListGone(in: app)
     }
 
+    /// And minimized on iPad, for a name typed after a year chosen from a menu,
+    /// with the search of the list ended by Return.
     @MainActor
     func testTheListStaysClosedAfterReturnATextAndAMenu() {
         fillInAShelf(submitting: true)
     }
 
+    /// The same with the search's own keyboard still up as the row is tapped.
     @MainActor
     func testTheListStaysClosedAfterATextAndAMenu() {
         fillInAShelf(submitting: false)
     }
 
+    /// The same for a form of one text and nothing else.
     @MainActor
     func testTheListStaysClosedAfterReturnAndATextAlone() {
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
@@ -2685,6 +2689,24 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         expectTheListGone(in: app)
     }
 
+    /// Return ends the typing of a name, and starts a line in a note.
+    @MainActor
+    func testReturnStartsALineInANoteAndNoneInAName() {
+        let app = launchScripted()
+        choose("Name the library", in: app)
+        fillInTheText("Hawks\n", in: app)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout), "The typing has ended.")
+        XCTAssertEqual(theTextField(in: app).value as? String, "Hawks")
+        app.buttons["BackButton"].tap()
+        app.buttons[Ids.actionsClose].tap()
+        XCTAssertTrue(element(Ids.actionList, in: app).waitForNonExistence(timeout: uiTimeout))
+        choose("Add a note", in: app)
+        found("The Peregrine", among: Ids.actionThing, in: app).tap()
+        fillInTheText("Hawks\nOwls", in: app)
+        XCTAssertEqual(theTextField(in: app).value as? String, "Hawks\nOwls")
+    }
+
+    /// Choose a year for a new shelf, and then type its name.
     @MainActor
     private func fillInAShelf(submitting: Bool) {
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
@@ -2698,28 +2720,41 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         expectTheListGone(in: app)
     }
 
+    /// Type in the form's one text field with iPad's keyboard put away to its
+    /// bar by its own key, as it is beside a hardware keyboard. An iPhone's has
+    /// no such key, and stays up.
     @MainActor
     private func typeWithTheKeyboardMinimized(_ text: String, in app: XCUIApplication) {
-        let field = element(Ids.actionForm, in: app).textFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        let field = theTextField(in: app)
         field.tap()
-        let hide = app.keyboards.buttons["Hide keyboard"]
-        if hide.waitForExistence(timeout: 3) { hide.tap() }
+        if runsOnAnIPad {
+            let hide = app.keyboards.buttons["Hide keyboard"]
+            XCTAssertTrue(hide.waitForExistence(timeout: uiTimeout), "The keyboard has the key that puts it away.")
+            hide.tap()
+        }
         field.typeText(text)
     }
 
     /// Type in the form's one text field.
     @MainActor
     private func fillInTheText(_ text: String, in app: XCUIApplication) {
-        let form = element(Ids.actionForm, in: app)
-        XCTAssertTrue(form.waitForExistence(timeout: uiTimeout))
-        let field = form.descendants(matching: .any).matching(NSPredicate(
-            format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
-        )).firstMatch
+        let field = theTextField(in: app)
         field.tap()
         field.typeText(text)
     }
 
+    /// The form's one text field, which is a text view where it has several
+    /// lines.
+    @MainActor
+    private func theTextField(in app: XCUIApplication) -> XCUIElement {
+        let form = element(Ids.actionForm, in: app)
+        XCTAssertTrue(form.waitForExistence(timeout: uiTimeout))
+        return form.descendants(matching: .any).matching(NSPredicate(
+            format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
+        )).firstMatch
+    }
+
+    /// Tap Continue once the form can be gone on with.
     @MainActor
     private func goOn(in app: XCUIApplication) {
         let goOn = app.buttons[Ids.actionContinue]

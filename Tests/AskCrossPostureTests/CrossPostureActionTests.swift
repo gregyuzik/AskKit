@@ -208,6 +208,7 @@ import Testing
             .onOff, .number(1...3, isWhole: true), .number(0...1, isWhole: false), .day, .time, .hours,
             .things("shelf", upTo: 2), .text(upTo: 10)
         ])
+        #expect(need.parts.last?.isOneLine == false && AskNeed<String>.line("name", upTo: 10).parts.first?.isOneLine == true)
         let lengths = AskNeed<(Duration, Duration, Bool)>.all(
             .length("for", in: .seconds(60)...(.seconds(3_600))), .length("every", oneOf: [.seconds(60)]), .onOff())
         #expect(lengths.parts.map(\.kind) == [.length(.seconds(60)...(.seconds(3_600))), .lengthChoice([.seconds(60)]), .onOff])
