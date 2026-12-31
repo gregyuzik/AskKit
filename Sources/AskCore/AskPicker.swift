@@ -83,14 +83,17 @@ nonisolated struct AskPicker: Sendable {
         let ids = ([AskPickWords.none] + (asked == nil ? [] : [AskPickWords.answer])
             + actions.offerable.map(\.id) + actions.uncovered.map(\.id) + [AskPickWords.undo]).uniqued()
         let root = DynamicGenerationSchema(name: "Request", properties: [
-            .init(name: "kind", schema: DynamicGenerationSchema(name: "Kind", anyOf: ["question", "order"])),
+            .init(
+                name: "kind", description: AskPickWords.kindGuide(for: actions),
+                schema: DynamicGenerationSchema(name: "Kind", anyOf: ["question", "order"])
+            ),
             .init(name: "action", schema: DynamicGenerationSchema(name: "Action", anyOf: ids)),
-            .init(name: "thing", schema: DynamicGenerationSchema(type: String.self)),
-            .init(name: "second", schema: DynamicGenerationSchema(name: "Second", anyOf: ids))
+            .init(name: "thing", description: AskPickWords.thingGuide, schema: DynamicGenerationSchema(type: String.self)),
+            .init(name: "second", description: AskPickWords.secondGuide, schema: DynamicGenerationSchema(name: "Second", anyOf: ids))
         ])
         return AskForm(
             instructions: instructions, schema: try GenerationSchema(root: root, dependencies: []),
-            maximumTokens: Self.maximumTokens, includesSchema: false, isEnough: isQuestion
+            maximumTokens: Self.maximumTokens, isEnough: isQuestion
         )
     }
 
@@ -162,9 +165,6 @@ nonisolated struct AskForm: Sendable {
     let instructions: String
     let schema: GenerationSchema
     let maximumTokens: Int
-    /// Whether the prompt carries the schema, or the instructions say what it
-    /// would.
-    var includesSchema = true
     /// Whether what is written of it is all that will be read.
     var isEnough: @Sendable (GeneratedContent) -> Bool = { _ in false }
 }
@@ -200,9 +200,7 @@ nonisolated struct AskFormFiller: Sendable {
         let filled = try await AskDeadline.run(until: min(deadline, clock.now() + Self.limit), on: clock) {
             guard let session = try await Self.session(for: form.instructions, from: seam) else { throw Failure.noSession }
             return try await seam.withGeneration(onDevice: true) {
-                guard let content = try await session.fill(
-                    form.schema, prompt: prompt, includeSchemaInPrompt: form.includesSchema, maximumTokens: form.maximumTokens, until: form.isEnough
-                ) else {
+                guard let content = try await session.fill(form.schema, prompt: prompt, maximumTokens: form.maximumTokens, until: form.isEnough) else {
                     throw Failure.unsupported
                 }
                 return content

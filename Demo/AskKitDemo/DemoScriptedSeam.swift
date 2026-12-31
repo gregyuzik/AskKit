@@ -160,8 +160,7 @@ nonisolated private final class DemoScriptedSession: AskSession {
     /// What AskKit asks of a request before it streams an answer: "Mark … as
     /// lent" is an order to lend that, and everything else is a question.
     func fill(
-        _ schema: GenerationSchema, prompt: String, includeSchemaInPrompt: Bool, maximumTokens: Int,
-        until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
     ) async throws -> GeneratedContent? {
         let order = prompt.firstMatch(of: /Mark (.+) as lent/).map { String($0.1) }
         return GeneratedContent(properties: [

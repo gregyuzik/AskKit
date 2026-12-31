@@ -41,7 +41,7 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
         case photo
         /// The on-device model can't serve, whatever answers the question.
         case noOnDeviceModel
-        /// The seam's sessions can't fill a form (`AskSession.fill(_:prompt:includeSchemaInPrompt:maximumTokens:until:)`).
+        /// The seam's sessions can't fill a form (`AskSession.fill(_:prompt:maximumTokens:until:)`).
         case unsupported
         /// It was one of the answers the app had offered, which code reads.
         case choice
