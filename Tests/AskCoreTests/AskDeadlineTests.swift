@@ -12,8 +12,11 @@ import Testing
     }
 
     @Test func returnsNilWhenTheDeadlineWins() async throws {
+        // The work, here and below, waits past the time limit, so only the
+        // deadline can win: work of five seconds could beat a timer a loaded
+        // run kept from a thread for that long.
         let value = try await AskDeadline.run(.milliseconds(50)) { () -> String in
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .pastTheTimeLimit)
             return "too late"
         }
         #expect(value == nil)
@@ -42,7 +45,7 @@ import Testing
 
     @Test func aDeadlineAlreadyPastGivesUp() async throws {
         let value = try await AskDeadline.run(.seconds(-5)) { () -> String in
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .pastTheTimeLimit)
             return "too late"
         }
         #expect(value == nil)
@@ -84,7 +87,7 @@ import Testing
 
     @Test func aSubSecondDurationIsHonoured() async throws {
         let value = try await AskDeadline.run(.milliseconds(50)) { () -> Int in
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .pastTheTimeLimit)
             return 1
         }
         #expect(value == nil)
@@ -105,16 +108,16 @@ import Testing
         // suite's time limit rather than holding the run; the body finishes
         // the stream however its sleep ends, for one that ends some other way.
         //
-        // **The body waits an hour, so only the cancellation ends it.** One
-        // that could finish first raced the deadline on the wall clock, and
-        // in a run that kept the timer from a thread for five seconds the work
-        // won: no cancellation came, and the continuation it was to resume
-        // was never resumed.
+        // **The body waits past the time limit, so only the cancellation ends
+        // it.** One that could finish first raced the deadline on the wall
+        // clock, and in a run that kept the timer from a thread for five
+        // seconds the work won: no cancellation came, and the continuation it
+        // was to resume was never resumed.
         let (cancellations, cancellation) = AsyncStream<Void>.makeStream()
 
         _ = try await AskDeadline.run(.milliseconds(50)) { () -> String in
             do {
-                try await Task.sleep(for: .seconds(3_600))
+                try await Task.sleep(for: .pastTheTimeLimit)
             } catch {
                 cancellation.yield()
             }
@@ -148,17 +151,19 @@ import Testing
         // fail it with nothing wrong.
         let work = Latch()
         let finished = Mutex(false)
-        // A deadline that waited for the work would wait for ever: this lets
-        // the work go in the end, so a regression fails instead of hanging.
-        let backstop = Task {
-            try? await Task.sleep(for: .seconds(30))
+        // A deadline that waited for the work would wait for ever, so the
+        // suite's time limit, which cancels this test, lets the work go: a
+        // regression fails instead of hanging. A backstop of 30 s let it go
+        // under a deadline that had passed long before, in a loaded run that
+        // kept this test from the main actor for as long.
+        let value = try await withTaskCancellationHandler {
+            try await AskDeadline.run(.milliseconds(100)) { () async throws -> Int in
+                await work.wait()
+                finished.withLock { $0 = true }
+                return 7
+            }
+        } onCancel: {
             work.open()
-        }
-        defer { backstop.cancel() }
-        let value = try await AskDeadline.run(.milliseconds(100)) { () async throws -> Int in
-            await work.wait()
-            finished.withLock { $0 = true }
-            return 7
         }
         let workFinishedFirst = finished.withLock { $0 }
         work.open()

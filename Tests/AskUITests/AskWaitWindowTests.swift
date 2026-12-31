@@ -101,7 +101,7 @@ import Testing
 /// at most twice in one. A row that followed its phrase with `onChange` missed
 /// the third and stood a phrase behind. These apply the events back to back,
 /// as no frame can split them, and read the lines off the turn alone.
-@Suite(.timeLimit(.minutes(1))) @MainActor struct AskWaitTrailTests {
+@Suite(.hangBackstop) @MainActor struct AskWaitTrailTests {
 
     private let searching = AskActivity.searching(scope: "records")
     private let reading = AskActivity.reading(shown: 3, total: 40, scope: "records")

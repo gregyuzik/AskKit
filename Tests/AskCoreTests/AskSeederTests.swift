@@ -6,7 +6,7 @@ import Testing
 
 /// **A seed and a warm, with no turn run**: what of a record a new session
 /// takes, what is left to a recap, and which question a warm is for.
-struct AskSeederTests {
+@Suite(.hangBackstop) struct AskSeederTests {
     /// "q1" to "q3", newest last, as a thread read back holds them.
     private let thread = (1...3).map {
         AskRecordedExchange(restoring: AskThreadTail(question: "q\($0)", answer: "a\($0)", rowTitles: []), shape: .full)
@@ -27,11 +27,16 @@ struct AskSeederTests {
     /// of the budget its fixed cost leaves is written, newest kept, and the
     /// rest is handed back for the recap. The same record costs the estimate
     /// next to nothing, so only the counts can leave an exchange out.
+    ///
+    /// On a clock that stands still: a seeder with no engine reads its session
+    /// from the main actor, and in a loaded run the two seeds' reads took
+    /// longer to get their turns there than the 45 s of a turn's deadline.
     @Test func whatTheCountsDontFitIsLeftToTheRecap() async throws {
         let (open, session) = openSession()
         session.fixedCost.withLock { $0 = 3_000 }
-        let seeder = AskSeeder(replyShape: .full, clock: .continuous, log: FakeLogSink())
-        let deadline = ContinuousClock().now + .seconds(45)
+        let clock = AskClock.standing
+        let seeder = AskSeeder(replyShape: .full, clock: clock, log: FakeLogSink())
+        let deadline = clock.now() + .seconds(45)
         let budget = try #require(AskContinuation.seedBudget(contextSize: 8_192, tier: .onDevice, sessionCost: 3_000))
 
         session.tokenCounter.withLock { $0.closure = { _ in budget / 2 + 1 } }

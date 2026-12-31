@@ -22,11 +22,16 @@ import Testing
     /// and the next question stops or takes it. A test that counts what a
     /// warm does waits for it (`AskEngine.settledWarm()`); one about the
     /// draft's warm alone turns it off.
+    ///
+    /// **Its clock stands still unless the test moves it**, so no deadline
+    /// passes that a test didn't pass. On the wall clock, a test that holds a
+    /// turn or a warm part-way had 45 s to get back to it, and in a loaded
+    /// run its turn on the main actor can come later than that.
     func makeEngine(
         domain: FakeDomain = FakeDomain(),
         states: [AskTierState] = [.serving(.privateCloud), .serving(.onDevice)],
         gate: AskGenerationGate? = nil,
-        clock: TestClock? = nil,
+        clock: TestClock = TestClock(),
         warmsBetweenTurns: Bool = true,
         locale: Locale? = nil
     ) -> (AskEngine<FakeDomain>, FakeSeam, FakeLogSink) {
@@ -35,7 +40,7 @@ import Testing
         let seam = FakeSeam(status: AskModelStatus(), states: states, bridge: domain.bridge, gate: gate)
         let log = FakeLogSink()
         let engine = AskEngine(
-            domain: domain, seam: seam, log: log, clock: clock.map { AskClock($0) } ?? .continuous,
+            domain: domain, seam: seam, log: log, clock: AskClock(clock),
             warmsBetweenTurns: warmsBetweenTurns, locale: locale
         )
         return (engine, seam, log)
@@ -362,7 +367,7 @@ import Testing
     /// model named anyway resolving to nothing.
     @Test func aRowlessDomainsGroundedTurnAnswersWithNoRows() async throws {
         let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.privateCloud)])
-        let engine = AskEngine(domain: RowlessDomain(), seam: seam, log: FakeLogSink())
+        let engine = AskEngine(domain: RowlessDomain(), seam: seam, log: FakeLogSink(), clock: .standing)
         seam.session(for: .privateCloud).script(FakeSession.Script(
             snapshots: [.answering("It is 14:05 in Lisbon.", tiles: ["Lisbon"])], toolCallsAfter: 1
         ))
@@ -383,7 +388,7 @@ import Testing
     /// turn as ungrounded. No prose is drawn, and nothing is asked again.
     @Test func aRowlessDomainsUngroundedFirstAnswerFailsWithNoPlanner() async {
         let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.privateCloud)])
-        let engine = AskEngine(domain: RowlessDomain(), seam: seam, log: FakeLogSink())
+        let engine = AskEngine(domain: RowlessDomain(), seam: seam, log: FakeLogSink(), clock: .standing)
         let session = seam.session(for: .privateCloud)
         session.script(FakeSession.Script(snapshots: [.answering("Invented.")], toolCallsAfter: 0))
         let (events, error) = await Self.drain(engine.ask("What time is it?"))
@@ -400,7 +405,7 @@ import Testing
     /// arguments, so the app runs it and re-asks with what it found.
     @Test func aDomainWithNoArgumentsAndASearchOfItsOwnIsRetriedWithNoPlanner() async throws {
         let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.privateCloud)])
-        let engine = AskEngine(domain: EverythingSearchDomain(), seam: seam, log: FakeLogSink())
+        let engine = AskEngine(domain: EverythingSearchDomain(), seam: seam, log: FakeLogSink(), clock: .standing)
         let session = seam.session(for: .privateCloud)
         session.scripts([
             FakeSession.Script(snapshots: [.answering("Invented.")], toolCallsAfter: 0),
@@ -469,7 +474,7 @@ import Testing
     @Test func aDomainNamingNoPolicyStillGetsTheGroundedRetry() async throws {
         let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.privateCloud)])
         let log = FakeLogSink()
-        let engine = AskEngine(domain: PolicyUnnamedDomain(), seam: seam, log: log)
+        let engine = AskEngine(domain: PolicyUnnamedDomain(), seam: seam, log: log, clock: .standing)
         let session = seam.session(for: .privateCloud)
         session.script(FakeSession.Script(snapshots: [.answering("From the shelf.")], toolCallsAfter: 0))
         let (events, error) = await Self.drain(engine.ask("What do I own?"))
@@ -793,7 +798,7 @@ import Testing
     @Test func aDomainNamingNoShapeAsksForTheFullReply() async throws {
         #expect(PolicyUnnamedDomain().replyShape == .full)
         let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.privateCloud)])
-        let engine = AskEngine(domain: PolicyUnnamedDomain(), seam: seam, log: FakeLogSink())
+        let engine = AskEngine(domain: PolicyUnnamedDomain(), seam: seam, log: FakeLogSink(), clock: .standing)
         let session = seam.session(for: .privateCloud)
         session.script(FakeSession.Script(snapshots: [.answering("Rumours.", tiles: ["Rumours"])], toolCallsAfter: 0))
         let (events, error) = await Self.drain(engine.ask("What should I play?"))
@@ -1200,14 +1205,19 @@ import Testing
     }
 
     /// Nor does the on-device model, which has no transport to cool.
-    @Test func anOnDeviceStreamThatSaysNothingUntilTheDeadlineCoolsNothing() async {
+    @Test func anOnDeviceStreamThatSaysNothingUntilTheDeadlineCoolsNothing() async throws {
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .seconds(1)
         let (engine, seam, _) = makeEngine(domain: domain, states: [
             .down(.privateCloud, .notEntitled), .serving(.onDevice)
-        ])
-        seam.session(for: .onDevice).script(FakeSession.Script(hangs: true))
-        let recording = await record(engine.ask("q"))
+        ], clock: clock)
+        let session = seam.session(for: .onDevice)
+        session.script(FakeSession.Script(hangs: true))
+        async let asked = record(engine.ask("q"))
+        try await spin("the generation to start") { !session.prompts.withLock { $0.isEmpty } }
+        clock.advance(by: .seconds(1))
+        let recording = await asked
         #expect(recording.askError == .couldNotAnswer)
         await eventually { seam.refreshes.withLock { $0 } >= 1 }
         #expect(seam.transportFailures.withLock { $0 }.isEmpty)
@@ -3133,9 +3143,9 @@ import Testing
             }
         }
         defer { next.cancel() }
-        // Or until it went straight in, as it does once a wall-clock deadline
-        // has let the turn's generation go: then it never queues, and the
-        // expectation below says so rather than the wait holding the test.
+        // Or until it went straight in, past a turn that doesn't hold the
+        // gate: then it never queues, and the expectation below says so
+        // rather than the wait holding the test.
         try await spin("the next generation to queue at the gate") {
             await gate.queueDepth > 0 || entered.withLock { $0 }
         }
@@ -4754,21 +4764,16 @@ import Testing
     // MARK: - The turn ends when its answer lands
     //
     // No bound of the test's own: a stream held open behind the refresh is
-    // caught by the suite's time limit, and the turn's deadline is an hour,
-    // so it can't end one first. A five-second bound was a guess at how long
-    // a turn takes, and a loaded run outlasted it.
-
-    /// A turn deadline no test outlives.
-    private static let deadlinePastTheTimeLimit: Duration = .seconds(3_600)
+    // caught by the suite's time limit, and the turn's deadline is on a clock
+    // that stands still, so it can't end one first. A five-second bound was a
+    // guess at how long a turn takes, and a loaded run outlasted it.
 
     @Test func theStreamEndsWithItsAnswerWhileTheMirrorStillRefreshes() async throws {
         // The mirror's refresh can wait on Private Cloud Compute's locale
         // probe, a network call. The reader's turn is over when its answer
         // lands: a stream held open behind the refresh keeps the store
         // thinking, the follow-ups hidden and Stop on the circle.
-        var domain = FakeDomain()
-        domain.deadline = Self.deadlinePastTheTimeLimit
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine()
         seam.session(for: .privateCloud).script(grounded("Answer.", followUps: ["What else?"]))
         seam.refreshHold.arm()
         defer { seam.refreshHold.release() }
@@ -4783,9 +4788,7 @@ import Testing
     }
 
     @Test func aFailedTurnEndsWhileTheMirrorStillRefreshes() async throws {
-        var domain = FakeDomain()
-        domain.deadline = Self.deadlinePastTheTimeLimit
-        let (engine, seam, _) = makeEngine(domain: domain, states: [
+        let (engine, seam, _) = makeEngine(states: [
             .serving(.privateCloud), .down(.onDevice, .deviceNotEligible)
         ])
         seam.session(for: .privateCloud).script(FakeSession.Script(
@@ -4803,9 +4806,7 @@ import Testing
         // A hand-down is for a tier that went out, and on a stalled network
         // the refresh can hang on the tier that went out. The device's answer
         // must not wait for it.
-        var domain = FakeDomain()
-        domain.deadline = Self.deadlinePastTheTimeLimit
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine()
         seam.session(for: .privateCloud).script(FakeSession.Script(
             error: AskError.privateCloudUnreachable, toolCallsAfter: 1
         ))
@@ -4820,24 +4821,32 @@ import Testing
     @Test func aHangingLanguageProbeEndsTheTurnAtItsDeadline() async throws {
         // What the engine waits on before the answer is inside the turn's one
         // deadline, the answer language a session is built with included.
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(200)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(grounded("Answer."))
         seam.languageHold.arm()
         defer { seam.languageHold.release() }
-        let recording = await record(engine.ask("q"))
+        async let asked = record(engine.ask("q"))
+        try await spin("the language probe to be held") { seam.languageHold.waiters > 0 }
+        clock.advance(by: .milliseconds(200))
+        let recording = await asked
         #expect(recording.askError == .couldNotAnswer)
     }
 
     @Test func aHangingTierReadEndsTheTurnAtItsDeadline() async throws {
+        let clock = TestClock()
         var domain = FakeDomain()
         domain.deadline = .milliseconds(200)
-        let (engine, seam, _) = makeEngine(domain: domain)
+        let (engine, seam, _) = makeEngine(domain: domain, clock: clock)
         seam.session(for: .privateCloud).script(grounded("Answer."))
         seam.tierStatesHold.arm()
         defer { seam.tierStatesHold.release() }
-        let recording = await record(engine.ask("q"))
+        async let asked = record(engine.ask("q"))
+        try await spin("the tier read to be held") { seam.tierStatesHold.waiters > 0 }
+        clock.advance(by: .milliseconds(200))
+        let recording = await asked
         #expect(recording.askError == .couldNotAnswer)
     }
 
@@ -4943,15 +4952,14 @@ import Testing
 
     /// The same hook hanging, with the turn's whole deadline ahead of it: a
     /// newer question stops the turn and is answered at once, rather than
-    /// waiting for a turn that would end only when the hook did. The deadline
-    /// is an hour, so a newer question that waited is caught by the suite's
+    /// waiting for a turn that would end only when the hook did. The clock
+    /// stands still, so a newer question that waited is caught by the suite's
     /// time limit, not let through when the turn's deadline ended it.
     private func aNewerQuestionIsAnsweredPastAHangingHook(
         _ hold: (FakeDomain) -> TestHold,
         sourceLocation: SourceLocation = #_sourceLocation
     ) async throws {
         let domain = FakeDomain()
-        domain.deadlineOverride.set(Self.deadlinePastTheTimeLimit)
         let (engine, seam, _) = makeEngine(domain: domain)
         seam.session(for: .privateCloud).script(grounded("Answer."))
         let hook = hold(domain)

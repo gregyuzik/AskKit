@@ -828,12 +828,8 @@ import Synchronization
         AskSharedRead(label: "test read", bound: bound, failureMemory: memory, now: { clock.now })
     }
 
-    /// A read bound no test outlives, for a test of sharing rather than of
-    /// the bound, which a loaded run's steps could otherwise outlast.
-    private static let boundPastTheTimeLimit: Duration = .seconds(3_600)
-
     @Test func overlappingReadsShareOneRun() async throws {
-        let reads = reads(bound: Self.boundPastTheTimeLimit)
+        let reads = reads(bound: .pastTheTimeLimit)
         let probe = Probe()
         let first = Task { await reads.value(for: "he") { await probe.held(true) } }
         try await spin("the first run") { probe.count == 1 }
@@ -905,7 +901,7 @@ import Synchronization
     @Test func aCancelledCallerStopsWaitingAndTheReadGoesOn() async throws {
         // A view torn down mid-refresh cancels its caller, not the read the
         // next caller is waiting on.
-        let reads = reads(bound: Self.boundPastTheTimeLimit)
+        let reads = reads(bound: .pastTheTimeLimit)
         let probe = Probe()
         let cancelled = Task { await reads.value(for: "he") { await probe.held(true) } }
         try await spin("the first caller waiting") { await reads.waiting(for: "he") == 1 }

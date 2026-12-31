@@ -55,7 +55,9 @@ notes: `.claude/references/`.
 - **Deadlines in tests.** One that has to fall at a point in the turn passes on a `TestClock`, never on
   the wall clock: build the engine on one, wait for a sign that the engine has read what the deadline
   keeps (a turn's first `.partial`, a tool's `.activity`), and move the clock past it
-  (`record(_:advancing:by:at:)`, `Fakes.swift`).
+  (`record(_:advancing:by:at:)`, `Fakes.swift`). One that mustn't fall is on a clock nothing
+  moves (`makeEngine`'s default, `AskClock.standing`): a test's waits on the main actor take as long as
+  the run, which outlasts 45 s under load.
 - **Releases.** `scripts/release.sh VERSION` only (CONTRIBUTING.md's Releases): it signs the tag
   and pushes it before `gh release create --verify-tag`. A `v*` tag and its release can't change
   once out.
