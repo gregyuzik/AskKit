@@ -74,6 +74,11 @@ nonisolated struct AskHourTerm: Hashable {
     var isUnsure = false
     /// Whether it counts only after a word such as "until".
     var needsLead = false
+    /// Whether it counts only where its sentence ends.
+    var needsEnd = false
+
+    /// Whether it says nothing but beside a length.
+    var isOfLengthsOnly: Bool { if case .word(let word) = kind { word.isOfLengthsOnly } else { false } }
 }
 
 /// The phrases of a calendar's language and of English: `AskTimeLanguage`'s,
@@ -169,7 +174,8 @@ nonisolated struct AskTimeLexicon: Sendable {
 
     /// Whether a small word that can stand before a day is at `index`: "on".
     func isLink(_ index: Int, in tokens: [AskTimeText.Token]) -> Bool {
-        days.matches(at: index, in: tokens).contains { if case .word(.link, _) = $0.value { true } else { false } }
+        tokens.indices.contains(index)
+            && days.matches(at: index, in: tokens).contains { if case .word(.link, _) = $0.value { true } else { false } }
     }
 
     /// Whether a number, in digits or in words, ends right before `index`.
@@ -187,7 +193,8 @@ nonisolated struct AskTimeLexicon: Sendable {
     /// Whether a word that no list here has is at `index`.
     func isUnknownWord(at index: Int, in tokens: [AskTimeText.Token]) -> Bool {
         guard tokens.indices.contains(index), case .word = tokens[index].kind else { return false }
-        return days.matches(at: index, in: tokens).isEmpty && hours.matches(at: index, in: tokens).isEmpty
+        return days.matches(at: index, in: tokens).isEmpty
+            && hours.matches(at: index, in: tokens).allSatisfy(\.value.isOfLengthsOnly)
             && parts.matches(at: index, in: tokens).isEmpty
     }
 
@@ -317,7 +324,10 @@ nonisolated struct AskTimeLexicon: Sendable {
             for phrase in Self.phrases(list) where !isEnglish || !notEnglish.contains(phrase.text) {
                 hours.add(
                     phrase.text,
-                    AskHourTerm(kind: kind, isUnsure: phrase.signs.contains("?"), needsLead: phrase.signs.contains("^")),
+                    AskHourTerm(
+                        kind: kind, isUnsure: phrase.signs.contains("?"), needsLead: phrase.signs.contains("^"),
+                        needsEnd: phrase.signs.contains("$")
+                    ),
                     keepsMarks: keepsMarks, isSuffix: phrase.signs.contains("+"), needsAccents: phrase.signs.contains("=")
                 )
             }
@@ -357,7 +367,7 @@ nonisolated struct AskTimeLexicon: Sendable {
 
     // MARK: Lists
 
-    private static let signs: Set<Character> = ["~", "^", "?", "+", "="]
+    private static let signs: Set<Character> = ["~", "^", "?", "+", "=", "$"]
 
     /// A list's phrases, each with the signs before it (`AskTimeLanguage`).
     private static func phrases(_ list: String) -> [(text: String, signs: Set<Character>)] {

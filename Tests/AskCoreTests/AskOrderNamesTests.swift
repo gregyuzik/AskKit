@@ -42,12 +42,12 @@ import Testing
         action("check_all", "Check All", "check", needs: .nothing)
     }
 
-    private func desk(_ forms: [String] = [], thread: String = "", list: AskActionList = Self.list) -> AskOrderDesk {
+    private func desk(_ forms: [String] = [], thread: String = "", list: AskActionList = Self.list, locale: String = "en_US") -> AskOrderDesk {
         let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
         seam.session(for: .onDevice).forms.withLock { $0 = forms.map { .success($0) } }
         return AskOrderDesk(
             actions: AskChatActions(list), filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
-            locale: Locale(identifier: "en_US"), deadline: clock.now + .seconds(45), thread: thread
+            locale: Locale(identifier: locale), deadline: clock.now + .seconds(45), thread: thread
         )
     }
 
@@ -79,6 +79,13 @@ import Testing
     func aLengthSaidTellsTheAction(request: String, action: String, seconds: Double?) async throws {
         let step = try await take("watch", "Slack", request, desk([#"{"for":"two hours"}"#]))
         #expect(step.request?.action == action && step.request?.values["for"] == seconds.map { .number($0) })
+    }
+
+    /// "1日" is a day and the first of the month, and where a length is wanted it
+    /// can only be the one.
+    @Test func aLengthThatCouldBeADateIsTakenAsTheLength() async throws {
+        let step = try await take("watch", "Slack", "Slackを1日見張って", desk([#"{"for":"1日"}"#], locale: "ja_JP"))
+        #expect(step.request == AskActionRequest(action: "watch_for", values: ["service": .text("s2"), "for": .number(86_400)]))
     }
 
     /// A time that is the thing's own name isn't one that was said.
@@ -188,7 +195,7 @@ import Testing
 
     /// A name can't be that of what the app can't do, or one of the pick's own.
     @Test func aNameTwoThingsHaveIsAMistake() {
-        let list = AskActionList { Self.action("a", "A", "undo", needs: .nothing) ; Self.action("b", "B", "fix", needs: .nothing) }
+        let list = AskActionList { Self.action("a", "A", "undo", needs: .nothing); Self.action("b", "B", "fix", needs: .nothing) }
         #expect(AskChatActions(list, uncovered: [AskUncoveredAction("fix", guide: "fix it")]).mistakes == [
             "two things a request can be read as are called fix", "two things a request can be read as are called undo"
         ])

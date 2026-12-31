@@ -426,7 +426,8 @@ nonisolated struct AskHourReader {
         case .mark: false
         case .number, .pair, .otherNumber, .date: true
         case .word:
-            (hourMatches[index].isEmpty || count(.not, at: index) != nil) && partMatches[index].isEmpty && dayCounts[index] == 0
+            (hourMatches[index].allSatisfy(\.value.isOfLengthsOnly) || count(.not, at: index) != nil)
+                && partMatches[index].isEmpty && dayCounts[index] == 0
         }
     }
 
@@ -781,7 +782,7 @@ nonisolated struct AskHourReader {
                 let end = length.end
                 // "2 дня" in "в 2 дня" is an hour, as "7 h" is in "de 22 h à 7 h".
                 let isHour = hours.contains { $0.start < end && index < $0.end }
-                if isHour || length.isOne && isRate(index) {
+                if isHour || length.isOne && isRate(index) || isHowOften(end) {
                     index = end
                 } else {
                     let unit = length.amounts.count == 1 ? length.amounts[0].unit : nil
@@ -834,14 +835,15 @@ nonisolated struct AskHourReader {
         return digits == 2 && tokens[index].gap == .none ? (minutes, index + 1) : nil
     }
 
-    /// A unit that is one of it with no number: Russian's "на час", for an hour.
+    /// A unit that is one of it with no number: Russian's "на час", for an hour,
+    /// and Hebrew's "יום שלם", a whole day.
     private func unitAlone(at start: Int, isAfterLasting: Bool) -> Length? {
-        guard lexicon.language.unitAloneIsOne, let (count, unit) = unit(at: start) else { return nil }
+        guard lexicon.language.unitAloneIsOne, let (count, unit, isWhole) = unit(at: start) else { return nil }
         let end = start + count
         // By itself, or with more after it: "שעה ו-30 דקות".
         let more = end < tokens.count ? oneUnit(at: end + (self.count(.and, at: end) ?? 0)) : nil
         let hasMore = more?.amounts.first.map { $0.unit < unit } ?? false
-        guard hasMore || isAfterLasting && number(at: end) == nil || start == 0 && end == tokens.count else { return nil }
+        guard hasMore || isWhole || isAfterLasting && number(at: end) == nil || start == 0 && end == tokens.count else { return nil }
         return Length(end: end, amounts: [(unit, 1)])
     }
 
@@ -850,9 +852,10 @@ nonisolated struct AskHourReader {
         for (count, term) in longest(at: start) {
             switch term.kind {
             case .length(let unit, let amount):
+                guard !term.needsEnd || isEdge(start + count) else { continue }
                 return withHalf(Length(end: start + count, amounts: [(unit, amount)], isOne: amount == 1))
             case .numberAndHalf(let value):
-                guard let (unitCount, unit) = unit(at: start + count) else { continue }
+                guard let (unitCount, unit, _) = unit(at: start + count) else { continue }
                 return Length(end: start + count + unitCount, amounts: unit == .hours ? [(.hours, value), (.minutes, 30)] : [])
             case .word(.halfHour):
                 return Length(end: start + count, amounts: [(.minutes, 30)])
@@ -866,7 +869,7 @@ nonisolated struct AskHourReader {
         if let half = count(.half, at: index + (one ?? 0)) {
             index += (one ?? 0) + half
             index += count(.one, at: index) ?? 0
-            guard let (count, unit) = unit(at: index) ?? oneNamed(at: index) else { return nil }
+            guard let (count, unit) = unit(at: index).map({ ($0.count, $0.unit) }) ?? oneNamed(at: index) else { return nil }
             return Length(end: index + count, amounts: unit == .hours ? [(.minutes, 30)] : [])
         }
         guard let number = number(at: start), isApart(start, number.end) else {
@@ -878,19 +881,20 @@ nonisolated struct AskHourReader {
         if start > 0, isLargeNumber(at: start - 1) { return nil }
         if isLargeNumber(at: index) {
             while isLargeNumber(at: index) || self.number(at: index) != nil { index = self.number(at: index)?.end ?? index + 1 }
-            guard let (count, _) = unit(at: index) else { return nil }
+            guard let (count, _, _) = unit(at: index) else { return nil }
             return Length(end: index + count, amounts: [])
         }
         let value = number.value
         if let quarters = count(.quarterHour, at: index) { return Length(end: index + quarters, amounts: [(.minutes, value * 15)]) }
         let half = count(.halfAfter, at: index).flatMap { unit(at: index + $0) == nil ? nil : $0 }
         index += half ?? 0
-        guard let (count, unit) = unit(at: index), !number.isColon else { return nil }
+        guard let (count, unit, _) = unit(at: index), !number.isColon else { return nil }
         let isMaybeHour = self.count(.clock, at: index) != nil
         var length = Length(
             end: index + count, amounts: [(unit, value)], isMaybeHour: isMaybeHour, isOne: number.isArticle,
             // Japanese's "十分" is also enough.
-            isUnsure: longest(at: index).contains { $0.value.isUnsure } || self.count(.nothing, at: start) != nil
+            // "丸1日" is a whole day, and no first of the month.
+            isUnsure: longest(at: index).contains { $0.value.isUnsure } && !isAfterWhole(start) || self.count(.nothing, at: start) != nil
         )
         if half != nil {
             length.amounts = unit == .hours ? [(.hours, value), (.minutes, 30)] : []
@@ -929,13 +933,22 @@ nonisolated struct AskHourReader {
         return whole == 0 ? [minutes] : [(.hours, whole), minutes]
     }
 
-    private func unit(at index: Int) -> (count: Int, unit: AskTimeUnit)? {
+    /// The unit at `index`, with a "whole" on either side of it, and whether one
+    /// follows it.
+    private func unit(at index: Int) -> (count: Int, unit: AskTimeUnit, isWhole: Bool)? {
+        let whole = count(.whole, at: index) ?? 0
         for (word, unit) in [
             (AskHourWord.minutes, AskTimeUnit.minutes), (.hours, .hours), (.days, .days), (.weeks, .weeks), (.months, .months)
         ] {
-            if let count = count(word, at: index) { return (count, unit) }
+            guard let count = count(word, at: index + whole) else { continue }
+            let after = self.count(.whole, at: index + whole + count)
+            return (whole + count + (after ?? 0), unit, after != nil)
         }
         return nil
+    }
+
+    private func isAfterWhole(_ index: Int) -> Bool {
+        (1...2).contains { index >= $0 && count(.whole, at: index - $0) == $0 }
     }
 
     /// A phrase that says one of a unit: English's "an hour", in "half an hour".
@@ -965,6 +978,13 @@ nonisolated struct AskHourReader {
             default: false
             }
         }
+    }
+
+    /// Whether how many times comes after a length that ends at `end`: "一天三次"
+    /// and "1時間に1回" are how often, and nothing that long.
+    private func isHowOften(_ end: Int) -> Bool {
+        let next = lexicon.isLink(end, in: tokens) ? end + 1 : end
+        return number(at: next).flatMap { count(.times, at: $0.end) } != nil
     }
 
     /// The first number of "2 or 3 days" and "two to three days", where `index`
