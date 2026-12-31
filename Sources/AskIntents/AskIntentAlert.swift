@@ -1,0 +1,79 @@
+import AskActions
+import SwiftUI
+
+/// Says why an undo put nothing back, over whatever is in front in a window.
+///
+/// The system's own alert, and not SwiftUI's: one of those comes up from the
+/// view that has it, and from the window's root it takes down the sheet that
+/// is over it.
+@MainActor
+final class AskIntentAlert {
+    #if os(iOS) || os(visionOS) || os(tvOS)
+    weak var view: UIView?
+
+    func say(_ outcome: AskUndoOutcome) {
+        guard let line = outcome.line else { return }
+        let alert = UIAlertController(title: line, message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: AskActionWords.ok, style: .cancel))
+        Task(name: "ask.undo.refused") { [weak self] in
+            // The system's own question, which the undo was chosen in, can still
+            // be on its way out, and UIKit refuses a second presentation then.
+            for _ in 0..<100 {
+                guard var front = self?.view?.window?.rootViewController else { return }
+                while let next = front.presentedViewController { front = next }
+                if front.transitionCoordinator == nil { front.present(alert, animated: true) }
+                guard alert.presentingViewController == nil else { return }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+    #elseif os(macOS)
+    weak var view: NSView?
+
+    func say(_ outcome: AskUndoOutcome) {
+        // Sound: a view that is in a window is held by it, and one that has left
+        // it reads nil.
+        guard let line = outcome.line, var window = unsafe view?.window else { return }
+        while let sheet = window.attachedSheet { window = sheet }
+        let alert = NSAlert()
+        alert.messageText = line
+        alert.beginSheetModal(for: window)
+    }
+    #else
+    /// The watch has no gesture for Undo.
+    func say(_ outcome: AskUndoOutcome) {}
+    #endif
+}
+
+/// Where the window is: a view of its own behind the window's root, with
+/// nothing to see or touch.
+struct AskIntentAlertAnchor {
+    let alert: AskIntentAlert
+}
+
+#if os(iOS) || os(visionOS) || os(tvOS)
+extension AskIntentAlertAnchor: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        alert.view = view
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { alert.view = view }
+}
+#elseif os(macOS)
+extension AskIntentAlertAnchor: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        alert.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { alert.view = view }
+}
+#else
+extension AskIntentAlertAnchor: View {
+    var body: some View { EmptyView() }
+}
+#endif

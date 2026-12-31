@@ -1,4 +1,3 @@
-import AppIntents
 import Foundation
 
 import AskActions
@@ -401,31 +400,5 @@ nonisolated struct DemoAssistantActions: Sendable {
             },
             undo: { @MainActor (reminder: DemoReminder) in reminders.remove(reminder) ? .undone : .gone }
         )
-    }
-}
-
-/// "Add a Reminder" in the Shortcuts app: one of the assistant's actions,
-/// outside its chat. The action does the work, says what it did and hands the
-/// system what undoes it, so what is written here is only what App Intents
-/// reads before the app runs.
-struct DemoReminderIntent: UndoableIntent {
-    static let title: LocalizedStringResource = "Add a Reminder to the Demo"
-    static let description = IntentDescription("Keep a reminder in the demo until it quits.")
-    static let supportedModes: IntentModes = .background
-
-    @Parameter(title: "Reminder", requestValueDialog: "What would you like to be reminded of?")
-    var what: String
-    @Parameter(title: "When")
-    var when: String?
-
-    static var parameterSummary: some ParameterSummary {
-        Summary("Remind me to \(\.$what)") { \.$when }
-    }
-
-    @Dependency private var actions: DemoAssistantActions
-
-    @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        let done = try await actions.all.run(actions.remind.request(what, when), undoManager: undoManager)
-        return .result(dialog: "\(done.line)")
     }
 }

@@ -136,7 +136,17 @@ nonisolated public struct AskActionFailure: LocalizedError, CustomLocalizedStrin
 }
 
 /// The library's own few lines, for what has no words of the app's.
-nonisolated enum AskActionWords {
+package nonisolated enum AskActionWords {
+    package static var ok: String {
+        String(localized: "OK", bundle: #bundle,
+               comment: "The one button of an alert that says why an Undo put nothing back. The system's own word for it.")
+    }
+
+    package static var cancel: String {
+        String(localized: "Cancel", bundle: #bundle,
+               comment: "The button that says no, when Siri or Shortcuts asks whether to do what a shortcut was set up to do, such as moving things to the trash. The system's own word for it.")
+    }
+
     static var failed: String {
         String(localized: "That didn't work", bundle: #bundle,
                comment: "Said when the app could not do something the reader asked it to do, and nothing more is known. Shown on a card or a message, or said by Siri.")
