@@ -327,6 +327,8 @@ Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rule
 and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too.
 A switch that is the way they want it has no card: the chat says that it's on already, where the action says how it is now
 (`startingFrom(_:)`, or its `get`).
+Which way they want it is read twice, and where the readings differ the chat asks "On or off?". It is read beside the
+action's `guide` and title, so let those say what is on when it is on: "show the covers larger", and not "covers".
 "Mute it", "and Emma too" and "turn it off again" are about what the last answer or card was about. Asked for two
 changes at once, the chat offers the first and says that another takes another request.
 

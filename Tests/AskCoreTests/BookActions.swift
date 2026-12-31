@@ -96,6 +96,18 @@ nonisolated extension BookActions {
             }
         }
     }
+
+    /// Those, with two of one name: a book to tidy, and all there is where none
+    /// is named.
+    var tidyingActions: AskActionList {
+        AskActionList {
+            manyActions.actions
+            AskActionSection("Shelves") {
+                action("tidy", "Tidy a Book", needs: book) { "Tidy \($0)" }
+                action("tidy_all", "Tidy Up", needs: .nothing) { _ in "Tidy up" }.known(as: "tidy", whenNothingIsNamed: true)
+            }
+        }
+    }
 }
 
 /// A pick as the model writes it.

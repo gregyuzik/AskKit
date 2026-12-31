@@ -63,8 +63,11 @@ hand-offs say that they were opened, as before.
   model chooses the name, and AskKit the action, by the thing that was named or by whether a length or hours were
   said, or it asks which. The id stays what a saved card keeps. `AskActionList.mistakes`, and so the test kit, names two
   that nothing tells apart. One of them can be for when nothing is named (`known(as:whenNothingIsNamed:)`), so "stop
-  watching everything" isn't asked which.
+  watching everything" isn't asked which, nor offered with the one for a single thing where two readings differ.
 - **An order to turn on what is on already says so**, in place of a card that changes nothing.
+- **Which way an order turns a switch is read twice.** Where the two readings differ, the chat asks "On or off?" with
+  both to tap, in place of a card for one of them that can be the wrong one. That takes one short generation more, for
+  an order that turns something on or off alone.
 - **`AskNeed.choices(_:_:title:)`**, several of a list: the seasons a jacket is for. `AskNeedKind` has a case for it,
   `choices`.
 - **`AskAction.refusing(_:)`** adds a check of the app's to an action written elsewhere, in the reader's words: a chat's
@@ -98,7 +101,8 @@ hand-offs say that they were opened, as before.
   puts a check on one value, and `refusal(knowing:)`, on an action or a list, asks "can this one be muted at all?"
   before the rest is chosen.
 - **A length of time an action needs**, as a `Duration`: `.length(_:in:)` for any in a range, and `.length(_:oneOf:)`
-  for a list. `AskTimeWords.duration(in:now:)` reads one from the reader's words.
+  for a list. `AskTimeWords.duration(in:now:)` reads one from the reader's words, a half and a quarter with it in every
+  language: "for the next hour and a half", "2 1/2 hours", "anderthalb Stunden".
 - **`AskActionsTesting`**, for a test target: it runs each of an app's actions, undoes it, and names any that doesn't
   put things back, writes over a later change, is refused before everything it needs is known though it can be done,
   or has no sample. An action that only checks something, or opens a page on the web, has a sample that says it

@@ -123,7 +123,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             // A second reading that couldn't be made says the model is busy or
             // won't have the request: the first's is enough to ask about.
             let other = second == nil ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: prompt)
-            let orders = try await inTime { await desk.few(of: readings, or: other, for: turn.question) }
+            let orders = try await inTime { try await desk.few(of: readings, or: other, for: turn.question) }
             report(.unsure(orders.map(\.action.name).uniqued()), after: setup.clock.now() - started)
             return .asks(AskOrderDesk.question(offering: orders))
         }

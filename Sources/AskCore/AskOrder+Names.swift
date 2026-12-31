@@ -34,7 +34,7 @@ nonisolated extension AskOrderDesk {
         var named: [Named] = []
         for order in orders { named.append(Named(order, things: await order.action.subject?.things(for: AskThingWords(name, in: said)) ?? [], in: said)) }
         var left = Self.fitting(named, reader(of: Self.leavingOut(named, called: name, of: all, in: said)))
-        if named.allSatisfy(\.things.isEmpty), let isForNothing = try await isForNothingNamed(left, called: name, asked: asked),
+        if named.allSatisfy(\.things.isEmpty), let isForNothing = try await isForNothingNamed(left.map(\.order), called: name, asked: asked),
            // A name the pick made up says nothing against it: it stays a choice.
            isForNothing || isWritten || name.isEmpty {
             left = left.filter { $0.order.action.isForNothingNamed == isForNothing }
@@ -129,20 +129,20 @@ nonisolated extension AskOrderDesk {
     /// Which of the two it is, is for the model to say (house rule 7), beside
     /// nothing but these actions. "It", where the thread was on something, is
     /// told in the same way. That takes a generation, which no other order does.
-    private nonisolated(nonsending) func isForNothingNamed(
-        _ left: [Named], called name: String, asked: (question: AskOrderQuestion, reply: String)?
+    nonisolated(nonsending) func isForNothingNamed(
+        _ left: [AskOrder], called name: String, asked: (question: AskOrderQuestion, reply: String)? = nil
     ) async throws -> Bool? {
-        let actions = left.map(\.order.action)
+        let actions = left.map(\.action)
         guard actions.contains(where: \.isForNothingNamed) else { return nil }
         var hasOther = false
-        for order in left.map(\.order) where !order.action.isForNothingNamed {
+        for order in left where !order.action.isForNothingNamed {
             guard let need = order.action.subject, name.isEmpty else {
                 hasOther = true
                 continue
             }
             if await !thingsInTheThread(for: need, in: order).isEmpty { hasOther = true }
         }
-        guard hasOther, let request = left.first?.order.request else { return true }
+        guard hasOther, let request = left.first?.request else { return true }
         do {
             let form = try AskForm(choosing: actions.map(\.id), by: AskPickWords.scopeInstructions(for: actions), locale: locale)
             let id = try AskForm.chosen(in: try await filler.fill(

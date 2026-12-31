@@ -302,7 +302,7 @@ import Testing
 
     /// A switch, and one that is a thing's, each of them on or off now.
     private static func switches(areOn isOn: Bool) -> AskChatActions {
-        let pick = AskSetting(id: "daily_pick", title: "Daily Pick", isOn: { isOn }, set: { _ in }).action
+        let pick = AskSetting(id: "daily_pick", title: "Daily Pick", guide: "one a day", isOn: { isOn }, set: { _ in }).action
         let star = AskAction(
             id: "star", title: "Star", systemImage: "star", needs: .all(AskNeed<String>.thing("book").found { $0.matches(among: [AskThing("dune", "Dune")]) }, .onOff()),
             opens: .page
@@ -310,20 +310,99 @@ import Testing
         return AskChatActions(AskActionList { pick; star })
     }
 
+    private func switchDesk(areOn isOn: Bool = false, _ seam: FakeSeam, _ actions: AskChatActions? = nil) -> AskOrderDesk {
+        AskOrderDesk(
+            actions: actions ?? Self.switches(areOn: isOn), filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
+            locale: Locale(identifier: "en_US"), deadline: clock.now + .seconds(45)
+        )
+    }
+
     /// The card has what was read from the request, whichever way it is now,
     /// and one that is so already says so and which way that is.
     @Test(arguments: [true, false], [true, false]) func aSwitchIsTurnedTheWayThatWasAsked(isOn: Bool, wanted: Bool) async throws {
         for (id, thing, title) in [("daily_pick", "", "Daily Pick"), ("star", "Dune", "Star")] {
             let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
-            seam.session(for: .onDevice).forms.withLock { $0 = [filled(#"{"on":"\#(wanted ? "on" : "off")"}"#)] }
-            let desk = AskOrderDesk(
-                actions: Self.switches(areOn: isOn), filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
-                locale: Locale(identifier: "en_US"), deadline: clock.now + .seconds(45)
-            )
-            let step = try await desk.take(AskPick(kind: .order(id), thing: thing, isFirstOfSeveral: false), for: id, of: "Switch it")
+            seam.session(for: .onDevice).forms.withLock { $0 = [filled(#"{"on":"\#(wanted ? "on" : "off")"}"#), checked(wanted ? AskPickWords.turnOn : AskPickWords.turnOff)] }
+            let step = try await switchDesk(areOn: isOn, seam).take(AskPick(kind: .order(id), thing: thing, isFirstOfSeveral: false), for: id, of: "Switch it")
             #expect(step.values?["on"] == (isOn == wanted ? nil : .flag(wanted)))
             #expect(step.said == (isOn == wanted ? "“\(title)” is already \(wanted ? "on" : "off")." : nil))
         }
+    }
+
+    /// Which way is read twice, since a form writes one way as readily where it
+    /// has it wrong. Where the readings differ both are offered, and nothing is
+    /// said of how it is now.
+    @Test(arguments: [true, false], [true, false]) func aSwitchReadBothWaysIsTheReadersToChoose(isOn: Bool, first: Bool) async throws {
+        for (id, thing) in [("daily_pick", ""), ("star", "Dune")] {
+            let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+            seam.session(for: .onDevice).forms.withLock {
+                $0 = [filled(#"{"on":"\#(first ? "on" : "off")"}"#), checked(first ? AskPickWords.turnOff : AskPickWords.turnOn)]
+            }
+            let desk = switchDesk(areOn: isOn, seam)
+            let question = try #require(try await desk.take(AskPick(kind: .order(id), thing: thing, isFirstOfSeveral: false), for: id, of: "Switch it").question)
+            #expect(question.need?.name == "on" && question.text == "On or off?" && question.choices.map(\.title) == ["Turn On", "Turn Off"])
+            // The one chosen is the one done, with no reading more.
+            let prompts = seam.session(for: .onDevice).formPrompts.withLock { $0.count }
+            #expect(prompts == 2)
+            let step = try await desk.take(question.choices[isOn ? 1 : 0], for: question)
+            #expect(step.values?["on"] == .flag(!isOn))
+            #expect(seam.session(for: .onDevice).formPrompts.withLock { $0.count } == prompts)
+        }
+    }
+
+    /// What it reads the second time: the setting, in the app's own words, and
+    /// the two ways.
+    @Test func theWayIsReadBesideTheSetting() async throws {
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+        seam.session(for: .onDevice).forms.withLock { $0 = [filled(#"{"on":"on"}"#), checked(AskPickWords.turnOn)] }
+        let step = try await switchDesk(areOn: false, seam).take(
+            AskPick(kind: .order("daily_pick"), thing: "", isFirstOfSeveral: false), for: "daily_pick", of: "I want a pick a day")
+        #expect(step.values == ["on": .flag(true)])
+        let instructions = try #require(seam.instructionsSeen.withLock { $0 }.last)
+        #expect(instructions.contains("one a day (Daily Pick)") && instructions.contains("\nturn_on: ") && instructions.contains("\nturn_off: "))
+        #expect(seam.session(for: .onDevice).formPrompts.withLock { Set($0).count } == 1)
+    }
+
+    /// One that couldn't be read again says nothing against the first, and one
+    /// that wasn't read at all is asked for without another.
+    @Test func aWayThatCouldntBeReadAgainStands() async throws {
+        for failed: Result<String, any Error> in [.failure(CocoaError(.fileNoSuchFile)), .success("{}")] {
+            let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+            seam.session(for: .onDevice).forms.withLock { $0 = [filled(#"{"on":"on"}"#), failed] }
+            let step = try await switchDesk(areOn: false, seam).take(
+                AskPick(kind: .order("daily_pick"), thing: "", isFirstOfSeveral: false), for: "daily_pick", of: "Switch it")
+            #expect(step.values == ["on": .flag(true)])
+        }
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+        seam.session(for: .onDevice).forms.withLock { $0 = [filled("{}"), checked(AskPickWords.turnOn)] }
+        let step = try await switchDesk(areOn: false, seam).take(
+            AskPick(kind: .order("daily_pick"), thing: "", isFirstOfSeveral: false), for: "daily_pick", of: "Switch it")
+        #expect(step.question?.need?.name == "on" && seam.session(for: .onDevice).formPrompts.withLock { $0.count } == 1)
+    }
+
+    /// Asked for it in so many words, what they answer isn't asked about again.
+    @Test func anAnswerToOnOrOffIsReadOnce() async throws {
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+        seam.session(for: .onDevice).forms.withLock {
+            $0 = [filled(#"{"on":"on"}"#), checked(AskPickWords.turnOff), filled(#"{"on":"off"}"#), checked(AskPickWords.turnOn)]
+        }
+        let desk = switchDesk(areOn: true, seam)
+        let question = try #require(try await desk.take(
+            AskPick(kind: .order("daily_pick"), thing: "", isFirstOfSeveral: false), for: "daily_pick", of: "Switch it").question)
+        #expect(try await desk.take("off, please", naming: "", for: question).values == ["on": .flag(false)])
+        #expect(seam.session(for: .onDevice).formPrompts.withLock { $0.count } == 3)
+    }
+
+    /// Two ways in one action are told apart by nothing in the second reading,
+    /// so they aren't read again.
+    @Test func twoSwitchesInOneActionAreReadOnce() async throws {
+        let alerts = AskAction(
+            id: "alerts", title: "Alerts", systemImage: "bell", needs: .all(.onOff("mail"), .onOff("push")), opens: .page)
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+        seam.session(for: .onDevice).forms.withLock { $0 = [filled(#"{"mail":"on","push":"off"}"#), checked(AskPickWords.turnOff)] }
+        let desk = switchDesk(seam, AskChatActions(AskActionList { alerts }))
+        let step = try await desk.take(AskPick(kind: .order("alerts"), thing: "", isFirstOfSeveral: false), for: "alerts", of: "Mail and no push")
+        #expect(step.values == ["mail": .flag(true), "push": .flag(false)])
     }
 
     private nonisolated enum Alert: String, CaseIterable, Codable { case due, overdue }
@@ -341,11 +420,7 @@ import Testing
         ).startingFrom { (_: String, _: Alert) in isOn }
         let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
         seam.session(for: .onDevice).forms.withLock { $0 = [filled(#"{"alert":"overdue","on":"on"}"#)] }
-        let desk = AskOrderDesk(
-            actions: AskChatActions(AskActionList { alert }), filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
-            locale: Locale(identifier: "en_US"), deadline: clock.now + .seconds(45)
-        )
-        let step = try await desk.take(
+        let step = try await switchDesk(seam, AskChatActions(AskActionList { alert })).take(
             AskPick(kind: .order("alert"), thing: "Dune", isFirstOfSeveral: false), for: "alert", of: "Turn on the overdue alert for Dune")
         #expect(step.said == (isOn ? "“Alert” is already on." : nil))
         #expect((step.values == nil) == isOn)

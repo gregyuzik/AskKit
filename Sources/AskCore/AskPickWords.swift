@@ -129,6 +129,22 @@ nonisolated enum AskPickWords {
         "The person asks the app for this: \(action.guide ?? action.title). Fill in what they said."
     }
 
+    /// The ids for which way a switch is wanted.
+    static let turnOn = "turn_on", turnOff = "turn_off"
+
+    /// The instructions for telling which way they want what `action` turns on
+    /// or off. "Less of it" is for "the covers are too big", which names no way.
+    static func wayInstructions(for action: AskAnyAction) -> String {
+        """
+        The person asks the app to change this setting: \(action.guide.map { "\($0) (\(action.title))" } ?? action.title).
+
+        Say which they want.
+
+        \(turnOn): they want it, or more of it
+        \(turnOff): they don't want it, or less of it
+        """
+    }
+
     /// The request, and what they answered where the app had to ask.
     static func valuePrompt(_ request: String, asked: String?, answer: String?) -> String {
         guard let answer else { return AskPrompt.fencedQuestion(request) }
