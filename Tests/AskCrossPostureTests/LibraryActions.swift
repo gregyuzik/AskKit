@@ -177,6 +177,28 @@ nonisolated extension LibraryActions {
 }
 
 nonisolated extension LibraryActions {
+    @MainActor func people() async -> [AskThing] {
+        Set(library.borrowers.values).sorted().map { AskThing($0, $0) }
+    }
+
+    /// "Show Dune" and "show Ana": one verb for two kinds of thing.
+    var toShow: AskActionList {
+        AskActionList {
+            AskAction(
+                id: "showBook", title: String(localized: "Show Book"), guide: "show a book or somebody who has one",
+                systemImage: "book", needs: book, opens: .page
+            )
+            .known(as: "show")
+            AskAction(
+                id: "showBorrower", title: String(localized: "Show Borrower"),
+                systemImage: "person", needs: AskNeed<String>.thing("person").found(among: people), opens: .page
+            )
+            .known(as: "show")
+        }
+    }
+}
+
+nonisolated extension LibraryActions {
     /// The list to choose from, and no request read for an order.
     var toChooseFrom: AskChatActions { AskChatActions(all, readsOrders: .never) }
 
@@ -270,6 +292,15 @@ nonisolated struct BookEntityQuery: EntityQuery {
         #expect(need?.canBeFound == true && actions.lend.needs.last?.question == "Who is it going to?")
         #expect(actions.forChat.uncovered.map(\.id) == ["sell", "buy"])
         #expect(actions.forChat.list.actions.count == 5 && actions.forChat.uncovered.first?.line == nil)
+    }
+
+    /// Two actions of one name are two on the list, and what each is about
+    /// tells them apart.
+    @Test func oneVerbIsTwoActions() async {
+        let library = Library(), show = LibraryActions(library: library).toShow
+        library.setBorrower("Ana", of: "b1")
+        #expect(show.mistakes.isEmpty && show.actions.map(\.id) == ["showBook", "showBorrower"] && show.actions.map(\.name) == ["show", "show"])
+        #expect(await show["showBorrower"]?.needs.first?.things(for: AskThingWords("Ana", in: "Show Ana")).map(\.title) == ["Ana"])
     }
 
     /// The list is the same whoever's requests are read.

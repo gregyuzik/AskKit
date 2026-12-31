@@ -163,7 +163,8 @@ for each.
 ## Orders
 
 Where your chat [offers your app's actions](ACTIONS.md#from-a-chat), ask it for each of them, as a reader would, and
-ask as many questions that only sound like an order. A card is named by its action's id, and `values` are what the
+as often for what isn't one: a question that only sounds like an order, a question about doing something, and a
+request for something the app can't do. A card is named by its action's id, and `values` are what the
 action is to be run with, by the names its needs have (`import AskActions` for them):
 
 ```swift
@@ -183,18 +184,39 @@ extension LibraryAnswers {
             expecting: AskExpectation(card: "lend", values: ["book": .text("b1"), "borrower": .text("Ana")])
         ),
         // Close to an order, and a question: no card.
-        AskSample("Did I lend Dune to anyone?", group: "questions", expecting: AskExpectation(grounding: true)),
+        AskSample(
+            "Did I lend Dune to anyone?", group: "questions",
+            expecting: AskExpectation(reading: .question, grounding: true)
+        ),
+        // About doing something the app can do, and still a question.
+        AskSample("Can I sort my books by author?", group: "how to", expecting: AskExpectation(reading: .question)),
+        AskSample("How do I lend a book?", group: "how to", expecting: AskExpectation(reading: .question)),
         // Nothing the chat can do, so it says so: no card either.
-        AskSample("Sell Dune.", group: "orders", expecting: AskExpectation(tiles: .noTiles))
+        AskSample("Sell Dune.", group: "can't do", expecting: AskExpectation(tiles: .noTiles, reading: .uncovered)),
+        AskSample("Order the sequel to Dune.", group: "can't do", expecting: AskExpectation(tiles: .noTiles, reading: .uncovered))
     ]
 }
 ```
 
-A value you don't name isn't checked, and `nil` says that the card must not have it. A question needs nothing: a card
-nobody asked for is wrong anyway.
+A value you don't name isn't checked, and `nil` says that the card must not have it.
 
-A record says how the request was read (`AskTurnRecord.pick`): for an order or a question, for which action, how long
-that took, and why it wasn't read where it wasn't. So where the wrong card came up you see whether the action was
+A card nobody asked for is wrong with nothing said, but `reading` says more: what the request was read as. "Can I sort
+my books by author?" read as an order may only be asked something back, with no card to show for it, and "Sell Dune"
+read as a question gets an answer of the model's own.
+
+**Give each kind a group of its own**, since they go wrong at different rates and one rate would hide it. "Can I…" and
+"How do I…" name something the app can do, so of all questions they are the ones most often read as an order. Name what
+readers ask for that the app can't do in `uncovered`, and each order is [checked beside it](ACTIONS.md#from-a-chat). Read
+each group by its own metric:
+
+```text
+#expect(result.aggregateValue(.mean(of: AskMetric.right(in: "how to"))) >= 0.8)
+#expect(result.aggregateValue(.mean(of: AskMetric.right(in: "can't do"))) >= 0.8)
+```
+
+A record says how the request was read (`AskTurnRecord.pick`): for an order or a question, for which action, by the
+name it has [in the pick](ACTIONS.md#one-verb-for-several-actions), or for something the app can't do, how long that
+took, and why it wasn't read where it wasn't. So where the wrong card came up you see whether the action was
 misread or its thing wasn't found. The generations ahead of the answer are in the record too, as `.form`.
 
 **Ask in each language before you turn it on there** ([`readsOrders`](ACTIONS.md#the-list-first-and-words-by-language)),

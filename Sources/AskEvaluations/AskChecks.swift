@@ -40,6 +40,7 @@ nonisolated struct AskChecks {
             tiles.map { check(AskMetric.tiles, $0) },
             card.map { check(AskMetric.card, $0) },
             values.map { check(AskMetric.values, $0) },
+            reading.map { check(AskMetric.reading, $0) },
             kind.map { check(AskMetric.kind, $0) },
             grounding.map { check(AskMetric.grounding, $0) },
             language(locale: locale).map { check(AskMetric.language, $0) }
@@ -119,6 +120,12 @@ nonisolated struct AskChecks {
             guard found != expected else { return nil }
             return "\(name) is \(found?.plain ?? "not given"), \(expected?.plain ?? "nothing") expected"
         }
+    }
+
+    private var reading: [String]? {
+        guard let expected = expectation.reading else { return nil }
+        guard turn.pick?.reading != expected else { return [] }
+        return ["read as \(turn.pick?.what ?? "nothing: the domain has no actions"), \(expected.rawValue) expected"]
     }
 
     private var kind: [String]? {

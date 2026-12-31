@@ -11,7 +11,8 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
     nonisolated public enum Outcome: Sendable, Equatable {
         /// A question, which went on to the session.
         case question
-        /// An order for the action with this id, or "undo" or "undo_all" for
+        /// An order for the action with this name, which is its id unless it was
+        /// given another (`AskAction.known(as:)`), or "undo" or "undo_all" for
         /// changes the chat's own cards made. What came of it is the turn's
         /// answer: a card, or what the app asks or says in place of one.
         case order(String)
@@ -53,8 +54,9 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
 
     /// What the request was taken for.
     public let outcome: Outcome
-    /// How long reading it took, and not what came after: for an order, its
-    /// values and its card.
+    /// How long reading it took, its check beside what the app can't do
+    /// included (`AskChatActions.uncovered`), and not what came after: for an
+    /// order, its values and its card.
     public let duration: Duration
 
     /// A report with each field as given.
