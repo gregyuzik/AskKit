@@ -28,23 +28,25 @@ struct DemoSpanCard: View {
     var body: some View {
         if let span {
             AskAnswerCard {
-                // One line while both pieces fit on it. Side by side at the
-                // largest text sizes each had half a phone's column, less
-                // than a word, and broke inside "searched" and the years.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        count(of: span)
-                        Spacer(minLength: 8)
-                        years(of: span)
+                VStack(alignment: .leading, spacing: 4) {
+                    // One line while both pieces fit on it. Side by side at the
+                    // largest text sizes each had half a phone's column, less
+                    // than a word, and broke inside "searched" and the years.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            count(of: span)
+                            Spacer(minLength: 8)
+                            years(of: span)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            count(of: span)
+                            years(of: span)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    VStack(alignment: .leading, spacing: 4) {
-                        count(of: span)
-                        years(of: span)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.subheadline)
+                    if hasLateLine { DemoLateLine(text: "\(span.newest - span.oldest) years apart") }
                 }
-                .font(.subheadline)
-                if hasLateLine { DemoLateLine(text: "\(span.newest - span.oldest) years apart") }
             }
             .accessibilityIdentifier(DemoAccessibility.spanCard)
             // The footer's first piece, so the step after the evidence line.
