@@ -54,9 +54,12 @@ nonisolated struct AskOrderQuestion: Sendable {
     let choices: [AskOrderChoice]
 
     /// The choice `reply` is, where it is one of them word for word: a chip
-    /// tapped, or the same typed.
+    /// tapped, or the same typed. One typed another way, as "resume" for
+    /// "Résumé", is a choice where it can only be that one.
     func choice(_ reply: String) -> AskOrderChoice? {
-        choices.first { AskMatching.isTitle(AskPrompt.asked($0.title), named: reply) }
+        if let same = choices.first(where: { AskPrompt.asked($0.title) == reply }) { return same }
+        let alike = choices.filter { AskMatching.isTitle(AskPrompt.asked($0.title), named: reply) }
+        return alike.count == 1 ? alike[0] : nil
     }
 }
 
@@ -143,6 +146,11 @@ nonisolated struct AskOrderDesk: Sendable {
     /// Whether an order for the action the reader was just asked about is their
     /// answer to that: "four stars", to a rating with no number, names nothing
     /// of the app's but what the order has already.
+    ///
+    /// "Rate Ulysses four stars", after "Rate Dune", isn't one, though the app
+    /// has no Ulysses: it opens as the order did and names something else. A
+    /// name in an answer that opens another way can be the answer's own word,
+    /// as "stars" is, so it is one.
     nonisolated(nonsending) func isAnswer(_ pick: AskPick, for id: String, in reply: String, to question: AskOrderQuestion) async -> Bool {
         let order = question.order
         guard id == order.action.id, !question.need.isThing else { return false }
@@ -152,7 +160,10 @@ nonisolated struct AskOrderDesk: Sendable {
         case .list(let ids): ids
         default: [String]()
         }
-        return await need.things(for: AskThingWords(pick.thing, in: reply)).allSatisfy { known.contains($0.id) }
+        let found = await need.things(for: AskThingWords(pick.thing, in: reply))
+        guard found.isEmpty else { return found.allSatisfy { known.contains($0.id) } }
+        let opening = [reply, order.request].map { AskMatching.words(of: $0).first ?? "" }
+        return !AskMatching.says(pick.thing, in: reply) || !AskMatching.isTitle(opening[0], named: opening[1])
     }
 
     /// The order `question` was about, with what the reader said to it.
@@ -202,6 +213,10 @@ nonisolated struct AskOrderDesk: Sendable {
                 ))
             case 1:
                 if let step = await add(things[0], for: need, in: &order) { return step }
+            case 2... where need.takesSeveral && Self.names(name, each: things):
+                for thing in things {
+                    if let step = await add(thing, for: need, in: &order) { return step }
+                }
             default:
                 return .asks(AskOrderQuestion(
                     order: order, need: need, text: things.count > Self.maximumChoices ? AskOrderLines.whichOfMany : AskOrderLines.which,
@@ -211,6 +226,13 @@ nonisolated struct AskOrderDesk: Sendable {
         }
         order.names[need.name] = nil
         return nil
+    }
+
+    /// Whether `name` is a list of `things`, each by its title: "Emma and Dune",
+    /// which an answer to "which one" is one name for. Two of one title aren't
+    /// told apart by it.
+    private static func names(_ name: String, each things: [AskThing]) -> Bool {
+        Set(things.map(\.title)).count == things.count && things.allSatisfy { AskMatching.isNamed($0.title, in: name) }
     }
 
     /// The things the thread was last on, to choose from where the reader named
@@ -225,7 +247,8 @@ nonisolated struct AskOrderDesk: Sendable {
     /// The names a form listed for `need`, less each that nobody wrote and
     /// nothing has. Where nothing has any of them, the thing the pick took it
     /// to be about, if the action needs one: a form can't tell what "it" is, and
-    /// can list the verb of "pack it" for want of a name.
+    /// can list the verb of "pack it" for want of a name. Not where another of
+    /// the action's needs has that thing: "put Dune on a shelf" names no shelf.
     private nonisolated(nonsending) func names(_ listed: [String], for need: AskAnyNeed, in order: AskOrder) async -> [String] {
         var (names, isAnyFound) = ([String](), false)
         for name in listed {
@@ -233,7 +256,10 @@ nonisolated struct AskOrderDesk: Sendable {
             if isFound || AskMatching.says(name, in: order.request) { names.append(name) }
             if isFound { isAnyFound = true }
         }
-        guard !isAnyFound, !order.thing.isEmpty, !need.isOptional else { return names }
+        let isTaken = order.action.needs.contains { other in
+            other.isThing && other.name != need.name && (order.values[other.name] != nil || order.names[other.name]?.contains(order.thing) == true)
+        }
+        guard !isAnyFound, !isTaken, !order.thing.isEmpty, !need.isOptional else { return names }
         let isThePicks = await !need.things(for: AskThingWords(order.thing, in: order.request)).isEmpty
         return names.isEmpty || isThePicks ? [order.thing] : names
     }
@@ -315,11 +341,16 @@ nonisolated struct AskOrderDesk: Sendable {
         if let asked, case .text(let limit) = asked.question.need.kind, order.values[asked.question.need.name] == nil, asked.reply.count <= limit {
             order.values[asked.question.need.name] = .text(asked.reply)
         }
-        // After every value, since one of these can end in a question.
+        // After every value, since one of these can end in a question, and all
+        // the names before the first is looked for: the request isn't read
+        // again once that is answered.
         for need in open where need.isThing {
             guard let filled else { break }
             let names = await names(reader.names(of: need, in: filled), for: need, in: order)
-            if !names.isEmpty, let step = await find(names, for: need, in: &order) { return step }
+            if !names.isEmpty { order.names[need.name] = names }
+        }
+        for need in open where need.isThing {
+            if let names = order.names[need.name], let step = await find(names, for: need, in: &order) { return step }
         }
         return try await settle(&order)
     }
@@ -358,6 +389,8 @@ nonisolated struct AskOrderDesk: Sendable {
 }
 
 nonisolated private extension AskAnyNeed {
+    var takesSeveral: Bool { if case .things = kind { true } else { false } }
+
     var isThing: Bool {
         switch kind {
         case .thing, .things: true

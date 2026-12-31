@@ -116,7 +116,10 @@ nonisolated struct AskPicker: Sendable {
     /// it, since a card nobody asked for is worse than an answer.
     func read(_ content: GeneratedContent) throws -> AskPick {
         guard !isQuestion(content) else { return AskPick(kind: .question, thing: "", isFirstOfSeveral: false) }
-        let action = try content.value(String.self, forProperty: "action"), second = try content.value(String.self, forProperty: "second")
+        var action = try content.value(String.self, forProperty: "action"), second = try content.value(String.self, forProperty: "second")
+        // "Undo it all" is read as the last change and then all of them, which
+        // is all of them.
+        if action == AskPickWords.undo, second == AskPickWords.undoAll { (action, second) = (second, AskPickWords.none) }
         let kind: AskPick.Kind = if action == AskPickWords.answer, asked != nil {
             .answer
         } else {

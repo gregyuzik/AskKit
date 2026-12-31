@@ -33,7 +33,10 @@ nonisolated enum AskPickWords {
         let lines = ["\(none): only asks a question, wants no change"]
             + (afterAsking ? ["\(answer): answers what the app just asked them"] : [])
             + actions.offerable.map(line(for:))
-            + actions.uncovered.map { "\($0.id): \($0.guide)" } + ["\(undo): only says to undo the last change", "\(undoAll): says to undo everything, all the changes"]
+            + actions.uncovered.map { "\($0.id): \($0.guide)" } + [
+                "\(undo): only says to undo the last change (\(AskOrderLines.undoThis))",
+                "\(undoAll): says to undo everything, all the changes (\(AskOrderLines.undoThese))"
+            ]
         return "Say which action the person asks the app for.\n\n" + lines.joined(separator: "\n")
     }
 

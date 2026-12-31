@@ -145,6 +145,70 @@ struct AskOrderTests {
         #expect(try await take("delete", "Ulysses", "Delete Ulysses", forms: [#"{"book":["Ulysses"]}"#]).said?.contains("Ulysses") == true)
     }
 
+    /// Several named in answer to "which one" are all meant, though the pick has
+    /// one field for them. Two of one title still have to be told apart.
+    @Test func severalNamedInAnAnswerAreAllMeant() async throws {
+        let desk = desk(["{}"])
+        let question = try #require(try await desk.take(AskPick(kind: .order("delete"), thing: "", isFirstOfSeveral: false), for: "delete", of: "Delete some books").question)
+        #expect(try await desk.take("Emma and The Hobbit", naming: "Emma and The Hobbit", for: question).values == ["book": .list(["emma", "hobbit"])])
+
+        books.books += [.init(id: "emma2", title: "Emma")]
+        #expect(try await desk.take("Emma", naming: "Emma", for: question).question?.choices.count == 2)
+    }
+
+    /// An action that needs two things, with one named: the other is asked for,
+    /// and the one named is not looked for among those.
+    @Test(arguments: [#"{"shelf":[]}"#, "{}"]) func aThingNamedOnceIsOneThing(form: String) async throws {
+        let step = try await shelving([form]).take(
+            AskPick(kind: .order("move"), thing: "Dune", isFirstOfSeveral: false), for: "move", of: "Put Dune on a shelf"
+        )
+        #expect(step.question?.need.name == "shelf" && step.question?.order.values == ["book": .text("dune")])
+    }
+
+    /// The first thing has to be told apart, and the second, which they named
+    /// too, is still known once it has been.
+    @Test func whatElseWasNamedOutlivesAQuestion() async throws {
+        books.books += [.init(id: "emma2", title: "Emma")]
+        let desk = shelving([#"{"books":["Emma"],"shelf":"Attic"}"#])
+        let question = try #require(try await desk.take(
+            AskPick(kind: .order("box"), thing: "Emma", isFirstOfSeveral: false), for: "box", of: "Box up Emma from the attic"
+        ).question)
+        #expect(question.need.name == "books" && question.choices.count == 2)
+        #expect(try await desk.take(question.choices[1], for: question).values == ["books": .list(["emma2"]), "shelf": .text("attic")])
+    }
+
+    /// The desk of an app with shelves, each of whose actions needs two things.
+    private func shelving(_ forms: [String]) -> AskOrderDesk {
+        let books = books
+        let find: AskAnyNeed.Find = { @MainActor words in words.matches(among: books.books.map { AskThing($0.id, $0.title) }) }
+        let shelf = AskNeed<String>.thing("shelf").found { $0.matches(among: [AskThing("attic", "Attic"), AskThing("hall", "Hall")]) }
+        let actions = AskChatActions(AskActionList {
+            AskAction(
+                id: "move", title: "Move", systemImage: "book", needs: .all(AskNeed<String>.thing("book").found(by: find), shelf),
+                summary: { "\($0.0) to \($0.1)" }, opens: .page
+            )
+            AskAction(
+                id: "box", title: "Box Up", systemImage: "book",
+                needs: .all(AskNeed<[String]>.things("book", named: "books", upTo: 3).found(by: find), .optional(shelf)),
+                summary: { "\($0.0) from \($0.1 ?? "anywhere")" }, opens: .page
+            )
+        })
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+        seam.session(for: .onDevice).forms.withLock { $0 = forms.map { .success($0) } }
+        return AskOrderDesk(
+            actions: actions, filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(), locale: nil, deadline: clock.now + .seconds(45)
+        )
+    }
+
+    /// Two titles that differ by an accent are each their own choice.
+    @Test func aChoiceIsTheOneItsTitleSays() async throws {
+        books.books = [.init(id: "a", title: "Resume", borrower: "Ana"), .init(id: "b", title: "Résumé", borrower: "Leo")]
+        let question = try #require(try await take("return", "resume", "resume is back").question)
+        #expect(question.choices.map(\.title) == ["Resume", "Résumé"])
+        #expect(question.choices.map { question.choice($0.title)?.value } == [.text("a"), .text("b")])
+        #expect(question.choice("resume") == nil, "Either of them.")
+    }
+
     // MARK: - The values
 
     @Test func valuesComeFromOneForm() async throws {
@@ -341,6 +405,14 @@ struct AskOrderTests {
         #expect(try read(picked("rate", second: second)).isFirstOfSeveral == isFirst)
     }
 
+    /// "Undo it all" comes back as the last change and then every one, and is
+    /// every one.
+    @Test(arguments: [("undo_all", "undo_all", false), ("none", "undo", false), ("lend", "undo", true)])
+    func undoingTheLastAndAllIsAll(second: String, id: String, isFirst: Bool) throws {
+        let pick = try read(picked("undo", second: second))
+        #expect(pick.kind == .order(id) && pick.isFirstOfSeveral == isFirst)
+    }
+
     private func read(_ form: Result<String, any Error>, asked: String? = nil) throws -> AskPick {
         try AskPicker(actions: books.actions, asked: asked).read(GeneratedContent(json: form.get()))
     }
@@ -353,6 +425,18 @@ struct AskOrderTests {
         }
         #expect(instructions("de_DE").hasPrefix("The person's locale is de_DE.\n"))
         #expect(!instructions("en_US").contains("locale"))
+    }
+
+    /// Each action is told by its English guide and then by its title, which is
+    /// in the reader's language, and by the title alone without a guide.
+    @Test func anActionsLineEndsWithItsTitle() {
+        let title = "Als verliehen markieren"
+        let actions = AskChatActions(AskActionList {
+            AskAction(id: "lend", title: title, guide: "mark a book as lent", systemImage: "book", needs: .nothing, summary: { title }, opens: .page)
+            AskAction(id: "give", title: title, systemImage: "book", needs: .nothing, summary: { title }, opens: .page)
+        })
+        let lines = AskPicker(actions: actions, asked: nil).instructions.split(separator: "\n")
+        #expect(lines.contains("lend: mark a book as lent (Als verliehen markieren)") && lines.contains("give: Als verliehen markieren"))
     }
 
     /// The forms themselves are ones the framework takes.
