@@ -1492,12 +1492,13 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
 
 1. **Which action, where several have the name** (`AskOrderDesk.tell`). First by the thing: each action's own lookup is
    handed the name, and the ones that find something by it stay, those whose title fits the name best where more
-   than one does ("GitHub Actions" is the part's before it is GitHub's). With nothing named, one that needs no thing is
-   meant, unless the thread was on something the others could be about. Then by time: a length or hours that
-   `AskTimeWords` reads in the request, outside the thing's name, leave the actions that take one, and none said
-   leaves those that need none. More than one left is asked, with the things or the actions to choose between. It reads
-   no word for what was asked (house rule 7): the model chose the name, and code reads what goes with it. Two actions
-   that none of this can tell apart are a mistake of the list's (`AskActionList.mistakes`).
+   than one does ("GitHub Actions" is the part's before it is GitHub's). Then by time: a length or hours that
+   `AskTimeWords` reads in what they said, outside the thing's name, leave the actions that take one, and with none
+   said those that can do without. Where nothing was named, one that needs no thing is then meant, unless the thread was
+   on something the others could be about. More than one left is asked, with the things or the actions to choose between,
+   and what they answer is read with the request. No word is read for what was asked (house rule 7): the model chose the
+   name, and code reads what goes with it. Two actions that none of this can tell apart are a mistake of the list's
+   (`AskActionList.mistakes`).
 2. **The thing.** The need's own lookup is handed what the reader called it and all they said
    (`AskNeed.found(by:)`). One found goes on the card. Several are the reader's to choose between, less those the
    action would refuse. With none, the chat says it couldn't find it, and says so only of a name the reader wrote:

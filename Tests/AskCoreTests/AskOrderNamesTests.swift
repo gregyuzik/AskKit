@@ -175,6 +175,53 @@ import Testing
             == AskActionRequest(action: "mute_part", values: ["part": .text("p2"), "for": .number(3600)]))
     }
 
+    /// A length that was said leaves out the one that takes hours, though it is
+    /// the only one that needs no thing. With no time said it needs one, and is
+    /// no likelier than the others.
+    @Test func theOneWithNoThingHasToTakeWhatWasSaid() async throws {
+        let desk = desk([#"{"for":"an hour"}"#])
+        let timed = try #require(try await take("mute", "", "Mute for an hour", desk).question)
+        #expect(timed.choices.isEmpty && timed.name == "mute")
+        #expect(try await desk.take("Slack", naming: "Slack", for: timed).request?.action == "mute_service")
+        let bare = try #require(try await take("mute", "", "Mute", desk).question)
+        #expect(bare.choices.map(\.title) == ["Mute", "Mute Part", "Quiet Hours"])
+    }
+
+    /// The pick writes a name as the app does, or leaves it to be looked for, and
+    /// the time in it is still the name's.
+    @Test(arguments: ["24 Hours", "24 HOURS", ""])
+    func aTimeInTheNameIsNoneHoweverItIsWritten(thing: String) async throws {
+        let shows = [AskThing("t1", "24 Hours")]
+        let list = AskActionList {
+            Self.action("watch", "Watch", needs: Self.thing("show", shows))
+            Self.action("watch_for", "Watch for a While", "watch", needs: .all(Self.thing("show", shows), Self.long))
+        }
+        #expect(try await take("watch", thing, "Watch 24 hours", desk(list: list)).request?.action == "watch")
+        // More in the name than the title is no part of it.
+        #expect(try await take("watch", "Slack for two hours", "Watch Slack for two hours", desk([#"{"for":"two hours"}"#])).request?.action == "watch_for")
+    }
+
+    /// What was answered the first time counts when it is asked again, and so
+    /// does a thing the request named and the answer didn't.
+    @Test func anAnswerThatSettlesOneOfTwoIsKept() async throws {
+        let desk = desk([#"{"for":"an hour"}"#, #"{"for":"an hour"}"#], thread: "Slack\nHuddles")
+        let first = try #require(try await take("mute", "", "Mute it", desk).question)
+        let second = try #require(try await desk.take("For an hour", naming: "", for: first).question)
+        #expect(second.choices.map(\.title) == ["Slack", "Huddles"])
+        #expect(try await desk.take(second.choices[0], for: second).request
+            == AskActionRequest(action: "mute_service", values: ["service": .text("s2"), "for": .number(3600)]))
+
+        let again = AskActionList {
+            Self.action("watch_part", "Watch Part", "watch", needs: .all(Self.thing("part", Self.parts), Self.long))
+            Self.action("watch", "Watch", needs: .all(Self.thing("service", Self.services), .hours("hours")))
+        }
+        let timing = self.desk([#"{"for":"an hour"}"#], list: again)
+        let which = try #require(try await take("watch", "", "Watch Status", timing).question)
+        #expect(which.choices.count == 2)
+        #expect(try await timing.take("for an hour", naming: "", for: which).request
+            == AskActionRequest(action: "watch_part", values: ["part": .text("p3"), "for": .number(3600)]))
+    }
+
     // MARK: - What the pick is told
 
     /// One name is one line, with what each action says of itself, and one id

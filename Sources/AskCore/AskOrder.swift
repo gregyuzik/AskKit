@@ -9,7 +9,7 @@ import FoundationModels
 nonisolated struct AskOrder: Sendable {
     let action: AskAnyAction
     /// What they said, and nothing of the app's.
-    let request: String
+    var request: String
     /// They asked for more than this one change, and the card says that it is
     /// for one.
     let isFirstOfSeveral: Bool
@@ -131,17 +131,18 @@ nonisolated struct AskOrderDesk: Sendable {
     }
 
     /// The first steps of `order`: whether its action can be done at all, and
-    /// the thing it is about. Where which action it is for was asked, `asked`
-    /// has what they answered, and is read for the thing and its values too.
+    /// the thing it is about, looked for in what they `said`, or in the request.
+    /// Where which action it is for was asked, `asked` has what they answered,
+    /// which is read for its values too.
     nonisolated(nonsending) func start(
-        _ order: inout AskOrder, asked: (question: AskOrderQuestion, reply: String)? = nil
+        _ order: inout AskOrder, in said: String? = nil, asked: (question: AskOrderQuestion, reply: String)? = nil
     ) async throws -> AskOrderStep {
         if let refusal = await actions.list.refusal(knowing: order.asRequest) { return .says(refusal.line) }
         // The thing the pick copied is the first one the action can't do
         // without. Several are the form's to list, and so is one that can be
         // left out: "a note: buy milk" is about milk, and no shelf.
         if let need = order.action.subject, case .thing = need.kind {
-            if let step = await find([order.thing], for: need, in: &order, answered: asked?.reply) { return step }
+            if let step = await find([order.thing], for: need, in: &order, answered: said) { return step }
         }
         return try await asked == nil ? goOn(&order) : fillIn(&order, asked: asked)
     }

@@ -26,20 +26,30 @@ nonisolated extension AskOrderDesk {
             return order
         }
         guard let name = orders.first?.thing, let request = orders.first?.request else { return .cannot(AskOrderLines.cannot([])) }
-        let said = thing.isEmpty ? request : asked?.reply ?? request
+        let all = [request, asked?.reply].compactMap(\.self).joined(separator: "\n")
+        // A name is looked for where it was said. With none, in all of it.
+        let said = name.isEmpty ? all : thing.isEmpty ? request : asked?.reply ?? request
         let isWritten = AskMatching.says(name, in: said)
 
         var named: [Named] = []
         for order in orders { named.append(Named(order, things: await order.action.subject?.things(for: AskThingWords(name, in: said)) ?? [], in: said)) }
-        // A time is looked for outside the thing's name, which can have one in
-        // it: "7 Days".
-        let spoken = [request, asked?.reply].compactMap(\.self).joined(separator: "\n")
-        let left = Self.fitting(await fitting(named, isWritten: isWritten), reader(of: name.isEmpty ? spoken : spoken.replacing(name, with: " ")))
+        let left = await fitting(named, isWritten: isWritten, reader(of: Self.leavingOut(named, called: name, of: all, in: said)))
         if left.count == 1 {
             var order = left[0].order
-            return try await start(&order, asked: asked)
+            return try await start(&order, in: said, asked: asked)
         }
-        return await which(left, isWritten: isWritten)
+        // Asked again, and what they answered the first time still counts.
+        return await which(left, of: all, isWritten: isWritten)
+    }
+
+    /// `all` they said, less the thing's name, which can have a time in it:
+    /// "24 Hours". A title is what is left out where the name holds more than
+    /// that, as in "Slack for an hour".
+    private static func leavingOut(_ named: [Named], called name: String, of all: String, in said: String) -> String {
+        let titles = named.flatMap(\.things).map(\.title).filter { AskMatching.isNamed($0, in: name.isEmpty ? said : name) }
+        return (titles.isEmpty ? [name] : titles).filter { !$0.isEmpty }.reduce(all) { text, title in
+            text.replacingOccurrences(of: title, with: " ", options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive])
+        }
     }
 
     /// An order for one of the actions, with the things its lookup has by the
@@ -69,43 +79,51 @@ nonisolated extension AskOrderDesk {
         }
     }
 
-    /// Those whose lookup has the thing named, by the name that fits best:
+    /// Those the order can be for, by its thing and then by its time.
+    ///
+    /// The thing's lookup has it for some, and the name that fits best counts:
     /// "GitHub Actions" is a part's before it is GitHub's. With nothing named,
-    /// those that need nothing, unless the thread was on a thing the others
-    /// could mean, which "it" would be.
-    private nonisolated(nonsending) func fitting(_ named: [Named], isWritten: Bool) async -> [Named] {
+    /// one that needs no thing is meant, unless the thread was on something the
+    /// others could be about, which "it" would be.
+    private nonisolated(nonsending) func fitting(_ named: [Named], isWritten: Bool, _ reader: AskValueReader) async -> [Named] {
         let found = named.filter { !$0.things.isEmpty }
         guard found.isEmpty else {
             let best = found.compactMap(\.fit).max { $0 < $1 }
-            return found.filter { named in
+            return Self.timed(reader, among: found.filter { named in
                 guard let best, let fit = named.fit else { return true }
                 return fit == best
-            }
+            }).left
         }
-        let bare = named.filter { $0.order.action.subject == nil }
-        guard !isWritten, !bare.isEmpty else { return named }
-        for other in named {
-            if let need = other.order.action.subject, await !thingsInTheThread(for: need, in: other.order).isEmpty { return named }
+        let (left, isTold) = Self.timed(reader, among: named)
+        let bare = left.filter { $0.order.action.subject == nil }
+        // One that has to have a time nobody said is no likelier than the rest.
+        guard !isWritten, isTold, !bare.isEmpty, bare.count < left.count else { return left }
+        for other in left {
+            if let need = other.order.action.subject, await !thingsInTheThread(for: need, in: other.order).isEmpty { return left }
         }
         return bare
     }
 
     /// Those that take a time that was said, or with none said those that can do
-    /// without one.
-    private static func fitting(_ named: [Named], _ reader: AskValueReader) -> [Named] {
-        guard named.count > 1 else { return named }
+    /// without one, and whether that told anything: where none is left, it is
+    /// all of them.
+    private static func timed(_ reader: AskValueReader, among named: [Named]) -> (left: [Named], isTold: Bool) {
         let hasLength = reader.words.duration(in: reader.said, now: reader.now) != .notSaid
         let hasHours = reader.words.hours(in: reader.said) != .notSaid
         let taking = named.filter { hasLength && !$0.order.action.lengths.isEmpty || hasHours && !$0.order.action.hours.isEmpty }
-        guard taking.isEmpty else { return taking }
+        guard taking.isEmpty else { return (taking, true) }
         let without = named.filter { ($0.order.action.lengths + $0.order.action.hours).allSatisfy(\.isOptional) }
-        return without.isEmpty ? named : without
+        return without.isEmpty ? (named, false) : (without, true)
     }
 
-    /// Asks which of `named` the order is for: by its thing where each is for
-    /// another one, and by the action otherwise.
-    private nonisolated(nonsending) func which(_ named: [Named], isWritten: Bool) async -> AskOrderStep {
-        let orders = named.map(\.order)
+    /// Asks which of `named` the order is for, by all they `said`: by its thing
+    /// where each is for another one, and by the action otherwise.
+    private nonisolated(nonsending) func which(_ named: [Named], of said: String, isWritten: Bool) async -> AskOrderStep {
+        let orders = named.map { named in
+            var order = named.order
+            order.request = said
+            return order
+        }
         func asks(_ text: String, _ choices: [AskOrderChoice]) -> AskOrderStep {
             .asks(AskOrderQuestion(subject: .action(orders), text: text, choices: choices))
         }
