@@ -12,13 +12,18 @@ import Foundation
 nonisolated enum AskPickWords {
     /// The id for what is no order for any action.
     static let none = "none"
-    /// The id for taking back what a card did, which its own Undo does.
+    /// The id for taking back the last change a card made.
     static let undo = "undo"
+    /// The id for taking back every change this chat's cards made.
+    static let undoAll = "undo_all"
     /// The id for an answer to what the app just asked.
     static let answer = "answer"
 
+    /// The two that take changes back, for the app's own card to do.
+    static let undoIDs: Set = [undo, undoAll]
+
     /// The ids no action may have.
-    static let reservedIDs = [none, undo, answer]
+    static let reservedIDs = [none, undo, undoAll, answer]
 
     // MARK: The pick
 
@@ -27,9 +32,15 @@ nonisolated enum AskPickWords {
     static func pickInstructions(for actions: AskChatActions, afterAsking: Bool) -> String {
         let lines = ["\(none): only asks a question, wants no change"]
             + (afterAsking ? ["\(answer): answers what the app just asked them"] : [])
-            + actions.offerable.map { "\($0.id): \($0.guide ?? $0.title)" }
-            + actions.uncovered.map { "\($0.id): \($0.guide)" } + ["\(undo): only says to undo the last change"]
+            + actions.offerable.map(line(for:))
+            + actions.uncovered.map { "\($0.id): \($0.guide)" } + ["\(undo): only says to undo the last change", "\(undoAll): says to undo everything, all the changes"]
         return "Say which action the person asks the app for.\n\n" + lines.joined(separator: "\n")
+    }
+
+    /// An action's line: what it is in English, and in brackets its title, which
+    /// has the words a reader of another language asks for it in.
+    private static func line(for action: AskAnyAction) -> String {
+        "\(action.id): " + (action.guide.map { "\($0) (\(action.title))" } ?? action.title)
     }
 
     /// What tells an order from a question, with the first few of the app's

@@ -91,16 +91,19 @@ nonisolated public protocol AskAnswering<Row>: Sendable {
         images: [AskImageAttachment],
         scope: String?
     ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error>
-    /// `ask(_:mode:images:scope:)`, told whether the reader tapped a starter,
-    /// which the store calls: a question the app wrote, so an engine that
-    /// tells orders from questions needn't read it. Defaulted to the other,
-    /// for an engine that doesn't.
+    /// `ask(_:mode:images:scope:)`, told what the store knows of the request
+    /// beside its words, which the store calls. `isStarter` is whether the
+    /// reader tapped a starter: a question the app wrote, so an engine that
+    /// tells orders from questions needn't read it. `undoable` is the thread's
+    /// cards whose change can be undone, newest first, which "undo that" is
+    /// about. Defaulted to the other, for an engine that tells none.
     func ask(
         _ question: String,
         mode: AskTurnMode,
         images: [AskImageAttachment],
         scope: String?,
-        isStarter: Bool
+        isStarter: Bool,
+        undoable: [AskProposal]?
     ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error>
     /// Put a card on the thread that the reader chose from the list of what the
     /// chat can do, with no model asked: one `.answer` that is the card, and no
@@ -188,7 +191,8 @@ nonisolated extension AskAnswering {
         mode: AskTurnMode,
         images: [AskImageAttachment],
         scope: String?,
-        isStarter: Bool
+        isStarter: Bool,
+        undoable: [AskProposal]?
     ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error> {
         ask(question, mode: mode, images: images, scope: scope)
     }
@@ -875,7 +879,10 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         task = Task { [weak self] in
             guard let self else { return }
             let events = card.map { self.engine.offer($0.proposal, about: $0.titles, for: trimmed) }
-                ?? self.engine.ask(trimmed, mode: origin.mode, images: images, scope: scope, isStarter: origin == .starter)
+                ?? self.engine.ask(
+                    trimmed, mode: origin.mode, images: images, scope: scope, isStarter: origin == .starter,
+                    undoable: self.undoableTurns.compactMap { $0.answer?.proposal }
+                )
             do {
                 for try await event in events {
                     if Task.isCancelled { return }
@@ -1341,7 +1348,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         proposalOutcomeFocus = awaitingTheOutcome ? turn.id : nil
         // Weakly: a window closed while the domain works takes its undo stack.
         Task { [weak undoManager] in
-            await self.carryOut(asked)
+            await self.carryOut(asked, undoManager: undoManager)
             guard let undoManager, canUndoProposal(turn) else { return }
             undoStack.add(turn.id, named: asked.proposal.actionLabel, on: undoManager)
         }
@@ -1498,13 +1505,17 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// Carry out what was asked, once it is saved, and write what came of it
     /// onto the turn. Never carried out where the disk refused it: read back
     /// after a quit, the card would offer it again.
-    private func carryOut(_ asked: ProposalAsk) async {
+    ///
+    /// `undoManager` is the window's, for a card that undoes others' changes.
+    private func carryOut(_ asked: ProposalAsk, undoManager: UndoManager? = nil) async {
         // Before the domain is asked, so it lands before what came of it does.
         await tellTheEngine(asked.state.outcome, of: asked.proposal).value
         let came: AskProposalState
         if let saving = asked.saving, await !saving.value {
             logger.error("a proposal's yes, undo or redo could not be saved with its chat, so it was not carried out")
             came = asked.state.cameToNothing(nil)
+        } else if !asked.proposal.undoes.isEmpty {
+            came = await undoWhatItNames(asked, undoManager: undoManager)
         } else {
             switch await keeper.change(undoneBy: asked.state) {
             case .change(let performed):
@@ -1516,6 +1527,33 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
             }
         }
         await settleProposal(of: asked, with: came)?.value
+    }
+
+    /// The yes to "undo that" or "undo everything" (`AskProposal.undoes`): each
+    /// change it names is undone as its own card's Undo would, newest first,
+    /// and says there what came of it. The domain never sees this card.
+    ///
+    /// A change undone from its own card since counts as undone. Where some
+    /// weren't, the line says so, and where none was the card offers it again.
+    private func undoWhatItNames(_ asked: ProposalAsk, undoManager: UndoManager?) async -> AskProposalState {
+        let names = Set(asked.proposal.undoes), focus = proposalOutcomeFocus
+        let named = stillShows(asked.turn) ? turns.filter { $0.answer?.proposal.map { names.contains($0.id) } == true } : []
+        let already = named.count(where: \.isProposalUndone)
+        let ended = await undoChanges(named, undoManager: undoManager)
+        // Each undo lets the focus go, and this card's line is to take it.
+        if focus == asked.turn.id, stillShows(asked.turn), proposalOutcomeFocus == nil { proposalOutcomeFocus = focus }
+        let undone = ended.count(where: \.isProposalUndone)
+        // What the change's own card says, where it is the only one.
+        let its = names.count == 1 ? (ended.first ?? named.first)?.proposalState : nil
+        guard already + undone < names.count else {
+            return AskProposalState(.confirmed(its.flatMap(AskAnnouncement.proposal) ?? AskAnnouncement.proposal(.undone(nil))))
+        }
+        let why = switch (names.count, its?.outcome) {
+        case (1, .undoing): AskAnnouncement.undoUnknown
+        case (1, _): its?.undo?.refusal.flatMap(\.line) ?? AskAnnouncement.notUndone
+        default: AskAnnouncement.notAllUndone
+        }
+        return AskProposalState(undone > 0 ? .confirmed(why) : .failed(why))
     }
 
     /// Carry `proposal` out, or undo `performed`, off every actor, as `overview(of:)`

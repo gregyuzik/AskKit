@@ -11,7 +11,8 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
     nonisolated public enum Outcome: Sendable, Equatable {
         /// A question, which went on to the session.
         case question
-        /// An order for the action with this id. What came of it is the turn's
+        /// An order for the action with this id, or "undo" or "undo_all" for
+        /// changes the chat's own cards made. What came of it is the turn's
         /// answer: a card, or what the app asks or says in place of one.
         case order(String)
         /// An order for something the chat can't do: one the app named

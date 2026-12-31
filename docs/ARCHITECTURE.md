@@ -1301,7 +1301,8 @@ a locked device, nothing was undone and Undo is offered again.
 - **One at a time in a chat** (`AskUndoQueue`). Undos and redos run in the order they were chosen, whichever
   turn each is for, since a later change can rest on an earlier one and AskKit can't tell which do. One that
   never returns holds up no other chat's.
-  `AskConversationStore.undoChanges(_:undoManager:)` takes several turns' changes back, the newest first.
+  `AskConversationStore.undoChanges(_:undoManager:)` takes several turns' changes back, the newest first, and is
+  what a card for "undo everything" runs ([An order](#an-order)).
 - **For ten seconds, and no longer** (`AskUndoQueue.patience`). Past that the ones after it go ahead, and the
   host's own comparison is what then keeps an undo from landing on a change it doesn't know. The card of the
   one still out says that it is under way, and takes its answer however late it comes. A Redo of the same
@@ -1439,12 +1440,14 @@ becomes a card, which the reader still confirms. [ACTIONS.md](ACTIONS.md#from-a-
 session on the device whatever tier answers, through the generation gate like any other. It fills in four fields, in
 this order: `kind`, question or order; `action`, one id of a closed list; `thing`, what it is about in the
 reader's words; and `second`, another id where they asked for two things. The list is the actions' ids with their
-guides, what the app says readers ask for and it can't do (`AskUncoveredAction`), "none", "undo" and, where the app
-has just asked something, "answer".
+guides, what the app says readers ask for and it can't do (`AskUncoveredAction`), "none", "undo", "undo_all" and,
+where the app has just asked something, "answer".
 
 - **`kind` is first**, so the model settles whether anything was asked for before it chooses from a list of things
   to do. A question is one whatever action would follow it, since a card nobody asked for is worse than an answer,
   so the generation is stopped there (`AskSession.fill`).
+- **An action's line ends with its title**, in brackets after the English guide. That is the one place the model sees
+  the words a reader of another language asks for it in.
 - **It sees what the thread was on**, for "mute it" and "the other one too": the last card's title, the titles the
   last answer was about, and what the app asked, each fenced as data (house rule 3), with the request after them.
 - **Its output is capped** at 120 tokens. Without a cap one ran on until it had filled the window.
@@ -1483,8 +1486,15 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
 5. **The card** is the one the action makes anywhere else, and the turn's whole answer
    ([Proposals](#proposals)). Asked for two changes, it says that it is for the first.
 
-**What the chat can't do, it says**, with a few of the things it can. The nearest action is never offered. "Undo
-that" is told from the rest and not carried out: the chat says that Undo is on the change's card.
+**What the chat can't do, it says**, with a few of the things it can. The nearest action is never offered.
+
+**"Undo that" and "undo everything" are a card too** (`AskProposal.undoes`). It names the last change still standing,
+or each of this chat's, by the titles of their own cards. The store hands the engine what can be undone with each
+request (`undoableTurns`), since a card's undo is kept with the thread and the engine never sees one. A yes to the
+card is a yes to an undo of each (`AskConversationStore.undoChanges(_:undoManager:)`): one after another with the
+newest first, each saved before the app is asked, and each saying on its own card what came of it. The domain never
+sees this card. It is a card and no undo at once, because the words can be misheard and the reader may not have in mind
+which change was the last.
 
 **The kept session hears none of it.** An order's turn goes into the record as a card a tool put up does, the
 session is let go of, and the next question's is seeded with what was offered and what became of it.

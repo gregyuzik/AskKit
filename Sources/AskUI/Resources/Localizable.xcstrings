@@ -10204,6 +10204,155 @@
         }
       }
     },
+    "Not all of these changes were undone. Each one's card says what happened." : {
+      "comment" : "Line on a card in Ask that lists several changes the reader made in this chat, after they chose Undo on it and the app could not put back one or more of them. Each change has a card of its own higher up in the chat, which says why. Also spoken by VoiceOver.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لم يتم التراجع عن كل هذه التغييرات. تشرح بطاقة كل منها ما حدث."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne všechny tyto změny byly odvolány. Karta každé z nich říká, co se stalo."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke alle disse ændringer blev fortrudt. Hvert af kortene siger, hvad der skete."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht alle diese Änderungen wurden widerrufen. Auf jeder Karte steht, was passiert ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No todos estos cambios se han deshecho. La tarjeta de cada uno dice lo que ha pasado."
+          }
+        },
+        "es-MX" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No todos estos cambios se deshicieron. La tarjeta de cada uno dice lo que pasó."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces changements n’ont pas tous été annulés. Chacun a sa carte, qui indique ce qui s’est passé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "לא כל השינויים האלה בוטלו. הכרטיס של כל אחד מהם מסביר מה קרה."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tidak semua perubahan ini berhasil diurungkan. Kartu masing-masing menjelaskan apa yang terjadi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non tutte queste modifiche sono state annullate. La scheda di ciascuna dice cosa è successo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらの変更は、すべて取り消されたわけではありません。各変更のカードで、それぞれどうなったかを確認できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 변경 사항이 모두 실행 취소된 것은 아닙니다. 각 변경의 카드에 어떻게 되었는지 나와 있습니다."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ikke alle disse endringene ble angret. Hvert kort sier hva som skjedde."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niet alle wijzigingen zijn hersteld. Op de kaart van elke wijziging staat wat er is gebeurd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie wszystkie te zmiany zostały cofnięte. Karta każdej z nich mówi, co się stało."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nem todas essas alterações foram desfeitas. O cartão de cada uma mostra o que aconteceu."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не все эти изменения отменены. На карточке каждого из них указано, что произошло."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte alla de här ändringarna ångrades. Varje kort säger vad som hände."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "เลิกทำการเปลี่ยนแปลงเหล่านี้ไม่ได้ทั้งหมด การ์ดของแต่ละอย่างบอกว่าเกิดอะไรขึ้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu değişikliklerin bazıları geri alınamadı. Her birinin kartı ne olduğunu anlatıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не всі ці зміни відмінено. На картці кожної з них зазначено, що сталося."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không phải tất cả những thay đổi này đều được hoàn tác. Thẻ của từng thay đổi cho biết đã xảy ra chuyện gì."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些更改并未全部撤销。每项更改的卡片上都说明了具体情况。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這些更改並未全部還原。每項更改的卡片上都說明了具體情況。"
+          }
+        }
+      }
+    },
     "Not done" : {
       "comment" : "Line on the card under an Ask answer when the reader said not now to what it offered, asked something else instead, or closed what the card opened without finishing there. Also spoken by VoiceOver.",
       "localizations" : {

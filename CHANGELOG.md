@@ -24,7 +24,9 @@ hand-offs say that they were opened, as before.
   device before the chat's model gets it: a question goes on as before, and "lend Dune to Ana" becomes a card with
   that action on it. AskKit finds the thing by the app's own lookup (`AskNeed.found(by:)`), reads days, times and
   lengths from the reader's words, asks for what they left out (`AskNeed.asking(_:)`), and says so where the chat
-  can't do it (`AskUncoveredAction`) rather than offer what comes closest. It needs the on-device model. A domain that
+  can't do it (`AskUncoveredAction`) rather than offer what comes closest. "Undo that" and "undo everything" are one
+  card that names the last change still standing, or all of this chat's (`AskProposal.undoes`), and a yes to it undoes
+  them newest first. It needs the on-device model. A domain that
   gives none runs no extra generation and works as before, as do the tools a domain offers cards with.
 - **Everything the chat can do, as a list to choose from, with no model**
   ([docs/ACTIONS.md](docs/ACTIONS.md#the-list-to-choose-from)). A domain with `chatActions` has a list of them in the

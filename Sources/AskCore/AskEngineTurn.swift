@@ -20,6 +20,8 @@ nonisolated struct AskEngineTurn<Row: AskRow>: Sendable {
     let deadline: ContinuousClock.Instant
     let drawn: AskDrawn<Row>
     let continuation: AsyncThrowingStream<AskTurnEvent<Row>, any Error>.Continuation
+    /// What the screen said of the question beside its words.
+    var notes = AskQuestionNotes()
 
     /// The attempt that drew what is on screen is thrown away, and `tier`
     /// answers in its place.
@@ -164,6 +166,20 @@ nonisolated final class AskDrawn<Row: AskRow>: Sendable {
     func finished(with stats: AskTurnStats) {
         measured.withLock { $0 = stats }
     }
+}
+
+/// What whoever asks a question knows of it, beside its words.
+nonisolated struct AskQuestionNotes: Sendable {
+    /// The app wrote it, as a starter is, and knows it for a question.
+    var isStarter = false
+    /// The chat's cards whose change can be undone, newest first: what "undo
+    /// that" is about. Nil where nobody said, and the engine can't know: a
+    /// card's undo is kept with the thread, by the screen.
+    var undoable: [AskProposal]?
+    /// The card the reader chose for themselves, from the list of what the chat
+    /// can do, and the things it is about: with one there is nothing to read
+    /// and nobody to ask (`AskEngine.offer(_:about:for:)`).
+    var chosen: (card: AskProposal, titles: [String])?
 }
 
 #endif

@@ -242,12 +242,47 @@ struct AskOrderTests {
             let line = try #require(try await take(id, "Dune", "Print a label for Dune").said)
             #expect(line.contains("Mark as Lent") && line.contains("Rate"))
         }
-        let undo = try await take("undo", "", "Undo that")
-        #expect(undo.said == AskOrderLines.undo)
         // Only what can't be done at all leads to the list of what can.
         #expect(try await take("sell", "Dune", "Sell Dune").leadsToActions)
         #expect(try await take(nil, "", "Fly").leadsToActions)
-        #expect(!undo.leadsToActions)
+        #expect(try await !take("undo", "", "Undo that").leadsToActions)
+    }
+
+    // MARK: - Undo in words
+
+    /// "Undo that" is a card for the newest change and "undo everything" one
+    /// for them all, each named as its own card names it. Nothing is undone
+    /// before the reader says yes to it.
+    @Test(arguments: [("undo", 1), ("undo_all", 2)])
+    func anUndoIsACardThatNamesTheChanges(id: String, count: Int) async throws {
+        let changes = [AskProposal(title: "Lend Dune", actionLabel: "Lend"), AskProposal(title: "Rate Emma", actionLabel: "Rate")]
+        var desk = desk()
+        desk.undoable = changes
+        let card = try #require(try await desk.take(AskPick(kind: .order(id), thing: "", isFirstOfSeveral: false), for: id, of: "Undo").card)
+        #expect(card.undoes == changes.prefix(count).map(\.id))
+        #expect(card.detail == changes.prefix(count).map(\.title).joined(separator: "\n"))
+        #expect(card.kind == .perform && card.payload(as: AskActionRequest.self) == nil)
+        #expect(books.done.isEmpty)
+    }
+
+    /// Nothing left to undo is said. So is where Undo is, to whoever didn't say
+    /// what can be undone.
+    @Test func anUndoOfNothingSaysSo() async throws {
+        var desk = desk()
+        for id in ["undo", "undo_all"] {
+            let pick = AskPick(kind: .order(id), thing: "", isFirstOfSeveral: false)
+            desk.undoable = nil
+            #expect(try await desk.take(pick, for: id, of: "Undo that").said == AskOrderLines.undo)
+            desk.undoable = []
+            #expect(try await desk.take(pick, for: id, of: "Undo that").said == AskOrderLines.nothingToUndo)
+        }
+    }
+
+    /// No card of an app's own is one for undoing others.
+    @Test func noOtherCardUndoesAny() throws {
+        #expect(AskProposal(title: "Lend Dune", actionLabel: "Lend").undoes.isEmpty)
+        let lookalike = try AskProposal(title: "Lend Dune", actionLabel: "Lend", payload: ["undoes": [UUID()]])
+        #expect(lookalike.undoes.isEmpty)
     }
 
     @Test func theFirstOfSeveralOrdersSaysItIsOne() async throws {

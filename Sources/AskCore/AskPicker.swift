@@ -81,7 +81,7 @@ nonisolated struct AskPicker: Sendable {
 
     func form() throws -> AskForm {
         let ids = ([AskPickWords.none] + (asked == nil ? [] : [AskPickWords.answer])
-            + actions.offerable.map(\.id) + actions.uncovered.map(\.id) + [AskPickWords.undo]).uniqued()
+            + actions.offerable.map(\.id) + actions.uncovered.map(\.id) + [AskPickWords.undo, AskPickWords.undoAll]).uniqued()
         let root = DynamicGenerationSchema(name: "Request", properties: [
             .init(
                 name: "kind", description: AskPickWords.kindGuide(for: actions),
@@ -133,11 +133,11 @@ nonisolated struct AskPicker: Sendable {
 
 nonisolated extension AskPickReport.Skip {
     /// Why `turn` isn't read for an order, or nil where it is.
-    init?(of turn: AskEngineTurn<some AskRow>, isStarter: Bool, onDevice: Bool) {
+    init?(of turn: AskEngineTurn<some AskRow>, onDevice: Bool) {
         switch turn.mode {
         case .standalone: self = .standalone
         case .reroll: self = .reroll
-        case .conversation where isStarter: self = .starter
+        case .conversation where turn.notes.isStarter: self = .starter
         case .conversation where !turn.images.isEmpty: self = .photo
         case .conversation where !onDevice: self = .noOnDeviceModel
         case .conversation: return nil
