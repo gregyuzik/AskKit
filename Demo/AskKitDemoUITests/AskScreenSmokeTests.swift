@@ -3038,10 +3038,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(loans.firstMatch.waitForExistence(timeout: uiTimeout), "The intent lent them.")
         XCTAssertEqual(loans.count, 2)
 
-        shake()
-        let undo = app.alerts.buttons["Undo"]
-        XCTAssertTrue(undo.waitForExistence(timeout: uiTimeout), "The system asks whether to undo it.")
-        undo.tap()
+        undoInTheWindow(of: app)
         XCTAssertTrue(loans.firstMatch.waitForNonExistence(timeout: uiTimeout), "One undo takes back both.")
 
         press("z", [.command, .shift], in: app)
@@ -3060,15 +3057,22 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         loans.firstMatch.swipeLeft()
         app.buttons["Delete"].tap()
 
-        shake()
-        let undo = app.alerts.buttons["Undo"]
-        XCTAssertTrue(undo.waitForExistence(timeout: uiTimeout), "The system asks whether to undo it.")
-        undo.tap()
+        undoInTheWindow(of: app)
         let understood = app.alerts.buttons["OK"]
         XCTAssertTrue(understood.waitForExistence(timeout: uiTimeout), "An alert says that one was changed since.")
         understood.tap()
         XCTAssertTrue(loans.firstMatch.waitForNonExistence(timeout: uiTimeout), "The other was taken back.")
         XCTAssertTrue(app.navigationBars["Settings"].exists, "The sheet stays up.")
+    }
+
+    /// With a shake on an iPhone, which asks first, and the keyboard elsewhere.
+    @MainActor
+    private func undoInTheWindow(of app: XCUIApplication) {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return press("z", .command, in: app) }
+        shake()
+        let undo = app.alerts.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: uiTimeout), "The system asks whether to undo it.")
+        undo.tap()
     }
 
     /// Shake the simulator, as its Device menu does.
