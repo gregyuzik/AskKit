@@ -133,7 +133,7 @@ struct AskIntentUndoTests {
 /// What an intent asks before it does what an app would have confirmed first.
 struct AskIntentQuestionTests {
     @MainActor private final class Trash {
-        var items = ["a", "b"]
+        var items = ["a", "b", "c"]
     }
 
     private let trash = Trash()
@@ -141,7 +141,7 @@ struct AskIntentQuestionTests {
     private var delete: AskAction<String, String> {
         AskAction(
             id: "delete", title: "Move to Trash", detail: "It stays there for 30 days.", systemImage: "trash", isConfirmedFirst: true,
-            needs: .thing("item"), summary: { "Move \($0) to the trash" },
+            needs: .thing("item"), summary: { "Move \($0) to the trash" }, button: { $0 == "b" ? "Move b" : nil },
             refusal: { @MainActor [trash] item in item.map { !trash.items.contains($0) } == true ? "It isn't here." : nil },
             change: { .changed("Moved.", undo: $0) }, undo: { _ in .undone })
     }
@@ -173,16 +173,17 @@ struct AskIntentQuestionTests {
         let one = try #require(await actions.question(about: [rename.request(), delete.request("a")]))
         #expect(one.words == "Move a to the trash · It stays there for 30 days.")
         #expect(one.button == "Move to Trash")
-        let both = try #require(await actions.question(about: [delete.request("a"), delete.request("b")]))
-        #expect(both.words == "Move a to the trash · Move b to the trash · It stays there for 30 days.")
+        let both = try #require(await actions.question(about: [delete.request("a"), delete.request("c")]))
+        #expect(both.words == "Move a to the trash · Move c to the trash · It stays there for 30 days.")
         #expect(both.button == "Move to Trash")
-        // The button names one action, or none.
+        // The button says what is so of all of them, or nothing of its own.
+        #expect(try await actions.question(about: [delete.request("a"), delete.request("b")])?.button == nil)
         #expect(try await actions.question(about: [delete.request("a"), empty.request()])?.button == nil)
     }
 
     @Test func nobodyIsAskedAboutWhatCannotBeDone() async {
         let refused = await #expect(throws: AskActionFailure.self) {
-            try await actions.question(about: [delete.request("a"), delete.request("c")])
+            try await actions.question(about: [delete.request("a"), delete.request("d")])
         }
         #expect(refused?.line == "It isn't here.")
     }

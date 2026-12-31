@@ -63,8 +63,11 @@ package final class AskUndoResponder: UIView {
     /// On an iPad for a moment only, which is all the swipe takes. Kept there,
     /// a hardware keyboard's arrows no longer scrolled a list, which on an
     /// iPhone they don't do anyway.
-    @objc private func offer() {
-        Task { [weak self] in
+    ///
+    /// `nonisolated`, since an undo manager posts where it is used: an app's
+    /// own on another queue, such as a Core Data context's, is heard here too.
+    @objc nonisolated private func offer() {
+        Task { @MainActor [weak self] in
             guard let self, let window, window.isKeyWindow, canBecomeFirstResponder,
                   window.askFirstResponder == nil else { return }
             _ = becomeFirstResponder()

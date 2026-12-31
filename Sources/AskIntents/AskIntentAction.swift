@@ -81,16 +81,17 @@ extension AskActionList {
     @MainActor
     func question(about requests: [AskActionRequest]) async throws(AskActionFailure) -> AskIntentQuestion? {
         let asked = requests.filter { self[$0.action]?.isConfirmedFirst == true }
-        guard let first = asked.first else { return nil }
+        guard !asked.isEmpty else { return nil }
         for request in requests { if let refusal = await refusal(of: request) { throw refusal } }
-        var does: [String] = [], follows: [String] = []
+        var does: [String] = [], follows: [String] = [], buttons: Set<String?> = []
         for request in asked {
+            buttons.insert(await button(of: request))
             if let line = await summary(of: request) { does.append(line) }
             if let line = await consequence(of: request), !follows.contains(line) { follows.append(line) }
         }
         // On one line: Shortcuts drops a line break and runs the two together.
         let words = (does + follows).joined(separator: " · ")
-        let isOneAction = Set(asked.map(\.action)).count == 1
-        return AskIntentQuestion(words: words, button: isOneAction ? await button(of: first) : nil)
+        // One can name its thing, which says too little for several.
+        return AskIntentQuestion(words: words, button: buttons.count == 1 ? buttons.first ?? nil : nil)
     }
 }
