@@ -78,8 +78,21 @@ private struct AskActionRow: View {
         }
         // The text's own first level, as a chat's row is (`AskEarlierChatButton`).
         .tint(HierarchicalShapeStyle.primary)
+        .askRowButton()
         .disabled(refusal != nil)
         .accessibilityIdentifier(AskAccessibility.actionRow)
+    }
+}
+
+extension View {
+    /// A button that is the whole of its row. A list draws one as the row on
+    /// iOS and visionOS, and on the Mac as a push button stretched across it.
+    func askRowButton() -> some View {
+        #if os(macOS)
+        buttonStyle(.plain)
+        #else
+        self
+        #endif
     }
 }
 

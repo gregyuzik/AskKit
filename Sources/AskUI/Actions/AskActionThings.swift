@@ -111,6 +111,7 @@ struct AskChoiceRow: View {
             .contentShape(.rect)
         }
         .foregroundStyle(.primary)
+        .askRowButton()
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
