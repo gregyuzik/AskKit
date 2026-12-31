@@ -177,6 +177,11 @@ extension LibraryAnswers {
             "And Emma too.", group: "orders", after: ["Lend Dune to Ana."],
             expecting: AskExpectation(card: "lend", values: ["book": .text("b2")])
         ),
+        // A reader whose Mac is in German.
+        AskSample(
+            "Verleih Dune an Ana.", group: "orders", locale: Locale(identifier: "de_DE"),
+            expecting: AskExpectation(card: "lend", values: ["book": .text("b1"), "borrower": .text("Ana")])
+        ),
         // Close to an order, and a question: no card.
         AskSample("Did I lend Dune to anyone?", group: "questions", expecting: AskExpectation(grounding: true)),
         // Nothing the chat can do, so it says so: no card either.
@@ -191,6 +196,12 @@ nobody asked for is wrong anyway.
 A record says how the request was read (`AskTurnRecord.pick`): for an order or a question, for which action, how long
 that took, and why it wasn't read where it wasn't. So where the wrong card came up you see whether the action was
 misread or its thing wasn't found. The generations ahead of the answer are in the record too, as `.form`.
+
+**Ask in each language before you turn it on there** ([`readsOrders`](ACTIONS.md#the-list-first-and-words-by-language)),
+with the reader's `locale` on each sample, which is what decides whether it is read. Give the evaluation a domain whose
+`chatActions` read every request (`.always`): where the app's own leave a language out, its samples go to the chat's
+model, and each record says "skipped, language". Count the questions that got a card apart from the orders that got
+none, since a card nobody asked for is the worse of the two.
 
 ## Checks of your own
 

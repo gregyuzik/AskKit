@@ -120,6 +120,21 @@ import Testing
         #expect(turn.isRight)
     }
 
+    /// Whose Mac a sample is asked on decides whether its request is read.
+    @Test(arguments: [("de_DE", nil), ("fr_FR", "skipped, language")] as [(String, String?)])
+    func aSamplesLocaleSaysWhetherItIsRead(_ locale: String, _ unread: String?) async throws {
+        let sample = AskSample("Lend 1984 to Sam.", locale: Locale(identifier: locale), expecting: AskExpectation())
+        let actions = AskChatActions(Self.lending.list, readsOrders: .in("de"))
+        var scripted = try await Scripted([sample], domain: ShelfDomain(chatActions: actions)) { request in
+            guard unread == nil else { return .reading("You own four books.") }
+            return ScriptedReply(answer: request.number == 0 ? Self.picked : #"{"to": "Sam"}"#)
+        }
+        scripted.evaluation.clock = AskClock(StillClock())
+        let turn = try #require(try await scripted.record(of: sample).turns.first)
+        #expect(turn.pick?.unread == unread && turn.pick?.isOrder == (unread == nil))
+        #expect(turn.generations.map(\.purpose) == (unread == nil ? [.form, .form] : [.answer]))
+    }
+
     // MARK: - A question the app asks too
 
     /// A question of the app's own (`AskScenario`), what the model replies to

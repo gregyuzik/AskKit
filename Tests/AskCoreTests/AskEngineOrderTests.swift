@@ -111,11 +111,10 @@ extension AskEngineTests {
 
     // MARK: - For which readers
 
-    /// Where no order is read, two turns and the card between them are what
-    /// they are in a domain with no actions: what each session is built from
-    /// and told, how many generations run, and a card a tool of the domain's
-    /// own puts up. Nothing the model reads names an action or that there are
-    /// any.
+    /// Where no order is read, two turns are what they are in a domain with no
+    /// actions: what each session is built from, warmed with and told, how many
+    /// generations run, and a card a tool of the domain's own puts up. So
+    /// nothing a model reads says that there are actions.
     @Test(arguments: [AskOrderReading.never, .in("de", "ja")])
     func aRequestThatIsntReadIsATurnWithNoActions(reading: AskOrderReading) async throws {
         let rename = AskProposal(title: "Rename Rumours", actionLabel: "Rename")
@@ -129,8 +128,9 @@ extension AskEngineTests {
             let session = seam.session(for: .onDevice)
             session.seeds.withLock { $0 = true }
             session.forms.withLock { $0 = [picked("clear"), picked("undo")] }
-            session.script(.init(toolCallsAfter: 1, proposal: rename))
-            session.script(grounded("Undo is on its card."))
+            session.scripts([.init(toolCallsAfter: 1, proposal: rename), grounded("Undo is on its card.")])
+            // The session made ready ahead of the first question among them.
+            await engine.prewarm()
             let card = await record(engine.ask("Rename Rumours."))
             #expect(card.answer?.proposal == rename)
             // No reading, so no undo in words either: it is the session's.
@@ -140,11 +140,11 @@ extension AskEngineTests {
             #expect(session.formPrompts.withLock { $0 }.isEmpty)
             #expect(log.picks.withLock { $0 }.map(\.outcome) == (actions == nil ? [] : [.skipped(.language), .skipped(.language)]))
             let instructions = seam.instructionsSeen.withLock { $0 }, prompts = session.prompts.withLock { $0 }
-            #expect(!instructions.isEmpty && prompts.count == 2)
-            told.append(instructions + prompts + card.tiers.map(\.rawValue) + ["\(seam.generationsGated.withLock { $0 })"])
+            let warmed = session.prewarmCalls.withLock { $0 }
+            #expect(!instructions.isEmpty && prompts.count == 2 && warmed.count == 1)
+            told.append(instructions + warmed + prompts + card.tiers.map(\.rawValue) + ["\(seam.generationsGated.withLock { $0 })"])
         }
         #expect(told[0] == told[1])
-        #expect(!told[1].joined().localizedStandardContains("Mark as Lent"))
     }
 
     /// The reader's language is the one the pick's instructions open with. A

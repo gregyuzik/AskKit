@@ -185,8 +185,8 @@ Each runs on the engine's actor, its caller's, so it can interleave with the eng
    device, on a session of its own and whatever tier the turn is on, reads the request: a question goes
    on to step 6 as it would have, a second or so later, and an order never gets there. Code takes it to a card, or
    to what the app asks or says in place of one, and that is the turn's answer ([An order](#an-order)).
-   The wait row says what it says of a turn that hasn't called a tool yet. A domain without actions runs
-   nothing here.
+   The wait row says what it says of a turn that hasn't called a tool yet. A domain without actions, or one
+   that has no request read in the reader's language, runs nothing here.
 6. **The session.**
    - **Continuing.** The thread's kept conversation continues when it is on this tier, under the
      domain's turn limit, not flagged for a fresh session and not due to roll over, with a prompt of a
@@ -1455,6 +1455,11 @@ where the app has just asked something, "answer".
   leaves the request to the session, and the log has the error's tag (`AskPickReport`, `AskLogSink.pick(_:)`).
 - **It isn't run** for a starter, which the app wrote and knows for a question, "Another pick", a photo, a one-shot
   turn or an answer the app gives without a model.
+- **It isn't run for a reader whose language the app leaves out** (`AskChatActions.readsOrders`), since how well it
+  reads differs by language and by the app's own actions. The language is the locale's that its instructions open with,
+  and never the request's: the engine looks at what language a question is in nowhere else. The turn is then the one a
+  domain with no actions has, but for a line in the log (`AskPickReport.Skip.language`). "Undo that" in words goes with
+  the pick, which is what tells it from a question. The list to choose from is there all the same.
 - **Its schema stays in the prompt**, though it repeats both lists of ids. With its fields told in the instructions
   and the schema left out (`includeSchemaInPrompt`), a pick came a twentieth of a second sooner and chose worse: 33 of
   47 requests right in German against 43, 40 against 44 in English.
