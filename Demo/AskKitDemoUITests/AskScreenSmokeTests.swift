@@ -2974,8 +2974,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         }
     }
 
-    /// A shake undoes the card's change where nothing is typed in, as it does
-    /// for a text field that is.
+    /// A shake asks whether to undo the card's change, though no field has the
+    /// keyboard and so nobody was there to hear it (`AskShakeToUndo`).
     @MainActor
     func testAShakeUndoesTheCardsChange() {
         let app = launchScripted(DemoLaunchArgument.assistant)
