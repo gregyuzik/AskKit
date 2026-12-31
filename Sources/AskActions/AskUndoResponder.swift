@@ -60,9 +60,9 @@ package final class AskUndoResponder: UIView {
     /// Be the first responder if nobody is, on the main queue's next turn:
     /// a field that ends its editing is still handing over.
     ///
-    /// On an iPad, which nobody shakes, for a moment only: that is all the
-    /// swipe takes, and with a hardware keyboard the keys go to whatever the
-    /// app would have them go to.
+    /// On an iPad for a moment only, which is all the swipe takes. Kept there,
+    /// a hardware keyboard's arrows no longer scrolled a list, which on an
+    /// iPhone they don't do anyway.
     @objc private func offer() {
         Task { [weak self] in
             guard let self, let window, window.isKeyWindow, canBecomeFirstResponder,
