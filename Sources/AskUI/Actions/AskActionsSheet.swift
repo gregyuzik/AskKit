@@ -30,6 +30,7 @@ struct AskActionsSheet<Domain: AskDomain>: View {
     @State private var form: AskActionForm?
     /// Why the way on from a page with no room to say it was refused.
     @State private var refusal: String?
+    @State private var showsRefusal = false
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -40,11 +41,9 @@ struct AskActionsSheet<Domain: AskDomain>: View {
                             .accessibilityIdentifier(AskAccessibility.actionsClose)
                     }
                 }
-                .navigationDestination(for: AskActionPage.self) { page in
-                    if let form { destination(page, form: form) }
-                }
+                .navigationDestination(for: AskActionPage.self, destination: destination)
         }
-        .alert(refusal ?? "", isPresented: Binding { refusal != nil } set: { if !$0 { refusal = nil } }) {}
+        .alert(refusal ?? "", isPresented: $showsRefusal) {}
         #if os(macOS)
         // As the list of chats has: a sheet on the Mac is as big as its content
         // asks, and a list asks for no height (`AskThreadHistorySheet`).
@@ -54,11 +53,11 @@ struct AskActionsSheet<Domain: AskDomain>: View {
     }
 
     @ViewBuilder
-    private func destination(_ page: AskActionPage, form: AskActionForm) -> some View {
+    private func destination(_ page: AskActionPage) -> some View {
         switch page {
-        case .form:
-            AskActionFormPage(form: form, onContinue: goOn)
-        case .things(let name, let leadsOn):
+        case .form(let form):
+            AskActionFormPage(form: form) { Task { await goOn(with: form) } }
+        case .things(let name, let form, let leadsOn):
             if let need = form.needs.first(where: { $0.name == name }) {
                 AskActionThings(form: form, need: need, leadsOn: leadsOn) { chose(in: form, leadsOn: leadsOn) }
             }
@@ -67,9 +66,10 @@ struct AskActionsSheet<Domain: AskDomain>: View {
 
     private func choose(_ action: AskAnyAction) {
         form?.close()
-        let form = AskActionForm(action, from: { [store] in store.domain.chatActions }) { [store] card, titles in
-            await store.offer(card, about: titles) != nil
-        }
+        let form = AskActionForm(
+            action, from: { [store] in store.domain.chatActions },
+            offer: { [store] card, titles in await store.offer(card, about: titles) != nil }
+        )
         self.form = form
         guard let first = form.needs.first else {
             Task {
@@ -78,7 +78,7 @@ struct AskActionsSheet<Domain: AskDomain>: View {
             }
             return
         }
-        path = [first.kind.isThing && !first.isOptional ? .things(first.name, leadsOn: true) : .form]
+        path = [first.kind.isThing && !first.isOptional ? .things(first.name, of: form, leadsOn: true) : .form(form)]
     }
 
     /// The reader has chosen a thing, or all of several: back to the form they
@@ -88,18 +88,13 @@ struct AskActionsSheet<Domain: AskDomain>: View {
         if !leadsOn {
             path.removeLast()
         } else if form.needs.count > 1 {
-            path.append(.form)
+            path.append(.form(form))
         } else {
             Task {
                 await form.settle()
                 await goOn(with: form)
             }
         }
-    }
-
-    private func goOn() {
-        guard let form else { return }
-        Task { await goOn(with: form) }
     }
 
     private func goOn(with form: AskActionForm) async {
@@ -111,19 +106,22 @@ struct AskActionsSheet<Domain: AskDomain>: View {
             return dismiss()
         }
         // The form's own page says it under what it is about.
-        guard path.last != .form, let why = form.refusal ?? form.refusals.values.first else { return }
+        if case .form = path.last { return }
+        guard let why = form.refusal ?? form.refusals.values.first else { return }
         refusal = why
+        showsRefusal = true
     }
 }
 
-/// A page over the list of actions.
-nonisolated enum AskActionPage: Hashable {
+/// A page over the list of actions, with the form it fills in: a page is built
+/// from its value alone.
+enum AskActionPage: Hashable {
     /// What the action needs.
-    case form
+    case form(AskActionForm)
     /// The things the need of this name can be: the first of the action's
     /// needs, whose choice leads on, or one the form asks for, which it goes
     /// back to.
-    case things(String, leadsOn: Bool)
+    case things(String, of: AskActionForm, leadsOn: Bool)
 }
 
 #endif

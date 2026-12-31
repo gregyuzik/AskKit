@@ -215,6 +215,13 @@ final class AskActionForm {
     }
 }
 
+/// By identity: one form, whatever is chosen in it.
+extension AskActionForm: nonisolated Hashable {
+    nonisolated static func == (lhs: AskActionForm, rhs: AskActionForm) -> Bool { lhs === rhs }
+
+    nonisolated func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
+
 nonisolated extension AskNeedKind {
     /// These things as a request keeps them, or nil for none.
     func value(of things: [AskThing]) -> AskActionValue? {

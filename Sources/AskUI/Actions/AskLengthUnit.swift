@@ -61,23 +61,29 @@ nonisolated enum AskLengthUnit: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// The units there is something to choose in, the smallest first.
-    static func offered(in range: ClosedRange<Duration>) -> [AskLengthUnit] {
-        allCases.filter { $0.amounts(in: range) != nil }
+    /// The units there is something to choose in, the smallest first: none so
+    /// small that the least of them is one of the next, but for the one it takes
+    /// to say `length`, which is chosen already.
+    static func offered(in range: ClosedRange<Duration>, with length: Duration? = nil) -> [AskLengthUnit] {
+        let fitting = allCases.filter { $0.amounts(in: range) != nil }
+        let needed = length.flatMap { length in fitting.last { $0.length($0.amount(of: length)) == length } }
+        return fitting.filter { unit in
+            let next = allCases.first { $0.rawValue > unit.rawValue && $0.amounts(in: range) != nil }
+            return unit == needed || next.map { range.lowerBound < $0.length(1) } != false
+        }
     }
 
     /// The largest unit `length` is a whole number of, among those offered.
     static func of(_ length: Duration, in range: ClosedRange<Duration>) -> AskLengthUnit {
-        let offered = offered(in: range)
+        let offered = offered(in: range, with: length)
         return offered.last { $0.length($0.amount(of: length)) == length } ?? offered.first ?? .seconds
     }
 
-    /// The length a control for `range` opens on: an hour, or else one of the
-    /// smallest unit there is.
+    /// The length a control for `range` opens on: an hour, or else the least there
+    /// is of the smallest unit.
     static func opensOn(_ range: ClosedRange<Duration>) -> Duration {
         if range.contains(.seconds(hours.rawValue)) { return .seconds(hours.rawValue) }
-        guard let unit = offered(in: range).last(where: { $0.amounts(in: range)?.lowerBound == 1 }) ?? offered(in: range).first,
-              let amounts = unit.amounts(in: range) else { return range.lowerBound }
+        guard let unit = offered(in: range).first, let amounts = unit.amounts(in: range) else { return range.lowerBound }
         return unit.length(amounts.lowerBound)
     }
 }

@@ -12,7 +12,8 @@ extension AskEngineTests {
     private static let lend = AskProposal(title: "Lend Dune to Sam", actionLabel: "Lend")
 
     @Test func aChosenCardIsATurnWithNoModel() async throws {
-        let (engine, seam, _) = makeEngine(states: [.serving(.onDevice)])
+        // Off, since the end of a turn warms a session for the next question.
+        let (engine, seam, _) = makeEngine(states: [.serving(.onDevice)], warmsBetweenTurns: false)
         let recording = await record(engine.offer(Self.lend, about: ["Dune"], for: "Lend Dune to Sam"))
         #expect(recording.answer?.proposal == Self.lend && recording.answer?.text == "")
         #expect(recording.error == nil && recording.tiers.isEmpty)

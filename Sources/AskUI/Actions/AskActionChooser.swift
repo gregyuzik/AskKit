@@ -94,7 +94,9 @@ struct AskTitledLines: View {
             if let line {
                 Text(line)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    // Its own gray, which a row that can't be chosen doesn't
+                    // dim: the line is why it can't.
+                    .askDeemphasizedText()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -20,7 +20,28 @@ final class DemoChoices {
         var order = Order.year
         var dailyPick = false
         var quietHours: AskHours?
+        // Optional, so what was saved before the library had them reads.
+        var pickTime: AskClockTime?
+        var loanLength: Duration?
+        private var purchasesByThing: [String: Purchase]?
+
+        var purchases: [String: Purchase] {
+            get { purchasesByThing ?? [:] }
+            set { purchasesByThing = newValue }
+        }
     }
+
+    /// When something was bought, and where.
+    nonisolated struct Purchase: Codable, Equatable, Sendable {
+        let day: AskDay
+        let shop: String?
+    }
+
+    nonisolated static let usualPickTime: AskClockTime = {
+        guard let nine = AskClockTime(hour: 9) else { preconditionFailure("every clock shows nine") }
+        return nine
+    }()
+    nonisolated static let loanLengths: [Duration] = [.seconds(7 * 86_400), .seconds(14 * 86_400), .seconds(28 * 86_400)]
 
     nonisolated enum Order: String, Codable, Sendable, CaseIterable {
         case year, title, kind
@@ -91,9 +112,12 @@ struct DemoChoicesSection: View {
             DemoRow.all.compactMap { row in part[row.id].map { line(row.title, $0) } }
         }
         return each(values.ratings) { "\($0): \($1) of 5" } + each(values.notes) { "\($0): “\($1)”" }
+            + each(values.purchases) { "\($0), bought on \($1.day)" }
             + each(values.rests) { "\($0) rests until \($1.formatted(date: .abbreviated, time: .omitted))" }
             + (values.bag.isEmpty ? [] : ["In the bag: " + values.bag.compactMap { DemoRow.withID($0)?.title }.formatted(.list(type: .and))])
             + (values.order == .year ? [] : ["Sorted \(values.order.name.lowercased())"]) + (values.dailyPick ? ["A pick every day"] : [])
             + (values.quietHours.map { ["Quiet from \($0.from) to \($0.until)"] } ?? [])
+            + (values.pickTime.map { ["The daily pick at \($0)"] } ?? [])
+            + (values.loanLength.map { ["Loans of \($0.formatted(.units(allowed: [.weeks], width: .wide)))"] } ?? [])
     }
 }

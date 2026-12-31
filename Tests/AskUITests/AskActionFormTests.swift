@@ -101,12 +101,15 @@ import Testing
     private let cards = Cards()
 
     private func form(_ id: String) throws -> AskActionForm {
-        AskActionForm(try #require(books.list[id]), from: { [books] in AskChatActions(books.list) }) { [cards] card, titles in
-            await cards.park.wait()
-            guard cards.takes else { return false }
-            cards.cards.append((card, titles))
-            return true
-        }
+        AskActionForm(
+            try #require(books.list[id]), from: { [books] in AskChatActions(books.list) },
+            offer: { [cards] card, titles in
+                await cards.park.wait()
+                guard cards.takes else { return false }
+                cards.cards.append((card, titles))
+                return true
+            }
+        )
     }
 
     private func choose(_ id: String, in form: AskActionForm) {
@@ -310,7 +313,7 @@ import Testing
         #expect(try form("delete").onlyThing == nil)
         #expect(try form("clear").onlyThing == nil)
         let rate = AskAction<String, String>(id: "rate", title: "Rate", systemImage: "star", needs: books.book, change: { _ in .changed("", undo: "") }, undo: { _ in .undone })
-        #expect(AskActionForm(rate.erased, from: { nil }) { _, _ in true }.onlyThing?.name == "book")
+        #expect(AskActionForm(rate.erased, from: { nil }, offer: { _, _ in true }).onlyThing?.name == "book")
     }
 }
 
@@ -448,8 +451,11 @@ struct AskActionControlTests {
     private let day: ClosedRange<Duration> = .seconds(60) ... .seconds(86_400)
 
     @Test func theUnitsAreThoseTheRangeHolds() {
-        #expect(AskLengthUnit.offered(in: day) == [.seconds, .minutes, .hours, .days])
-        #expect(AskLengthUnit.offered(in: .seconds(900) ... .seconds(2_700)) == [.seconds, .minutes])
+        #expect(AskLengthUnit.offered(in: day) == [.minutes, .hours, .days])
+        #expect(AskLengthUnit.offered(in: .seconds(900) ... .seconds(2_700)) == [.minutes])
+        #expect(AskLengthUnit.offered(in: .seconds(1) ... .seconds(30)) == [.seconds])
+        // Unless it takes the smaller one to say what is chosen.
+        #expect(AskLengthUnit.offered(in: day, with: .seconds(90)) == [.seconds, .minutes, .hours, .days])
         #expect(AskLengthUnit.minutes.amounts(in: .seconds(90) ... .seconds(200)) == 2...3)
         #expect(AskLengthUnit.hours.amounts(in: .seconds(60) ... .seconds(3_599)) == nil)
     }

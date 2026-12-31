@@ -49,7 +49,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
     let onCopy: (String) -> Void
     let onEdit: (AskTurn<Row>) -> Void
     /// Opens the list of what the chat can do.
-    let onActions: () -> Void
+    var onActions: () -> Void = {}
 
     /// Where the turn a control under the last turn starts goes, set as the
     /// reader presses it, so that turn's wait row takes VoiceOver's focus.

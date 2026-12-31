@@ -64,6 +64,11 @@ nonisolated enum AskActionLines {
                comment: "In a form, the choice to leave a value out: no book, no theme, no length of time. Use a word or a gender that fits any.")
     }
 
+    static var optional: String {
+        String(localized: "Optional", bundle: #bundle,
+               comment: "In a form, shown in an empty text field that can be left empty. Use a word or a gender that fits any.")
+    }
+
     static var nothingToChoose: String {
         String(localized: "There's nothing to choose from.", bundle: #bundle,
                comment: "Shown in place of a list to choose one of the reader's things from, such as a book, when there are none.")
@@ -80,7 +85,7 @@ nonisolated enum AskActionLines {
     }
 
     static func gone(_ title: String) -> String {
-        String(localized: "“\(title)” isn't here any more.", bundle: #bundle,
+        String(localized: "“\(title)” isn't here anymore.", bundle: #bundle,
                comment: "Said in a form, under a thing the reader chose, such as a book, when it was deleted while the form was open. The argument is its name.")
     }
 }

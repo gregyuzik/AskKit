@@ -228,7 +228,12 @@ struct AskOrderTests {
             let line = try #require(try await take(id, "Dune", "Print a label for Dune").said)
             #expect(line.contains("Mark as Lent") && line.contains("Rate"))
         }
-        #expect(try await take("undo", "", "Undo that").said == AskOrderLines.undo)
+        let undo = try await take("undo", "", "Undo that")
+        #expect(undo.said == AskOrderLines.undo)
+        // Only what can't be done at all leads to the list of what can.
+        #expect(try await take("sell", "Dune", "Sell Dune").leadsToActions)
+        #expect(try await take(nil, "", "Fly").leadsToActions)
+        #expect(!undo.leadsToActions)
     }
 
     @Test func theFirstOfSeveralOrdersSaysItIsOne() async throws {
@@ -312,6 +317,7 @@ nonisolated private extension AskOrderStep {
     var card: AskProposal? { if case .card(let card, _) = self { card } else { nil } }
     var values: [String: AskActionValue]? { card?.payload(as: AskActionRequest.self)?.values }
     var question: AskOrderQuestion? { if case .asks(let question) = self { question } else { nil } }
+    var leadsToActions: Bool { if case .cannot = self { true } else { false } }
     var said: String? {
         switch self {
         case .says(let line), .cannot(let line): line

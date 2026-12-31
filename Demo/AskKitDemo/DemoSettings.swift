@@ -3,8 +3,8 @@ import AskCore
 import AskUI
 import SwiftUI
 
-/// The settings button both domains' screens have in the bar, and the card it
-/// opens (`DemoSettings`).
+/// The settings button both domains' screens have, and the card it opens
+/// (`DemoSettings`).
 ///
 /// **On the Mac the card is the app's Settings window**, the `Settings` scene
 /// `AskKitDemoApp` declares, where a Mac app keeps its settings: the app menu's
@@ -12,26 +12,13 @@ import SwiftUI
 /// would leave both doing nothing. Everywhere else it is a sheet, which has no
 /// window of the app's to go to.
 ///
-/// **Leading on the phone, not `.secondaryAction`.** SDK 27 moves a secondary
-/// action into the overflow menu, a "More" button beside New Chat, another
-/// trailing item — and a title stack centres only while its subtitle clears the
-/// items on both sides, so the demo's title would sit left of centre. Leading,
-/// with the domain switch after it (`DemoDomainSwitch`), the demo's two host
-/// items stand opposite New Chat and the chats, and the title is centred at
-/// rest, as a host's is. The Mac has no top bar to lead.
-///
-/// **While the keyboard is up, two items still.** `AskScreen` puts its own Done
-/// there then, and the switch steps aside for it, so the side holds the gear
-/// and Done. A third would cost the title: measured on an iPhone with the
-/// caption at its longest, one item and Done centre the subtitle to within a
-/// point, three leave it 12pt right of centre, and with the chats beside New
-/// Chat the title and its caption leave the bar altogether. The assistant's
-/// longer title, "Ask the Assistant", centres on the same two at rest (measured
-/// on an iPhone 18 Pro, `DemoAssistantDomain.brand`).
+/// **On iPhone and iPad it is in the switch's menu**, and this adds nothing:
+/// `DemoDomainSwitch` says what a second item of the demo's would cost the
+/// title.
 struct DemoSettingsItem: ViewModifier {
     let host: DemoHost
 
-    #if !os(macOS)
+    #if os(visionOS)
     @State private var isShown = false
     #endif
 
@@ -39,11 +26,13 @@ struct DemoSettingsItem: ViewModifier {
         #if os(macOS)
         content.toolbar {
             ToolbarItem(placement: .secondaryAction) {
-                SettingsLink { label }
+                SettingsLink { Self.label }
                     .symbolRenderingMode(.monochrome)
                     .accessibilityIdentifier(DemoAccessibility.settings)
             }
         }
+        #elseif os(iOS)
+        content
         #else
         content
             .toolbar {
@@ -51,7 +40,7 @@ struct DemoSettingsItem: ViewModifier {
                     Button {
                         isShown = true
                     } label: {
-                        label
+                        Self.label
                     }
                     .symbolRenderingMode(.monochrome)
                     .accessibilityIdentifier(DemoAccessibility.settings)
@@ -63,7 +52,7 @@ struct DemoSettingsItem: ViewModifier {
         #endif
     }
 
-    private var label: some View {
+    static var label: some View {
         Label {
             Text(verbatim: "Ask settings")
         } icon: {

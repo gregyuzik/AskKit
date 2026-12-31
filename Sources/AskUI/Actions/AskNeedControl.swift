@@ -43,7 +43,7 @@ struct AskNeedControl: View {
         case .hours:
             hours
         case .text(let limit):
-            AskTextField(question: question, limit: limit, text: value?.text ?? "") { text in
+            AskTextField(question: question, isOptional: need.isOptional, limit: limit, text: value?.text ?? "") { text in
                 choose(text.allSatisfy(\.isWhitespace) ? nil : .text(text))
             }
         }
@@ -62,7 +62,7 @@ struct AskNeedControl: View {
     // MARK: - A thing, or several
 
     private var things: some View {
-        NavigationLink(value: AskActionPage.things(need.name, leadsOn: false)) {
+        NavigationLink(value: AskActionPage.things(need.name, of: form, leadsOn: false)) {
             if let chosen = form.things[need.name], !chosen.isEmpty {
                 Text(chosen.map(\.title), format: .list(type: .and))
             } else {
@@ -159,9 +159,10 @@ private struct AskLengthPicker: View {
             Picker(question, selection: Binding { amount } set: { onChange(unit.length($0)) }) {
                 ForEach(unit.listed(in: range, with: amount), id: \.self) { Text($0, format: .number).tag($0) }
             }
-            if AskLengthUnit.offered(in: range).count > 1 {
+            let units = AskLengthUnit.offered(in: range, with: length)
+            if units.count > 1 {
                 Picker(question, selection: Binding { unit } set: { choose($0, amount: amount) }) {
-                    ForEach(AskLengthUnit.offered(in: range)) { Text($0.name(amount)).tag($0) }
+                    ForEach(units) { Text($0.name(amount)).tag($0) }
                 }
             } else {
                 Text(unit.name(amount))
@@ -192,6 +193,7 @@ private struct AskNumberField: View {
     var body: some View {
         TextField(text: $text) { Text(question) }
             .labelsHidden()
+            .accessibilityLabel(question)
             #if !os(macOS)
             .keyboardType(.decimalPad)
             #endif
@@ -208,6 +210,7 @@ private struct AskNumberField: View {
 /// Text to type, held to the length the action takes.
 private struct AskTextField: View {
     let question: String
+    let isOptional: Bool
     let limit: Int
     let text: String
     let onChange: (String) -> Void
@@ -216,8 +219,9 @@ private struct AskTextField: View {
 
     var body: some View {
         // A line for a name, and as many as it takes for a note.
-        TextField(text: $typed, axis: limit > 80 ? .vertical : .horizontal) { Text(question) }
+        TextField(text: $typed, prompt: prompt, axis: limit > 80 ? .vertical : .horizontal) { Text(question) }
             .labelsHidden()
+            .accessibilityLabel(question)
             .onChange(of: text, initial: true) { _, text in
                 // Blank is nothing in the form, and is what was typed here.
                 if typed != text, !(text.isEmpty && typed.allSatisfy(\.isWhitespace)) { typed = text }
@@ -227,6 +231,9 @@ private struct AskTextField: View {
                 if typed != text { onChange(typed) }
             }
     }
+
+    /// The question stands over the field, so it isn't said again in it.
+    private var prompt: Text { Text(verbatim: isOptional ? AskActionLines.optional : "") }
 }
 
 #endif

@@ -54,6 +54,7 @@ struct AskChipRow: View {
     private let alignment: HorizontalAlignment
     private let morph: Namespace.ID?
     private let leading: Action?
+    private let trailing: Action?
     private let onTap: (AskStarter) -> Void
     private let onDecline: ((AskStarter) -> Void)?
     private let surface: Surface
@@ -93,6 +94,7 @@ struct AskChipRow: View {
     ///   - morph: The namespace a chip shares with the question it becomes
     ///     once tapped (`AskChipMorph`), or nil for chips that don't travel.
     ///   - leading: A chip that isn't a question, drawn first.
+    ///   - trailing: The same, drawn last.
     ///   - surface: What the chips sit on: glass on the first screen, a fill in
     ///     the thread.
     ///   - onTap: What a tap on a chip does, handed its starter.
@@ -107,6 +109,7 @@ struct AskChipRow: View {
         alignment: HorizontalAlignment = .leading,
         morph: Namespace.ID? = nil,
         leading: Action? = nil,
+        trailing: Action? = nil,
         surface: Surface = .glass,
         onTap: @escaping (AskStarter) -> Void,
         onDecline: ((AskStarter) -> Void)? = nil
@@ -117,6 +120,7 @@ struct AskChipRow: View {
         self.alignment = alignment
         self.morph = morph
         self.leading = leading
+        self.trailing = trailing
         self.surface = surface
         self.onTap = onTap
         self.onDecline = onDecline
@@ -168,7 +172,7 @@ struct AskChipRow: View {
     private var declines: ((AskStarter) -> Void)? {
         guard let onDecline else { return nil }
         return { starter in
-            chipToFocus = AskChipFocus.afterDeclining(starter, in: starters, hasAction: leading != nil)
+            chipToFocus = AskChipFocus.afterDeclining(starter, in: starters, hasAction: (leading ?? trailing) != nil)
             onDecline(starter)
         }
     }
@@ -188,7 +192,9 @@ struct AskChipRow: View {
     private var flow: some View {
         AskChipFlow(alignment: alignment) {
             if let leading {
-                actionChip(leading)
+                // First in the bank, so first to arrive, as the question chips
+                // do.
+                actionChip(leading, position: 0)
             }
             ForEach(starters.enumerated(), id: \.element.id) { position, starter in
                 Button {
@@ -266,6 +272,9 @@ struct AskChipRow: View {
                 .accessibilityHint(hint)
                 .accessibilityFocused($focusedChip, equals: .question(starter.id))
             }
+            if let trailing {
+                actionChip(trailing, position: starters.count + (leading == nil ? 0 : 1))
+            }
         }
         // Breathing room for the glass, which draws slightly outside the
         // capsule it is on.
@@ -274,7 +283,7 @@ struct AskChipRow: View {
 
     /// The same capsule as a question chip, with a glyph ahead of its words so
     /// it reads as something to do rather than something to ask.
-    private func actionChip(_ action: Action) -> some View {
+    private func actionChip(_ action: Action, position: Int) -> some View {
         Button(action: action.perform) {
             Label {
                 action.title
@@ -284,8 +293,7 @@ struct AskChipRow: View {
             .labelStyle(.titleAndIcon)
             .font(.subheadline)
             .fixedSize(horizontal: false, vertical: true)
-            // First in the bank, so first to arrive, as the question chips do.
-            .askArrival(0, as: .line)
+            .askArrival(position, as: .line)
             .padding(.horizontal, 14)
             .frame(minHeight: AskChipOutline.minimumHeight)
             .contentShape(outline)

@@ -640,7 +640,7 @@ struct AskFirstScreen<Mark: View>: View {
         .frame(minHeight: bend?.whole, alignment: .top)
     }
 
-    /// The chip that lists what the chat can do, ahead of the questions. Not in
+    /// The chip that lists what the chat can do, after the questions. Not in
     /// the column trimmed for its height (`trimsOverSlot`), whose bar has the
     /// button all the same.
     private var actionsChip: AskChipRow.Action? {
@@ -652,7 +652,7 @@ struct AskFirstScreen<Mark: View>: View {
             if !starters.isEmpty { tryAsking }
             AskChipRow(
                 starters: Array(starters.prefix(starterBank)), kind: .starter,
-                alignment: .center, leading: actionsChip, onTap: onStarter, onDecline: onDecline
+                alignment: .center, trailing: actionsChip, onTap: onStarter, onDecline: onDecline
             )
         }
         .padding(.top, 4)

@@ -116,7 +116,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// Whether the answer says that the chat can't do what was asked, so the
     /// screen offers the list of what it can (`AskDomain.chatActions`). Nil for
     /// every other, which is then saved as it always was.
-    package internal(set) var leadsToActions: Bool?
+    package var leadsToActions: Bool?
 
     /// An answer with each field as given and no payload. The engine builds
     /// one per turn; a domain builds one for a deterministic answer

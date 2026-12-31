@@ -98,10 +98,10 @@ import Testing
     // MARK: Two halves to part
 
     private func hasTwoHalves(
-        _ phase: AskStage.Phase, answersWithoutModel: Bool = false, hasStarters: Bool = true
+        _ phase: AskStage.Phase, answersWithoutModel: Bool = false, hasStarters: Bool = true, offersActions: Bool = false
     ) -> Bool {
         AskFirstScreenArrangement.hasTwoHalves(
-            phase: phase, answersWithoutModel: answersWithoutModel, hasStarters: hasStarters
+            phase: phase, answersWithoutModel: answersWithoutModel, hasStarters: hasStarters, offersActions: offersActions
         )
     }
 
@@ -122,6 +122,8 @@ import Testing
             #expect(!hasTwoHalves(.cannotServe(why), answersWithoutModel: true, hasStarters: false))
             #expect(!hasTwoHalves(.cannotServe(why)))
             #expect(!hasTwoHalves(.cannotServe(why), hasStarters: false))
+            // The list of what the chat can do needs no model.
+            #expect(hasTwoHalves(.cannotServe(why), hasStarters: false, offersActions: true))
         }
     }
 

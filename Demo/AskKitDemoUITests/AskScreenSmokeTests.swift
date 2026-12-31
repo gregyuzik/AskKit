@@ -2391,14 +2391,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         app.launch()
         let undo = app.buttons[Ids.proposalUndo]
         XCTAssertTrue(undo.waitForExistence(timeout: uiTimeout), "And still there on the next launch.")
-        app.buttons[DemoAccessibility.settings].tap()
+        openTheSettings(in: app)
         XCTAssertTrue(element(DemoAccessibility.loan, in: app).waitForExistence(timeout: uiTimeout), "The book is out.")
         closeTheSettings(in: app)
         undo.tap()
         wait(element(Ids.proposalOutcome, in: app), label: Self.undone)
         XCTAssertTrue(undo.waitForNonExistence(timeout: uiTimeout), "Undone once, and nothing left to undo.")
 
-        app.buttons[DemoAccessibility.settings].tap()
+        openTheSettings(in: app)
         XCTAssertTrue(app.staticTexts["On Loan"].waitForExistence(timeout: uiTimeout))
         XCTAssertFalse(element(DemoAccessibility.loan, in: app).exists, "The book is back.")
     }
@@ -2409,7 +2409,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testAnUndoLeavesALaterChangeAlone() {
         let app = launchScripted()
         lendTheBook(in: app)
-        app.buttons[DemoAccessibility.settings].tap()
+        openTheSettings(in: app)
         let returned = app.buttons[DemoAccessibility.returned]
         XCTAssertTrue(returned.waitForExistence(timeout: uiTimeout), "The settings card lists the book.")
         returned.tap()
@@ -2431,7 +2431,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testWhatCameOfACardIsInViewAtTheLargestTextSize() {
         let app = launchScripted("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
         lendTheBook(in: app)
-        app.buttons[DemoAccessibility.settings].tap()
+        openTheSettings(in: app)
         let returned = app.buttons[DemoAccessibility.returned]
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: uiTimeout))
         for _ in 0..<6 where !returned.isHittable { app.swipeUp() }
@@ -2554,6 +2554,17 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         app.typeKey(key, modifierFlags: modifiers)
     }
 
+    /// Opens the settings card from the bar's menu of domains.
+    @MainActor
+    private func openTheSettings(in app: XCUIApplication) {
+        let menu = app.buttons[DemoAccessibility.domainMenu]
+        XCTAssertTrue(menu.waitForExistence(timeout: uiTimeout), "The bar has the switch.")
+        menu.tap()
+        let settings = app.buttons[DemoAccessibility.settings]
+        XCTAssertTrue(settings.waitForExistence(timeout: uiTimeout), "Its menu has the settings.")
+        settings.tap()
+    }
+
     @MainActor
     private func closeTheSettings(in app: XCUIApplication) {
         app.navigationBars["Settings"].buttons.firstMatch.tap()
@@ -2657,7 +2668,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(outcome.waitForExistence(timeout: uiTimeout), "The card says what came of it.")
         XCTAssertEqual(outcome.label, "Reminder added: water the plants, at 6 PM.", "In the app's words.")
 
-        app.buttons[DemoAccessibility.settings].tap()
+        openTheSettings(in: app)
         let reminder = element(DemoAccessibility.reminder, in: app)
         XCTAssertTrue(reminder.waitForExistence(timeout: uiTimeout), "The settings card lists the reminder.")
         XCTAssertTrue(reminder.label.contains("water the plants"), "The one the card offered.")

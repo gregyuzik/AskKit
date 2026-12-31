@@ -25,9 +25,6 @@ struct DemoAssistantView: View {
                 #if !os(macOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
-                // Before the host's item, so the switch stands after it, where
-                // Done takes its place while the keyboard is up
-                // (`DemoDomainSwitch`).
                 .modifier(DemoDomainSwitch(host: host))
                 .modifier(DemoSettingsItem(host: host))
         }
