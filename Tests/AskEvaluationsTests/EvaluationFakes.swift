@@ -281,7 +281,8 @@ nonisolated final class ScriptedSession: AskSession {
     }
 
     func fill(
-        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+        _ schema: GenerationSchema, prompt: String, includeSchemaInPrompt: Bool, maximumTokens: Int,
+        until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
     ) async throws -> GeneratedContent? {
         let reply = seam.reply(prompt: prompt, instructions: instructions, tools: [], photos: [])
         if let error = reply.error { throw error }

@@ -22,15 +22,25 @@ nonisolated enum AskPickWords {
 
     // MARK: The pick
 
-    /// The pick's instructions: the closed list, one line each. The same for
-    /// every request while the app offers the same, so a session can be made
-    /// ready with them.
+    /// The pick's instructions: its fields, and the closed list, one line
+    /// each. They stand in for the form's schema, which says the same in more
+    /// words and is left out of the prompt (`AskForm.includesSchema`).
     static func pickInstructions(for actions: AskChatActions, afterAsking: Bool) -> String {
         let lines = ["\(none): only asks a question, wants no change"]
             + (afterAsking ? ["\(answer): answers what the app just asked them"] : [])
             + actions.offerable.map { "\($0.id): \($0.guide ?? $0.title)" }
             + actions.uncovered.map { "\($0.id): \($0.guide)" } + ["\(undo): only says to undo the last change"]
-        return "Say which action the person asks the app for.\n\n" + lines.joined(separator: "\n")
+        return """
+        Say which action the person asks the app for, as JSON with these fields, in this order.
+
+        kind: \(kindGuide(for: actions))
+        action: one of the names below
+        thing: \(thingGuide)
+        second: \(secondGuide)
+
+        The actions:
+        \(lines.joined(separator: "\n"))
+        """
     }
 
     /// What tells an order from a question, with the first few of the app's

@@ -83,17 +83,14 @@ nonisolated struct AskPicker: Sendable {
         let ids = ([AskPickWords.none] + (asked == nil ? [] : [AskPickWords.answer])
             + actions.offerable.map(\.id) + actions.uncovered.map(\.id) + [AskPickWords.undo]).uniqued()
         let root = DynamicGenerationSchema(name: "Request", properties: [
-            .init(
-                name: "kind", description: AskPickWords.kindGuide(for: actions),
-                schema: DynamicGenerationSchema(name: "Kind", anyOf: ["question", "order"])
-            ),
+            .init(name: "kind", schema: DynamicGenerationSchema(name: "Kind", anyOf: ["question", "order"])),
             .init(name: "action", schema: DynamicGenerationSchema(name: "Action", anyOf: ids)),
-            .init(name: "thing", description: AskPickWords.thingGuide, schema: DynamicGenerationSchema(type: String.self)),
-            .init(name: "second", description: AskPickWords.secondGuide, schema: DynamicGenerationSchema(name: "Second", anyOf: ids))
+            .init(name: "thing", schema: DynamicGenerationSchema(type: String.self)),
+            .init(name: "second", schema: DynamicGenerationSchema(name: "Second", anyOf: ids))
         ])
         return AskForm(
             instructions: instructions, schema: try GenerationSchema(root: root, dependencies: []),
-            maximumTokens: Self.maximumTokens, isEnough: isQuestion
+            maximumTokens: Self.maximumTokens, includesSchema: false, isEnough: isQuestion
         )
     }
 
@@ -165,6 +162,9 @@ nonisolated struct AskForm: Sendable {
     let instructions: String
     let schema: GenerationSchema
     let maximumTokens: Int
+    /// Whether the prompt carries the schema, or the instructions say what it
+    /// would.
+    var includesSchema = true
     /// Whether what is written of it is all that will be read.
     var isEnough: @Sendable (GeneratedContent) -> Bool = { _ in false }
 }
@@ -189,30 +189,20 @@ nonisolated struct AskFormFiller: Sendable {
         case timedOut
     }
 
-    /// A session made ready ahead of its form, for the instructions it was
-    /// built with.
-    struct Ready: Sendable {
-        let session: any AskSession
-        let instructions: String
-        let madeAt: ContinuousClock.Instant
-    }
-
-    /// `form`, filled in for `prompt`, on `ready` where that was made for it,
-    /// before `deadline` and within `limit`.
+    /// `form`, filled in for `prompt`, before `deadline` and within `limit`.
     ///
     /// Throws a `Failure`, what the session threw, or `CancellationError` once
     /// the caller's task is cancelled.
     func fill(
-        _ form: AskForm, for prompt: String, on ready: Ready? = nil, deadline: ContinuousClock.Instant
+        _ form: AskForm, for prompt: String, deadline: ContinuousClock.Instant
     ) async throws -> GeneratedContent {
         let seam = self.seam
-        let made = ready.flatMap { $0.instructions == form.instructions ? $0.session : nil }
         let filled = try await AskDeadline.run(until: min(deadline, clock.now() + Self.limit), on: clock) {
-            var session = made
-            if session == nil { session = try await Self.session(for: form.instructions, from: seam) }
-            guard let session else { throw Failure.noSession }
+            guard let session = try await Self.session(for: form.instructions, from: seam) else { throw Failure.noSession }
             return try await seam.withGeneration(onDevice: true) {
-                guard let content = try await session.fill(form.schema, prompt: prompt, maximumTokens: form.maximumTokens, until: form.isEnough) else {
+                guard let content = try await session.fill(
+                    form.schema, prompt: prompt, includeSchemaInPrompt: form.includesSchema, maximumTokens: form.maximumTokens, until: form.isEnough
+                ) else {
                     throw Failure.unsupported
                 }
                 return content
@@ -220,18 +210,6 @@ nonisolated struct AskFormFiller: Sendable {
         }
         guard let filled else { throw Failure.timedOut }
         return filled
-    }
-
-    /// A session made ready for a form with `instructions`, or nil where there
-    /// is none to make.
-    func ready(_ instructions: String, deadline: ContinuousClock.Instant) async -> Ready? {
-        let (seam, clock) = (seam, clock)
-        let made = try? await AskDeadline.run(until: deadline, on: clock) { () -> Ready? in
-            guard let session = try await Self.session(for: instructions, from: seam) else { return nil }
-            await session.prewarm(promptPrefix: "")
-            return Ready(session: session, instructions: instructions, madeAt: clock.now())
-        }
-        return made ?? nil
     }
 
     /// On the device's model, whatever tier answers the question. A seam that

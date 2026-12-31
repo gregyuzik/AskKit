@@ -785,7 +785,8 @@ nonisolated final class FakeBuiltSession: AskSession, @unchecked Sendable {
     }
 
     func fill(
-        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+        _ schema: GenerationSchema, prompt: String, includeSchemaInPrompt: Bool, maximumTokens: Int,
+        until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
     ) async throws -> GeneratedContent? {
         try await base.fill(prompt: prompt)
     }

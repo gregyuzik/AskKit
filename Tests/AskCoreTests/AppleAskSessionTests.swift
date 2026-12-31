@@ -301,19 +301,19 @@ struct AppleAskSessionTests {
         let under = makeSession(
             [ScriptedResponse(input: 50, output: 119, reply: Self.cutPlan)], answerCap: 1_024, recorder: options
         )
-        let filled = try #require(try await under.fill(schema, prompt: "one", maximumTokens: 120) { _ in false })
+        let filled = try #require(try await under.fill(schema, prompt: "one", includeSchemaInPrompt: true, maximumTokens: 120) { _ in false })
         #expect(try filled.value(String.self, forProperty: "query") == "vinyl reco")
         #expect(options.caps == [120])
         let capped = makeSession([ScriptedResponse(input: 50, output: 120, reply: Self.cutPlan)], answerCap: 1_024)
         await #expect(throws: AskTokenCapReached.fillCap) {
-            _ = try await capped.fill(schema, prompt: "one", maximumTokens: 120) { _ in false }
+            _ = try await capped.fill(schema, prompt: "one", includeSchemaInPrompt: true, maximumTokens: 120) { _ in false }
         }
     }
 
     /// Read no further than it has to be: this one's end is past its cap.
     @Test func aFormThatSaysEnoughIsReadNoFurther() async throws {
         let session = makeSession([ScriptedResponse(input: 50, output: 120, reply: Self.cutPlan)], answerCap: 1_024)
-        let filled = try await session.fill(FakeSearchArguments.generationSchema, prompt: "one", maximumTokens: 120) { form in
+        let filled = try await session.fill(FakeSearchArguments.generationSchema, prompt: "one", includeSchemaInPrompt: true, maximumTokens: 120) { form in
             (try? form.value(String.self, forProperty: "query")) != nil
         }
         #expect(try filled?.value(String.self, forProperty: "query") == "vinyl reco")

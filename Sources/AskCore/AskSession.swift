@@ -121,6 +121,9 @@ nonisolated public protocol AskSession: Sendable {
     /// A response that reaches the cap throws, as a plan does: what it wrote
     /// can read as finished.
     ///
+    /// `includeSchemaInPrompt` is `ContextOptions`': false where the
+    /// instructions already say what the form's fields are for.
+    ///
     /// **A form can be enough before it is finished.** One that starts with
     /// "question" says all the engine needs, and the rest would only keep the
     /// answer waiting. So `isEnough` is asked of the form as it is written, and
@@ -130,7 +133,8 @@ nonisolated public protocol AskSession: Sendable {
     /// Nil by default: every request then goes to the chat's session, as in a
     /// domain with no actions.
     func fill(
-        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+        _ schema: GenerationSchema, prompt: String, includeSchemaInPrompt: Bool, maximumTokens: Int,
+        until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
     ) async throws -> GeneratedContent?
 
     /// How many tool calls this session's transcript holds, across all its
@@ -284,7 +288,8 @@ nonisolated extension AskSession {
 
     /// Nil: it can't.
     public func fill(
-        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+        _ schema: GenerationSchema, prompt: String, includeSchemaInPrompt: Bool, maximumTokens: Int,
+        until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
     ) async throws -> GeneratedContent? { nil }
 
     /// Nothing reported, so no early rollover.

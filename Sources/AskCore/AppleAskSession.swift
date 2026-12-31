@@ -417,14 +417,16 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
     /// the generation has returned, as a streamed answer's does
     /// (`stream(_:)`).
     public func fill(
-        _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
+        _ schema: GenerationSchema, prompt: String, includeSchemaInPrompt: Bool, maximumTokens: Int,
+        until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
     ) async throws -> GeneratedContent? {
         let options = GenerationOptions(samplingMode: .greedy, maximumResponseTokens: maximumTokens)
+        let context = ContextOptions(includeSchemaInPrompt: includeSchemaInPrompt)
         let holder = AskGenerationHolder.current
         let forms = AsyncThrowingStream<GeneratedContent, any Error> { continuation in
             let task = Task { [session, self] in
                 do {
-                    for try await partial in session.streamResponse(to: prompt, schema: schema, options: options) {
+                    for try await partial in session.streamResponse(to: prompt, schema: schema, options: options, contextOptions: context) {
                         self.noteUsage(partial.usage)
                         guard !Self.reachedCap(partial.usage.output.totalTokenCount, cap: maximumTokens) else {
                             return continuation.finish(throwing: AskTokenCapReached.fillCap)
