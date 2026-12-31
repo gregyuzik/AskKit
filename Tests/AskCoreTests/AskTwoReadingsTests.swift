@@ -140,6 +140,38 @@ extension AskEngineTests {
         #expect(outcomes(log) == [.unsure(["clear"])])
     }
 
+    /// "Everything" is no name, though the pick writes it as one. The model says
+    /// which it is, as where the readings agree, and the action the app keeps
+    /// for nothing named is then the one offered. For a name nobody has it comes
+    /// after the other, and where that can't be told both are there.
+    @Test(arguments: [
+        ("tidy_all", ["Tidy Up", "Mark as Lent: Emma"]),
+        ("tidy", ["Tidy a Book", "Mark as Lent: Emma", "Tidy Up"]),
+        (nil, ["Tidy a Book", "Mark as Lent: Emma", "Tidy Up"])
+    ] as [(String?, [String])])
+    func everythingIsNoNameBetweenTheReadings(meant: String?, titles: [String]) async throws {
+        let books = BookActions()
+        let scope: Result<String, any Error> = meant.map { checked($0) } ?? .failure(URLError(.badServerResponse))
+        let (engine, session, log, seam) = makeOrderEngine(
+            books, [picked("tidy", "everything"), part(1), again("lend", "Emma"), again("none"), scope], list: books.tidyingActions)
+        let answer = try #require(await record(engine.ask("Tidy everything up.")).answer)
+        #expect(answer.proposal == nil && answer.choices?.map(\.title) == titles)
+        #expect(outcomes(log) == [.unsure(["tidy", "lend"])])
+        #expect(session.formPrompts.withLock { $0 }.count == 5)
+        #expect(seam.instructionsSeen.withLock { $0 }.last?.hasSuffix("tidy: tidy a book (Tidy a Book)\ntidy_all: tidy up (Tidy Up)") == true)
+    }
+
+    /// Where the name is a book's, or nothing was named, no model is asked.
+    @Test(arguments: [("Dune", ["Tidy a Book: Dune", "Mark as Lent: Dune"]), ("", ["Tidy Up", "Mark as Lent: Emma"])])
+    func aNameThatIsThereIsNoneToTell(thing: String, titles: [String]) async throws {
+        let books = BookActions([.init(id: "dune", title: "Dune"), .init(id: "emma", title: "Emma")])
+        let (engine, session, _, _) = makeOrderEngine(
+            books, [picked("tidy", thing), part(1), again("lend", thing.isEmpty ? "Emma" : thing), again("none")], list: books.tidyingActions)
+        let offered = await record(engine.ask("Tidy \(thing) up.")).answer?.choices?.map(\.title)
+        #expect(offered == titles)
+        #expect(session.formPrompts.withLock { $0 }.count == 4)
+    }
+
     // MARK: - What can't be done
 
     /// Said to be so by the second reading and by the check, it gets neither a

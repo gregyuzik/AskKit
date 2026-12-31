@@ -39,9 +39,25 @@ nonisolated extension AskOrderDesk {
 
     /// The few to choose from, best first: what the readings came to, and what
     /// the order is for if it is for none of that, as `other` has it.
-    nonisolated(nonsending) func few(of readings: [[Candidate]], or other: AskPick?, for request: String) async -> [AskOrder] {
-        guard let other, case .order(let name?) = other.kind else { return Self.few(of: readings).map(\.order) }
-        return Self.few(of: readings + [await candidates(other, for: name, of: request)]).map(\.order)
+    nonisolated(nonsending) func few(of readings: [[Candidate]], or other: AskPick?, for request: String) async throws -> [AskOrder] {
+        var readings = readings
+        if let other, case .order(let name?) = other.kind { readings.append(await candidates(other, for: name, of: request)) }
+        for index in readings.indices { readings[index] = try await scoped(readings[index]) }
+        return Self.few(of: readings).map(\.order)
+    }
+
+    /// One reading's `candidates`, where nothing was found by the name it has
+    /// and the app keeps one of them for nothing named: that one alone where
+    /// the name was "everything", and last where it was somebody's or something's
+    /// (`isForNothingNamed(_:called:asked:)`).
+    ///
+    /// Only here, once the readings differ: an order they agree on is told so on
+    /// its way to its card (`tell(_:asked:naming:)`).
+    private nonisolated(nonsending) func scoped(_ candidates: [Candidate]) async throws -> [Candidate] {
+        guard candidates.count > 1, candidates.allSatisfy(\.things.isEmpty), let name = candidates.first?.order.thing,
+              let isForNothing = try await isForNothingNamed(candidates.map(\.order), called: name) else { return candidates }
+        let kept = candidates.filter { $0.order.action.isForNothingNamed }
+        return isForNothing ? kept : candidates.filter { !$0.order.action.isForNothingNamed } + kept
     }
 
     /// The question that offers `orders` to choose from, best first, and a last

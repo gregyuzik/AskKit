@@ -399,6 +399,12 @@ nonisolated struct AskOrderDesk: Sendable {
             case .notSaid, nil: break
             }
         }
+        // Asked for the way itself, they have just said it.
+        if let way = open.first(where: { $0.kind == .onOff }), way.name != need?.name, case .flag(let isOn) = order.values[way.name],
+           try await isReadAsTheOther(than: isOn, in: order, asked: asked) {
+            order.values[way.name] = nil
+            order.unclear[way.name] = AskValueReader.choices(for: way)
+        }
         // Something asked for in so many words, and answered in some that no
         // form made anything of, is those words.
         if let asked, let need, case .text(let limit) = need.kind, order.values[need.name] == nil, asked.reply.count <= limit {
@@ -416,6 +422,35 @@ nonisolated struct AskOrderDesk: Sendable {
             if let names = order.names[need.name], let step = await find(names, for: need, in: &order) { return step }
         }
         return try await settle(&order)
+    }
+
+    /// Whether a second reading has the switch in `order` the other way than
+    /// `isOn`, so that which way is the reader's to say.
+    ///
+    /// The form with the values writes one way as readily where it guessed, as a
+    /// pick writes an action (`AskPartPicker`), and a card for the wrong way
+    /// looks like one for the right one. This asks for nothing but the way,
+    /// beside what the setting does. It takes a generation, for an order that
+    /// turns something on or off alone, and one that fails says nothing against
+    /// the first. An action with two switches isn't read again: the words name
+    /// one setting.
+    private nonisolated(nonsending) func isReadAsTheOther(
+        than isOn: Bool, in order: AskOrder, asked: (question: AskOrderQuestion, reply: String)?
+    ) async throws -> Bool {
+        guard order.action.needs.count(where: { $0.kind == .onOff }) == 1 else { return false }
+        do {
+            let form = try AskForm(
+                choosing: [AskPickWords.turnOn, AskPickWords.turnOff], by: AskPickWords.wayInstructions(for: order.action), locale: locale
+            )
+            let way = try AskForm.chosen(in: try await filler.fill(
+                form, for: AskPickWords.valuePrompt(order.request, asked: asked?.question.text, answer: asked?.reply), deadline: deadline
+            ))
+            return (way == AskPickWords.turnOn) != isOn
+        } catch {
+            try Task.checkCancellation()
+            log.routing("whether an order turns something on or off couldn't be read again: \(AskTriage.tag(for: error))")
+            return false
+        }
     }
 
     /// The card, or what the reader is asked first.

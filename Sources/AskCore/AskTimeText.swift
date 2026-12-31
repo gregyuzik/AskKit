@@ -62,8 +62,10 @@ nonisolated struct AskTimeText {
 
     init(_ text: String, keepsMarks: Bool) {
         // Compatibility composition makes full-width digits, colons and spaces
-        // plain. A half sign would become "1⁄2", so it is written out.
-        let plain = text.replacing("½", with: " half ").precomposedStringWithCompatibilityMapping.lowercased()
+        // plain. It would make a half "1⁄2", and "1½" "11⁄2", so those are
+        // written out.
+        let plain = text.replacing(/(\d)\s*([½¼¾])/) { "\($0.1),\($0.2 == "½" ? "5" : $0.2 == "¼" ? "25" : "75")" }
+            .replacing("½", with: " half ").precomposedStringWithCompatibilityMapping.lowercased()
         // Invisible characters: a right-to-left mark in an Arabic date, the
         // soft hyphens and zero-width spaces in Apple's spelled-out numbers.
         let characters = Array(String(String.UnicodeScalarView(
