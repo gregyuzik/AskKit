@@ -144,6 +144,9 @@ hand-offs say that they were opened, as before.
 
 ### Fixed
 
+- **A keyboard that goes as a sheet over Ask is updated no longer starts the sheet over.** In an app with tabs and
+  the composer's slot, going on from a form that was typed in, or from a search of the things, put the card on the
+  chat and left the list of actions over it, back at its top.
 - **What came of a card is brought into view.** At the accessibility text sizes the reason an Undo was refused
   could sit behind the composer until the reader scrolled.
 - **docs/ADOPTING.md's `perform(_:)` returned `String`, which Swift doesn't take for the requirement's

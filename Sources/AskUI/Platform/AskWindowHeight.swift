@@ -45,14 +45,19 @@ struct AskWindowHeightReader: UIViewRepresentable {
         var onChange: ((CGFloat) -> Void)?
         /// Handed the window this view joins, and nil as it leaves one.
         var screenWindow: AskScreenWindow? {
-            didSet { screenWindow?.window = window }
+            didSet { keepWindow() }
         }
         private var reported: CGFloat = 0
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            screenWindow?.window = window
+            keepWindow()
             report()
+        }
+
+        private func keepWindow() {
+            screenWindow?.window = window
+            screenWindow?.probe = self
         }
 
         override func layoutSubviews() {
@@ -80,5 +85,15 @@ struct AskWindowHeightReader: UIViewRepresentable {
 /// strongly, a closed window would never go.
 final class AskScreenWindow {
     weak var window: UIWindow?
+    /// The view behind the screen that found the window.
+    weak var probe: UIView?
+
+    /// Whether something is presented over the screen: a sheet of its own or of
+    /// the app's. `presentedViewController` reads the view controller's
+    /// ancestors too, and a screen that is in a sheet itself has none over it.
+    var isCovered: Bool {
+        sequence(first: probe as UIResponder?, next: { $0?.next })
+            .lazy.compactMap { $0 as? UIViewController }.first?.presentedViewController != nil
+    }
 }
 #endif

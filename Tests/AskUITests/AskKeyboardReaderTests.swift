@@ -1,7 +1,7 @@
 #if os(iOS)
 
-import CoreGraphics
 import Testing
+import UIKit
 
 @testable import AskUI
 
@@ -44,6 +44,27 @@ struct AskKeyboardReaderTests {
         var turned = Self.open
         turned.bars.width = 750
         #expect(!turned.barsRose(from: Self.minimized))
+    }
+
+    /// A sheet's keyboard is no reason to lay out the screen under it.
+    @Test func aScreenIsCoveredWhileSomethingIsPresentedOverIt() {
+        let window = AskScreenWindow()
+        #expect(!window.isCovered, "Nothing is known before the probe is in a window.")
+        let screen = Presenter(), row = UIView(), probe = UIView()
+        window.probe = probe
+        row.addSubview(probe)
+        screen.view.addSubview(row)
+        #expect(!window.isCovered)
+        screen.sheet = UIViewController()
+        #expect(window.isCovered)
+        screen.sheet = nil
+        #expect(!window.isCovered)
+    }
+
+    /// Says what is presented, which takes an app to do.
+    private final class Presenter: UIViewController {
+        var sheet: UIViewController?
+        override var presentedViewController: UIViewController? { sheet }
     }
 }
 
