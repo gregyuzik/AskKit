@@ -361,6 +361,21 @@ import Testing
         #expect(form.refusals.isEmpty && form.refusal == nil && !form.canGoOn)
     }
 
+    /// A number to type isn't there until it is typed, and what is no number is
+    /// refused in place of clearing the one there was.
+    @Test func aNumberToTypeOpensOnNone() async throws {
+        let form = try form("goal")
+        await form.settle()
+        #expect(form.values["goal"] == nil && !form.canGoOn)
+        #expect([" ", "12", "a few"].map(AskNumberText.value) == [nil, .number(12), .text("a few")])
+        form.choose(AskNumberText.value(of: "a few"), for: "goal")
+        await form.settle()
+        #expect(!form.canGoOn)
+        form.choose(AskNumberText.value(of: "12"), for: "goal")
+        await form.settle()
+        #expect(form.canGoOn)
+    }
+
     @Test(arguments: [1.23456, 0.1 + 0.2, -20, 1_500_000.5, 0.000_001])
     func aNumberIsWrittenAsItIs(number: Double) {
         #expect(AskNumberText.number(in: AskNumberText.text(number)) == number)

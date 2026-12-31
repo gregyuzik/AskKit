@@ -77,7 +77,7 @@ private struct AskNeedSection: View {
         case .text, .things, .thing, .choices: true
         case .choice(let choices): !AskNeedControl.isMenu(choices)
         case .hours, .length: !need.isOptional
-        case .number(let range, let isWhole): !need.isOptional && !AskNeedControl.isStepped(range, isWhole: isWhole)
+        case .number(let range, let isWhole): !AskNeedControl.isStepped(range, isWhole: isWhole)
         default: false
         }
     }

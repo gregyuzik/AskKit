@@ -324,11 +324,12 @@ nonisolated extension AskNeedKind {
 
     /// What a control for it shows before the reader has touched it, so what is
     /// on screen is what goes on the card. Nil for one that shows nothing
-    /// chosen: a thing, a choice, text.
+    /// chosen: a thing, a choice, text, or a number to type, whose lowest is
+    /// seldom the one meant, and is a price of nothing.
     var opensOn: AskActionValue? {
         switch self {
         case .onOff: .flag(true)
-        case .number(let range, _): .number(range.lowerBound)
+        case .number(let range, let isWhole): AskNeedControl.isStepped(range, isWhole: isWhole) ? .number(range.lowerBound) : nil
         case .length(let range): .length(AskLengthUnit.opensOn(range))
         case .day: .text(AskDay(.now).description)
         case .time: .text(AskClockTime.nextHour.description)

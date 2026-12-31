@@ -76,6 +76,9 @@ nonisolated enum AskActionLines {
                comment: "In a form, shown in an empty text field that can be left empty. Use a word or a gender that fits any.")
     }
 
+    /// What an empty field shows: that it can be left so, or nothing.
+    static func prompt(isOptional: Bool) -> Text { Text(verbatim: isOptional ? optional : "") }
+
     static var nothingToChoose: String {
         String(localized: "There's nothing to choose from.", bundle: #bundle,
                comment: "Shown in place of a list to choose one of the reader's things from, such as a book, when there are none.")
