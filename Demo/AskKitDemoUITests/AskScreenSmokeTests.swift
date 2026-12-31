@@ -302,7 +302,18 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = try launch()
         let starters = element(Ids.starters, in: app)
         XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
-        XCTAssertEqual(starters.buttons.count, 3, "The first screen offers exactly three starters.")
+        XCTAssertEqual(questions(in: starters), 3, "The first screen offers exactly three starters.")
+        XCTAssertEqual(
+            starters.buttons.allElementsBoundByIndex.last?.identifier, Ids.chooseAction,
+            "The way to the list of actions comes after the questions."
+        )
+    }
+
+    /// How many of the bank's chips are questions, which the one that opens the
+    /// list of actions isn't.
+    @MainActor
+    private func questions(in starters: XCUIElement) -> Int {
+        starters.buttons.matching(NSPredicate(format: "identifier != %@", Ids.chooseAction)).count
     }
 
     /// The subtitle is applied even before a tier resolves, so the bar never
@@ -1672,7 +1683,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // Upright first, whichever way the phone was left.
         XCUIDevice.shared.orientation = .portrait
         waitForTurn(of: app, onItsSide: false)
-        XCTAssertEqual(starters.buttons.count, 3, "Upright, the bank is whole.")
+        XCTAssertEqual(questions(in: starters), 3, "Upright, the bank is whole.")
 
         addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -1689,11 +1700,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             let foot = min(frames[4].minY, frames[5].minY)
             return frames[0].minY >= frames[3].maxY && frames[1].maxY <= foot && frames[2].maxY <= foot
         }
-        XCTAssertEqual(starters.buttons.count, 2, "On its side over the slot, the bank offers two.")
+        XCTAssertEqual(starters.buttons.count, 2, "On its side over the slot, the bank offers two, and the list only from the bar.")
 
         XCUIDevice.shared.orientation = .portrait
         waitForTurn(of: app, onItsSide: false)
-        XCTAssertEqual(starters.buttons.count, 3, "Upright again, the bank is whole.")
+        XCTAssertEqual(questions(in: starters), 3, "Upright again, the bank is whole.")
     }
 
     /// Wait for the window to have turned onto its side, or upright again,
