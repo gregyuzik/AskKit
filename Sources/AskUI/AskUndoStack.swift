@@ -88,8 +88,6 @@ final class AskUndoStack {
     }
 
     private var entries: [UUID: Entry] = [:]
-    /// Whether nothing of the chat's is there for the system to undo or redo.
-    var isEmpty: Bool { entries.isEmpty }
     @ObservationIgnored private let carryOut: (Choice) -> Void
     /// The turn whose undo is being chosen from here, not by the system.
     @ObservationIgnored private var choosing: UUID?

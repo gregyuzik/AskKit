@@ -3049,6 +3049,28 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertEqual(loans.count, 2)
     }
 
+    /// An undo of what an App Intent did says why it left something, over the
+    /// sheet that is up and after the system's own question has gone.
+    @MainActor
+    func testAWindowSaysWhyAnUndoLeftWhatAShortcutDid() {
+        let app = launchScripted(DemoLaunchArgument.lends)
+        openTheSettings(in: app)
+        let loans = app.staticTexts.matching(identifier: DemoAccessibility.loan)
+        XCTAssertTrue(loans.firstMatch.waitForExistence(timeout: uiTimeout), "The intent lent them.")
+        loans.firstMatch.swipeLeft()
+        app.buttons["Delete"].tap()
+
+        shake()
+        let undo = app.alerts.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: uiTimeout), "The system asks whether to undo it.")
+        undo.tap()
+        let understood = app.alerts.buttons["OK"]
+        XCTAssertTrue(understood.waitForExistence(timeout: uiTimeout), "An alert says that one was changed since.")
+        understood.tap()
+        XCTAssertTrue(loans.firstMatch.waitForNonExistence(timeout: uiTimeout), "The other was taken back.")
+        XCTAssertTrue(app.navigationBars["Settings"].exists, "The sheet stays up.")
+    }
+
     /// Shake the simulator, as its Device menu does.
     @MainActor
     private func shake() {

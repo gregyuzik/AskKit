@@ -164,6 +164,9 @@ struct DemoLoanSection: View {
                             .accessibilityIdentifier(DemoAccessibility.loan)
                     }
                 }
+                // Forgotten for good, with no undo of its own: the undo of
+                // what lent the book then has nothing to take back, and says so.
+                .onDelete { for index in $0 { _ = actions.loans.change(books[index].id, to: nil) } }
             }
         } header: {
             Text(verbatim: "On Loan")

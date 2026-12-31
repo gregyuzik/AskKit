@@ -211,13 +211,71 @@ struct AskActionUndoTests {
         #expect(shelf.books["emma"]?.borrower == "Ana")
     }
 
-    @MainActor private final class Outcomes {
-        var all: [AskUndoOutcome] = []
+    // MARK: Several as one
+
+    @Test func severalAreOneUndoAndOneRedo() async throws {
+        let manager = UndoManager(), said = Outcomes()
+        _ = try await lend("dune", "emma", on: manager, said)
+        #expect(manager.undoActionName == "Mark as Lent")
+        manager.undo()
+        await settled { !said.all.isEmpty }
+        #expect(said.all == [.undone])
+        #expect(shelf.borrowers == [nil, nil])
+        #expect(!manager.canUndo)
+        manager.redo()
+        await settled { shelf.borrowers == ["Ana", "Ana"] }
+        #expect(manager.canUndo && !manager.canRedo)
     }
 
-    /// Waits for what an undo manager set going, which it doesn't wait for.
-    private func settled(_ isSo: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-        for _ in 0..<10_000 where !isSo() { await Task.yield() }
-        #expect(isSo(), sourceLocation: sourceLocation)
+    /// Only the actions' own title names the change, and two have two.
+    @Test func aChangeOfTwoActionsHasNoName() async throws {
+        let manager = UndoManager()
+        _ = try await shelf.actions.run(
+            [shelf.lend.request("dune", "Ana"), shelf.pickTheme.request(.night)], onUndo: { _, _ in }, keeping: { $0.register(on: manager) })
+        #expect(manager.canUndo && manager.undoActionName.isEmpty)
+    }
+
+    @Test func oneRefusedLeavesNothingDone() async {
+        let manager = UndoManager()
+        let refused = await #expect(throws: AskActionFailure.self) { try await lend("dune", "gone", on: manager, Outcomes()) }
+        #expect(refused?.line == "That book isn't here.")
+        #expect(shelf.borrowers == [nil, nil])
+        #expect(!manager.canUndo)
+    }
+
+    /// What was done before the store refused the rest can still be undone.
+    @Test func whatWasDoneBeforeAFailureIsUndone() async throws {
+        let manager = UndoManager()
+        let fills = AskAction(
+            id: "fill", title: "Fill", systemImage: "plus", needs: .nothing,
+            change: { @MainActor [shelf] _ in shelf.isFull = true; return .unchanged("Full.") }, undo: { (_: Int) in .undone })
+        let list = AskActionList { shelf.lend; fills }
+        await #expect(throws: AskActionFailure(.failed)) {
+            try await list.run(
+                [shelf.lend.request("dune", "Ana"), fills.request(), shelf.lend.request("emma", "Ana")],
+                onUndo: { _, _ in }, keeping: { $0.register(on: manager) })
+        }
+        #expect(shelf.borrowers == ["Ana", nil])
+        shelf.isFull = false
+        manager.undo()
+        await settled { shelf.borrowers == [nil, nil] }
+    }
+
+    /// The one that changed since is left as it is, and Redo makes the other.
+    @Test func anUndoOfSeveralTakesBackWhatStillStands() async throws {
+        let manager = UndoManager(), said = Outcomes()
+        _ = try await lend("dune", "emma", on: manager, said)
+        shelf.books["emma"]?.borrower = "Ben"
+        manager.undo()
+        await settled { !said.all.isEmpty }
+        #expect(said.all == [.changedSince])
+        #expect(shelf.borrowers == [nil, "Ben"])
+        manager.redo()
+        await settled { shelf.borrowers == ["Ana", "Ben"] }
+    }
+
+    private func lend(_ books: String..., on manager: UndoManager, _ said: Outcomes) async throws(AskActionFailure) -> [AskActionDone] {
+        try await shelf.actions.run(
+            books.map { shelf.lend.request($0, "Ana") }, onUndo: { outcome, _ in said.all.append(outcome) }, keeping: { $0.register(on: manager) })
     }
 }

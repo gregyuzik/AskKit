@@ -46,7 +46,8 @@ final class AskIntentAlert {
 }
 
 /// Where the window is: a view of its own behind the window's root, with
-/// nothing to see or touch.
+/// nothing to see or touch. On iPhone and iPad it is what a shake and the first
+/// three-finger swipe need (`AskUndoResponder`).
 struct AskIntentAlertAnchor {
     let alert: AskIntentAlert
 }
@@ -54,8 +55,12 @@ struct AskIntentAlertAnchor {
 #if os(iOS) || os(visionOS) || os(tvOS)
 extension AskIntentAlertAnchor: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
+        #if os(iOS)
+        let view = AskUndoResponder()
+        #else
         let view = UIView()
         view.isUserInteractionEnabled = false
+        #endif
         alert.view = view
         return view
     }

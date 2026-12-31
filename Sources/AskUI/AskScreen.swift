@@ -452,7 +452,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 barsRose()
             }
         }
-        .background { AskShakeToUndo(hasChange: store.hasSystemUndo) }
+        .background { AskShakeToUndo() }
         #elseif os(visionOS)
         // For the window alone (`screenWindow`): nothing here goes by its
         // height.

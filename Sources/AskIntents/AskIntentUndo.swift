@@ -64,6 +64,7 @@ public final class AskIntentUndo {
     }
 
     /// Runs `requests` for an intent whose undo manager is `undoManager`.
+    @discardableResult
     func run(
         _ requests: [AskActionRequest], of actions: AskActionList, undoManager: UndoManager?,
         onUndo: (@MainActor (AskUndoOutcome) -> Void)?

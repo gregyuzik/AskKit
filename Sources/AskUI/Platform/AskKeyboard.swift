@@ -2,6 +2,7 @@
 
 import SwiftUI
 #if os(iOS)
+import AskActions
 import UIKit
 #endif
 
@@ -85,7 +86,7 @@ import UIKit
 enum AskKeyboard {
     #if os(iOS)
     static func putAway(_ isFocused: FocusState<Bool>.Binding, in screenWindow: AskScreenWindow?) {
-        let responder = screenWindow?.window.flatMap(AskMarkedText.firstResponder(in:))
+        let responder = screenWindow?.window?.askFirstResponder
         Task {
             guard isFocused.wrappedValue else { return }
             if let window = screenWindow?.window {

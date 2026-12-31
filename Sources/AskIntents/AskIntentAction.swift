@@ -56,10 +56,10 @@ extension UndoableIntent {
 }
 
 /// What to ask before an intent does what it was asked to.
-struct AskIntentQuestion {
+nonisolated struct AskIntentQuestion: Equatable {
     let words: String
-    /// What the button that does it says.
-    let button: String
+    /// What the button that does it says, or nil for the system's own word.
+    let button: String?
 
     /// As they are, looked up in no catalog: they are the app's own words by now.
     var dialog: IntentDialog { IntentDialog(LocalizedStringResource(stringLiteral: words)) }
@@ -67,7 +67,8 @@ struct AskIntentQuestion {
     /// `destructive`, since only what an app would rather have confirmed is
     /// asked about at all.
     var answer: ConfirmationActionName {
-        .custom(
+        guard let button else { return .continue }
+        return .custom(
             acceptLabel: LocalizedStringResource(stringLiteral: button), acceptAlternatives: [],
             denyLabel: LocalizedStringResource(stringLiteral: AskActionWords.cancel), denyAlternatives: [], destructive: true
         )
@@ -88,8 +89,8 @@ extension AskActionList {
             if let line = await consequence(of: request), !follows.contains(line) { follows.append(line) }
         }
         // On one line: Shortcuts drops a line break and runs the two together.
-        let words = ([does.formatted(.list(type: .and))] + follows).joined(separator: " · ")
-        let button = asked.count == 1 ? await button(of: first) : self[first.action]?.title
-        return AskIntentQuestion(words: words, button: button ?? "")
+        let words = (does + follows).joined(separator: " · ")
+        let isOneAction = Set(asked.map(\.action)).count == 1
+        return AskIntentQuestion(words: words, button: isOneAction ? await button(of: first) : nil)
     }
 }

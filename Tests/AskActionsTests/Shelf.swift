@@ -1,5 +1,6 @@
 @testable import AskActions
 import Foundation
+import Testing
 
 /// A shelf of books to try actions on: what is on it is all there is to
 /// compare.
@@ -12,6 +13,8 @@ final class Shelf {
     }
 
     var books: [String: Book] = ["dune": Book(name: "Dune"), "emma": Book(name: "Emma")]
+    /// Who has "dune" and who has "emma".
+    var borrowers: [String?] { [books["dune"]?.borrower, books["emma"]?.borrower] }
     var theme = Theme.plain
     /// Whether the next save goes wrong.
     var isFull = false
@@ -93,6 +96,19 @@ final class Shelf {
             statistics
         }
     }
+}
+
+/// What undos came to, in the order they were told of.
+@MainActor
+final class Outcomes {
+    var all: [AskUndoOutcome] = []
+}
+
+/// Waits for what an undo manager set going, which it doesn't wait for.
+@MainActor
+func settled(_ isSo: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
+    for _ in 0..<10_000 where !isSo() { await Task.yield() }
+    #expect(isSo(), sourceLocation: sourceLocation)
 }
 
 /// `value` as a chat or a file keeps it, read back.
