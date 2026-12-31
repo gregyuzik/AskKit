@@ -53,6 +53,10 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
     public var followUps: [String] = []
     /// The confirmation card the answer offers.
     public var card: Card?
+    /// The actions the answer had the reader choose from, best first, where its
+    /// request was read twice and the readings don't agree
+    /// (`AskDomain.chatActions`). Nil in every other answer.
+    public var choices: [Choice]?
     /// The answer's payload, as text.
     public var payload: String?
     /// What grounded the answer.
@@ -172,6 +176,9 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
         /// something the app said the chat can't do. Nil for an order for
         /// anything else.
         public var action: String?
+        /// The actions, by the same names, that it was taken to be an order for
+        /// one of. Nil where the readings of it agree, or there was one.
+        public var among: [String]?
         /// It was taken for an order for something the chat can't do.
         public var isUncovered: Bool { cannotBeDone ?? false }
         /// Nil in a record kept by a version without it, and where it is false.
@@ -200,6 +207,14 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
         public var request: AskActionRequest?
     }
 
+    /// One of the actions an answer had the reader choose from.
+    nonisolated public struct Choice: Codable, Sendable, Equatable {
+        /// The action's id.
+        public var action: String
+        /// What its row says.
+        public var title: String
+    }
+
     /// One thing an answer was held to.
     nonisolated public struct Check: Codable, Sendable, Equatable {
         /// The check's name, which is its metric's (`AskMetric`).
@@ -225,6 +240,7 @@ nonisolated extension AskTurnRecord.Pick {
         case .question: break
         case .order(let id): (isOrder, action) = (true, id)
         case .uncovered(let id): (isOrder, action, cannotBeDone) = (true, id, true)
+        case .unsure(let ids): (isOrder, among) = (true, ids)
         case .skipped(let why): unread = "skipped, \(why.rawValue)"
         case .failed(let tag): unread = "failed, \(tag)"
         }
@@ -239,6 +255,7 @@ nonisolated extension AskTurnRecord.Pick {
     var what: String {
         if let unread { return unread }
         guard isOrder else { return "a question" }
+        if let among { return "an order for one of \(among.joined(separator: ", "))" }
         return isUncovered ? "an order for what it can't do\(action.map { ", \($0)" } ?? "")" : "an order, \(action ?? "for nothing it has")"
     }
 
@@ -289,14 +306,13 @@ nonisolated extension AskTurnRecord {
         case .modelAnswered, .appAnswered:
             lines.append("  answered  \(text.replacing("\n", with: "\n            "))"
                 + (isTruncated ? " (cut short)" : ""))
-            lines.append("  with      " + [
-                tiles.isEmpty ? "no tiles" : "tiles " + tiles.joined(separator: ", "),
-                "\(rowsRead.count) \(rowsRead.count == 1 ? "row" : "rows") read",
-                kind.map { "kind \($0.rawValue)" },
-                basis.map { "basis “\($0)”" },
-                card.map { "card \($0.name) “\($0.title)” \($0.payload)" },
-                time
-            ].compactMap(\.self).joined(separator: " · "))
+            var with = [tiles.isEmpty ? "no tiles" : "tiles " + tiles.joined(separator: ", ")]
+            with.append("\(rowsRead.count) \(rowsRead.count == 1 ? "row" : "rows") read")
+            if let kind { with.append("kind \(kind.rawValue)") }
+            if let basis { with.append("basis “\(basis)”") }
+            if let card { with.append("card \(card.name) “\(card.title)” \(card.payload)") }
+            if let choices { with.append("a choice of " + choices.map(\.action).joined(separator: ", ")) }
+            lines.append("  with      " + (with + [time]).joined(separator: " · "))
             if !followUps.isEmpty { lines.append("  offered   " + followUps.joined(separator: " · ")) }
         }
         if let pick { lines.append("  read as   \(pick.line)") }

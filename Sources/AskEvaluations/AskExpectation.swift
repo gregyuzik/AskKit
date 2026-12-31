@@ -11,8 +11,9 @@ public import Evaluations
 /// (`AskMetric`).
 ///
 /// What you leave out isn't checked, with two exceptions: an answer that offers
-/// a card it wasn't expected to offer is wrong (`card`), and so is one in
-/// another language than the question's (`language`).
+/// a card, or actions to choose from, it wasn't expected to offer is wrong
+/// (`card`), and so is one in another language than the question's
+/// (`language`).
 nonisolated public struct AskExpectation: Codable, Sendable {
     /// What the answer names, in its words or on a tile: for each entry, one
     /// of its wordings.
@@ -193,6 +194,14 @@ nonisolated public struct AskExpectation: Codable, Sendable {
         case notOffered
         /// The card `AskEvaluation.cardName` gives this name.
         case offered(String)
+        /// The card with this name, or actions to choose from with the one of
+        /// this id among them, as a request that can be read two ways gets
+        /// (`AskDomain.chatActions`). Each is counted by a metric of its own:
+        /// `AskMetric.card` where there is a card or neither, and
+        /// `AskMetric.choice` where there is a choice.
+        ///
+        ///     AskExpectation(card: .offeredOrAmongChoices("lend"))
+        case offeredOrAmongChoices(String)
         /// A card, whichever it is.
         case anyOffered
         /// Any card, or none.
@@ -202,14 +211,22 @@ nonisolated public struct AskExpectation: Codable, Sendable {
         var isOffered: Bool? {
             switch self {
             case .notOffered: false
-            case .offered, .anyOffered: true
+            case .offered, .offeredOrAmongChoices, .anyOffered: true
             case .unchecked: nil
             }
         }
 
         /// The only card that will do, or nil for any.
         var name: String? {
-            if case .offered(let name) = self { name } else { nil }
+            switch self {
+            case .offered(let name), .offeredOrAmongChoices(let name): name
+            case .notOffered, .anyOffered, .unchecked: nil
+            }
+        }
+
+        /// The action a choice has to have in it, or nil where none will do.
+        var choice: String? {
+            if case .offeredOrAmongChoices(let id) = self { id } else { nil }
         }
 
         public init(stringLiteral name: String) {

@@ -277,26 +277,13 @@ struct AskChipRow: View {
         .padding(.horizontal, 2)
     }
 
-    /// The same capsule as a question chip, with a glyph ahead of its words so
-    /// it reads as something to do rather than something to ask.
     private func actionChip(_ action: Action, position: Int) -> some View {
-        Button(action: action.perform) {
-            Label {
-                action.title
-            } icon: {
-                Image(systemName: action.systemImage)
-            }
-            .labelStyle(.titleAndIcon)
-            .font(.subheadline)
-            .fixedSize(horizontal: false, vertical: true)
-            .askArrival(position, as: .line)
-            .padding(.horizontal, 14)
-            .frame(minHeight: AskChipOutline.minimumHeight)
-            .contentShape(outline)
+        AskSymbolChip(
+            systemImage: action.systemImage, position: position, surface: surface, id: "ask.chip.action", namespace: glass,
+            perform: action.perform
+        ) {
+            action.title
         }
-        .buttonStyle(.plain)
-        .askHoverEffect(in: outline)
-        .modifier(AskChipSurface(surface: surface, outline: outline, id: "ask.chip.action", in: glass))
         .accessibilityHint(action.hint)
         .accessibilityFocused($focusedChip, equals: .action)
         .accessibilityIdentifier(action.identifier)
@@ -320,6 +307,44 @@ struct AskChipRow: View {
         case .followUp:
             Text("Asks this follow-up question", bundle: #bundle, comment: "VoiceOver hint on a suggested follow-up question under an Ask answer.")
         }
+    }
+}
+
+/// The same capsule as a question chip, with a glyph ahead of its words so it
+/// reads as something to do rather than something to ask.
+struct AskSymbolChip<Words: View>: View {
+    let systemImage: String
+    /// Its place in its bank, for the order they arrive in.
+    let position: Int
+    let surface: AskChipRow.Surface
+    /// The chip's id on glass, in its bank's namespace.
+    let id: String
+    let namespace: Namespace.ID
+    let perform: () -> Void
+    @ViewBuilder let words: Words
+
+    /// As `AskChipRow` has it.
+    @ScaledMetric(relativeTo: .subheadline) private var line: CGFloat = AskChipOutline.line
+
+    var body: some View {
+        let outline = RoundedRectangle(cornerRadius: AskChipOutline.radius(line: line), style: .circular)
+        Button(action: perform) {
+            Label {
+                words
+            } icon: {
+                Image(systemName: systemImage)
+            }
+            .labelStyle(.titleAndIcon)
+            .font(.subheadline)
+            .fixedSize(horizontal: false, vertical: true)
+            .askArrival(position, as: .line)
+            .padding(.horizontal, 14)
+            .frame(minHeight: AskChipOutline.minimumHeight)
+            .contentShape(outline)
+        }
+        .buttonStyle(.plain)
+        .askHoverEffect(in: outline)
+        .modifier(AskChipSurface(surface: surface, outline: outline, id: id, in: namespace))
     }
 }
 

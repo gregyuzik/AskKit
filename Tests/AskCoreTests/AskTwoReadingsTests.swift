@@ -1,0 +1,430 @@
+#if canImport(FoundationModels) && !os(tvOS)
+
+import AskActions
+import Foundation
+import FoundationModels
+import Synchronization
+import Testing
+@testable import AskCore
+
+/// **An order for one of many actions is read twice**, each time another way: a
+/// card where both readings have it for the same, and where they don't, the few
+/// it can be for the reader to choose from, or none.
+extension AskEngineTests {
+    /// An engine over the long list, on sessions that fill in `forms`: the pick,
+    /// the part, the action in it, and what follows.
+    private func makeTwice(
+        _ forms: [Result<String, any Error>], books: BookActions = BookActions(), clock: TestClock = TestClock(), checks: Bool = false
+    ) -> (engine: AskEngine<FakeDomain>, session: FakeSession, log: FakeLogSink, seam: FakeSeam) {
+        makeOrderEngine(books, forms, clock: clock, uncovered: checks ? books.actions.uncovered : [], list: books.manyActions)
+    }
+
+    private func outcomes(_ log: FakeLogSink) -> [AskPickReport.Outcome] { log.picks.withLock { $0 }.map(\.outcome) }
+
+    private nonisolated static let none = AskOrderLines.none(of: 2)
+
+    // MARK: - How many times
+
+    /// The first reading tells a question by its first field, so it pays for no
+    /// second.
+    @Test func aQuestionIsReadOnce() async throws {
+        let (engine, session, log, _) = makeTwice([.success(#"{"kind":"question"}"#)])
+        #expect(await record(engine.ask("Who has Dune?")).answer?.text == "Three of them.")
+        #expect(session.formPrompts.withLock { $0 }.count == 1)
+        #expect(outcomes(log) == [.question])
+    }
+
+    /// An undo names what it takes back on its card, and what can't be done is
+    /// said, both by the first reading alone.
+    @Test(arguments: [("undo", AskPickReport.Outcome.order("undo")), ("sell", .uncovered("sell")), ("none", .uncovered(nil))])
+    func whatIsForNoActionIsReadOnce(action: String, outcome: AskPickReport.Outcome) async throws {
+        let (engine, session, log, _) = makeTwice([picked(action)], checks: true)
+        _ = await record(engine.ask("Undo that."))
+        #expect(session.formPrompts.withLock { $0 }.count == 1)
+        #expect(outcomes(log) == [outcome])
+    }
+
+    /// A short list, and one with no sections to tell apart, is read as it
+    /// always was, by the same words.
+    @Test func aListWithNoTwoPartsIsReadOnce() throws {
+        let books = BookActions(), many = books.manyActions.actions
+        #expect(AskChatActions(books.manyActions).parts().map(\.names.count) == [2, 7, AskChatActions.fewestToReadTwice])
+        #expect(AskChatActions(AskActionList { many.filter { $0.section == "More" } }).parts().isEmpty)
+        #expect(AskChatActions(books.actions.list).parts().isEmpty)
+    }
+
+    /// The second goes about it another way: what part of the app, with the
+    /// app's own line for it or what can be done there, and then that part's
+    /// actions beside what can't be done.
+    @Test func theSecondReadingIsByParts() async throws {
+        let (engine, session, _, seam) = makeTwice([picked("return", "emma"), part(1), again("return", "emma")], checks: true)
+        _ = await record(engine.ask("Emma is back."))
+        let prompts = session.formPrompts.withLock { $0 }, instructions = seam.instructionsSeen.withLock { $0.suffix(2) }
+        #expect(prompts.count == 3 && Set(prompts).count == 1)
+        let parts = try #require(instructions.first), actions = try #require(instructions.last)
+        #expect(parts.contains("part_1: lending books and getting them back (Loans)\npart_2: delete, rate, quiet, remind, theme, shelves, clear (Your Books)"))
+        #expect(actions.contains("lend: mark as lent (Mark as Lent)\nreturn: mark as returned (Mark as Returned)\nsell: sell a book\nprint: print a label\nundo: "))
+        #expect(!actions.contains("rate:"))
+    }
+
+    // MARK: - They agree
+
+    /// It is a card, as with one reading, and needs no check: the second had
+    /// what can't be done beside it.
+    @Test func anOrderBothHaveForOneActionIsItsCard() async throws {
+        let (engine, session, log, _) = makeTwice([picked("return", "emma"), part(1), again("return", "emma")], checks: true)
+        let recording = await record(engine.ask("Emma is back."))
+        #expect(request(on: recording) == AskActionRequest(action: "return", values: ["book": .text("emma")]))
+        #expect(recording.answer?.choices == nil)
+        #expect(outcomes(log) == [.order("return")])
+        #expect(session.formPrompts.withLock { $0 }.count == 3)
+    }
+
+    /// One that names the thing is the one taken, whichever that is.
+    @Test(arguments: [("", "Emma"), ("Emma", "")]) func theReadingWithTheThingIsTaken(first: String, second: String) async throws {
+        let (engine, _, _, _) = makeTwice([picked("return", first), part(1), again("return", second)])
+        #expect(request(on: await record(engine.ask("Emma is back.")))?.values == ["book": .text("emma")])
+    }
+
+    /// And so is one that names it closer: "Dune" may be either.
+    @Test(arguments: [("Dune", "Blue Dune"), ("Blue Dune", "Dune")]) func theReadingThatKnowsMoreIsTaken(first: String, second: String) async throws {
+        let books = BookActions([.init(id: "red", title: "Red Dune", borrower: "Ana"), .init(id: "blue", title: "Blue Dune", borrower: "Leo")])
+        let (engine, _, _, _) = makeTwice([picked("return", first), part(1), again("return", second)], books: books)
+        #expect(request(on: await record(engine.ask("That one is back.")))?.values == ["book": .text("blue")])
+    }
+
+    // MARK: - They don't
+
+    /// Up to three, best first, each by its title and what it is about, and a
+    /// last one that it was none of these. Nothing is done, and no card is up.
+    @Test func whereTheyDifferTheReaderChooses() async throws {
+        let books = BookActions()
+        let (engine, session, log, _) = makeTwice([picked("rate", "Emma"), part(1), again("lend", "Emma"), again("delete", "Emma")], books: books)
+        let answer = try #require(await record(engine.ask("Do something with Emma.")).answer)
+        #expect(answer.text == AskOrderLines.didYouMean && answer.proposal == nil)
+        #expect(answer.choices?.map(\.title) == ["Rate: Emma", "Mark as Lent: Emma", "Delete Books: Emma"])
+        #expect(answer.followUps == ["Rate: Emma", "Mark as Lent: Emma", "Delete Books: Emma", Self.none])
+        #expect(outcomes(log) == [.unsure(["rate", "lend", "delete"])])
+        #expect(session.prompts.withLock { $0 }.isEmpty && books.done.isEmpty)
+    }
+
+    /// The third is what the order is for if it is for neither, from a list
+    /// without them. Where that is nothing, can't be done or can't be told, the
+    /// two are enough.
+    @Test(arguments: [again("none"), again("print"), again("undo"), .failure(URLError(.badServerResponse))])
+    func twoAreEnoughWhereThereIsNoThird(third: Result<String, any Error>) async throws {
+        let (engine, session, _, seam) = makeTwice([picked("rate", "Emma"), part(1), again("lend", "Emma"), third], checks: true)
+        let recording = await record(engine.ask("Do something with Emma."))
+        #expect(recording.error == nil && recording.answer?.choices?.map(\.title) == ["Rate: Emma", "Mark as Lent: Emma"])
+        #expect(session.formPrompts.withLock { $0 }.count == 4)
+        let instructions = try #require(seam.instructionsSeen.withLock { $0 }.last)
+        #expect(instructions.contains("\nreturn: ") && instructions.contains("\nmore_1: ") && instructions.contains("\nsell: "))
+        #expect(!instructions.contains("\nrate: ") && !instructions.contains("\nlend: "))
+    }
+
+    /// The same action for two things is two choices, and the same thing twice
+    /// is one.
+    @Test func aChoiceIsAnActionForAThing() async throws {
+        let (engine, _, _, _) = makeTwice([picked("return", "Emma"), part(1), again("return", "The Hobbit"), again("none")])
+        let answer = await record(engine.ask("Emma or The Hobbit is back.")).answer
+        #expect(answer?.choices?.map(\.title) == ["Mark as Returned: Emma", "Mark as Returned: The Hobbit"])
+    }
+
+    /// A question to the second reading, or an order for nothing the list has,
+    /// leaves what the first has: sure of it is neither.
+    @Test(arguments: [[part(1, kind: "question")], [part(3), again("none")], [part(3), again("undo")]])
+    func aSecondReadingWithNoActionLeavesTheFirsts(forms: [Result<String, any Error>]) async throws {
+        let (engine, _, log, _) = makeTwice([picked("clear")] + forms + [again("none")])
+        let answer = await record(engine.ask("Clear it all.")).answer
+        #expect(answer?.text == AskOrderLines.didYouMeanThis && answer?.followUps == ["Clear the History", AskOrderLines.none(of: 1)])
+        #expect(outcomes(log) == [.unsure(["clear"])])
+    }
+
+    // MARK: - What can't be done
+
+    /// Said to be so by the second reading and by the check, it gets neither a
+    /// card nor a choice. By one of them alone it is still to choose from.
+    @Test(arguments: [true, false])
+    func whatCantBeDoneIsNoChoice(checkAgrees: Bool) async throws {
+        let (engine, _, log, _) = makeTwice(
+            [picked("lend", "Emma"), part(1), again("sell", "Emma"), checked(checkAgrees ? "sell" : "lend"), again("return", "Emma")], checks: true
+        )
+        let answer = try #require(await record(engine.ask("Sell Emma.")).answer)
+        #expect(answer.proposal == nil)
+        #expect((answer.leadsToActions == true) == checkAgrees && (answer.choices == nil) == checkAgrees)
+        #expect(outcomes(log) == [checkAgrees ? .uncovered("sell") : .unsure(["lend", "return"])])
+        if checkAgrees { #expect(answer.text == "Selling is done in the shop.") }
+    }
+
+    // MARK: - One fails, or both
+
+    /// Refused, cut off or with a form that isn't whole at either step, the
+    /// second reading says nothing, and one alone isn't sure of it: what it read
+    /// is offered, with no wait for another. The check goes on.
+    @Test(arguments: [0, 1], [AskTokenCapReached.fillCap, URLError(.badServerResponse), CancellationError(), nil] as [(any Error)?])
+    func aFailedSecondReadingLeavesAChoice(step: Int, failure: (any Error)?) async throws {
+        let failed: Result<String, any Error> = failure.map { .failure($0) } ?? .success("{}")
+        let (engine, session, log, _) = makeTwice(
+            [picked("clear")] + (step == 0 ? [failed] : [part(2), failed]) + [checked("clear")], checks: true
+        )
+        let recording = await record(engine.ask("Clear the history."))
+        #expect(recording.error == nil && recording.answer?.choices?.map(\.title) == ["Clear the History"])
+        #expect(outcomes(log) == [.unsure(["clear"])])
+        #expect(session.formPrompts.withLock { $0 }.count == step + 3)
+        let line = try #require(log.routings.withLock { $0 }.first { $0.contains("a second time") })
+        if let failure { #expect(line.hasSuffix(AskTriage.tag(for: failure))) }
+    }
+
+    /// With the first gone, nothing says that it was an order: it is the
+    /// session's, and there is no second.
+    @Test func aFailedFirstReadingLeavesTheRequestToTheSession() async throws {
+        let (engine, session, log, _) = makeTwice([.failure(URLError(.badServerResponse)), part(1), again("lend")])
+        #expect(await record(engine.ask("Lend Emma.")).answer?.text == "Three of them.")
+        #expect(session.formPrompts.withLock { $0 }.count == 1)
+        guard case .failed = outcomes(log).first else { Issue.record("not a failure"); return }
+    }
+
+    // MARK: - Time
+
+    /// Both steps of the second reading have the time of one form.
+    @Test func aSlowSecondReadingIsLetGoOf() async throws {
+        let clock = TestClock()
+        let (engine, session, log, _) = makeTwice([picked("clear"), part(2), again("clear")], clock: clock)
+        session.formHold.arm()
+        async let recording = record(engine.ask("Clear the history."))
+        await session.formHold.isReached()
+        session.formHold.release(holdingTheNext: true)
+        await session.formHold.isReached()
+        clock.advance(by: AskFormFiller.limit - .seconds(1))
+        session.formHold.release(holdingTheNext: true)
+        await session.formHold.isReached()
+        clock.advance(by: .seconds(1))
+        #expect(await recording.answer?.followUps == ["Clear the History", AskOrderLines.none(of: 1)])
+        #expect(log.picks.withLock { $0 } == [AskPickReport(outcome: .unsure(["clear"]), duration: AskFormFiller.limit)])
+        session.formHold.release()
+    }
+
+    /// The turn's deadline falls between them: it ends as any that ran out of
+    /// time does, with no choice from the half that was read.
+    @Test func theDeadlineBetweenTheReadingsEndsTheTurn() async throws {
+        let clock = TestClock()
+        let (engine, session, log, _) = makeTwice([picked("clear"), part(2), again("clear")], clock: clock)
+        session.formHold.arm()
+        async let recording = record(engine.ask("Clear the history."))
+        await session.formHold.isReached()
+        session.formHold.release(holdingTheNext: true)
+        await session.formHold.isReached()
+        clock.advance(by: .seconds(45))
+        #expect(await recording.askError == .couldNotAnswer)
+        #expect(outcomes(log).isEmpty)
+        session.formHold.release()
+        // Try Again reads it afresh.
+        session.forms.withLock { $0 = [picked("clear"), part(2), again("clear")] }
+        #expect(request(on: await record(engine.ask("Clear the history.")))?.action == "clear")
+    }
+
+    /// Something else asked while the second reading is on is the one answered,
+    /// and nothing of the first comes up.
+    @Test func aRequestDuringTheSecondReadingIsTheOneRead() async throws {
+        let (engine, session, log, _) = makeTwice([picked("clear"), .success(#"{"kind":"question"}"#)])
+        session.formHold.arm()
+        async let first = record(engine.ask("Clear the history."))
+        await session.formHold.isReached()
+        session.formHold.release(holdingTheNext: true)
+        await session.formHold.isReached()
+        async let second = record(engine.ask("Who has Dune?"))
+        #expect(await first.answer == nil)
+        session.formHold.release()
+        #expect(await second.answer?.text == "Three of them.")
+        #expect(outcomes(log) == [.question])
+    }
+
+    // MARK: - Choosing one
+
+    /// The one chosen is an order from there: its values are read from the
+    /// request, and it is a card, with nothing done.
+    @Test func theOneChosenIsItsCard() async throws {
+        let books = BookActions()
+        let (engine, session, log, _) = makeTwice(
+            [picked("rate", "Emma"), part(1), again("return", "Emma"), again("delete", "Emma"), filled(#"{"stars":4}"#)], books: books
+        )
+        _ = await record(engine.ask("Four for Emma."))
+        let card = await record(engine.ask("Rate: Emma"))
+        #expect(request(on: card) == AskActionRequest(action: "rate", values: ["book": .text("emma"), "stars": .number(4)]))
+        #expect(outcomes(log).last == .skipped(.choice))
+        #expect(session.formPrompts.withLock { $0 }.last?.contains("Four for Emma.") == true && books.done.isEmpty)
+    }
+
+    /// What it still needs has a form, with what was said in it. The chat asks
+    /// too, for a reader who closes that.
+    @Test func whatTheChosenOneNeedsIsAskedForInItsForm() async throws {
+        let (engine, _, _, _) = makeTwice([
+            picked("rate", "Emma"), part(1), again("return", "Emma"), again("delete", "Emma"), filled("{}"), picked("return"), part(1), again("return")
+        ])
+        _ = await record(engine.ask("Emma."))
+        let answer = try #require(await record(engine.ask("Rate: Emma")).answer)
+        #expect(answer.form == AskActionRequest(action: "rate", values: ["book": .text("emma")]))
+        #expect(answer.followUps == ["1", "2", "3", "4", "5"])
+        // Only of one they chose: any other order is asked about in the chat.
+        #expect(await record(engine.ask("It is back.")).answer?.form == nil)
+        // It is for the screen it was chosen on, and isn't saved.
+        let saved = try JSONDecoder().decode(AskAnswer<FakeRow>.self, from: try JSONEncoder().encode(answer))
+        #expect(saved.form == nil && saved.followUps == answer.followUps)
+    }
+
+    /// Two things of that name are the reader's to tell apart in the chat, which
+    /// has the two, where a form has every book.
+    @Test func whichOfTwoThingsHasNoForm() async throws {
+        let books = BookActions([.init(id: "a", title: "Dune", year: "1965"), .init(id: "b", title: "Dune", year: "2003")])
+        let (engine, _, _, _) = makeTwice([picked("rate", "Dune"), part(1), again("lend", "Dune"), again("clear")], books: books)
+        #expect(await record(engine.ask("Dune.")).answer?.choices?.map(\.title) == ["Rate", "Mark as Lent", "Clear the History"])
+        let answer = await record(engine.ask("Rate")).answer
+        #expect(answer?.followUps == ["Dune (1965)", "Dune (2003)"] && answer?.form == nil)
+    }
+
+    /// Typed, "the second one" is the model's to tell, and what it can't tell is
+    /// asked again.
+    @Test func aChoiceCanBeSaidInWords() async throws {
+        let (engine, session, _, seam) = makeTwice([
+            picked("rate", "Emma"), part(1), again("return", "Emma"), again("delete", "Emma"),
+            picked("answer"), .failure(URLError(.badServerResponse)), picked("answer"), checked("second")
+        ])
+        let offered = await record(engine.ask("Emma.")).answer
+        #expect(await record(engine.ask("The second one.")).answer?.choices == offered?.choices)
+        #expect(request(on: await record(engine.ask("The second one.")))?.action == "return")
+        let instructions = try #require(seam.instructionsSeen.withLock { $0 }.last)
+        #expect(instructions.hasSuffix("first: Rate: Emma\nsecond: Mark as Returned: Emma\nthird: Delete Books: Emma\nnone: none of these"))
+        #expect(session.prompts.withLock { $0 }.isEmpty)
+    }
+
+    /// Asked something else, the chat has moved on, and the choice is no
+    /// answer any more.
+    @Test func aChoiceIsForTheNextRequestAlone() async throws {
+        let question = picked("none", kind: "question")
+        let (engine, _, log, _) = makeTwice([picked("clear"), part(1), again("lend"), again("delete"), question, question])
+        _ = await record(engine.ask("Clear it."))
+        _ = await record(engine.ask("Who has Dune?"))
+        #expect(await record(engine.ask("Clear the History")).answer?.text == "Three of them.")
+        #expect(outcomes(log) == [.unsure(["clear", "lend", "delete"]), .question, .question])
+    }
+
+    // MARK: - None of these
+
+    /// The session answers the request, as if none had been offered: by the
+    /// last row's words or by the request once more, which is what AskUI sends.
+    /// Asked again, as Try Again does, it isn't offered anything either.
+    @Test(arguments: [none, "Clear the history."])
+    func noneOfTheseIsTheSessionsToAnswer(reply: String) async throws {
+        let (engine, session, log, _) = makeTwice([.success(#"{"kind":"question"}"#), picked("clear"), part(1), again("lend"), again("delete")])
+        _ = await record(engine.ask("Who has Dune?"))
+        _ = await record(engine.ask("Clear the history."))
+        #expect(await record(engine.ask(reply)).answer?.text == "Three of them.")
+        let prompt = try #require(session.prompts.withLock { $0 }.last)
+        #expect(prompt.contains(AskPrompt.fencedQuestion("Clear the history.")) && !prompt.contains(Self.none))
+        let seed = try #require(session.seededRecords.withLock { $0 }.last?.record)
+        #expect(seed.count == 1 && seed.allSatisfy { $0.prompt.contains("Who has Dune?") })
+        #expect(await record(engine.ask("Clear the history.")).answer?.text == "Three of them.")
+        #expect(outcomes(log).suffix(2) == [.skipped(.choice), .skipped(.choice)])
+        #expect(session.formPrompts.withLock { $0 }.count == 5)
+    }
+
+    /// A request in the very words of a row is that action when the row is
+    /// tapped, and the last row's words are still none of them.
+    @Test(arguments: [true, false]) func aRowInTheRequestsOwnWordsCanBeChosen(chooses: Bool) async throws {
+        let (engine, _, _, _) = makeTwice([picked("clear"), part(1), again("lend"), again("none")])
+        #expect(await record(engine.ask("Clear the History")).answer?.choices?.first?.title == "Clear the History")
+        let recording = await record(engine.ask(chooses ? "Clear the History" : Self.none))
+        #expect(request(on: recording)?.action == (chooses ? "clear" : nil))
+        #expect(recording.answer?.text == (chooses ? "" : "Three of them."))
+    }
+
+    /// Declined, and something else asked, the same request later is read again.
+    @Test func aDeclinedRequestIsReadAgainLater() async throws {
+        let question: Result<String, any Error> = .success(#"{"kind":"question"}"#)
+        let (engine, _, log, _) = makeTwice([
+            picked("clear"), part(1), again("lend"), again("none"), question, picked("clear"), part(2), again("clear")
+        ])
+        for request in ["Clear it.", Self.none, "Who has Dune?"] { _ = await record(engine.ask(request)) }
+        #expect(request(on: await record(engine.ask("Clear it.")))?.action == "clear")
+        #expect(outcomes(log).last == .order("clear"))
+    }
+
+    // MARK: - A chat opened again
+
+    /// What was offered is saved with the answer, and a chat left on it can be
+    /// told which, by the request it was offered for.
+    @Test func aChatOpenedAgainCanStillBeToldWhich() async throws {
+        let books = BookActions()
+        let (before, _, _, _) = makeTwice([picked("rate", "Emma"), part(1), again("return", "Emma"), again("delete", "Emma")], books: books)
+        let answer = try #require(await record(before.ask("Four for Emma.")).answer)
+        let saved = try JSONDecoder().decode(AskAnswer<FakeRow>.self, from: try JSONEncoder().encode(answer))
+        #expect(saved == answer && saved.choices?.count == 3)
+
+        let (engine, session, log, _) = makeTwice([filled(#"{"stars":4}"#)], books: books)
+        await engine.resume(from: [AskThreadTail(question: "Four for Emma.", answer: saved)])
+        #expect(request(on: await record(engine.ask("Rate: Emma")))?.values == ["book": .text("emma"), "stars": .number(4)])
+        #expect(session.formPrompts.withLock { $0 }.last?.contains("Four for Emma.") == true)
+        #expect(outcomes(log) == [.skipped(.choice)])
+    }
+
+    /// A thread keeps a request as it was written, and the engine asks it without
+    /// what draws nothing: said again, it is still that request.
+    @Test func noneOfTheseIsSoInAChatOpenedAgain() async throws {
+        let books = BookActions(), written = "Four for \u{200F}Emma. " + String(repeating: "Please. ", count: 100)
+        let (before, _, _, _) = makeTwice([picked("rate", "Emma"), part(1), again("return", "Emma"), again("none")], books: books)
+        let answer = try #require(await record(before.ask(written)).answer)
+        let (engine, session, log, _) = makeTwice([], books: books)
+        await engine.resume(from: [AskThreadTail(question: written, answer: answer)])
+        #expect(await record(engine.ask(written)).answer?.text == "Three of them.")
+        #expect(outcomes(log) == [.skipped(.choice)] && session.formPrompts.withLock { $0 }.isEmpty)
+        let seeds = session.seededRecords.withLock { $0.map(\.record.count) }
+        #expect(seeds.allSatisfy { $0 == 0 })
+    }
+
+    /// One the app no longer has is no choice any more, and with none left
+    /// there is nothing to answer.
+    @Test func whatTheAppNoLongerHasIsNoChoice() throws {
+        let books = BookActions(), kept = ["rate", "gone"].map {
+            AskActionChoice(title: $0, systemImage: "book", action: $0, thing: "", isFirstOfSeveral: false)
+        }
+        let question = try #require(AskOrderQuestion(restoring: kept, of: "Emma.", in: books.actions))
+        #expect(question.choices.map(\.title) == ["rate", AskOrderLines.none(of: 1)])
+        #expect(AskOrderQuestion(restoring: [kept[1]], of: "Emma.", in: books.actions) == nil)
+    }
+
+    // MARK: - The words' own list
+
+    /// The words can be for other actions than the list has: one it leaves out
+    /// is never offered, and one only it has is run and undone like any.
+    @Test func theWordsCanHaveAListOfTheirOwn() async throws {
+        let books = BookActions(), all = books.actions.list.actions
+        let spoken = AskAction(
+            id: "tidy", title: "Tidy Up", guide: "tidy the shelves", systemImage: "book", needs: .nothing,
+            change: { .changed("Tidied.", undo: "before") }, undo: { (_: String) in .undone }
+        )
+        var domain = FakeDomain()
+        domain.chatActions = AskChatActions(
+            AskActionList { all }, inWords: AskActionList { all.filter { $0.id != "clear" }; spoken.known(as: "clean") }
+        )
+        let actions = try #require(domain.chatActions)
+        #expect(actions.mistakes.isEmpty && actions.names.contains("clean") && !actions.names.contains("clear"))
+        #expect(actions.list["clear"] != nil && actions.list["tidy"] == nil)
+        let (engine, seam, _) = makeEngine(domain: domain, states: [.serving(.onDevice)], warmsBetweenTurns: false)
+        seam.session(for: .onDevice).forms.withLock { $0 = [picked("clean")] }
+        let card = try #require(await record(engine.ask("Tidy up.")).answer?.proposal)
+        let done = try await domain.performWithUndo(card)
+        #expect(done.line == "Tidied.")
+        #expect(try await domain.undo(done, of: card) == nil)
+    }
+
+    /// One action is one, whichever list has it.
+    @Test func anActionInBothListsNeedsTheSame() {
+        let books = BookActions()
+        let other = AskAction(id: "rate", title: "Rate", systemImage: "star", needs: .nothing, opens: .page)
+        #expect(AskChatActions(books.actions.list, inWords: AskActionList { other }).mistakes == [
+            "rate needs something else in the words' own list (AskChatActions.words)"
+        ])
+    }
+}
+
+#endif

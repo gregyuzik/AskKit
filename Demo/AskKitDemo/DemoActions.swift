@@ -21,12 +21,12 @@ nonisolated struct DemoLibraryActions: Sendable {
 
     var all: AskActionList {
         AskActionList {
-            AskActionSection("Loans") {
+            AskActionSection("Loans", guide: "lending books and getting them back") {
                 lend
                 takeBack
                 loanLength
             }
-            AskActionSection("Your Things") {
+            AskActionSection("Your Things", guide: "one of their things: its rating, notes and details, when it is suggested, packing it") {
                 review
                 rate
                 note
@@ -36,7 +36,7 @@ nonisolated struct DemoLibraryActions: Sendable {
                 rest
                 pack
             }
-            AskActionSection("The Library") {
+            AskActionSection("The Library", guide: "the whole library: its name and order, a new shelf, the daily pick and quiet hours") {
                 shelf
                 libraryName
                 years

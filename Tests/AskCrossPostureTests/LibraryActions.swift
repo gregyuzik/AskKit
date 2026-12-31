@@ -271,6 +271,23 @@ nonisolated extension LibraryActions {
 }
 
 nonisolated extension LibraryActions {
+    /// All of it to choose from, and less of it in words.
+    var withFewerWords: AskChatActions {
+        AskChatActions(
+            all,
+            inWords: AskActionList {
+                AskActionSection(String(localized: "Your Books"), guide: "lending a book and keeping one aside") {
+                    lend
+                    hold.known(as: "keep_aside")
+                }
+                AskActionSection(String(localized: "The Library")) { statistics }
+            },
+            uncovered: forChat.uncovered
+        )
+    }
+}
+
+nonisolated extension LibraryActions {
     /// The list to choose from, and no request read for an order.
     var toChooseFrom: AskChatActions { AskChatActions(all, readsOrders: .never) }
 

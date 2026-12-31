@@ -29,10 +29,12 @@ nonisolated enum AskPickWords {
 
     /// The pick's instructions: the closed list, one line each. What each
     /// field is for is in the form's schema, which the prompt carries.
-    static func pickInstructions(for actions: AskChatActions, afterAsking: Bool) -> String {
+    ///
+    /// - Parameter names: the actions to choose from, or nil for all of them.
+    static func pickInstructions(for actions: AskChatActions, among names: [String]? = nil, afterAsking: Bool) -> String {
         let lines = ["\(none): only asks a question, wants no change"]
             + (afterAsking ? ["\(answer): answers what the app just asked them"] : [])
-            + actions.names.map { line(for: $0, in: actions) }
+            + (names ?? actions.names).map { line(for: $0, in: actions) }
             + actions.uncovered.map(line(for:)) + [
                 "\(undo): only says to undo the last change (\(AskOrderLines.undoThis))",
                 "\(undoAll): says to undo everything, all the changes (\(AskOrderLines.undoThese))"
@@ -54,6 +56,22 @@ nonisolated enum AskPickWords {
     }
 
     private static func line(for uncovered: AskUncoveredAction) -> String { "\(uncovered.id): \(uncovered.guide)" }
+
+    // MARK: The second reading
+
+    /// The instructions for telling which part of the app an order is for.
+    static func partInstructions(for parts: [AskActionPart]) -> String {
+        "Say which part of the app the person's request is for.\n\n" + parts.map { "\($0.id): \($0.line)" }.joined(separator: "\n")
+    }
+
+    /// What `section` is, in English, and in brackets its title, for the
+    /// reason an action's is there. One the app said nothing of is what can be
+    /// done in it.
+    static func line(for section: AskActionSection, named names: [String]) -> String {
+        (section.guide ?? names.map { $0.replacing("_", with: " ") }.joined(separator: ", ")) + (section.title.map { " (\($0))" } ?? "")
+    }
+
+    // MARK: The check
 
     /// The check's instructions: the action an order was read as, beside what
     /// the app said it can't do. Nothing else is in the list, so the model has
@@ -91,6 +109,17 @@ nonisolated enum AskPickWords {
         }
         return line("The last card offered", offered) + (AskContinuation.referentLine(titles) ?? "")
             + line("The app just asked them", asked) + "The person says: " + AskPrompt.fencedQuestion(request)
+    }
+
+    // MARK: Which of a few
+
+    /// The ids of the actions the reader was offered, by their places, which is
+    /// how they are spoken of: "the second one".
+    static let places = ["first", "second", "third"]
+
+    /// The instructions for telling which of those a typed answer means.
+    static func choiceInstructions(for choices: [(id: String, title: String)]) -> String {
+        "Say which of these the person means.\n\n" + choices.map { "\($0.id): \($0.title)" }.joined(separator: "\n") + "\n\(none): none of these"
     }
 
     // MARK: The values

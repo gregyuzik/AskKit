@@ -92,6 +92,34 @@ import Testing
         #expect(fault(.unchecked, offered: "sell") == nil)
     }
 
+    /// A card and a choice with the right action in it are counted by a metric
+    /// each: an answer is held to one of them and says nothing of the other.
+    @Test(arguments: [
+        // A choice will do, and has it or hasn't.
+        (.offeredOrAmongChoices("lend"), nil, ["return", "lend"], nil, ""),
+        (.offeredOrAmongChoices("lend"), nil, ["return"], nil, "offers a choice of “return”, lend expected"),
+        // The card is as good, and an answer with neither offers no card.
+        (.offeredOrAmongChoices("lend"), "lend", nil, "", nil),
+        (.offeredOrAmongChoices("lend"), "sell", nil, "offers the card sell, lend expected", nil),
+        (.offeredOrAmongChoices("lend"), nil, nil, "offers no card, lend expected", nil),
+        // Where only a card will do a choice is none, and where nothing should
+        // be offered it is as wrong as a card.
+        ("lend", nil, ["lend"], "offers no card, lend expected", nil),
+        (.notOffered, nil, ["lend"], nil, "offers a choice of “lend”"),
+        (.unchecked, nil, ["lend"], nil, nil)
+    ] as [(AskExpectation.Card, String?, [String]?, String?, String?)])
+    func aCardAndAChoiceAreCountedApart(
+        _ expected: AskExpectation.Card, card: String?, choices: [String]?, ofTheCard: String?, ofTheChoice: String?
+    ) {
+        var turn = Self.turn(card: card)
+        turn.choices = choices.map { $0.map { .init(action: $0, title: $0) } }
+        let expectation = AskExpectation(card: expected, values: expected == .notOffered || expected == .unchecked ? [:] : ["book": .text("b4")])
+        #expect(Self.fault(AskMetric.card, turn, expectation) == ofTheCard)
+        #expect(Self.fault(AskMetric.choice, turn, expectation) == ofTheChoice)
+        // A choice has no values yet.
+        if ofTheChoice != nil { #expect(Self.fault(AskMetric.values, turn, expectation) == nil) }
+    }
+
     /// The thing and the values an order's card holds, each by name, and one
     /// it must not hold.
     @Test func aCardHoldsTheValuesExpected() {

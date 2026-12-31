@@ -47,6 +47,17 @@ hand-offs say that they were opened, as before.
   from, so "put the drill up for sale" is told that it can't be done here in place of a card for whatever came
   closest. A check that fails leaves the order as it was. A question is read once, as before, and an app that names
   nothing it can't do runs no check.
+- **An order for one of many actions is read twice, and where it isn't clear the reader chooses**
+  ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). With 16 actions or more, in two sections or more, the second reading
+  goes by the sections. Where both come to one action it is the card, as before. Where they don't, the chat asks "Did you
+  mean one of these?", with up to three actions to tap and a last one for none of them, which the chat then answers. One
+  that is tapped leads to its card, or to its form with what was said filled in, and nothing is done by the tap. A
+  question is read once, as before. `AskActionSection` takes a `guide` for the model, `AskExpectation.Card` has a case
+  for a card or a choice (`offeredOrAmongChoices`) with a metric of its own (`AskMetric.choice`), and
+  `AskPickReport.Outcome` one for an order that isn't clear (`unsure`).
+- **The words can have a list of their own** (`AskChatActions(_:inWords:uncovered:readsOrders:)`,
+  [docs/ACTIONS.md](docs/ACTIONS.md#words-for-fewer-actions-than-the-list)): an action can be on the list to choose from
+  and not be offered for words, or be known to the model by another name there.
 - **Several actions can share one name in the pick** (`AskAction.known(as:)`,
   [docs/ACTIONS.md](docs/ACTIONS.md#one-verb-for-several-actions)): "mute" for a service and for a part of one. The
   model chooses the name, and AskKit the action, by the thing that was named or by whether a length or hours were
