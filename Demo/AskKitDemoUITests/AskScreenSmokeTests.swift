@@ -2590,12 +2590,17 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
     /// Open the list of actions from the bar and choose the one titled `title`.
     @MainActor
-    private func choose(_ title: String, in app: XCUIApplication) {
+    private func choose(_ title: String, submitting: Bool = false, in app: XCUIApplication) {
         let actions = app.buttons[Ids.actions]
         XCTAssertTrue(actions.waitForExistence(timeout: uiTimeout), "The bar has the list.")
         actions.tap()
         XCTAssertTrue(element(Ids.actionList, in: app).waitForExistence(timeout: uiTimeout))
-        found(title, among: Ids.actionRow, in: app).tap()
+        let row = found(title, among: Ids.actionRow, in: app)
+        if submitting {
+            app.searchFields.firstMatch.typeText("\n")
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout), "Return on the search puts its keyboard away.")
+        }
+        row.tap()
     }
 
     /// The row a search of the list on screen leaves for `title`.
@@ -2655,18 +2660,125 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         choose("Add a note", in: app)
         found("The Peregrine", among: Ids.actionThing, in: app).tap()
+        fillInTheText("Hawks", in: app)
+        waitForTheKeyboard(in: app)
+        goOn(in: app)
+        expectTheListGone(in: app)
+    }
+
+    /// And minimized on iPad, for a name typed after a year chosen from a menu,
+    /// with the search of the list ended by Return.
+    @MainActor
+    func testTheListStaysClosedAfterReturnATextAndAMenu() {
+        fillInAShelf(submitting: true)
+    }
+
+    /// The same with the search's own keyboard still up as the row is tapped.
+    @MainActor
+    func testTheListStaysClosedAfterATextAndAMenu() {
+        fillInAShelf(submitting: false)
+    }
+
+    /// The same for a form of one text and nothing else.
+    @MainActor
+    func testTheListStaysClosedAfterReturnAndATextAlone() {
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
+        choose("Name the library", submitting: true, in: app)
+        typeWithTheKeyboardMinimized("Hawks", in: app)
+        goOn(in: app)
+        expectTheListGone(in: app)
+        bringTheKeyboardBack(in: app)
+    }
+
+    @MainActor
+    func testReturnEndsTheTypingOfAName() {
+        let app = launchScripted()
+        choose("Name the library", in: app)
+        fillInTheText("Hawks\n", in: app)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout), "The typing has ended.")
+        XCTAssertEqual(theTextField(in: app).value as? String, "Hawks")
+    }
+
+    @MainActor
+    func testReturnStartsALineInANote() {
+        let app = launchScripted()
+        choose("Add a note", in: app)
+        found("The Peregrine", among: Ids.actionThing, in: app).tap()
+        fillInTheText("Hawks\nOwls", in: app)
+        XCTAssertEqual(theTextField(in: app).value as? String, "Hawks\nOwls")
+    }
+
+    /// Choose a year for a new shelf, and then type its name.
+    @MainActor
+    private func fillInAShelf(submitting: Bool) {
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
+        choose("New shelf", submitting: submitting, in: app)
+        element(Ids.actionForm, in: app).buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Which year?")).firstMatch.tap()
+        let year = app.buttons["1953"]
+        XCTAssertTrue(year.waitForExistence(timeout: uiTimeout), "The menu is open.")
+        year.tap()
+        typeWithTheKeyboardMinimized("Hawks", in: app)
+        goOn(in: app)
+        expectTheListGone(in: app)
+        bringTheKeyboardBack(in: app)
+    }
+
+    /// Type in the form's one text field with iPad's keyboard put away to its
+    /// bar by its own key, as it is beside a hardware keyboard. An iPhone's has
+    /// no such key, and stays up.
+    ///
+    /// The simulator keeps it so for every app and later test, until
+    /// `bringTheKeyboardBack(in:)`.
+    @MainActor
+    private func typeWithTheKeyboardMinimized(_ text: String, in app: XCUIApplication) {
+        let field = theTextField(in: app)
+        field.tap()
+        if runsOnAnIPad {
+            let hide = app.keyboards.buttons["Hide keyboard"], bar = app.buttons["Keyboard"]
+            XCTAssertTrue(hide.waitForExistence(timeout: 3) || bar.exists, "The keyboard has the key that puts it away.")
+            if hide.exists { hide.tap() }
+            XCTAssertTrue(bar.waitForExistence(timeout: uiTimeout), "The keyboard is its bar alone.")
+        }
+        field.typeText(text)
+    }
+
+    /// Have iPad's software keyboard come up whole again, from the bar it was
+    /// put away to.
+    @MainActor
+    private func bringTheKeyboardBack(in app: XCUIApplication) {
+        guard runsOnAnIPad else { return }
+        app.buttons[Ids.actions].tap()
+        app.searchFields.firstMatch.tap()
+        app.buttons["Keyboard"].tap()
+        app.buttons["Show Keyboard"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout), "The keyboard is whole again.")
+    }
+
+    /// Type in the form's one text field.
+    @MainActor
+    private func fillInTheText(_ text: String, in app: XCUIApplication) {
+        let field = theTextField(in: app)
+        field.tap()
+        field.typeText(text)
+    }
+
+    /// The form's one text field, which is a text view where it has several
+    /// lines.
+    @MainActor
+    private func theTextField(in app: XCUIApplication) -> XCUIElement {
         let form = element(Ids.actionForm, in: app)
         XCTAssertTrue(form.waitForExistence(timeout: uiTimeout))
-        let note = form.descendants(matching: .any).matching(NSPredicate(
+        return form.descendants(matching: .any).matching(NSPredicate(
             format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
         )).firstMatch
-        note.tap()
-        note.typeText("Hawks")
-        waitForTheKeyboard(in: app)
+    }
+
+    /// Tap Continue once the form can be gone on with.
+    @MainActor
+    private func goOn(in app: XCUIApplication) {
         let goOn = app.buttons[Ids.actionContinue]
         XCTAssertTrue(goOn.wait(for: \.isEnabled, toEqual: true, timeout: uiTimeout))
         goOn.tap()
-        expectTheListGone(in: app)
     }
 
     @MainActor

@@ -24,7 +24,9 @@ final class DemoChoices {
         var pickTime: AskClockTime?
         var loanLength: Duration?
         private var purchasesByThing: [String: Purchase]?
+        var libraryName: String?
         private var occasionsByThing: [String: [Occasion]]?
+        private var shelvesMade: [Shelf]?
 
         var purchases: [String: Purchase] {
             get { purchasesByThing ?? [:] }
@@ -36,12 +38,31 @@ final class DemoChoices {
             get { occasionsByThing ?? [:] }
             set { occasionsByThing = newValue }
         }
+
+        var shelves: [Shelf] {
+            get { shelvesMade ?? [] }
+            set { shelvesMade = newValue }
+        }
     }
 
     /// When something was bought, and where.
     nonisolated struct Purchase: Codable, Equatable, Sendable {
         let day: AskDay
         let shop: String?
+    }
+
+    /// A shelf for the things of one year.
+    nonisolated struct Shelf: Codable, Equatable, Sendable {
+        let name: String
+        let year: Year
+
+        nonisolated struct Year: RawRepresentable, Codable, Equatable, Sendable {
+            let rawValue: Int
+
+            static let all = (1950 ... 2019).map(Year.init)
+
+            var name: String { String(rawValue) }
+        }
     }
 
     nonisolated static let usualPickTime: AskClockTime = {
@@ -136,6 +157,7 @@ struct DemoChoicesSection: View {
             + each(values.occasions) { "\($0) is good for \($1.map { $0.name.lowercased() }.formatted(.list(type: .and)))" }
             + each(values.rests) { "\($0) rests until \($1.formatted(date: .abbreviated, time: .omitted))" }
             + (values.bag.isEmpty ? [] : ["In the bag: " + values.bag.compactMap { DemoRow.withID($0)?.title }.formatted(.list(type: .and))])
+            + (values.libraryName.map { ["The library is called \($0)"] } ?? []) + values.shelves.map { "Shelf for \($0.year.name): \($0.name)" }
             + (values.order == .year ? [] : ["Sorted \(values.order.name.lowercased())"]) + (values.dailyPick ? ["A pick every day"] : [])
             + (values.quietHours.map { ["Quiet from \($0.from.shown) to \($0.until.shown)"] } ?? [])
             + (values.pickTime.map { ["The daily pick at \($0.shown)"] } ?? [])

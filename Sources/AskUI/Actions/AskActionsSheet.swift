@@ -15,25 +15,25 @@ import SwiftUI
 /// on one is the way on. Anything else opens a form, and one that needs nothing
 /// goes straight on.
 ///
-/// The sheet closes as the card goes on the thread behind it. For an action that
-/// opens something of the app's, the screen opens that once the sheet has gone
-/// (`onCard`).
+/// The sheet closes as the card goes on the thread behind it (`onCard`). For an
+/// action that opens something of the app's, the screen opens that once the
+/// sheet has gone.
+///
+/// **It keeps nothing of its own**, since SwiftUI can build it again while it is
+/// up: where the reader is outlives it (`AskActionsVisit`), and what presents
+/// the sheet closes it.
 struct AskActionsSheet<Domain: AskDomain>: View {
     let store: AskConversationStore<Domain>
     /// Whether the app takes what a card opens (`askDraftOpener`).
     let opens: Bool
-    /// The turn the card is on, as the sheet is about to close.
-    let onCard: (AskTurn<Domain.Row>) -> Void
+    @Bindable var visit: AskActionsVisit
+    /// The card is on the thread: closes the sheet.
+    let onCard: () -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var path: [AskActionPage] = []
-    @State private var form: AskActionForm?
-    /// Why the way on from a page with no room to say it was refused.
-    @State private var refusal: String?
-    @State private var showsRefusal = false
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: $visit.path) {
             AskActionChooser(actions: { store.domain.chatActions }, opens: opens, onChoose: choose)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -43,17 +43,12 @@ struct AskActionsSheet<Domain: AskDomain>: View {
                 }
                 .navigationDestination(for: AskActionPage.self, destination: destination)
         }
-        .alert(refusal ?? "", isPresented: $showsRefusal) {}
+        .alert(visit.refusal ?? "", isPresented: $visit.showsRefusal) {}
         #if os(macOS)
         // As the list of chats has: a sheet on the Mac is as big as its content
         // asks, and a list asks for no height (`AskThreadHistorySheet`).
         .frame(minWidth: 420, idealWidth: 480, minHeight: 340, idealHeight: 480)
         #endif
-        // Back from the page they went on from, while the app was answering.
-        .onChange(of: path) { before, now in
-            if now.count < before.count, form?.isGoingOn == true { form?.leave() }
-        }
-        .onDisappear { form?.leave() }
     }
 
     @ViewBuilder
@@ -69,17 +64,16 @@ struct AskActionsSheet<Domain: AskDomain>: View {
     }
 
     private func choose(_ action: AskAnyAction) {
-        form?.leave()
         let form = AskActionForm(
             action, from: { [store] in store.domain.chatActions },
             offer: { [store] card, titles in await store.offer(card, about: titles) != nil }
         )
-        self.form = form
+        visit.turn(to: form)
         guard let first = form.needs.first else {
             Task { await goOn(with: form, settlingFirst: true) }
             return
         }
-        path = [first.kind.isThing && !first.isOptional ? .things(first.name, of: form, leadsOn: true) : .form(form)]
+        visit.path = [first.kind.isThing && !first.isOptional ? .things(first.name, of: form, leadsOn: true) : .form(form)]
     }
 
     /// The reader has chosen a thing, or all of several: back to the form they
@@ -88,27 +82,22 @@ struct AskActionsSheet<Domain: AskDomain>: View {
     private func chose(in form: AskActionForm, leadsOn: Bool) {
         if !leadsOn {
             // Once, though a second tap can come before the list has gone.
-            if case .things = path.last { path.removeLast() }
+            if case .things = visit.path.last { visit.path.removeLast() }
         } else if form.needs.count > 1 {
-            path.append(.form(form))
+            visit.path.append(.form(form))
         } else {
             Task { await goOn(with: form, settlingFirst: true) }
         }
     }
 
     private func goOn(with form: AskActionForm, settlingFirst: Bool = false) async {
-        let page = path
-        if await form.goOn(settlingFirst: settlingFirst) {
-            if let turn = store.turns.last { onCard(turn) }
-            return dismiss()
-        }
+        let page = visit.path
+        if await form.goOn(settlingFirst: settlingFirst) { return onCard() }
         // Nothing is said of what the reader has turned away from.
-        guard self.form === form, path == page else { return }
+        guard visit.form === form, visit.path == page else { return }
         // The form's own page says it under what it is about.
-        if case .form = path.last { return }
-        guard let why = form.refusal ?? form.refusals.values.first else { return }
-        refusal = why
-        showsRefusal = true
+        if case .form = visit.path.last { return }
+        if let why = form.refusal ?? form.refusals.values.first { visit.refuse(why) }
     }
 }
 

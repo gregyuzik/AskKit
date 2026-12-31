@@ -1418,6 +1418,12 @@ under the control it is about. Going on lists the things again, so one deleted m
 a card, and then the action's own check has the last word. A form gone back from or closed midway puts nothing on the
 thread, though the app was still answering, and a second tap on Continue does nothing.
 
+**The sheet's content decides nothing.** SwiftUI can build it again while the sheet is up, as it does on iPad when a
+form typed in with the keyboard minimized is gone on with, and `@State` in it starts over. So where the reader is and
+the form they fill in are held by what presents the sheet (`AskActionsVisit`, in `AskActionsPresentation`), which
+closes it by its binding once the card is there. Nobody has left until the sheet is closed, the screen under it goes
+or they go back from the form: the content's `onDisappear` isn't the reader's.
+
 **A form opens on what is there now** (`AskAction.startingFrom(_:)`, or a setting's `get`), and a value the reader
 has chosen is never replaced by one read later. When they choose another thing, Continue waits until what is there now
 has been read for that one, so nothing read for the last goes on its card. What would change nothing can't be gone on

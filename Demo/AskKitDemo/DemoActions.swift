@@ -36,6 +36,8 @@ nonisolated struct DemoLibraryActions: Sendable {
                 pack
             }
             AskActionSection("The Library") {
+                shelf
+                libraryName
                 years
                 sort
                 dailyPick
@@ -213,6 +215,37 @@ nonisolated struct DemoLibraryActions: Sendable {
             },
             undo: { @MainActor (bag: AskRewrite<[String]>) in choices.undo(bag, of: \.bag) }
         )
+    }
+
+    /// Text and one of many, with no thing to choose first.
+    var shelf: AskAction<(String, DemoChoices.Shelf.Year), AskRewrite<[DemoChoices.Shelf]>> {
+        AskAction(
+            id: "shelf",
+            title: "New shelf",
+            guide: "make a new shelf for the things of one year",
+            systemImage: "books.vertical",
+            needs: .all(.line("name"), .choice("year", DemoChoices.Shelf.Year.all, title: \.name).asking("Which year?")),
+            summary: { name, year in "New shelf for \(year.name): \(name)" },
+            change: { @MainActor name, year in
+                .changed("Made the shelf \(name).", undo: choices.set(\.shelves, to: choices.values.shelves + [DemoChoices.Shelf(name: name, year: year)]))
+            },
+            undo: { @MainActor (shelves: AskRewrite<[DemoChoices.Shelf]>) in choices.undo(shelves, of: \.shelves) }
+        )
+    }
+
+    /// Text alone.
+    var libraryName: AskAction<String, AskRewrite<String?>> {
+        AskAction(
+            id: "libraryName",
+            title: "Name the library",
+            guide: "give the library a name",
+            systemImage: "character.cursor.ibeam",
+            needs: .line("name"),
+            summary: { "Call the library \($0)" },
+            change: { @MainActor name in .changed("The library is called \(name).", undo: choices.set(\.libraryName, to: name)) },
+            undo: { @MainActor (name: AskRewrite<String?>) in choices.undo(name, of: \.libraryName) }
+        )
+        .startingFrom { @MainActor in choices.values.libraryName }
     }
 
     var sort: AskAction<DemoChoices.Order, AskRewrite<DemoChoices.Order>> {

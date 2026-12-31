@@ -55,8 +55,9 @@ struct AskKeyboardReader: View {
         // **Not under a sheet, whose keyboard it then is.** The message can come
         // in the middle of an update, as when a form disables the field being
         // typed in, and a layout there had SwiftUI build the sheet's content
-        // again: the list of actions went back to its top and never closed
-        // (`AskActionsSheet`), in an app with tabs and the composer's slot.
+        // again, in an app with tabs and the composer's slot. The list of
+        // actions outlives that (`AskActionsVisit`), and a host's own sheet
+        // may not.
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { _ in
             if !window.isCovered { window.window?.layoutIfNeeded() }
         }
