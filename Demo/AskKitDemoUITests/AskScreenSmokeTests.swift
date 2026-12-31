@@ -2687,6 +2687,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         typeWithTheKeyboardMinimized("Hawks", in: app)
         goOn(in: app)
         expectTheListGone(in: app)
+        bringTheKeyboardBack(in: app)
     }
 
     @MainActor
@@ -2719,21 +2720,38 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         typeWithTheKeyboardMinimized("Hawks", in: app)
         goOn(in: app)
         expectTheListGone(in: app)
+        bringTheKeyboardBack(in: app)
     }
 
     /// Type in the form's one text field with iPad's keyboard put away to its
     /// bar by its own key, as it is beside a hardware keyboard. An iPhone's has
     /// no such key, and stays up.
+    ///
+    /// The simulator keeps it so for every app and later test, until
+    /// `bringTheKeyboardBack(in:)`.
     @MainActor
     private func typeWithTheKeyboardMinimized(_ text: String, in app: XCUIApplication) {
         let field = theTextField(in: app)
         field.tap()
         if runsOnAnIPad {
-            let hide = app.keyboards.buttons["Hide keyboard"]
-            XCTAssertTrue(hide.waitForExistence(timeout: uiTimeout), "The keyboard has the key that puts it away.")
-            hide.tap()
+            let hide = app.keyboards.buttons["Hide keyboard"], bar = app.buttons["Keyboard"]
+            XCTAssertTrue(hide.waitForExistence(timeout: 3) || bar.exists, "The keyboard has the key that puts it away.")
+            if hide.exists { hide.tap() }
+            XCTAssertTrue(bar.waitForExistence(timeout: uiTimeout), "The keyboard is its bar alone.")
         }
         field.typeText(text)
+    }
+
+    /// Have iPad's software keyboard come up whole again, from the bar it was
+    /// put away to.
+    @MainActor
+    private func bringTheKeyboardBack(in app: XCUIApplication) {
+        guard runsOnAnIPad else { return }
+        app.buttons[Ids.actions].tap()
+        app.searchFields.firstMatch.tap()
+        app.buttons["Keyboard"].tap()
+        app.buttons["Show Keyboard"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: uiTimeout), "The keyboard is whole again.")
     }
 
     /// Type in the form's one text field.
