@@ -104,19 +104,34 @@ private struct AskGlideClock: View {
     @State private var frames = AskFrames()
 
     var body: some View {
-        Color.clear
+        surface
             .onAppear {
-                let isRunning = frames.start { seconds in
+                frames.start { seconds in
                     guard let top = follow.glideStep(after: seconds) else { return }
                     position.scrollTo(y: top)
                 }
-                // With no display there is no frame to step in, and a glide
-                // left waiting for one would keep the next from setting off.
-                if !isRunning { follow.endGlide() }
             }
             .onDisappear { frames.stop() }
     }
+
+    private var surface: some View {
+        #if os(macOS)
+        AskFrameView(view: frames.view)
+        #else
+        Color.clear
+        #endif
+    }
 }
+
+#if os(macOS)
+/// Puts the view the Mac's link belongs to in the window.
+private struct AskFrameView: NSViewRepresentable {
+    let view: NSView
+
+    func makeNSView(context: Context) -> NSView { view }
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+#endif
 
 /// The display's frames, each with the seconds since the one before.
 ///
@@ -124,26 +139,31 @@ private struct AskGlideClock: View {
 /// `targetTimestamp` to drive any animation", *Optimizing iPhone and iPad apps
 /// to support ProMotion displays*).
 final class AskFrames: NSObject {
+    #if os(macOS)
+    /// The Mac's link is a view's, which goes with the window from one display
+    /// to another ("will track those changes automatically", `NSScreen.h`). A
+    /// screen's own would leave a glide waiting on a display that has gone.
+    /// Lazy, since a clock is made again for each step.
+    lazy var view = NSView()
+    #endif
+
     private var link: CADisplayLink?
     private var step: ((TimeInterval) -> Void)?
     private var lastTarget: CFTimeInterval?
 
     /// Calls `step` for each frame until `stop()`, which the link, holding this
-    /// object, has to be given. False where there is no display.
-    func start(_ step: @escaping (TimeInterval) -> Void) -> Bool {
+    /// object, has to be given.
+    func start(_ step: @escaping (TimeInterval) -> Void) {
         stop()
         #if os(macOS)
-        // AppKit makes its own, for a screen.
-        let link = NSScreen.main?.displayLink(target: self, selector: #selector(frame(_:)))
+        let link = view.displayLink(target: self, selector: #selector(frame(_:)))
         #else
-        let link: CADisplayLink? = CADisplayLink(target: self, selector: #selector(frame(_:)))
+        let link = CADisplayLink(target: self, selector: #selector(frame(_:)))
         #endif
-        guard let link else { return false }
         self.step = step
         self.link = link
         // `.common`, so a menu or a scroll elsewhere doesn't hold the glide up.
         link.add(to: .main, forMode: .common)
-        return true
     }
 
     func stop() {
