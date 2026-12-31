@@ -135,9 +135,10 @@ nonisolated public struct AskActionList: Sendable {
     public func run(
         _ request: AskActionRequest, undoManager: UndoManager?, onUndo: (@MainActor (AskUndoOutcome) -> Void)? = nil
     ) async throws(AskActionFailure) -> AskActionDone {
-        let done = try await run([request], onUndo: { outcome, _ in onUndo?(outcome) }) { entry in
-            if let undoManager { entry.register(on: undoManager) }
-        }
+        let done = try await run(
+            [request], onUndo: { outcome, _ in onUndo?(outcome) },
+            keeping: { entry in if let undoManager { entry.register(on: undoManager) } }
+        )
         return done[0]
     }
 
