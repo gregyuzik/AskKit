@@ -243,6 +243,22 @@ extension AskEngineTests {
         #expect(request(on: await record(engine.ask(reply)))?.values == ["book": .text(book), "stars": .number(stars)])
     }
 
+    /// The order given again, about something the app doesn't have, isn't an
+    /// answer: the value in it was never for the first one.
+    @Test func theOrderAgainAboutSomethingMissingIsNoAnswer() async throws {
+        let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("rate", "Emma"), filled("{}"), picked("rate", "Ulysses"), filled(#"{"stars":4}"#)])
+        _ = await record(engine.ask("Rate Emma."))
+        let answer = await record(engine.ask("Rate Ulysses four stars.")).answer
+        #expect(answer?.proposal == nil && answer?.text.contains("Ulysses") == true)
+    }
+
+    /// A word of the answer's own taken for a thing is still the answer.
+    @Test(arguments: ["Four stars.", "I’d say four stars."]) func aWordOfTheAnswersIsNoThing(reply: String) async throws {
+        let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("rate", "Emma"), filled("{}"), picked("rate", "stars"), filled(#"{"stars":4}"#)])
+        _ = await record(engine.ask("Rate Emma."))
+        #expect(request(on: await record(engine.ask(reply)))?.values == ["book": .text("emma"), "stars": .number(4)])
+    }
+
     /// Asked once: a question in between drops it.
     @Test func whatWasAskedIsAskedOfOneRequest() async throws {
         let (engine, session, _, _) = makeOrderEngine(
