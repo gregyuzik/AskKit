@@ -23,7 +23,7 @@ import SwiftUI
 /// as the content does.
 struct AskActionsPresentation<Domain: AskDomain>: ViewModifier {
     let store: AskConversationStore<Domain>
-    @Binding var isPresented: Bool
+    let sheet: AskPresentation
     /// The turn an action chosen in the thread comes to, until it has ended.
     @Binding var chosenTurn: UUID?
     @Binding var voiceOverTarget: AskVoiceOverTarget?
@@ -37,14 +37,14 @@ struct AskActionsPresentation<Domain: AskDomain>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $isPresented, onDismiss: sheetHasGone) {
+            .askSheet(sheet, onDismiss: sheetHasGone) {
                 AskActionsSheet(store: store, opens: opener != nil, visit: visit) {
                     chosen = store.turns.last
-                    isPresented = false
+                    sheet.isUp = false
                 }
             }
-            .onChange(of: isPresented) {
-                if !isPresented, chosen == nil { visit.leave() }
+            .onChange(of: sheet.isUp) {
+                if !sheet.isUp, chosen == nil { visit.leave() }
             }
             .onChange(of: store.lastTerminalTurn) { _, ended in
                 guard let ended, ended == chosenTurn else { return }
@@ -55,11 +55,11 @@ struct AskActionsPresentation<Domain: AskDomain>: ViewModifier {
     }
 
     private func openTheForm() {
-        guard !isPresented, let request = store.turns.last?.answer?.form,
+        guard !sheet.isWanted, let request = store.turns.last?.answer?.form,
               let action = store.domain.chatActions?.holding(request.action)[request.action],
               opener != nil || !action.needsApp else { return }
         visit = AskActionsVisit(on: store.form(for: action, saying: request))
-        isPresented = true
+        sheet.ask()
     }
 
     private func sheetHasGone() {

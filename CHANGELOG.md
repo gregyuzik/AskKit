@@ -175,6 +175,13 @@ hand-offs say that they were opened, as before.
 - **docs/ADOPTING.md's `perform(_:)` returned `String`, which Swift doesn't take for the requirement's
   `String?`**: a host that copied it had every confirmed card fail with "That didn't work". Check that yours
   returns `String?`.
+- **The list of actions, the list of chats and every alert of AskKit's open whatever else is coming up.** Asked for
+  while a popover or a sheet of the app's was on its way in, one didn't open, and no later tap opened it until the app
+  was started again. It waits for that now, and opens in its place on the same tap.
+- **A shake of an iPhone asks whether to undo a card's change**, as docs/ADOPTING.md said it did, and to redo one that
+  was undone. It did nothing. In a text field it is still about what was typed there.
+- **A model that becomes available is heard of whenever it does.** A change that came just as AskKit read the last one
+  could be missed, and Ask went on saying that the model was still downloading.
 - **An answer or a question no longer loses its last line to "…" with room below it.** A turn offered a hair
   less height than its words need, as in a narrow pane, gave up a whole line.
 - **On the Mac a card's main button can be read in a window that isn't active.** The system draws the button gray

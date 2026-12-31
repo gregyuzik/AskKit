@@ -581,6 +581,9 @@ struct ContentView: View {
             .askItemDestination(item: $routes.page) { _ in DemoYearsPage() }
             .sheet(item: $routes.review) { DemoReviewEditor(review: $0, actions: ask.domain.actions) }
             .environment(\.askDraftOpener, AskDraftOpenAction(routes))
+            #if os(iOS)
+            .background { if Self.hasNotice { DemoNotice() } }
+            #endif
         }
         .onOpenURL { host.open($0) }
         // The same link handed over at launch — how the UI tests reach this
@@ -605,6 +608,11 @@ struct ContentView: View {
     /// `DemoLaunchArgument.hostField`.
     private static var hostsField: Bool {
         CommandLine.arguments.contains(DemoLaunchArgument.hostField)
+    }
+
+    /// `DemoLaunchArgument.notice`.
+    private static var hasNotice: Bool {
+        CommandLine.arguments.contains(DemoLaunchArgument.notice)
     }
 
     /// `DemoLaunchArgument.photos`: the composer's accessory button is the

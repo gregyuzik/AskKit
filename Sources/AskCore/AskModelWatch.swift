@@ -11,6 +11,14 @@ import Observation
 /// The models are `Observable`, and "model availability can change while the
 /// app is running" (Foundation Models' Xcode skill, *Apple models*), so this
 /// observes them rather than reading them on a timer.
+///
+/// **Read again once it is listening.** Observation listens for the next change
+/// only after the closure that reads has returned, so one that lands between
+/// the two is heard by nobody, and `Observations`, which reads once a change,
+/// never said it. A change it hears before the value is set can be read too
+/// early the same way. So this listens for the value set as well as about to
+/// be, and what it reports it reads after it began to listen: a change is
+/// either in that reading or heard.
 nonisolated enum AskModelWatch {
     /// Runs `onChange` for what `read` says first, and again each time what it
     /// says changes, until the task is cancelled. `read` reads the models'
@@ -23,8 +31,14 @@ nonisolated enum AskModelWatch {
     @concurrent static func run<Reading: Equatable & Sendable>(
         _ read: @escaping @Sendable () -> Reading, onChange: @Sendable () async -> Void
     ) async {
+        // One is enough: however many changes come meanwhile, it reads the last.
+        let (changes, changed) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        changed.yield()
         var last: Reading?
-        for await reading in Observations(read) where reading != last {
+        for await _ in changes {
+            withObservationTracking(options: [.willSet, .didSet]) { _ = read() } onChange: { _ in changed.yield() }
+            let reading = read()
+            guard reading != last else { continue }
             last = reading
             await onChange()
         }

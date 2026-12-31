@@ -45,7 +45,8 @@ struct AskActionsSheet<Domain: AskDomain>: View {
                 }
                 .navigationDestination(for: AskActionPage.self, destination: destination)
         }
-        .alert(visit.refusal ?? "", isPresented: $visit.showsRefusal) {}
+        .alert(visit.refusal ?? "", isPresented: visit.refusalAlert.isPresented) {}
+        .askTakesItsTurn(visit.refusalAlert)
         #if os(macOS)
         // As the list of chats has: a sheet on the Mac is as big as its content
         // asks, and a list asks for no height (`AskThreadHistorySheet`).

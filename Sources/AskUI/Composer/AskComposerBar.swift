@@ -27,10 +27,6 @@ struct AskComposerBar<Domain: AskDomain>: View {
     /// (`AskScreen.composerMargin`).
     let margin: CGFloat
     let reduceMotion: Bool
-    #if os(iOS) || os(visionOS)
-    /// The window the screen is in (`AskScreen.screenWindow`).
-    let window: AskScreenWindow
-    #endif
 
     /// The room between the photo waiting for the next question and the
     /// composer under it.
@@ -99,13 +95,6 @@ struct AskComposerBar<Domain: AskDomain>: View {
         .environment(\.askVoiceOverTarget, rests ? nil : $voiceOverTarget)
         // Its buttons hide by name while it rests (`askComposerRests`).
         .environment(\.askComposerRests, rests)
-        #if os(iOS) || os(visionOS)
-        // A hardware Return asks this window's field whether an input
-        // method is composing, and on iOS the chevron puts the keyboard
-        // away here, as the screen's own ways out do
-        // (`AskScreen.putKeyboardAway()`).
-        .environment(\.askScreenWindow, window)
-        #endif
         // Resting in the slot: no height, so the bar adds nothing to the
         // inset the slot already takes, and nothing to see or touch.
         // Aligned to its top, so it hangs from the bar's edge behind the
