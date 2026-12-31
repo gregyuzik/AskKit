@@ -13,4 +13,8 @@ nonisolated package struct AskActionChoice: Codable, Sendable, Equatable {
     let thing: String
     /// The request was for more than this one change.
     let isFirstOfSeveral: Bool
+
+    /// Whether `request`, as it is asked, is the row's own words: said again, it
+    /// is this action and not that it was none.
+    package func isWorded(as request: String) -> Bool { AskPrompt.asked(title) == AskPrompt.asked(request) }
 }

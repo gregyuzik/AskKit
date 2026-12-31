@@ -147,11 +147,9 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                     waitRowFocus = AskWaitRowFocus(after: pair.turn.id, showing: store.showing)
                     onChosen(store.choose($0))
                 },
-                // The question once more, which the engine takes to be none of
-                // them and the session answers (`AskOrderQuestion.declined(by:)`).
                 onChooseNone: {
                     waitRowFocus = AskWaitRowFocus(after: pair.turn.id, showing: store.showing)
-                    store.askAgain(pair.turn)
+                    store.chooseNone()
                 },
                 // The turn as the row was last built with it, which is the
                 // turn as it stands: the row compares its text and its

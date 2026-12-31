@@ -48,10 +48,10 @@ import Testing
 /// The actions under an answer that asks which of them was meant
 /// (`AskActionChoices`): when one can be chosen, and what choosing it asks.
 @MainActor @Suite(.hangBackstop) struct AskActionChoicesTests {
-    private func offering() async throws -> (store: AskConversationStore<UIDomain>, asker: ScriptedAsker) {
+    private func offering(for request: String = "Dune.") async throws -> (store: AskConversationStore<UIDomain>, asker: ScriptedAsker) {
         let asker = ScriptedAsker(.init(events: [.answer(try .offeringTwo())]))
         let store = makeStore(asker: asker)
-        store.ask("Dune.")
+        store.ask(request)
         await settle(store)
         return (store, asker)
     }
@@ -85,14 +85,39 @@ import Testing
         #expect(!store.takesAChoice && store.turns.first?.answer?.choices?.count == 2)
     }
 
-    /// None of these is the request once more, which takes the question's place.
+    /// They come up as rows, before the store knows that the engine keeps the
+    /// chat, and take no tap until then.
+    @Test func theyAreRowsFromTheFirst() async throws {
+        let asker = ScriptedAsker(.init(events: [.answer(try .offeringTwo())]))
+        asker.parksKeptConversationRead.withLock { $0 = true }
+        let store = makeStore(asker: asker)
+        store.ask("Dune.")
+        await asker.keptConversationReadIsParked()
+        #expect(store.isThinking && store.takesAChoice)
+        let choice = try #require(store.turns.last?.answer?.choices?.first)
+        #expect(store.choose(choice) == nil && store.turns.count == 1)
+        asker.releaseKeptConversationRead()
+        await settle(store)
+        #expect(store.takesAChoice && store.choose(choice) != nil)
+    }
+
+    /// None of these is the request once more.
     @Test func noneOfThemAsksTheRequestAgain() async throws {
         let (store, asker) = try await offering()
         asker.script(.init(events: [.answer(.of("It is a novel."))]))
-        store.askAgain(try #require(store.turns.last))
+        store.chooseNone()
         await settle(store)
         #expect(asker.questions.withLock { $0.map(\.0) } == ["Dune.", "Dune."])
         #expect(store.turns.last?.answer?.text == "It is a novel." && !store.takesAChoice)
+    }
+
+    /// Unless the request is in a row's own words, which asked again are that
+    /// row's.
+    @Test func noneOfThemIsSaidWhereTheRequestIsARowsWords() async throws {
+        let (store, asker) = try await offering(for: "Delete: Dune")
+        store.chooseNone()
+        await settle(store)
+        #expect(asker.questions.withLock { $0.map(\.0) } == ["Delete: Dune", "None of these"])
     }
 
     /// The row is drawn again when they stop taking a tap: nothing else about

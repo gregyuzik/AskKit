@@ -168,10 +168,13 @@ nonisolated extension AskOrderQuestion {
     }
 
     /// The request the actions were offered for, where `reply` says that it was
-    /// for none of them: the last choice, or the request once more.
+    /// for none of them: the last choice, or the request once more. A request in
+    /// the very words of an action's row is that action when it is said again,
+    /// which is what a tap on the row says.
     func declined(by reply: String) -> String? {
         guard let request = offered?.first?.request else { return nil }
-        return reply == request || choice(reply) == choices.last ? request : nil
+        guard reply == request else { return choice(reply) == choices.last ? request : nil }
+        return choices.dropLast().contains { AskPrompt.asked($0.title) == reply } ? nil : request
     }
 
     /// The action's form with what is known filled in, where a value is all

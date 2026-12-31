@@ -2388,12 +2388,12 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// Ask for something the two readings of the library's actions each have
     /// another of (`DemoScriptedSeam`), and wait for what it can be.
     @MainActor
-    private func askWhatCanBeReadTwoWays(in app: XCUIApplication) -> XCUIElementQuery {
-        ask("Put Kind of Blue away for now.", in: app)
-        XCTAssertTrue(element(Ids.choices, in: app).waitForExistence(timeout: turnTimeout), "It asks which was meant.")
+    private func askWhatCanBeReadTwoWays(about record: String = "Kind of Blue", in app: XCUIApplication) -> XCUIElementQuery {
+        ask("Put \(record) away for now.", in: app)
         let choices = app.buttons.matching(identifier: Ids.choice)
+        XCTAssertTrue(choices.firstMatch.waitForExistence(timeout: turnTimeout), "It asks which was meant.")
         XCTAssertEqual(choices.allElementsBoundByIndex.map(\.label), [
-            "Leave out of picks: Kind of Blue", "Put in the bag: Kind of Blue", "Edit a detail: Kind of Blue"
+            "Leave out of picks: \(record)", "Put in the bag: \(record)", "Edit a detail: \(record)"
         ])
         return choices
     }
@@ -2428,7 +2428,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         app.buttons[Ids.noChoice].tap()
         XCTAssertTrue(element(Ids.followUps, in: app).waitForExistence(timeout: turnTimeout), "The chat answers it.")
 
-        askWhatCanBeReadTwoWays(in: app).element(boundBy: 1).tap()
+        askWhatCanBeReadTwoWays(about: "Rumours", in: app).element(boundBy: 1).tap()
         XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: turnTimeout))
         XCTAssertFalse(element(Ids.actionForm, in: app).exists)
     }
@@ -3793,6 +3793,38 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
               issue.compactDescription.localizedCaseInsensitiveContains("partially"),
               let element = issue.element else { return false }
         return element.frame.minY >= foot
+    }
+
+    /// The actions to choose from, and what is left of them once one is chosen,
+    /// by Apple's audit: every check but contrast, then contrast alone, in light.
+    @MainActor
+    func testTheChoicesPassApplesAccessibilityAudit() throws {
+        try auditTheChoices(in: .light)
+    }
+
+    /// The same, in dark.
+    @MainActor
+    func testTheChoicesPassApplesAccessibilityAuditInDark() throws {
+        try auditTheChoices(in: .dark)
+    }
+
+    @MainActor
+    private func auditTheChoices(in appearance: DemoAppearance) throws {
+        let app = launch(with: [
+            DemoLaunchArgument.scriptedStream, DemoLaunchArgument.appearance, appearance.rawValue, DemoLaunchArgument.drawsAtRest
+        ])
+        let choices = askWhatCanBeReadTwoWays(in: app), foot = element(Ids.question, in: app).frame.maxY
+        for isOpen in [true, false] {
+            if !isOpen {
+                choices.element(boundBy: 1).tap()
+                XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: turnTimeout), "It is a card at once.")
+                XCTAssertTrue(app.staticTexts[Ids.choice].firstMatch.isHittable, "What there was is still on screen.")
+            }
+            try app.performAccessibilityAudit(for: Self.everyCheckButContrast) { issue in
+                Self.grewOffScreen(issue, below: foot)
+            }
+            try app.performAccessibilityAudit(for: .contrast)
+        }
     }
 
     /// The confirmation card, by Apple's audit: every check but contrast, then

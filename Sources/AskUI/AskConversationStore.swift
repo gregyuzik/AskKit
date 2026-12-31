@@ -817,21 +817,37 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         return turn.answer?.leadsToActions == true
     }
 
-    /// Whether the actions under the newest answer (`AskAnswer.choices`) can
-    /// still be chosen from: on the terms its follow-ups are offered on, and not
-    /// once anything newer is asked.
+    /// Whether the actions under the newest answer (`AskAnswer.choices`) are
+    /// there to choose from, and not once anything newer is asked: on the terms
+    /// its follow-ups are offered on, and as its turn ends too, before the
+    /// engine has been asked what it keeps. Drawn as past for that moment, they
+    /// would come up as words and turn into rows.
     var takesAChoice: Bool {
-        guard !isThinking, hasKeptConversation, let last = turns.last, last.isComplete, last.failure == nil else { return false }
+        guard isThinking || hasKeptConversation, let last = turns.last, last.isComplete, last.failure == nil else { return false }
         return last.answer?.choices != nil
     }
 
     /// Say which of them the request was for, in the row's own words, and return
     /// the id of the turn it comes to, or nil where that waits for the chat to
-    /// change.
+    /// change, or for the answer's own turn to end.
     func choose(_ choice: AskActionChoice) -> UUID? {
+        guard !isThinking else { return nil }
         let newest = turns.last?.id
         ask(choice.title, origin: .followUp)
         return turns.last?.id == newest ? nil : turns.last?.id
+    }
+
+    /// Say that the request was for none of them: it is asked once more, which
+    /// the engine reads as that and the session answers. So Try Again and Ask
+    /// Again have the request to ask, and not "None of these". One in the very
+    /// words of a row would be that row, so there the last row's words are asked.
+    func chooseNone() {
+        guard !isThinking, let turn = turns.last, let answer = turn.answer, let choices = answer.choices else { return }
+        if choices.contains(where: { $0.isWorded(as: turn.question) }), let none = answer.followUps.last {
+            ask(none, origin: .followUp)
+        } else {
+            askAgain(turn)
+        }
     }
 
     /// Put a card on the thread that the reader chose from the list of what the

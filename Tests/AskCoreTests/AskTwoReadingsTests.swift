@@ -328,6 +328,16 @@ extension AskEngineTests {
         #expect(session.formPrompts.withLock { $0 }.count == 5)
     }
 
+    /// A request in the very words of a row is that action when the row is
+    /// tapped, and the last row's words are still none of them.
+    @Test(arguments: [true, false]) func aRowInTheRequestsOwnWordsCanBeChosen(chooses: Bool) async throws {
+        let (engine, _, _, _) = makeTwice([picked("clear"), part(1), again("lend"), again("none")])
+        #expect(await record(engine.ask("Clear the History")).answer?.choices?.first?.title == "Clear the History")
+        let recording = await record(engine.ask(chooses ? "Clear the History" : Self.none))
+        #expect(request(on: recording)?.action == (chooses ? "clear" : nil))
+        #expect(recording.answer?.text == (chooses ? "" : "Three of them."))
+    }
+
     /// Declined, and something else asked, the same request later is read again.
     @Test func aDeclinedRequestIsReadAgainLater() async throws {
         let question: Result<String, any Error> = .success(#"{"kind":"question"}"#)
@@ -355,6 +365,20 @@ extension AskEngineTests {
         #expect(request(on: await record(engine.ask("Rate: Emma")))?.values == ["book": .text("emma"), "stars": .number(4)])
         #expect(session.formPrompts.withLock { $0 }.last?.contains("Four for Emma.") == true)
         #expect(outcomes(log) == [.skipped(.choice)])
+    }
+
+    /// A thread keeps a request as it was written, and the engine asks it without
+    /// what draws nothing: said again, it is still that request.
+    @Test func noneOfTheseIsSoInAChatOpenedAgain() async throws {
+        let books = BookActions(), written = "Four for \u{200F}Emma. " + String(repeating: "Please. ", count: 100)
+        let (before, _, _, _) = makeTwice([picked("rate", "Emma"), part(1), again("return", "Emma"), again("none")], books: books)
+        let answer = try #require(await record(before.ask(written)).answer)
+        let (engine, session, log, _) = makeTwice([], books: books)
+        await engine.resume(from: [AskThreadTail(question: written, answer: answer)])
+        #expect(await record(engine.ask(written)).answer?.text == "Three of them.")
+        #expect(outcomes(log) == [.skipped(.choice)] && session.formPrompts.withLock { $0 }.isEmpty)
+        let seeds = session.seededRecords.withLock { $0.map(\.record.count) }
+        #expect(seeds.allSatisfy { $0 == 0 })
     }
 
     /// One the app no longer has is no choice any more, and with none left

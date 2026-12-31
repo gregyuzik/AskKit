@@ -463,7 +463,7 @@ public actor AskEngine<Domain: AskDomain> {
         restoredCollector = nil
         // A chat left on a few actions to choose from can still be told which.
         if let last = tail.last, let choices = last.choices, let actions = domain.chatActions {
-            asked = AskOrderQuestion(restoring: choices, of: last.question, in: actions)
+            asked = AskOrderQuestion(restoring: choices, of: AskPrompt.asked(last.question), in: actions)
         }
         // The warm went with the record it was built for.
         warms.forget()
@@ -1018,7 +1018,7 @@ public actor AskEngine<Domain: AskDomain> {
         }
         (asked, declined) = (nil, request)
         dropSession()
-        if let last = restoredRecord.last?.tail, last.choices != nil, last.question == request { restoredRecord.removeLast() }
+        if let last = restoredRecord.last?.tail, last.choices != nil, AskPrompt.asked(last.question) == request { restoredRecord.removeLast() }
         warms.forget()
         return request
     }

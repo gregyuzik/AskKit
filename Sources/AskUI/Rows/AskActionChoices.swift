@@ -43,7 +43,7 @@ struct AskActionChoices: View {
                         Image(systemName: choice.systemImage)
                     }
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .askDeemphasizedText()
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(AskAccessibility.choice)
                 }
