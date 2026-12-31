@@ -138,7 +138,7 @@ nonisolated struct AskPicker: Sendable {
 
 nonisolated extension AskPickReport.Skip {
     /// Why `turn` isn't read for an order, or nil where it is. The app's own
-    /// word comes first: it asked for no reading at all.
+    /// word comes first, since it rules out every turn of this reader's.
     init?(of turn: AskEngineTurn<some AskRow>, for actions: AskChatActions, language: Locale.Language, onDevice: Bool) {
         guard actions.readsOrders.covers(language) else {
             self = .language
