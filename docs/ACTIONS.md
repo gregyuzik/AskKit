@@ -295,7 +295,7 @@ card without a line of yours: one you write for other cards calls the list for t
 **With 16 actions or more, an order is read twice**, the second time by the list's sections. Where the readings agree it
 is the card, and where they don't, the chat asks "Did you mean one of these?" with up to three actions to tap, each with
 the thing it found, and a last one for none of them, which the chat then answers. Tapping one leads to its card, or to
-its form with what was said filled in. An order takes about twice as long for it, and a question no longer.
+its form with what was said filled in. An order's card comes about a second later for it, and a question's answer no later.
 
 - **Give the list sections** (`AskActionSection`), of what belongs together to a reader. A list with none is read once.
 - **Give each a `guide`**, the line the second reading goes by, in English like an action's:

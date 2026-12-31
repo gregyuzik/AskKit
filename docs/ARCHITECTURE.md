@@ -1589,32 +1589,35 @@ the first reading told it by its first field, so it costs what it did.
   what the order is for if it is for neither, which one more form chooses from the actions that are left. Code compares
   what the model wrote and never the reader's words (house rule 7).
 - **The first reading is the one a short list has**, word for word. Asked there for its next best too, it took a question
-  0.13 to 0.2 s longer, though that is told by the first field, and it read more orders as questions or as nothing.
+  0.13 to 0.2 s longer, though that is told by the first field.
 - **Choosing one does nothing yet.** It is an order from there: a card, or a form for what it still needs
   (`AskAnswer.form`), with what they said filled in. A choice typed and not tapped is told by one short generation.
 - **None of these goes to the session**, with the request as it was written, as if it had never been read for an order.
-  The exchange that offered the actions leaves the record, and the same request isn't read again until something else
-  is asked.
+  AskUI asks the request once more, which the engine takes for that (`AskOrderQuestion.declined(by:)`), so Try Again and
+  Ask Again have it to ask. The exchange that offered the actions leaves the record, and the same request isn't read
+  again until something else is asked.
 - **What the app can't do gets neither a card nor a choice.** The first reading can say so, and then there is no
   second. Where the second does, or fails, the check below has the last word.
 - **One reading alone isn't sure.** A second that throws, is refused or takes longer than one form may (6 s for both of
   its steps) leaves the first's to say yes or no to, with no wait for another.
 - **They run one after the other.** The device's model serves one request at a time: asked for at once, two readings
   took nearly what they take in turn, and a question would have paid for the second. A session made ready for the second
-  while the first ran saved a fifth of a second, less than one made and thrown away costs a question.
+  while the first ran saved an order a fifth of a second, and every question would have made one for nothing.
 
-On the demo's 18 actions, 36 orders in English and German, once each:
+On the demo's 18 actions, 12 of them, and 48 with some made up, orders in English and German, once each:
 
-| | One reading | Two |
-| --- | --- | --- |
-| The right card | 28 | 24 |
-| The right action to choose | | 10 |
-| Another action's card | 3 | 0 |
+| Actions | Orders | One reading: right card | Another action's | Two: right card | Right one to choose | Another action's |
+| --- | --- | --- | --- | --- | --- | --- |
+| 12 | 24 | 21 | 2 | 19 | 4 | 0 |
+| 18 | 36 | 29 | 3 | 23 | 9 | 0 |
+| 48 | 36 | 25 | 4 | 12 | 17 | 0 |
 
-With 12 actions the right one was reached for 21 of 24 orders by one reading and for 23 by two, and with 48 for 24 of 36
-and for 26, with three wrong cards against none. What two readings can't mend is an order the first takes for a
-question: most of what was missed at 48 was that. The parts told by a guide of the app's own had more orders agree than
-those told by names alone, 24 against 20.
+No choice was without the right action, and four requests for what the demo can't do and six questions got neither a
+card nor a choice. At the median an order took 2.5 s in place of 1.6, and a question 1.1 and 1.0, by the same form. Under
+16 actions one reading does: at 12, two wrong cards fewer, which the reader would have said no to, cost two right ones a
+tap and every order that second. What two readings can't mend is an order the first takes for a question or for nothing
+the app does, which is nearly all that was missed. Told the parts by names alone, and not by a guide, they agreed on 20
+orders of the 36 and not 23.
 
 ### An answer for an App Intent
 
