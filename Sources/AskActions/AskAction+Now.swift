@@ -88,8 +88,13 @@ nonisolated extension AskActionList {
     /// the app doesn't say (`AskAction.startingFrom(_:)`), or can't before more
     /// is chosen than `request` holds.
     nonisolated(nonsending) public func valuesNow(for request: AskActionRequest) async -> [String: AskActionValue] {
-        guard let action = self[request.action], let now = await action.now?(request.values) else { return [:] }
-        return now.filter { name, value in action.needs.contains { $0.name == name && $0.takes(value) } }
+        await allNow(for: request)?.filter { name, value in self[request.action]?.needs.contains { $0.name == name && $0.takes(value) } == true } ?? [:]
+    }
+
+    /// The same with what doesn't fit left in, and nil where the app doesn't
+    /// say. A value that isn't among them has nothing there now.
+    nonisolated(nonsending) package func allNow(for request: AskActionRequest) async -> [String: AskActionValue]? {
+        await self[request.action]?.now?(request.values)
     }
 
     /// What each text `request`'s action needs can be chosen from, by the names

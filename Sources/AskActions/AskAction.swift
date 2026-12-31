@@ -240,6 +240,29 @@ nonisolated public struct AskAction<Input: Sendable, Undo: Codable & Sendable>: 
     public func done(_ line: String, undo: Undo) -> AskActionDone { AskActionDone(line, undo: undo, of: id) }
 }
 
+// MARK: - Refusing one
+
+nonisolated extension AskAction {
+    /// The same, refused also where `why` has something to say: for an action
+    /// that wasn't written here, as a chat's setting is an action of its own.
+    ///
+    ///     setting.action.refusing { @MainActor on in
+    ///         on == true && !Alerts.areAllowed ? String(localized: "Notifications are off for this app.") : nil
+    ///     }
+    ///
+    /// It is asked after what the action refuses itself, and as `refusal:` is:
+    /// with nil where not everything has been chosen yet, and again as the
+    /// action is run.
+    public func refusing(_ why: nonisolated(nonsending) @escaping @Sendable (Input?) async -> String?) -> AskAction {
+        var action = self
+        action.erased.refuse = { [needs, refuse = erased.refuse] values, isWhole in
+            if let failure = await refuse(values, isWhole) { return failure }
+            return await why(isWhole ? needs.input(of: values) : nil).map { AskActionFailure(.refused, line: $0) }
+        }
+        return action
+    }
+}
+
 nonisolated extension AskAction where Undo == Never {
     /// An action that opens a sheet or a page of the app's, and has nothing to
     /// undo.
