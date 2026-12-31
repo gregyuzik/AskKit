@@ -173,6 +173,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     @State private var showsHistory = false
     /// Whether the list of what the chat can do is up.
     @State private var showsActions = false
+    /// The turn an action the reader chose in the thread comes to, whose form
+    /// opens here and in no other window (`AskActionsPresentation`).
+    @State private var chosenTurn: UUID?
     /// Whether the bar is showing Done.
     ///
     /// **A mirror of `isComposerFocused`, set inside `withAnimation`.** A
@@ -665,7 +668,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             .modifier(AskDrawsSettledTips(tips: tips))
         }
         .modifier(AskActionsPresentation(
-            store: store, isPresented: $showsActions, voiceOverTarget: $voiceOverTarget
+            store: store, isPresented: $showsActions, chosenTurn: $chosenTurn, voiceOverTarget: $voiceOverTarget
         ))
         // Under the title beside iPhone Duo's bar strip as well, where the
         // title stands over the content, so it needs no `barsAreInStrip`
@@ -1378,7 +1381,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     buildersToken: buildersToken,
                     onCopy: { copy($0) },
                     onEdit: { editAndResend($0) },
-                    onActions: openActions
+                    onActions: openActions,
+                    onChosen: { chosenTurn = $0 }
                 )
                 // Read by each answer's prose, beside Button Shapes, so a
                 // change reaches the rows the thread's comparison would skip.

@@ -377,6 +377,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         record.payload = answer.payload.map(Self.text(of:))
         record.grounding = answer.grounding
         record.isTruncated = answer.isTruncated
+        record.choices = answer.choices.map { $0.map { AskTurnRecord.Choice(action: $0.action, title: $0.title) } }
         record.card = answer.proposal.map { proposal in
             AskTurnRecord.Card(
                 name: cardName(proposal), title: proposal.title, detail: proposal.detail,

@@ -47,6 +47,17 @@ nonisolated extension AskOrderDesk {
         return await which(left, of: all, isWritten: isWritten)
     }
 
+    /// Those of `orders`, the order as it would be for each action of one name,
+    /// that the thing and the time in the request leave.
+    nonisolated(nonsending) func fitting(_ orders: [AskOrder]) async -> [AskOrder] {
+        guard let first = orders.first else { return [] }
+        var named: [Named] = []
+        for order in orders {
+            named.append(Named(order, things: await order.action.subject?.things(for: AskThingWords(first.thing, in: first.request)) ?? [], in: first.request))
+        }
+        return Self.fitting(named, reader(of: Self.leavingOut(named, called: first.thing, of: first.request, in: first.request))).map(\.order)
+    }
+
     /// `all` they said, less the thing's name, which can have a time in it:
     /// "24 Hours". A title is what is left out where the name holds more than
     /// that, as in "Slack for an hour".

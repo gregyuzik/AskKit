@@ -51,6 +51,10 @@ nonisolated struct AskOrderQuestion: Sendable {
         /// Which of the actions with one name the order is for: the order as
         /// it would be for each.
         case action([AskOrder])
+        /// Which of a few actions the request is for, where reading it twice
+        /// came to more than one (`AskOrderDesk.weigh(_:_:of:)`), or whether it
+        /// is for any: the order as it would be for each, best first.
+        case reading([AskOrder])
     }
 
     /// What it is about.
@@ -59,12 +63,15 @@ nonisolated struct AskOrderQuestion: Sendable {
     let text: String
     /// Answers the reader can choose, shown as follow-ups.
     let choices: [AskOrderChoice]
+    /// The form to open on it, where the reader tapped the action
+    /// (`AskAnswer.form`).
+    var form: AskActionRequest?
 
     /// What the pick calls the action the order is for.
     var name: String {
         switch subject {
         case .value(_, let order): order.action.name
-        case .action(let orders): orders.first?.action.name ?? ""
+        case .action(let orders), .reading(let orders): orders.first?.action.name ?? ""
         }
     }
 
@@ -119,15 +126,20 @@ nonisolated struct AskOrderDesk: Sendable {
     /// A new order: `pick` made of `request`, for the action the pick calls
     /// `id`, or for nothing the chat can do.
     nonisolated(nonsending) func take(_ pick: AskPick, for id: String?, of request: String) async throws -> AskOrderStep {
-        var orders = actions.offerable.filter { $0.name == id }.map {
-            AskOrder(action: $0, request: request, isFirstOfSeveral: pick.isFirstOfSeveral, thing: pick.thing)
-        }
+        var orders = orders(for: id, from: pick, of: request)
         guard !orders.isEmpty else {
             if let id, AskPickWords.undoIDs.contains(id) { return try undo(everything: id == AskPickWords.undoAll, isFirstOfSeveral: pick.isFirstOfSeveral) }
             if let line = actions.uncovered.first(where: { $0.id == id })?.line { return .cannot(line) }
             return .cannot(AskOrderLines.cannot(await possible()))
         }
         return orders.count == 1 ? try await start(&orders[0]) : try await tell(orders)
+    }
+
+    /// `request` as `pick` has it, for each of the actions the pick calls `name`.
+    func orders(for name: String?, from pick: AskPick, of request: String) -> [AskOrder] {
+        actions.offerable.filter { $0.name == name }.map {
+            AskOrder(action: $0, request: request, isFirstOfSeveral: pick.isFirstOfSeveral, thing: pick.thing)
+        }
     }
 
     /// The first steps of `order`: whether its action can be done at all, and
@@ -137,7 +149,7 @@ nonisolated struct AskOrderDesk: Sendable {
     nonisolated(nonsending) func start(
         _ order: inout AskOrder, in said: String? = nil, asked: (question: AskOrderQuestion, reply: String)? = nil
     ) async throws -> AskOrderStep {
-        if let refusal = await actions.list.refusal(knowing: order.asRequest) { return .says(refusal.line) }
+        if let refusal = await actions.words.refusal(knowing: order.asRequest) { return .says(refusal.line) }
         // The thing the pick copied is the first one the action can't do
         // without. Several are the form's to list, and so is one that can be
         // left out: "a note: buy milk" is about milk, and no shelf.
@@ -173,6 +185,13 @@ nonisolated struct AskOrderDesk: Sendable {
                 return try await start(&order)
             }
             (order, need) = (chosen, chosen.action.subject)
+        case .reading(let orders):
+            guard let index = question.choices.firstIndex(of: choice), orders.indices.contains(index) else {
+                return .cannot(AskOrderLines.cannot(await possible()))
+            }
+            order = orders[index]
+            order.titles = []
+            return try await start(&order)
         }
         guard let need, let value = choice.value else { return try await goOn(&order) }
         if need.isThing {
@@ -212,6 +231,7 @@ nonisolated struct AskOrderDesk: Sendable {
         switch question.subject {
         case .value(let asked, of: let asking): (order, need) = (asking, asked)
         case .action(let orders): return try await tell(orders, asked: (question, reply), naming: thing)
+        case .reading(let orders): return try await take(reply, choosingFrom: orders, in: question) ?? .asks(question)
         }
         if need.isThing {
             let rest = order.names[need.name]?.dropFirst() ?? []
@@ -275,7 +295,7 @@ nonisolated struct AskOrderDesk: Sendable {
     /// Whether `name` is a list of `things`, each by its title: "Emma and Dune",
     /// which an answer to "which one" is one name for. Two of one title aren't
     /// told apart by it.
-    private static func names(_ name: String, each things: [AskThing]) -> Bool {
+    static func names(_ name: String, each things: [AskThing]) -> Bool {
         Set(things.map(\.title)).count == things.count && things.allSatisfy { AskMatching.isNamed($0.title, in: name) }
     }
 
@@ -309,13 +329,13 @@ nonisolated struct AskOrderDesk: Sendable {
     /// `things` less those the action refuses, unless it refuses them all,
     /// where the one it is refused for says why. "Dune is back" is about the
     /// Dune that was lent.
-    private nonisolated(nonsending) func able(_ things: [AskThing], for need: AskAnyNeed, in order: AskOrder) async -> [AskThing] {
+    nonisolated(nonsending) func able(_ things: [AskThing], for need: AskAnyNeed, in order: AskOrder) async -> [AskThing] {
         guard things.count > 1, case .thing = need.kind else { return things }
         var able: [AskThing] = []
         for thing in things {
             var asked = order
             asked.values[need.name] = .text(thing.id)
-            if await actions.list.refusal(knowing: asked.asRequest) == nil { able.append(thing) }
+            if await actions.words.refusal(knowing: asked.asRequest) == nil { able.append(thing) }
         }
         return able.isEmpty ? things : able
     }
@@ -330,7 +350,7 @@ nonisolated struct AskOrderDesk: Sendable {
         }
         order.titles.append(thing.title)
         order.names[need.name] = order.names[need.name].map { Array($0.dropFirst()) }.flatMap { $0.isEmpty ? nil : $0 }
-        return await actions.list.refusal(knowing: order.asRequest).map { .says($0.line) }
+        return await actions.words.refusal(knowing: order.asRequest).map { .says($0.line) }
     }
 
     /// Two things of one title are told apart by what else the app says of
@@ -412,7 +432,7 @@ nonisolated struct AskOrderDesk: Sendable {
             ))
         }
         do {
-            var card = try await actions.list.proposal(for: order.asRequest)
+            var card = try await actions.words.proposal(for: order.asRequest)
             if let line = await already(order) { return .says(line) }
             if order.isFirstOfSeveral, !order.isForSeveralThings { card.isFirstOfSeveral = true }
             return .card(card, about: order.titles)
@@ -437,7 +457,7 @@ nonisolated struct AskOrderDesk: Sendable {
             if case .flag(let isOn) = said[need.name] { isOn } else { nil }
         }.first
         guard let isOn else { return nil }
-        let now = await actions.list.valuesNow(for: order.asRequest)
+        let now = await actions.words.valuesNow(for: order.asRequest)
         return said.allSatisfy { now[$0.key] == $0.value } ? AskOrderLines.already(order.action.title, isOn: isOn) : nil
     }
 
@@ -448,11 +468,11 @@ nonisolated struct AskOrderDesk: Sendable {
     /// The first few titles of what can be done now.
     private nonisolated(nonsending) func possible() async -> [String] {
         let offerable = Set(actions.offerable.map(\.id))
-        return await actions.list.offered().filter { offerable.contains($0.id) }.prefix(4).map(\.title)
+        return await actions.words.offered().filter { offerable.contains($0.id) }.prefix(4).map(\.title)
     }
 }
 
-nonisolated private extension AskAnyNeed {
+nonisolated extension AskAnyNeed {
     var takesSeveral: Bool { if case .things = kind { true } else { false } }
 
     var isThing: Bool {
@@ -473,7 +493,7 @@ nonisolated private extension AskActionValue {
 /// What the app says or asks where an order has no card yet, in the reader's
 /// language. An app writes its own question for a value (`AskNeed.asking(_:)`)
 /// and its own line for what it can't do (`AskUncoveredAction.line`).
-nonisolated enum AskOrderLines {
+nonisolated package enum AskOrderLines {
     static func notFound(_ name: String) -> String {
         String(localized: "Couldn't find “\(AskPrompt.clampQuestion(name))”.", bundle: #bundle,
                comment: "Answer in Ask when the reader asks the app to do something to one of their things, such as a book, and nothing they have is called that. The argument is the name as they wrote it.")
@@ -496,6 +516,28 @@ nonisolated enum AskOrderLines {
                      comment: "Answer in Ask when the reader asks the app to turn a setting on and it is on, so there is nothing to change. The argument is the setting's name as the app shows it, such as “Daily Pick”, in quotation marks: it can be a noun of any gender, a plural or a command, so word it to fit any.")
             : String(localized: "“\(title)” is already off.", bundle: #bundle,
                      comment: "Answer in Ask when the reader asks the app to turn a setting off and it is off, so there is nothing to change. The argument is the setting's name as the app shows it, such as “Daily Pick”, in quotation marks: it can be a noun of any gender, a plural or a command, so word it to fit any.")
+    }
+
+    static var didYouMean: String {
+        String(localized: "Did you mean one of these?", bundle: #bundle,
+               comment: "Answer in Ask when the reader asks the app to do something and it isn't clear which of the app's actions they want. Below it are two or three of them to choose from, each as a row such as “Mark as Lent: Dune”, and then “None of these”.")
+    }
+
+    static var didYouMeanThis: String {
+        String(localized: "Did you mean this?", bundle: #bundle,
+               comment: "Answer in Ask when the reader asks the app to do something and it isn't clear that they want the one action found for it. Below it is that action as a row to tap, such as “Mark as Lent: Dune”, and then “None of these”.")
+    }
+
+    /// The last of the actions to choose from. Said of one of them too.
+    package static var noneOfThese: String {
+        String(localized: "None of these", bundle: #bundle,
+               comment: "The last row under “Did you mean one of these?” in Ask, after one to three of the app's actions: the reader wanted none of them, and the chat answers their request instead.")
+    }
+
+    /// One of the actions to choose from, and the thing it would be done to.
+    static func choice(_ action: String, about thing: String) -> String {
+        String(localized: "\(action): \(thing)", bundle: #bundle,
+               comment: "A row in Ask that offers one of the app's actions for one of the reader's things. The first argument is the action as the app's button says it, such as “Mark as Lent”, and the second the thing, such as the book “Dune”. Only the punctuation between them is translated.")
     }
 
     static var undo: String {

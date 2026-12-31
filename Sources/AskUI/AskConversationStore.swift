@@ -817,6 +817,23 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         return turn.answer?.leadsToActions == true
     }
 
+    /// Whether the actions under the newest answer (`AskAnswer.choices`) can
+    /// still be chosen from: on the terms its follow-ups are offered on, and not
+    /// once anything newer is asked.
+    var takesAChoice: Bool {
+        guard !isThinking, hasKeptConversation, let last = turns.last, last.isComplete, last.failure == nil else { return false }
+        return last.answer?.choices != nil
+    }
+
+    /// Say which of them the request was for, in the row's own words, and return
+    /// the id of the turn it comes to, or nil where that waits for the chat to
+    /// change.
+    func choose(_ choice: AskActionChoice) -> UUID? {
+        let newest = turns.last?.id
+        ask(choice.title, origin: .followUp)
+        return turns.last?.id == newest ? nil : turns.last?.id
+    }
+
     /// Put a card on the thread that the reader chose from the list of what the
     /// chat can do (`AskActionsSheet`), as a turn of its own under the card's
     /// title, and return the turn once the card is on it. No model is asked, so
@@ -2807,6 +2824,9 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     var followUps: [AskStarter] {
         guard let last = turns.last, last.isComplete, last.failure == nil else { return [] }
         guard hasKeptConversation else { return [] }
+        // Those of an answer with actions to choose from are its rows
+        // (`takesAChoice`).
+        guard last.answer?.choices == nil else { return [] }
         // A follow-up the reader said not to suggest stays gone for the thread,
         // the way a declined starter does.
         return (last.answer?.followUps ?? [])

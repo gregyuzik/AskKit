@@ -43,6 +43,9 @@ nonisolated public struct AskThreadTail: Sendable, Equatable {
     /// The card that was the whole answer, where it had no words: `answer`
     /// then says what it offered and what became of it (`AskProposal.told(_:)`).
     private(set) var card: AskProposal?
+    /// The actions the answer had the reader choose from, which their next
+    /// request can be an answer to, in a chat opened again too.
+    private(set) var choices: [AskActionChoice]?
 
     /// An exchange: a question, its answer and the titles of the rows it
     /// showed, with no chips and no kind.
@@ -70,6 +73,7 @@ nonisolated public struct AskThreadTail: Sendable, Equatable {
             questionKind: answer.questionKind?.rawValue
         )
         self.card = card
+        choices = answer.choices
     }
 
     /// This exchange with its titles widened with `referent`
@@ -87,7 +91,7 @@ nonisolated public struct AskThreadTail: Sendable, Equatable {
         var copy = AskThreadTail(
             question: question, answer: answer, rowTitles: rowTitles, followUps: followUps, questionKind: questionKind
         )
-        copy.card = card
+        (copy.card, copy.choices) = (card, choices)
         return copy
     }
 }

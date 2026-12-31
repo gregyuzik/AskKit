@@ -67,8 +67,14 @@ public actor AskEngine<Domain: AskDomain> {
     /// ends, over anything written meanwhile. New Chat drops them.
     private var cardOutcomes: [AskProposal.ID: AskProposalOutcome] = [:]
     /// What the app asked in place of the last order's card, until the next
-    /// request. In memory alone: a chat opened again asks afresh.
+    /// request. In memory alone, but for the actions a request was offered as,
+    /// which the thread keeps (`AskThreadTail.choices`): for the rest a chat
+    /// opened again asks afresh.
     private var asked: AskOrderQuestion?
+    /// The request whose actions the reader meant none of, until they ask
+    /// something else: asked again, it is the session's, and isn't read as one
+    /// of them once more.
+    private var declined: String?
     /// Which chat the thread's state belongs to. `reset()` moves it on, and a
     /// turn begun in an earlier chat writes nothing back: not its session and
     /// not its recap, which the next chat's first question would otherwise
@@ -420,7 +426,7 @@ public actor AskEngine<Domain: AskDomain> {
         restoredRecord = []
         restoredCollector = nil
         cardOutcomes = [:]
-        asked = nil
+        (asked, declined) = (nil, nil)
     }
 
     /// Carry a thread read back from disk into the next session: its last
@@ -455,6 +461,10 @@ public actor AskEngine<Domain: AskDomain> {
         }
         restoredRecord = record
         restoredCollector = nil
+        // A chat left on a few actions to choose from can still be told which.
+        if let last = tail.last, let choices = last.choices, let actions = domain.chatActions {
+            asked = AskOrderQuestion(restoring: choices, of: last.question, in: actions)
+        }
         // The warm went with the record it was built for.
         warms.forget()
         if warmsBetweenTurns { startWarm(.resume) }
@@ -795,7 +805,8 @@ public actor AskEngine<Domain: AskDomain> {
         let deadline = started + domain.turnDeadline
         // As the reader saw it. Everything after this, the prompts, the
         // planner, the tail a recap is made from, takes this question.
-        let question = AskPrompt.asked(rawQuestion)
+        let written = AskPrompt.asked(rawQuestion)
+        let question = mode.joinsThread && notes.chosen == nil ? asksAgain(written) : written
         // A photo can be the whole question: its words are empty, and nothing
         // is written for the reader in their place.
         guard !question.isEmpty || !images.isEmpty else { throw AskError.couldNotAnswer }
@@ -996,6 +1007,22 @@ public actor AskEngine<Domain: AskDomain> {
 
     // MARK: - An order
 
+    /// The question the thread's turn asks: `question`, or where it says that a
+    /// request was for none of the actions it was offered as, that request. The
+    /// session then answers it as if none had been offered, so the exchange that
+    /// did goes from the record.
+    private func asksAgain(_ question: String) -> String {
+        guard let request = asked?.declined(by: question) else {
+            if question != declined { declined = nil }
+            return question
+        }
+        (asked, declined) = (nil, request)
+        dropSession()
+        if let last = restoredRecord.last?.tail, last.choices != nil, last.question == request { restoredRecord.removeLast() }
+        warms.forget()
+        return request
+    }
+
     /// What the request comes to where it is an order (`AskOrderTaker`), or nil
     /// where it is the session's to answer. Nil at once for a domain with no
     /// actions, and for one that has no order read in the reader's language.
@@ -1011,8 +1038,13 @@ public actor AskEngine<Domain: AskDomain> {
             log.pick(AskPickReport(outcome: .skipped(why), duration: .zero))
             return nil
         }
+        guard !turn.mode.joinsThread || turn.question != declined else {
+            log.pick(AskPickReport(outcome: .skipped(.choice), duration: .zero))
+            return nil
+        }
         let taker = AskOrderTaker(
-            setup: setup, turn: turn, actions: actions, filler: filler, question: question, last: threadRecord.last?.tail
+            setup: setup, turn: turn, actions: actions, parts: actions.parts(), filler: filler, question: question,
+            last: threadRecord.last?.tail
         )
         do {
             return try await taker.run()
@@ -1038,6 +1070,8 @@ public actor AskEngine<Domain: AskDomain> {
         case .card(let card, let about): (answer, titles) = (AskAnswer(text: "", proposal: card), about)
         case .asks(let asks):
             (answer, question) = (AskAnswer(text: asks.text, followUps: asks.choices.map(\.title)), asks)
+            (answer.choices, answer.form) = (asks.kept, asks.form)
+            titles = (asks.offered ?? []).flatMap(\.titles).uniqued()
         case .says(let line): answer = AskAnswer(text: line)
         case .cannot(let line): (answer, answer.leadsToActions) = (AskAnswer(text: line), true)
         }

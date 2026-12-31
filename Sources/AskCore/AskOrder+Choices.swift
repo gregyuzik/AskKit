@@ -1,0 +1,182 @@
+#if canImport(FoundationModels) && !os(tvOS)
+
+import AskActions
+import Foundation
+
+/// What two readings of one order come to (`AskPartPicker`): the action both
+/// have it for, or the few that either has, for the reader to choose from.
+///
+/// Code compares what the model wrote, and never the reader's words (house
+/// rule 7).
+nonisolated extension AskOrderDesk {
+    /// The most actions to choose from. Few enough to read before one is
+    /// tapped, and a fourth reading there is none of.
+    static let maximumReadings = 3
+
+    enum Weighed: Sendable {
+        /// The order, as the reading has it that knows most of what it is about.
+        case agreed(AskPick, for: String)
+        case unsure([AskOrder])
+    }
+
+    /// Weighs `first` against `second`, nil where it couldn't be made or is for
+    /// no action of the app's: one reading alone isn't sure of it either.
+    nonisolated(nonsending) func weigh(_ first: AskPick, _ second: AskPick?, of request: String) async -> Weighed {
+        guard case .order(let name?) = first.kind else { return .unsure([]) }
+        let one = await candidates(first, for: name, of: request)
+        var two: [Candidate] = [], next: [Candidate] = []
+        if let second, case .order(let other?) = second.kind {
+            two = await candidates(second, for: other, of: request)
+            if other == name {
+                let (here, there) = (Set(one.flatMap(\.things).map(\.id)), Set(two.flatMap(\.things).map(\.id)))
+                if here.isEmpty || here.isStrictSuperset(of: there), !there.isEmpty { return .agreed(second, for: name) }
+                if there.isEmpty || here.isSubset(of: there) { return .agreed(first, for: name) }
+            }
+        }
+        if let other = first.next { next = await candidates(first, for: other, of: request) }
+        return .unsure(Self.few(of: [one, two, next]).map(\.order))
+    }
+
+    /// The question that offers `orders` to choose from, best first, and a last
+    /// answer that it is none of them.
+    static func question(offering orders: [AskOrder]) -> AskOrderQuestion {
+        let rows = orders.map { order in
+            let about = order.titles.isEmpty ? nil : order.titles.formatted(.list(type: .and))
+            return AskThing(
+                order.action.id, about.map { AskOrderLines.choice(order.action.title, about: $0) } ?? order.action.title, detail: order.action.section
+            )
+        }
+        let choices = zip(choices(among: rows), orders).map { AskOrderChoice(title: $0.title, value: nil, action: $1.action.id) }
+        return AskOrderQuestion(
+            subject: .reading(orders), text: orders.count == 1 ? AskOrderLines.didYouMeanThis : AskOrderLines.didYouMean,
+            choices: choices + [AskOrderChoice(title: AskOrderLines.noneOfThese, value: nil)]
+        )
+    }
+
+    /// The order the reader means by `reply`, of those they were offered, typed
+    /// and not tapped: "the first one". Nil where it is none of them, for the
+    /// chat to answer.
+    ///
+    /// Which one is the model's to say, as everything told from their words is.
+    nonisolated(nonsending) func take(_ reply: String, choosingFrom orders: [AskOrder], in question: AskOrderQuestion) async throws -> AskOrderStep? {
+        let ids = Array(AskPickWords.places.prefix(orders.count)), request = orders.first?.request ?? ""
+        do {
+            let form = try AskForm(
+                choosing: ids + [AskPickWords.none],
+                by: AskPickWords.choiceInstructions(for: zip(ids, question.choices).map { ($0, $1.title) }), locale: locale
+            )
+            let id = try AskForm.chosen(in: try await filler.fill(
+                form, for: AskPickWords.valuePrompt(request, asked: question.text, answer: reply), deadline: deadline
+            ))
+            guard let index = ids.firstIndex(of: id) else { return nil }
+            var order = orders[index]
+            order.titles = []
+            return try await start(&order)
+        } catch let error where !(error is AskActionFailure) {
+            try Task.checkCancellation()
+            log.routing("which of the actions offered an answer is for couldn't be told: \(AskTriage.tag(for: error))")
+            return .asks(question)
+        }
+    }
+
+    // MARK: What a reading comes to
+
+    /// An order as one reading has it, with the things it can be about.
+    private struct Candidate {
+        var order: AskOrder
+        let things: [AskThing]
+    }
+
+    /// `pick` as an order for each action it can be for: one, or those of a
+    /// name that its thing and its time leave (`tell(_:asked:naming:)`), which
+    /// here is no question of its own.
+    private nonisolated(nonsending) func candidates(_ pick: AskPick, for name: String, of request: String) async -> [Candidate] {
+        let orders = orders(for: name, from: pick, of: request)
+        var candidates: [Candidate] = []
+        for order in orders.count > 1 ? await fitting(orders) : orders {
+            var order = order, things: [AskThing] = []
+            if let need = order.action.subject {
+                things = await able(await need.things(for: AskThingWords(order.thing, in: request)), for: need, in: order)
+                // Said only of what it is: one thing, or several each by name.
+                if things.count == 1 || need.takesSeveral && Self.names(order.thing, each: things) { order.titles = things.map(\.title) }
+            }
+            candidates.append(Candidate(order: order, things: things))
+        }
+        return candidates
+    }
+
+    /// The few to choose from: the best of each reading, then the next of each,
+    /// and one action for one thing once. A reading that has the action and not
+    /// the thing says nothing the one that has both doesn't.
+    private static func few(of readings: [[Candidate]]) -> [Candidate] {
+        var few: [Candidate] = []
+        for place in 0 ..< (readings.map(\.count).max() ?? 0) {
+            for candidate in readings.compactMap({ $0.indices.contains(place) ? $0[place] : nil }) {
+                let same = few.firstIndex { other in
+                    other.order.action.id == candidate.order.action.id
+                        && (other.things == candidate.things || other.things.isEmpty || candidate.things.isEmpty)
+                }
+                if let same {
+                    if few[same].things.isEmpty { few[same] = candidate }
+                } else {
+                    few.append(candidate)
+                }
+            }
+        }
+        return Array(few.prefix(maximumReadings))
+    }
+}
+
+// MARK: - Kept with the answer
+
+nonisolated extension AskOrderQuestion {
+    /// The orders offered, where it is which of a few actions a request is for.
+    var offered: [AskOrder]? { if case .reading(let orders) = subject { orders } else { nil } }
+
+    /// What the thread keeps of them, for a chat opened again to take one.
+    var kept: [AskActionChoice]? {
+        offered.map { orders in
+            zip(orders, choices).map { order, choice in
+                AskActionChoice(
+                    title: choice.title, systemImage: order.action.systemImage, action: order.action.id, thing: order.thing,
+                    isFirstOfSeveral: order.isFirstOfSeveral
+                )
+            }
+        }
+    }
+
+    /// The question a chat was left on, from what the thread kept, or nil where
+    /// the app has none of those actions any more.
+    init?(restoring kept: [AskActionChoice], of request: String, in actions: AskChatActions) {
+        let there = kept.compactMap { choice in actions.words[choice.action].map { (choice, $0) } }
+        guard !there.isEmpty else { return nil }
+        self.init(
+            subject: .reading(there.map { choice, action in
+                AskOrder(action: action, request: request, isFirstOfSeveral: choice.isFirstOfSeveral, thing: choice.thing)
+            }),
+            text: there.count == 1 ? AskOrderLines.didYouMeanThis : AskOrderLines.didYouMean,
+            choices: there.map { AskOrderChoice(title: $0.title, value: nil, action: $1.id) }
+                + [AskOrderChoice(title: AskOrderLines.noneOfThese, value: nil)]
+        )
+    }
+
+    /// The request the actions were offered for, where `reply` says that it was
+    /// for none of them: the last choice, or the request once more.
+    func declined(by reply: String) -> String? {
+        guard let request = offered?.first?.request else { return nil }
+        return reply == request || choice(reply) == choices.last ? request : nil
+    }
+
+    /// The action's form with what is known filled in, where a value is all
+    /// that is asked for. Not where it is which of a few things, which a list of
+    /// all of them says less well, nor where a form can't show all that it takes
+    /// or all that is known.
+    var formRequest: AskActionRequest? {
+        guard case .value(let need, let order) = subject, !need.isThing || choices.isEmpty else { return nil }
+        let request = order.asRequest
+        let isShown = order.action.needs.allSatisfy { $0.canBeFilledIn || $0.isOptional && request.values[$0.name] == nil }
+        return isShown ? request : nil
+    }
+}
+
+#endif

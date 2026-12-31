@@ -50,6 +50,8 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
     let onEdit: (AskTurn<Row>) -> Void
     /// Opens the list of what the chat can do.
     var onActions: () -> Void = {}
+    /// The turn an action the reader chose comes to (`AskConversationStore.choose(_:)`).
+    var onChosen: (UUID?) -> Void = { _ in }
 
     /// Where the turn a control under the last turn starts goes, set as the
     /// reader presses it, so that turn's wait row takes VoiceOver's focus.
@@ -101,6 +103,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                 followUps: isLast ? store.followUps : [],
                 offersAnotherPick: isLast && store.offersAnotherPick,
                 leadsToActions: leadsToActions,
+                takesAChoice: isLast && store.takesAChoice,
                 arrivalEnding: pair.turn.id == store.lastTerminalTurn
                     ? store.lastTerminalTurnEndedAt : nil,
                 offersFeedback: store.offersFeedback,
@@ -140,6 +143,16 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                     store.rerollPick(pair.turn)
                 },
                 onActions: onActions,
+                onChoose: {
+                    waitRowFocus = AskWaitRowFocus(after: pair.turn.id, showing: store.showing)
+                    onChosen(store.choose($0))
+                },
+                // The question once more, which the engine takes to be none of
+                // them and the session answers (`AskOrderQuestion.declined(by:)`).
+                onChooseNone: {
+                    waitRowFocus = AskWaitRowFocus(after: pair.turn.id, showing: store.showing)
+                    store.askAgain(pair.turn)
+                },
                 // The turn as the row was last built with it, which is the
                 // turn as it stands: the row compares its text and its
                 // failure, so a turn that changes is a row built again.

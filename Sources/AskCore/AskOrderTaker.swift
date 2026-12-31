@@ -14,6 +14,9 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     let setup: AskEngineSetup<Domain>
     let turn: AskEngineTurn<Domain.Row>
     let actions: AskChatActions
+    /// The parts of what the app can do that an order is read a second time by,
+    /// or none where once is enough (`AskChatActions.parts(from:)`).
+    let parts: [AskActionPart]
     let filler: AskFormFiller
     /// What the app asked in place of the last order's card.
     let question: AskOrderQuestion?
@@ -24,9 +27,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     /// question, or one that couldn't be read.
     nonisolated(nonsending) func run() async throws -> AskOrderStep? {
         let started = setup.clock.now()
-        func report(_ outcome: AskPickReport.Outcome) {
-            setup.log.pick(AskPickReport(outcome: outcome, duration: setup.clock.now() - started))
-        }
+        func report(_ outcome: AskPickReport.Outcome) { self.report(outcome, after: setup.clock.now() - started) }
         let request = turn.question
         let desk = AskOrderDesk(
             actions: actions, filler: filler, log: setup.log, locale: setup.locale, deadline: turn.deadline,
@@ -35,10 +36,17 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         )
         if let question, let choice = question.choice(request) {
             report(.skipped(.choice))
-            return try await inTime { try await desk.take(choice, for: question) }
+            return try await inTime {
+                let step = try await desk.take(choice, for: question)
+                // The action is the reader's own choice, so what it still needs
+                // has a form too, with the rest of what they said in it.
+                guard question.offered != nil, case .asks(var asks) = step else { return step }
+                asks.form = asks.formRequest
+                return .asks(asks)
+            }
         }
 
-        let picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale)
+        let picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale, asksForNext: !parts.isEmpty)
         let prompt = AskPickWords.pickPrompt(request, offered: last?.card?.title, about: last?.rowTitles ?? [], asked: question?.text)
         let pick: AskPick
         do {
@@ -53,17 +61,86 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         var kind = pick.kind
         if case .order(let id?) = kind, let question,
            try await inTime({ await desk.isAnswer(pick, for: id, in: request, to: question) }) { kind = .answer }
+        if case .order(let id?) = kind, actions.names.contains(id), !parts.isEmpty {
+            return try await readAgain(pick, for: id, prompt, desk, since: started)
+        }
         if case .order(let id?) = kind { kind = .order(try await checked(id, for: prompt)) }
         switch (kind, question) {
         case (.answer, let question?):
-            report(.order(question.name))
-            return try await inTime { try await desk.take(request, naming: pick.thing, for: question) }
+            guard let offered = question.offered else {
+                report(.order(question.name))
+                return try await inTime { try await desk.take(request, naming: pick.thing, for: question) }
+            }
+            let step = try await inTime { Taken(step: try await desk.take(request, choosingFrom: offered, in: question)) }.step
+            report(step == nil ? .question : .skipped(.choice))
+            return step
         case (.order(let id), _):
             let isKnown = id.map { actions.names.contains($0) || AskPickWords.undoIDs.contains($0) } ?? false
             report(id.flatMap { isKnown ? .order($0) : nil } ?? .uncovered(id))
             return try await inTime { try await desk.take(pick, for: id, of: request) }
         case (.question, _), (.answer, nil):
             report(.question)
+            return nil
+        }
+    }
+
+    /// What came of a typed answer to a few actions: nil within, where it is
+    /// for none of them and the chat reads it.
+    private struct Taken: Sendable { let step: AskOrderStep? }
+
+    private func report(_ outcome: AskPickReport.Outcome, after took: Duration) {
+        setup.log.pick(AskPickReport(outcome: outcome, duration: took))
+    }
+
+    // MARK: - A second reading
+
+    /// What an order comes to that `pick` read as one for `id`, from a list long
+    /// enough to be read twice: a card where both readings have it for that, and
+    /// where they don't, the few that either has, for the reader to choose from.
+    ///
+    /// **What the app can't do gets neither.** The second reading has it in its
+    /// own short list, so an action both chose has been checked. Where that one
+    /// reads the order as something that can't be done, or couldn't be made, the
+    /// check has the last word (`AskPickCheck`): one reading that says so alone
+    /// is as often wrong as right.
+    private nonisolated(nonsending) func readAgain(
+        _ pick: AskPick, for id: String, _ prompt: String, _ desk: AskOrderDesk,
+        since started: ContinuousClock.Instant
+    ) async throws -> AskOrderStep? {
+        let second = try await second(pick, for: prompt)
+        let isUncovered = if case .order(let other?) = second?.kind { actions.uncovered.contains { $0.id == other } } else { false }
+        let found = second == nil || isUncovered ? try await checked(id, for: prompt) : id
+        let took = setup.clock.now() - started
+        guard found == id else {
+            report(.uncovered(found), after: took)
+            return try await inTime { try await desk.take(pick, for: found, of: turn.question) }
+        }
+        switch try await inTime({ await desk.weigh(pick, second, of: turn.question) }) {
+        case .agreed(let pick, let id):
+            report(.order(id), after: took)
+            return try await inTime { try await desk.take(pick, for: id, of: turn.question) }
+        case .unsure(let orders):
+            report(.unsure(orders.map(\.action.name).uniqued()), after: took)
+            return .asks(AskOrderDesk.question(offering: orders))
+        }
+    }
+
+    /// The order read the other way (`AskPartPicker`), within the time one form
+    /// may take, or nil where it couldn't be. The two run one after the other:
+    /// the on-device model serves one request at a time, so side by side they
+    /// take as long, and a question would pay for both.
+    private nonisolated(nonsending) func second(_ pick: AskPick, for prompt: String) async throws -> AskPick? {
+        let picker = AskPartPicker(actions: actions, parts: parts, locale: setup.locale)
+        let deadline = min(turn.deadline, setup.clock.now() + AskFormFiller.limit)
+        do {
+            guard let part = try picker.part(in: try await filler.fill(try picker.partForm(), for: prompt, deadline: deadline)) else {
+                return AskPick(kind: .question, thing: "", isFirstOfSeveral: false)
+            }
+            let filled = try await filler.fill(try picker.form(in: part), for: prompt, deadline: deadline)
+            return try picker.read(filled, isFirstOfSeveral: pick.isFirstOfSeveral)
+        } catch {
+            try Task.checkCancellation()
+            setup.log.routing("[pick] an order couldn't be read a second time: \(AskTriage.tag(for: error))")
             return nil
         }
     }

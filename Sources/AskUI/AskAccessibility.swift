@@ -104,6 +104,14 @@ nonisolated public enum AskAccessibility {
     public static let actionsClose = "ask.actions.close"
     /// The chip that opens the list, on the first screen and under an answer.
     public static let chooseAction = "ask.actions.choose"
+    /// The actions a request was offered as, under "Did you mean one of
+    /// these?": one element that contains the rows.
+    public static let choices = "ask.choices"
+    /// One of them: a button while it can be chosen, and words once the chat
+    /// has moved on.
+    public static let choice = "ask.choices.choice"
+    /// The last row, which says that it was none of them.
+    public static let noChoice = "ask.choices.none"
     /// The toolbar button that lists the reader's chats, on a domain that
     /// keeps them.
     public static let history = "ask.history"
@@ -214,6 +222,9 @@ nonisolated public enum AskAccessibility {
 /// reader who can't see the card would otherwise not learn that it waits for
 /// their yes.
 ///
+/// One that asks which of a few actions the reader meant says that question, for
+/// the same reason.
+///
 /// It says nothing for a turn still in flight: a wait row isn't an ending, and
 /// announcing one would interrupt the reader mid-question.
 nonisolated enum AskAnnouncement {
@@ -238,7 +249,9 @@ nonisolated enum AskAnnouncement {
         }
         // What waits for the reader outranks "ready", and stands beside the
         // photo's line, which is about something else.
-        let card = turn.answer.flatMap { $0.isCard ? $0.proposal : nil }.map { AskProposalLine.words(for: $0) }
+        let card = turn.answer.flatMap { answer in
+            answer.choices != nil ? answer.text : answer.isCard ? answer.proposal.map(AskProposalLine.words(for:)) : nil
+        }
         if turn.answeredWithoutPhoto {
             let ready = String(
                 localized: "Answer ready. It read your words only.",

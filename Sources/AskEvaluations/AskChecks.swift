@@ -39,6 +39,7 @@ nonisolated struct AskChecks {
             onlyIfRead.map { check(AskMetric.onlyIfRead, $0) },
             tiles.map { check(AskMetric.tiles, $0) },
             card.map { check(AskMetric.card, $0) },
+            choice.map { check(AskMetric.choice, $0) },
             values.map { check(AskMetric.values, $0) },
             reading.map { check(AskMetric.reading, $0) },
             kind.map { check(AskMetric.kind, $0) },
@@ -104,16 +105,29 @@ nonisolated struct AskChecks {
 
     /// Says nothing of an answer that offered no card and wasn't meant to: in
     /// an app with no cards it would pass every time, and say nothing.
+    ///
+    /// Nor of one that has the reader choose, where that will do: it is `choice`'s.
     private var card: [String]? {
+        guard turn.choices == nil || expectation.card.choice == nil else { return nil }
         guard let isExpected = shape.offersCard, isExpected || turn.card != nil else { return nil }
         guard !shape.allows(card: turn.card?.name) else { return [] }
         let offers = turn.card.map { "offers the card \($0.name)" } ?? "offers no card"
         return [isExpected ? "\(offers), \(shape.cardName ?? "one") expected" : offers]
     }
 
-    /// Of an answer with no such card, that is all there is to say.
+    /// Says nothing of an answer with no choice in it, nor, where any card will
+    /// do or only a card, of one that has: the card's own check does.
+    private var choice: [String]? {
+        guard let choices = turn.choices else { return nil }
+        let offers = "offers a choice of \(Self.list(choices.map(\.action)))"
+        if let expected = expectation.card.choice { return choices.contains { $0.action == expected } ? [] : ["\(offers), \(expected) expected"] }
+        return expectation.card.isOffered == false ? [offers] : nil
+    }
+
+    /// Of an answer with no such card, that is all there is to say. One that has
+    /// the reader choose has no values yet.
     private var values: [String]? {
-        guard !expectation.values.isEmpty else { return nil }
+        guard !expectation.values.isEmpty, turn.choices == nil || expectation.card.choice == nil else { return nil }
         guard let request = turn.card?.request else { return ["no action's card to hold them"] }
         return expectation.values.sorted { $0.key < $1.key }.compactMap { name, expected in
             let found = request.values[name]

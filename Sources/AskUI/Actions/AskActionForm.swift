@@ -62,15 +62,24 @@ final class AskActionForm {
     /// Puts the card on the thread, and says whether it is there.
     @ObservationIgnored private let offer: (AskProposal, [String]) async -> Bool
 
+    /// - Parameter request: what the reader has said of it already, which the
+    ///   form opens on as if they had chosen it there.
     init(
-        _ action: AskAnyAction, from actions: @escaping () -> AskChatActions?,
+        _ action: AskAnyAction, saying request: AskActionRequest? = nil, from actions: @escaping () -> AskChatActions?,
         offer: @escaping (AskProposal, [String]) async -> Bool
     ) {
         self.action = action
         self.actions = actions
         self.offer = offer
         needs = action.needs.filter(\.canBeFilledIn)
-        for need in needs where !need.isOptional { values[need.name] = need.kind.opensOn }
+        for need in needs {
+            if let said = request?.values[need.name] {
+                values[need.name] = said
+                chosen.insert(need.name)
+            } else if !need.isOptional {
+                values[need.name] = need.kind.opensOn
+            }
+        }
     }
 
     /// The one thing the action needs, where it needs no more: choosing it is
@@ -158,7 +167,9 @@ final class AskActionForm {
     /// values the reader hasn't chosen, and what the app refuses of those there
     /// are. The form asks each time one changes.
     func settle() async {
-        guard let list = actions()?.list else { return }
+        guard let list = actions()?.holding(action.id) else { return }
+        await nameWhatWasSaid()
+        guard !Task.isCancelled else { return }
         let read = request
         let (inForce, suggested) = await list.start(for: read)
         let opening = action.fitting(inForce ?? [:]).merging(action.fitting(suggested)) { now, _ in now }
@@ -197,6 +208,25 @@ final class AskActionForm {
         if !isRead { isRead = true }
     }
 
+    /// Finds the things the form was opened on, which it has by their ids: one
+    /// the app no longer lists is nothing chosen.
+    private func nameWhatWasSaid() async {
+        for need in needs where need.kind.isThing && chosen.contains(need.name) && things[need.name] == nil {
+            let ids = Self.ids(in: values[need.name]), listed = await need.things()
+            guard !Task.isCancelled, things[need.name] == nil else { return }
+            choose(ids.compactMap { id in listed.first { $0.id == id } }, for: need)
+        }
+    }
+
+    /// The things a value names.
+    private static func ids(in value: AskActionValue?) -> [String] {
+        switch value {
+        case .text(let id): [id]
+        case .list(let ids): ids
+        default: []
+        }
+    }
+
     /// Forgets a choice the reader made for the last thing and can't make for
     /// this one.
     private func letGoOfWhatIsntOffered() {
@@ -211,11 +241,7 @@ final class AskActionForm {
     private func things(in values: [String: AskActionValue]) async -> [String: [AskThing]] {
         var things: [String: [AskThing]] = [:]
         for need in needs where need.kind.isThing && !chosen.contains(need.name) {
-            let ids = switch values[need.name] {
-            case .text(let id): [id]
-            case .list(let ids): ids
-            default: [String]()
-            }
+            let ids = Self.ids(in: values[need.name])
             guard !ids.isEmpty else { continue }
             let listed = await need.things()
             things[need.name] = ids.compactMap { id in listed.first { $0.id == id } }
@@ -283,7 +309,7 @@ final class AskActionForm {
             return false
         }
         do {
-            let card = try await (actions()?.list ?? AskActionList {}).proposal(for: request)
+            let card = try await (actions()?.holding(action.id) ?? AskActionList {}).proposal(for: request)
             // The app can take a while to answer, and the reader can have left.
             guard timesLeft == self.timesLeft else { return false }
             return await offer(card, needs.flatMap { things[$0.name] ?? [] }.map(\.title))
@@ -314,7 +340,7 @@ final class AskActionForm {
 
     /// The things `need` can be, those the action can be done to first.
     func candidates(for need: AskAnyNeed) async -> [Candidate] {
-        guard let list = actions()?.list else { return [] }
+        guard let list = actions()?.holding(action.id) else { return [] }
         return await Self.candidates(for: need, of: action.id, in: list)
     }
 
