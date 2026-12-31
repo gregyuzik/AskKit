@@ -21,3 +21,11 @@ nonisolated extension Locale.Language {
         return code == "no" ? "nb" : code
     }
 }
+
+nonisolated extension Locale.Region {
+    /// Whether this is `other`, or a part of the world it is in: "419" is Latin
+    /// America, which holds Mexico.
+    func holds(_ other: Locale.Region) -> Bool {
+        self == other || subRegions.contains { $0.holds(other) }
+    }
+}

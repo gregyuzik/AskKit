@@ -72,7 +72,8 @@ nonisolated public struct AskOrderReading: Sendable, Equatable {
     /// identifier: "en", "pt-BR", "zh-Hans".
     ///
     /// One named without a region covers all of its regions, as "de" covers
-    /// German in Austria, and one named with a region covers that region alone.
+    /// German in Austria, and one named with a region covers that region alone,
+    /// or the countries in it, as "es-419" covers Latin America's.
     /// A script counts always, and is the likeliest where you name none: "zh" is
     /// "zh-Hans", and "zh-Hant" is a language of its own.
     public static func `in`(_ identifiers: String...) -> AskOrderReading {
@@ -88,7 +89,9 @@ nonisolated public struct AskOrderReading: Sendable, Equatable {
     func covers(_ language: Locale.Language) -> Bool {
         guard let languages else { return true }
         return languages.contains { named in
-            named.isSpoken(as: language) && (named.region == nil || named.region == language.filledIn.region)
+            guard named.isSpoken(as: language) else { return false }
+            guard let place = named.region, let readers = language.filledIn.region else { return true }
+            return place.holds(readers)
         }
     }
 

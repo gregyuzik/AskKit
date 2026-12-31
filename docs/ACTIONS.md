@@ -400,8 +400,9 @@ nonisolated extension LibraryActions {
 
 **The language is the reader's**, `Locale.current`'s, which is what the model that reads a request is told they use.
 AskKit never works out what language a question is in, here or for its answer, so an English request on a phone in
-German is read where you name German. "de" covers German in Austria too, and "pt-BR" is Brazil's alone. The two ways
-of writing Chinese are apart: "zh-Hans", which "zh" means, and "zh-Hant".
+German is read where you name German. "de" covers German in Austria too, "pt-BR" is Brazil's alone, and "es-419" is
+Spanish in each country of Latin America. The two ways of writing Chinese are apart: "zh-Hans", which "zh" means, and
+"zh-Hant".
 
 **Where requests aren't read, a question is answered as in a chat with no actions**: nothing runs ahead of it, the
 model is told of none, and your own tools go on offering their cards. So there:

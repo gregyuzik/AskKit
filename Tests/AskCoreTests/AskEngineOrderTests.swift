@@ -155,7 +155,8 @@ extension AskEngineTests {
         ("pt-BR", "pt_BR", true), ("pt-BR", "pt", true), ("pt-BR", "pt_PT", false), ("pt", "pt_PT", true),
         ("zh-Hans", "zh_CN", true), ("zh-Hans", "zh-Hans_SG", true), ("zh-Hans", "zh_TW", false),
         ("zh-Hant", "zh_HK", true), ("zh-Hant", "zh-Hant_US", true), ("zh", "zh_TW", false),
-        ("no", "nb_NO", true), ("nb", "nn_NO", false), ("pt-BR", "pt_BR@rg=dezzzz", true)
+        ("no", "nb_NO", true), ("nb", "nn_NO", false), ("pt-BR", "pt_BR@rg=dezzzz", true),
+        ("es-419", "es_MX", true), ("es-419", "es_ES", false), ("es-419", "es_419", true), ("en-001", "en_GB", true)
     ])
     func aRequestIsReadInTheReadersLanguage(named: String, reader: String, isRead: Bool) async throws {
         let (engine, session, log, _) = makeOrderEngine(
