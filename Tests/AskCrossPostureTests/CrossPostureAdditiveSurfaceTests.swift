@@ -28,6 +28,20 @@ import AskUI
         #expect(engine.domain.brand.title == SurfaceDomain.title)
     }
 
+    /// A card the reader chose is put on the thread off any actor, with no
+    /// model asked.
+    @Test func anEngineOffersAChosenCardOffAnyActor() async throws {
+        let status = await MainActor.run { AskModelStatus() }
+        let engine = AskEngine(domain: SurfaceDomain(), seam: SurfaceSeam(status: status), log: SurfaceQuietSink())
+        let card = AskProposal(title: "Lend Dune", actionLabel: "Lend")
+        var offered: [AskProposal?] = []
+        for try await event in engine.offer(card, about: ["Dune"], for: card.title) {
+            if case .answer(let answer) = event { offered.append(answer.proposal) }
+        }
+        #expect(offered == [card])
+        #expect(AskOrigin.action != .typed)
+    }
+
     /// What a thread of the host's own says of a request beside its words, and
     /// a stream it lets go of: both off any actor. No app's card is one that
     /// undoes others.

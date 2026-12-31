@@ -37,6 +37,10 @@ nonisolated struct AskValueForm: Sendable {
         switch need.kind {
         case .onOff: DynamicGenerationSchema(name: need.name, anyOf: ["on", "off"])
         case .choice(let choices): DynamicGenerationSchema(name: need.name, anyOf: choices.map(\.id))
+        case .choices(let choices):
+            DynamicGenerationSchema(
+                arrayOf: DynamicGenerationSchema(name: need.name, anyOf: choices.map(\.id)), maximumElements: choices.count
+            )
         // The range isn't the model's to keep to: held to it, one writes the
         // nearest number it may for a number out of it.
         case .number(_, isWhole: true): DynamicGenerationSchema(type: Int.self)
@@ -87,6 +91,11 @@ nonisolated struct AskValueReader: Sendable {
         case .choice(let choices):
             guard let id = text(of: need, in: form), choices.contains(where: { $0.id == id }) else { return .notSaid }
             return .value(.text(id))
+        case .choices(let choices):
+            // In the list's own order, each once, as the need keeps them.
+            let named = (try? form.value([String].self, forProperty: need.name)) ?? []
+            let ids = choices.map(\.id).filter(named.contains)
+            return ids.isEmpty ? .notSaid : .value(.list(ids))
         case .number(let range, let isWhole):
             guard let number = try? form.value(Double.self, forProperty: need.name) else { return .notSaid }
             // A field for a number is filled in with one, whether or not they
@@ -136,6 +145,7 @@ nonisolated struct AskValueReader: Sendable {
             AskOrderChoice(title: AskSetting.actionLabel(on: false), value: .flag(false))
         ]
         case .choice(let choices): choices.map { AskOrderChoice(title: $0.title, value: .text($0.id)) }
+        case .choices(let choices): choices.map { AskOrderChoice(title: $0.title, value: .list([$0.id])) }
         case .lengthChoice(let lengths): lengths.map(choice)
         case .number(let range, isWhole: true) where range.upperBound - range.lowerBound < 5:
             stride(from: range.lowerBound, through: range.upperBound, by: 1).map {

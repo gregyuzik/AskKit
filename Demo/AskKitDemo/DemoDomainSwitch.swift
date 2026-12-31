@@ -19,16 +19,15 @@ import SwiftUI
 /// (`AskTierCaption`); a bar draws it as its symbol alone there as well,
 /// whatever label style it is given.
 ///
+/// **The settings are in the same menu there** (`DemoSettingsItem`), so the
+/// demo has one item of its own in the bar. `AskScreen` puts the list of
+/// actions on that side too, and three items on it, with New Chat and the
+/// chats opposite, leave an iPhone's bar no room for the title and the tier
+/// caption under it: they go altogether.
+///
 /// **It steps aside while the keyboard is up, and Done takes its place.**
 /// `AskScreen` adds Done to the bar's leading side while the reader types,
-/// and with the switch there too the side holds three items: on an iPhone
-/// 18 Pro with New Chat and the chats opposite, the library's title and the
-/// tier caption under it left the bar altogether. Four (the assistant's, when
-/// it had a Reminders item beside the switch as well) left it "…" and "O…".
-/// So the switch is the
-/// last of the demo's host items, and goes while the software keyboard is
-/// up: Done lands where it stood, nothing else moves, and the bar while
-/// typing is the one it was before the switch. The signal is the keyboard's
+/// where the list of actions is at rest. The signal is the keyboard's
 /// own notifications, since Done keys on the composer's focus, which
 /// `AskScreen` keeps to itself, so where no keyboard comes up for the focus,
 /// the switch stays beside Done. Done or a send puts the keyboard away, and
@@ -60,6 +59,7 @@ struct DemoDomainSwitch: ViewModifier {
     #if os(iOS)
     /// Whether the software keyboard is up, from its own notifications.
     @State private var keyboardIsUp = false
+    @State private var showsSettings = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #endif
 
@@ -93,6 +93,8 @@ struct DemoDomainSwitch: ViewModifier {
                         Menu {
                             DemoDomainPicker(host: host)
                                 .pickerStyle(.inline)
+                            Button { showsSettings = true } label: { DemoSettingsItem.label }
+                                .accessibilityIdentifier(DemoAccessibility.settings)
                         } label: {
                             Label {
                                 Text(verbatim: host.choice.name)
@@ -118,6 +120,7 @@ struct DemoDomainSwitch: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 setKeyboardIsUp(false)
             }
+            .sheet(isPresented: $showsSettings) { DemoSettings(host: host) }
         #endif
     }
 }

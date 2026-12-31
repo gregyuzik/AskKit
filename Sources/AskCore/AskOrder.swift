@@ -69,6 +69,9 @@ nonisolated enum AskOrderStep: Sendable {
     case card(AskProposal, about: [String])
     case asks(AskOrderQuestion)
     case says(String)
+    /// The same, for what the chat can't do at all: the reply leads to the list
+    /// of what it can (`AskAnswer.leadsToActions`).
+    case cannot(String)
 }
 
 /// Takes an order from what the pick made of it to its card. Code does all of
@@ -103,8 +106,8 @@ nonisolated struct AskOrderDesk: Sendable {
     nonisolated(nonsending) func take(_ pick: AskPick, for id: String?, of request: String) async throws -> AskOrderStep {
         guard let id, let action = actions.offerable.first(where: { $0.id == id }) else {
             if let id, AskPickWords.undoIDs.contains(id) { return try undo(everything: id == AskPickWords.undoAll, isFirstOfSeveral: pick.isFirstOfSeveral) }
-            if let line = actions.uncovered.first(where: { $0.id == id })?.line { return .says(line) }
-            return .says(AskOrderLines.cannot(await possible()))
+            if let line = actions.uncovered.first(where: { $0.id == id })?.line { return .cannot(line) }
+            return .cannot(AskOrderLines.cannot(await possible()))
         }
         var order = AskOrder(action: action, request: request, isFirstOfSeveral: pick.isFirstOfSeveral, thing: pick.thing)
         if let refusal = await actions.list.refusal(knowing: order.asRequest) { return .says(refusal.line) }
@@ -462,7 +465,7 @@ nonisolated enum AskOrderLines {
     /// What to ask for `need`, where the app wrote nothing.
     static func question(for need: AskAnyNeed) -> String {
         switch need.kind {
-        case .thing, .things, .choice: which
+        case .thing, .things, .choice, .choices: which
         case .onOff:
             String(localized: "On or off?", bundle: #bundle,
                    comment: "Question in Ask when the reader asks the app to change a setting that is on or off, and it isn't clear which they want.")

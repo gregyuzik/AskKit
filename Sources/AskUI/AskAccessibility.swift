@@ -84,6 +84,26 @@ nonisolated public enum AskAccessibility {
     public static let feedbackPositive = "ask.feedback.positive"
     /// The thumbs-down under an answer.
     public static let feedbackNegative = "ask.feedback.negative"
+    /// The toolbar's button that lists what the chat can do.
+    public static let actions = "ask.actions"
+    /// The list itself.
+    public static let actionList = "ask.actions.list"
+    /// An action in it.
+    public static let actionRow = "ask.actions.row"
+    /// The form an action is filled in on.
+    public static let actionForm = "ask.actions.form"
+    /// The list of the things one can be done to.
+    public static let actionThings = "ask.actions.things"
+    /// A thing in it.
+    public static let actionThing = "ask.actions.thing"
+    /// The button that goes on to the action's card.
+    public static let actionContinue = "ask.actions.continue"
+    /// Why an action can't be done with what is chosen.
+    public static let actionRefusal = "ask.actions.refusal"
+    /// The button that closes the list.
+    public static let actionsClose = "ask.actions.close"
+    /// The chip that opens the list, on the first screen and under an answer.
+    public static let chooseAction = "ask.actions.choose"
     /// The toolbar button that lists the reader's chats, on a domain that
     /// keeps them.
     public static let history = "ask.history"

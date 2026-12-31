@@ -57,6 +57,9 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     let showsChips: Bool
     let followUps: [AskStarter]
     let offersAnotherPick: Bool
+    /// Whether the chips lead with the list of what the chat can do
+    /// (`AskConversationStore.leadsToActions`).
+    var leadsToActions = false
     /// When the answer these pieces belong to ended, or nil on every turn but
     /// the one that ended most recently (`AskArrival`).
     let arrivalEnding: TimeInterval?
@@ -103,6 +106,8 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     let onCoaching: (AskStarter) -> Void
     let onDecline: (AskStarter) -> Void
     let onRerollPick: () -> Void
+    /// Opens the list of what the chat can do.
+    var onActions: () -> Void = {}
     let onRetry: () -> Void
     /// Stops the turn in flight: VoiceOver's Magic Tap on the wait row or on
     /// prose still being written.
@@ -186,6 +191,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
             && lhs.showsChips == rhs.showsChips
             && lhs.followUps == rhs.followUps
             && lhs.offersAnotherPick == rhs.offersAnotherPick
+            && lhs.leadsToActions == rhs.leadsToActions
             && lhs.arrivalEnding == rhs.arrivalEnding
             && lhs.offersFeedback == rhs.offersFeedback
             && lhs.proposalPhase == rhs.proposalPhase
@@ -216,7 +222,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                     starters: followUps, kind: .followUp,
                     identifier: AskAccessibility.followUps,
                     morph: morph,
-                    leading: offersAnotherPick ? anotherPick : nil,
+                    leading: leadsToActions ? AskActionLines.chip(onActions) : offersAnotherPick ? anotherPick : nil,
                     surface: .fill
                 ) {
                     onFollowUp($0)

@@ -113,6 +113,10 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// pass's answer that leaves it nil keeps the first answer's. Persisted
     /// with the thread.
     public internal(set) var grounding: AskGrounding?
+    /// Whether the answer says that the chat can't do what was asked, so the
+    /// screen offers the list of what it can (`AskDomain.chatActions`). Nil for
+    /// every other, which is then saved as it always was.
+    package var leadsToActions: Bool?
 
     /// An answer with each field as given and no payload. The engine builds
     /// one per turn; a domain builds one for a deterministic answer
@@ -218,6 +222,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         // `try?` for the same reason: a grounding a newer build named costs
         // the record of it, never the answer.
         grounding = try? container.decodeIfPresent(AskGrounding.self, forKey: .grounding)
+        leadsToActions = try? container.decodeIfPresent(Bool.self, forKey: .leadsToActions)
     }
 
     /// A list of rows decoded one row at a time, keeping those that still

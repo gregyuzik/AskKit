@@ -49,8 +49,11 @@ struct AskScreenToolbar: ToolbarContent {
     let isTyping: Bool
     /// Whether the History item is there (`AskHistoryItem.shows`).
     let showsHistory: Bool
+    /// Whether the app has a list of what the chat can do.
+    let showsActions: Bool
     let onDone: () -> Void
     let onHistory: () -> Void
+    let onActions: () -> Void
     let onNewChat: () -> Void
 
     var body: some ToolbarContent {
@@ -73,6 +76,11 @@ struct AskScreenToolbar: ToolbarContent {
             // keyboard up on its outer display turned: it is how the keyboard
             // goes away, and it shows only while the keyboard is up.
             .visibilityPriority(.high)
+        } else if showsActions {
+            // Where Done comes while the reader types, so the title has two
+            // items on one side and one on the other either way, the width it
+            // was measured with above.
+            ToolbarItem(placement: .topBarLeading) { AskActionsButton(action: onActions) }
         }
         #endif
         // SDK 27 moves toolbar overflow into a trailing menu, and AskUI adds
@@ -107,6 +115,13 @@ struct AskScreenToolbar: ToolbarContent {
                 AskHistoryButton(action: onHistory)
             }
         }
+        // visionOS has the tier at the leading edge, and the Mac's toolbar the
+        // window's title.
+        #if !os(iOS)
+        if showsActions {
+            ToolbarItem(placement: .primaryAction) { AskActionsButton(action: onActions) }
+        }
+        #endif
     }
 }
 

@@ -176,6 +176,10 @@ nonisolated struct AskQuestionNotes: Sendable {
     /// that" is about. Nil where nobody said, and the engine can't know: a
     /// card's undo is kept with the thread, by the screen.
     var undoable: [AskProposal]?
+    /// The card the reader chose for themselves, from the list of what the chat
+    /// can do, and the things it is about: with one there is nothing to read
+    /// and nobody to ask (`AskEngine.offer(_:about:for:)`).
+    var chosen: (card: AskProposal, titles: [String])?
 }
 
 #endif

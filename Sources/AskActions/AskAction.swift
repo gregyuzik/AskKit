@@ -34,7 +34,7 @@
 @dynamicMemberLookup
 nonisolated public struct AskAction<Input: Sendable, Undo: Codable & Sendable>: Sendable, Identifiable {
     /// The action as a list holds it, with its types gone.
-    public let erased: AskAnyAction
+    public internal(set) var erased: AskAnyAction
     let needs: AskNeed<Input>
 
     /// The action's own id (`AskAnyAction.id`).
@@ -317,6 +317,7 @@ nonisolated extension AskAction where Input: Codable & Equatable, Undo == AskRew
                 return try await get() == rewrite.before ? .undone : .notSaved
             }
         )
+        erased.now = { _ in (try? await get()).map(needs.values(of:)) }
     }
 }
 

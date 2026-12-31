@@ -302,7 +302,18 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = try launch()
         let starters = element(Ids.starters, in: app)
         XCTAssertTrue(starters.waitForExistence(timeout: uiTimeout))
-        XCTAssertEqual(starters.buttons.count, 3, "The first screen offers exactly three starters.")
+        XCTAssertEqual(questions(in: starters), 3, "The first screen offers exactly three starters.")
+        XCTAssertEqual(
+            starters.buttons.allElementsBoundByIndex.last?.identifier, Ids.chooseAction,
+            "The way to the list of actions comes after the questions."
+        )
+    }
+
+    /// How many of the bank's chips are questions, which the one that opens the
+    /// list of actions isn't.
+    @MainActor
+    private func questions(in starters: XCUIElement) -> Int {
+        starters.buttons.matching(NSPredicate(format: "identifier != %@", Ids.chooseAction)).count
     }
 
     /// The subtitle is applied even before a tier resolves, so the bar never
@@ -1672,7 +1683,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         // Upright first, whichever way the phone was left.
         XCUIDevice.shared.orientation = .portrait
         waitForTurn(of: app, onItsSide: false)
-        XCTAssertEqual(starters.buttons.count, 3, "Upright, the bank is whole.")
+        XCTAssertEqual(questions(in: starters), 3, "Upright, the bank is whole.")
 
         addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -1689,11 +1700,11 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             let foot = min(frames[4].minY, frames[5].minY)
             return frames[0].minY >= frames[3].maxY && frames[1].maxY <= foot && frames[2].maxY <= foot
         }
-        XCTAssertEqual(starters.buttons.count, 2, "On its side over the slot, the bank offers two.")
+        XCTAssertEqual(starters.buttons.count, 2, "On its side over the slot, the bank offers two, and the list only from the bar.")
 
         XCUIDevice.shared.orientation = .portrait
         waitForTurn(of: app, onItsSide: false)
-        XCTAssertEqual(starters.buttons.count, 3, "Upright again, the bank is whole.")
+        XCTAssertEqual(questions(in: starters), 3, "Upright again, the bank is whole.")
     }
 
     /// Wait for the window to have turned onto its side, or upright again,
@@ -2421,14 +2432,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         app.launch()
         let undo = app.buttons[Ids.proposalUndo]
         XCTAssertTrue(undo.waitForExistence(timeout: uiTimeout), "And still there on the next launch.")
-        app.buttons[DemoAccessibility.settings].tap()
+        openTheSettings(in: app)
         XCTAssertTrue(element(DemoAccessibility.loan, in: app).waitForExistence(timeout: uiTimeout), "The book is out.")
         closeTheSettings(in: app)
         undo.tap()
         wait(element(Ids.proposalOutcome, in: app), label: Self.undone)
         XCTAssertTrue(undo.waitForNonExistence(timeout: uiTimeout), "Undone once, and nothing left to undo.")
 
-        app.buttons[DemoAccessibility.settings].tap()
+        openTheSettings(in: app)
         XCTAssertTrue(app.staticTexts["On Loan"].waitForExistence(timeout: uiTimeout))
         XCTAssertFalse(element(DemoAccessibility.loan, in: app).exists, "The book is back.")
     }
@@ -2439,7 +2450,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testAnUndoLeavesALaterChangeAlone() {
         let app = launchScripted()
         lendTheBook(in: app)
-        app.buttons[DemoAccessibility.settings].tap()
+        openTheSettings(in: app)
         let returned = app.buttons[DemoAccessibility.returned]
         XCTAssertTrue(returned.waitForExistence(timeout: uiTimeout), "The settings card lists the book.")
         returned.tap()
@@ -2461,7 +2472,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testWhatCameOfACardIsInViewAtTheLargestTextSize() {
         let app = launchScripted("-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
         lendTheBook(in: app)
-        app.buttons[DemoAccessibility.settings].tap()
+        openTheSettings(in: app)
         let returned = app.buttons[DemoAccessibility.returned]
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: uiTimeout))
         for _ in 0..<6 where !returned.isHittable { app.swipeUp() }
@@ -2575,6 +2586,111 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertFalse(app.buttons[Ids.proposalOpenAgain].exists)
     }
 
+    // MARK: Chosen from the list
+
+    /// Open the list of actions from the bar and choose the one titled `title`.
+    @MainActor
+    private func choose(_ title: String, in app: XCUIApplication) {
+        let actions = app.buttons[Ids.actions]
+        XCTAssertTrue(actions.waitForExistence(timeout: uiTimeout), "The bar has the list.")
+        actions.tap()
+        XCTAssertTrue(element(Ids.actionList, in: app).waitForExistence(timeout: uiTimeout))
+        found(title, among: Ids.actionRow, in: app).tap()
+    }
+
+    /// The row a search of the list on screen leaves for `title`.
+    @MainActor
+    private func found(_ title: String, among identifier: String, in app: XCUIApplication) -> XCUIElement {
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        field.tap()
+        field.typeText(title)
+        let row = app.buttons.matching(identifier: identifier).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: uiTimeout), "The search finds \(title).")
+        return row
+    }
+
+    /// The whole way with no model asked: an action, the thing it is about,
+    /// what else it needs, and the card a request would have, confirmed and
+    /// undone as any is.
+    @MainActor
+    func testAnActionIsChosenFilledInAndDone() {
+        let app = launchScripted()
+        choose("Good for", in: app)
+        found("The Peregrine", among: Ids.actionThing, in: app).tap()
+        XCTAssertTrue(element(Ids.actionForm, in: app).waitForExistence(timeout: uiTimeout), "It needs more than the thing.")
+        app.buttons["Guests"].tap()
+        app.buttons["A trip"].tap()
+        XCTAssertTrue(app.buttons["Guests"].isSelected, "Several can be chosen.")
+        let goOn = app.buttons[Ids.actionContinue]
+        XCTAssertTrue(goOn.wait(for: \.isEnabled, toEqual: true, timeout: uiTimeout))
+        goOn.tap()
+
+        let confirm = app.buttons[Ids.proposalConfirm]
+        XCTAssertTrue(confirm.waitForExistence(timeout: uiTimeout), "The card is on the thread.")
+        XCTAssertTrue(element(Ids.actionForm, in: app).waitForNonExistence(timeout: uiTimeout), "And the list has gone.")
+        XCTAssertEqual(confirm.label, "Set Occasions", "An action titled with its field has a verb on its card.")
+        confirm.tap()
+        let outcome = element(Ids.proposalOutcome, in: app)
+        wait(outcome, label: "The Peregrine: good for a trip and guests.")
+        app.buttons[Ids.proposalUndo].tap()
+        wait(outcome, label: Self.undone)
+    }
+
+    /// Where the thing is all an action needs, choosing it is the way to the
+    /// card. One it can't be done to says why and can't be chosen.
+    @MainActor
+    func testAThingAloneLeadsToTheCardAndOneRefusedSaysWhy() {
+        let app = launchScripted()
+        choose("Mark as lent", in: app)
+        found("The Peregrine", among: Ids.actionThing, in: app).tap()
+        let confirm = app.buttons[Ids.proposalConfirm]
+        XCTAssertTrue(confirm.waitForExistence(timeout: uiTimeout))
+        confirm.tap()
+        wait(element(Ids.proposalOutcome, in: app), label: Self.lent)
+
+        choose("Mark as lent", in: app)
+        let row = found("The Peregrine", among: Ids.actionThing, in: app)
+        XCTAssertTrue(row.label.contains("already marked as lent"), "It says why: \(row.label)")
+        XCTAssertFalse(row.isEnabled)
+    }
+
+    /// An action that opens something of the app's opens it as the list goes,
+    /// and its card says what came of it.
+    @MainActor
+    func testAnActionThatOpensASheetOpensItAtOnce() {
+        let app = launchScripted()
+        choose("Write a review", in: app)
+        found("The Dispossessed", among: Ids.actionThing, in: app).tap()
+        let review = element(DemoAccessibility.reviewField, in: app)
+        XCTAssertTrue(review.waitForExistence(timeout: uiTimeout), "No second yes is asked for.")
+        review.tap()
+        review.typeText("Twice as good the second time.")
+        app.buttons[DemoAccessibility.reviewSave].tap()
+        wait(element(Ids.proposalOutcome, in: app), label: "Saved your review of The Dispossessed.")
+    }
+
+    /// An answer that says something can't be done in the chat has the way to
+    /// what can be under it.
+    @MainActor
+    func testWhatCantBeDoneLeadsToTheList() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedStream]
+        app.launch()
+        ask("Sell The Peregrine.", in: app)
+        XCTAssertTrue(element(Ids.starters, in: app).waitForNonExistence(timeout: uiTimeout), "The first screen, which has one too, is gone.")
+        let chip = app.buttons[Ids.chooseAction]
+        XCTAssertTrue(chip.waitForExistence(timeout: turnTimeout))
+        chip.tap()
+        XCTAssertTrue(element(Ids.actionList, in: app).waitForExistence(timeout: uiTimeout))
+        app.buttons[Ids.actionsClose].tap()
+
+        ask("What are my oldest books?", in: app)
+        XCTAssertTrue(element(Ids.followUps, in: app).waitForExistence(timeout: turnTimeout))
+        XCTAssertFalse(chip.exists, "An answer to a question has none.")
+    }
+
     /// Press a shortcut, after one that does nothing: the simulated keyboard
     /// goes a few seconds after its last key, and the first key that brings it
     /// back reaches no app.
@@ -2582,6 +2698,17 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     private func press(_ key: String, _ modifiers: XCUIElement.KeyModifierFlags, in app: XCUIApplication) {
         app.typeKey(key, modifierFlags: [.command, .option])
         app.typeKey(key, modifierFlags: modifiers)
+    }
+
+    /// Opens the settings card from the bar's menu of domains.
+    @MainActor
+    private func openTheSettings(in app: XCUIApplication) {
+        let menu = app.buttons[DemoAccessibility.domainMenu]
+        XCTAssertTrue(menu.waitForExistence(timeout: uiTimeout), "The bar has the switch.")
+        menu.tap()
+        let settings = app.buttons[DemoAccessibility.settings]
+        XCTAssertTrue(settings.waitForExistence(timeout: uiTimeout), "Its menu has the settings.")
+        settings.tap()
     }
 
     @MainActor
@@ -2687,7 +2814,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(outcome.waitForExistence(timeout: uiTimeout), "The card says what came of it.")
         XCTAssertEqual(outcome.label, "Reminder added: water the plants, at 6 PM.", "In the app's words.")
 
-        app.buttons[DemoAccessibility.settings].tap()
+        openTheSettings(in: app)
         let reminder = element(DemoAccessibility.reminder, in: app)
         XCTAssertTrue(reminder.waitForExistence(timeout: uiTimeout), "The settings card lists the reminder.")
         XCTAssertTrue(reminder.label.contains("water the plants"), "The one the card offered.")

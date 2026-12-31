@@ -325,8 +325,8 @@ nonisolated enum DemoAccessibility {
     /// The bar's menu that switches domains on iOS and iPadOS, and the
     /// toolbar's pop-up that does on the Mac (`DemoDomainSwitch`).
     static let domainMenu = "demo.domainMenu"
-    /// The settings button in the bar, on both domains (`DemoSettingsItem`),
-    /// which opens the settings card.
+    /// The settings button, on both domains (`DemoSettingsItem`), which opens
+    /// the settings card: in the bar's menu of domains on iOS and iPadOS.
     static let settings = "demo.settings"
     /// One reminder in the settings card's Reminders section
     /// (`DemoReminderSection`).

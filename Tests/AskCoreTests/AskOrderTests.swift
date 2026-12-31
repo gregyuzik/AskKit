@@ -219,6 +219,17 @@ struct AskOrderTests {
         #expect(try await take("rate", "Emma", "Give Emma 4 stars", forms: [#"{"stars":4}"#]).values?["stars"] == .number(4))
     }
 
+    /// Several of a list come in its order, each once, and what it doesn't have
+    /// is passed over.
+    @Test func severalOfAListComeFromTheForm() async throws {
+        #expect(try await take("shelves", "", "Show poems and art", forms: [#"{"shelves":["poetry","art","poetry"]}"#]).values == ["shelves": .list(["art", "poetry"])])
+        #expect(try await take("shelves", "", "Show art and maps", forms: [#"{"shelves":["maps","art"]}"#]).values == ["shelves": .list(["art"])])
+        let desk = desk(["{}"])
+        let question = try #require(try await desk.take(AskPick(kind: .order("shelves"), thing: "", isFirstOfSeveral: false), for: "shelves", of: "Show shelves").question)
+        #expect(question.choices.map(\.title) == ["Art", "Fiction", "Poetry"])
+        #expect(try await desk.take(question.choices[1], for: question).values == ["shelves": .list(["fiction"])])
+    }
+
     /// A name nobody said is made up, and is asked for.
     @Test func aTextTheReaderDidntSayIsAskedFor() async throws {
         let question = try #require(try await take("lend", "Dune Messiah", "Lend Dune Messiah", forms: [#"{"borrower":"John"}"#]).question)
@@ -295,6 +306,10 @@ struct AskOrderTests {
             let line = try #require(try await take(id, "Dune", "Print a label for Dune").said)
             #expect(line.contains("Mark as Lent") && line.contains("Rate"))
         }
+        // Only what can't be done at all leads to the list of what can.
+        #expect(try await take("sell", "Dune", "Sell Dune").leadsToActions)
+        #expect(try await take(nil, "", "Fly").leadsToActions)
+        #expect(try await !take("undo", "", "Undo that").leadsToActions)
     }
 
     // MARK: - Undo in words
@@ -348,8 +363,10 @@ struct AskOrderTests {
         }
         let actions = AskChatActions(list)
         #expect(actions.offerable.map(\.id) == ["none"])
-        // It, and an id the pick keeps for itself.
-        #expect(actions.mistakes.count == 2)
+        // The same for the list to choose from, where nothing lists it either.
+        #expect(actions.choosable(opens: true).map(\.id) == ["none"])
+        // Both, and an id the pick keeps for itself.
+        #expect(actions.mistakes.count == 3)
         #expect(books.actions.mistakes.isEmpty)
     }
 
@@ -435,7 +452,13 @@ nonisolated private extension AskOrderStep {
     var card: AskProposal? { if case .card(let card, _) = self { card } else { nil } }
     var values: [String: AskActionValue]? { card?.payload(as: AskActionRequest.self)?.values }
     var question: AskOrderQuestion? { if case .asks(let question) = self { question } else { nil } }
-    var said: String? { if case .says(let line) = self { line } else { nil } }
+    var leadsToActions: Bool { if case .cannot = self { true } else { false } }
+    var said: String? {
+        switch self {
+        case .says(let line), .cannot(let line): line
+        default: nil
+        }
+    }
 }
 
 #endif

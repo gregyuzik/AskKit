@@ -7,7 +7,9 @@ import os
 ///     static let all = AskActionList {
 ///         lend
 ///         rename
-///         for setting in Setting.offered { setting.action }
+///         AskActionSection(String(localized: "Settings")) {
+///             for setting in Setting.offered { setting.action }
+///         }
 ///     }
 ///
 /// Every front goes through it: a screen, an App Intent, a chat's card, a list
@@ -164,6 +166,9 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     /// Whether the app has to be in front: it opens something. One that
     /// doesn't can run in the background.
     public var needsApp: Bool { opens != nil }
+    /// The title of the section it is listed under (`AskActionSection`), in
+    /// the reader's language, or nil for one listed in none.
+    public internal(set) var section: String?
 
     /// What it says of itself.
     struct Words {
@@ -192,6 +197,9 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     let refuse: nonisolated(nonsending) @Sendable ([String: AskActionValue], Bool) async -> AskActionFailure?
     let work: (nonisolated(nonsending) @Sendable ([String: AskActionValue]) async throws -> AskActionDone)?
     let takeBack: (nonisolated(nonsending) @Sendable (AskActionUndo) async throws -> AskUndoOutcome)?
+    /// What the rest of its values are now, as far as those chosen say
+    /// (`AskAction.startingFrom(_:)`).
+    var now: (nonisolated(nonsending) @Sendable ([String: AskActionValue]) async -> [String: AskActionValue]?)?
 
     init(
         words: Words, isConfirmedFirst: Bool, needs: [AskAnyNeed], opens: AskActionOpening?, says: Says,
@@ -212,12 +220,15 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     }
 }
 
-/// Lists actions of different types, with `if` and `for` among them.
+/// Lists actions of different types, with `if`, `for` and `AskActionSection`
+/// among them.
 @resultBuilder
 nonisolated public enum AskActionListBuilder {
     public static func buildExpression<Input, Undo>(_ action: AskAction<Input, Undo>) -> [AskAnyAction] { [action.erased] }
 
     public static func buildExpression(_ actions: [AskAnyAction]) -> [AskAnyAction] { actions }
+
+    public static func buildExpression(_ section: AskActionSection) -> [AskAnyAction] { section.actions }
 
     public static func buildBlock(_ actions: [AskAnyAction]...) -> [AskAnyAction] { actions.flatMap(\.self) }
 

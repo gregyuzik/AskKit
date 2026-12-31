@@ -561,12 +561,9 @@ struct ContentView: View {
             #if !os(macOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            // Before the host's item, so the switch stands after it, where
-            // Done takes its place while the keyboard is up
-            // (`DemoDomainSwitch`).
-            .modifier(DemoDomainSwitch(host: host))
-            // The host's own item, beside AskScreen's: the screen adds New
+            // The host's own items, beside AskScreen's: the screen adds New
             // Chat itself, and a host is free to add more.
+            .modifier(DemoDomainSwitch(host: host))
             .modifier(DemoSettingsItem(host: host))
             // A tile, a row behind the evidence line or a name in the prose
             // opens its row: pushed, and on the Mac in a sheet, where a host

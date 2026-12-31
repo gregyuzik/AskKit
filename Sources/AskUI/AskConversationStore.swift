@@ -105,6 +105,12 @@ nonisolated public protocol AskAnswering<Row>: Sendable {
         isStarter: Bool,
         undoable: [AskProposal]?
     ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error>
+    /// Put a card on the thread that the reader chose from the list of what the
+    /// chat can do, with no model asked: one `.answer` that is the card, and no
+    /// `.tier`. `titles` are the things it is about, and `question` what the
+    /// turn says was asked. An engine that tells its model what the chat said
+    /// tells it this too. Defaulted to the answer alone.
+    func offer(_ card: AskProposal, about titles: [String], for question: String) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error>
     /// Stop the turn in flight, if any. The store has already settled the
     /// turn on screen, or emptied the thread, and let its stream go.
     func stop() async
@@ -189,6 +195,14 @@ nonisolated extension AskAnswering {
         undoable: [AskProposal]?
     ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error> {
         ask(question, mode: mode, images: images, scope: scope)
+    }
+
+    /// The card as the turn's answer, and nothing kept of it.
+    public func offer(_ card: AskProposal, about titles: [String], for question: String) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.answer(AskAnswer(text: "", proposal: card)))
+            continuation.finish()
+        }
     }
 
     /// Does nothing. An engine with no route to offer leaves
@@ -786,6 +800,47 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         return true
     }
 
+    /// Whether the app has actions for the reader to choose from a list
+    /// (`AskDomain.chatActions`).
+    ///
+    /// - Parameter opens: whether the host takes what a card opens
+    ///   (`askDraftOpener`).
+    func offersActions(opens: Bool) -> Bool {
+        domain.chatActions?.choosable(opens: opens).isEmpty == false
+    }
+
+    /// Whether the newest turn leaves the reader with that list to go to: the
+    /// chat can't do what they asked, or no model can answer here.
+    var leadsToActions: Bool {
+        guard let turn = turns.last, turn.isComplete else { return false }
+        if case .modelUnavailable = turn.failure?.error { return true }
+        return turn.answer?.leadsToActions == true
+    }
+
+    /// Put a card on the thread that the reader chose from the list of what the
+    /// chat can do (`AskActionsSheet`), as a turn of its own under the card's
+    /// title, and return the turn once the card is on it. No model is asked, so
+    /// it works on a device that has none.
+    ///
+    /// It is newer than whatever the chat is doing, as a question is: a turn in
+    /// flight is stopped where it stands, and a chat on its way in is waited
+    /// for, so the card lands on the chat the reader ends up on.
+    ///
+    /// Nil where the chat ended, or something newer was asked, before the card
+    /// was up. Nothing is offered then, and it can be asked for again.
+    func offer(_ card: AskProposal, about titles: [String]) async -> Turn? {
+        await readyForAQuestion()
+        guard !Task.isCancelled else { return nil }
+        // As `start` does for a question.
+        letTheOutcomesFocusGo()
+        returnTheWaitingQuestion()
+        if settleTurnInFlight(byReader: true) { keeper.save(from: self) }
+        let id = begin(card.title, origin: .action, photo: nil, image: nil, scope: nil, card: (card, titles))
+        await task?.value
+        guard let last = turns.last, last.id == id, last.answer?.proposal?.id == card.id else { return nil }
+        return last
+    }
+
     /// Wait until the saved thread is read and no chat is changing: what a
     /// question asked before either waits for.
     ///
@@ -801,14 +856,17 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         }
     }
 
-    /// Put the question on the thread and ask the engine.
+    /// Put the question on the thread and ask the engine, or hand it the card
+    /// the reader chose. The turn's id.
+    @discardableResult
     private func begin(
         _ trimmed: String,
         origin: AskOrigin,
         photo: AskQuestionPhoto?,
         image: CGImage?,
-        scope: String?
-    ) {
+        scope: String?,
+        card: (proposal: AskProposal, titles: [String])? = nil
+    ) -> UUID {
         let turn = Turn(question: trimmed, origin: origin, photo: photo, photoImage: image, scope: scope)
         turns.append(turn)
         isThinking = true
@@ -820,11 +878,13 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
 
         task = Task { [weak self] in
             guard let self else { return }
-            do {
-                for try await event in self.engine.ask(
+            let events = card.map { self.engine.offer($0.proposal, about: $0.titles, for: trimmed) }
+                ?? self.engine.ask(
                     trimmed, mode: origin.mode, images: images, scope: scope, isStarter: origin == .starter,
                     undoable: self.undoableTurns.compactMap { $0.answer?.proposal }
-                ) {
+                )
+            do {
+                for try await event in events {
                     if Task.isCancelled { return }
                     self.apply(event, to: id)
                 }
@@ -881,6 +941,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
             self.keeper.save(from: self)
             self.forgetChunksOnceSettled(id)
         }
+        return id
     }
 
     /// Drop a finished turn's arrival stamps once the last of them has faded:

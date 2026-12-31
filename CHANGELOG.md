@@ -28,6 +28,19 @@ hand-offs say that they were opened, as before.
   card that names the last change still standing, or all of this chat's (`AskProposal.undoes`), and a yes to it undoes
   them newest first. It needs the on-device model. A domain that gives none runs no extra generation and works as
   before, as do the tools a domain offers cards with.
+- **Everything the chat can do, as a list to choose from, with no model**
+  ([docs/ACTIONS.md](docs/ACTIONS.md#the-list-to-choose-from)). A domain with `chatActions` has a list of them in the
+  chat, searchable and in the app's own sections (`AskActionSection`). Choosing one asks for what it needs with the
+  system's controls, starting from what is there now (`AskAction.startingFrom(_:)`), says there what the action
+  refuses, and puts the same card on the thread as a request in words. It opens from the bar's Actions button, from a
+  chip on the first screen and under an answer that says something can't be done in the chat, and from `AskCommands`
+  (⇧⌘K). An action that needs one of the app's things is on it once the app lists them: `AskNeed.found(among:)` lists
+  and finds a thing from one closure, and `listed(by:)` goes with a `found(by:)`. A domain with no actions shows
+  nothing new.
+- **`AskNeed.choices(_:_:title:)`**, several of a list: the seasons a jacket is for. `AskNeedKind` has a case for it,
+  `choices`.
+- **`AskAnswering.offer(_:about:for:)`** puts a card on the thread that no model offered, as a turn whose
+  `AskOrigin` is `.action`. An engine of a host's own has a default for it.
 - **An evaluation can check an action's card**: `AskExpectation.values` is what it is to be done with, a record has how
   the request was read (`AskTurnRecord.pick`), and `AskLogSink.pick(_:)` hands a host the same.
 - **`AskActions`, a library that describes what an app can do, runs it and undoes it**

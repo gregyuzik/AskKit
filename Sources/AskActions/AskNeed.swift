@@ -1,7 +1,7 @@
 public import Foundation
 
 /// What an action is run with, and how it is kept in a request: a thing of the
-/// app's, a switch, a choice, a number, a length of time, a day, some text, or
+/// app's, a switch, a choice or several, a number, a length of time, a day, some text, or
 /// several of them.
 ///
 ///     needs: .thing("book")
@@ -19,9 +19,17 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
     /// aren't: one that doesn't fit, or one the app's own check refuses
     /// (`refusing(_:)`).
     private let check: nonisolated(nonsending) @Sendable ([String: AskActionValue]) async -> AskActionFailure?
-    /// Writes the first of several values by itself, handed in with its type
-    /// gone, or nil where there is only one.
-    private var writeFirst: (@Sendable (any Sendable) -> [String: AskActionValue]?)?
+    /// The first of several values apart from the rest, or nil where there is
+    /// only one.
+    private var split: Split?
+
+    /// Several values as the first of them and the rest, each handed over with
+    /// its type gone.
+    private struct Split: Sendable {
+        let writeFirst: @Sendable (any Sendable) -> [String: AskActionValue]?
+        let readFirst: @Sendable ([String: AskActionValue]) -> (any Sendable)?
+        let writeRest: @Sendable ([any Sendable]) -> [String: AskActionValue]?
+    }
 
     fileprivate init(
         parts: [AskAnyNeed],
@@ -42,7 +50,7 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
     ) {
         let read: @Sendable ([String: AskActionValue]) -> Value? = { $0[name].flatMap(read) }
         self.init(
-            parts: [AskAnyNeed(name: name, kind: kind)], write: { [name: write($0)] }, read: read,
+            parts: [AskAnyNeed(name: name, kind: kind) { read([name: $0]) != nil }], write: { [name: write($0)] }, read: read,
             check: { $0[name] == nil || read($0) != nil ? nil : AskActionFailure(.unreadable) }
         )
     }
@@ -61,7 +69,13 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
     func input(of values: [String: AskActionValue]) -> Value? { hasOnlyItsOwn(values) ? read(values) : nil }
 
     /// `first`, the first of several values, alone.
-    func values(ofFirst first: some Sendable) -> [String: AskActionValue]? { writeFirst?(first) }
+    func values(ofFirst first: some Sendable) -> [String: AskActionValue]? { split?.writeFirst(first) }
+
+    /// The first of several values, where `values` hold it.
+    func first<First>(in values: [String: AskActionValue], as type: First.Type) -> First? { split?.readFirst(values) as? First }
+
+    /// `rest`, every value after the first, in order.
+    func values(ofRest rest: [any Sendable]) -> [String: AskActionValue]? { split?.writeRest(rest) }
 
     /// Why nothing can be done with `values`, which may leave some out, or nil
     /// where it can.
@@ -93,7 +107,7 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
             guard let value = read(values) else { return nil }
             return await why(value).map { AskActionFailure(.refused, line: $0) }
         })
-        need.writeFirst = writeFirst
+        need.split = split
         return need
     }
 
@@ -117,7 +131,7 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
             },
             write: write, read: read, check: check
         )
-        need.writeFirst = writeFirst
+        need.split = split
         return need
     }
 }
@@ -152,6 +166,15 @@ nonisolated extension AskNeed where Value: AskThingID {
     ///   chooses; with none, the chat says that it found nothing. So return
     ///   what fits and never the nearest.
     public func found(by find: @escaping AskAnyNeed.Find) -> AskNeed { changingParts { $0.find = find } }
+
+    /// The same, chosen from `things`: what a form lists and searches.
+    ///
+    ///     .thing("book").listed { @MainActor in library.books.map { AskThing($0.id, $0.title, detail: $0.author) } }
+    ///
+    /// Asked each time the list is opened, and again as the reader goes on, so
+    /// one deleted meanwhile is told apart. AskCore's `found(among:)` lists
+    /// them and finds one by words, from one closure.
+    public func listed(by things: @escaping AskAnyNeed.Listing) -> AskNeed { changingParts { $0.listing = things } }
 }
 
 nonisolated extension AskNeed {
@@ -170,6 +193,11 @@ nonisolated extension AskNeed {
     public func found<ID: AskThingID>(by find: @escaping AskAnyNeed.Find) -> AskNeed where Value == [ID] {
         changingParts { $0.find = find }
     }
+
+    /// The same, chosen from `things`, as `listed(by:)` lists them for one.
+    public func listed<ID: AskThingID>(by things: @escaping AskAnyNeed.Listing) -> AskNeed where Value == [ID] {
+        changingParts { $0.listing = things }
+    }
 }
 
 nonisolated extension AskNeed where Value == Bool {
@@ -185,6 +213,36 @@ nonisolated extension AskNeed where Value: RawRepresentable, Value.RawValue: Los
         AskNeed(
             name, .choice(choices.map { AskChoice(id: String($0.rawValue), title: title($0)) }),
             text: { String($0.rawValue) }, read: { id in choices.first { String($0.rawValue) == id } }
+        )
+    }
+}
+
+nonisolated extension AskNeed {
+    /// Several of `choices`, one at least: the seasons a jacket is for. Each is
+    /// kept as its raw value and shown as `title` says, in the order of
+    /// `choices`, whatever order they were chosen in.
+    ///
+    ///     needs: .all(.thing("garment"), .optional(.choices("seasons", Season.allCases) { $0.name }))
+    ///
+    /// Put it in an `optional` where none of them will do, which is nil.
+    ///
+    /// They are all there is to be, in place of what there was. To add one or
+    /// take one out, need a `choice` and an `onOff`.
+    public static func choices<Choice: RawRepresentable & Sendable>(
+        _ name: String, _ choices: [Choice], title: (Choice) -> String
+    ) -> AskNeed where Value == [Choice], Choice.RawValue: LosslessStringConvertible {
+        let ids = choices.map { String($0.rawValue) }
+        return AskNeed(
+            name, .choices(zip(ids, choices).map { AskChoice(id: $0, title: title($1)) }),
+            write: { chosen in
+                let chosen = chosen.map { String($0.rawValue) }
+                // One that isn't among them is kept, and refused as it is read.
+                return .list(ids.filter(chosen.contains) + chosen.filter { !ids.contains($0) })
+            },
+            read: { value in
+                guard case .list(let chosen) = value, !chosen.isEmpty, Set(chosen).count == chosen.count, chosen.allSatisfy(ids.contains) else { return nil }
+                return zip(ids, choices).filter { chosen.contains($0.0) }.map(\.1)
+            }
         )
     }
 }
@@ -293,7 +351,10 @@ nonisolated extension AskNeed {
                 return await second.check(values)
             }
         )
-        both.writeFirst = { ($0 as? First).map(first.write) }
+        both.split = AskNeed<(First, Second)>.Split(
+            writeFirst: { ($0 as? First).map(first.write) }, readFirst: { first.read($0) },
+            writeRest: { ($0.first as? Second).map(second.write) }
+        )
         return both
     }
 
@@ -315,7 +376,13 @@ nonisolated extension AskNeed {
                 return await third.check(values)
             }
         )
-        all.writeFirst = firstTwo.writeFirst
+        all.split = AskNeed<(First, Second, Third)>.Split(
+            writeFirst: { ($0 as? First).map(first.write) }, readFirst: { first.read($0) },
+            writeRest: { rest in
+                guard rest.count == 2, let second = (rest[0] as? Second).map(second.write), let third = (rest[1] as? Third).map(third.write) else { return nil }
+                return second.merging(third) { $1 }
+            }
+        )
         return all
     }
 }
@@ -330,6 +397,8 @@ nonisolated extension AskNeed {
 nonisolated public struct AskAnyNeed: Sendable, Equatable {
     /// Looks for what somebody's words mean among the app's things.
     public typealias Find = nonisolated(nonsending) @Sendable (AskThingWords) async -> [AskThing]
+    /// Lists all of the app's things a value can be, in the app's own order.
+    public typealias Listing = nonisolated(nonsending) @Sendable () async -> [AskThing]
 
     /// Its name in a request (`AskActionRequest.values`), in English.
     public let name: String
@@ -341,12 +410,20 @@ nonisolated public struct AskAnyNeed: Sendable, Equatable {
     /// that (`AskNeed.asking(_:)`).
     public internal(set) var question: String?
     var find: Find?
+    var listing: Listing?
+    private let fits: @Sendable (AskActionValue) -> Bool
 
-    init(name: String, kind: AskNeedKind, isOptional: Bool = false) {
+    init(name: String, kind: AskNeedKind, isOptional: Bool = false, fits: @escaping @Sendable (AskActionValue) -> Bool = { _ in true }) {
         self.name = name
         self.kind = kind
         self.isOptional = isOptional
+        self.fits = fits
     }
+
+    /// Whether it can be `value`: one of its kind, in its range or among its
+    /// choices. What the app refuses of it is the action's to say
+    /// (`AskActionList.refusal(knowing:)`).
+    public func takes(_ value: AskActionValue) -> Bool { fits(value) }
 
     /// Whether the app says how to find it by words (`AskNeed.found(by:)`).
     public var canBeFound: Bool { find != nil }
@@ -355,6 +432,15 @@ nonisolated public struct AskAnyNeed: Sendable, Equatable {
     /// isn't a thing, or one the app doesn't say how to find.
     nonisolated(nonsending) public func things(for words: AskThingWords) async -> [AskThing] {
         await find?(words) ?? []
+    }
+
+    /// Whether the app lists the things it can be (`AskNeed.listed(by:)`).
+    public var canBeListed: Bool { listing != nil }
+
+    /// Every thing it can be, in the app's own order: none for a value that
+    /// isn't a thing, or one the app doesn't list.
+    nonisolated(nonsending) public func things() async -> [AskThing] {
+        await listing?() ?? []
     }
 
     public static func == (lhs: AskAnyNeed, rhs: AskAnyNeed) -> Bool {
@@ -369,7 +455,8 @@ nonisolated public struct AskThing: Codable, Sendable, Hashable, Identifiable {
     /// Its name, as the app shows it.
     public let title: String
     /// What tells it from another of the same name, in the reader's language:
-    /// its year, or where it is kept. Shown only where two have one name.
+    /// its year, or where it is kept. A list shows it under the name, and a chat
+    /// only where two have one name.
     public let detail: String?
 
     public init(_ id: some AskThingID, _ title: String, detail: String? = nil) {
@@ -408,6 +495,8 @@ nonisolated public enum AskNeedKind: Sendable, Equatable {
     case onOff
     /// One of these: its id, as `.text`.
     case choice([AskChoice])
+    /// Several of these, one at least: their ids, as `.list`.
+    case choices([AskChoice])
     /// A number in a range, whole or not, as `.number`.
     case number(ClosedRange<Double>, isWhole: Bool)
     /// A length of time in a range: its seconds, as `.number`.

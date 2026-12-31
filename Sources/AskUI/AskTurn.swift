@@ -28,6 +28,9 @@ nonisolated public enum AskOrigin: Sendable, Equatable {
     /// answer, for something other than what the answer chose. The store runs
     /// it as `AskTurnMode.reroll`.
     case reroll
+    /// Chosen from the list of what the chat can do (`AskDomain.chatActions`):
+    /// the turn is the action's card, and no model was asked.
+    case action
 
     /// How the engine runs a question from here.
     var mode: AskTurnMode { self == .reroll ? .reroll : .conversation }

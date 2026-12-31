@@ -19,8 +19,9 @@ app. `AskCore` depends on it to put an action [on a chat's card](#from-a-chat).
 Add the `AskActions` product to your app (`.product(name: "AskActions", package: "AskKit")` in a
 `Package.swift`). Say what each action needs, what it does and how it is taken back, and list them. The code
 on this page is [`LibraryActions.swift`](../Tests/AskCrossPostureTests/LibraryActions.swift), which AskKit's
-tests compile and run. `Library` is the app's own store, and knows nothing of actions. `named`, which only a
-[chat](#from-a-chat) needs, and [`hold`](#words-and-checks-that-depend-on-what-was-asked) are below:
+tests compile and run. `Library` is the app's own store, and knows nothing of actions. `books`, which only a
+[chat](#from-a-chat) needs, [`hold`](#words-and-checks-that-depend-on-what-was-asked) and
+[`title`](#the-list-to-choose-from) are below:
 
 ```swift
 /// Which book was lent, and who had it before and since.
@@ -34,7 +35,7 @@ nonisolated struct LibraryActions: Sendable {
 
     /// One of the library's books, which is what most of these need.
     var book: AskNeed<String> {
-        .thing("book").found(by: named).refusing { @MainActor id in
+        .thing("book").found(among: books).refusing { @MainActor id in
             library.titles[id] == nil ? String(localized: "That book isn't in your library.") : nil
         }
     }
@@ -81,10 +82,15 @@ nonisolated struct LibraryActions: Sendable {
 
     var all: AskActionList {
         AskActionList {
-            lend
-            hold
-            sortByAuthor
-            statistics
+            AskActionSection(String(localized: "Your Books")) {
+                lend
+                hold
+                title
+            }
+            AskActionSection(String(localized: "The Library")) {
+                sortByAuthor
+                statistics
+            }
         }
     }
 }
@@ -100,6 +106,7 @@ reads: a short English phrase for a reader that isn't a person, where the id doe
 | `.thing("book")`, `.things("book", upTo: 20)` | The id of one of your things, or several: a `String`, a `UUID`, or a type of yours that conforms to `AskThingID` |
 | `.onOff()` | `Bool` |
 | `.choice("theme", Theme.allCases) { $0.name }` | One of a list, such as an enum's cases |
+| `.choices("seasons", Season.allCases) { $0.name }` | Several of a list, in its order: an array, of one at least. They replace what was there. To add one or take one out, use `.all(.choice(…), .onOff())` |
 | `.number("rating", in: 1...5)` | An `Int` or a `Double` in a range |
 | `.length("for", in: .seconds(60)...(.seconds(86_400)))`, `.length("for", oneOf: choices)` | A `Duration`: any in a range, or one of a list |
 | `.day("due")`, `.time("at")`, `.hours("quiet")` | `AskDay`, `AskClockTime`, `AskHours` (`from:` and `until:`) |
@@ -254,7 +261,8 @@ struct LendBookIntent: UndoableIntent {
 
 ### From a chat
 
-An app with an [Ask screen](ADOPTING.md) gives its domain the list, and the chat can do all of it:
+An app with an [Ask screen](ADOPTING.md) gives its domain the list, and the chat can do all of it, asked for in
+words or [chosen from a list](#the-list-to-choose-from):
 
 ```text
 var chatActions: AskChatActions? { actions.forChat }
@@ -262,9 +270,9 @@ var chatActions: AskChatActions? { actions.forChat }
 
 ```swift
 nonisolated extension LibraryActions {
-    /// The books somebody can mean by the words they used for one.
-    @MainActor func named(_ words: AskThingWords) async -> [AskThing] {
-        words.matches(among: library.titles.map { AskThing($0.key, $0.value) })
+    /// The books there are, for the chat to list and to find one among.
+    @MainActor func books() async -> [AskThing] {
+        library.titles.map { AskThing($0.key, $0.value) }.sorted { $0.title < $1.title }
     }
 
     /// What the chat can do, and what readers ask of it that it can't.
@@ -277,7 +285,7 @@ nonisolated extension LibraryActions {
 }
 ```
 
-Each request is then read once on the device before the chat's model sees it. A question goes on to that model as
+Each request in words is read once on the device before the chat's model sees it. A question goes on to that model as
 it always did. "Lend Dune to Ana" is an order, and becomes a card with your action on it, which the reader still
 confirms. No tool is written for any of it, and the domain's `performWithUndo(_:)` and `undo(_:of:)` run an action's
 card without a line of yours: one you write for other cards calls the list for these, as
@@ -285,11 +293,11 @@ card without a line of yours: one you write for other cards calls the list for t
 
 What the chat needs of an action:
 
-- **Its things have to be found by words.** `found(by:)` is handed what the reader called the thing and all they
-  said, and returns what that can be. `matches(among:)` does it for things with titles; write your own where
-  a thing has a nickname, or where there are too many to list. One found is put on the card, a few are offered to choose
-  from, and with none the chat says it couldn't find it. So never return the nearest. An action with a thing
-  that can't be found is left out of the chat, and the log says so.
+- **Its things have to be found by words.** `found(among:)` takes the things there are, and finds one by its title.
+  Where a thing has a nickname, or there are too many to list, write `found(by:)` instead: it is handed what the
+  reader called the thing and all they said, and returns what that can be. One found is put on the card, a few are
+  offered to choose from, and with none the chat says it couldn't find it. So never return the nearest. An action
+  with a thing that can't be found is left out of the chat, and the log says so.
 - **Say what it is where its id doesn't.** The model chooses from the ids, each with its `guide` and then its title,
   which has the words your readers ask for it in. "mark a book as lent" is a good guide: a few plain English words, and
   none that name another action.
@@ -310,11 +318,62 @@ last change still standing, or every one this chat made, and a yes to it undoes 
 thread you draw yourself over `AskEngine` hands in what can be undone (`ask(_:mode:images:scope:isStarter:undoable:)`)
 and undoes what the card names (`AskProposal.undoes`).
 
-**It needs the on-device model**, whichever model answers the questions. Without it every request goes to the chat's
-model as in a domain with no actions, which offers nothing. A question asked with a photo, one of your starters and
+**Reading words needs the on-device model**, whichever model answers the questions. Without it every request goes to
+the chat's model as in a domain with no actions, which offers nothing, and the list below is the way to an action. A
+question asked with a photo, one of your starters and
 "Another pick" aren't read, and an App Intent's one-shot question never is.
 [ARCHITECTURE.md](ARCHITECTURE.md#an-order) says how it works and what it was measured to do, and
 [EVALUATING.md](EVALUATING.md#orders) how to ask your own actions of it.
+
+#### The list to choose from
+
+`chatActions` also puts a list of the actions in the chat, for somebody who would rather choose than type, and for a
+device or a language the model doesn't serve. No model is asked: they choose an action, fill in what it needs and
+get the card a request would have. It opens from the bar's Actions button, from "Choose an action" on the first
+screen and under an answer that says something can't be done here, and from the menu bar with
+[`AskCommands`](ADOPTING.md#optional-pieces) (⇧⌘K).
+
+There is nothing to write for one action. The form comes from its `needs`: a switch, a menu, a date, and for a
+thing a list to search, whose rows have an `AskThing`'s `detail` under its title. What `refusing` and `refusal:` say
+is said there, ahead of the card. Four things make it read well:
+
+- **A thing has to be listed.** `found(among:)` lists it and finds it, from one closure; where you wrote
+  `found(by:)`, add `listed(by:)`. An action that needs a thing nothing lists is left out of the list, and one with
+  a thing it can do without is asked for without it.
+- **`AskActionSection` gives the list its sections**, in your order. They change nothing else.
+- **`startingFrom(_:)` says what is there now**, so that a form opens on it: the title a new one replaces. A setting
+  written with `get:` needs none.
+- **A title can be the field alone.** `title` below is "Title" in the list, where its section says whose. A card
+  has no section, so give such an action a `summary:` that says what will happen and a `button:` with a verb:
+
+```swift
+nonisolated extension LibraryActions {
+    /// Named for the field it fills in, as the app's own form names it.
+    var title: AskAction<(String, String), Retitling> {
+        AskAction(
+            id: "title",
+            title: String(localized: "Title"),
+            guide: "change the title of a book",
+            systemImage: "character.cursor.ibeam",
+            needs: .all(book, .text("title")),
+            summary: { @MainActor book, title in
+                library.titles[book].map { String(localized: "Rename \($0) to \(title)") }
+            },
+            button: { _, _ in String(localized: "Change Title") },
+            change: { @MainActor book, title in
+                guard let before = library.titles[book] else { throw AskActionFailure() }
+                library.setTitle(title, of: book)
+                return .changed(String(localized: "Renamed."), undo: Retitling(book: book, title: AskRewrite(before: before, after: title)))
+            },
+            undo: { @MainActor (change: Retitling) in
+                guard let title = library.titles[change.book] else { return .gone }
+                return change.title.putBack(over: title) { library.setTitle($0, of: change.book) }
+            }
+        )
+        .startingFrom { @MainActor book in library.titles[book] }
+    }
+}
+```
 
 #### A tool that offers one
 
@@ -382,10 +441,13 @@ same thing could change again meanwhile, and a way to read everything the action
             with: [
                 AskActionSample(actions.lend.request("b1", "Ana")) { @MainActor in library.setBorrower("Ben", of: "b1") },
                 AskActionSample(actions.hold.request("b1", .seconds(7 * 86_400))) { @MainActor in library.setHold(nil, on: "b1") },
+                AskActionSample(actions.title.request("b1", "Arrakis")) { @MainActor in library.setTitle("Dune", of: "b1") },
                 AskActionSample(actions.sortByAuthor.request(true)) { @MainActor in library.setSortsByAuthor(false) },
                 AskActionSample(opening: actions.statistics.request())
             ],
-            reading: { [AnyHashable(library.borrowers), AnyHashable(library.holds), AnyHashable(library.sortsByAuthor)] }
+            reading: {
+                [AnyHashable(library.borrowers), AnyHashable(library.holds), AnyHashable(library.titles), AnyHashable(library.sortsByAuthor)]
+            }
         )
         #expect(problems.isEmpty, "\(problems)")
     }

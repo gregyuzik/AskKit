@@ -171,6 +171,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     @State private var ownThreadScrolls = 0
     /// Whether the list of chats is up.
     @State private var showsHistory = false
+    /// Whether the list of what the chat can do is up.
+    @State private var showsActions = false
     /// Whether the bar is showing Done.
     ///
     /// **A mirror of `isComposerFocused`, set inside `withAnimation`.** A
@@ -202,9 +204,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// Again call (`AskNewestTurnCommand`): one object for the screen's life,
     /// so the value handed up compares equal until what it says changes.
     @State private var newestTurnActions = AskNewestTurnActions()
-    /// What the menu bar's Earlier Chats calls (`AskHistoryCommand`), one
+    /// What the menu bar's Earlier Chats calls (`AskListCommand`), one
     /// object for the screen's life as well.
-    @State private var historyActions = AskHistoryActions()
+    @State private var historyActions = AskListActions()
+    /// What the menu bar's Actions calls.
+    @State private var actionsActions = AskListActions()
     #endif
     /// Whether the thread's first turn takes VoiceOver's focus on its wait
     /// row: set as a starter on the first screen is tapped, since the first
@@ -228,6 +232,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// under `askDrawsAtRest`, which takes that answer without the system's.
     private var reduceMotion: Bool { systemReducesMotion || drawsAtRest }
     @Environment(\.scenePhase) private var scenePhase
+    /// What a card's hand-off opens with: an action that opens something is
+    /// listed only where the host has one (`offersActions`).
+    @Environment(\.askDraftOpener) private var draftOpener
     /// The window's, to tell its own Undo from another window's
     /// (`AskConversationStore.systemUndo`).
     @Environment(\.undoManager) private var undoManager
@@ -308,6 +315,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     }
 
     private var stage: AskStage { store.stage }
+
+    /// Whether the app has a list of what the chat can do.
+    private var offersActions: Bool { store.offersActions(opens: draftOpener != nil) }
 
     /// How the screen sits around iPhone Duo's fold, from the last reading:
     /// two panes where the domain keeps its chats and both sides fit
@@ -578,7 +588,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     offersHistory: store.offersHistory, listsChats: foldArrangement.listsChats,
                     isTyping: showsDoneItem, barsAreInStrip: barsAreInStrip
                 ),
-                onDone: putKeyboardAway, onHistory: openHistory,
+                showsActions: offersActions,
+                onDone: putKeyboardAway, onHistory: openHistory, onActions: openActions,
                 onNewChat: { withAnimation(reduceMotion ? .none : AskStage.animation) { store.startOver(from: screenID) } }
             )
         }
@@ -606,10 +617,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 )
             ),
             // Earlier Chats, this window's list.
-            history: AskHistoryCommand(
+            history: AskListCommand(
                 offersHistory: store.offersHistory, listsChats: foldArrangement.listsChats,
                 actions: historyActions.holding(show: openHistory)
-            )
+            ),
+            actions: AskListCommand(isOffered: offersActions, actions: actionsActions.holding(show: openActions))
         ))
         #endif
         // The screen's own scroll lets the bar go a beat after its last step
@@ -652,6 +664,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             // modifier that sets it for the screen.
             .modifier(AskDrawsSettledTips(tips: tips))
         }
+        .modifier(AskActionsPresentation(
+            store: store, isPresented: $showsActions, voiceOverTarget: $voiceOverTarget
+        ))
         // Under the title beside iPhone Duo's bar strip as well, where the
         // title stands over the content, so it needs no `barsAreInStrip`
         // (`AskTierCaption` has what was seen).
@@ -678,7 +693,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // (`AskVisits`).
         .onAppear { AskTips.screenAppeared(screenID) }
         .modifier(AskTipsSettle(
-            store: store, tips: tips, follow: follow, raise: raise, itemIsPushed: itemIsPushed,
+            store: store, tips: tips, follow: follow, raise: raise,
+            // The list of actions covers the screen as a pushed page does.
+            itemIsPushed: itemIsPushed || showsActions,
             chatsSheetIsUp: showsHistory,
             paneListsChats: foldArrangement.listsChats && leadingPaneContent == .chats
         ))
@@ -983,6 +1000,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 // and the words over the bank where it was the last.
                 if store.availableStarters.isEmpty { voiceOverTarget = .headline }
             },
+            onActions: offersActions ? { openActions() } : nil,
             mark: mark
         )
         .environment(\.askFirstScreenPart, part)
@@ -1015,7 +1033,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         AskFirstScreenArrangement.hasTwoHalves(
             phase: stage.phase,
             answersWithoutModel: store.domain.answersWithoutModel,
-            hasStarters: !store.availableStarters.isEmpty
+            hasStarters: !store.availableStarters.isEmpty, offersActions: offersActions
         )
     }
 
@@ -1359,7 +1377,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     answerFooter: answerFooter,
                     buildersToken: buildersToken,
                     onCopy: { copy($0) },
-                    onEdit: { editAndResend($0) }
+                    onEdit: { editAndResend($0) },
+                    onActions: openActions
                 )
                 // Read by each answer's prose, beside Button Shapes, so a
                 // change reaches the rows the thread's comparison would skip.
@@ -1612,6 +1631,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         Task { await store.loadHistory() }
         showsHistory = true
     }
+
+    /// Opens the list of what the chat can do, from the bar's button, a chip or
+    /// the menu bar's item.
+    private func openActions() { showsActions = true }
 
     // MARK: - Accessibility
 

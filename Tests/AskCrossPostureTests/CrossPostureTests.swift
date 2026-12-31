@@ -225,6 +225,16 @@ import FoundationModels
         #expect(AskAccessibility.historyCurrent == "ask.history.current")
         #expect(AskAccessibility.historyDeleteAll == "ask.history.deleteAll")
         #expect(AskAccessibility.historyPane == "ask.history.pane")
+        #expect(AskAccessibility.actions == "ask.actions")
+        #expect(AskAccessibility.actionList == "ask.actions.list")
+        #expect(AskAccessibility.actionRow == "ask.actions.row")
+        #expect(AskAccessibility.actionForm == "ask.actions.form")
+        #expect(AskAccessibility.actionThings == "ask.actions.things")
+        #expect(AskAccessibility.actionThing == "ask.actions.thing")
+        #expect(AskAccessibility.actionContinue == "ask.actions.continue")
+        #expect(AskAccessibility.actionRefusal == "ask.actions.refusal")
+        #expect(AskAccessibility.actionsClose == "ask.actions.close")
+        #expect(AskAccessibility.chooseAction == "ask.actions.choose")
         #expect(AskAccessibility.proposalLine == "ask.proposal.line")
         #expect(AskAccessibility.proposalConfirm == "ask.proposal.confirm")
         #expect(AskAccessibility.proposalDecline == "ask.proposal.decline")
@@ -1273,6 +1283,13 @@ extension CrossPostureTests {
         )
         #expect(await asker.recordFeedback(verdict, isLatestTurn: true) == nil)
         for try await _ in asker.ask("How many?", mode: .conversation, images: [], scope: "albums") {}
+        // But a card the reader chose, which is the turn.
+        let card = AskProposal(title: "Lend Dune", actionLabel: "Lend")
+        var offered: [AskProposal?] = []
+        for try await event in asker.offer(card, about: ["Dune"], for: card.title) {
+            if case .answer(let answer) = event { offered.append(answer.proposal) }
+        }
+        #expect(offered == [card])
     }
 }
 
