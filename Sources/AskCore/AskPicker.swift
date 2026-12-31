@@ -66,24 +66,30 @@ nonisolated struct AskPicker: Sendable {
     let actions: AskChatActions
     /// What the app just asked, where the last turn asked something.
     let asked: String?
+    /// The reader's, which the instructions open with as a session's do
+    /// (`AskPrompt.localeLine(_:)`). Nil for the device's.
+    var locale: Locale?
 
     /// The most tokens the form may take. Without a cap one ran on until it
     /// had filled the window.
     static let maximumTokens = 120
 
-    var instructions: String { AskPickWords.pickInstructions(for: actions, afterAsking: asked != nil) }
+    var instructions: String {
+        [AskPrompt.localeLine(locale ?? .current), AskPickWords.pickInstructions(for: actions, afterAsking: asked != nil)]
+            .compactMap(\.self).joined(separator: "\n\n")
+    }
 
     func form() throws -> AskForm {
-        let ids = [AskPickWords.none] + (asked == nil ? [] : [AskPickWords.answer])
-            + actions.offerable.map(\.id) + actions.uncovered.map(\.id) + [AskPickWords.undo]
+        let ids = ([AskPickWords.none] + (asked == nil ? [] : [AskPickWords.answer])
+            + actions.offerable.map(\.id) + actions.uncovered.map(\.id) + [AskPickWords.undo]).uniqued()
         let root = DynamicGenerationSchema(name: "Request", properties: [
             .init(
                 name: "kind", description: AskPickWords.kindGuide(for: actions),
                 schema: DynamicGenerationSchema(name: "Kind", anyOf: ["question", "order"])
             ),
-            .init(name: "action", schema: DynamicGenerationSchema(name: "Action", anyOf: ids.uniqued())),
+            .init(name: "action", schema: DynamicGenerationSchema(name: "Action", anyOf: ids)),
             .init(name: "thing", description: AskPickWords.thingGuide, schema: DynamicGenerationSchema(type: String.self)),
-            .init(name: "several", description: AskPickWords.severalGuide, schema: DynamicGenerationSchema(type: Bool.self))
+            .init(name: "second", description: AskPickWords.secondGuide, schema: DynamicGenerationSchema(name: "Second", anyOf: ids))
         ])
         return AskForm(
             instructions: instructions, schema: try GenerationSchema(root: root, dependencies: []),
@@ -97,7 +103,7 @@ nonisolated struct AskPicker: Sendable {
     /// first one" is no order. And a question is one whatever action follows
     /// it, since a card nobody asked for is worse than an answer.
     func read(_ content: GeneratedContent) throws -> AskPick {
-        let action = try content.value(String.self, forProperty: "action")
+        let action = try content.value(String.self, forProperty: "action"), second = try content.value(String.self, forProperty: "second")
         let kind: AskPick.Kind = if action == AskPickWords.answer, asked != nil {
             .answer
         } else if try content.value(String.self, forProperty: "kind") == "question" {
@@ -107,7 +113,7 @@ nonisolated struct AskPicker: Sendable {
         }
         return AskPick(
             kind: kind, thing: try content.value(String.self, forProperty: "thing").trimmingCharacters(in: .whitespacesAndNewlines),
-            isFirstOfSeveral: try content.value(Bool.self, forProperty: "several")
+            isFirstOfSeveral: second != AskPickWords.none && second != action
         )
     }
 }

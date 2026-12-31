@@ -44,7 +44,7 @@ are under [Imaging the Mac window](#imaging-the-mac-window).
 | `-askSlot` (iOS, with `-askTabs`) | The composer's face in the tab bar's bottom accessory. The Library tab puts a host's own accessory there. |
 | `-askFold <shape>` | The screen arranged around a fold the simulator doesn't have: `book`, `bookBent`, `upright` or `uprightBent`. |
 | `-askEmptyLibrary` | An empty library, so the first screen is the nothing-to-ask one; `-askEmptyLibrary button` adds its button. |
-| `-askScriptedStream` | Every question answered with one fixed answer, written a few characters at a time after a search of the demo's things: the same stream every time, with no model, for what shows only while an answer is written. |
+| `-askScriptedStream` | Every question answered with one fixed answer, written a few characters at a time after a search of the demo's things: the same stream every time, with no model, for what shows only while an answer is written. "Mark … as lent" is an order, and gets its card. |
 | `-askHoldTurn` | Every turn held in flight until Stop, answered as under `-askScriptedAnswer` with an answer that never comes: the wait row stays up, for screenshots and profiles of a turn in flight. |
 | `-askHostField` | A text field of the demo's own at the top of every answer's footer, on the library, as a host's note on an answer would be: it keeps the keyboard a tap gives it. |
 | `-askHidesTips` | AskUI's tips hidden, as every UI test launches the demo. Without it the demo configures TipKit at launch and shows them; TipKit remembers a tip that has gone, so delete the app to see them again. The starter's tip waits for a second visit to Ask: another tab and back under `-askTabs`, or the next launch. |

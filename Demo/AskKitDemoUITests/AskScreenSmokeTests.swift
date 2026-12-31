@@ -2338,17 +2338,40 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         wait(element(Ids.proposalOutcome, in: app), label: Self.lent)
     }
 
-    /// Ask something whose answer is a card, and choose its button.
     @MainActor
-    private func sayYes(to question: String, in app: XCUIApplication) {
+    private func ask(_ question: String, in app: XCUIApplication) {
         let field = app.textFields[Ids.field]
         XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
         field.tap()
         enter(question, into: field)
         app.buttons[Ids.send].tap()
+    }
+
+    /// Ask something whose answer is a card, and choose its button.
+    @MainActor
+    private func sayYes(to question: String, in app: XCUIApplication) {
+        ask(question, in: app)
         let confirm = app.buttons[Ids.proposalConfirm]
         XCTAssertTrue(confirm.waitForExistence(timeout: turnTimeout), "The answer offers to do it.")
         confirm.tap()
+    }
+
+    /// An order is a card with no words, and no tool offered it: what the model
+    /// made of the request did (`DemoDomain.chatActions`). A question after it
+    /// is answered as ever, below the card.
+    @MainActor
+    func testAnOrderIsACard() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedStream]
+        app.launch()
+        sayYes(to: "Mark The Peregrine as lent.", in: app)
+        wait(element(Ids.proposalOutcome, in: app), label: Self.lent)
+        XCTAssertTrue(app.buttons[Ids.proposalUndo].exists, "The list runs the action, and can take it back.")
+
+        ask("What are my oldest books?", in: app)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Your oldest books'")).firstMatch
+            .waitForExistence(timeout: turnTimeout), "A question goes on to the session.")
     }
 
     /// A card says what it did with Undo beside it, for as long as the chat is

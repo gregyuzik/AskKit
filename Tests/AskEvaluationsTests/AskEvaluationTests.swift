@@ -81,7 +81,7 @@ import Testing
             undo: { (_: String) in .undone }
         )
     })
-    nonisolated private static let picked = #"{"kind": "order", "action": "lend", "thing": "1984", "several": false}"#
+    nonisolated private static let picked = #"{"kind": "order", "action": "lend", "thing": "1984", "second": "none"}"#
 
     /// An order's record says what it was taken for and how long that took,
     /// and its card what it would do, each held to what was expected. The
@@ -103,7 +103,7 @@ import Testing
     /// A question says so, and what couldn't be read says why and is the
     /// session's, as it would be without actions.
     @Test(arguments: [
-        (#"{"kind": "question", "action": "none", "thing": "", "several": false}"#, nil),
+        (#"{"kind": "question", "action": "none", "thing": "", "second": "none"}"#, nil),
         (nil, "failed, ScriptError")
     ] as [(String?, String?)])
     func whatIsntAnOrderIsTheSessions(_ form: String?, _ unread: String?) async throws {

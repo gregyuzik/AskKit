@@ -887,6 +887,7 @@ nonisolated public protocol AskDomain: Sendable {
     /// as for a setting this device lacks. While it says the same, the session
     /// that reads the next request can be made ready ahead of it.
     var chatActions: AskChatActions? { get }
+
     /// An answer the app can give without a model: small talk, or a starter on
     /// a device where nothing can serve (`answersWithoutModel`). An answer
     /// returned here is the whole turn, and no model is asked; nil leaves the

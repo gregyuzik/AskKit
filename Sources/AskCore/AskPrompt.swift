@@ -786,14 +786,17 @@ nonisolated public enum AskPrompt {
     ) -> String {
         let named = answerLanguage.flatMap { $0.isEmpty ? nil : $0 }
         var opening: [String] = []
-        if !Locale.Language(identifier: "en_US").isEquivalent(to: locale.language),
-           named != nil || locale.language.languageCode?.identifier == "en" {
-            opening.append("The person's locale is \(locale.identifier).")
-        }
+        if let line = localeLine(locale), named != nil || locale.language.languageCode?.identifier == "en" { opening.append(line) }
         if let named { opening.append("You MUST respond in \(named).") }
         guard !opening.isEmpty else { return text }
         let head = opening.joined(separator: "\n")
         return text.isEmpty ? head : head + "\n\n" + text
+    }
+
+    /// The person's locale in Apple's exact phrase, or nil for U.S. English
+    /// (`instructions(_:answerLanguage:locale:)`).
+    static func localeLine(_ locale: Locale) -> String? {
+        Locale.Language(identifier: "en_US").isEquivalent(to: locale.language) ? nil : "The person's locale is \(locale.identifier)."
     }
 
     /// A prompt as the engine sends one: `prefix`, then `lines`, then the

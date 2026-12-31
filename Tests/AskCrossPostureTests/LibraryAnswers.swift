@@ -13,6 +13,7 @@
 
 import Foundation
 
+import AskActions
 import AskCore
 import AskEvaluations
 import Evaluations
@@ -106,6 +107,23 @@ extension LibraryAnswers {
         #expect(result.aggregateValue(.mean(of: AskMetric.answered)) >= 0.8)
         #expect(result.aggregateValue(.median(of: AskMetric.seconds)) < 10)
     }
+}
+
+extension LibraryAnswers {
+    static let orders = [
+        AskSample(
+            "Lend Dune to Ana.", group: "orders",
+            expecting: AskExpectation(card: "lend", values: ["book": .text("b1"), "borrower": .text("Ana")])
+        ),
+        AskSample(
+            "And Emma too.", group: "orders", after: ["Lend Dune to Ana."],
+            expecting: AskExpectation(card: "lend", values: ["book": .text("b2")])
+        ),
+        // Close to an order, and a question: no card.
+        AskSample("Did I lend Dune to anyone?", group: "questions", expecting: AskExpectation(grounding: true)),
+        // Nothing the chat can do, so it says so: no card either.
+        AskSample("Sell Dune.", group: "orders", expecting: AskExpectation(tiles: .noTiles))
+    ]
 }
 
 #endif

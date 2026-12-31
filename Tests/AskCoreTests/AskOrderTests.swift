@@ -200,6 +200,41 @@ struct AskOrderTests {
         #expect(books.actions.mistakes.isEmpty)
     }
 
+    // MARK: - What the pick wrote
+
+    @Test func aQuestionIsOneWhateverActionFollows() throws {
+        #expect(try read(picked("rate", "Emma", kind: "question")).kind == .question)
+        #expect(try read(picked("none")).kind == .order(nil))
+        #expect(try read(picked("rate", " Emma ")) == AskPick(kind: .order("rate"), thing: "Emma", isFirstOfSeveral: false))
+    }
+
+    /// An answer to what the app asked is one whatever kind it was taken for,
+    /// and nothing is where the app asked nothing.
+    @Test func anAnswerIsOneOnlyToAQuestion() throws {
+        #expect(try read(picked("answer", "the first", kind: "question"), asked: "Which?").kind == .answer)
+        #expect(try read(picked("answer", "the first", kind: "question")).kind == .question)
+    }
+
+    /// The same action twice is one order: "delete Jaws and Dune".
+    @Test(arguments: [("none", false), ("rate", false), ("lend", true)])
+    func aSecondActionIsAnotherOne(second: String, isFirst: Bool) throws {
+        #expect(try read(picked("rate", second: second)).isFirstOfSeveral == isFirst)
+    }
+
+    private func read(_ form: Result<String, any Error>, asked: String? = nil) throws -> AskPick {
+        try AskPicker(actions: books.actions, asked: asked).read(GeneratedContent(json: form.get()))
+    }
+
+    /// The pick opens with the reader's locale, as the session does, and the
+    /// same for every request.
+    @Test func thePickNamesTheReadersLocale() {
+        func instructions(_ locale: String) -> String {
+            AskPicker(actions: books.actions, asked: nil, locale: Locale(identifier: locale)).instructions
+        }
+        #expect(instructions("de_DE").hasPrefix("The person's locale is de_DE.\n"))
+        #expect(!instructions("en_US").contains("locale"))
+    }
+
     /// The forms themselves are ones the framework takes.
     @Test func everyFormIsASchema() throws {
         #expect(throws: Never.self) { try AskPicker(actions: books.actions, asked: "Which?").form() }

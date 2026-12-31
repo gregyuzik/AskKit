@@ -413,7 +413,7 @@ public actor AskEngine<Domain: AskDomain> {
     /// actions.
     private func warmPick(id: Int) async {
         guard warmMayGoOn(id), let actions = domain.chatActions, !actions.isEmpty else { return }
-        let picker = AskPicker(actions: actions, asked: asked?.text)
+        let picker = AskPicker(actions: actions, asked: asked?.text, locale: setup.locale)
         if let readyPick, readyPick.instructions == picker.instructions, isYoung(readyPick) { return }
         let ready = await filler.ready(picker.instructions, deadline: clock.now() + domain.turnDeadline)
         guard let ready, warmMayGoOn(id) else { return }

@@ -49,7 +49,8 @@ An enum that grows is open (`@nonexhaustive`): a `switch` over one needs `@unkno
 a later version adds then goes instead of breaking your build. The open ones are `AskError`,
 `AskUnavailability`, `AskTier`, `AskActivity`, `AskTurnEvent`, `AskReasoningLevel`, `AskGrounding`,
 `AskDiscard.Reason`, `AskRetryAfter`, `AskProposalKind`, `AskProposalOutcome`, `AskOutcome.Miss`,
-`AskSpotlightField`, `AskNamedDay`, `AskNamedDay.Which`, `AskPartOfDay` and `AskNamedHours`; in AskActions
+`AskSpotlightField`, `AskNamedDay`, `AskNamedDay.Which`, `AskPartOfDay`, `AskNamedHours`,
+`AskPickReport.Outcome` and `AskPickReport.Skip`; in AskActions
 `AskActionOpening`, `AskNeedKind`, `AskActionFailure.Reason` and `AskUndoOutcome`; in AskUI `AskOrigin`,
 `AskProposalPhase`, `AskPrivateCloudState` and `AskProseLinkLook`; in AskEvaluations
 `AskExpectation.Card`, `AskTurnRecord.Outcome` and `AskTurnRecord.Generation.Purpose`; and in
@@ -316,6 +317,10 @@ An answer holds one card. Asked for two changes at once, it offers the first, an
 ask again for another. Where a card can't be made there is none, the model answers, and the log says why. A
 tool that has to know whether its card is up reads `context.collector.turnProposal`.
 
+**A chat can offer everything your app has an action for**, with no tool for any of it: write the actions once and
+give the domain the list, `chatActions` ([From a chat](ACTIONS.md#from-a-chat)). The tools below are for a card the
+model works out from what it read, and go on working beside a list.
+
 **If your app does it elsewhere too, write it once.** An [action](ACTIONS.md) has the check, the line and the
 undo, and a button and an App Intent run the same one. A tool offers it in one call, which makes the card from the
 action's own words, or returns why it can't be done now:
@@ -548,6 +553,7 @@ for first:
 | `promptLines(question:overview:)` | none | Lines such as today's date, sent when a question starts a fresh session. |
 | `promptPrefix` | empty | Fixed words that open every prompt. Keep them byte-stable: a warm session caches them. |
 | `phrase(for:)`, `basis(for:)`, `evidenceScope(from:)` | none | The wait row's words for a tool event, a factual line under an answer's tiles, and the part of your data the evidence line names. |
+| `chatActions` | none | What the chat can do when asked to, from your app's [actions](ACTIONS.md#from-a-chat). Each request is then read for an order before the session gets it. |
 | `perform(_:)` or `performWithUndo(_:)`, with `undo(_:of:)` | throws | Carries out a proposal the reader confirmed, and takes it back ([Actions and settings](#actions-and-settings)). |
 | `deterministicAnswer(for:)`, `answersWithoutModel` | none, false | An answer with no model, such as small talk, whose payload is your own type and whose throw fails the turn, and whether such answers cover your starters. If they do, a device where nothing can serve keeps the starters and the composer under its reason, and closes on your brand's `disclosureSentenceWithoutModel` in place of `disclosureSentence`, where you give one. |
 | `turnDeadline` | 45 seconds | How long one turn may run, counted from the question. |
@@ -729,6 +735,7 @@ detail the title already contains is left out. Put `.appEntityIdentifier(…)` o
 | Piece | How | Notes |
 |---|---|---|
 | Names in the prose that open their rows | `askItemDestination` or `askItemOpener`, as [above](#opening-an-item) | In the screen's accent, underlined under Button Shapes, Differentiate Without Color and Increase Contrast (on visionOS in the system's primary color, always underlined). An accent under 4.5:1 on white or on a dark window, or `.proseLinkLook(.prose)` on the screen, draws them in the prose's own color, your foreground style's where you set one, always underlined. An opener for another id type than your rows' opens nothing, and AskKit logs that once per id type. |
+| Everything the app can do, from the chat | `AskDomain.chatActions`, an `AskChatActions` over your `AskActionList` | It needs the on-device model ([From a chat](ACTIONS.md#from-a-chat)). |
 | Actions the model proposes | A tool offers an `AskProposal`, and you implement `AskDomain.performWithUndo(_:)` and `undo(_:of:)`, or `perform(_:)` alone ([Actions and settings](#actions-and-settings)) | The payload is your own `Encodable` value, stored as JSON and read with `payload(as:)`; `try AskProposal(…, payload:)` throws only for a value JSON can't hold, such as a NaN or a `Data`. Only the reader's tap on the answer's card reaches it, off the main actor and once AskKit has saved the yes, so it runs at most once per yes, and an undo at most once per Undo. One that throws can be confirmed again, so make a part-way failure safe to rerun. To open a sheet or a page of yours instead, offer a `.handOff`, conform a class to `AskHandOffRouter` and set `askDraftOpener` to `AskDraftOpenAction(router)`, kept in `@State` as an `AskItemRouter` is; a sheet reports what came of it, and `performWithUndo(_:)` is then never called. An `AskDraftRouter` (`func open(_ proposal: AskProposal)`) is one that reports nothing. Put a proposing tool in a `conversationOnly` group. |
 | A photo or a scan | `acceptsPhotoAttachments`, `AskScreen(store:onAttach:)` and `store.attachPhoto(_:label:reference:)`, or `AskScreen(store:composerAccessory:)` | The composer has one accessory button: yours (`AskComposerAccessory`), which wins when you pass both, or the photo button. The photo goes to whichever model answers, the on-device one by default; a model that can't see fails the question with `.photosNotSupported`. On iOS and macOS an image pasted into the field attaches too, with no label (VoiceOver calls it "Photo attached") and no reference. |
 | A spectrum look | `AskScreen(store:spectrum:)` with `.aurora`, or `AskSpectrum([…])` of your colors | The reveal's caret takes a gradient of the colors; the rest keeps `accent`, the composer's send circle included. Increase Contrast puts the accent back. |

@@ -59,6 +59,7 @@ nonisolated enum DemoLaunchArgument {
     /// Answer every question with a fixed answer written a few characters at a
     /// time, after a search of the demo's own things (`DemoScriptedSeam`): the
     /// same stream every time, at the on-device model's pace, with no model.
+    /// "Mark … as lent" is an order, and has its card.
     ///
     /// For what only shows while an answer is written, such as how the thread
     /// moves under it, which a real model writes differently each time and

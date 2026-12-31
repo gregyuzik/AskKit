@@ -77,8 +77,8 @@ final class BookActions {
 }
 
 /// A pick as the model writes it.
-nonisolated func picked(_ action: String, _ thing: String = "", kind: String = "order", several: Bool = false) -> Result<String, any Error> {
-    .success(#"{"kind":"\#(kind)","action":"\#(action)","thing":"\#(thing)","several":\#(several)}"#)
+nonisolated func picked(_ action: String, _ thing: String = "", kind: String = "order", second: String = "none") -> Result<String, any Error> {
+    .success(#"{"kind":"\#(kind)","action":"\#(action)","thing":"\#(thing)","second":"\#(second)"}"#)
 }
 
 /// A form of values as the model writes it.

@@ -29,7 +29,7 @@ nonisolated enum AskPickWords {
         let lines = ["\(none): only asks a question, wants no change"]
             + (afterAsking ? ["\(answer): answers what the app just asked them"] : [])
             + actions.offerable.map { "\($0.id): \($0.guide ?? $0.title)" }
-            + actions.uncovered.map { "\($0.id): \($0.guide)" } + ["\(undo): take back a change they just made here"]
+            + actions.uncovered.map { "\($0.id): \($0.guide)" } + ["\(undo): only says to undo the last change"]
         return "Say which action the person asks the app for.\n\n" + lines.joined(separator: "\n")
     }
 
@@ -38,21 +38,24 @@ nonisolated enum AskPickWords {
     static func kindGuide(for actions: AskChatActions) -> String {
         let few = actions.offerable.prefix(5).map { $0.id.replacing("_", with: " ") }
         let such = few.isEmpty ? "" : ", such as \(few.formatted(.list(type: .or).locale(Locale(identifier: "en_US"))))"
-        return "order if they tell or ask the app to do something\(such); question if they want to know something"
+        return "order if they tell or ask the app to do something\(such); question if they want to know something, or how to do it"
     }
 
     static let thingGuide = "The thing it is about, as they named it, in their language"
-    static let severalGuide = "true only if they ask for two or more changes"
+    static let secondGuide = "The second action, if they ask for two; else none"
 
     /// What the thread was on, for "mute it" and "the other one too": the card
     /// it last offered, the titles its last answer was about, and what the app
     /// asked, each fenced as the app's data is in every prompt.
+    ///
+    /// The request comes last and is said to be the person's: one that stood
+    /// bare after the rest was misread more often, in German most of all.
     static func pickPrompt(_ request: String, offered: String?, about titles: [String], asked: String?) -> String {
         func line(_ words: String, _ data: String?) -> String {
             data.map { "\(words): <rows>\(AskPrompt.clamp($0, AskPrompt.longClamp))</rows>\n" } ?? ""
         }
         return line("The last card offered", offered) + (AskContinuation.referentLine(titles) ?? "")
-            + line("The app just asked them", asked) + AskPrompt.fencedQuestion(request)
+            + line("The app just asked them", asked) + "The person says: " + AskPrompt.fencedQuestion(request)
     }
 
     // MARK: The values

@@ -57,7 +57,7 @@ nonisolated struct DemoLibraryActions: Sendable {
         AskAction(
             id: "takeBack",
             title: "Returned",
-            guide: "mark a lent book as returned, back home",
+            guide: "a book is back, returned by who had it",
             systemImage: "book",
             needs: Self.book,
             summary: { DemoRow.withID($0).map { "Mark \($0.displayTitle) as returned" } },
@@ -144,7 +144,7 @@ nonisolated struct DemoLibraryActions: Sendable {
         AskAction(
             id: "pack",
             title: "Put in the bag",
-            guide: "pack things in the travel bag",
+            guide: "pack things for a trip",
             systemImage: "bag",
             needs: .things("thing", named: "things", upTo: 5).found(by: Self.find),
             summary: { "Pack " + $0.map(Self.title).formatted(.list(type: .and)) },

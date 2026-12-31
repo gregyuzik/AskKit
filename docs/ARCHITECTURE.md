@@ -131,6 +131,7 @@ deadline), and nothing it hands them to can write the thread:
 |---|---|
 | `AskGeneration` | One prompt on one session: streams it, judges it and answers, with tiles, follow-ups and the refine pass |
 | `AskVerdict` | What grounds an answer, and what the policy keeps, asked of each partial and of the finished prose |
+| `AskOrderTaker` | A request read for an order ahead of the session, and an order taken to its card ([An order](#an-order)) |
 | `AskFreshAttempt` | A question on a new session: the seed or the recap, the first prompt, and the grounded retry (`AskAppSearch`) |
 | `AskSessionMaker` | Builds a session with its tools and instructions, and has `AskDomainChecks` check them |
 | `AskSeeder` | Plans what of the record fits a new session, and writes it there |
@@ -179,6 +180,13 @@ Each runs on the engine's actor, its caller's, so it can interleave with the eng
    nothing: the turn fails at once as `AskError.quotaReached`, with the mirror's reset date, since until
    then every request would fail the same way and spend one. Otherwise the turn fails with the reason
    (`AskError.modelUnavailable`). The first event is `.tier`, even the spent tier's.
+
+   **Then an order, in a domain with actions** (`AskDomain.chatActions`). One short generation on the
+   device, on a session of its own and whatever tier the turn is on, reads the request: a question goes
+   on to step 6 as it would have, @PICK@ later, and an order never gets there. Code takes it to a card, or
+   to what the app asks or says in place of one, and that is the turn's answer ([An order](#an-order)).
+   The wait row says what it says of a turn that hasn't called a tool yet. A domain without actions runs
+   nothing here.
 6. **The session.**
    - **Continuing.** The thread's kept conversation continues when it is on this tier, under the
      domain's turn limit, not flagged for a fresh session and not due to roll over, with a prompt of a
@@ -1391,6 +1399,60 @@ which saved chats and hosts have, and `AskSetting.action` puts a setting in a ho
 reads no payload but its own: a host says which action a setting's card, or one from before it had actions,
 asks for (`perform(_:)` over a request), so an id two lists share never runs the wrong one.
 
+### An order
+
+A chat can offer everything in an app's list of actions (`AskDomain.chatActions`), with no tool written for it.
+Each request the model would get is read first: a question goes to the session as it always did, and an order
+becomes a card, which the reader still confirms. [ACTIONS.md](ACTIONS.md#from-a-chat) is for the host.
+
+**The pick reads the request ahead of the session** (`AskPicker`): a guided generation with no tools, on a fresh
+session on the device whatever tier answers, through the generation gate like any other. It fills in four fields, in
+this order: `kind`, question or order; `action`, one id of a closed list; `thing`, what it is about in the
+reader's words; and `second`, another id where they asked for two things. The list is the actions' ids with their
+guides, what the app says readers ask for and it can't do (`AskUncoveredAction`), "none", "undo" and, where the app
+has just asked something, "answer".
+
+- **`kind` is first**, so the model settles whether anything was asked for before it reads a list of things to
+  do. A question is one whatever action follows it: a card nobody asked for is worse than an answer.
+- **It sees what the thread was on**, for "mute it" and "the other one too": the last card's title, the titles the
+  last answer was about, and what the app asked, each fenced as data (house rule 3), with the request after them.
+- **Its output is capped** at 120 tokens. Without a cap one ran on until it had filled the window.
+- **It is never the turn's failure.** One that throws, is refused by the guardrails, hits its cap or takes over 6 s
+  leaves the request to the session, and the log has the error's tag (`AskPickReport`, `AskLogSink.pick(_:)`).
+- **It isn't run** for a starter, which the app wrote and knows for a question, "Another pick", a photo, a one-shot
+  turn or an answer the app gives without a model.
+- **Its session is made ready beside the thread's** (`AskEngine.warmPick`), so its instructions are read before the
+  question comes. It is used once: a second request on it would read the first.
+
+**With no on-device model there is no pick**, though Private Cloud Compute can answer: a network round trip ahead
+of every question would cost more than it gives, in time and in the reader's quota. The request goes to the session
+with the domain's tools, so a domain whose tools only read offers nothing there, and says so in its own words.
+
+**Code takes an order to its card** (`AskOrderDesk`), and never guesses:
+
+1. **The thing.** The need's own lookup is handed what the reader called it and all they said
+   (`AskNeed.found(by:)`). One found goes on the card. Several are the reader's to choose between, less those the
+   action would refuse. With none, the chat says it couldn't find it, and says so only of a name the reader wrote:
+   for one the model came up with, it asks which they mean.
+2. **The values.** One more generation (`AskValueForm`) fills in what the action still needs, on a form with that
+   action's needs alone and every field optional, so the model has no other field to fill by mistake. A day, a
+   time, hours or a length comes back as the reader's words, and `AskTimeWords` reads them. A number the reader
+   didn't write is one the model made up, and is asked for.
+3. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
+   was asked is kept in memory for the next request, which can answer it or be about something else.
+4. **The action's check** runs as soon as it can say no (`AskActionList.refusal(knowing:)`), and its line is the answer.
+5. **The card** is the one the action makes anywhere else, and the turn's whole answer
+   ([Proposals](#proposals)). Asked for two changes, it says that it is for the first.
+
+**What the chat can't do, it says**, with a few of the things it can. The nearest action is never offered.
+
+**The kept session hears none of it.** An order's turn goes into the record as a card a tool put up does, the
+session is let go of, and the next question's is seeded with what was offered and what became of it.
+
+**What it was measured to do**, on the on-device model:
+
+@MEASURED@
+
 ### An answer for an App Intent
 
 `AskIntents` asks one question from an App Intent's `perform()` (`AskEngine.answerOnce(_:for:within:after:)`)
@@ -2166,7 +2228,9 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    `AskPrompt.clamp`, in no fence of their own. The answer is stripped of links before it is rendered
    ([Prompts and fences](#prompts-and-fences)). The prose's only links are AskKit's: where it names a
    row the turn read, a token of AskKit's own that opens that row through the host's opener, so
-   nothing the model wrote becomes a destination.
+   nothing the model wrote becomes a destination. The pick and an order's form ([An order](#an-order))
+   are AskKit's words with the host's ids and guides, on sessions of their own with no tools. So the
+   chat can offer forty actions without one of them being a tool definition in its prompt.
 
    *Why:* long instructions drown the one that matters, such as to search first, and text the host didn't
    write must never be able to speak as the host. Apple's "Managing the context window": "Provide only
@@ -2221,7 +2285,9 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    seeded one. **The tool set is chosen per session, by tier and conversation, never per turn:** the
    engine takes the domain's tool groups for the session's tier, less the conversation-only ones outside
    a conversation, held on device to Apple's five (rule 3), as it builds the session, with the
-   instructions that name them.
+   instructions that name them. An order is therefore read ahead of the session and not by giving it other
+   tools: the pick and the form each have a session with no tools, used for one request, and the pick's
+   is the one session made ready beside a conversation that can go on.
 
    *Why:* the session caches its prefix (instructions, tool definitions, the reply schema,
    `promptPrefix`), and changing any of it throws the cache away. Apple's "Optimizing key-value caching
@@ -2249,7 +2315,8 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    diagnostics rows, developer copy shown only where diagnostics are on, in English `Text(verbatim:)`:
    "Ask eval" is a term of art, and translating it would be false precision. The `questionKind` the model
    returned decides whether an answer shows tiles; a host's English keyword lists may steer the prompt
-   before generation, but decide nothing after it.
+   before generation, but decide nothing after it. The model tells an order from a question too, and chooses
+   its action. Code only checks what the model wrote against what the reader did.
 
    *Why:* a rule written as an English word list silently stops working in the other 24 languages.
 8. **Reduce Motion has an answer in every animation, VoiceOver hears every terminal state, and Dynamic
@@ -2372,6 +2439,13 @@ Each is the obvious thing to try, ruled out for the reason given.
   `evidence(for:)`'s `.line` return resolved lines for the same reason.
 - **The session's running token total for rollover.** See
   [Continuation](#continuation-tail-referent-recap-rollover).
+- **One tool that offers any of the app's actions**, its argument an id from the list. A session's tools are an offer
+  the model weighs against answering, beside the tools it reads with. With 40 actions the right card came up for 55 to
+  80% of orders by language, against 74 to 100% with the pick. A tool that takes the order in the reader's words and
+  then runs the pick came to 60 to 87%: the model still has to call it. And the tools put a card under 44 of 600
+  plain questions, where the pick put one under 2.
+- **A flag in the pick for "they asked for more than one thing".** The model raised it for one lone order in six in
+  German and Japanese. Asked for the second action by its id, or none, it is right about nearly all of them.
 - **`GenerationOptions(toolCallingMode: .required)` on a first request.** The model must call a tool at
   every step of such a request, so it never answers: it calls the search again and again until the turn's
   deadline. Only a session built
@@ -2408,6 +2482,10 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
 - **action**: one thing an app can do (`AskAction`), written once with its check, its line and its undo, and
   run by a button, an App Intent or a card. What a card offers is a **proposal**, whether or not an action
   made it.
+- **order**: a request to do something, not to be told something. In a domain with actions, code takes it to a card
+  ([An order](#an-order)).
+- **pick**: the generation that reads a request ahead of the session, a question or an order for one of the app's
+  actions (`AskPicker`). Not "Another pick", which asks a question again, nor the question kind `pick`.
 - **bank**: chips laid out together (`AskChipRow`), the first screen's starters on glass in their own
   container and the thread's follow-ups and coaching on fills, or the tiles under an answer
   (`AskTileGrid`). Each tile is the host's view; the bank is AskKit's.
@@ -2467,7 +2545,7 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
 - **pane**: one side of the fold when the screen splits there (`AskFoldPanes`): the leading pane, which
   is the chats pane once the reader has a chat, or the conversation pane, trailing.
 - **pill**: the "Jump to Latest" button (`AskJumpToLatestPill`).
-- **proposal**: an action a tool offers (`AskProposal`), which the app carries out, or hands to its own
+- **proposal**: an action a tool or an order offers (`AskProposal`), which the app carries out, or hands to its own
   editor, only once the reader confirms its card, which in a conversation is the whole answer.
 - **undo record**: what a card keeps of a change it made so it can be undone (`AskUndoRecord`): the host's
   undo value or the id of the file it is in, how often it was asked for, and why the last undo or redo came to

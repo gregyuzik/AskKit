@@ -12,12 +12,22 @@ both kinds) is a breaking change, allowed in a 0.x minor version, because it sto
 
 ## [Unreleased]
 
-A card's change can be undone from the card, for as long as the chat is kept, a card can open a sheet of the app's
-own that says what came of it, and a tool can read the day and the hours a request names. A host that writes nothing
-new compiles unchanged, shows no Undo, and has its hand-offs say that they were opened, as before.
+A chat can offer everything an app can do, once the app lists it. A card's change can be undone from the card, for
+as long as the chat is kept, a card can open a sheet of the app's own that says what came of it, and a tool can read
+the day and the hours a request names. A host that writes nothing new compiles unchanged, shows no Undo, and has its
+hand-offs say that they were opened, as before.
 
 ### Added
 
+- **A chat can offer everything an app can do** (`AskDomain.chatActions`,
+  [docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). A domain gives its `AskActionList`, and each request is read on the
+  device before the chat's model gets it: a question goes on as before, and "lend Dune to Ana" becomes a card with
+  that action on it. AskKit finds the thing by the app's own lookup (`AskNeed.found(by:)`), reads days, times and
+  lengths from the reader's words, asks for what they left out (`AskNeed.asking(_:)`), and says so where the chat
+  can't do it (`AskUncoveredAction`) rather than offer what comes closest. It needs the on-device model. A domain that
+  gives none runs no extra generation and works as before, as do the tools a domain offers cards with.
+- **An evaluation can check an action's card**: `AskExpectation.values` is what it is to be done with, a record has how
+  the request was read (`AskTurnRecord.pick`), and `AskLogSink.pick(_:)` hands a host the same.
 - **`AskActions`, a library that describes what an app can do, runs it and undoes it**
   ([docs/ACTIONS.md](docs/ACTIONS.md)). An `AskAction` is written once, with what it needs, the check that says why
   it can't be done now, its line and its undo, and a button, an App Intent and a chat's card all run it through an

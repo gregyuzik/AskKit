@@ -36,7 +36,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             return try await inTime { try await desk.take(choice, for: question) }
         }
 
-        let picker = AskPicker(actions: actions, asked: question?.text)
+        let picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale)
         let pick: AskPick
         do {
             pick = try picker.read(try await filler.fill(

@@ -407,11 +407,15 @@ nonisolated public final class AppleAskSession: AskSession, Sendable {
 
     /// One response in the shape of `schema` on this session, capped at
     /// `maximumTokens`. One that reaches the cap throws, its tag `fillCap`.
+    ///
+    /// The model takes its likeliest token each time
+    /// (`GenerationOptions.SamplingMode.greedy`, the "same output for a given
+    /// input"), so a request asked twice is read the same way twice.
     public func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent? {
         let response: LanguageModelSession.Response<GeneratedContent>
         do {
             response = try await session.respond(
-                to: prompt, schema: schema, options: GenerationOptions(maximumResponseTokens: maximumTokens)
+                to: prompt, schema: schema, options: GenerationOptions(samplingMode: .greedy, maximumResponseTokens: maximumTokens)
             )
         } catch {
             await noteFailure?(error)

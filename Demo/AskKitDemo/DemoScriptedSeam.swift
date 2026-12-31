@@ -157,6 +157,15 @@ nonisolated private final class DemoScriptedSession: AskSession {
         throw AskError.couldNotAnswer
     }
 
+    /// What AskKit asks of a request before it streams an answer: "Mark … as
+    /// lent" is an order to lend that, and everything else is a question.
+    func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent? {
+        let order = prompt.firstMatch(of: /Mark (.+) as lent/).map { String($0.1) }
+        return GeneratedContent(properties: [
+            "kind": order == nil ? "question" : "order", "action": order == nil ? "none" : "lend", "thing": order ?? "", "second": "none"
+        ])
+    }
+
     func toolCallCount() async -> Int { callCount.withLock(\.self) }
 
     func newestToolEntries() async -> [Transcript.Entry]? { entries.withLock(\.self) }
