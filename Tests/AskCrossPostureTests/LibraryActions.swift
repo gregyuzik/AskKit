@@ -6,6 +6,7 @@
 import AppIntents
 import AskActions
 import AskActionsTesting
+import AskCore
 import SwiftUI
 import Testing
 
@@ -35,7 +36,7 @@ nonisolated struct LibraryActions: Sendable {
 
     /// One of the library's books, which is what most of these need.
     var book: AskNeed<String> {
-        .thing("book").refusing { @MainActor id in
+        .thing("book").found(by: named).refusing { @MainActor id in
             library.titles[id] == nil ? String(localized: "That book isn't in your library.") : nil
         }
     }
@@ -45,7 +46,7 @@ nonisolated struct LibraryActions: Sendable {
             id: "lend",
             title: String(localized: "Mark as Lent"),
             systemImage: "book.closed",
-            needs: .all(book, .text("borrower")),
+            needs: .all(book, .text("borrower").asking(String(localized: "Who is it going to?"))),
             summary: { @MainActor book, borrower in
                 library.titles[book].map { String(localized: "Lend \($0) to \(borrower)") }
             },
@@ -121,6 +122,21 @@ nonisolated extension LibraryActions {
     }
 }
 
+nonisolated extension LibraryActions {
+    /// The books somebody can mean by the words they used for one.
+    @MainActor func named(_ words: AskThingWords) async -> [AskThing] {
+        words.matches(among: library.titles.map { AskThing($0.key, $0.value) })
+    }
+
+    /// What the chat can do, and what readers ask of it that it can't.
+    var forChat: AskChatActions {
+        AskChatActions(all, uncovered: [
+            AskUncoveredAction("sell", guide: "sell a book or give it away"),
+            AskUncoveredAction("buy", guide: "buy a new book", line: String(localized: "New books are in the Shop."))
+        ])
+    }
+}
+
 struct LendButton: View {
     let book: String
     let borrower: String
@@ -191,6 +207,17 @@ nonisolated struct BookEntityQuery: EntityQuery {
             reading: { [AnyHashable(library.borrowers), AnyHashable(library.holds), AnyHashable(library.sortsByAuthor)] }
         )
         #expect(problems.isEmpty, "\(problems)")
+    }
+
+    /// What the chat finds a book by, and what it has to say of its actions:
+    /// none that nothing finds a thing for, and no id twice.
+    @Test func aBookIsFoundByItsWords() async {
+        let actions = LibraryActions(library: Library()), need = actions.lend.needs.first
+        #expect(await need?.things(for: AskThingWords("dune", in: "Lend dune to Ana")) == [AskThing("b1", "Dune")])
+        #expect(await need?.things(for: AskThingWords("Ulysses", in: "Lend Ulysses to Emma")) == [])
+        #expect(need?.canBeFound == true && actions.lend.needs.last?.question == "Who is it going to?")
+        #expect(actions.forChat.uncovered.map(\.id) == ["sell", "buy"])
+        #expect(actions.forChat.list.actions.count == 4 && actions.forChat.uncovered.first?.line == nil)
     }
 
     @Test func aCardSaysWhatWasAskedFor() async {

@@ -528,6 +528,18 @@ import Testing
         store.stop()
     }
 
+    /// The engine is told which questions the app wrote: it needn't read one
+    /// for an order.
+    @Test func onlyAStarterIsSaidToBeOne() async {
+        let asker = ScriptedAsker()
+        let store = makeStore(asker: asker)
+        for origin in [AskOrigin.starter, .typed, .followUp] {
+            store.ask("q", origin: origin)
+            await settle(store)
+        }
+        #expect(asker.areStarters.withLock(\.self) == [true, false, false])
+    }
+
     @Test func retryReplacesTheFailedTurnRatherThanStackingOnIt() async throws {
         let asker = ScriptedAsker()
         asker.scripts([

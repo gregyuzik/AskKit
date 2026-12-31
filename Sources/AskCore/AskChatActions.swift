@@ -62,11 +62,16 @@ nonisolated extension AskThingWords {
     /// where the model translated it, those the whole request names. Empty
     /// where nothing fits, and never the nearest.
     public func matches(among things: [AskThing]) -> [AskThing] {
-        let found = name.isEmpty ? [] : named(among: things)
+        guard !name.isEmpty else { return AskMatching.named(in: request, among: things) }
         // A name they did write is the only one looked for: in "lend Ulysses to
         // Emma", with no Ulysses, Emma is no book of theirs.
-        guard found.isEmpty, name.isEmpty || !AskMatching.says(name, in: request) else { return found }
-        return AskMatching.named(in: request, among: things)
+        guard !AskMatching.says(name, in: request) else { return named(among: things) }
+        // One they didn't is what the chat was on before, which "it" means and
+        // "and The Hobbit too" doesn't.
+        let written = AskMatching.named(in: request, among: things).filter { AskMatching.writes($0.title, in: request) }
+        guard written.isEmpty else { return written }
+        let found = named(among: things)
+        return found.isEmpty ? AskMatching.named(in: request, among: things) : found
     }
 
     private func named(among things: [AskThing]) -> [AskThing] {

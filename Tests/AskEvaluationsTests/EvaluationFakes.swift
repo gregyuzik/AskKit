@@ -1,5 +1,6 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+import AskActions
 import AskCore
 import CoreGraphics
 import Evaluations
@@ -95,6 +96,8 @@ nonisolated struct ShelfDomain: AskDomain {
     var namesAMissingTool = false
     /// Run as the overview is read.
     var onOverview: @Sendable () -> Void = {}
+    /// What the chat can do, in place of `lend_book`'s offer.
+    var chatActions: AskChatActions?
 
     func overview() async -> AskOverview {
         onOverview()
@@ -275,6 +278,12 @@ nonisolated final class ScriptedSession: AskSession {
     private static func run<T: Tool>(_ tool: T, with content: GeneratedContent) async throws -> String {
         let output = try await tool.call(arguments: try T.Arguments(content))
         return try (output as? String).orThrow("\(tool.name) returned no text")
+    }
+
+    func fill(_ schema: GenerationSchema, prompt: String, maximumTokens: Int) async throws -> GeneratedContent? {
+        let reply = seam.reply(prompt: prompt, instructions: instructions, tools: [], photos: [])
+        if let error = reply.error { throw error }
+        return try GeneratedContent(json: reply.answer)
     }
 
     func plan<Arguments: Generable & Sendable>(

@@ -29,7 +29,7 @@ struct AskOrderTests {
 
     @Test(arguments: [("Emma", "emma"), ("emma", "emma"), ("the book Emma", "emma"), ("hobbit", "hobbit"), ("", "hobbit")])
     func aThingIsFoundByItsWords(words: String, id: String) async throws {
-        let step = try await take("return", words, "The Hobbit is back")
+        let step = try await take("return", words, words.isEmpty ? "The Hobbit is back" : "\(words) is back")
         #expect(step.values == ["book": .text(id)])
     }
 
@@ -37,7 +37,11 @@ struct AskOrderTests {
     /// place, or a thing the last card was about, isn't theirs.
     @Test(arguments: [
         ("Ulysses", "Lend Ulysses to Emma", [String]()), ("Der kleine Hobbit", "The Hobbit is back", ["hobbit"]), ("Emma", "It is back", ["emma"]),
-        ("dune", "dune", ["dune"]), ("messiah dune", "messiah dune", ["messiah"]), ("une", "une", [])
+        ("dune", "dune", ["dune"]), ("messiah dune", "messiah dune", ["messiah"]), ("une", "une", []),
+        // The last card's, in place of the one they went on to.
+        ("Emma", "And The Hobbit too", ["hobbit"]), ("Emma", "and dune messiah too", ["messiah"]), ("The Hobbit", "And Emma too", ["emma"]),
+        // A title that is an everyday word is one only as a title is written.
+        ("The Hobbit", "emma it, please", ["hobbit"]), ("The Hobbit", "Emma it, please", ["hobbit"])
     ])
     func wordsMatchTheirOwnThingAlone(name: String, request: String, ids: [String]) {
         let things = books.books.map { AskThing($0.id, $0.title) }
@@ -46,6 +50,12 @@ struct AskOrderTests {
 
     @Test func aNameNothingHasIsSaid() async throws {
         #expect(try await take("return", "Ulysses", "Ulysses is back").said?.contains("Ulysses") == true)
+    }
+
+    /// A name they never wrote is the model's own, and isn't said to them.
+    @Test func aMadeUpNameIsAskedFor() async throws {
+        let question = try #require(try await take("return", "travel bag", "It is back").question)
+        #expect(question.need.name == "book" && question.text == AskOrderLines.which)
     }
 
     @Test func noNameIsAsked() async throws {
@@ -90,6 +100,13 @@ struct AskOrderTests {
         #expect(try await take("delete", "", "Delete Emma and Ulysses", forms: [#"{"book":["Emma","Ulysses"]}"#]).said?.contains("Ulysses") == true)
     }
 
+    /// The form that lists several sees the request alone, and makes one up
+    /// for "it", which the pick knew.
+    @Test(arguments: [#"{"book":["library"]}"#, #"{"book":[]}"#, "{}"])
+    func severalThingsAreThePicksWhereTheFormHasNone(form: String) async throws {
+        #expect(try await take("delete", "Dune Messiah", "Delete it", forms: [form]).values == ["book": .list(["messiah"])])
+    }
+
     // MARK: - The values
 
     @Test func valuesComeFromOneForm() async throws {
@@ -104,6 +121,29 @@ struct AskOrderTests {
     @Test func aTextTheReaderDidntSayIsAskedFor() async throws {
         let question = try #require(try await take("lend", "Dune Messiah", "Lend Dune Messiah", forms: [#"{"borrower":"John"}"#]).question)
         #expect(question.text == "Lend it to whom?")
+    }
+
+    /// So is a number: "I want to rate Emma" gives none, and a model that has a
+    /// field for one fills it in.
+    @Test(arguments: [
+        ("I want to rate Emma", "en_US", nil), ("Give Emma 4 stars", "en_US", 4), ("Give Emma four stars", "en_US", 4),
+        ("Gib Emma vier Sterne", "de_DE", 4),
+        // Read in the device's language and in English, as times are.
+        ("Gib Emma vier Sterne", "en_US", nil), ("Emmaに星４つ", "ja_JP", 4), ("Emmaに星四つ", "ja_JP", 4),
+        ("Give Emma 14 stars", "en_US", nil), ("أعط Emma ٤ نجوم", "ar", 4)
+    ] as [(String, String, Double?)])
+    func aNumberTheReaderDidntSayIsAskedFor(request: String, locale: String, number: Double?) async throws {
+        let step = try await take("rate", "Emma", request, forms: [#"{"stars":4}"#], locale: locale)
+        #expect(step.values?["stars"] == number.map { .number($0) })
+        if number == nil { #expect(step.question?.need.name == "stars") }
+    }
+
+    /// Asked for, it is what they say, in whatever words.
+    @Test func aNumberAskedForIsTakenAtTheModelsWord() async throws {
+        let desk = desk([#"{"stars":4}"#, #"{"stars":5}"#])
+        let pick = AskPick(kind: .order("rate"), thing: "Emma", isFirstOfSeveral: false)
+        let question = try #require(try await desk.take(pick, for: "rate", of: "I want to rate Emma").question)
+        #expect(try await desk.take("top marks", naming: "", for: question).values?["stars"] == .number(5))
     }
 
     @Test func aNumberOutOfRangeIsAskedForAgain() async throws {

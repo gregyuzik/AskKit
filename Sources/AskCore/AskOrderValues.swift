@@ -65,8 +65,11 @@ nonisolated struct AskValueReader: Sendable {
     let now: Date
     /// What the reader said, all of it.
     let said: String
+    /// The name of the value they were just asked for.
+    let asked: String?
 
-    init(locale: Locale?, now: Date, said: String) {
+    init(locale: Locale?, now: Date, said: String, asked: String? = nil) {
+        self.asked = asked
         var calendar = Calendar.current
         if let locale { calendar.locale = locale }
         words = AskTimeWords(calendar: calendar)
@@ -86,6 +89,9 @@ nonisolated struct AskValueReader: Sendable {
             return .value(.text(id))
         case .number(let range, let isWhole):
             guard let number = try? form.value(Double.self, forProperty: need.name) else { return .notSaid }
+            // A field for a number is filled in with one, whether or not they
+            // gave any. Asked for it, "top marks" is one too.
+            guard need.name == asked || words.numbers(in: said).contains(number) else { return .notSaid }
             guard range.contains(number), !isWhole || number == number.rounded() else { return .unclear(Self.choices(for: need)) }
             return .value(.number(number))
         case .text(let limit):

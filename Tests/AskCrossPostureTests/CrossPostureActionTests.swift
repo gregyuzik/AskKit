@@ -110,6 +110,24 @@ import Testing
         #expect(try await list.undo(list.perform(request), of: request) == nil)
     }
 
+    /// What a chat needs of an action, built and read off the main actor: how
+    /// its things are found, what is asked for a value, and what it can't do.
+    @Test func aChatsActionsAreBuiltOffTheMainActor() async {
+        let shelves = [AskThing(ShelfID(number: 1), "Top", detail: "Hall"), AskThing("2", "Top Left")]
+        let need = AskNeed<[ShelfID]>.things("shelf", upTo: 3).found { words in words.matches(among: shelves) }.asking("Which shelf?")
+        #expect(need.parts.map(\.question) == ["Which shelf?"] && need.parts.first?.canBeFound == true)
+        #expect(await need.parts.first?.things(for: AskThingWords("the top left", in: "Dust the top left")).map(\.id) == ["2"])
+        #expect(shelves.first?.title == "Top" && shelves.first?.detail == "Hall" && shelves.first?.id == "1")
+        #expect(AskNeed<ShelfID>.thing("shelf").found { _ in shelves }.parts.first?.canBeFound == true)
+        #expect(AskNeed<Bool>.onOff().parts.first?.canBeFound == false)
+
+        let words = AskThingWords("Top", in: "Dust Top")
+        #expect(words.name == "Top" && words.request == "Dust Top" && words.matches(among: shelves).map(\.id) == ["1"])
+        let chat = AskChatActions(AskActionList { Self.place(Store()) }, uncovered: [AskUncoveredAction("sell", guide: "sell a shelf", line: "No.")])
+        #expect(chat.list.actions.count == 1 && chat.uncovered.first?.id == "sell")
+        #expect(chat.uncovered.first?.guide == "sell a shelf" && chat.uncovered.first?.line == "No.")
+    }
+
     @Test func aSettingIsAnAction() async throws {
         let isOn = Mutex(false)
         let setting = AskSetting(

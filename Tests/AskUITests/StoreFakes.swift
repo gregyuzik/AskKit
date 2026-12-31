@@ -76,6 +76,19 @@ nonisolated final class ScriptedAsker: AskAnswering, @unchecked Sendable {
     let imageLabels = Mutex<[[String]]>([])
     /// The scope each question was asked in, in order — nil for none.
     let scopes = Mutex<[String?]>([])
+    /// Whether each question was said to be a starter, in order.
+    let areStarters = Mutex<[Bool]>([])
+
+    func ask(
+        _ question: String,
+        mode: AskTurnMode,
+        images: [AskImageAttachment],
+        scope: String?,
+        isStarter: Bool
+    ) -> AsyncThrowingStream<AskTurnEvent<UIRow>, any Error> {
+        areStarters.withLock { $0.append(isStarter) }
+        return ask(question, mode: mode, images: images, scope: scope)
+    }
 
     func ask(
         _ question: String,

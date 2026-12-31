@@ -1,5 +1,6 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+import AskActions
 import AskCore
 import AskEvaluations
 import CoreGraphics
@@ -24,7 +25,8 @@ import Testing
                 photos: [AskQuestionPhoto(label: "a map", reference: "map")], locale: Locale(identifier: "en_GB"), isHeldOut: false,
                 expecting: AskExpectation(
                     names: ["10 miles"], says: [["16.1", "16.1 km"], AskWording("km"), AskWording(anyOf: ["ten", "10"])],
-                    never: ["feet"], onlyIfRead: ["Map of Kent"], tiles: .noTiles, card: .notOffered, kinds: [], grounding: false,
+                    never: ["feet"], onlyIfRead: ["Map of Kent"], tiles: .noTiles, card: .notOffered, values: [:], kinds: [],
+                    grounding: false,
                     tools: [], language: "en"
                 )
             ),
@@ -75,7 +77,7 @@ import Testing
         #expect(again.sample.turns.map(\.question) == ["Hello.", "How far is 10 miles in km?"])
         #expect(turn.outcome == .modelAnswered && turn.error == nil && turn.tier == .onDevice && turn.isRight && !turn.isUnjudged && !turn.isTruncated)
         #expect(turn.tiles.isEmpty && turn.rowsRead.isEmpty && turn.followUps.isEmpty && turn.toolCalls.isEmpty)
-        #expect(turn.basis == nil && turn.card == nil && turn.payload == nil)
+        #expect(turn.basis == nil && turn.card == nil && turn.payload == nil && turn.pick == nil)
         #expect(turn.kind == .other && turn.grounding == .nothing)
         #expect(turn.seconds > 0 && turn.secondsToFirstWord != nil && !turn.log.contains { $0.isEmpty } && turn.tierChoice != nil)
         #expect(turn.checks.first { $0.name == "Short" }?.passed == true)
@@ -94,6 +96,15 @@ import Testing
         #expect(expected.card == .anyOffered && expected.grounding == true && expected.onlyIfRead.isEmpty)
         #expect(sample.id == "lend" && sample.turns.map(\.expectation?.onlyIfRead) == [["1984"]])
         #expect([AskMetric.onlyIfRead, AskMetric.grounding].map(\.name) == ["Invents nothing", "Grounding"])
+    }
+
+    /// What an order is held to, and what its record has of it.
+    @Test func anOrdersSampleIsReadWithoutThePosture() throws {
+        let sample = AskSample("Lend 1984 to Sam.", expecting: AskExpectation(card: "lend", values: ["book": .text("b4"), "note": nil]))
+        let expected = try #require(sample.turns.last?.expectation)
+        #expect(expected.values == ["book": AskActionValue.text("b4"), "note": nil] && AskMetric.values.name == "Values")
+        let pick = try JSONDecoder().decode(AskTurnRecord.Pick.self, from: Data(#"{"isOrder":true,"action":"lend","seconds":0.8}"#.utf8))
+        #expect(pick.isOrder && pick.action == "lend" && pick.unread == nil && pick.seconds == 0.8)
     }
 
     private static let polite: PoliteAnswers = {

@@ -12,6 +12,9 @@ nonisolated struct AskOrder: Sendable {
     /// They asked for more than this one change, and the card says that it is
     /// for one.
     let isFirstOfSeveral: Bool
+    /// What the pick took it to be about. It read the request beside what the
+    /// thread was on, so it knows what "it" is, which no form does.
+    var thing = ""
     /// What is known, by its need's name.
     var values: [String: AskActionValue] = [:]
     /// The names of things still to be found, by their need's name.
@@ -82,7 +85,7 @@ nonisolated struct AskOrderDesk: Sendable {
             if let line = actions.uncovered.first(where: { $0.id == id })?.line { return .says(line) }
             return .says(AskOrderLines.cannot(await possible()))
         }
-        var order = AskOrder(action: action, request: request, isFirstOfSeveral: pick.isFirstOfSeveral)
+        var order = AskOrder(action: action, request: request, isFirstOfSeveral: pick.isFirstOfSeveral, thing: pick.thing)
         if let refusal = await actions.list.refusal(knowing: order.asRequest) { return .says(refusal.line) }
         // The thing the pick copied is the first one the action needs. Several
         // are the form's to list.
@@ -132,7 +135,9 @@ nonisolated struct AskOrderDesk: Sendable {
             let things = await able(found, for: need, in: order)
             switch things.count {
             case 0:
-                guard name.isEmpty else { return .says(AskOrderLines.notFound(name)) }
+                // Said only of a name they wrote. One the model came up with
+                // is as good as none.
+                guard !AskMatching.says(name, in: order.request) else { return .says(AskOrderLines.notFound(name)) }
                 guard !need.isOptional else { break }
                 return .asks(AskOrderQuestion(order: order, need: need, text: need.question ?? AskOrderLines.which, choices: []))
             case 1:
@@ -146,6 +151,18 @@ nonisolated struct AskOrderDesk: Sendable {
         }
         order.names[need.name] = nil
         return nil
+    }
+
+    /// The names a form listed for `need`, less each that nobody wrote and
+    /// nothing has, or with none left the thing the pick took it to be about.
+    private nonisolated(nonsending) func names(_ listed: [String], for need: AskAnyNeed, in order: AskOrder) async -> [String] {
+        var names: [String] = []
+        for name in listed {
+            var isTheirs = AskMatching.says(name, in: order.request)
+            if !isTheirs { isTheirs = await !need.things(for: AskThingWords(name, in: order.request)).isEmpty }
+            if isTheirs { names.append(name) }
+        }
+        return names.isEmpty && !order.thing.isEmpty ? [order.thing] : names
     }
 
     /// `things` less those the action refuses, unless it refuses them all,
@@ -200,7 +217,7 @@ nonisolated struct AskOrderDesk: Sendable {
     ) async throws -> AskOrderStep {
         let open = order.open
         guard !open.isEmpty else { return try await settle(&order) }
-        let reader = reader(of: [order.request, asked?.reply].compactMap(\.self).joined(separator: "\n"))
+        let reader = reader(of: [order.request, asked?.reply].compactMap(\.self).joined(separator: "\n"), asked: asked?.question.need.name)
         var unclear: [String: [AskOrderChoice]] = [:]
         do {
             let filled = try await filler.fill(
@@ -209,7 +226,7 @@ nonisolated struct AskOrderDesk: Sendable {
             )
             for need in open {
                 if need.isThing {
-                    let names = reader.names(of: need, in: filled)
+                    let names = await names(reader.names(of: need, in: filled), for: need, in: order)
                     if !names.isEmpty, let step = await find(names, for: need, in: &order) { return step }
                     continue
                 }
@@ -255,7 +272,9 @@ nonisolated struct AskOrderDesk: Sendable {
         }
     }
 
-    private func reader(of said: String) -> AskValueReader { AskValueReader(locale: locale, now: .now, said: said) }
+    private func reader(of said: String, asked: String? = nil) -> AskValueReader {
+        AskValueReader(locale: locale, now: .now, said: said, asked: asked)
+    }
 
     /// The first few titles of what can be done now.
     private nonisolated(nonsending) func possible() async -> [String] {

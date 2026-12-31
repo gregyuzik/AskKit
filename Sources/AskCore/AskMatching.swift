@@ -27,6 +27,15 @@ nonisolated package enum AskMatching {
         AskAnswer<AskThingRow>.mentioned(in: text, among: things.map { AskThingRow(thing: $0) }).map(\.thing)
     }
 
+    /// Whether `request` can only mean the thing by `title`, which it names. A
+    /// title of one word can be an everyday word, as "Go" is, so one is a title
+    /// where it is written as one, and not where any word has a capital.
+    static func writes(_ title: String, in request: String) -> Bool {
+        guard words(of: title).count < 2 else { return true }
+        let request = plainPunctuation(request)
+        return request.range(of: plainPunctuation(title)).map { $0.lowerBound > request.startIndex } ?? false
+    }
+
     /// Whether `request` holds `text`, whatever its case, accents, spaces and
     /// punctuation: what a model says the reader wrote, and what they did.
     static func says(_ text: String, in request: String) -> Bool {

@@ -19,8 +19,8 @@ app. `AskCore` depends on it to put an action [on a chat's card](#from-a-chat).
 Add the `AskActions` product to your app (`.product(name: "AskActions", package: "AskKit")` in a
 `Package.swift`). Say what each action needs, what it does and how it is taken back, and list them. The code
 on this page is [`LibraryActions.swift`](../Tests/AskCrossPostureTests/LibraryActions.swift), which AskKit's
-tests compile and run. `Library` is the app's own store, and knows nothing of actions, and `hold` is
-[below](#words-and-checks-that-depend-on-what-was-asked):
+tests compile and run. `Library` is the app's own store, and knows nothing of actions. `named`, which only a
+[chat](#from-a-chat) needs, and [`hold`](#words-and-checks-that-depend-on-what-was-asked) are below:
 
 ```swift
 /// Which book was lent, and who had it before and since.
@@ -34,7 +34,7 @@ nonisolated struct LibraryActions: Sendable {
 
     /// One of the library's books, which is what most of these need.
     var book: AskNeed<String> {
-        .thing("book").refusing { @MainActor id in
+        .thing("book").found(by: named).refusing { @MainActor id in
             library.titles[id] == nil ? String(localized: "That book isn't in your library.") : nil
         }
     }
@@ -44,7 +44,7 @@ nonisolated struct LibraryActions: Sendable {
             id: "lend",
             title: String(localized: "Mark as Lent"),
             systemImage: "book.closed",
-            needs: .all(book, .text("borrower")),
+            needs: .all(book, .text("borrower").asking(String(localized: "Who is it going to?"))),
             summary: { @MainActor book, borrower in
                 library.titles[book].map { String(localized: "Lend \($0) to \(borrower)") }
             },
@@ -254,8 +254,66 @@ struct LendBookIntent: UndoableIntent {
 
 ### From a chat
 
-In an app with an [Ask screen](ADOPTING.md), a tool offers an action on a card, and the domain hands the
-card back to the list ([Actions and settings](ADOPTING.md#actions-and-settings)):
+An app with an [Ask screen](ADOPTING.md) gives its domain the list, and the chat can do all of it:
+
+```text
+var chatActions: AskChatActions? { actions.forChat }
+```
+
+```swift
+nonisolated extension LibraryActions {
+    /// The books somebody can mean by the words they used for one.
+    @MainActor func named(_ words: AskThingWords) async -> [AskThing] {
+        words.matches(among: library.titles.map { AskThing($0.key, $0.value) })
+    }
+
+    /// What the chat can do, and what readers ask of it that it can't.
+    var forChat: AskChatActions {
+        AskChatActions(all, uncovered: [
+            AskUncoveredAction("sell", guide: "sell a book or give it away"),
+            AskUncoveredAction("buy", guide: "buy a new book", line: String(localized: "New books are in the Shop."))
+        ])
+    }
+}
+```
+
+Each request is then read once on the device before the chat's model sees it. A question goes on to that model as
+it always did. "Lend Dune to Ana" is an order, and becomes a card with your action on it, which the reader still
+confirms. No tool is written for any of it, and the domain's `performWithUndo(_:)` and `undo(_:of:)` run an action's
+card without a line of yours: one you write for other cards calls the list for these, as
+[below](#a-tool-that-offers-one).
+
+What the chat needs of an action:
+
+- **Its things have to be found by words.** `found(by:)` is handed what the reader called the thing and all they
+  said, and returns what that can be. `matches(among:)` does it for things with titles; write your own where
+  a thing has a nickname, or where there are too many to list. One found is put on the card, a few are offered to choose
+  from, and with none the chat says it couldn't find it. So never return the nearest. An action with a thing
+  that can't be found is left out of the chat, and the log says so.
+- **Say what it is where its id doesn't.** The model chooses from the ids, each with its `guide`, or its title where
+  it has none. "mark a book as lent" is a good guide: a few plain English words, and none that name another action.
+- **A question for what is missing.** "Lend Dune" has no borrower, so the chat asks for one. `asking(_:)` is your
+  question. Without it AskKit asks its own, such as "For how long?", with the choices under it where there are
+  only a few.
+- **Name what is close and can't be done.** The model has to choose from a list, and what is nearest to
+  the request draws it. With "sell a book" on the list, "sell Dune" is that, and the chat says it can't be done here
+  and names some of what can, or says your `line`.
+
+Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rules-for-tools) from the reader's own words,
+and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too.
+"Mute it", "and Emma too" and "turn it off again" are about what the last answer or card was about. Asked for two
+changes at once, the chat offers the first and says that another takes another request.
+
+**It needs the on-device model**, whichever model answers the questions. Without it every request goes to the chat's
+model as in a domain with no actions, which offers nothing. A question asked with a photo, one of your starters and
+"Another pick" aren't read, and an App Intent's one-shot question never is.
+[ARCHITECTURE.md](ARCHITECTURE.md#an-order) says how it works and what it was measured to do, and
+[EVALUATING.md](EVALUATING.md#orders) how to ask your own actions of it.
+
+#### A tool that offers one
+
+A tool can still offer an action itself, for what it works out from what it reads. The domain hands the card back to
+the list ([Actions and settings](ADOPTING.md#actions-and-settings)):
 
 ```text
 return (await context.offer(actions.lend.request(book.id, borrower), from: actions.all), report: nil)

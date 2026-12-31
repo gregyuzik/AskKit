@@ -1,5 +1,6 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+import AskActions
 import AskCore
 import Evaluations
 import Foundation
@@ -89,6 +90,32 @@ import Testing
         #expect(Self.fault(AskMetric.card, Self.turn(card: "sell"), AskExpectation()) == "offers the card sell")
         #expect(fault(.notOffered, offered: nil) == nil)
         #expect(fault(.unchecked, offered: "sell") == nil)
+    }
+
+    /// The thing and the values an order's card holds, each by name, and one
+    /// it must not hold.
+    @Test func aCardHoldsTheValuesExpected() {
+        func fault(_ values: [String: AskActionValue?], on request: AskActionRequest?) -> String? {
+            var turn = Self.turn(card: "lend")
+            turn.card?.request = request
+            return Self.fault(AskMetric.values, turn, AskExpectation(card: "lend", values: values))
+        }
+        let request = AskActionRequest(action: "lend", values: ["book": .text("b4"), "days": .number(7)])
+        #expect(fault(["book": .text("b4")], on: request)?.isEmpty == true)
+        #expect(fault(["book": .text("b4"), "to": nil], on: request)?.isEmpty == true)
+        #expect(fault(["book": .text("b1"), "to": .text("Sam")], on: request)
+            == "book is “b4”, “b1” expected, to is not given, “Sam” expected")
+        #expect(fault(["days": nil], on: request) == "days is 7.0, nothing expected")
+        #expect(fault(["book": .text("b4")], on: nil) == "no action's card to hold them")
+        #expect(fault([:], on: request) == nil)
+    }
+
+    /// An expectation is kept with its record, a value the card must not hold
+    /// among the rest.
+    @Test func theValuesExpectedAreKept() throws {
+        let expected = AskExpectation(card: "lend", values: ["book": .text("b4"), "to": nil])
+        let read = try JSONDecoder().decode(AskExpectation.self, from: JSONEncoder().encode(expected))
+        #expect(read.values == expected.values && read.values.count == 2)
     }
 
     @Test func theKindIsOneOfThoseExpected() {

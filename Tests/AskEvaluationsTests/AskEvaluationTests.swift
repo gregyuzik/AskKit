@@ -1,5 +1,6 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+import AskActions
 import AskCore
 import Evaluations
 import Foundation
@@ -64,6 +65,56 @@ import Testing
         scripted.evaluation.cardPayload = { $0.payload(as: LendBook.self).map { "\($0.title) → \($0.to)" } ?? "" }
         let turn = try #require(try await scripted.record(of: sample).turns.first)
         #expect(turn.card?.name == "loan" && turn.card?.payload == "1984 → Sam")
+        #expect(turn.isRight)
+    }
+
+    // MARK: - An order
+
+    nonisolated private static let lending = AskChatActions(AskActionList {
+        AskAction(
+            id: "lend", title: "Lend", systemImage: "book",
+            needs: .all(
+                .thing("book").found { words in words.matches(among: Book.shelf.map { AskThing($0.id, $0.title) }) },
+                .text("to").asking("To whom?")
+            ),
+            change: { (book: String, _: String) in .changed("Lent.", undo: book) },
+            undo: { (_: String) in .undone }
+        )
+    })
+    nonisolated private static let picked = #"{"kind": "order", "action": "lend", "thing": "1984", "several": false}"#
+
+    /// An order's record says what it was taken for and how long that took,
+    /// and its card what it would do, each held to what was expected. The
+    /// forms are generations of their own, before any of the session's.
+    @Test func anOrdersRecordHasThePickAndTheActionsValues() async throws {
+        let expected = AskExpectation(card: "lend", values: ["book": .text("b4"), "to": .text("Sam")])
+        let sample = AskSample("Lend 1984 to Sam.", expecting: expected)
+        let scripted = try await Scripted([sample], domain: ShelfDomain(chatActions: Self.lending)) { request in
+            ScriptedReply(answer: request.number == 0 ? Self.picked : #"{"to": "Sam"}"#)
+        }
+        let turn = try #require(try await scripted.record(of: sample).turns.first)
+        #expect(turn.pick?.isOrder == true && turn.pick?.action == "lend" && turn.pick?.unread == nil)
+        #expect(turn.generations.map(\.purpose) == [.form, .form])
+        #expect(turn.card?.name == "lend")
+        #expect(turn.card?.request == AskActionRequest(action: "lend", values: ["book": .text("b4"), "to": .text("Sam")]))
+        #expect(turn.isRight, "\(turn.checks)")
+    }
+
+    /// A question says so, and what couldn't be read says why and is the
+    /// session's, as it would be without actions.
+    @Test(arguments: [
+        (#"{"kind": "question", "action": "none", "thing": "", "several": false}"#, nil),
+        (nil, "failed, ScriptError")
+    ] as [(String?, String?)])
+    func whatIsntAnOrderIsTheSessions(_ form: String?, _ unread: String?) async throws {
+        let scripted = try await Scripted([Self.count], domain: ShelfDomain(chatActions: Self.lending)) { request in
+            guard request.number == 0 else { return .reading("You own four books.") }
+            return form.map { ScriptedReply(answer: $0) } ?? ScriptedReply(error: ScriptError(what: "a form"))
+        }
+        let turn = try #require(try await scripted.record(of: Self.count).turns.first)
+        #expect(turn.pick?.isOrder == false && turn.pick?.action == nil)
+        #expect(turn.pick?.unread?.hasPrefix(unread ?? "") == (unread == nil ? nil : true), "\(turn.pick?.unread ?? "read")")
+        #expect(turn.generations.map(\.purpose) == [.form, .answer])
         #expect(turn.isRight)
     }
 

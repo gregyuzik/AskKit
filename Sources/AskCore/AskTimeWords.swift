@@ -66,6 +66,9 @@ public nonisolated struct AskTimeWords: Sendable {
         return .of(named.days, isUnsure: named.isUnsure)
     }
 
+    /// Every number in `text`, in digits or in words, whatever it counts.
+    func numbers(in text: String) -> Set<Double> { AskHourReader(lexicon.tokens(text), lexicon: lexicon).numbers() }
+
     /// The part of the day `text` names: "in the morning", "tonight", "noon".
     public func partOfDay(in text: String) -> AskReading<AskPartOfDay> {
         let text = lexicon.tokens(text)
