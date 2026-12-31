@@ -364,6 +364,14 @@ import Testing
         #expect(AskAnnouncement.terminal(for: worded) == "Answer ready")
     }
 
+    /// **Nor is one that asks which action was meant**: the question is what
+    /// waits for the reader, and the actions are under it.
+    @Test func anAnswerThatAsksWhichActionWasMeantIsThatQuestion() throws {
+        var unsure = turn()
+        unsure.settle(try .offeringTwo(), at: 0)
+        #expect(AskAnnouncement.terminal(for: unsure) == "Did you mean one of these?")
+    }
+
     @Test func aTruncatedAnswerSaysSoInsteadOfClaimingItIsReady() {
         var cut = turn()
         cut.settle(AskAnswer(text: "as far as it", matches: [], isTruncated: true), at: 0)

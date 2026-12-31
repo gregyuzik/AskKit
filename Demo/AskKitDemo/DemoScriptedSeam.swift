@@ -25,7 +25,7 @@ nonisolated struct DemoScriptedSeam: AskModelSeam {
     func tierStates() async -> [AskTierState] { [AskTierState(tier: .onDevice, speaksLanguage: true)] }
 
     func makeSession(tier: AskTier, tools: [any Tool], instructions: String) async throws -> AskSessionBox? {
-        AskSessionBox(session: DemoScriptedSession(requests: requests, tools: tools), tier: tier)
+        AskSessionBox(session: DemoScriptedSession(requests: requests, tools: tools, instructions: instructions), tier: tier)
     }
 
     func noteTransportFailure(on tier: AskTier) async {}
@@ -83,12 +83,14 @@ nonisolated private final class DemoScriptedSession: AskSession {
 
     private let requests: DemoRequestCount
     private let tools: [any Tool]
+    private let instructions: String
     private let entries = Mutex<[Transcript.Entry]>([])
     private let callCount = Mutex(0)
 
-    init(requests: DemoRequestCount, tools: [any Tool]) {
+    init(requests: DemoRequestCount, tools: [any Tool], instructions: String) {
         self.requests = requests
         self.tools = tools
+        self.instructions = instructions
     }
 
     func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
@@ -162,14 +164,26 @@ nonisolated private final class DemoScriptedSession: AskSession {
     /// "Sell …" one for something the library can't do, and everything else is
     /// a question. The request comes last in the prompt, below what the thread
     /// was on, which can be a card of the same words.
+    ///
+    /// "Put … away for now" can be read three ways, and each reading of the
+    /// library's long list has another: the reader is asked which.
     func fill(
         _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
     ) async throws -> GeneratedContent? {
         let request = prompt.split(separator: "\n").last ?? ""
         let lent = request.firstMatch(of: /Mark (.+) as lent/).map { String($0.1) }
-        let action = lent != nil ? "lend" : request.contains("Undo that") ? "undo" : request.contains("Sell ") ? "sell" : "none"
+        let away = request.firstMatch(of: /Put (.+) away for now/).map { String($0.1) }
+        let action = if away != nil {
+            // The whole list, the section with that in it, and what is in
+            // neither answer.
+            !instructions.contains("\nrest: ") ? "detail" : instructions.contains("\nquietHours: ") ? "rest" : "pack"
+        } else {
+            lent != nil ? "lend" : request.contains("Undo that") ? "undo" : request.contains("Sell ") ? "sell" : "none"
+        }
+        // One answer for every form: each takes the fields it asked for.
         return GeneratedContent(properties: [
-            "kind": action == "none" ? "question" : "order", "action": action, "thing": lent ?? "", "second": "none"
+            "kind": action == "none" ? "question" : "order", "action": action, "thing": away ?? lent ?? "", "second": "none",
+            "part": away == nil ? "part_1" : "part_2"
         ])
     }
 

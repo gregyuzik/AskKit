@@ -525,13 +525,17 @@ nonisolated package enum AskOrderLines {
 
     static var didYouMeanThis: String {
         String(localized: "Did you mean this?", bundle: #bundle,
-               comment: "Answer in Ask when the reader asks the app to do something and it isn't clear that they want the one action found for it. Below it is that action as a row to tap, such as “Mark as Lent: Dune”, and then “None of these”.")
+               comment: "Answer in Ask when the reader asks the app to do something and it isn't clear that they want the one action found for it. Below it is that action as a row to tap, such as “Mark as Lent: Dune”, and then “Not this one”.")
     }
 
-    /// The last of the actions to choose from. Said of one of them too.
-    package static var noneOfThese: String {
-        String(localized: "None of these", bundle: #bundle,
-               comment: "The last row under “Did you mean one of these?” in Ask, after one to three of the app's actions: the reader wanted none of them, and the chat answers their request instead.")
+    /// The last row under `count` actions to choose from.
+    package static func none(of count: Int) -> String {
+        guard count == 1 else {
+            return String(localized: "None of these", bundle: #bundle,
+                          comment: "The last row under “Did you mean one of these?” in Ask, after two or three of the app's actions, such as “Mark as Lent: Dune”: the reader wanted none of them, and the chat answers what they wrote instead.")
+        }
+        return String(localized: "Not this one", bundle: #bundle,
+                      comment: "The last row under “Did you mean this?” in Ask, after one of the app's actions, such as “Mark as Lent: Dune”: the reader didn't want it, and the chat answers what they wrote instead.")
     }
 
     /// One of the actions to choose from, and the thing it would be done to.

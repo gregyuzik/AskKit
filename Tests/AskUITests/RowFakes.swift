@@ -1,6 +1,7 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
 import AskCore
+import Foundation
 import SwiftUI
 import Testing
 
@@ -24,6 +25,23 @@ import Testing
     let captured = Captured()
     _ = try #require(ImageRenderer(content: Probe(captured: captured)).cgImage)
     return try #require(captured.namespace)
+}
+
+extension AskAnswer<UIRow> {
+    /// Which of two actions a request was for, as a saved thread has it: only
+    /// the engine makes one.
+    static func offeringTwo() throws -> Self {
+        try JSONDecoder().decode(Self.self, from: Data(#"""
+        {
+            "text": "Did you mean one of these?", "matches": [], "tiles": [], "isTruncated": false,
+            "followUps": ["Lend: Dune", "Delete: Dune", "None of these"],
+            "choices": [
+                {"title": "Lend: Dune", "systemImage": "book", "action": "lend", "thing": "Dune", "isFirstOfSeveral": false},
+                {"title": "Delete: Dune", "systemImage": "trash", "action": "delete", "thing": "Dune", "isFirstOfSeveral": false}
+            ]
+        }
+        """#.utf8))
+    }
 }
 
 /// One turn's row as the thread builds it, its calls going nowhere.

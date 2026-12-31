@@ -187,6 +187,7 @@ import FoundationModels
     @Test func askUIsIdentifiersAreReadableFromANonisolatedContext() {
         #expect(AskAccessibility.root == "ask.root")
         #expect(AskAccessibility.retry == "ask.retry")
+        #expect([AskAccessibility.choices, AskAccessibility.choice, AskAccessibility.noChoice] == ["ask.choices", "ask.choices.choice", "ask.choices.none"])
         #expect(AskAccessibility.attach == "ask.attach")
         #expect(AskAccessibility.slotField == "ask.slot.field")
         #expect(AskAccessibility.slotSend == "ask.slot.send")

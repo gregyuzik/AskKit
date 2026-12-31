@@ -46,7 +46,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             }
         }
 
-        let picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale, asksForNext: !parts.isEmpty)
+        let picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale)
         let prompt = AskPickWords.pickPrompt(request, offered: last?.card?.title, about: last?.rowTitles ?? [], asked: question?.text)
         let pick: AskPick
         do {
@@ -119,8 +119,12 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         case .agreed(let pick, let id):
             report(.order(id), after: took)
             return try await inTime { try await desk.take(pick, for: id, of: turn.question) }
-        case .unsure(let orders):
-            report(.unsure(orders.map(\.action.name).uniqued()), after: took)
+        case .unsure(let readings):
+            // A second reading that couldn't be made says the model is busy or
+            // won't have the request: the first's is enough to ask about.
+            let other = second == nil ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: prompt)
+            let orders = try await inTime { await desk.few(of: readings, or: other, for: turn.question) }
+            report(.unsure(orders.map(\.action.name).uniqued()), after: setup.clock.now() - started)
             return .asks(AskOrderDesk.question(offering: orders))
         }
     }
@@ -132,16 +136,22 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     private nonisolated(nonsending) func second(_ pick: AskPick, for prompt: String) async throws -> AskPick? {
         let picker = AskPartPicker(actions: actions, parts: parts, locale: setup.locale)
         let deadline = min(turn.deadline, setup.clock.now() + AskFormFiller.limit)
-        do {
+        return try await tried("an order couldn't be read a second time") {
             guard let part = try picker.part(in: try await filler.fill(try picker.partForm(), for: prompt, deadline: deadline)) else {
                 return AskPick(kind: .question, thing: "", isFirstOfSeveral: false)
             }
-            let filled = try await filler.fill(try picker.form(in: part), for: prompt, deadline: deadline)
+            let filled = try await filler.fill(try picker.form(among: part.names), for: prompt, deadline: deadline)
             return try picker.read(filled, isFirstOfSeveral: pick.isFirstOfSeveral)
-        } catch {
-            try Task.checkCancellation()
-            setup.log.routing("[pick] an order couldn't be read a second time: \(AskTriage.tag(for: error))")
-            return nil
+        }
+    }
+
+    /// What the order is for if it is for none of `names`, all that two readings
+    /// came to: one more to choose from. Nil where it is for nothing else either.
+    private nonisolated(nonsending) func other(than names: [String], for prompt: String) async throws -> AskPick? {
+        let rest = actions.names.filter { !names.contains($0) }, picker = AskPartPicker(actions: actions, parts: parts, locale: setup.locale)
+        guard !rest.isEmpty else { return nil }
+        return try await tried("what else an order can be for couldn't be read") {
+            try picker.read(try await filler.fill(try picker.form(among: rest), for: prompt, deadline: turn.deadline), isFirstOfSeveral: false)
         }
     }
 
@@ -150,14 +160,23 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     /// fails says nothing against the order, and it stands.
     private nonisolated(nonsending) func checked(_ id: String, for prompt: String) async throws -> String {
         guard let check = AskPickCheck(of: id, in: actions, locale: setup.locale) else { return id }
+        let found = try await tried("an order for \(id) couldn't be checked") {
+            try AskForm.chosen(in: try await filler.fill(try check.form(), for: prompt, deadline: turn.deadline))
+        }
+        if let found, found != id { setup.log.routing("[pick] an order for \(id) is one for \(found), which can't be done") }
+        return found ?? id
+    }
+
+    /// What `read` makes of an order that has been read once, or nil where it
+    /// couldn't, which the log says as `failure`: the first reading stands. The
+    /// turn's own stop is no failure of a reading's.
+    private nonisolated(nonsending) func tried<Reading>(_ failure: String, _ read: () async throws -> Reading) async throws -> Reading? {
         do {
-            let found = try AskForm.chosen(in: try await filler.fill(try check.form(), for: prompt, deadline: turn.deadline))
-            if found != id { setup.log.routing("[pick] an order for \(id) is one for \(found), which can't be done") }
-            return found
+            return try await read()
         } catch {
             try Task.checkCancellation()
-            setup.log.routing("[pick] an order for \(id) couldn't be checked: \(AskTriage.tag(for: error))")
-            return id
+            setup.log.routing("[pick] \(failure): \(AskTriage.tag(for: error))")
+            return nil
         }
     }
 

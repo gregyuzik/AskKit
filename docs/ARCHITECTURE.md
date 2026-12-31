@@ -131,7 +131,7 @@ deadline), and nothing it hands them to can write the thread:
 |---|---|
 | `AskGeneration` | One prompt on one session: streams it, judges it and answers, with tiles, follow-ups and the refine pass |
 | `AskVerdict` | What grounds an answer, and what the policy keeps, asked of each partial and of the finished prose |
-| `AskOrderTaker` | A request read for an order ahead of the session, and an order taken to its card ([An order](#an-order)) |
+| `AskOrderTaker` | A request read for an order ahead of the session, once or twice, and an order taken to its card ([An order](#an-order)) |
 | `AskFreshAttempt` | A question on a new session: the seed or the recap, the first prompt, and the grounded retry (`AskAppSearch`) |
 | `AskSessionMaker` | Builds a session with its tools and instructions, and has `AskDomainChecks` check them |
 | `AskSeeder` | Plans what of the record fits a new session, and writes it there |
@@ -1486,6 +1486,9 @@ where the app has just asked something, "answer".
 - **No session is made ready for it.** One prewarmed ahead was slower to its first field than a new one, 0.98 s
   against 0.75 s.
 
+**An order for one of many actions is read twice**, and where the readings differ the reader chooses
+([below](#two-readings-of-an-order)).
+
 **An order is checked beside what the app can't do** (`AskPickCheck`). A closed list draws a request to what is
 nearest in it: "put the drill up for sale" to an action that notes where something was bought. So an order for one of
 the app's actions is read once more, on the same prompt, with a list of that action and the ids of `uncovered` and
@@ -1528,7 +1531,8 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    time, hours or a length comes back as the reader's words, and `AskTimeWords` reads them. A number the reader
    didn't write is one the model made up, and is asked for.
 4. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
-   was asked is kept in memory for the next request, which can answer it or be about something else.
+   was asked is kept in memory for the next request, which can answer it or be about something else. Only the actions
+   a request was offered as are kept with the answer, so a chat opened again can still be told which.
 5. **The action's check** runs as soon as it can say no (`AskActionList.refusal(knowing:)`), and its line is the answer.
 6. **A switch that is so already has no card** (`AskOrderDesk.already`): the answer says that it is on, or off, which
    also tells a reader who was misread. The way it is now never decides what a card says.
@@ -1566,6 +1570,51 @@ order, a polite one in German, so it isn't there: an order missed is worse than 
 the app can't do and was read as an order from 2 of 18 to none, and no order was lost to it. It was refused by the
 guardrails for one action in every language, and those orders stood. "Undo everything" is often read as "undo that" in German and in Japanese, which names one change on
 the card where they meant all. No other language has been measured.
+
+#### Two readings of an order
+
+A list of many actions is misread more often than a short one, and the pick can't say when it guessed: it writes an id
+as readily either way. So where the words can be for 16 actions or more, in two sections or more
+(`AskChatActions.fewestToReadTwice`), an order is read a second time, another way (`AskPartPicker`). A question isn't:
+the first reading told it by its first field, so it costs what it did.
+
+- **The second reading goes by the app's sections.** One short form chooses the part of the app
+  (`AskActionSection`, by its `guide` or by the names of what is in it), and the next one of that part's few actions,
+  with what the app can't do and the undos beside them. A second reading on the first's own form would repeat its
+  mistakes. Actions in no section, or all in one, are read once.
+- **Where both come to one action, it is the order**, and goes on as any does. The reading that knows more of what it
+  is about, the thing one names and the other leaves out, is the one taken. Two that found different things don't agree.
+- **Where they don't, the answer asks which was meant** (`AskOrderDesk.weigh`), with up to three actions to choose from,
+  each with the thing found for it, and a last one that it is none of these: the first reading's, the second's, and
+  what the order is for if it is for neither, which one more form chooses from the actions that are left. Code compares
+  what the model wrote and never the reader's words (house rule 7).
+- **The first reading is the one a short list has**, word for word. Asked there for its next best too, it took a question
+  0.13 to 0.2 s longer, though that is told by the first field, and it read more orders as questions or as nothing.
+- **Choosing one does nothing yet.** It is an order from there: a card, or a form for what it still needs
+  (`AskAnswer.form`), with what they said filled in. A choice typed and not tapped is told by one short generation.
+- **None of these goes to the session**, with the request as it was written, as if it had never been read for an order.
+  The exchange that offered the actions leaves the record, and the same request isn't read again until something else
+  is asked.
+- **What the app can't do gets neither a card nor a choice.** The first reading can say so, and then there is no
+  second. Where the second does, or fails, the check below has the last word.
+- **One reading alone isn't sure.** A second that throws, is refused or takes longer than one form may (6 s for both of
+  its steps) leaves the first's to say yes or no to, with no wait for another.
+- **They run one after the other.** The device's model serves one request at a time: asked for at once, two readings
+  took nearly what they take in turn, and a question would have paid for the second. A session made ready for the second
+  while the first ran saved a fifth of a second, less than one made and thrown away costs a question.
+
+On the demo's 18 actions, 36 orders in English and German, once each:
+
+| | One reading | Two |
+| --- | --- | --- |
+| The right card | 28 | 24 |
+| The right action to choose | | 10 |
+| Another action's card | 3 | 0 |
+
+With 12 actions the right one was reached for 21 of 24 orders by one reading and for 23 by two, and with 48 for 24 of 36
+and for 26, with three wrong cards against none. What two readings can't mend is an order the first takes for a
+question: most of what was missed at 48 was that. The parts told by a guide of the app's own had more orders agree than
+those told by names alone, 24 against 20.
 
 ### An answer for an App Intent
 
@@ -2605,7 +2654,10 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   ([An order](#an-order)).
 - **pick**: the generation that reads a request ahead of the session, a question or an order for one of the app's
   actions (`AskPicker`). Its **check** is a second, shorter one that looks at an order again beside what the app can't
-  do (`AskPickCheck`). Not "Another pick", which asks a question again, nor the question kind `pick`.
+  do (`AskPickCheck`), and its **second reading** goes by the app's sections, where the list is long
+  (`AskPartPicker`). Not "Another pick", which asks a question again, nor the question kind `pick`.
+- **choices**: the actions an order is offered as where its two readings differ (`AskAnswer.choices`,
+  `AskActionChoices`).
 - **bank**: chips laid out together (`AskChipRow`), the first screen's starters on glass in their own
   container and the thread's follow-ups and coaching on fills, or the tiles under an answer
   (`AskTileGrid`). Each tile is the host's view; the bank is AskKit's.

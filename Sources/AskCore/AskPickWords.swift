@@ -96,7 +96,6 @@ nonisolated enum AskPickWords {
 
     static let thingGuide = "The thing it is about, as they named it, in their language"
     static let secondGuide = "The second action, if they ask for two; else none"
-    static let nextGuide = "If it isn't that action, the next most likely: another one"
 
     /// What the thread was on, for "mute it" and "the other one too": the card
     /// it last offered, the titles its last answer was about, and what the app

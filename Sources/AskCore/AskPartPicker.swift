@@ -20,7 +20,7 @@ nonisolated struct AskActionPart: Sendable, Equatable {
 nonisolated extension AskChatActions {
     /// The fewest actions a request can be read as for a second reading to be
     /// worth its time ("Two readings of an order" in docs/ARCHITECTURE.md).
-    static let fewestToReadTwice = 24
+    static let fewestToReadTwice = 16
 
     /// The parts a second reading chooses among first, or none where an order
     /// is read once: the list is short, or has no two sections to tell apart.
@@ -41,7 +41,7 @@ nonisolated extension AskChatActions {
 /// **One reading of a long list can't say how sure it is.** The model writes an
 /// id as readily where it guessed. Two that go about it differently seldom make
 /// the same mistake, so where both come to one action it is that one, and where
-/// they don't, the reader is asked (`AskOrderDesk.weigh(_:of:)`). Two of the
+/// they don't, the reader is asked (`AskOrderDesk.weigh(_:_:of:)`). Two of the
 /// same form would: the second repeats the first.
 ///
 /// A question never comes here, since the first reading has told it by its first
@@ -73,14 +73,18 @@ nonisolated struct AskPartPicker: Sendable {
         return parts.first { $0.id == id }
     }
 
-    /// The second step: which of the actions of `part`, and for what. What the
-    /// app can't do is among them, as it is in the pick's own list.
-    func form(in part: AskActionPart) throws -> AskForm {
-        let ids = ([AskPickWords.none] + part.names + actions.uncovered.map(\.id) + [AskPickWords.undo, AskPickWords.undoAll]).uniqued()
+    /// The second step: which of `names`, the part's actions, and for what. What
+    /// the app can't do is among them, as it is in the pick's own list.
+    ///
+    /// Where the two readings differ it is filled in once more, with all the
+    /// actions neither came to: what the order is if it is for none of those.
+    /// Only an order that isn't clear waits for that.
+    func form(among names: [String]) throws -> AskForm {
+        let ids = ([AskPickWords.none] + names + actions.uncovered.map(\.id) + [AskPickWords.undo, AskPickWords.undoAll]).uniqued()
         return try form("Request", fields: [
             .init(name: "action", schema: DynamicGenerationSchema(name: "Action", anyOf: ids)),
             .init(name: "thing", description: AskPickWords.thingGuide, schema: DynamicGenerationSchema(type: String.self))
-        ], by: AskPickWords.pickInstructions(for: actions, among: part.names, afterAsking: false), maximumTokens: 100)
+        ], by: AskPickWords.pickInstructions(for: actions, among: names, afterAsking: false), maximumTokens: 100)
     }
 
     /// The filled-in form as a pick, `isFirstOfSeveral` being the pick's to say.

@@ -478,6 +478,14 @@ nonisolated enum AskOnDiskFormatFixtures {
     ]
     """#
 
+    /// The actions a request was offered as, as an answer's `choices` holds them.
+    static let choices = #"""
+    [
+        {"title": "Mark as Lent: Dune", "systemImage": "person", "action": "lend", "thing": "Dune", "isFirstOfSeveral": false},
+        {"title": "Sort by Author", "systemImage": "arrow.up.arrow.down", "action": "sort", "thing": "", "isFirstOfSeveral": true}
+    ]
+    """#
+
     /// Every `AskGrounding`, as an answer's `grounding` holds it.
     static let groundings = #"""
     ["tool call", "app retrieved", "follow-up", "none"]

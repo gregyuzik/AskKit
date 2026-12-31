@@ -34,7 +34,7 @@ struct AskActionChoices: View {
                 if takesATap {
                     row(choice.title, systemImage: choice.systemImage, place: place) { onChoose(choice) }
                         .askChipMorph(choice.title, in: morph)
-                        .accessibilityHint(Text("Shows what this would change, before anything does", bundle: #bundle, comment: "VoiceOver hint on one of up to three actions under \"Did you mean one of these?\", such as \"Mark as Lent: Dune\". Choosing it puts up a card to confirm or a form to fill in, and changes nothing yet."))
+                        .accessibilityHint(Text("Nothing changes until you confirm.", bundle: #bundle, comment: "VoiceOver hint on one of up to three actions under “Did you mean one of these?” in Ask, such as “Mark as Lent: Dune”. Choosing it puts up a card to confirm, or a form to fill in first."))
                         .accessibilityIdentifier(AskAccessibility.choice)
                 } else {
                     Label {
@@ -49,8 +49,8 @@ struct AskActionChoices: View {
                 }
             }
             if takesATap {
-                row(AskOrderLines.noneOfThese, systemImage: "text.bubble", place: choices.count, perform: onNone)
-                    .accessibilityHint(Text("Answers your message in the chat instead", bundle: #bundle, comment: "VoiceOver hint on the last row under \"Did you mean one of these?\", which says None of these: the chat then answers what the reader wrote, as it answers any question."))
+                row(AskOrderLines.none(of: choices.count), systemImage: "text.bubble", place: choices.count, perform: onNone)
+                    .accessibilityHint(Text("Answers what you wrote in the chat instead", bundle: #bundle, comment: "VoiceOver hint on the last row under “Did you mean one of these?” in Ask, which says “None of these” or “Not this one”: the chat then answers what the reader wrote, as it answers any question."))
                     .accessibilityIdentifier(AskAccessibility.noChoice)
             }
         }

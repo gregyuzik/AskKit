@@ -103,13 +103,9 @@ nonisolated func picked(_ action: String, _ thing: String = "", kind: String = "
     .success(#"{"kind":"\#(kind)","action":"\#(action)","thing":"\#(thing)","second":"\#(second)"}"#)
 }
 
-/// The same where the list is long, with the next best at its end.
-nonisolated func picked(_ action: String, _ thing: String = "", next: String) -> Result<String, any Error> {
-    .success(#"{"kind":"order","action":"\#(action)","thing":"\#(thing)","second":"none","next":"\#(next)"}"#)
-}
-
 /// The two forms of a second reading as the model writes them: the part, by its
-/// place, and the action in it.
+/// place, and the action in it. What an order is for if it is for neither
+/// reading's action is written as the second.
 nonisolated func part(_ number: Int, kind: String = "order") -> Result<String, any Error> {
     .success(#"{"kind":"\#(kind)","part":"part_\#(number)"}"#)
 }

@@ -200,6 +200,23 @@ extension LibraryAnswers {
 
 A value you don't name isn't checked, and `nil` says that the card must not have it.
 
+**With a long list some orders end in a choice**, "Did you mean one of these?" ([why](ACTIONS.md#from-a-chat)), which is
+no card. Where that will do as well, say so:
+
+```swift
+extension LibraryAnswers {
+    static let unclear = AskSample(
+        "Put Dune by for Ana.", group: "orders",
+        expecting: AskExpectation(card: .offeredOrAmongChoices("hold"), values: ["book": .text("b1")])
+    )
+}
+```
+
+The two are counted apart: `AskMetric.card` over the answers with a card or with neither, and `AskMetric.choice` over
+those with a choice, so its mean is how often the right action was in it. `values` are the card's, and say nothing of a
+choice. Under any other expectation a choice is no card, and where none should be offered it is as wrong as one.
+`AskTurnRecord.choices` has the actions that were offered.
+
 A card nobody asked for is wrong with nothing said, but `reading` says more: what the request was read as. "Can I sort
 my books by author?" read as an order may only be asked something back, with no card to show for it, and "Sell Dune"
 read as a question gets an answer of the model's own.

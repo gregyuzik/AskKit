@@ -16,7 +16,8 @@ nonisolated extension AskOrderDesk {
     enum Weighed: Sendable {
         /// The order, as the reading has it that knows most of what it is about.
         case agreed(AskPick, for: String)
-        case unsure([AskOrder])
+        /// What each reading came to, the first one's first.
+        case unsure([[Candidate]])
     }
 
     /// Weighs `first` against `second`, nil where it couldn't be made or is for
@@ -24,7 +25,7 @@ nonisolated extension AskOrderDesk {
     nonisolated(nonsending) func weigh(_ first: AskPick, _ second: AskPick?, of request: String) async -> Weighed {
         guard case .order(let name?) = first.kind else { return .unsure([]) }
         let one = await candidates(first, for: name, of: request)
-        var two: [Candidate] = [], next: [Candidate] = []
+        var two: [Candidate] = []
         if let second, case .order(let other?) = second.kind {
             two = await candidates(second, for: other, of: request)
             if other == name {
@@ -33,8 +34,14 @@ nonisolated extension AskOrderDesk {
                 if there.isEmpty || here.isSubset(of: there) { return .agreed(first, for: name) }
             }
         }
-        if let other = first.next { next = await candidates(first, for: other, of: request) }
-        return .unsure(Self.few(of: [one, two, next]).map(\.order))
+        return .unsure([one, two])
+    }
+
+    /// The few to choose from, best first: what the readings came to, and what
+    /// the order is for if it is for none of that, as `other` has it.
+    nonisolated(nonsending) func few(of readings: [[Candidate]], or other: AskPick?, for request: String) async -> [AskOrder] {
+        guard let other, case .order(let name?) = other.kind else { return Self.few(of: readings).map(\.order) }
+        return Self.few(of: readings + [await candidates(other, for: name, of: request)]).map(\.order)
     }
 
     /// The question that offers `orders` to choose from, best first, and a last
@@ -49,7 +56,7 @@ nonisolated extension AskOrderDesk {
         let choices = zip(choices(among: rows), orders).map { AskOrderChoice(title: $0.title, value: nil, action: $1.action.id) }
         return AskOrderQuestion(
             subject: .reading(orders), text: orders.count == 1 ? AskOrderLines.didYouMeanThis : AskOrderLines.didYouMean,
-            choices: choices + [AskOrderChoice(title: AskOrderLines.noneOfThese, value: nil)]
+            choices: choices + [AskOrderChoice(title: AskOrderLines.none(of: orders.count), value: nil)]
         )
     }
 
@@ -82,7 +89,7 @@ nonisolated extension AskOrderDesk {
     // MARK: What a reading comes to
 
     /// An order as one reading has it, with the things it can be about.
-    private struct Candidate {
+    struct Candidate: Sendable {
         var order: AskOrder
         let things: [AskThing]
     }
@@ -156,7 +163,7 @@ nonisolated extension AskOrderQuestion {
             }),
             text: there.count == 1 ? AskOrderLines.didYouMeanThis : AskOrderLines.didYouMean,
             choices: there.map { AskOrderChoice(title: $0.title, value: nil, action: $1.id) }
-                + [AskOrderChoice(title: AskOrderLines.noneOfThese, value: nil)]
+                + [AskOrderChoice(title: AskOrderLines.none(of: there.count), value: nil)]
         )
     }
 

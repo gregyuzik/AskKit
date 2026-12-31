@@ -2385,6 +2385,54 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(element(Ids.followUps, in: app).waitForExistence(timeout: turnTimeout), "A question goes on to the session.")
     }
 
+    /// Ask for something the two readings of the library's actions each have
+    /// another of (`DemoScriptedSeam`), and wait for what it can be.
+    @MainActor
+    private func askWhatCanBeReadTwoWays(in app: XCUIApplication) -> XCUIElementQuery {
+        ask("Put Kind of Blue away for now.", in: app)
+        XCTAssertTrue(element(Ids.choices, in: app).waitForExistence(timeout: turnTimeout), "It asks which was meant.")
+        let choices = app.buttons.matching(identifier: Ids.choice)
+        XCTAssertEqual(choices.allElementsBoundByIndex.map(\.label), [
+            "Leave out of picks: Kind of Blue", "Put in the bag: Kind of Blue", "Edit a detail: Kind of Blue"
+        ])
+        return choices
+    }
+
+    /// Where it isn't clear what was asked for, the reader chooses. What the one
+    /// they choose still needs is asked for in its form, which has the thing in
+    /// it already, and nothing is done before its card. The rest stays to be
+    /// read.
+    @MainActor
+    func testTheReaderChoosesWhatWasMeantAndFillsInTheRest() {
+        let app = launch(with: [DemoLaunchArgument.scriptedStream])
+        let choices = askWhatCanBeReadTwoWays(in: app)
+        choices.element(boundBy: 0).tap()
+
+        let form = element(Ids.actionForm, in: app)
+        XCTAssertTrue(form.waitForExistence(timeout: turnTimeout), "It needs a length of time.")
+        XCTAssertTrue(app.staticTexts["Kind of Blue"].waitForExistence(timeout: uiTimeout), "What was said is filled in.")
+        goOn(in: app)
+        XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: uiTimeout), "The card is on the thread.")
+        XCTAssertTrue(form.waitForNonExistence(timeout: uiTimeout))
+        XCTAssertEqual(choices.count, 0, "Nothing is left to choose.")
+        XCTAssertEqual(app.staticTexts.matching(identifier: Ids.choice).count, 3, "What there was can still be read.")
+        XCTAssertFalse(element(Ids.noChoice, in: app).exists)
+    }
+
+    /// An action that has all it needs is a card at once, and none of them is
+    /// the chat's to answer.
+    @MainActor
+    func testNoneOfTheChoicesIsAnsweredInTheChat() {
+        let app = launch(with: [DemoLaunchArgument.scriptedStream])
+        _ = askWhatCanBeReadTwoWays(in: app)
+        app.buttons[Ids.noChoice].tap()
+        XCTAssertTrue(element(Ids.followUps, in: app).waitForExistence(timeout: turnTimeout), "The chat answers it.")
+
+        askWhatCanBeReadTwoWays(in: app).element(boundBy: 1).tap()
+        XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: turnTimeout))
+        XCTAssertFalse(element(Ids.actionForm, in: app).exists)
+    }
+
     /// "Undo that" is a card that names the change, and a yes to it undoes the
     /// change on its own card.
     @MainActor

@@ -138,4 +138,11 @@ extension LibraryAnswers {
     ]
 }
 
+extension LibraryAnswers {
+    static let unclear = AskSample(
+        "Put Dune by for Ana.", group: "orders",
+        expecting: AskExpectation(card: .offeredOrAmongChoices("hold"), values: ["book": .text("b1")])
+    )
+}
+
 #endif

@@ -109,6 +109,16 @@ import Testing
         #expect(reading == AskExpectation.Reading.question && reading != .order && reading != .uncovered && AskMetric.reading.name == "Reading")
     }
 
+    /// An order that may end in a choice, and what the record has of one.
+    @Test func aSampleCanTakeAChoiceWithoutThePosture() throws {
+        #expect(LibraryAnswers.unclear.turns.last?.expectation?.card == .offeredOrAmongChoices("hold") && AskMetric.choice.name == "Choice")
+        let choice = try JSONDecoder().decode(AskTurnRecord.Choice.self, from: Data(#"{"action":"hold","title":"Hold: Dune"}"#.utf8))
+        let choices: [AskTurnRecord.Choice]? = [choice]
+        #expect(choices?.map(\.action) == ["hold"] && choice.title == "Hold: Dune")
+        let pick = try JSONDecoder().decode(AskTurnRecord.Pick.self, from: Data(#"{"isOrder":true,"among":["hold","lend"],"seconds":3}"#.utf8))
+        #expect(pick.among == ["hold", "lend"] && pick.action == nil)
+    }
+
     private static let polite: PoliteAnswers = {
         let folder = URL.temporaryDirectory.appending(path: "AskKitCrossPosture-\(UUID().uuidString)")
         var asked = AskEvaluation(

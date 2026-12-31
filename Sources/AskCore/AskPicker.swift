@@ -57,9 +57,6 @@ nonisolated struct AskPick: Sendable, Equatable {
     let thing: String
     /// They asked for more than this one change.
     let isFirstOfSeveral: Bool
-    /// The action it is for if it isn't for that one, where the pick was asked
-    /// (`AskPicker.asksForNext`).
-    var next: String?
 }
 
 /// The generation that reads a request ahead of the chat's session: a
@@ -81,11 +78,6 @@ nonisolated struct AskPicker: Sendable {
     /// (`AskPrompt.localeLine(_:)`). Nil for the device's.
     var locale: Locale?
 
-    /// Whether an order says what it is most likely for if it isn't for the
-    /// action it names: a second reading may not agree (`AskPartPicker`), and
-    /// the reader is then shown both.
-    var asksForNext = false
-
     /// The most tokens the form may take. Without a cap one ran on until it
     /// had filled the window.
     static let maximumTokens = 120
@@ -106,13 +98,10 @@ nonisolated struct AskPicker: Sendable {
             .init(name: "action", schema: DynamicGenerationSchema(name: "Action", anyOf: ids)),
             .init(name: "thing", description: AskPickWords.thingGuide, schema: DynamicGenerationSchema(type: String.self)),
             .init(name: "second", description: AskPickWords.secondGuide, schema: DynamicGenerationSchema(name: "Second", anyOf: ids))
-        ] + (asksForNext ? [
-            .init(name: "next", description: AskPickWords.nextGuide, schema: DynamicGenerationSchema(name: "Next", anyOf: actions.names))
-        ] : []))
+        ])
         return AskForm(
             instructions: instructions, schema: try GenerationSchema(root: root, dependencies: []),
-            // An id more, and what is around it.
-            maximumTokens: Self.maximumTokens + (asksForNext ? 30 : 0), isEnough: isQuestion
+            maximumTokens: Self.maximumTokens, isEnough: isQuestion
         )
     }
 
@@ -146,8 +135,7 @@ nonisolated struct AskPicker: Sendable {
         }
         return AskPick(
             kind: kind, thing: try content.value(String.self, forProperty: "thing").trimmingCharacters(in: .whitespacesAndNewlines),
-            isFirstOfSeveral: second != AskPickWords.none && second != action,
-            next: asksForNext ? try content.value(String.self, forProperty: "next") : nil
+            isFirstOfSeveral: second != AskPickWords.none && second != action
         )
     }
 }
