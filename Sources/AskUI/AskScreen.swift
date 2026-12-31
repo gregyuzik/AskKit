@@ -169,10 +169,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// Counts this screen's own scrolls of the thread, so `threadScrollsItself`
     /// clears a beat after the last of them rather than the first.
     @State private var ownThreadScrolls = 0
-    /// Whether the list of chats is up.
-    @State private var showsHistory = false
-    /// Whether the list of what the chat can do is up.
-    @State private var showsActions = false
+    /// The list of chats.
+    @State private var chatsSheet = AskPresentation()
+    /// The list of what the chat can do.
+    @State private var actionsSheet = AskPresentation()
     /// The turn an action the reader chose in the thread comes to, whose form
     /// opens here and in no other window (`AskActionsPresentation`).
     @State private var chosenTurn: UUID?
@@ -452,6 +452,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 barsRose()
             }
         }
+        .background { AskShakeToUndo(hasChange: store.hasSystemUndo) }
         #elseif os(visionOS)
         // For the window alone (`screenWindow`): nothing here goes by its
         // height.
@@ -648,7 +649,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // focus set while a sheet is still on screen goes nowhere: the request
         // was spent behind it, and the focus went back wherever the system put
         // it as the sheet went (`headlineAwaitsSheet`).
-        .sheet(isPresented: $showsHistory) {
+        .askSheet(chatsSheet) {
             guard headlineAwaitsSheet else { return }
             headlineAwaitsSheet = false
             voiceOverTarget = .headline
@@ -668,8 +669,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             .modifier(AskDrawsSettledTips(tips: tips))
         }
         .modifier(AskActionsPresentation(
-            store: store, isPresented: $showsActions, chosenTurn: $chosenTurn, voiceOverTarget: $voiceOverTarget
+            store: store, sheet: actionsSheet, chosenTurn: $chosenTurn, voiceOverTarget: $voiceOverTarget
         ))
+        #if !os(macOS)
+        .environment(\.askScreenWindow, screenWindow)
+        #endif
         // Under the title beside iPhone Duo's bar strip as well, where the
         // title stands over the content, so it needs no `barsAreInStrip`
         // (`AskTierCaption` has what was seen).
@@ -697,9 +701,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         .onAppear { AskTips.screenAppeared(screenID) }
         .modifier(AskTipsSettle(
             store: store, tips: tips, follow: follow, raise: raise,
-            // The list of actions covers the screen as a pushed page does.
-            itemIsPushed: itemIsPushed || showsActions,
-            chatsSheetIsUp: showsHistory,
+            // The list of actions covers the screen as a pushed page does, and
+            // a list still to come up waits for a tip to go.
+            itemIsPushed: itemIsPushed || actionsSheet.isWanted || chatsSheet.isWaiting,
+            chatsSheetIsUp: chatsSheet.isUp,
             paneListsChats: foldArrangement.listsChats && leadingPaneContent == .chats
         ))
         // The warm session is released on the way out, unless another
@@ -1570,21 +1575,12 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     }
 
     private var composerBar: some View {
-        #if os(macOS)
         AskComposerBar(
             store: store, raise: raise, restsInSlot: composerRestsInSlot,
             isFocused: $isComposerFocused, voiceOverTarget: $voiceOverTarget,
             accent: accent, accessory: composerAccessory, onAttach: onAttach,
             margin: composerMargin, reduceMotion: reduceMotion
         )
-        #else
-        AskComposerBar(
-            store: store, raise: raise, restsInSlot: composerRestsInSlot,
-            isFocused: $isComposerFocused, voiceOverTarget: $voiceOverTarget,
-            accent: accent, accessory: composerAccessory, onAttach: onAttach,
-            margin: composerMargin, reduceMotion: reduceMotion, window: screenWindow
-        )
-        #endif
     }
 
     /// What the composer keeps between its capsule and the screen's edges.
@@ -1633,12 +1629,12 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// item.
     private func openHistory() {
         Task { await store.loadHistory() }
-        showsHistory = true
+        chatsSheet.ask()
     }
 
     /// Opens the list of what the chat can do, from the bar's button, a chip or
     /// the menu bar's item.
-    private func openActions() { showsActions = true }
+    private func openActions() { actionsSheet.ask() }
 
     // MARK: - Accessibility
 

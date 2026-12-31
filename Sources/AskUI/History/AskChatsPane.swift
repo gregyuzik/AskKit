@@ -72,7 +72,7 @@ struct AskChatsPane: View {
         .accessibilityIdentifier(AskAccessibility.historyPane)
         .overlay { emptyState }
         .safeAreaBar(edge: .top) { header }
-        .askChatRefusalAlert($refusal)
+        .askChatRefusalAlert(refusal)
     }
 
     /// The pane's title, and Delete All Chats beside it while there is a chat

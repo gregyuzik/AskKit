@@ -83,6 +83,31 @@ nonisolated final class ObservedModel: Observable, Sendable {
         ])
     }
 
+    /// A change that comes as the model is read, before anything listens for
+    /// the next, isn't lost.
+    @Test func aChangeDuringTheReadIsReported() async throws {
+        let model = ObservedModel(.unavailable(.modelNotReady))
+        let changesNext = Mutex(false)
+        let heard = CallCount()
+        let task = Task {
+            await AskModelWatch.run({
+                let availability = model.availability
+                let changes = changesNext.withLock { next in
+                    defer { next = false }
+                    return next
+                }
+                if changes { model.availability = .available }
+                return availability
+            }, onChange: { heard.record() })
+        }
+        defer { task.cancel() }
+        try await spin("the first reading") { heard.recorded == 1 }
+        changesNext.withLock { $0 = true }
+        // Set to what it was, for the read that the change comes in.
+        model.availability = .unavailable(.modelNotReady)
+        try await spin("the change") { heard.recorded == 2 }
+    }
+
     /// A change that comes while the last is being handled isn't lost.
     @Test func aChangeDuringTheLastOnesHandlingIsReported() async throws {
         let model = ObservedModel(.unavailable(.modelNotReady))

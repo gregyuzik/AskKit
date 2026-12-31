@@ -55,7 +55,7 @@ struct AskThreadHistorySheet: View {
                 },
                 onDelete: onDelete
             )
-            .askChatRefusalAlert($refusal)
+            .askChatRefusalAlert(refusal)
             .searchable(text: $query, prompt: Text("Search chats", bundle: #bundle, comment: "Placeholder in the search field of the list of Ask chats."))
             .navigationTitle(AskThreadHistoryList.title)
             #if os(iOS)

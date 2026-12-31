@@ -21,7 +21,7 @@ final class AskActionsVisit {
     private(set) var form: AskActionForm?
     /// Why the way on from a page with no room to say it was refused.
     private(set) var refusal: String?
-    var showsRefusal = false
+    let refusalAlert = AskPresentation()
     /// The form the visit is for, where it isn't for the list.
     let only: AskActionForm?
 
@@ -39,7 +39,7 @@ final class AskActionsVisit {
     /// Says why the reader can't go on, over whatever page they are on.
     func refuse(_ why: String) {
         refusal = why
-        showsRefusal = true
+        refusalAlert.ask()
     }
 
     /// The reader has gone from the form: no card comes of what was under way.

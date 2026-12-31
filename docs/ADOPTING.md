@@ -416,11 +416,13 @@ give an undo that can hang, such as a request, a time limit, and throw where it 
 A change that can't be taken back, such as a message sent, returns `AskPerformed(line)`, and its card shows
 no Undo. Where none of yours can, write `perform(_:)`, which returns the line alone.
 
-**The system's Undo works too, with nothing to set up**: ⌘Z, Edit > Undo, a shake and the three-finger
-gestures reach the change through the window's own undo stack while its chat is on screen, and Redo makes it
-again, by another call of `performWithUndo(_:)`. A control of your own asks the store: `canUndoProposal(_:)`
-and `undoProposal(_:undoManager:)` for one turn's card, and `undoChanges(_:undoManager:)` for several, such
-as `store.undoableTurns`, one after another with the newest first. Hand each your view's
+**The system's Undo works too, with nothing to set up**: ⌘Z, Edit > Undo, the three-finger gestures and, on
+iPhone, a shake reach the change through the window's own undo stack while its chat is on screen, and Redo
+makes it again, by another call of `performWithUndo(_:)`. A shake goes to the first responder, so AskKit's
+screen is that while the chat has a change to undo and nothing else is: in a text field a shake is about what
+was typed there. A control of your own asks the store: `canUndoProposal(_:)` and
+`undoProposal(_:undoManager:)` for one turn's card, and `undoChanges(_:undoManager:)` for several, such as
+`store.undoableTurns`, one after another with the newest first. Hand each your view's
 `@Environment(\.undoManager)`.
 
 **A card can open a sheet or a page of yours instead**, for what the reader has to do themselves: an editor
