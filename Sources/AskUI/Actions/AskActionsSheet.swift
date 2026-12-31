@@ -1,0 +1,129 @@
+#if os(iOS) || os(macOS) || os(visionOS)
+
+import AskActions
+import AskCore
+import SwiftUI
+
+/// Everything the chat can do, for the reader to choose from: the app's own
+/// list (`AskDomain.chatActions`) in its sections, and a form for what the one
+/// chosen needs. It ends in the card the chat has for the action already, with
+/// no model asked, so it works for everybody: in a language the model reads
+/// badly, and on a device with none.
+///
+/// **What comes first is what narrows most.** An action that needs a thing of
+/// the reader's opens on the list of them, and where that is all it needs, a tap
+/// on one is the way on. Anything else opens a form, and one that needs nothing
+/// goes straight on.
+///
+/// The sheet closes as the card goes on the thread behind it. For an action that
+/// opens something of the app's, the screen opens that once the sheet has gone
+/// (`onCard`).
+struct AskActionsSheet<Domain: AskDomain>: View {
+    let store: AskConversationStore<Domain>
+    /// Whether the app takes what a card opens (`askDraftOpener`).
+    let opens: Bool
+    /// The turn the card is on, as the sheet is about to close.
+    let onCard: (AskTurn<Domain.Row>) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var path: [AskActionPage] = []
+    @State private var form: AskActionForm?
+    /// Why the way on from a page with no room to say it was refused.
+    @State private var refusal: String?
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            AskActionChooser(actions: { store.domain.chatActions }, opens: opens, onChoose: choose)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(role: .close) { dismiss() }
+                            .accessibilityIdentifier(AskAccessibility.actionsClose)
+                    }
+                }
+                .navigationDestination(for: AskActionPage.self) { page in
+                    if let form { destination(page, form: form) }
+                }
+        }
+        .alert(refusal ?? "", isPresented: Binding { refusal != nil } set: { if !$0 { refusal = nil } }) {}
+        #if os(macOS)
+        // As the list of chats has: a sheet on the Mac is as big as its content
+        // asks, and a list asks for no height (`AskThreadHistorySheet`).
+        .frame(minWidth: 420, idealWidth: 480, minHeight: 340, idealHeight: 480)
+        #endif
+        .onDisappear { form?.close() }
+    }
+
+    @ViewBuilder
+    private func destination(_ page: AskActionPage, form: AskActionForm) -> some View {
+        switch page {
+        case .form:
+            AskActionFormPage(form: form, onContinue: goOn)
+        case .things(let name, let leadsOn):
+            if let need = form.needs.first(where: { $0.name == name }) {
+                AskActionThings(form: form, need: need, leadsOn: leadsOn) { chose(in: form, leadsOn: leadsOn) }
+            }
+        }
+    }
+
+    private func choose(_ action: AskAnyAction) {
+        form?.close()
+        let form = AskActionForm(action, from: { [store] in store.domain.chatActions }) { [store] card, titles in
+            await store.offer(card, about: titles) != nil
+        }
+        self.form = form
+        guard let first = form.needs.first else {
+            Task {
+                await form.settle()
+                await goOn(with: form)
+            }
+            return
+        }
+        path = [first.kind.isThing && !first.isOptional ? .things(first.name, leadsOn: true) : .form]
+    }
+
+    /// The reader has chosen a thing, or all of several: back to the form they
+    /// came from, or on to it, or on to the card where there is no more to fill
+    /// in.
+    private func chose(in form: AskActionForm, leadsOn: Bool) {
+        if !leadsOn {
+            path.removeLast()
+        } else if form.needs.count > 1 {
+            path.append(.form)
+        } else {
+            Task {
+                await form.settle()
+                await goOn(with: form)
+            }
+        }
+    }
+
+    private func goOn() {
+        guard let form else { return }
+        Task { await goOn(with: form) }
+    }
+
+    private func goOn(with form: AskActionForm) async {
+        if await form.goOn() {
+            // Closed as the card was on its way: it is on the thread, and opens
+            // nothing the reader has turned away from.
+            guard !form.isClosed else { return }
+            if let turn = store.turns.last { onCard(turn) }
+            return dismiss()
+        }
+        // The form's own page says it under what it is about.
+        guard path.last != .form, let why = form.refusal ?? form.refusals.values.first else { return }
+        refusal = why
+    }
+}
+
+/// A page over the list of actions.
+nonisolated enum AskActionPage: Hashable {
+    /// What the action needs.
+    case form
+    /// The things the need of this name can be: the first of the action's
+    /// needs, whose choice leads on, or one the form asks for, which it goes
+    /// back to.
+    case things(String, leadsOn: Bool)
+}
+
+#endif

@@ -303,8 +303,11 @@ nonisolated package enum AskContinuation {
                 .compactMap { entry -> (answer: AskAnswer<Row>, tail: AskThreadTail)? in
                     guard let answer = entry.answer else { return nil }
                     let tail = AskThreadTail(question: entry.question, answer: answer, outcome: entry.proposalOutcome)
-                    guard entersTail(tier: entry.tier, prose: tail.answer),
-                          entersTail(tier: entry.tier, prose: AskReplyReader.partial(tail.answer)) else { return nil }
+                    // A card the reader chose for themselves has no tier, and is
+                    // in the engine's own record all the same
+                    // (`AskEngine.offer(_:about:for:)`).
+                    guard answer.isCard || entersTail(tier: entry.tier, prose: tail.answer)
+                            && entersTail(tier: entry.tier, prose: AskReplyReader.partial(tail.answer)) else { return nil }
                     return (answer, tail)
                 }
                 .suffix(recapDepth)

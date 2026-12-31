@@ -618,6 +618,31 @@ public actor AskEngine<Domain: AskDomain> {
         ask(question, mode: mode, images: images, scope: scope, isStarter: isStarter, drawn: AskDrawn())
     }
 
+    /// Put a card on the thread that the reader chose for themselves, from the
+    /// list of what the chat can do, with no model asked: the stream is its
+    /// `.answer` alone, with no `.tier` before it, and it works where no tier can
+    /// serve. It takes a turn's place as a question does, and ends as `ask(_:mode:)`'s
+    /// stream ends.
+    ///
+    /// The thread remembers it as it does a card a request came to
+    /// (`AskDomain.chatActions`), so the next question knows what was offered
+    /// and, from `noteOutcome(_:of:)`, what became of it.
+    ///
+    /// - Parameters:
+    ///   - card: what to offer (`AskActionList.proposal(for:)`).
+    ///   - titles: the things it is about, which "it" can mean next.
+    ///   - question: what the turn says was asked.
+    public nonisolated func offer(
+        _ card: AskProposal, about titles: [String], for question: String
+    ) -> AsyncThrowingStream<Event, any Error> {
+        stream { engine, continuation in
+            await engine.run(
+                question, mode: .conversation, images: [], scope: nil, isStarter: false, chosen: (card, titles),
+                drawn: AskDrawn(), continuation: continuation
+            )
+        }
+    }
+
     /// `ask(_:mode:images:scope:)`, for a caller that reads the turn's own
     /// state once it is over: `AskEval`, its last generation's stats.
     nonisolated func ask(
@@ -628,13 +653,20 @@ public actor AskEngine<Domain: AskDomain> {
         isStarter: Bool = false,
         drawn: AskDrawn<Row>
     ) -> AsyncThrowingStream<Event, any Error> {
+        stream { engine, continuation in
+            await engine.run(
+                question, mode: mode, images: images, scope: scope, isStarter: isStarter, chosen: nil, drawn: drawn,
+                continuation: continuation
+            )
+        }
+    }
+
+    /// The stream one turn is run into, which stops with its reader.
+    private nonisolated func stream(
+        _ run: @escaping @Sendable (AskEngine, AsyncThrowingStream<Event, any Error>.Continuation) async -> Void
+    ) -> AsyncThrowingStream<Event, any Error> {
         AsyncThrowingStream { continuation in
-            let task = Task {
-                await self.run(
-                    question, mode: mode, images: images, scope: scope, isStarter: isStarter, drawn: drawn,
-                    continuation: continuation
-                )
-            }
+            let task = Task { await run(self, continuation) }
             continuation.onTermination = { _ in task.cancel() }
         }
     }
@@ -645,6 +677,7 @@ public actor AskEngine<Domain: AskDomain> {
         images: [AskImageAttachment],
         scope: String?,
         isStarter: Bool,
+        chosen: (card: AskProposal, titles: [String])?,
         drawn: AskDrawn<Row>,
         continuation: AsyncThrowingStream<Event, any Error>.Continuation
     ) async {
@@ -685,8 +718,8 @@ public actor AskEngine<Domain: AskDomain> {
         let chat = self.chat
         let work = Task {
             try await self.turn(
-                question, mode: mode, images: images, scope: scope, isStarter: isStarter, chat: chat, drawn: drawn,
-                continuation: continuation
+                question, mode: mode, images: images, scope: scope, isStarter: isStarter, chosen: chosen, chat: chat,
+                drawn: drawn, continuation: continuation
             )
         }
         if mode.joinsThread { inFlight = (id, work) }
@@ -755,6 +788,7 @@ public actor AskEngine<Domain: AskDomain> {
         images: [AskImageAttachment],
         scope: String?,
         isStarter: Bool,
+        chosen: (card: AskProposal, titles: [String])?,
         chat: Int,
         drawn: AskDrawn<Row>,
         continuation: AsyncThrowingStream<Event, any Error>.Continuation
@@ -783,6 +817,10 @@ public actor AskEngine<Domain: AskDomain> {
             question: question, mode: mode, images: images, scope: scope, chat: chat, started: started,
             deadline: deadline, drawn: drawn, continuation: continuation
         )
+
+        // 0. A card the reader chose for themselves: there is nothing to read
+        //    and no one to ask.
+        if let chosen { return settle(.card(chosen.card, about: chosen.titles), of: turn) }
 
         // 1. An answer the app can give without a model. Small talk, and the
         //    starters on a device where nothing can serve.
@@ -1016,6 +1054,7 @@ public actor AskEngine<Domain: AskDomain> {
         case .asks(let asks):
             (answer, question) = (AskAnswer(text: asks.text, followUps: asks.choices.map(\.title)), asks)
         case .says(let line): answer = AskAnswer(text: line)
+        case .cannot(let line): (answer, answer.leadsToActions) = (AskAnswer(text: line), true)
         }
         answer = setup.heldToTheCollectorsLimits(answer, from: "an order's card")
         if isCurrent(turn.chat) {

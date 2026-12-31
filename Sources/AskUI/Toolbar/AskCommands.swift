@@ -3,7 +3,7 @@
 public import AskCore
 public import SwiftUI
 
-/// New Chat, Earlier Chats, Send and Stop in the menu bar on the Mac and on
+/// New Chat, Earlier Chats, Actions, Send and Stop in the menu bar on the Mac and on
 /// iPad, and the newest turn's Copy Question, Copy Answer, Edit & Resend and
 /// Ask Again.
 ///
@@ -42,8 +42,13 @@ public import SwiftUI
 ///
 /// **Earlier Chats under it**, the toolbar's other item (`AskHistoryButton`):
 /// it opens the focused window's list, which its screen hands up
-/// (`AskHistoryCommand`), and is disabled on a domain that keeps no chats and
+/// (`AskListCommand`), and is disabled on a domain that keeps no chats and
 /// while the list is already on screen beside iPhone Duo's fold.
+///
+/// **Actions under that**, ⇧⌘K: the list of what the chat can do
+/// (`AskDomain.chatActions`), disabled in an app that has none. A shortcut, where
+/// Earlier Chats has none, because for a reader whose device has no model, or
+/// whose language it reads badly, the list is the way to everything.
 ///
 /// **Send and Stop beside it**, with the composer's own ⌘Return and ⌘., so
 /// the two shortcuts are in a menu where a reader can find them. They act on
@@ -76,6 +81,8 @@ public struct AskCommands: Commands {
     @FocusedValue(\.askNewestTurn) private var newestTurn
     /// The focused window's list of earlier chats, if it has a screen.
     @FocusedValue(\.askHistory) private var history
+    /// The focused window's list of what the chat can do, if it has a screen.
+    @FocusedValue(\.askActions) private var actions
 
     /// Creates New Chat with an action of the host's own.
     ///
@@ -114,6 +121,13 @@ public struct AskCommands: Commands {
                 AskHistoryButton.title
             }
             .disabled(history?.isOffered != true)
+            Button {
+                actions?.show()
+            } label: {
+                AskActionLines.title
+            }
+            .keyboardShortcut("k", modifiers: [.command, .shift])
+            .disabled(actions?.isOffered != true)
             Divider()
             Button {
                 composer?.send()

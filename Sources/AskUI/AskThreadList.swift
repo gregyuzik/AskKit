@@ -48,6 +48,8 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
     var buildersToken: AskBuildersToken?
     let onCopy: (String) -> Void
     let onEdit: (AskTurn<Row>) -> Void
+    /// Opens the list of what the chat can do.
+    let onActions: () -> Void
 
     /// Where the turn a control under the last turn starts goes, set as the
     /// reader presses it, so that turn's wait row takes VoiceOver's focus.
@@ -68,6 +70,8 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
     /// The tips' gates as the screen has settled them (`AskScreen`): the
     /// question's tip shows only while its own is open.
     @Environment(\.askTipGates) private var tipGates
+    /// Whether the host takes what a card opens, for which actions its list has.
+    @Environment(\.askDraftOpener) private var draftOpener
 
     var body: some View {
         // Paired by the store, from one read, and never indexed back into
@@ -82,6 +86,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
             // `store.turns` through `@Observable` and leave the
             // comparison nothing to save.
             let isLast = pair.turn.id == store.lastTurnID
+            let leadsToActions = isLast && store.leadsToActions && store.offersActions(opens: draftOpener != nil)
             AskThreadRow(
                 turn: pair.turn,
                 previous: pair.previous,
@@ -90,11 +95,12 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                     isNewest: isLast, whileThinking: store.isThinking, whileTheChatChanges: store.isChangingChat
                 ),
                 showsChips: isLast && !store.isThinking
-                    && (!store.followUps.isEmpty || store.offersAnotherPick),
+                    && (!store.followUps.isEmpty || store.offersAnotherPick || leadsToActions),
                 // Empty on every turn but the newest, so the follow-ups
                 // arriving isn't a change to every row above them.
                 followUps: isLast ? store.followUps : [],
                 offersAnotherPick: isLast && store.offersAnotherPick,
+                leadsToActions: leadsToActions,
                 arrivalEnding: pair.turn.id == store.lastTerminalTurn
                     ? store.lastTerminalTurnEndedAt : nil,
                 offersFeedback: store.offersFeedback,
@@ -133,6 +139,7 @@ struct AskThreadList<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: Vie
                     waitRowFocus = AskWaitRowFocus(after: pair.turn.id, showing: store.showing)
                     store.rerollPick(pair.turn)
                 },
+                onActions: onActions,
                 // The turn as the row was last built with it, which is the
                 // turn as it stands: the row compares its text and its
                 // failure, so a turn that changes is a row built again.

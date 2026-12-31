@@ -60,15 +60,20 @@ nonisolated enum AskFirstScreenArrangement {
     /// takes the halves away where they stand, on no animation key: beside
     /// the fold the leading pane goes back to the chats.
     ///
+    /// So has a screen with the list of what the chat can do to offer
+    /// (`offersActions`), which needs no model.
+    ///
     /// Read beside a fold from top to bottom (`takesBothPanes`) and across
     /// one (`foldSplit(_:hasTwoHalves:)`), so the two can't disagree about
     /// which screens part.
-    static func hasTwoHalves(phase: AskStage.Phase, answersWithoutModel: Bool, hasStarters: Bool) -> Bool {
+    static func hasTwoHalves(
+        phase: AskStage.Phase, answersWithoutModel: Bool, hasStarters: Bool, offersActions: Bool = false
+    ) -> Bool {
         switch phase {
         case .ready:
             true
         case .cannotServe:
-            answersWithoutModel && hasStarters
+            answersWithoutModel && hasStarters || offersActions
         case .nothingToAskAbout, .thread:
             false
         }

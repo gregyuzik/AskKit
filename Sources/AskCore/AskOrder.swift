@@ -66,6 +66,9 @@ nonisolated enum AskOrderStep: Sendable {
     case card(AskProposal, about: [String])
     case asks(AskOrderQuestion)
     case says(String)
+    /// The same, for what the chat can't do at all: the reply leads to the list
+    /// of what it can (`AskAnswer.leadsToActions`).
+    case cannot(String)
 }
 
 /// Takes an order from what the pick made of it to its card. Code does all of
@@ -97,8 +100,8 @@ nonisolated struct AskOrderDesk: Sendable {
     nonisolated(nonsending) func take(_ pick: AskPick, for id: String?, of request: String) async throws -> AskOrderStep {
         guard let id, let action = actions.offerable.first(where: { $0.id == id }) else {
             if id == AskPickWords.undo { return .says(AskOrderLines.undo) }
-            if let line = actions.uncovered.first(where: { $0.id == id })?.line { return .says(line) }
-            return .says(AskOrderLines.cannot(await possible()))
+            if let line = actions.uncovered.first(where: { $0.id == id })?.line { return .cannot(line) }
+            return .cannot(AskOrderLines.cannot(await possible()))
         }
         var order = AskOrder(action: action, request: request, isFirstOfSeveral: pick.isFirstOfSeveral, thing: pick.thing)
         if let refusal = await actions.list.refusal(knowing: order.asRequest) { return .says(refusal.line) }

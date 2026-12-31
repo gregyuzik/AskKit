@@ -42,8 +42,8 @@ nonisolated public enum AskActionValue: Codable, Sendable, Hashable {
     /// A length of time, as `AskNeed.length(_:in:)` keeps one.
     package static func length(_ length: Duration) -> AskActionValue { .number(length.seconds) }
 
-    var number: Double? { if case .number(let number) = self { number } else { nil } }
-    var text: String? { if case .text(let text) = self { text } else { nil } }
+    package var number: Double? { if case .number(let number) = self { number } else { nil } }
+    package var text: String? { if case .text(let text) = self { text } else { nil } }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()

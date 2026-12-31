@@ -312,7 +312,12 @@ nonisolated private extension AskOrderStep {
     var card: AskProposal? { if case .card(let card, _) = self { card } else { nil } }
     var values: [String: AskActionValue]? { card?.payload(as: AskActionRequest.self)?.values }
     var question: AskOrderQuestion? { if case .asks(let question) = self { question } else { nil } }
-    var said: String? { if case .says(let line) = self { line } else { nil } }
+    var said: String? {
+        switch self {
+        case .says(let line), .cannot(let line): line
+        default: nil
+        }
+    }
 }
 
 #endif

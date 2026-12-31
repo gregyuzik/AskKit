@@ -4,10 +4,10 @@ import AskCore
 import SwiftUI
 
 /// Hands the menu bar what its items act on (`AskCommands`), for the window
-/// the screen is in: the newest turn, the list of earlier chats and the
-/// question bar's Send and Stop.
+/// the screen is in: the newest turn, the lists of earlier chats and of actions, and
+/// the question bar's Send and Stop.
 ///
-/// **All three at once, and only once the screen is up.** SwiftUI updates a
+/// **All at once, and only once the screen is up.** SwiftUI updates a
 /// scene's focused values once a frame, and logs a fault for a second update in
 /// one ("FocusedValue update tried to update multiple times per frame"). Two
 /// things made a second:
@@ -26,7 +26,8 @@ import SwiftUI
 struct AskMenuValues<Domain: AskDomain>: ViewModifier {
     let store: AskConversationStore<Domain>
     let newestTurn: AskNewestTurnCommand
-    let history: AskHistoryCommand
+    let history: AskListCommand
+    let actions: AskListCommand
     /// What Send and Stop call: one object for the screen's life, holding each
     /// pass's closures, so the value compares equal until what it says changes.
     @State private var composerActions = AskComposerActions()
@@ -38,6 +39,7 @@ struct AskMenuValues<Domain: AskDomain>: ViewModifier {
         content
             .focusedSceneValue(\.askNewestTurn, screenIsUp ? newestTurn : nil)
             .focusedSceneValue(\.askHistory, screenIsUp ? history : nil)
+            .focusedSceneValue(\.askActions, screenIsUp ? actions : nil)
             .focusedSceneValue(\.askComposer, screenIsUp ? composer : nil)
             .task { screenIsUp = true }
     }

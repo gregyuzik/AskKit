@@ -51,6 +51,8 @@ struct AskFirstScreen<Mark: View>: View {
     private let onStarter: (AskStarter) -> Void
     private let nothingToAskAction: AskNothingToAskAction?
     private let onDecline: ((AskStarter) -> Void)?
+    /// Opens the list of what the chat can do, or nil in an app with none.
+    private let onActions: (() -> Void)?
     private let mark: (Bool) -> Mark
 
     /// The gap between the mark, the copy, the chips and the disclosure.
@@ -283,7 +285,7 @@ struct AskFirstScreen<Mark: View>: View {
         AskFirstScreenArrangement.hasTwoHalves(
             phase: phase,
             answersWithoutModel: answersWithoutModel,
-            hasStarters: !starters.isEmpty
+            hasStarters: !starters.isEmpty, offersActions: onActions != nil
         )
     }
 
@@ -347,6 +349,8 @@ struct AskFirstScreen<Mark: View>: View {
     ///     no button.
     ///   - onDecline: "Don't Suggest This" on a starter, handed the starter.
     ///     Nil for no such action.
+    ///   - onActions: What the chip that lists what the chat can do does. Nil,
+    ///     the default, for no such chip.
     ///   - mark: The host's mark, handed whether it is lit: lit on the ready
     ///     screen and unlit on the other two (`AskScreen.mark(_:)`). The
     ///     screen hides it from VoiceOver, since it decorates.
@@ -360,6 +364,7 @@ struct AskFirstScreen<Mark: View>: View {
         onStarter: @escaping (AskStarter) -> Void,
         nothingToAskAction: AskNothingToAskAction? = nil,
         onDecline: ((AskStarter) -> Void)? = nil,
+        onActions: (() -> Void)? = nil,
         @ViewBuilder mark: @escaping (Bool) -> Mark
     ) {
         self.phase = phase
@@ -371,6 +376,7 @@ struct AskFirstScreen<Mark: View>: View {
         self.onStarter = onStarter
         self.nothingToAskAction = nothingToAskAction
         self.onDecline = onDecline
+        self.onActions = onActions
         self.mark = mark
     }
 
@@ -530,8 +536,8 @@ struct AskFirstScreen<Mark: View>: View {
                 .font(.footnote)
                 .askDeemphasizedText()
         } ask: {
-            if !starters.isEmpty {
-                tryAsking
+            if !starters.isEmpty || actionsChip != nil {
+                whatToAsk(starters)
             }
             disclosure
         }
@@ -624,8 +630,9 @@ struct AskFirstScreen<Mark: View>: View {
                 .askDeemphasizedText()
                 .accessibilityFocused($headlineIsFocused)
         } ask: {
-            if answersWithoutModel, !starters.isEmpty {
-                tryAsking
+            let answered = answersWithoutModel ? starters : []
+            if !answered.isEmpty || actionsChip != nil {
+                whatToAsk(answered)
             }
             disclosure
         }
@@ -633,45 +640,56 @@ struct AskFirstScreen<Mark: View>: View {
         .frame(minHeight: bend?.whole, alignment: .top)
     }
 
-    private var tryAsking: some View {
+    /// The chip that lists what the chat can do, ahead of the questions. Not in
+    /// the column trimmed for its height (`trimsOverSlot`), whose bar has the
+    /// button all the same.
+    private var actionsChip: AskChipRow.Action? {
+        trimsOverSlot ? nil : onActions.map(AskActionLines.chip)
+    }
+
+    private func whatToAsk(_ starters: [AskStarter]) -> some View {
         VStack(spacing: 10) {
-            Text("Try asking", bundle: #bundle, comment: "Heading above the suggested starting questions on the Ask first screen.")
-                .font(.footnote.weight(.medium))
-                .askDeemphasizedText()
-                // A heading over the bank, so the headings rotor lands on the
-                // starters from the top of the screen.
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier(AskAccessibility.tryAsking)
-                // "Don't Suggest This" is behind a long press, so a tip says
-                // so (`AskStarterDeclineTip`), only where the chips have the
-                // item and only while the screen has the bank uncovered.
-                //
-                // **A popover on the heading, not on a chip and not drawn
-                // in the column.** The chips are glass, and a
-                // popover tip on a button in glass never presented (Compact,
-                // iPhone Duo and iPhone 18 Pro simulators, 2026-10-31). Drawn
-                // as a view in an overlay instead, the tip was a layer
-                // visionOS never showed, laid its words over the copy on the
-                // Mac and on iPad's wide column, and ran off the top of
-                // iPhone Duo's outer display on its side and across the fold
-                // in a tabletop (2026-10-31). A popover is the system's to
-                // keep on screen, clear of the fold.
-                //
-                // **Above the heading**, over the copy the reader has read,
-                // and clear of the chips whose menu it asks them to open.
-                // Outside the heading's identifier, which the popover's
-                // anchor would otherwise take (`askPopoverTip`).
-                .askPopoverTip(
-                    AskStarterDeclineTip(),
-                    isShown: onDecline != nil && tipGates.starterDecline && AskTips.isCurrent(AskStarterDeclineTip()),
-                    side: .above
-                )
+            if !starters.isEmpty { tryAsking }
             AskChipRow(
                 starters: Array(starters.prefix(starterBank)), kind: .starter,
-                alignment: .center, onTap: onStarter, onDecline: onDecline
+                alignment: .center, leading: actionsChip, onTap: onStarter, onDecline: onDecline
             )
         }
         .padding(.top, 4)
+    }
+
+    private var tryAsking: some View {
+        Text("Try asking", bundle: #bundle, comment: "Heading above the suggested starting questions on the Ask first screen.")
+            .font(.footnote.weight(.medium))
+            .askDeemphasizedText()
+            // A heading over the bank, so the headings rotor lands on the
+            // starters from the top of the screen.
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityIdentifier(AskAccessibility.tryAsking)
+            // "Don't Suggest This" is behind a long press, so a tip says
+            // so (`AskStarterDeclineTip`), only where the chips have the
+            // item and only while the screen has the bank uncovered.
+            //
+            // **A popover on the heading, not on a chip and not drawn
+            // in the column.** The chips are glass, and a
+            // popover tip on a button in glass never presented (Compact,
+            // iPhone Duo and iPhone 18 Pro simulators, 2026-10-31). Drawn
+            // as a view in an overlay instead, the tip was a layer
+            // visionOS never showed, laid its words over the copy on the
+            // Mac and on iPad's wide column, and ran off the top of
+            // iPhone Duo's outer display on its side and across the fold
+            // in a tabletop (2026-10-31). A popover is the system's to
+            // keep on screen, clear of the fold.
+            //
+            // **Above the heading**, over the copy the reader has read,
+            // and clear of the chips whose menu it asks them to open.
+            // Outside the heading's identifier, which the popover's
+            // anchor would otherwise take (`askPopoverTip`).
+            .askPopoverTip(
+                AskStarterDeclineTip(),
+                isShown: onDecline != nil && tipGates.starterDecline && AskTips.isCurrent(AskStarterDeclineTip()),
+                side: .above
+            )
     }
 
     /// One sentence, once, on the first screen. Not a toggle and not a

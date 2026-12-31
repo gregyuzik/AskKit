@@ -460,6 +460,8 @@ nonisolated struct UIDomain: AskDomain {
     /// What the app can do, for a domain whose cards offer its actions, as
     /// `AskActionList` has a host write it.
     var actions: AskActionList?
+    /// The same, for a domain that gives them to the chat.
+    var chatActions: AskChatActions?
     /// What `undo` was handed, and what it answers.
     let undone = UndoLog()
 
