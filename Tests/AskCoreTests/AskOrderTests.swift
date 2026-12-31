@@ -11,13 +11,16 @@ import Testing
 /// what is known is offered, and what isn't is said or asked.
 struct AskOrderTests {
     private let books = BookActions()
+    /// It stands still, so a form never runs out of its few seconds, however
+    /// busy the machine.
+    private let clock = TestClock()
 
     private func desk(_ forms: [String] = [], locale: String = "en_US", on books: BookActions? = nil) -> AskOrderDesk {
         let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
         seam.session(for: .onDevice).forms.withLock { $0 = forms.map { .success($0) } }
         return AskOrderDesk(
-            actions: (books ?? self.books).actions, filler: AskFormFiller(seam: seam, clock: .continuous), log: FakeLogSink(),
-            locale: Locale(identifier: locale), deadline: .now + .seconds(45)
+            actions: (books ?? self.books).actions, filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
+            locale: Locale(identifier: locale), deadline: clock.now + .seconds(45)
         )
     }
 
@@ -95,7 +98,7 @@ struct AskOrderTests {
         let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
         seam.session(for: .onDevice).forms.withLock { $0 = [filled(#"{"note":"buy milk"}"#)] }
         let desk = AskOrderDesk(
-            actions: actions, filler: AskFormFiller(seam: seam, clock: .continuous), log: FakeLogSink(), locale: nil, deadline: .now + .seconds(45)
+            actions: actions, filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(), locale: nil, deadline: clock.now + .seconds(45)
         )
         let step = try await desk.take(AskPick(kind: .order("note"), thing: "milk", isFirstOfSeveral: false), for: "note", of: "Add a note: buy milk")
         #expect(step.values == ["note": .text("buy milk")])

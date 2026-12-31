@@ -724,8 +724,6 @@ house rule 6), by the predicate the question continues by: a kept conversation c
   that refuses the seed (a host's own, or one whose window
   can't fit the record's newest exchange) is let go: the refusal is the answer, and the question builds
   its own, opened with a recap.
-- **The pick's session, in a domain with actions**, before either: a session of the pick's own with its
-  instructions read ([An order](#an-order)), kept until a request takes it or it is 300 s old.
 - **A question never waits on one.** A warm runs no generation: it reads the tiers, builds, counts,
   seeds and prewarms. A thread's question stops the warm being made as it takes its turn, without
   waiting for it. The warm asks after every suspension whether it may go on (not stopped, and no turn in
@@ -1441,8 +1439,9 @@ reader's words; and `second`, another id where they asked for two things. The li
 guides, what the app says readers ask for and it can't do (`AskUncoveredAction`), "none", "undo" and, where the app
 has just asked something, "answer".
 
-- **`kind` is first**, so the model settles whether anything was asked for before it reads a list of things to
-  do. A question is one whatever action follows it: a card nobody asked for is worse than an answer.
+- **`kind` is first**, so the model settles whether anything was asked for before it chooses from a list of things
+  to do. A question is one whatever action would follow it, since a card nobody asked for is worse than an answer,
+  so the generation is stopped there (`AskSession.fill`).
 - **It sees what the thread was on**, for "mute it" and "the other one too": the last card's title, the titles the
   last answer was about, and what the app asked, each fenced as data (house rule 3), with the request after them.
 - **Its output is capped** at 120 tokens. Without a cap one ran on until it had filled the window.
@@ -1450,8 +1449,16 @@ has just asked something, "answer".
   leaves the request to the session, and the log has the error's tag (`AskPickReport`, `AskLogSink.pick(_:)`).
 - **It isn't run** for a starter, which the app wrote and knows for a question, "Another pick", a photo, a one-shot
   turn or an answer the app gives without a model.
-- **Its session is made ready beside the thread's** (`AskEngine.warmPick`), so its instructions are read before the
-  question comes. It is used once: a second request on it would read the first.
+- **Its schema stays in the prompt**, though it repeats both lists of ids. With its fields told in the instructions
+  and the schema left out (`includeSchemaInPrompt`), a pick came a twentieth of a second sooner and chose worse: 33 of
+  47 requests right in German against 43, 40 against 44 in English.
+- **No session is made ready for it.** One prewarmed ahead was slower to its first field than a new one, 0.98 s
+  against 0.75 s.
+
+**What it costs a question** is its own time, and on a follow-up some of the thread's cache too. The device keeps few
+prefixes read, and a generation on another session, however short, had the kept session's next request read its
+transcript again: its first token came 0.6 to 0.8 s later than without. So the first word is @FIRST@ later on a first
+question and @FOLLOW@ on a follow-up, and a card is up in @CARD@.
 
 **With no on-device model there is no pick**, though Private Cloud Compute can answer: a network round trip ahead
 of every question would cost more than it gives, in time and in the reader's quota. The request goes to the session
@@ -2321,8 +2328,7 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    engine takes the domain's tool groups for the session's tier, less the conversation-only ones outside
    a conversation, held on device to Apple's five (rule 3), as it builds the session, with the
    instructions that name them. An order is therefore read ahead of the session and not by giving it other
-   tools: the pick and the form each have a session with no tools, used for one request, and the pick's
-   is the one session made ready beside a conversation that can go on.
+   tools: the pick and the form each have a session with no tools, built for one request and dropped.
 
    *Why:* the session caches its prefix (instructions, tool definitions, the reply schema,
    `promptPrefix`), and changing any of it throws the cache away. Apple's "Optimizing key-value caching

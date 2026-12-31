@@ -22,9 +22,8 @@ nonisolated enum AskPickWords {
 
     // MARK: The pick
 
-    /// The pick's instructions: the closed list, one line each. The same for
-    /// every request while the app offers the same, so a session can be made
-    /// ready with them.
+    /// The pick's instructions: the closed list, one line each. What each
+    /// field is for is in the form's schema, which the prompt carries.
     static func pickInstructions(for actions: AskChatActions, afterAsking: Bool) -> String {
         let lines = ["\(none): only asks a question, wants no change"]
             + (afterAsking ? ["\(answer): answers what the app just asked them"] : [])

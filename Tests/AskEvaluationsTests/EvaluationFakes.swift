@@ -338,6 +338,19 @@ nonisolated final class TestFolder: Sendable {
     deinit { try? FileManager.default.removeItem(at: url) }
 }
 
+/// A clock that stands still: no deadline counted on it passes, however long
+/// a busy machine takes.
+nonisolated struct StillClock: Clock {
+    let now = ContinuousClock().now
+    var minimumResolution: Duration { .zero }
+
+    func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration?) async throws {
+        guard deadline > now else { return }
+        // Until it is cancelled, as the timer of a race the work won is.
+        try await Task.sleep(for: .seconds(86_400))
+    }
+}
+
 /// An evaluation of the shelf, its answers scripted, with no lock and nothing
 /// printed, and what it needs kept alive.
 nonisolated struct Scripted {

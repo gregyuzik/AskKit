@@ -17,11 +17,11 @@ extension AskEngineTests {
     /// would run out of its few seconds on a busy machine.
     private func makeOrderEngine(
         _ books: BookActions, _ forms: [Result<String, any Error>]?,
-        states: [AskTierState] = [.serving(.onDevice)], clock: TestClock = TestClock(), warms: Bool = false
+        states: [AskTierState] = [.serving(.onDevice)], clock: TestClock = TestClock()
     ) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink, FakeSeam) {
         var domain = FakeDomain()
         domain.chatActions = books.actions
-        let (engine, seam, log) = makeEngine(domain: domain, states: states, clock: clock, warmsBetweenTurns: warms)
+        let (engine, seam, log) = makeEngine(domain: domain, states: states, clock: clock, warmsBetweenTurns: false)
         for tier in [AskTier.onDevice, .privateCloud] {
             let session = seam.session(for: tier)
             session.seeds.withLock { $0 = true }
@@ -278,7 +278,7 @@ extension AskEngineTests {
         #expect(request(on: await record(engine.ask("Emma.")))?.values == ["book": .text("emma")])
     }
 
-    // MARK: - The deadline, and being ready
+    // MARK: - The deadline
 
     @Test func aLookupThatNeverReturnsEndsAtTheDeadline() async throws {
         let clock = TestClock()
@@ -290,16 +290,6 @@ extension AskEngineTests {
         clock.advance(by: .seconds(45))
         #expect(await recording.askError == .couldNotAnswer)
         books.lookup.release()
-    }
-
-    @Test func aSessionIsMadeReadyForThePick() async throws {
-        let (engine, _, _, seam) = makeOrderEngine(BookActions(), [picked("clear")], warms: true)
-        await engine.prewarm()
-        let instructions = AskPicker(actions: BookActions().actions, asked: nil).instructions
-        await yieldUntil { seam.built(.onDevice).contains { $0.prewarmCalls.withLock { $0 } == [""] } }
-        #expect(seam.instructionsSeen.withLock { $0 }.first == instructions)
-        #expect(request(on: await record(engine.ask("Clear the history.")))?.action == "clear")
-        #expect(seam.instructionsSeen.withLock { $0 }.count { $0 == instructions } <= 2)
     }
 }
 

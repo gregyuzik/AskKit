@@ -19,8 +19,6 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     let question: AskOrderQuestion?
     /// The thread's last exchange, which "it" and "the other one" are about.
     let last: AskThreadTail?
-    /// A session made ready for the pick.
-    let ready: AskFormFiller.Ready?
 
     /// What the order comes to, or nil where the request is the session's: a
     /// question, or one that couldn't be read.
@@ -45,7 +43,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             pick = try picker.read(try await filler.fill(
                 try picker.form(),
                 for: AskPickWords.pickPrompt(request, offered: last?.card?.title, about: last?.rowTitles ?? [], asked: question?.text),
-                on: ready, deadline: turn.deadline
+                deadline: turn.deadline
             ))
         } catch {
             // The turn's own stop, and never one from below, which is a

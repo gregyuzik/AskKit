@@ -90,6 +90,10 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
     /// otherwise.
     public var output: @Sendable (String) -> Void = { AskEvaluation.write($0) }
 
+    /// What a turn's deadline and an order's forms are counted on. A test's
+    /// stands still, so neither passes on a busy machine.
+    var clock: AskClock = .continuous
+
     private let makeDomain: @Sendable (AskSample) async throws -> Domain
     private let ledger = AskLedger()
     private let turns = AskLockTurns()
@@ -260,7 +264,8 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         domain: Domain, seam: any AskModelSeam, recorder: AskTurnRecorder, locale: Locale?
     ) -> AskEngine<Domain> {
         AskEngine(
-            domain: domain, seam: AskRecordingSeam(base: seam, recorder: recorder, locale: locale), log: recorder, locale: locale
+            domain: domain, seam: AskRecordingSeam(base: seam, recorder: recorder, locale: locale), log: recorder,
+            clock: clock, locale: locale
         )
     }
 

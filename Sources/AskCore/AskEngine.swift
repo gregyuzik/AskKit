@@ -69,9 +69,6 @@ public actor AskEngine<Domain: AskDomain> {
     /// What the app asked in place of the last order's card, until the next
     /// request. In memory alone: a chat opened again asks afresh.
     private var asked: AskOrderQuestion?
-    /// The session made ready to read the next request ahead of the chat's
-    /// (`AskPicker`), where the domain has actions.
-    private var readyPick: AskFormFiller.Ready?
     /// Which chat the thread's state belongs to. `reset()` moves it on, and a
     /// turn begun in an earlier chat writes nothing back: not its session and
     /// not its recap, which the next chat's first question would otherwise
@@ -144,7 +141,7 @@ public actor AskEngine<Domain: AskDomain> {
     /// it means to rather than race scripted work against the wall clock.
     /// `warmsBetweenTurns` false warms only as the draft begins (`prewarm()`):
     /// an evaluation's, and a test's that counts what a turn builds.
-    init(
+    package init(
         domain: Domain,
         seam: any AskModelSeam,
         log: (any AskLogSink)?,
@@ -284,7 +281,6 @@ public actor AskEngine<Domain: AskDomain> {
         warms.isWanted = false
         guard !hasKeptConversation else { return }
         warms.forget()
-        readyPick = nil
     }
 
     /// What the thread has said, as the next new session carries it on: the
@@ -307,11 +303,7 @@ public actor AskEngine<Domain: AskDomain> {
     @discardableResult
     private func startWarm(_ trigger: AskWarmTrigger) -> Task<Void, Never> {
         let id = warms.number()
-        let task = Task {
-            // Ahead of the thread's, as it is needed ahead of it.
-            await self.warmPick(id: id)
-            await self.warmThread(id: id)
-        }
+        let task = Task { await self.warmThread(id: id) }
         warms.started(id, for: trigger, in: task)
         return task
     }
@@ -405,22 +397,6 @@ public actor AskEngine<Domain: AskDomain> {
         guard let made, warmMayGoOn(id), made.seed != nil || warms.isWanted else { return }
         warms.keep(made)
     }
-
-    /// Makes a session ready for reading the next request ahead of the chat's
-    /// (`AskPicker`), its instructions processed: they are the app's whole
-    /// list, and nearly all the form has to read. On the device alone,
-    /// whatever tier answers the question, and only where the domain has
-    /// actions.
-    private func warmPick(id: Int) async {
-        guard warmMayGoOn(id), let actions = domain.chatActions, !actions.isEmpty else { return }
-        let picker = AskPicker(actions: actions, asked: asked?.text, locale: setup.locale)
-        if let readyPick, readyPick.instructions == picker.instructions, isYoung(readyPick) { return }
-        let ready = await filler.ready(picker.instructions, deadline: clock.now() + domain.turnDeadline)
-        guard let ready, warmMayGoOn(id) else { return }
-        readyPick = ready
-    }
-
-    private func isYoung(_ ready: AskFormFiller.Ready) -> Bool { clock.now() - ready.madeAt < Self.warmMaxAge }
 
     private var filler: AskFormFiller { AskFormFiller(seam: seam, clock: clock) }
 
@@ -1024,11 +1000,8 @@ public actor AskEngine<Domain: AskDomain> {
             return nil
         }
         let taker = AskOrderTaker(
-            setup: setup, turn: turn, actions: actions, filler: filler, question: question, last: threadRecord.last?.tail,
-            ready: readyPick.flatMap { isYoung($0) ? $0 : nil }
+            setup: setup, turn: turn, actions: actions, filler: filler, question: question, last: threadRecord.last?.tail
         )
-        // A session fills in one form.
-        readyPick = nil
         do {
             return try await taker.run()
         } catch {
