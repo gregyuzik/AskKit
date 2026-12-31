@@ -2011,10 +2011,12 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
   wherever the thread's end is by then. So tiles and follow-ups landing 50 ms apart are one motion, and a
   hand on the thread ends it. The scroll view may take the thread to its end by itself as the content grows
   (`ScrollContentOffsetAdjustmentBehavior.automatic`), and the glide goes on from where it finds the thread:
-  a step from where it had been took the reader back up 222 pt. Under Reduce Motion there is no travel. A chat
-  read back or opened has none either: it starts at its end (`defaultScrollAnchor(_:for:)`, `.initialOffset`)
-  and is put back there as its rows go from estimated heights to their own (`AskScrollFollow.isOpening(at:)`).
-  A resize's scroll is instant, the resize being the motion.
+  a step from where it had been took the reader back up 222 pt. It is over once two frames running find the
+  end in one place, since the growth it was asked for with may reach the scroll view's own report a frame
+  late. Under Reduce Motion there is no travel. A chat read back or opened has none either: it starts at its
+  end (`defaultScrollAnchor(_:for:)`, `.initialOffset`) and is put back there as its rows go from estimated
+  heights to their own (`AskScrollFollow.isOpening(at:)`). A resize's scroll is instant, the resize being the
+  motion.
 - **The scroll view stays out of the Stage's animation**, which its rows keep. In an animated update a
   scroll view animates its own offset as its content changes size, over whatever it is asked: a follow-up
   tapped took its bank away as its question arrived, and the thread dropped 190 pt in one frame.
