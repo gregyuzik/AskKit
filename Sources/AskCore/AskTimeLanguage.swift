@@ -79,6 +79,9 @@ nonisolated enum AskHourWord: Hashable {
     /// "Whole", on either side of a length's unit: "einen ganzen Tag", "un día
     /// entero".
     case whole
+    /// "Next", before a length's unit: "the next hour", "les 8 prochaines
+    /// heures". Alone with a longer unit it is a date: "next week".
+    case coming
     /// "Times", after how many: a length before it is how often, and none:
     /// Japanese's "1日3回".
     case times
@@ -100,7 +103,7 @@ nonisolated enum AskHourWord: Hashable {
 
     /// Whether it says something only beside a length, and anywhere else is a
     /// word like those no list has: "at 9 full price".
-    var isOfLengthsOnly: Bool { self == .whole || self == .times }
+    var isOfLengthsOnly: Bool { [.whole, .coming, .times].contains(self) }
 }
 
 /// Where the words that say which Saturday stand.
@@ -124,7 +127,9 @@ nonisolated enum AskDayWordSide {
 ///   "10 evening walks".
 /// - `^`, a part of the day read only beside an hour, or a noon or midnight
 ///   read only after a word such as "until": Vietnamese's "tối" is evening
-///   after "10 giờ", and dark elsewhere.
+///   after "10 giờ", and dark elsewhere. A length read only after a word such
+///   as "for": Arabic's "الساعة القادمة", the next hour, is a time of day after
+///   others.
 /// - `?`, a word that can mean something else, so what it says is unclear:
 ///   Swedish's "middag", noon and dinner.
 /// - `+`, a suffix, written straight onto what is before it.

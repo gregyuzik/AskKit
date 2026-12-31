@@ -153,9 +153,6 @@ nonisolated struct AskPickCheck: Sendable {
     /// The reader's, as the pick's.
     var locale: Locale?
 
-    /// The most tokens the form may take: an id, and what is around it.
-    static let maximumTokens = 40
-
     /// Nil where there is nothing to check: the app named nothing it can't do,
     /// or `name` is no action of its own.
     init?(of name: String, in actions: AskChatActions, locale: Locale?) {
@@ -164,20 +161,27 @@ nonisolated struct AskPickCheck: Sendable {
     }
 
     func form() throws -> AskForm {
-        let ids = ([name] + actions.uncovered.map(\.id)).uniqued()
+        try AskForm(
+            choosing: ([name] + actions.uncovered.map(\.id)).uniqued(), by: AskPickWords.checkInstructions(of: name, in: actions), locale: locale
+        )
+    }
+}
+
+nonisolated extension AskForm {
+    /// A form with one field, which of `ids` an order is for.
+    init(choosing ids: [String], by instructions: String, locale: Locale?) throws {
         let root = DynamicGenerationSchema(name: "Request", properties: [
             .init(name: "action", schema: DynamicGenerationSchema(name: "Action", anyOf: ids))
         ])
-        return AskForm(
-            instructions: [AskPrompt.localeLine(locale ?? .current), AskPickWords.checkInstructions(of: name, in: actions)]
-                .compactMap(\.self).joined(separator: "\n\n"),
-            schema: try GenerationSchema(root: root, dependencies: []), maximumTokens: Self.maximumTokens
+        self.init(
+            instructions: [AskPrompt.localeLine(locale ?? .current), instructions].compactMap(\.self).joined(separator: "\n\n"),
+            // An id, and what is around it.
+            schema: try GenerationSchema(root: root, dependencies: []), maximumTokens: 40
         )
     }
 
-    /// What the order is for, by the filled-in form: `name`, or the id of what
-    /// can't be done.
-    func read(_ content: GeneratedContent) throws -> String { try content.value(String.self, forProperty: "action") }
+    /// The id chosen in such a form.
+    static func chosen(in content: GeneratedContent) throws -> String { try content.value(String.self, forProperty: "action") }
 }
 
 // MARK: - What the log is told

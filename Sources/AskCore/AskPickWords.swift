@@ -45,8 +45,11 @@ nonisolated enum AskPickWords {
     /// for it in. Several that share the name have one line, with each guide and
     /// each title once.
     private static func line(for name: String, in actions: AskChatActions) -> String {
-        let named = actions.offerable.filter { $0.name == name }
-        let guides = named.compactMap(\.guide).uniqued().joined(separator: "; "), titles = named.map(\.title).uniqued().joined(separator: ", ")
+        line(name, for: actions.offerable.filter { $0.name == name })
+    }
+
+    private static func line(_ name: String, for actions: [AskAnyAction]) -> String {
+        let guides = actions.compactMap(\.guide).uniqued().joined(separator: "; "), titles = actions.map(\.title).uniqued().joined(separator: ", ")
         return "\(name): " + (guides.isEmpty ? titles : "\(guides) (\(titles))")
     }
 
@@ -57,6 +60,12 @@ nonisolated enum AskPickWords {
     /// only that to tell.
     static func checkInstructions(of name: String, in actions: AskChatActions) -> String {
         "Say what the person asks for.\n\n" + line(for: name, in: actions) + "\n\n" + actions.uncovered.map(line(for:)).joined(separator: "\n")
+    }
+
+    /// The instructions that tell all of the app's things from one of them,
+    /// for actions of one name: each with what it says of itself.
+    static func scopeInstructions(for actions: [AskAnyAction]) -> String {
+        "Say what the person asks for.\n\n" + actions.map { line($0.id, for: [$0]) }.joined(separator: "\n")
     }
 
     /// What tells an order from a question, with the first few of the app's

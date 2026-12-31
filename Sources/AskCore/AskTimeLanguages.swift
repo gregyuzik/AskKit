@@ -46,7 +46,7 @@ nonisolated extension AskTimeLanguage {
             .noon: "noon, midday", .midnight: "midnight",
             .half: "half", .halfAfter: "and a half", .quarter: "quarter, a quarter",
             .minutesPast: "past, after", .minutesTo: "to, before, till",
-            .whole: "whole, full, entire, solid",
+            .whole: "whole, full, entire, solid", .coming: "next, coming, upcoming, following",
             .halfHour: "half hour, half an hour, a half hour",
             .quarterHour: "quarter hour, a quarter hour, quarter of an hour, a quarter of an hour, quarters of an hour",
             .nothing: "midnight blue, midnight black, once a, once an, twice a, twice an, times a, times an, don't forget, dont forget, do not forget, why not",
@@ -58,9 +58,9 @@ nonisolated extension AskTimeLanguage {
             // "At a" has no one in it, so "a" is only ever read with its unit.
             .minutes: [1: "a minute, a whole minute, a full minute"],
             .hours: [1: "an hour, a whole hour, a full hour, a solid hour, an entire hour"],
-            .days: [1: "a day, a whole day, a full day, a solid day, an entire day"],
-            .weeks: [1: "a week, a whole week, a full week, a solid week, an entire week"],
-            .months: [1: "a month, a whole month, a full month, a solid month, an entire month"]
+            .days: [1: "a day, a whole day, a full day, a solid day, an entire day, ^the next day"],
+            .weeks: [1: "a week, a whole week, a full week, a solid week, an entire week, ^the next week"],
+            .months: [1: "a month, a whole month, a full month, a solid month, an entire month, ^the next month"]
         ]
     )
 
@@ -104,11 +104,11 @@ nonisolated extension AskTimeLanguage {
         ],
         notAPart: "صباح الخير, صباح النور, مساء الخير, ليلة سعيدة, تصبح على خير",
         hourWords: [
-            .at: "الساعة, الساعه, في الساعة, عند الساعة, عند", .from: "من, من الساعة", .between: "بين",
+            .article: "ال, الـ, لل, للـ", .at: "الساعة, الساعه, في الساعة, عند الساعة, عند", .from: "من, من الساعة", .between: "بين",
             .to: "إلى, حتى, لغاية, إلى الساعة, حتى الساعة", .and: "و, والساعة", .or: "أو", .after: "بعد, بعد الساعة, من, من الساعة, منذ",
             .until: "حتى, قبل, إلى, لغاية, حتى الساعة, قبل الساعة, في موعد أقصاه, في موعد لا يتجاوز", .lasting: "لمدة, خلال, بعد, ل",
             .am: "ص", .pm: "م",
-            .minutes: "دقيقة, دقيقه, دقائق", .hours: "ساعة, ساعه, ساعات", .days: "يوم, يوما, أيام",
+            .minutes: "دقيقة, دقيقه, دقائق, دقايق", .hours: "ساعة, ساعه, ساعات", .days: "يوم, يوما, أيام",
             .weeks: "أسبوع, أسبوعا, أسابيع", .months: "شهر, شهرا, أشهر, شهور",
             .noon: "^الظهر, ^ظهرا, منتصف النهار", .midnight: "منتصف الليل",
             .minutesTo: "قبل, قبل الساعة", .half: "نصف, لنصف", .halfAfter: "ونصف, والنصف", .quarter: "ربع, ربعا, وربع, والربع", .minutesLess: "إلا", .minutesAnd: "و",
@@ -118,18 +118,35 @@ nonisolated extension AskTimeLanguage {
             .notHour: "لا, ليس, ليست"
         ],
         // The hour is said as an ordinal, "الساعة العاشرة", and hours and minutes
-        // are counted in the feminine, "عشر دقائق".
+        // are counted in the feminine, "عشر دقائق". "The next four" has the article
+        // on the number: "الأربع ساعات". The tens' other case is after "for".
         numbers: [
-            1: "الواحدة", 2: "الثانية", 3: "الثالثة, ثلاث", 4: "الرابعة, أربع", 5: "الخامسة, خمس", 6: "السادسة, ست", 7: "السابعة, سبع",
-            8: "الثامنة, ثمان, ثماني", 9: "التاسعة, تسع", 10: "العاشرة, عشر", 11: "الحادية عشرة", 12: "الثانية عشرة", 15: "خمس عشرة"
+            1: "الواحدة", 2: "الثانية", 3: "الثالثة, ثلاث, الثلاث, الثلاثة, للثلاث, للثلاثة", 4: "الرابعة, أربع, الأربع, الأربعة, للأربع, للأربعة",
+            5: "الخامسة, خمس, الخمس, الخمسة, للخمس, للخمسة", 6: "السادسة, ست, الست, الستة, للست, للستة", 7: "السابعة, سبع, السبع, السبعة, للسبع, للسبعة",
+            8: "الثامنة, ثمان, ثماني, الثماني, الثمانية, الثمان, للثماني, للثمانية", 9: "التاسعة, تسع, التسع, التسعة, للتسع, للتسعة",
+            10: "العاشرة, عشر, العشر, العشرة, للعشر, للعشرة", 11: "الحادية عشرة", 12: "الثانية عشرة, اثنتي عشرة, اثنتا عشرة, الاثنتي عشرة",
+            15: "خمس عشرة, الخمس عشرة", 20: "عشرين, العشرين", 24: "أربع وعشرين, أربع وعشرون, أربعة وعشرين, الأربع والعشرين",
+            25: "خمس وعشرين, خمس وعشرون", 30: "ثلاثين, الثلاثين", 35: "خمس وثلاثين, خمس وثلاثون", 40: "أربعين, الأربعين",
+            45: "خمس وأربعين, خمس وأربعون, خمسة وأربعين", 48: "ثمان وأربعين, ثمان وأربعون, ثماني وأربعين, الثماني والأربعين",
+            50: "خمسين", 60: "ستين", 72: "اثنتين وسبعين", 90: "تسعين"
         ],
         numberPrefixes: ["و", "ب", "ل"],
         // "For" is written onto them. "ليوم" is a day's too: "ليوم السبت", for
         // Saturday, and "لشهر" a month's.
         lengths: [
             .minutes: [1: "دقيقة واحدة, لدقيقة", 2: "دقيقتان, دقيقتين, لدقيقتين"],
-            .hours: [1: "ساعة واحدة, لساعة, لساعه", 2: "ساعتان, ساعتين, لساعتين"],
-            .days: [1: "يوم واحد, ليوم واحد, ليوم كامل, $ليوم", 2: "يومان, يومين, ليومين"],
+            // The number can follow its unit: "خلال الساعات الأربع القادمة".
+            .hours: [
+                1: "ساعة واحدة, لساعة, لساعه, ^الساعة القادمة, ^الساعة المقبلة, ^الساعة الجاية, ^الساعة التالية, للساعة القادمة, للساعة المقبلة, للساعة الجاية",
+                2: "ساعتان, ساعتين, لساعتين, الساعتين", 3: "^الساعات الثلاث", 4: "^الساعات الأربع",
+                5: "^الساعات الخمس", 6: "^الساعات الست", 7: "^الساعات السبع", 8: "^الساعات الثماني",
+                9: "^الساعات التسع", 10: "^الساعات العشر", 12: "^الساعات الاثنتي عشرة", 24: "^الساعات الأربع والعشرين"
+            ],
+            .days: [
+                1: "يوم واحد, ليوم واحد, ليوم كامل, $ليوم", 2: "يومان, يومين, ليومين, اليومين", 3: "^الأيام الثلاثة",
+                4: "^الأيام الأربعة", 5: "^الأيام الخمسة", 6: "^الأيام الستة", 7: "^الأيام السبعة",
+                10: "^الأيام العشرة"
+            ],
             .weeks: [1: "أسبوع واحد, لأسبوع", 2: "أسبوعان, أسبوعين, لأسبوعين"],
             .months: [1: "شهر واحد, لشهر واحد, لشهر كامل, $لشهر", 2: "شهران, شهرين, لشهرين"]
         ],
@@ -169,11 +186,11 @@ nonisolated extension AskTimeLanguage {
             .at: "v, ve, okolo, kolem", .from: "od", .between: "mezi", .to: "do, až do, až", .and: "a", .or: "nebo", .after: "po, od, později než, později než v, nejdříve, nejdříve v, nejdřív, nejdřív v",
             .until: "do, až do, před, dříve než, dříve než v, nejpozději, nejpozději v, nejpozději do", .lasting: "na, po, po dobu, na dobu, během, za, každé, každou",
             .clock: "h, hod, hodin, hodiny, hodině, hodina, hodinu, hodinou",
-            .minutes: "minuta, minuty, minut, minutu, minutku, min", .hours: "hodina, hodiny, hodin, hodinu, hodinku, hod, h",
+            .minutes: "minuta, minuty, minut, minutu, minutka, minutku, minutky, min", .hours: "hodina, hodiny, hodin, hodinu, hodinka, hodinku, hodinky, hod, h",
             .days: "den, dne, dny, dnů, dní", .weeks: "týden, týdne, týdny, týdnů", .months: "měsíc, měsíce, měsíců",
             .noon: "poledne, poledni, polednem, v poledne", .midnight: "půlnoc, půlnoci, půlnocí, o půlnoci",
             .minutesTo: "před", .half: "půl", .halfAfter: "a půl", .halfHour: "půlhodina, půlhodinu, půlhodiny",
-            .minutesToLead: "za", .whole: "celý, celou, celá, celé, celých, celého, plný, plnou, plná, plné, plných, plného", .quarterHour: "čtvrthodina, čtvrthodinu, čtvrthodiny, čtvrt hodiny",
+            .minutesToLead: "za", .whole: "celý, celou, celá, celé, celých, celého, plný, plnou, plná, plné, plných, plného", .coming: "příští, příštích, příštím, následující, následujících, nejbližší, nejbližších, další, dalších", .quarterHour: "čtvrthodina, čtvrthodinu, čtvrthodiny, čtvrt hodiny",
             .nothing: "jednou za hodinu, jednou za den, jednou za týden, jednou za měsíc, během dne, ve dne, za dne, nezapomeň, nezapomeňte, proč ne",
             .not: "ne, nikdy, nic, žádný, žádná, žádné, žádnou, žádných, bez",
             .notHour: "ne, nikdy"
@@ -221,12 +238,12 @@ nonisolated extension AskTimeLanguage {
         hourWords: [
             .at: "kl, klokken", .from: "fra", .between: "mellem", .to: "til, indtil", .and: "og", .or: "eller", .after: "efter, fra, tidligst, senere end, ikke tidligere end",
             .until: "til, indtil, før, inden, senest, tidligere end, ikke senere end", .lasting: "i, om, inden for",
-            .minutes: "minut, minutter, min", .hours: "time, timer, t", .days: "dag, dage, døgn", .weeks: "uge, uger",
+            .minutes: "minut, minutter, min", .hours: "time, timer, times, timers, t", .days: "dag, dage, døgn", .weeks: "uge, uger",
             .months: "måned, måneder",
             .noon: "?middag, midt på dagen", .midnight: "midnat",
             .half: "halv, halvt, halve", .halfAfter: "og en halv", .quarter: "kvart",
             .minutesPast: "over", .minutesTo: "i, før",
-            .whole: "hel, helt, hele, fuld, fuldt, fulde", .quarterHour: "kvarter", .one: "en, et",
+            .whole: "hel, helt, hele, fuld, fuldt, fulde", .coming: "næste, kommende", .quarterHour: "kvarter", .one: "en, et",
             .nothing: "glem ikke",
             .not: "ikke, ej, ingen, intet, aldrig, uden, undtagen, nej",
             .notHourAlone: "ikke, aldrig"
@@ -269,13 +286,13 @@ nonisolated extension AskTimeLanguage {
         andAHalf: [1: "anderthalb, eineinhalb", 2: "zweieinhalb", 3: "dreieinhalb", 4: "viereinhalb"],
         hourWords: [
             .at: "um, gegen", .from: "von, ab", .between: "zwischen", .to: "bis", .and: "und", .or: "oder", .after: "nach, ab, später als, frühestens, frühestens ab, erst ab, erst um, erst nach, nicht früher als, nicht eher als",
-            .until: "bis, vor, spätestens, früher als, eher als, spätestens bis, bis spätestens, nicht später als", .lasting: "für, in, binnen",
-            .clock: "uhr, h", .minutes: "minute, minuten, min", .hours: "stunde, stunden, std, h", .days: "tag, tage, tagen",
+            .until: "bis, vor, spätestens, früher als, eher als, spätestens bis, bis spätestens, nicht später als", .lasting: "für, in, während, innerhalb, binnen",
+            .clock: "uhr, h", .minutes: "minute, minuten, minütchen, min", .hours: "stunde, stunden, stündchen, std, h", .days: "tag, tage, tagen",
             .weeks: "woche, wochen", .months: "monat, monate, monaten",
             .noon: "^mittag", .midnight: "mitternacht",
             .half: "halbe, halben, halb, einhalb",
-            .halfAfter: "und eine halbe", .whole: "ganze, ganzen, ganzer, ganzes, ganz, volle, vollen, voller, volles",
-            .minutesPast: "nach", .minutesTo: "vor", .quarter: "viertel", .quarterHour: "viertelstunde, viertelstunden", .one: "ein, eine, einen, einer, einem",
+            .halfAfter: "und eine halbe", .whole: "ganze, ganzen, ganzer, ganzes, ganz, volle, vollen, voller, volles", .coming: "nächste, nächsten, nächster, nächstes, nächstem, kommende, kommenden, kommender, folgende, folgenden, folgender",
+            .minutesPast: "nach", .minutesTo: "vor", .quarter: "viertel", .quarterHour: "viertelstunde, viertelstunden", .one: "ein, eine, einen, einer, einem, ne, nen",
             .nothing: "vergiss nicht, nicht vergessen, vergesst nicht",
             .not: "nicht, kein, keine, keinen, keinem, keiner, keines, nie, niemals, nichts, niemand, ohne, außer, nein",
             .notHourAlone: "nicht, nie, niemals"
@@ -317,11 +334,11 @@ nonisolated extension AskTimeLanguage {
             .from: "de, desde, a partir de, del", .between: "entre", .to: "a, a las, a la, al, hasta", .and: "y", .or: "o, u",
             .after: "después de, después del, tras, pasadas, desde, a partir de, más tarde de, como pronto, como muy pronto", .until: "hasta, antes de, antes del, más temprano de, a más tardar, como máximo, como muy tarde",
             .lasting: "durante, por, en, dentro de, cada",
-            .clock: "h, hs, hora, horas", .minutes: "minuto, minutos, min", .hours: "hora, horas, h, hs", .days: "día, días",
+            .clock: "h, hs, hora, horas", .minutes: "minuto, minutos, minutito, minutitos, min", .hours: "hora, horas, horita, horitas, h, hs", .days: "día, días",
             .weeks: "semana, semanas", .months: "mes, meses",
             .noon: "mediodía, el mediodía", .midnight: "medianoche",
             .half: "media, medio", .halfAfter: "y media", .quarter: "cuarto, y cuarto",
-            .whole: "entero, enteros, entera, enteras, completo, completos, completa, completas",
+            .whole: "entero, enteros, entera, enteras, completo, completos, completa, completas", .coming: "próxima, próximas, próximo, próximos, siguiente, siguientes",
             .quarterHour: "cuarto de hora, cuartos de hora", .minutesTo: "para, antes de, antes del", .minutesLess: "menos", .minutesAnd: "y", .one: "un, una",
             .nothing: "no olvides, no te olvides, no olvide, no se olvide, por qué no",
             .not: "no, nunca, jamás, sin, ningún, ninguna, ninguno, nada, nadie, ni, tampoco, excepto, salvo",
@@ -356,12 +373,12 @@ nonisolated extension AskTimeLanguage {
         hourWords: [
             .at: "=à, vers", .from: "de, du, dès, depuis, à partir de, à partir du", .between: "entre", .to: "à, au, jusqu'à, jusqu'au",
             .and: "et", .or: "ou", .after: "après, dès, depuis, à partir de, à partir du, plus tard que, au plus tôt, pas plus tôt que, pas plus tôt qu'à", .until: "jusqu'à, jusqu'au, avant, plus tôt que, au plus tard, pas plus tard que, pas plus tard qu'à",
-            .lasting: "pendant, durant, pour, dans, en, toutes les",
+            .lasting: "pendant, durant, pour, dans, en, au cours de, toutes les",
             .clock: "h, heure, heures", .minutes: "minute, minutes, min, mn", .hours: "heure, heures, h", .days: "jour, jours, journée, journées",
             .weeks: "semaine, semaines", .months: "mois",
             .noon: "midi", .midnight: "minuit",
             .minutesTo: "avant", .half: "demi, demie", .halfAfter: "et demie, et demi", .quarter: "quart, et quart, le quart",
-            .quarterHour: "quart d'heure, quarts d'heure", .whole: "entier, entiers, entière, entières, complet, complets, complète, complètes, plein, pleins, pleine, pleines", .minutesLess: "moins", .one: "un, une",
+            .quarterHour: "quart d'heure, quarts d'heure", .whole: "entier, entiers, entière, entières, complet, complets, complète, complètes, plein, pleins, pleine, pleines, petite, petites", .coming: "prochaine, prochaines, prochain, prochains", .minutesLess: "moins", .one: "un, une",
             .nothing: "il y a, n'oublie pas, n'oubliez pas, ne pas oublier",
             .not: "ne, n', pas, jamais, aucun, aucune, rien, sans, sauf, non",
             .notHourAlone: "pas, jamais"
@@ -404,7 +421,7 @@ nonisolated extension AskTimeLanguage {
             .at: "בשעה, השעה, שעה, ב, בסביבות", .from: "מ, משעה, מהשעה, החל מ", .between: "בין, בין השעות",
             .to: "עד, ל, לשעה, עד השעה, עד שעה", .and: "ו, ל, לבין", .or: "או", .after: "אחרי, לאחר, מ, החל מ, לכל המוקדם, מאוחר מ",
             .until: "עד, לפני, עד השעה, עד שעה, לכל המאוחר, מוקדם מ", .lasting: "למשך, במשך, בעוד, עוד, תוך, ל",
-            .minutes: "דקה, דקות", .hours: "שעה, שעות", .days: "יום, ימים, ימ׳", .weeks: "שבוע, שבועות",
+            .minutes: "דקה, דקות, הדקות", .hours: "שעה, שעות, השעות", .days: "יום, ימים, הימים, ימ׳", .weeks: "שבוע, שבועות, השבועות",
             .months: "חודש, חודשים",
             .noon: "^צהריים, ^הצהריים, ^צוהריים, ^הצוהריים", .midnight: "חצות, בחצות",
             .half: "חצי", .halfAfter: "וחצי", .halfHour: "חצי שעה, לחצי שעה", .whole: "שלם, שלמה, שלמים, שלמות, מלא, מלאה, מלאים, מלאות", .quarter: "רבע, ורבע", .quarterHour: "רבע שעה, לרבע שעה",
@@ -415,13 +432,15 @@ nonisolated extension AskTimeLanguage {
         ],
         // Days and weeks are counted in the masculine.
         numbers: [
-            1: "אחד", 2: "שני, שתי, שניים, שתיים", 3: "שלושה", 4: "ארבעה", 5: "חמישה", 6: "שישה", 7: "שבעה", 8: "שמונה", 9: "תשעה", 10: "עשרה"
+            1: "אחד", 2: "שני, שתי, שניים, שתיים", 3: "שלושה, שלושת", 4: "ארבעה, ארבעת", 5: "חמישה, חמשת", 6: "שישה, ששת", 7: "שבעה, שבעת",
+            8: "שמונה, שמונת", 9: "תשעה, תשעת", 10: "עשרה, עשרת"
         ],
         numberPrefixes: ["ו", "ב", "ל", "מ"],
         // "ליום" is a day's too: "ליום שישי", for Friday.
         lengths: [
-            .minutes: [1: "לדקה, דקה אחת", 2: "שתי דקות"], .hours: [1: "לשעה, שעה אחת", 2: "שעתיים, לשעתיים"],
-            .days: [1: "יום אחד, ליום אחד, ליום שלם, $ליום", 2: "יומיים, ליומיים"], .weeks: [1: "לשבוע, שבוע אחד", 2: "שבועיים, לשבועיים"],
+            .minutes: [1: "לדקה, דקה אחת", 2: "שתי דקות"],
+            .hours: [1: "לשעה, לשעה הקרובה, בשעה הקרובה, השעה הקרובה, לשעה הבאה, בשעה הבאה, שעה אחת", 2: "שעתיים, לשעתיים, בשעתיים, השעתיים"],
+            .days: [1: "יום אחד, ליום אחד, ליום שלם, $ליום", 2: "יומיים, ליומיים, ביומיים, היומיים"], .weeks: [1: "לשבוע, שבוע אחד", 2: "שבועיים, לשבועיים"],
             .months: [1: "לחודש, חודש אחד", 2: "חודשיים, לחודשיים"]
         ],
         unitAloneIsOne: true
@@ -467,7 +486,7 @@ nonisolated extension AskTimeLanguage {
             .notHour: "jangan, tidak, tak, bukan"
         ],
         offsets: [-30: "setengah"],
-        lengths: [.minutes: [1: "semenit"], .hours: [1: "sejam"], .days: [1: "sehari"], .weeks: [1: "seminggu, sepekan"], .months: [1: "sebulan"]],
+        lengths: [.minutes: [1: "semenit"], .hours: [1: "sejam, sejaman"], .days: [1: "sehari, seharian penuh"], .weeks: [1: "seminggu, sepekan"], .months: [1: "sebulan"]],
         weekdaysHoldWeek: true,
         writesTimesWithDot: true,
         notEnglish: "no"
@@ -501,18 +520,19 @@ nonisolated extension AskTimeLanguage {
             .at: "alle, all', alle ore, ore, verso le", .article: "le, l'", .from: "da, dalle, dall', dal, a partire da, a partire dalle",
             .between: "tra, fra", .to: "a, alle, all', al, fino a, fino alle, fino all', fino al", .and: "e", .or: "o, oppure",
             .after: "dopo, da, dalle, dall', a partire da, a partire dalle, più tardi di, più tardi delle, oltre le, oltre l', al più presto", .until: "fino a, fino alle, fino all', fino al, prima di, prima delle, prima dell', entro, più presto di, più presto delle, al più tardi",
-            .lasting: "per, tra, fra, entro, in",
-            .clock: "h", .minutes: "minuto, minuti, min", .hours: "ora, ore, h", .days: "giorno, giorni, giornata, giornate", .weeks: "settimana, settimane",
+            .lasting: "per, tra, fra, entro, in, durante",
+            .clock: "h", .minutes: "minuto, minuti, minutino, minutini, min", .hours: "ora, ore, oretta, orette, h", .days: "giorno, giorni, giornata, giornate", .weeks: "settimana, settimane",
             .months: "mese, mesi",
             .noon: "mezzogiorno", .midnight: "mezzanotte",
             .minutesTo: "prima di, prima delle, prima dell', prima del", .half: "mezza, mezzo, mezz'", .halfAfter: "e mezza, e mezzo", .quarter: "quarto, un quarto, e un quarto",
-            .quarterHour: "quarto d'ora, un quarto d'ora, quarti d'ora", .whole: "intero, interi, intera, intere, completo, completi, completa, complete, pieno, pieni, piena, piene",
+            .quarterHour: "quarto d'ora, un quarto d'ora, quarti d'ora", .whole: "intero, interi, intera, intere, completo, completi, completa, complete, pieno, pieni, piena, piene", .coming: "prossima, prossime, prossimo, prossimi",
             .minutesLess: "meno", .minutesAnd: "e", .one: "un, uno, una",
             .nothing: "non dimenticare, non dimenticarti, non scordare, perché non",
             .not: "non, mai, nessun, nessuna, nessuno, niente, nulla, senza, tranne, eccetto",
             .notHour: "non, mai"
         ],
-        numbers: [1: "una"]
+        numbers: [1: "una"],
+        lengths: [.hours: [1: "nella prossima ora"]]
     )
 
     static let japanese = AskTimeLanguage(
@@ -632,11 +652,11 @@ nonisolated extension AskTimeLanguage {
         hourWords: [
             .at: "kl, klokken, klokka", .from: "fra", .between: "mellom", .to: "til, fram til, frem til", .and: "og", .or: "eller", .after: "etter, fra, tidligst, senere enn, ikke tidligere enn",
             .until: "til, fram til, frem til, før, innen, senest, tidligere enn, ikke senere enn", .lasting: "i, om, innen", .clock: "t",
-            .minutes: "minutt, minutter, min", .hours: "time, timer, t", .days: "dag, dager, døgn", .weeks: "uke, uker",
+            .minutes: "minutt, minutter, minuttene, min", .hours: "time, timer, timen, timene, times, timers, t", .days: "dag, dager, dagene, døgn", .weeks: "uke, uker",
             .months: "måned, måneder",
             .noon: "midt på dagen", .midnight: "midnatt",
             .half: "halv, halvt, halve", .halfAfter: "og en halv", .halfHour: "halvtime",
-            .minutesPast: "over", .minutesTo: "på, før", .quarter: "kvart", .whole: "hel, helt, hele, full, fullt, fulle",
+            .minutesPast: "over", .minutesTo: "på, før", .quarter: "kvart", .whole: "hel, helt, hele, full, fullt, fulle", .coming: "neste, kommende",
             .quarterHour: "kvarter", .one: "en, ett, et, ei",
             .nothing: "glem ikke, ikke glem",
             .not: "ikke, ikkje, ingen, ingenting, aldri, uten, unntatt, nei",
@@ -682,7 +702,7 @@ nonisolated extension AskTimeLanguage {
             .days: "dag, dagen, dagje, dagjes, etmaal, etmalen", .weeks: "week, weken, weekje, weekjes",
             .months: "maand, maanden, maandje",
             .midnight: "middernacht",
-            .half: "half, halve", .halfHour: "halfuur, half uur, halfuurtje, half uurtje", .whole: "hele, heel, gehele, volle, vol",
+            .half: "half, halve", .halfHour: "halfuur, half uur, halfuurtje, half uurtje", .whole: "hele, heel, gehele, volle, vol", .coming: "volgende, komende, eerstvolgende, aankomende",
             .halfAfter: "en een half, en een halve", .minutesPast: "over", .minutesTo: "voor", .quarter: "kwart", .quarterHour: "kwartier, kwartiertje", .one: "een",
             .nothing: "vergeet niet, niet vergeten",
             .not: "niet, geen, nooit, niets, niemand, zonder, behalve, nee",
@@ -728,10 +748,10 @@ nonisolated extension AskTimeLanguage {
         hourWords: [
             .at: "o, godz, godzina, o godzinie, około", .article: "godziny, godziną, godzinie", .from: "od", .between: "między, pomiędzy",
             .to: "do", .and: "a, i", .or: "lub, albo", .after: "po, od, później niż, najwcześniej", .until: "do, przed, wcześniej niż, najpóźniej, najpóźniej do", .lasting: "przez, na, za, w ciągu",
-            .clock: "h, godz", .minutes: "minuta, minuty, minut, minutę, minutkę, min", .hours: "godzina, godziny, godzin, godzinę, godzinkę, godz, h",
+            .clock: "h, godz", .minutes: "minuta, minuty, minut, minutę, minutka, minutkę, minutki, min", .hours: "godzina, godziny, godzin, godzinę, godzinka, godzinkę, godzinki, godz, h",
             .days: "dzień, dnia, dni, doba, dobę, doby", .weeks: "tydzień, tygodnia, tygodnie, tygodni", .months: "miesiąc, miesiąca, miesiące, miesięcy",
             .noon: "w południe, ^południa, ^południem", .midnight: "o północy, ^północy, ^północą",
-            .half: "pół", .halfAfter: "i pół", .halfHour: "półgodziny", .whole: "cały, całą, cała, całe, całych, całego, całej, pełny, pełną, pełna, pełne, pełnych, pełnej",
+            .half: "pół", .halfAfter: "i pół", .halfHour: "półgodziny", .whole: "cały, całą, cała, całe, całych, całego, całej, pełny, pełną, pełna, pełne, pełnych, pełnej", .coming: "najbliższe, najbliższych, najbliższą, najbliższa, najbliższej, następne, następnych, następną, następna, następnej, kolejne, kolejnych, kolejną, kolejnej",
             .minutesPast: "po", .minutesTo: "przed", .minutesToLead: "za", .quarter: "kwadrans", .quarterHour: "kwadrans",
             .nothing: "raz na godzinę, raz na dzień, raz na dobę, w ciągu dnia, za dnia, raz na tydzień, raz na miesiąc, nie zapomnij, nie zapominaj, dlaczego nie",
             .not: "nie, bez, żaden, żadna, żadne, żadnych, żadnego, nigdy, nic, nikt, zakaz, oprócz",
@@ -747,6 +767,7 @@ nonisolated extension AskTimeLanguage {
             15: "piętnastej", 16: "szesnastej", 17: "siedemnastej", 18: "osiemnastej", 19: "dziewiętnastej", 20: "dwudziestej",
             21: "dwudziestej pierwszej", 22: "dwudziestej drugiej", 23: "dwudziestej trzeciej"
         ],
+        lengths: [.hours: [1: "w najbliższej godzinie"], .days: [1: "^najbliższą dobę, ^najbliższej doby"]],
         unitAloneIsOne: true,
         notEnglish: "by, to, no"
     )
@@ -782,17 +803,18 @@ nonisolated extension AskTimeLanguage {
             .at: "=às, =à, pelas", .article: "as, a", .from: "de, das, da, desde, a partir de, a partir das", .between: "entre",
             .to: "a, as, ao, até", .and: "e", .or: "ou", .after: "depois de, depois das, depois da, após, desde, a partir de, a partir das, mais tarde que, mais tarde do que", .until: "até, antes de, antes das, antes da, antes do, mais cedo que, mais cedo do que, no máximo, no máximo até, o mais tardar",
             .lasting: "por, durante, em, dentro de, daqui a, cada, a cada",
-            .clock: "h, hora, horas", .minutes: "minuto, minutos, min", .hours: "hora, horas, h", .days: "dia, dias",
+            .clock: "h, hora, horas", .minutes: "minuto, minutos, minutinho, minutinhos, min", .hours: "hora, horas, horinha, horinhas, h", .days: "dia, dias",
             .weeks: "semana, semanas", .months: "mês, meses",
             .noon: "meio-dia, o meio-dia", .midnight: "meia-noite",
             .half: "meia, meio", .halfAfter: "e meia", .quarter: "quarto, um quarto, e um quarto", .minutesTo: "para, antes de, antes das, antes da, antes do", .minutesLess: "menos", .minutesAnd: "e",
-            .whole: "inteiro, inteiros, inteira, inteiras, completo, completos, completa, completas, cheio, cheios, cheia, cheias",
+            .whole: "inteiro, inteiros, inteira, inteiras, completo, completos, completa, completas, cheio, cheios, cheia, cheias", .coming: "próxima, próximas, próximo, próximos",
             .quarterHour: "quarto de hora, um quarto de hora, quartos de hora", .one: "um, uma",
             .nothing: "não esqueça, não se esqueça, não esquece, não te esqueças, por que não",
             .not: "não, nunca, jamais, sem, nenhum, nenhuma, nada, nem, ninguém, exceto, salvo",
             .notHour: "não, nunca"
         ],
         numbers: [1: "uma", 2: "duas", 14: "quatorze"],
+        lengths: [.hours: [1: "na próxima hora, pela próxima hora"]],
         notEnglish: "no"
     )
 
@@ -827,10 +849,10 @@ nonisolated extension AskTimeLanguage {
         hourWords: [
             .at: "в, во, около", .from: "с, со, от", .between: "между", .to: "до", .and: "и", .or: "или", .after: "после, с, позже, позднее, позже чем, позднее чем", .until: "до, к, раньше, ранее, раньше чем, ранее чем",
             .lasting: "на, через, в течение, за, каждые, каждый",
-            .clock: "час, часа, часов, часам, ч", .minutes: "минута, минуты, минут, минуту, минутку, мин", .hours: "час, часа, часов, часок, часик, ч",
+            .clock: "час, часа, часов, часам, ч", .minutes: "минута, минуты, минут, минуту, минутка, минутку, минутки, минуточку, мин", .hours: "час, часа, часов, часок, часик, часика, часиков, ч",
             .days: "день, дня, дней, денёк, сутки, суток", .weeks: "неделя, недели, недель, неделю, недельку", .months: "месяц, месяца, месяцев",
             .noon: "полдень, полудня", .midnight: "полночь, полуночи, полночи",
-            .whole: "целый, целую, целая, целое, целые, целых, целого, полный, полную, полная, полные, полных, полного",
+            .whole: "целый, целую, целая, целое, целые, целых, целого, полный, полную, полная, полные, полных, полного", .coming: "ближайшие, ближайших, ближайший, ближайшего, ближайшую, ближайшей, следующие, следующих, следующий, следующего, следующую, следующей",
             .halfHour: "полчаса, получаса, полчасика", .halfAfter: "с половиной",
             .minutesTo: "до", .minutesToLead: "без", .quarter: "четверти",
             // "В час ночи" is one at night: the hour's word alone is its first.
@@ -849,6 +871,7 @@ nonisolated extension AskTimeLanguage {
             9: "девятого", 10: "десятого", 11: "одиннадцатого", 12: "двенадцатого"
         ],
         halfPrefix: "пол",
+        lengths: [.hours: [1: "в ближайший час, в следующий час"], .days: [1: "^ближайшие сутки, в ближайшие сутки"]],
         unitAloneIsOne: true
     )
 
@@ -877,11 +900,11 @@ nonisolated extension AskTimeLanguage {
         hourWords: [
             .at: "kl, klockan", .from: "från, från och med", .between: "mellan", .to: "till, tills, fram till, till och med", .and: "och", .or: "eller", .after: "efter, från, tidigast, senare än, inte förrän, inte tidigare än, först efter, först klockan, först kl",
             .until: "till, tills, fram till, före, innan, senast, tidigare än, inte senare än", .lasting: "i, om, under, inom",
-            .minutes: "minut, minuter, min", .hours: "timme, timmar, tim, h", .days: "dag, dagar, dygn", .weeks: "vecka, veckor",
+            .minutes: "minut, minuter, minuterna, minuters, min", .hours: "timme, timmar, timmen, timmarna, timmes, timmars, tim, h", .days: "dag, dagar, dagarna, dagars, dygn", .weeks: "vecka, veckor, veckorna, veckors",
             .months: "månad, månader",
             .noon: "?middag, mitt på dagen", .midnight: "midnatt",
             .half: "halv, halvt", .halfHour: "halvtimme", .halfAfter: "och en halv",
-            .minutesPast: "över", .minutesTo: "i, före, innan", .quarter: "kvart", .whole: "hel, helt, hela, full, fullt, fulla", .quarterHour: "kvart", .one: "en, ett",
+            .minutesPast: "över", .minutesTo: "i, före, innan", .quarter: "kvart", .whole: "hel, helt, hela, full, fullt, fulla", .coming: "nästa, kommande, närmaste, närmsta", .quarterHour: "kvart", .one: "en, ett",
             .nothing: "glöm inte",
             .not: "inte, ej, icke, ingen, inga, inget, ingenting, aldrig, utan, förutom, nej",
             .notHourAlone: "inte, aldrig"
@@ -929,9 +952,18 @@ nonisolated extension AskTimeLanguage {
             .clock: "โมง", .clock24: "นาฬิกา, น.", .eveningClock: "ทุ่ม", .smallHours: "ตี",
             .minutes: "นาที", .hours: "ชั่วโมง, ชม", .days: "วัน", .weeks: "สัปดาห์, อาทิตย์", .months: "เดือน",
             .noon: "เที่ยง, เที่ยงวัน, ตอนเที่ยง", .midnight: "เที่ยงคืน", .minutesTo: "ก่อน", .half: "ครึ่ง", .halfAfter: "ครึ่ง", .whole: "เต็ม",
-            .nothing: "ชมพู, ชมรม, อย่าง, อย่าลืม, หรือไม่",
+            .nothing: "ชมพู, ชมรม, อย่าง, อย่าลืม, หรือไม่, สักวัน, สักวันนึง, สักวันหนึ่ง",
             .not: "ไม่, ไม่ใช่, อย่า, ห้าม, งด, ยกเว้น",
             .notHour: "ไม่"
+        ],
+        // "One" follows its unit too, "สัก" is about, and "นึง" is how "หนึ่ง" is
+        // said. A day of it is also some day.
+        lengths: [
+            .minutes: [1: "นาทีเดียว, นาทีนึง, สักนาที, สักนาทีนึง"],
+            .hours: [1: "ชั่วโมงเดียว, ชั่วโมงนึง, ชั่วโมงหนึ่ง, สักชั่วโมง, สักชั่วโมงนึง, สักชั่วโมงหนึ่ง"],
+            .days: [1: "วันเดียว, ?วันนึง"],
+            .weeks: [1: "สัปดาห์เดียว, สัปดาห์นึง, สัปดาห์หนึ่ง, อาทิตย์เดียว, อาทิตย์นึง, อาทิตย์หนึ่ง"],
+            .months: [1: "เดือนเดียว, เดือนนึง, เดือนหนึ่ง"]
         ],
         writesTimesWithDot: true
     )
@@ -973,10 +1005,10 @@ nonisolated extension AskTimeLanguage {
             .lasting: "boyunca",
             // "For" is an ending: "bir saatliğine". Without it "bir günlük" is a
             // day long, and a diary, and "bir haftalık" weekly too.
-            .minutes: "dakika, dk, dakikalık, dakikalığına", .hours: "saat, saatlik, saatliğine",
+            .minutes: "dakika, dk, dakikalık, dakikalığına", .hours: "saat, saatçik, saatlik, saatliğine",
             .days: "gün, ?günlük, günlüğüne", .weeks: "hafta, ?haftalık, haftalığına", .months: "ay, ?aylık, aylığına",
             .noon: "^öğle, ^öğlen, ^öğleye, ^öğleden", .midnight: "gece yarısı, gece yarısına, gece yarısından, gece yarısında",
-            .half: "yarım, buçuk", .halfAfter: "buçuk, buçuğ", .quarter: "çeyrek", .quarterHour: "çeyrek saat, çeyrek saatlik, çeyrek saatliğine", .whole: "tam, koca, bütün",
+            .half: "yarım, buçuk", .halfAfter: "buçuk, buçuğ", .quarter: "çeyrek", .quarterHour: "çeyrek saat, çeyrek saatlik, çeyrek saatliğine", .whole: "tam, koca, bütün", .coming: "önümüzdeki",
             .after: "en erken",
             .until: "en geç",
             .nothing: "unutma, unutmayın, neden olmasın",
@@ -1025,13 +1057,13 @@ nonisolated extension AskTimeLanguage {
         andAHalf: [1: "півтори, півтора"],
         hourWords: [
             .at: "о, об, близько", .from: "з, із, від", .between: "між", .to: "до", .and: "і, та, й", .or: "або, чи", .after: "після, з, із, пізніше, пізніше ніж, найраніше", .until: "до, перед, раніше, раніше ніж, найпізніше",
-            .lasting: "на, через, протягом, за, кожні, кожну",
+            .lasting: "на, через, протягом, упродовж, впродовж, за, кожні, кожну",
             .clock: "год, година, години, годині, годину, годин", .minutes: "хвилина, хвилини, хвилин, хвилину, хвилинку, хв",
-            .hours: "година, години, годин, годину, годинку, год",
+            .hours: "година, години, годин, годину, годинка, годинку, годинки, годиночку, год",
             .days: "день, дні, днів, дня, деньок, доба, доби, добу, діб", .weeks: "тиждень, тижні, тижнів, тижня",
             .months: "місяць, місяці, місяців, місяця",
             .noon: "полудень, полудня, опівдні", .midnight: "опівночі, ^півночі",
-            .half: "пів", .halfHour: "півгодини, півгодинки", .whole: "цілий, цілу, ціла, ціле, цілі, цілих, цілого, цілої, повний, повну, повна, повні, повних, повного, повної", .halfAfter: "з половиною",
+            .half: "пів", .halfHour: "півгодини, півгодинки", .whole: "цілий, цілу, ціла, ціле, цілі, цілих, цілого, цілої, повний, повну, повна, повні, повних, повного, повної", .coming: "найближчі, найближчих, найближчу, найближча, найближчої, наступні, наступних, наступну, наступна, наступної", .halfAfter: "з половиною",
             .minutesPast: "по", .minutesTo: "до, перед", .minutesToLead: "за, без", .quarter: "чверть, чверті",
             .quarterHour: "чверть години",
             .nothing: "раз на годину, раз на день, раз на добу, протягом дня, раз на тиждень, раз на місяць, не забудь, не забудьте, чому не",
@@ -1051,6 +1083,7 @@ nonisolated extension AskTimeLanguage {
             2: "другу", 3: "третю", 4: "четверту", 5: "п'яту", 6: "шосту", 7: "сьому", 8: "восьму", 9: "дев'яту", 10: "десяту",
             11: "одинадцяту", 12: "дванадцяту"
         ],
+        lengths: [.hours: [1: "у найближчу годину, в найближчу годину, у наступну годину"], .days: [1: "^найближчу добу"]],
         unitAloneIsOne: true
     )
 
@@ -1086,6 +1119,7 @@ nonisolated extension AskTimeLanguage {
             .not: "không, đừng, chớ, chẳng, cấm, trừ",
             .notHour: "không, đừng"
         ],
+        lengths: [.hours: [1: "trong giờ tới, trong tiếng tới, trong vòng giờ tới"]],
         hoursNeedClock: true,
         notEnglish: "no"
     )

@@ -51,7 +51,9 @@ hand-offs say that they were opened, as before.
   [docs/ACTIONS.md](docs/ACTIONS.md#one-verb-for-several-actions)): "mute" for a service and for a part of one. The
   model chooses the name, and AskKit the action, by the thing that was named or by whether a length or hours were
   said, or it asks which. The id stays what a saved card keeps. `AskActionList.mistakes`, and so the test kit, names two
-  that nothing tells apart.
+  that nothing tells apart. One of them can be for when nothing is named (`known(as:whenNothingIsNamed:)`), so "stop
+  watching everything" isn't asked which.
+- **An order to turn on what is on already says so**, in place of a card that changes nothing.
 - **`AskNeed.choices(_:_:title:)`**, several of a list: the seasons a jacket is for. `AskNeedKind` has a case for it,
   `choices`.
 - **`AskAction.refusing(_:)`** adds a check of the app's to an action written elsewhere, in the reader's words: a chat's
@@ -130,8 +132,9 @@ hand-offs say that they were opened, as before.
   is 9:00 and 21:00 and the caller asks. The calendar and the time it is now are passed in.
   "Not before 9" is after 9, and "don't call before 9", whose "not" could be either's, can't be told. A date with
   its month is read as Apple's formatters write it, in words and in numbers.
-  A length can be a whole one ("einen ganzen Tag", "一整天") or have its "for" written onto it ("bir saatliğine",
-  "לשעה"), and how often is none ("1日3回").
+  A length can be a whole one ("einen ganzen Tag", "一整天"), the next one with a number or none ("for the next hour",
+  "pendant les 8 prochaines heures", "خلال الأربع ساعات القادمة"), a small one ("na godzinkę", "una horita") or have its
+  "for" written onto it ("bir saatliğine", "לשעה"). How often is none ("1日3回"), nor is "for next week", a date.
   `AskNamedDay`, `AskPartOfDay`, `AskClockTime` and `AskNamedHours` are what it answers with.
 
 ### Changed

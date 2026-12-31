@@ -809,7 +809,7 @@ nonisolated struct AskHourReader {
 
     /// The length at `start`, its smaller units with it: "1 hour 30 minutes".
     private func length(at start: Int, isAfterLasting: Bool = false) -> Length? {
-        guard var length = oneUnit(at: start) ?? unitAlone(at: start, isAfterLasting: isAfterLasting) else { return nil }
+        guard var length = oneUnit(at: start) ?? comingUnit(at: start) ?? unitAlone(at: start, isAfterLasting: isAfterLasting) else { return nil }
         while let last = length.amounts.last, length.end < tokens.count {
             var next = length.end
             if case .mark(",") = tokens[next].kind { next += 1 } else if let and = count(.and, at: next) { next += and }
@@ -838,7 +838,7 @@ nonisolated struct AskHourReader {
     /// A unit that is one of it with no number: Russian's "на час", for an hour,
     /// and Hebrew's "יום שלם", a whole day.
     private func unitAlone(at start: Int, isAfterLasting: Bool) -> Length? {
-        guard lexicon.language.unitAloneIsOne, let (count, unit, isWhole) = unit(at: start) else { return nil }
+        guard lexicon.language.unitAloneIsOne, count(.coming, at: start) == nil, let (count, unit, isWhole) = unit(at: start) else { return nil }
         let end = start + count
         // By itself, or with more after it: "שעה ו-30 דקות".
         let more = end < tokens.count ? oneUnit(at: end + (self.count(.and, at: end) ?? 0)) : nil
@@ -847,13 +847,34 @@ nonisolated struct AskHourReader {
         return Length(end: end, amounts: [(unit, 1)])
     }
 
+    /// "The next hour", which has no number. A longer unit is a date then: "for
+    /// next week". Without a "for" it can be another thing, as German's
+    /// "Stunde" is a lesson too, and "the next hour's train" is none.
+    private func comingUnit(at start: Int) -> Length? {
+        guard count(.coming, at: start) != nil, let (count, unit, _) = unit(at: start), unit <= .hours else { return nil }
+        let end = start + count
+        guard end == tokens.count || tokens[end].gap != .joint else { return nil }
+        let isLed = isLed(start)
+        // "Until the next hour" and "at the next hour" are a time of day.
+        guard isLed || ![AskHourWord.at, .until, .after, .from].contains(where: { isAfter($0, start) || isAfter($0, start - 1) }) else { return nil }
+        return Length(end: end, amounts: [(unit, 1)], isUnsure: !isLed)
+    }
+
+    /// Whether a word that only a length follows is before `index`, with an
+    /// article between them or none: "for the".
+    private func isLed(_ index: Int) -> Bool { isAfterLasting(index) || isAfterLasting(index - 1) }
+
+    private func isAfter(_ word: AskHourWord, _ index: Int) -> Bool {
+        (1...4).contains { index >= $0 && count(word, at: index - $0) == $0 }
+    }
+
     private func oneUnit(at start: Int) -> Length? {
         guard start < tokens.count else { return nil }
         for (count, term) in longest(at: start) {
             switch term.kind {
             case .length(let unit, let amount):
-                guard !term.needsEnd || isEdge(start + count) else { continue }
-                return withHalf(Length(end: start + count, amounts: [(unit, amount)], isOne: amount == 1))
+                guard !term.needsEnd || isEdge(start + count), !term.needsLead || isLed(start) else { continue }
+                return withHalf(Length(end: start + count, amounts: [(unit, amount)], isOne: amount == 1, isUnsure: term.isUnsure))
             case .numberAndHalf(let value):
                 guard let (unitCount, unit, _) = unit(at: start + count) else { continue }
                 return Length(end: start + count + unitCount, amounts: unit == .hours ? [(.hours, value), (.minutes, 30)] : [])
@@ -933,10 +954,10 @@ nonisolated struct AskHourReader {
         return whole == 0 ? [minutes] : [(.hours, whole), minutes]
     }
 
-    /// The unit at `index`, with a "whole" on either side of it, and whether one
-    /// follows it.
+    /// The unit at `index`, with a "whole" on either side of it or a "next"
+    /// before it, and whether a "whole" follows it.
     private func unit(at index: Int) -> (count: Int, unit: AskTimeUnit, isWhole: Bool)? {
-        let whole = count(.whole, at: index) ?? 0
+        let whole = count(.whole, at: index) ?? count(.coming, at: index) ?? 0
         for (word, unit) in [
             (AskHourWord.minutes, AskTimeUnit.minutes), (.hours, .hours), (.days, .days), (.weeks, .weeks), (.months, .months)
         ] {

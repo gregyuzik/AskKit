@@ -298,6 +298,34 @@ import Testing
         #expect(try await desk.take("in 20 minutes", naming: "", for: question).values == ["length": .number(1200)])
     }
 
+    // MARK: - On or off
+
+    /// A switch, and one that is a thing's, each of them on or off now.
+    private static func switches(areOn isOn: Bool) -> AskChatActions {
+        let pick = AskSetting(id: "daily_pick", title: "Daily Pick", isOn: { isOn }, set: { _ in }).action
+        let star = AskAction(
+            id: "star", title: "Star", systemImage: "star", needs: .all(AskNeed<String>.thing("book").found { $0.matches(among: [AskThing("dune", "Dune")]) }, .onOff()),
+            opens: .page
+        ).startingFrom { _ in isOn }
+        return AskChatActions(AskActionList { pick; star })
+    }
+
+    /// The card has what was read from the request, whichever way it is now,
+    /// and one that is so already says so and which way that is.
+    @Test(arguments: [true, false], [true, false]) func aSwitchIsTurnedTheWayThatWasAsked(isOn: Bool, wanted: Bool) async throws {
+        for (id, thing, title) in [("daily_pick", "", "Daily Pick"), ("star", "Dune", "Star")] {
+            let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+            seam.session(for: .onDevice).forms.withLock { $0 = [filled(#"{"on":"\#(wanted ? "on" : "off")"}"#)] }
+            let desk = AskOrderDesk(
+                actions: Self.switches(areOn: isOn), filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
+                locale: Locale(identifier: "en_US"), deadline: clock.now + .seconds(45)
+            )
+            let step = try await desk.take(AskPick(kind: .order(id), thing: thing, isFirstOfSeveral: false), for: id, of: "Switch it")
+            #expect(step.values?["on"] == (isOn == wanted ? nil : .flag(wanted)))
+            #expect(step.said == (isOn == wanted ? "“\(title)” is already \(wanted ? "on" : "off")." : nil))
+        }
+    }
+
     // MARK: - What can't be done
 
     @Test func whatIsntCoveredSaysSo() async throws {

@@ -282,9 +282,22 @@ nonisolated extension AskAction {
     /// where only one action's lookup has it, and then whether they said a length
     /// of time or the hours. Where that leaves more than one, a chat asks which.
     /// Two that nothing can tell apart so are among the list's `mistakes`.
-    public func known(as name: String) -> AskAction {
+    ///
+    /// **One can be for when nothing is named**, or for all of them at once, so
+    /// that "stop watching everything" isn't asked which:
+    ///
+    ///     unwatch.known(as: "stop_watching")
+    ///     unwatchAll.known(as: "stop_watching", whenNothingIsNamed: true)
+    ///
+    /// A name that nothing has is still said to be: "stop watching Ulysses".
+    ///
+    /// - Parameter whenNothingIsNamed: Whether it is the one meant where a
+    ///   request names nothing the others could be about. It needs no thing
+    ///   itself.
+    public func known(as name: String, whenNothingIsNamed: Bool = false) -> AskAction {
         var action = self
         action.erased.name = name
+        action.erased.isForNothingNamed = whenNothingIsNamed
         return action
     }
 }

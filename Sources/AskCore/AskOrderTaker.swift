@@ -74,7 +74,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     private nonisolated(nonsending) func checked(_ id: String, for prompt: String) async throws -> String {
         guard let check = AskPickCheck(of: id, in: actions, locale: setup.locale) else { return id }
         do {
-            let found = try check.read(try await filler.fill(try check.form(), for: prompt, deadline: turn.deadline))
+            let found = try AskForm.chosen(in: try await filler.fill(try check.form(), for: prompt, deadline: turn.deadline))
             if found != id { setup.log.routing("[pick] an order for \(id) is one for \(found), which can't be done") }
             return found
         } catch {

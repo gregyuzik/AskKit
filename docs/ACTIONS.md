@@ -312,6 +312,8 @@ What the chat needs of an action:
 
 Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rules-for-tools) from the reader's own words,
 and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too.
+A switch that is the way they want it has no card: the chat says that it's on already, where the action says how it is now
+(`startingFrom(_:)`, or its `get`).
 "Mute it", "and Emma too" and "turn it off again" are about what the last answer or card was about. Asked for two
 changes at once, the chat offers the first and says that another takes another request.
 
@@ -339,7 +341,7 @@ nonisolated extension LibraryActions {
         Set(library.borrowers.values).sorted().map { AskThing($0, $0) }
     }
 
-    /// "Show Dune" and "show Ana": one verb for two kinds of thing.
+    /// "Show Dune", "show Ana" and "show them all": one verb.
     var toShow: AskActionList {
         AskActionList {
             AskAction(
@@ -352,6 +354,11 @@ nonisolated extension LibraryActions {
                 systemImage: "person", needs: AskNeed<String>.thing("person").found(among: people), opens: .page
             )
             .known(as: "show")
+            AskAction(
+                id: "showLent", title: String(localized: "Show Everything Lent"), guide: "show every book that is lent",
+                systemImage: "tray.full", needs: .nothing, opens: .page
+            )
+            .known(as: "show", whenNothingIsNamed: true)
         }
     }
 }
@@ -362,9 +369,17 @@ The model then chooses "show", and AskKit the action, by what was named: `showBo
 "mute it" from "mute it for an hour". Where neither does, the reader is asked "Which one do you mean?", with the things
 or the actions to choose between.
 
+**One can be for when nothing is named**, or for all of them at once (`whenNothingIsNamed`): `showLent` above, a switch
+for every alert beside "mute" for one, or the page that stops everything beside "stop watching" for one. Without it
+those requests are asked which one they mean. A name nothing has isn't one of them: "show Ulysses" is told that it
+couldn't be found. The model tells the two apart, in one more short reading that no other order takes. A card only opens
+the page of a change that can't be undone, whichever way it was asked for.
+
 - **The id stays what a saved card keeps**, so a name can be given to an action that has shipped, and changed later.
 - **The name is one line to the model**, with every guide the actions have and then their titles. One guide that covers
   them all is enough.
+- **A switch is one action**, with an `onOff`, and not one to turn it on and one to turn it off under two ids or one name:
+  two that say the same but for that are chosen between badly.
 - **They have to differ** in the kind of thing they need first (`.thing("book")`), or in taking a length or hours. Two
   that don't are among the list's `mistakes`, which [the test kit](#testing) reports. An on or off, a choice, a number
   or a text tells nothing apart.

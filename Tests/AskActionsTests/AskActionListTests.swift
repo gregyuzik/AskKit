@@ -161,6 +161,10 @@ struct AskActionListTests {
             "all and sound are both known as mute, and no request tells them apart: neither needs a thing, a length of time or hours",
             "for and choice are both known as mute, and no request tells them apart: both need a length of time"
         ])
+        // One for when nothing is named has to need nothing named.
+        #expect(AskActionList {
+            action("book", needs: AskNeed<String>.thing("book")).known(as: "mute", whenNothingIsNamed: true)
+        }.mistakes == ["book is for when nothing is named, and needs a thing"])
         // An id is a name too.
         #expect(AskActionList {
             action("mute_all", needs: .nothing)

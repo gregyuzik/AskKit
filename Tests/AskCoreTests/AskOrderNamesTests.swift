@@ -42,8 +42,10 @@ import Testing
         action("check_all", "Check All", "check", needs: .nothing)
     }
 
-    private func desk(_ forms: [String] = [], thread: String = "", list: AskActionList = Self.list, locale: String = "en_US") -> AskOrderDesk {
-        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+    private func desk(
+        _ forms: [String] = [], thread: String = "", list: AskActionList = Self.list, locale: String = "en_US",
+        seam: FakeSeam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+    ) -> AskOrderDesk {
         seam.session(for: .onDevice).forms.withLock { $0 = forms.map { .success($0) } }
         return AskOrderDesk(
             actions: AskChatActions(list), filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
@@ -107,13 +109,82 @@ import Testing
         #expect(try await take("mute", "Slack", "Mute Slack from 22:00 to 07:00", desk(["{}"])).question?.order?.action.id == "mute_service")
     }
 
-    /// With nothing named, the one that needs nothing is meant, but not where
-    /// "it" can be what the thread was on.
-    @Test func nothingNamedIsTheOneThatNeedsNothing() async throws {
-        #expect(try await take("check", "", "Check again", desk()).request == AskActionRequest(action: "check_all"))
-        #expect(try await take("check", "Slack", "Check Slack again", desk()).request?.action == "check_one")
-        let question = try #require(try await take("check", "", "Check it again", desk(thread: "Slack")).question)
+    // MARK: - Nothing named
+
+    /// Two services' switches, and one for them all.
+    private static let watching = AskActionList {
+        action("unwatch", "Stop Watching", "stop_watching", needs: thing("service", services))
+        action("unwatch_part", "Stop Watching Part", "stop_watching", needs: thing("part", parts))
+        action("unwatch_all", "Stop Watching All", needs: .nothing).known(as: "stop_watching", whenNothingIsNamed: true)
+    }
+
+    /// The one the app keeps for it is meant where nothing was named, and no
+    /// model is asked.
+    @Test func nothingNamedIsTheOneTheAppKeepsForIt() async throws {
+        #expect(try await take("stop_watching", "", "Stop watching", desk(list: Self.watching)).request == AskActionRequest(action: "unwatch_all"))
+        #expect(try await take("stop_watching", "Slack", "Stop watching Slack", desk(list: Self.watching)).request?.action == "unwatch")
+    }
+
+    /// Where the app keeps none for it, which one is still asked, though only
+    /// one of them needs nothing.
+    @Test func nothingNamedIsAskedWhereTheAppKeepsNoneForIt() async throws {
+        let question = try #require(try await take("check", "", "Check again", desk()).question)
         #expect(question.choices.map(\.title) == ["Check Again", "Check All"] && question.name == "check")
+    }
+
+    /// The pick writes something for "everything" as it does for a name nobody
+    /// has, and the model says which of the two it is. A name is then said not
+    /// to be there, and never taken for all of them.
+    @Test func aNameNothingHasIsAllOfThemOrIsNotFound() async throws {
+        let all = desk([#"{"action":"unwatch_all"}"#], list: Self.watching)
+        #expect(try await take("stop_watching", "all services", "Stop watching everything", all).request == AskActionRequest(action: "unwatch_all"))
+        let one = desk([#"{"action":"unwatch"}"#], list: Self.watching)
+        #expect(try await take("stop_watching", "Ulysses", "Stop watching Ulysses", one).said == AskOrderLines.notFound("Ulysses"))
+        let two = AskActionList {
+            Self.action("unwatch", "Stop Watching", "stop_watching", needs: Self.thing("service", Self.services))
+            Self.action("unwatch_all", "Stop Watching All", needs: .nothing).known(as: "stop_watching", whenNothingIsNamed: true)
+        }
+        let step = try await take("stop_watching", "Ulysses", "Stop watching Ulysses", desk([#"{"action":"unwatch"}"#], list: two))
+        #expect(step.said == AskOrderLines.notFound("Ulysses"))
+        // Nobody wrote this one, so nothing is said of it, and all are to choose from.
+        let made = try await take("stop_watching", "services", "Stop watching", desk([#"{"action":"unwatch"}"#], list: two))
+        #expect(made.question?.choices.map(\.title) == ["Stop Watching", "Stop Watching All"])
+    }
+
+    /// "It" can be what the thread was on, and then the model is asked too.
+    @Test func itIsWhatTheThreadWasOnOrAllOfThem() async throws {
+        let it = desk([#"{"action":"unwatch"}"#], thread: "Slack", list: Self.watching)
+        let question = try #require(try await take("stop_watching", "", "Stop watching it", it).question)
+        #expect(question.choices.map(\.title) == ["Slack"])
+        let all = desk([#"{"action":"unwatch_all"}"#], thread: "Slack", list: Self.watching)
+        #expect(try await take("stop_watching", "", "Stop watching", all).request?.action == "unwatch_all")
+    }
+
+    /// With no answer from the model nothing is guessed: all of them are there
+    /// to choose from.
+    @Test func whichItIsIsAskedWhereTheModelCantSay() async throws {
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+        let desk = desk(list: Self.watching, seam: seam)
+        seam.session(for: .onDevice).forms.withLock { $0 = [.failure(CocoaError(.fileNoSuchFile))] }
+        let question = try #require(try await take("stop_watching", "all services", "Stop watching all services", desk).question)
+        #expect(question.choices.map(\.title) == ["Stop Watching", "Stop Watching Part", "Stop Watching All"])
+        #expect(try await desk.take(question.choices[2], for: question).request == AskActionRequest(action: "unwatch_all"))
+    }
+
+    /// A time that was said comes first, and one the app keeps for nothing named
+    /// can still ask for its own.
+    @Test func aTimeSaidLeavesOutTheOneForNothingNamed() async throws {
+        let list = AskActionList {
+            Self.action("mute_service", "Mute", "mute", needs: .all(Self.thing("service", Self.services), Self.long))
+            Self.action("alerts", "Alerts", needs: .onOff()).known(as: "mute", whenNothingIsNamed: true)
+        }
+        #expect(try await take("mute", "", "Mute for an hour", desk(list: list)).question?.name == "mute")
+        #expect(try await take("mute", "", "Mute", desk(["{}"], list: list)).question?.order?.action.id == "alerts")
+        let hours = AskActionList {
+            Self.action("star", "Star", "mute", needs: Self.thing("service", Self.services))
+            Self.action("quiet_hours", "Quiet Hours", needs: .hours("hours")).known(as: "mute", whenNothingIsNamed: true)
+        }
+        #expect(try await take("mute", "", "Mute", desk(["{}"], list: hours)).question?.order?.action.id == "quiet_hours")
     }
 
     // MARK: - What is asked

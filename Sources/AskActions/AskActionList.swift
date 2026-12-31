@@ -39,6 +39,9 @@ nonisolated public struct AskActionList: Sendable {
                 mistakes.append("two actions are called \(action.id)")
                 continue
             }
+            if action.isForNothingNamed, action.subject != nil {
+                mistakes.append("\(action.id) is for when nothing is named, and needs a thing")
+            }
             for other in kept where other.name == action.name && other.told == action.told {
                 mistakes.append(
                     "\(other.id) and \(action.id) are both known as \(action.name), and no request tells them apart: \(action.told.said)"
@@ -161,6 +164,8 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     /// What a model chooses it by: its `id`, unless the app gave it another name
     /// (`AskAction.known(as:)`), which other actions may have too.
     public internal(set) var name: String
+    /// Whether it is the one of its name for a request that names nothing.
+    package internal(set) var isForNothingNamed = false
     /// What its button or command says, in the reader's language.
     public var title: String { words.title }
     /// One line on what follows from it.

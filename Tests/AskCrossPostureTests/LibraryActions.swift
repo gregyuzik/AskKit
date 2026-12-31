@@ -181,7 +181,7 @@ nonisolated extension LibraryActions {
         Set(library.borrowers.values).sorted().map { AskThing($0, $0) }
     }
 
-    /// "Show Dune" and "show Ana": one verb for two kinds of thing.
+    /// "Show Dune", "show Ana" and "show them all": one verb.
     var toShow: AskActionList {
         AskActionList {
             AskAction(
@@ -194,6 +194,11 @@ nonisolated extension LibraryActions {
                 systemImage: "person", needs: AskNeed<String>.thing("person").found(among: people), opens: .page
             )
             .known(as: "show")
+            AskAction(
+                id: "showLent", title: String(localized: "Show Everything Lent"), guide: "show every book that is lent",
+                systemImage: "tray.full", needs: .nothing, opens: .page
+            )
+            .known(as: "show", whenNothingIsNamed: true)
         }
     }
 }
@@ -294,12 +299,13 @@ nonisolated struct BookEntityQuery: EntityQuery {
         #expect(actions.forChat.list.actions.count == 5 && actions.forChat.uncovered.first?.line == nil)
     }
 
-    /// Two actions of one name are two on the list, and what each is about
-    /// tells them apart.
-    @Test func oneVerbIsTwoActions() async {
+    /// Actions of one name are each on the list, and what each is about tells
+    /// them apart.
+    @Test func oneVerbIsSeveralActions() async {
         let library = Library(), show = LibraryActions(library: library).toShow
         library.setBorrower("Ana", of: "b1")
-        #expect(show.mistakes.isEmpty && show.actions.map(\.id) == ["showBook", "showBorrower"] && show.actions.map(\.name) == ["show", "show"])
+        #expect(show.mistakes.isEmpty && show.actions.map(\.id) == ["showBook", "showBorrower", "showLent"])
+        #expect(Set(show.actions.map(\.name)) == ["show"])
         #expect(await show["showBorrower"]?.needs.first?.things(for: AskThingWords("Ana", in: "Show Ana")).map(\.title) == ["Ana"])
     }
 

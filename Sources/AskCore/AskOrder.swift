@@ -413,11 +413,29 @@ nonisolated struct AskOrderDesk: Sendable {
         }
         do {
             var card = try await actions.list.proposal(for: order.asRequest)
+            if let line = await already(order) { return .says(line) }
             if order.isFirstOfSeveral, !order.isForSeveralThings { card.isFirstOfSeveral = true }
             return .card(card, about: order.titles)
         } catch let refusal as AskActionFailure {
             return .says(refusal.line)
         }
+    }
+
+    /// What to say of `order` where it turns something on or off that is so
+    /// already, or nil where there is something to change, or the app doesn't
+    /// say how it is (`AskAction.startingFrom(_:)`).
+    ///
+    /// It names the way it was read, so a reader who asked for the other sees
+    /// that. A card never has the opposite of what is in force for that reason
+    /// alone: it has what was read from the request.
+    private nonisolated(nonsending) func already(_ order: AskOrder) async -> String? {
+        let said = order.values.filter { name, _ in order.action.needs.contains { $0.name == name && !$0.isThing } }
+        let isOn = order.action.needs.lazy.filter { $0.kind == .onOff }.compactMap { need in
+            if case .flag(let isOn) = said[need.name] { isOn } else { nil }
+        }.first
+        guard let isOn else { return nil }
+        let now = await actions.list.valuesNow(for: order.asRequest)
+        return said.allSatisfy { now[$0.key] == $0.value } ? AskOrderLines.already(order.action.title, isOn: isOn) : nil
     }
 
     func reader(of said: String, asked: String? = nil) -> AskValueReader {
@@ -466,6 +484,15 @@ nonisolated enum AskOrderLines {
     static var whichOfMany: String {
         String(localized: "Which one do you mean? There are more than these, so you can also type its full name.", bundle: #bundle,
                comment: "Answer in Ask when the reader asks the app to do something to one of their things and the name they used fits many of them. Below it are the first five, to choose from. \"One\" is a thing of the app's, such as a book, a service or a setting, so use a word or a gender that fits any.")
+    }
+
+    /// That a switch is the way it was asked to be.
+    static func already(_ title: String, isOn: Bool) -> String {
+        isOn
+            ? String(localized: "“\(title)” is already on.", bundle: #bundle,
+                     comment: "Answer in Ask when the reader asks the app to turn a setting on and it is on, so there is nothing to change. The argument is the setting's name as the app shows it, such as “Daily Pick”, in quotation marks: it can be a noun of any gender, a plural or a command, so word it to fit any.")
+            : String(localized: "“\(title)” is already off.", bundle: #bundle,
+                     comment: "Answer in Ask when the reader asks the app to turn a setting off and it is off, so there is nothing to change. The argument is the setting's name as the app shows it, such as “Daily Pick”, in quotation marks: it can be a noun of any gender, a plural or a command, so word it to fit any.")
     }
 
     static var undo: String {
