@@ -81,6 +81,16 @@ nonisolated private final class DemoScriptedSession: AskSession {
         )
     ]
 
+    /// To a question asked `DemoScriptedWords.inShort`: the answer, its tiles,
+    /// its card and its follow-up together fill about half a phone.
+    private static let shortReply = Reply(
+        answer: "Yes, both: the **Dovetail Saw** and the **Block Plane**. Either one would do for the box joints you had in mind, "
+            + "and the saw is the sharper of the two.",
+        kinds: [.tool],
+        tiles: ["Dovetail Saw", "Block Plane"],
+        followUps: ["Which needs sharpening?"]
+    )
+
     private let requests: DemoRequestCount
     private let tools: [any Tool]
     private let instructions: String
@@ -94,7 +104,8 @@ nonisolated private final class DemoScriptedSession: AskSession {
     }
 
     func stream(_ request: AskGenerationRequest) -> AsyncThrowingStream<AskReplySnapshot, any Error> {
-        let reply = Self.replies[requests.next() % Self.replies.count]
+        let reply = request.prompt.contains(DemoScriptedWords.inShort)
+            ? Self.shortReply : Self.replies[requests.next() % Self.replies.count]
         entries.withLock { $0 = [] }
         let (snapshots, continuation) = AsyncThrowingStream<AskReplySnapshot, any Error>.makeStream()
         let task = Task {

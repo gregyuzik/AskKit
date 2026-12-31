@@ -666,6 +666,43 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         waitForTheFollowUpsOverTheComposer(in: app)
     }
 
+    /// **An answer that goes on growing as the thread sets off for its end is
+    /// all over the composer once the thread rests.** The second answer's cards
+    /// are what first runs past a phone's screen, and the last line of one of
+    /// them comes when the thread has been asked down to its end and hasn't
+    /// drawn a frame of the way there. In tabs, as a host usually has Ask, with
+    /// the composer's face in the slot where there is one, and on to a fourth
+    /// turn, which runs past an iPad's screen too.
+    ///
+    /// The failure it guards: `AskThreadGlide`'s, where the first step went from
+    /// where the thread had been, undid what the scroll view had done by itself,
+    /// and read as the reader's own scroll. The follow-up rested 222 pt too low,
+    /// under the tab bar.
+    @MainActor
+    func testAnAnswerThatGoesOnGrowingRestsOverTheComposer() {
+        let app = launch(with: [DemoLaunchArgument.scriptedStream, DemoLaunchArgument.tabs]
+            + (runsOnAnIPad ? [] : [DemoLaunchArgument.slot]))
+        let field = app.textFields[Ids.field]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        let resting = runsOnAnIPad ? field : element(Ids.slotField, in: app)
+        for turn in 1...4 {
+            resting.tap()
+            let words = ["Question \(turn)", DemoScriptedWords.inShort] + (turn > 1 ? [DemoScriptedWords.lateLine] : [])
+            let asked = words.joined(separator: ", ")
+            enter(asked, into: field)
+            app.buttons[Ids.send].tap()
+            // Under this turn's own question. Answers can't be counted: the
+            // thread is lazy, and lets go of the first ones as it grows.
+            _ = restingReadings(
+                "Turn \(turn), its follow-up over the composer", within: turnTimeout,
+                reading: {
+                    [frame(of: question(asked, in: app)), lowestFrame(of: [Ids.followUps], in: app), frame(of: resting)]
+                },
+                where: { $0[1].minY > $0[0].maxY && $0[1].maxY <= $0[2].minY }
+            )
+        }
+    }
+
     /// Wait for the newest answer's follow-ups to come to rest between the
     /// navigation bar and the composer, all of them in view.
     @MainActor
@@ -1308,10 +1345,12 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// reading as though it were the place.
     @MainActor
     private func restingReadings(
-        _ what: String, reading read: () -> [CGRect], where endsHere: ([CGRect]) -> Bool = { _ in true },
+        _ what: String, within timeout: TimeInterval? = nil,
+        reading read: () -> [CGRect], where endsHere: ([CGRect]) -> Bool = { _ in true },
         file: StaticString = #filePath, line: UInt = #line
     ) -> [CGRect] {
-        let deadline = Date().addingTimeInterval(uiTimeout)
+        let timeout = timeout ?? uiTimeout
+        let deadline = Date().addingTimeInterval(timeout)
         var last = read()
         while Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.15))
@@ -1319,7 +1358,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             if endsHere(now), Self.agree(now, last) { return now }
             last = now
         }
-        XCTFail("\(what): not at rest there within \(Int(uiTimeout)) s. Last read \(last).", file: file, line: line)
+        XCTFail("\(what): not at rest there within \(Int(timeout)) s. Last read \(last).", file: file, line: line)
         return last
     }
 

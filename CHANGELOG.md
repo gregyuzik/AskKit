@@ -191,6 +191,10 @@ hand-offs say that they were opened, as before.
   dropped the second step, logged "onChange(of: Date) action tried to update multiple times per frame", and put the
   thread back, which ended the glide short of the new card. It takes one step for each frame now, and the same warning
   about an answer's words (`Array<AskRevealChunk>`) is gone too.
+- **And as the rest of an answer lands before the thread has set off.** On a busy phone the follow-ups, or a host's
+  card, could come between an answer's tiles and the first frame of the thread's way down to them. The scroll view had
+  then taken the thread to its end by itself, the first step took it back up, and it rested there with the last of the
+  answer under the composer and the tab bar. The thread goes on from where it is now.
 - **On Vision Pro a card's second button can be read.** Not Now and Undo were white on white, and so were Show
   Options and the button that opens a card's sheet again; Try Again was filled with a tint the host set. They have
   the system's own look there now. iPhone, iPad and Mac are as they were.

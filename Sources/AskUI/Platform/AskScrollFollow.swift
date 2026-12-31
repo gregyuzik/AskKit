@@ -605,7 +605,8 @@ final class AskScrollFollow {
         // **Not a step of a glide back up**, which a thread that got shorter
         // under its end takes. On the way down a glide never steps up, so a
         // step up then is the reader's, by a wheel, VoiceOver or a status bar
-        // that reported no hold, and the glide is let go.
+        // that reported no hold, and the glide is let go. So is one from its
+        // end, before the frame it is over with.
         //
         // **Nor a step the scroll view takes as the thread is resized.** An
         // iPhone 18 Pro simulator turned on its side reported the new width at
@@ -626,7 +627,7 @@ final class AskScrollFollow {
             ? min(footDistanceAsLeft, geometry.distanceFromContentFoot)
             : geometry.distanceFromContentFoot
         barMoved(geometry)
-        let scrolledUp = (glide.map { $0.velocity > 0 } ?? true)
+        let scrolledUp = (glide.map { $0.velocity > 0 || $0.isAtEnd } ?? true)
             && !isResizing(at: now)
             && (lastGeometry.map(geometry.readerScrolledUp(from:)) ?? false)
         if scrolledUp { endGlide() }
@@ -743,13 +744,15 @@ final class AskScrollFollow {
     }
 
     /// Sets off for the thread's end, or goes on there: a glide under way reads
-    /// the end again at every step, so a growth on the way needs nothing.
+    /// the end again at every step, and isn't over before it has read the
+    /// growth that asked again (`AskThreadGlide.askedAgain()`).
     ///
     /// Not while the reader is scrolling, who would be pulled along. With
     /// `atOnce` it is there in one step (`AskThreadGlide.goesAtOnce`).
     func glideToEnd(atOnce: Bool = false) {
-        guard glide == nil, isScrollable, !isReaderScrolling, let lastGeometry else { return }
-        glide = AskThreadGlide(from: lastGeometry.offset, atOnce: atOnce)
+        glide?.askedAgain()
+        guard glide == nil, isScrollable, !isReaderScrolling, lastGeometry != nil else { return }
+        glide = AskThreadGlide(atOnce: atOnce)
         isGliding = true
     }
 
@@ -761,10 +764,10 @@ final class AskScrollFollow {
             return nil
         }
         let end = lastGeometry.offset + lastGeometry.distanceFromContentFoot
-        let hasArrived = glide.step(to: end, after: seconds)
+        let next = glide.step(from: lastGeometry.offset, to: end, after: seconds)
         self.glide = glide
-        if hasArrived { endGlide() }
-        return glide.offset + lastGeometry.insetTop
+        if glide.hasArrived { endGlide() }
+        return next + lastGeometry.insetTop
     }
 
     /// Leaves the thread where it is.

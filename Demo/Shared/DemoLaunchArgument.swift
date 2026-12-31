@@ -59,7 +59,8 @@ nonisolated enum DemoLaunchArgument {
     /// Answer every question with a fixed answer written a few characters at a
     /// time, after a search of the demo's own things (`DemoScriptedSeam`): the
     /// same stream every time, at the on-device model's pace, with no model.
-    /// "Mark … as lent" is an order, and has its card.
+    /// "Mark … as lent" is an order, and has its card, and `DemoScriptedWords`
+    /// has what a question can ask of its answer.
     ///
     /// For what only shows while an answer is written, such as how the thread
     /// moves under it, which a real model writes differently each time and
@@ -275,6 +276,19 @@ nonisolated enum DemoAssistantWords {
     /// The evidence line under an answer one of the assistant's tools
     /// grounded (`DemoAssistantDomain.evidence(for:)`).
     static let fromItsTools = "From this app's tools"
+}
+
+/// What a question can ask of its answer under
+/// `DemoLaunchArgument.scriptedStream`, declared once for the reason
+/// `DemoLaunchArgument` is.
+nonisolated enum DemoScriptedWords {
+    /// An answer of a few lines (`DemoScriptedSeam`).
+    static let inShort = "in short"
+    /// A payload card whose last line comes two updates of the screen after it
+    /// (`DemoSpanCard`), as in a host's card that measures itself first: the
+    /// answer grows once more when the thread has been asked down to its end
+    /// and hasn't drawn a frame of the way there.
+    static let lateLine = "with a late line"
 }
 
 /// The demo's two domains, as the reader switches between them
