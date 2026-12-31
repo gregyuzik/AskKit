@@ -128,7 +128,7 @@ nonisolated extension AskOrderDesk {
     /// watching everything", as it writes "Ulysses" for a service nobody has.
     /// Which of the two it is, is for the model to say (house rule 7), beside
     /// nothing but these actions. "It", where the thread was on something, is
-    /// told in the same way. That takes a generation, which no other order does.
+    /// told in the same way. That takes a generation, for such an order alone.
     nonisolated(nonsending) func isForNothingNamed(
         _ left: [AskOrder], called name: String, asked: (question: AskOrderQuestion, reply: String)? = nil
     ) async throws -> Bool? {
