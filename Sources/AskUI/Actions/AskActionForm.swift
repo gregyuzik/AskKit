@@ -31,21 +31,23 @@ final class AskActionForm {
     private(set) var refusal: String?
     /// The card is being made, or is up: a second tap does nothing.
     private(set) var isGoingOn = false
+    /// How often the form has been left, by which what was under way when it was
+    /// goes no further.
+    @ObservationIgnored private var timesLeft = 0
 
     /// What the app refuses of one value, by its need's name.
     private var refused: [String: String] = [:]
     /// What to say of a thing that went while the form was open, by its need's
     /// name, until another is chosen.
     private var gone: [String: String] = [:]
-    /// The app has been asked about what the form opened with.
+    /// The app has been asked about the thing chosen, or about what the form
+    /// opened with: until it has, the other values are the last thing's.
     private(set) var isRead = false
     /// What the action would change, as it is now
     /// (`AskActionList.valuesNow(for:)`).
     private var now: [String: AskActionValue] = [:]
     /// The names of what the reader chose, which nothing read later replaces.
     @ObservationIgnored private var chosen: Set<String> = []
-    /// The form has been left, and what was under way goes no further.
-    @ObservationIgnored private(set) var isClosed = false
     /// The app's actions as they are now.
     @ObservationIgnored private let actions: () -> AskChatActions?
     /// Puts the card on the thread, and says whether it is there.
@@ -79,6 +81,15 @@ final class AskActionForm {
         refused[name] = nil
         gone[name] = nil
         refusal = nil
+        if let need = needs.first(where: { $0.name == name }), whatIsNowDepends(on: need) { isRead = false }
+    }
+
+    /// Whether another choice for `need` can change what the action starts from
+    /// (`AskAction.startingFrom(_:)`): its first value, or a thing. Not text,
+    /// which changes with each key.
+    private func whatIsNowDepends(on need: AskAnyNeed) -> Bool {
+        if case .text = need.kind { return false }
+        return needs.count > 1 && (need.kind.isThing || need.name == action.needs.first?.name)
     }
 
     /// Chooses these things for the need of this name: the one, or all of
@@ -115,12 +126,19 @@ final class AskActionForm {
     /// time one changes.
     func settle() async {
         guard let list = actions()?.list else { return }
-        let now = await list.valuesNow(for: request)
-        guard !Task.isCancelled else { return }
+        let read = request
+        let now = await list.valuesNow(for: read)
+        let thingsNow = await things(in: now)
+        guard !Task.isCancelled, read == request else { return }
         self.now = now
         for need in needs where !chosen.contains(need.name) {
-            let value = now[need.name] ?? (need.isOptional ? nil : need.kind.opensOn)
-            if values[need.name] != value { values[need.name] = value }
+            if need.kind.isThing {
+                things[need.name] = thingsNow[need.name]
+                values[need.name] = need.kind.value(of: thingsNow[need.name] ?? [])
+            } else {
+                let value = now[need.name] ?? (need.isOptional ? nil : need.kind.opensOn)
+                if values[need.name] != value { values[need.name] = value }
+            }
         }
 
         let asked = request
@@ -128,11 +146,13 @@ final class AskActionForm {
         // With nothing chosen, what is refused is the action, and no value's.
         if await list.refusal(knowing: AskActionRequest(action: action.id)) == nil {
             for need in needs {
-                guard let value = asked.values[need.name] else { continue }
+                // One it can't be at all is the form's to say, not the app's.
+                guard let value = asked.values[need.name], need.takes(value) else { continue }
                 found[need.name] = await list.refusal(knowing: AskActionRequest(action: action.id, values: [need.name: value]))?.line
             }
         }
-        let whole = found.isEmpty ? await list.refusal(knowing: asked)?.line : nil
+        let fits = needs.allSatisfy { need in asked.values[need.name].map(need.takes) ?? true }
+        let whole = found.isEmpty && fits ? await list.refusal(knowing: asked)?.line : nil
         // What was chosen since is asked about by its own reading.
         guard !Task.isCancelled, asked == request else { return }
         if refused != found { refused = found }
@@ -140,17 +160,36 @@ final class AskActionForm {
         if !isRead { isRead = true }
     }
 
+    /// The things among `values`, by their need's name, as the app lists them
+    /// now: only their names say on screen which they are.
+    private func things(in values: [String: AskActionValue]) async -> [String: [AskThing]] {
+        var things: [String: [AskThing]] = [:]
+        for need in needs where need.kind.isThing && !chosen.contains(need.name) {
+            let ids = switch values[need.name] {
+            case .text(let id): [id]
+            case .list(let ids): ids
+            default: [String]()
+            }
+            guard !ids.isEmpty else { continue }
+            let listed = await need.things()
+            things[need.name] = ids.compactMap { id in listed.first { $0.id == id } }
+        }
+        return things
+    }
+
     /// Whether the card can be asked for: everything the action can't do
     /// without is there, nothing is refused, and it would change something.
-    var canGoOn: Bool {
-        isRead && !isGoingOn && refused.isEmpty && refusal == nil && !changesNothing
+    var canGoOn: Bool { !isGoingOn && isReady }
+
+    private var isReady: Bool {
+        isRead && refused.isEmpty && refusal == nil && !changesNothing
             && needs.allSatisfy { need in values[need.name].map(need.takes) ?? need.isOptional }
     }
 
     /// Everything the app says it would change reads so already.
     private var changesNothing: Bool {
-        let told = needs.filter { now[$0.name] != nil && !$0.kind.isThing }
-        return !told.isEmpty && needs.allSatisfy { $0.kind.isThing || now[$0.name] != nil && now[$0.name] == values[$0.name] }
+        needs.contains { now[$0.name] != nil }
+            && needs.allSatisfy { need in now[need.name].map { $0 == values[need.name] } ?? need.kind.isThing }
     }
 
     private var request: AskActionRequest { AskActionRequest(action: action.id, values: values) }
@@ -159,19 +198,29 @@ final class AskActionForm {
 
     /// Puts the action's card on the thread, or says here why there is none:
     /// a thing gone since it was chosen, or what the action's own check says.
-    /// Whether the card is there.
-    func goOn() async -> Bool {
-        guard canGoOn else { return false }
+    ///
+    /// - Parameter settlingFirst: whether the app has yet to be asked about what
+    ///   is chosen, as where a tap on a thing is all there was to do.
+    /// - Returns: whether the card is there, and so is the reader. One who left
+    ///   while it was being made gets none, and one who left as it went up is
+    ///   led nowhere by it.
+    func goOn(settlingFirst: Bool = false) async -> Bool {
+        guard !isGoingOn, settlingFirst || canGoOn else { return false }
+        let timesLeft = timesLeft
         isGoingOn = true
-        let isThere = await putTheCardUp()
+        if settlingFirst { await settle() }
+        var isThere = false
+        if timesLeft == self.timesLeft, isReady { isThere = await putTheCardUp(unlessLeftSince: timesLeft) }
+        guard timesLeft == self.timesLeft else { return false }
         if !isThere { isGoingOn = false }
         return isThere
     }
 
-    private func putTheCardUp() async -> Bool {
+    private func putTheCardUp(unlessLeftSince timesLeft: Int) async -> Bool {
         for need in needs {
             guard let chosen = things[need.name], !chosen.isEmpty else { continue }
             let there = Set(await need.things().map(\.id))
+            guard timesLeft == self.timesLeft else { return false }
             guard let gone = chosen.first(where: { !there.contains($0.id) }) else { continue }
             choose(chosen.filter { there.contains($0.id) }, for: need)
             self.gone[need.name] = AskActionLines.gone(gone.title)
@@ -180,16 +229,22 @@ final class AskActionForm {
         do {
             let card = try await (actions()?.list ?? AskActionList {}).proposal(for: request)
             // The app can take a while to answer, and the reader can have left.
-            guard !isClosed else { return false }
+            guard timesLeft == self.timesLeft else { return false }
             return await offer(card, needs.flatMap { things[$0.name] ?? [] }.map(\.title))
         } catch {
+            guard timesLeft == self.timesLeft else { return false }
             refusal = (error as? AskActionFailure ?? AskActionFailure()).line
             return false
         }
     }
 
-    /// The reader has left the form, and no card comes of it.
-    func close() { isClosed = true }
+    /// The reader has gone back from the page they went on from, or closed the
+    /// list: no card comes of what was under way, and the form can be gone on
+    /// with again.
+    func leave() {
+        timesLeft += 1
+        isGoingOn = false
+    }
 
     // MARK: - The things to choose from
 

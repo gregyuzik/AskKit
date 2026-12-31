@@ -49,7 +49,11 @@ struct AskActionsSheet<Domain: AskDomain>: View {
         // asks, and a list asks for no height (`AskThreadHistorySheet`).
         .frame(minWidth: 420, idealWidth: 480, minHeight: 340, idealHeight: 480)
         #endif
-        .onDisappear { form?.close() }
+        // Back from the page they went on from, while the app was answering.
+        .onChange(of: path) { before, now in
+            if now.count < before.count, form?.isGoingOn == true { form?.leave() }
+        }
+        .onDisappear { form?.leave() }
     }
 
     @ViewBuilder
@@ -65,17 +69,14 @@ struct AskActionsSheet<Domain: AskDomain>: View {
     }
 
     private func choose(_ action: AskAnyAction) {
-        form?.close()
+        form?.leave()
         let form = AskActionForm(
             action, from: { [store] in store.domain.chatActions },
             offer: { [store] card, titles in await store.offer(card, about: titles) != nil }
         )
         self.form = form
         guard let first = form.needs.first else {
-            Task {
-                await form.settle()
-                await goOn(with: form)
-            }
+            Task { await goOn(with: form, settlingFirst: true) }
             return
         }
         path = [first.kind.isThing && !first.isOptional ? .things(first.name, of: form, leadsOn: true) : .form(form)]
@@ -86,25 +87,23 @@ struct AskActionsSheet<Domain: AskDomain>: View {
     /// in.
     private func chose(in form: AskActionForm, leadsOn: Bool) {
         if !leadsOn {
-            path.removeLast()
+            // Once, though a second tap can come before the list has gone.
+            if case .things = path.last { path.removeLast() }
         } else if form.needs.count > 1 {
             path.append(.form(form))
         } else {
-            Task {
-                await form.settle()
-                await goOn(with: form)
-            }
+            Task { await goOn(with: form, settlingFirst: true) }
         }
     }
 
-    private func goOn(with form: AskActionForm) async {
-        if await form.goOn() {
-            // Closed as the card was on its way: it is on the thread, and opens
-            // nothing the reader has turned away from.
-            guard !form.isClosed else { return }
+    private func goOn(with form: AskActionForm, settlingFirst: Bool = false) async {
+        let page = path
+        if await form.goOn(settlingFirst: settlingFirst) {
             if let turn = store.turns.last { onCard(turn) }
             return dismiss()
         }
+        // Nothing is said of what the reader has turned away from.
+        guard self.form === form, path == page else { return }
         // The form's own page says it under what it is about.
         if case .form = path.last { return }
         guard let why = form.refusal ?? form.refusals.values.first else { return }

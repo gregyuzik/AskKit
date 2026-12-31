@@ -28,7 +28,7 @@ struct AskNeedControl: View {
             if Self.isStepped(range, isWhole: isWhole) {
                 stepper(range)
             } else {
-                AskNumberField(question: question, value: value?.number) { choose($0.map(AskActionValue.number)) }
+                AskNumberField(question: question, range: range, value: value?.number) { choose($0.map(AskActionValue.number)) }
             }
         case .length(let range):
             AskLengthPicker(range: range, length: length ?? AskLengthUnit.opensOn(range), question: question) { choose(.length($0)) }
@@ -198,6 +198,7 @@ private struct AskLengthPicker: View {
 /// A number to type, read as the reader's language writes one.
 private struct AskNumberField: View {
     let question: String
+    let range: ClosedRange<Double>
     let value: Double?
     let onChange: (Double?) -> Void
 
@@ -208,16 +209,26 @@ private struct AskNumberField: View {
             .labelsHidden()
             .accessibilityLabel(question)
             #if !os(macOS)
-            .keyboardType(.decimalPad)
+            // The pad of digits has no minus.
+            .keyboardType(range.lowerBound < 0 ? .numbersAndPunctuation : .decimalPad)
             #endif
             .onChange(of: value, initial: true) { _, value in
-                guard let value, read != value else { return }
-                text = value.formatted(.number.grouping(.never))
+                guard let value, AskNumberText.number(in: text) != value else { return }
+                text = AskNumberText.text(value)
             }
-            .onChange(of: text) { if read != value { onChange(read) } }
+            .onChange(of: text) {
+                let read = AskNumberText.number(in: text)
+                if read != value { onChange(read) }
+            }
     }
+}
 
-    private var read: Double? { try? Double(text, format: .number) }
+/// A number as the reader's language writes it, and read back the same: a form
+/// that rounded what it opens on would offer that as a change.
+nonisolated enum AskNumberText {
+    static func text(_ number: Double) -> String { number.formatted(.number.grouping(.never).precision(.significantDigits(1...17))) }
+
+    static func number(in text: String) -> Double? { try? Double(text, format: .number) }
 }
 
 /// Text to type, held to the length the action takes.

@@ -71,6 +71,32 @@ import Testing
             )
         }
 
+        var notes = ["dune": "Sandy"]
+        var shelves = ["dune": "attic", "emma": "gone"]
+
+        /// Opens on the book's note, and refuses nothing.
+        nonisolated var note: AskAction<(String, String), String> {
+            AskAction(
+                id: "note", title: "Note", systemImage: "note", needs: .all(book, .text("note")),
+                change: { _, _ in .changed("Noted.", undo: "") }, undo: { _ in .undone }
+            )
+            .startingFrom { @MainActor [self] in notes[$0] }
+        }
+
+        /// Opens on the shelf a book is on, which is a thing too.
+        nonisolated var move: AskAction<(String, String), String> {
+            AskAction(
+                id: "move", title: "Move", systemImage: "books.vertical",
+                needs: .all(book, .thing("shelf").listed { [AskThing("attic", "Attic"), AskThing("hall", "Hall")] }),
+                change: { _, _ in .changed("Moved.", undo: "") }, undo: { _ in .undone }
+            )
+            .startingFrom { @MainActor [self] in shelves[$0] }
+        }
+
+        nonisolated var goal: AskAction<Int, String> {
+            AskAction(id: "goal", title: "Goal", systemImage: "flag", needs: .number("goal", in: 1...100), change: { _ in .changed("Set.", undo: "") }, undo: { _ in .undone })
+        }
+
         nonisolated var clear: AskAction<Void, String> {
             AskAction(id: "clear", title: "Clear", systemImage: "trash", needs: .nothing, change: { .changed("Cleared.", undo: "") }, undo: { _ in .undone })
         }
@@ -93,6 +119,9 @@ import Testing
                 delete
                 pickTheme
                 pickSeasons
+                note
+                move
+                goal
                 clear
                 quiet
                 rate
@@ -223,7 +252,62 @@ import Testing
         #expect(cards.cards.first?.card.payload(as: AskActionRequest.self)?.values.isEmpty == true)
     }
 
+    /// The note on screen is Dune's until the app has been asked for Emma's, so
+    /// it isn't Emma's to be given.
+    @Test func anotherThingWaitsForWhatIsNowOfIt() async throws {
+        let form = try form("note")
+        choose("dune", in: form)
+        await form.settle()
+        form.choose(.text("Sandier"), for: "note")
+        form.choose(.text("Sandy"), for: "note")
+        choose("emma", in: form)
+        #expect(!form.canGoOn)
+        await form.settle()
+        #expect(form.values["note"] == .text("Sandy") && form.canGoOn, "The reader's own words stay.")
+
+        let untouched = try self.form("note")
+        choose("dune", in: untouched)
+        await untouched.settle()
+        #expect(untouched.values["note"] == .text("Sandy"))
+        choose("emma", in: untouched)
+        #expect(!untouched.canGoOn)
+        await untouched.settle()
+        #expect(untouched.values["note"] == nil && !untouched.canGoOn)
+    }
+
+    /// What the action starts from can be a thing, which the form shows by its
+    /// name, and one that is no more is nothing chosen.
+    @Test func aThingThatIsNowIsCalledByItsName() async throws {
+        let form = try form("move")
+        choose("dune", in: form)
+        await form.settle()
+        #expect(form.values["shelf"] == .text("attic") && form.things["shelf"]?.map(\.title) == ["Attic"])
+        #expect(!form.canGoOn, "It is there already.")
+        form.choose([AskThing("hall", "Hall")], for: form.needs[1])
+        await form.settle()
+        #expect(form.canGoOn)
+
+        let gone = try self.form("move")
+        choose("emma", in: gone)
+        await gone.settle()
+        #expect(gone.values["shelf"] == nil && !gone.canGoOn)
+    }
+
     // MARK: - What the app refuses
+
+    /// What a number can be is the form's to say, and the app isn't asked about
+    /// one it can't.
+    @Test func aNumberOutOfRangeIsNoRefusalOfTheApps() async throws {
+        let form = try form("goal")
+        form.choose(.number(500), for: "goal")
+        await form.settle()
+        #expect(form.refusals.isEmpty && form.refusal == nil && !form.canGoOn)
+    }
+
+    @Test(arguments: [1.23456, 0.1 + 0.2, -20, 1_500_000.5, 0.000_001])
+    func aNumberIsWrittenAsItIs(number: Double) {
+        #expect(AskNumberText.number(in: AskNumberText.text(number)) == number)
+    }
 
     @Test func aRefusalIsSaidWhereItIsAndGoesWithTheNextChoice() async throws {
         let form = try form("lend")
@@ -320,10 +404,26 @@ import Testing
         books.listing.parks.withLock { $0 = true }
         async let going = form.goOn()
         await books.listing.isParked()
-        form.close()
+        form.leave()
         books.listing.release()
         #expect(await going == false)
         #expect(cards.cards.isEmpty)
+        // Come back to, it goes on as before.
+        #expect(form.canGoOn)
+        #expect(await form.goOn())
+    }
+
+    /// The tap on a thing that is all an action needs is the way on, and Back
+    /// is the way off it, though the app has yet to answer.
+    @Test func aTapThatLeadsOnIsLeftByGoingBack() async throws {
+        let form = try form("clear")
+        cards.park.parks.withLock { $0 = true }
+        async let going = form.goOn(settlingFirst: true)
+        await cards.park.isParked()
+        #expect(await form.goOn(settlingFirst: true) == false, "A second tap does nothing.")
+        form.leave()
+        cards.park.release()
+        #expect(await going == false, "The card is there, and the reader isn't.")
     }
 
     /// The chat closed under it: the form is still there to be tapped again.
@@ -340,7 +440,7 @@ import Testing
     // MARK: - What the list shows
 
     @Test func anActionOnThingsNobodyListsIsntOffered() {
-        #expect(AskChatActions(books.list).choosable(opens: true).map(\.id) == ["lend", "delete", "theme", "seasons", "clear", "quiet"])
+        #expect(AskChatActions(books.list).choosable(opens: true).map(\.id) == ["lend", "delete", "theme", "seasons", "note", "move", "goal", "clear", "quiet"])
     }
 
     @Test func onlyOneThingIsChosenByATap() throws {
