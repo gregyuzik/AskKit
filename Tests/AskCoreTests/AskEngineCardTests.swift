@@ -15,7 +15,7 @@ extension AskEngineTests {
     private static let waiting = "A card offered this: Lend Rumours to Sam (Lend). It has not been confirmed, so nothing has changed."
 
     private func makeDeviceEngine(
-        domain: FakeDomain = FakeDomain(), clock: TestClock? = nil
+        domain: FakeDomain = FakeDomain(), clock: TestClock = TestClock()
     ) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink) {
         let (engine, seam, log) = makeEngine(domain: domain, states: [.serving(.onDevice)], clock: clock)
         let session = seam.session(for: .onDevice)
@@ -412,7 +412,7 @@ extension AskEngineTests {
             model: ScriptedModel(responses: [], calling: calling, requests: requests), bridge: domain.bridge,
             status: AskModelStatus()
         )
-        let engine = AskEngine(domain: domain, seam: seam, log: FakeLogSink(), clock: .continuous, warmsBetweenTurns: false)
+        let engine = AskEngine(domain: domain, seam: seam, log: FakeLogSink(), clock: .standing, warmsBetweenTurns: false)
         let first = await record(engine.ask("Add Rumours."))
         #expect(first.answer?.proposal?.title == "Add 0" && first.answer?.text == "")
         #expect(calling.modes.count == 2, "a step that searched, one that offered, and none to write")

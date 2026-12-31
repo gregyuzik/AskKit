@@ -4,6 +4,10 @@ import Testing
 
 @testable import AskCore
 
+/// Whoever holds the gate until a test lets it go holds it with no watchdog
+/// the test could outlast (`Duration.pastTheTimeLimit`): at the default's
+/// 90 s, a loaded run would find the holder presumed wedged and the gate
+/// moved on.
 @Suite(.hangBackstop) struct AskGenerationGateTests {
 
     @Test func oneCallerRunsStraightThrough() async throws {
@@ -17,7 +21,7 @@ import Testing
     @Test func aHeldGenerationNeverRunsAndNeverWaits() async throws {
         let gate = AskGenerationGate()
         let hold = GateTestHold()
-        let holder = Task { try await AskGenerationGate.run(gate: gate) { await hold.hold() } }
+        let holder = Task { try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) { await hold.hold() } }
         try await spin("the holder to hold the gate") { hold.hasArrived }
         let ran = Mutex(false)
         await #expect(throws: AskInferenceHold.HeldError.self) {
@@ -69,7 +73,7 @@ import Testing
         // Holds until this test says so, and says when it has the generation
         // gate: the two facts a sleep would be guessing at.
         let holder = Task {
-            try await AskGenerationGate.run(gate: gate) {
+            try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) {
                 holding.withLock { $0 = true }
                 while !release.withLock({ $0 }) {
                     try await Task.sleep(for: .microseconds(500))
@@ -101,7 +105,7 @@ import Testing
         let release = Mutex(false)
         let holding = Mutex(false)
         let holder = Task {
-            try await AskGenerationGate.run(gate: gate) {
+            try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) {
                 holding.withLock { $0 = true }
                 while !release.withLock({ $0 }) {
                     try await Task.sleep(for: .microseconds(500))
@@ -197,7 +201,7 @@ import Testing
         let bodyReturned = Mutex(false)
         let order = Mutex<[String]>([])
         let holder = Task {
-            try await AskGenerationGate.run(gate: gate) {
+            try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) {
                 // The task a session's stream runs its generation in, deaf to
                 // the cancellation that stops its reader.
                 let producer = Task {
@@ -255,7 +259,9 @@ import Testing
     /// never runs beside one there.
     @Test func thePublicRunWaitsAtTheSharedGate() async throws {
         let held = GateTestHold()
-        let holder = Task { try await AskGenerationGate.run(gate: .shared) { await held.hold() } }
+        let holder = Task {
+            try await AskGenerationGate.run(gate: .shared, deadline: .pastTheTimeLimit) { await held.hold() }
+        }
         try await spin("the holder to hold the shared gate") { held.hasArrived }
         let entered = Mutex(false)
         let host = Task { try await AskGenerationGate.run { entered.withLock { $0 = true } } }

@@ -5,7 +5,7 @@ import Testing
 @testable import AskCore
 
 /// An action on a card: offered, confirmed and undone through its list.
-struct AskActionCardTests {
+@Suite(.hangBackstop) struct AskActionCardTests {
     /// A shelf of one book.
     @MainActor private final class Shelf {
         var borrower: String?

@@ -5,22 +5,26 @@ import Testing
 
 /// **One generation, with no engine and no thread behind it**: what it hands
 /// back says all the engine has to know, what became of its session included.
-struct AskGenerationTests {
+@Suite(.hangBackstop) struct AskGenerationTests {
     private typealias Stream = AsyncThrowingStream<AskTurnEvent<FakeRow>, any Error>
 
     /// What one generation of `script` on device gave its turn, or threw, and
-    /// what the reader's stream carried.
+    /// what the reader's stream carried. Its turn's deadline is on a clock
+    /// that stands still: with no engine, whose actor a generation runs on in
+    /// an app, each of its steps waits its turn on the main actor behind the
+    /// rest of the run, which outlasted 45 s of the wall clock under load.
     private func generate(
         _ script: FakeSession.Script, domain: FakeDomain = FakeDomain()
     ) async throws -> (result: Result<AskGenerated<FakeRow>, any Error>, recording: TurnRecording, stats: AskTurnStats?) {
         let seam = FakeSeam(status: AskModelStatus(), bridge: domain.bridge)
         let log = FakeLogSink()
-        let setup = AskEngineSetup(domain: domain, seam: seam, log: log, clock: .continuous)
+        let clock = AskClock.standing
+        let setup = AskEngineSetup(domain: domain, seam: seam, log: log, clock: clock)
         let maker = AskSessionMaker(
             setup: setup, checks: AskDomainChecks(AskDomainMistakeLog(osLog: AskOSLogSink(subsystem: "AskKit.tests"), log: log))
         )
         seam.session(for: .onDevice).script(script)
-        let started = ContinuousClock().now
+        let started = clock.now()
         let deadline = started + domain.turnDeadline
         let open = try #require(try await maker.make(for: .onDevice, isConversation: true, deadline: deadline))
         let (stream, continuation) = Stream.makeStream()

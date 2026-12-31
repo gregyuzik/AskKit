@@ -919,7 +919,9 @@ struct AppleAskSessionTests {
     /// on-device generation waits for that task, not for the loop.
     @Test func aStoppedStreamHoldsTheGenerationGateUntilItsGenerationReturns() async throws {
         let gate = AskGenerationGate()
-        let seam = AppleModelSeam(status: AskModelStatus(), privateCloudCompute: .undeclared, gate: gate)
+        let seam = AppleModelSeam(
+            status: AskModelStatus(), privateCloudCompute: .undeclared, gate: gate, holderDeadline: .pastTheTimeLimit
+        )
         let unwinding = GateTestHold()
         let session = makeUnwindingSession(unwinding)
         let readerStopped = Mutex(false)
@@ -955,7 +957,9 @@ struct AppleAskSessionTests {
     /// holds it until the generation underneath has returned.
     @Test func anAbandonedRefinePassHoldsTheGenerationGateUntilItsGenerationReturns() async throws {
         let gate = AskGenerationGate()
-        let seam = AppleModelSeam(status: AskModelStatus(), privateCloudCompute: .undeclared, gate: gate)
+        let seam = AppleModelSeam(
+            status: AskModelStatus(), privateCloudCompute: .undeclared, gate: gate, holderDeadline: .pastTheTimeLimit
+        )
         let unwinding = GateTestHold()
         let pass = AskGatedSession(base: makeUnwindingSession(unwinding), seam: seam, onDevice: true) {}
         let reader = Task {
@@ -1014,7 +1018,9 @@ struct AppleAskSessionTests {
         let session = AppleAskSession(
             session: inner, toolCalls: toolCalls, contextSize: 4096, answerCap: nil, planCap: nil
         ) { instructions in LanguageModelSession(model: model, instructions: instructions) }
-        let seam = AppleModelSeam(status: AskModelStatus(), privateCloudCompute: .undeclared, gate: tool.gate)
+        let seam = AppleModelSeam(
+            status: AskModelStatus(), privateCloudCompute: .undeclared, gate: tool.gate, holderDeadline: .pastTheTimeLimit
+        )
         return (AskGatedSession(base: session, seam: seam, onDevice: onDevice) {}, inner)
     }
 
@@ -1080,7 +1086,7 @@ struct AppleAskSessionTests {
     @Test func aPrivateCloudTurnsToolWaitsAtTheGenerationGate() async throws {
         let gate = AskGenerationGate()
         let running = GateTestHold()
-        let app = Task { try await AskGenerationGate.run(gate: gate) { await running.hold() } }
+        let app = Task { try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) { await running.hold() } }
         try await spin("the app's generation to start") { running.hasArrived }
         let entered = Mutex<[Bool]>([])
         let (turn, _) = makeAskingTurn(AskingTool(gate: gate) {} duringItsGeneration: {
@@ -1306,7 +1312,7 @@ nonisolated struct AskingTool: Tool {
 
     func call(arguments: ScriptedSearch.Arguments) async throws -> String {
         try await beforeAsking()
-        return try await AskGenerationGate.run(gate: gate) {
+        return try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) {
             await duringItsGeneration()
             let reply = try await LanguageModelSession(model: ScriptedModel(responses: []))
                 .respond(to: arguments.query, generating: AskProseReply.self)

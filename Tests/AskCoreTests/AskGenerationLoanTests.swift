@@ -5,7 +5,9 @@ import Testing
 /// A turn holds the generation gate until it has answered, and lends its
 /// place there to the tools its model calls. Here a turn is a body under the
 /// gate, and each call goes through `lending(_:)`, as `AskLimitedTool`'s do:
-/// `AppleAskSessionTests` has the same through a session.
+/// `AppleAskSessionTests` has the same through a session. No turn and no
+/// generation a test holds is presumed wedged, unless that is the test, as in
+/// `AskGenerationGateTests`.
 @Suite("A turn lends its tools its place at the generation gate", .hangBackstop)
 struct AskGenerationLoanTests {
     /// A model can call several tools at once, and the runtime takes one
@@ -14,11 +16,11 @@ struct AskGenerationLoanTests {
         let gate = AskGenerationGate()
         let first = GateTestHold()
         let order = Mutex<[String]>([])
-        try await AskGenerationGate.run(gate: gate) {
+        try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) {
             let turn = try #require(AskGenerationHolder.current)
             let one = Task {
                 try await turn.lending {
-                    try await AskGenerationGate.run(gate: gate) {
+                    try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) {
                         await first.hold()
                         order.withLock { $0.append("first") }
                     }
@@ -44,10 +46,10 @@ struct AskGenerationLoanTests {
     @Test func aCancelledToolLeavesItsTurnsQueue() async throws {
         let gate = AskGenerationGate()
         let first = GateTestHold()
-        try await AskGenerationGate.run(gate: gate) {
+        try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) {
             let turn = try #require(AskGenerationHolder.current)
             let one = Task {
-                try await turn.lending { try await AskGenerationGate.run(gate: gate) { await first.hold() } }
+                try await turn.lending { try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) { await first.hold() } }
             }
             try await spin("the first tool's generation to start") { first.hasArrived }
             let two = Task {
@@ -69,12 +71,12 @@ struct AskGenerationLoanTests {
         let unwinding = GateTestHold()
         // Whether the generation had ended when the model went on.
         let wentOn = Mutex<[Bool]>([])
-        try await AskGenerationGate.run(gate: gate) {
+        try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) {
             let turn = try #require(AskGenerationHolder.current)
             let call = Task {
                 try await turn.lending {
                     let generation = Task {
-                        try await AskGenerationGate.run(gate: gate) { await unwinding.hold() }
+                        try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) { await unwinding.hold() }
                     }
                     try await spin("the generation to start") { unwinding.hasArrived }
                     generation.cancel()
@@ -97,7 +99,7 @@ struct AskGenerationLoanTests {
         let gate = AskGenerationGate()
         let afterTheCall = GateTestHold()
         let order = Mutex<[String]>([])
-        let late = try await AskGenerationGate.run(gate: gate) {
+        let late = try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) {
             let turn = try #require(AskGenerationHolder.current)
             let late = await turn.lending {
                 Task {
@@ -122,10 +124,10 @@ struct AskGenerationLoanTests {
         let gate = AskGenerationGate()
         let unwinding = GateTestHold()
         let turn = Task {
-            try await AskGenerationGate.run(gate: gate) {
+            try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) {
                 let turn = try #require(AskGenerationHolder.current)
                 let tool = Task {
-                    try await turn.lending { try await AskGenerationGate.run(gate: gate) { await unwinding.hold() } }
+                    try await turn.lending { try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) { await unwinding.hold() } }
                 }
                 try await spin("the tool's generation to start") { unwinding.hasArrived }
                 return tool
@@ -153,7 +155,7 @@ struct AskGenerationLoanTests {
         let gate = AskGenerationGate()
         let afterTheTurn = GateTestHold()
         let order = Mutex<[String]>([])
-        let tool = try await AskGenerationGate.run(gate: gate) {
+        let tool = try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) {
             let turn = try #require(AskGenerationHolder.current)
             let tool = Task {
                 if !calledDuringTheTurn { await afterTheTurn.hold() }
@@ -198,7 +200,7 @@ struct AskGenerationLoanTests {
         behindAHolderOf gate: AskGenerationGate, _ order: borrowing Mutex<[String]>, _ release: () -> Void
     ) async throws {
         let next = GateTestHold()
-        let holder = Task { try await AskGenerationGate.run(gate: gate) { await next.hold() } }
+        let holder = Task { try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) { await next.hold() } }
         try await spin("the next holder to take the gate") { next.hasArrived }
         release()
         while await gate.queueDepth == 0, order.withLock({ $0 }).isEmpty { try await Task.sleep(for: .milliseconds(1)) }

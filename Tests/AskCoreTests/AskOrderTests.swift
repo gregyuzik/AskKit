@@ -9,7 +9,7 @@ import Testing
 
 /// An order's way to its card, with the forms the model fills in written out:
 /// what is known is offered, and what isn't is said or asked.
-struct AskOrderTests {
+@Suite(.hangBackstop) struct AskOrderTests {
     private let books = BookActions()
     /// It stands still, so a form never runs out of its few seconds, however
     /// busy the machine.

@@ -102,3 +102,18 @@ extension Trait where Self == TimeLimitTrait {
     /// longest loaded run measured.
     static var hangBackstop: Self { .timeLimit(.minutes(5)) }
 }
+
+extension Duration {
+    /// A deadline no test outlives, past `hangBackstop`: for a test that
+    /// isn't about the deadline, where the code it drives counts one on the
+    /// wall clock and takes no other (the generation gate's watchdog, the
+    /// store's read of the overview, `AskEval`). An engine takes a clock, so a
+    /// test hands it a `TestClock` instead.
+    ///
+    /// **A test's own waits count against such a deadline.** Between a call
+    /// and the test letting it go, the test waits its turn on the main actor
+    /// behind every other test of the run, so under load a deadline sized for
+    /// one call, 45 s for a turn or 90 s for a generation, passes while
+    /// nothing is slow but the run.
+    nonisolated static var pastTheTimeLimit: Duration { .seconds(3_600) }
+}

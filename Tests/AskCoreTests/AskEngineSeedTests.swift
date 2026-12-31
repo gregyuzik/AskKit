@@ -20,7 +20,7 @@ extension AskEngineTests {
 
     /// An on-device engine whose session seeds, as `AppleAskSession` does.
     private func makeSeedingEngine(
-        domain: FakeDomain = FakeDomain(), clock: TestClock? = nil
+        domain: FakeDomain = FakeDomain(), clock: TestClock = TestClock()
     ) -> (AskEngine<FakeDomain>, FakeSeam, FakeSession, FakeLogSink) {
         let (engine, seam, log) = makeEngine(
             domain: domain, states: [.down(.privateCloud, .notEntitled), .serving(.onDevice)], clock: clock

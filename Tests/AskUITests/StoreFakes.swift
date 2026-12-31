@@ -523,8 +523,10 @@ nonisolated class Park: @unchecked Sendable {
 /// until `release()`: a host's overview that counts its library over the
 /// network, or never returns.
 nonisolated final class OverviewHook: Park, @unchecked Sendable {
-    /// The domain's turn deadline (`UIDomain.turnDeadline`).
-    let deadline = Mutex<Duration>(.seconds(45))
+    /// The domain's turn deadline (`UIDomain.turnDeadline`), which the store
+    /// counts on the wall clock: one no test outlives, unless a test about it
+    /// sets another, so a read parked here waits for its test at any load.
+    let deadline = Mutex<Duration>(.pastTheTimeLimit)
     /// Whether each read ran on the main thread, in order.
     let ranOnTheMainThread = Mutex<[Bool]>([])
 

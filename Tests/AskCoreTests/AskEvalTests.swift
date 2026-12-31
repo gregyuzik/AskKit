@@ -14,10 +14,14 @@ import Testing
 /// apart.
 @Suite(.hangBackstop) struct AskEvalTests {
 
+    /// `AskEval` builds its engine on the wall clock, so the turn's deadline is
+    /// one no test outlives.
     private func makeEval(
         domain: FakeDomain = FakeDomain(),
         states: [AskTierState] = [.serving(.privateCloud), .serving(.onDevice)]
     ) -> (AskEval<FakeDomain>, FakeSeam) {
+        var domain = domain
+        domain.deadline = .pastTheTimeLimit
         let seam = FakeSeam(status: AskModelStatus(), states: states, bridge: domain.bridge)
         return (AskEval(domain: domain, seam: seam, log: FakeLogSink()), seam)
     }
@@ -195,7 +199,7 @@ import Testing
         let seam = FakeSeam(
             status: AskModelStatus(), states: [.serving(.privateCloud), .serving(.onDevice)], bridge: domain.bridge
         )
-        let thread = AskEngine(domain: domain, seam: seam, log: FakeLogSink())
+        let thread = AskEngine(domain: domain, seam: seam, log: FakeLogSink(), clock: .standing)
         let session = seam.session(for: .privateCloud)
         session.script(grounded("You own Rumours.", tiles: ["Rumours"]))
         _ = await record(thread.ask("what do I own?"))

@@ -22,7 +22,7 @@ extension AskEngineTests {
     private func makeWarmingEngine(
         domain: FakeDomain = FakeDomain(),
         states: [AskTierState] = device,
-        clock: TestClock? = nil
+        clock: TestClock = TestClock()
     ) -> (AskEngine<FakeDomain>, FakeSeam, FakeSession, FakeLogSink) {
         let (engine, seam, log) = makeEngine(
             domain: domain, states: states, clock: clock, warmsBetweenTurns: true

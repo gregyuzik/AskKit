@@ -999,7 +999,7 @@ nonisolated final class FakeSeam: AskModelSeam, @unchecked Sendable {
         defer { generationEnds.signal() }
         if onDevice { generationsGated.withLock { $0 += 1 } }
         guard onDevice, let gate else { return try await body() }
-        return try await AskGenerationGate.run(gate: gate) { try await body() }
+        return try await AskGenerationGate.run(gate: gate, deadline: .pastTheTimeLimit) { try await body() }
     }
 
     /// Wait, blocking the caller's thread, until a generation's body has
@@ -1348,6 +1348,14 @@ nonisolated final class FakeLogSink: AskLogSink, @unchecked Sendable {
 }
 
 // MARK: - Convenience
+
+extension AskClock {
+    /// A clock that stands still, for an engine, or a part of one, whose test
+    /// isn't about its deadline: the deadline never passes, however long a
+    /// loaded run takes. A test that has the deadline pass keeps the
+    /// `TestClock` and moves it.
+    static var standing: AskClock { AskClock(TestClock()) }
+}
 
 extension AskTierState {
     static func serving(_ tier: AskTier) -> AskTierState {

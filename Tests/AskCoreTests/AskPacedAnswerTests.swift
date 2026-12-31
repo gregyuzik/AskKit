@@ -11,8 +11,9 @@ import Testing
 /// failure or a stop.
 ///
 /// **The pace runs on a clock of its own** (`TestClock`), apart from the
-/// engine's, so a test moves one second of waiting at a time and nothing here
-/// races the wall clock.
+/// engine's, which stands still, so a test moves one second of waiting at a
+/// time, no turn's deadline passes under it, and nothing here races the wall
+/// clock.
 @Suite(.hangBackstop) @MainActor struct AskPacedAnswerTests {
 
     private func makeEngine(
@@ -20,7 +21,7 @@ import Testing
         states: [AskTierState] = [.serving(.onDevice)]
     ) -> (AskEngine<FakeDomain>, FakeSeam) {
         let seam = FakeSeam(status: AskModelStatus(), states: states, bridge: domain.bridge)
-        return (AskEngine(domain: domain, seam: seam, log: FakeLogSink()), seam)
+        return (AskEngine(domain: domain, seam: seam, log: FakeLogSink(), clock: .standing), seam)
     }
 
     private func grounded(_ text: String) -> FakeSession.Script {
