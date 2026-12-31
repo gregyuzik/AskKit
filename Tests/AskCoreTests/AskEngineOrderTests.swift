@@ -17,11 +17,12 @@ extension AskEngineTests {
     /// would run out of its few seconds on a busy machine.
     private func makeOrderEngine(
         _ books: BookActions, _ forms: [Result<String, any Error>]?,
-        states: [AskTierState] = [.serving(.onDevice)], clock: TestClock = TestClock()
+        states: [AskTierState] = [.serving(.onDevice)], clock: TestClock = TestClock(),
+        reading: AskOrderReading = .always, locale: Locale? = nil
     ) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink, FakeSeam) {
         var domain = FakeDomain()
-        domain.chatActions = books.actions
-        let (engine, seam, log) = makeEngine(domain: domain, states: states, clock: clock, warmsBetweenTurns: false)
+        domain.chatActions = AskChatActions(books.actions.list, uncovered: books.actions.uncovered, readsOrders: reading)
+        let (engine, seam, log) = makeEngine(domain: domain, states: states, clock: clock, warmsBetweenTurns: false, locale: locale)
         for tier in [AskTier.onDevice, .privateCloud] {
             let session = seam.session(for: tier)
             session.seeds.withLock { $0 = true }
@@ -106,6 +107,72 @@ extension AskEngineTests {
         let (engine, _, log, _) = makeOrderEngine(BookActions(), nil)
         #expect(await record(engine.ask("Clear the history.")).answer?.text == "Three of them.")
         #expect(log.picks.withLock { $0 }.map(\.outcome) == [.skipped(.unsupported)])
+    }
+
+    // MARK: - For which readers
+
+    /// Where no order is read, two turns and the card between them are what
+    /// they are in a domain with no actions: what each session is built from
+    /// and told, how many generations run, and a card a tool of the domain's
+    /// own puts up. Nothing the model reads names an action or that there are
+    /// any.
+    @Test(arguments: [AskOrderReading.never, .in("de", "ja")])
+    func aRequestThatIsntReadIsATurnWithNoActions(reading: AskOrderReading) async throws {
+        let rename = AskProposal(title: "Rename Rumours", actionLabel: "Rename")
+        var told: [[String]] = []
+        for actions in [nil, AskChatActions(BookActions().actions.list, uncovered: BookActions().actions.uncovered, readsOrders: reading)] {
+            var domain = FakeDomain()
+            domain.chatActions = actions
+            let (engine, seam, log) = makeEngine(
+                domain: domain, states: [.serving(.onDevice)], warmsBetweenTurns: false, locale: Locale(identifier: "en_GB")
+            )
+            let session = seam.session(for: .onDevice)
+            session.seeds.withLock { $0 = true }
+            session.forms.withLock { $0 = [picked("clear"), picked("undo")] }
+            session.script(.init(toolCallsAfter: 1, proposal: rename))
+            session.script(grounded("Undo is on its card."))
+            let card = await record(engine.ask("Rename Rumours."))
+            #expect(card.answer?.proposal == rename)
+            // No reading, so no undo in words either: it is the session's.
+            let undo = engine.ask("Undo that.", mode: .conversation, images: [], scope: nil, isStarter: false, undoable: [rename])
+            let answer = await record(undo)
+            #expect(answer.answer?.text == "Undo is on its card." && answer.answer?.proposal == nil)
+            #expect(session.formPrompts.withLock { $0 }.isEmpty)
+            #expect(log.picks.withLock { $0 }.map(\.outcome) == (actions == nil ? [] : [.skipped(.language), .skipped(.language)]))
+            let instructions = seam.instructionsSeen.withLock { $0 }, prompts = session.prompts.withLock { $0 }
+            #expect(!instructions.isEmpty && prompts.count == 2)
+            told.append(instructions + prompts + card.tiers.map(\.rawValue) + ["\(seam.generationsGated.withLock { $0 })"])
+        }
+        #expect(told[0] == told[1])
+        #expect(!told[1].joined().localizedStandardContains("Mark as Lent"))
+    }
+
+    /// The reader's language is the one the pick's instructions open with. A
+    /// language covers its regions, a region only itself, and a script is never
+    /// taken for the other.
+    @Test(arguments: [
+        ("de", "de_DE", true), ("de", "de_AT", true), ("de", "en_DE", false), ("de-AT", "de_DE", false),
+        ("pt-BR", "pt_BR", true), ("pt-BR", "pt", true), ("pt-BR", "pt_PT", false), ("pt", "pt_PT", true),
+        ("zh-Hans", "zh_CN", true), ("zh-Hans", "zh-Hans_SG", true), ("zh-Hans", "zh_TW", false),
+        ("zh-Hant", "zh_HK", true), ("zh-Hant", "zh-Hant_US", true), ("zh", "zh_TW", false),
+        ("no", "nb_NO", true), ("nb", "nn_NO", false), ("pt-BR", "pt_BR@rg=dezzzz", true)
+    ])
+    func aRequestIsReadInTheReadersLanguage(named: String, reader: String, isRead: Bool) async throws {
+        let (engine, session, log, _) = makeOrderEngine(
+            BookActions(), [picked("clear")], reading: .in("ja", named), locale: Locale(identifier: reader)
+        )
+        // In English for every reader: what they wrote isn't looked at.
+        let recording = await record(engine.ask("Clear the history."))
+        #expect(request(on: recording)?.action == (isRead ? "clear" : nil))
+        #expect(recording.answer?.text == (isRead ? "" : "Three of them."))
+        #expect(session.formPrompts.withLock { $0 }.count == (isRead ? 1 : 0))
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [isRead ? .order("clear") : .skipped(.language)])
+    }
+
+    @Test(arguments: ["en_US", "de_AT", "zh_TW"]) func everyReadersIsReadUnlessTheAppSaysOtherwise(reader: String) async throws {
+        #expect(BookActions().actions.readsOrders == .always)
+        let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("clear")], locale: Locale(identifier: reader))
+        #expect(request(on: await record(engine.ask("Clear the history.")))?.action == "clear")
     }
 
     // MARK: - A pick that fails

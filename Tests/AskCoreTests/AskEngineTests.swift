@@ -27,7 +27,8 @@ import Testing
         states: [AskTierState] = [.serving(.privateCloud), .serving(.onDevice)],
         gate: AskGenerationGate? = nil,
         clock: TestClock? = nil,
-        warmsBetweenTurns: Bool = true
+        warmsBetweenTurns: Bool = true,
+        locale: Locale? = nil
     ) -> (AskEngine<FakeDomain>, FakeSeam, FakeLogSink) {
         // One bridge, so the session's scripted tool call records into the
         // collector the domain was handed.
@@ -35,7 +36,7 @@ import Testing
         let log = FakeLogSink()
         let engine = AskEngine(
             domain: domain, seam: seam, log: log, clock: clock.map { AskClock($0) } ?? .continuous,
-            warmsBetweenTurns: warmsBetweenTurns
+            warmsBetweenTurns: warmsBetweenTurns, locale: locale
         )
         return (engine, seam, log)
     }

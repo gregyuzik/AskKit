@@ -14,12 +14,14 @@ nonisolated extension AskChatActions {
     /// What is wrong with it for a chat, in English: each action the chat
     /// leaves out, and each id used twice.
     var mistakes: [String] {
-        let unfound = list.actions.compactMap { action in
+        // By words: where none are read, the list to choose from is all there is.
+        let unfound = readsOrders == .never ? [] : list.actions.compactMap { action in
             Self.unfindable(in: action).map { "\(action.id) is never offered: nothing finds its \($0.name) by words (AskNeed.found(by:))" }
         }
+        let strangers = readsOrders.strangers.map { "readsOrders names \($0), which is no language Foundation knows" }
         let ids = list.actions.map(\.id) + uncovered.map(\.id) + AskPickWords.reservedIDs
         let repeated = Set(ids).filter { id in ids.count { $0 == id } > 1 }.sorted()
-        return unfound + unlisted + repeated.map { "two things a request can be read as are called \($0)" }
+        return unfound + unlisted + strangers + repeated.map { "two things a request can be read as are called \($0)" }
     }
 
     /// The need of `action`'s that no words can fill.
@@ -135,8 +137,13 @@ nonisolated struct AskPicker: Sendable {
 // MARK: - What the log is told
 
 nonisolated extension AskPickReport.Skip {
-    /// Why `turn` isn't read for an order, or nil where it is.
-    init?(of turn: AskEngineTurn<some AskRow>, onDevice: Bool) {
+    /// Why `turn` isn't read for an order, or nil where it is. The app's own
+    /// word comes first: it asked for no reading at all.
+    init?(of turn: AskEngineTurn<some AskRow>, for actions: AskChatActions, language: Locale.Language, onDevice: Bool) {
+        guard actions.readsOrders.covers(language) else {
+            self = .language
+            return
+        }
         switch turn.mode {
         case .standalone: self = .standalone
         case .reroll: self = .reroll

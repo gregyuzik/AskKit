@@ -1,5 +1,6 @@
 #if canImport(Evaluations) && canImport(FoundationModels) && !os(tvOS)
 
+import AskCore
 import Foundation
 import NaturalLanguage
 
@@ -29,26 +30,17 @@ nonisolated enum AskLanguage {
         return best.key.rawValue
     }
 
-    /// Whether two language codes are one language as a reader reads it. The
-    /// region doesn't count, and the script does where one language has two:
-    /// "zh-Hant" is not "zh-Hans".
+    /// Whether two language codes are one language as a reader reads it
+    /// (`Locale.Language.isSpoken(as:)`).
     static func isSame(_ one: String, _ other: String) -> Bool {
-        let one = spoken(one), other = spoken(other)
-        return one.language == other.language && one.script == other.script
-    }
-
-    private static func spoken(_ code: String) -> (language: String?, script: String?) {
-        let language = Locale.Language(identifier: Locale.Language(identifier: code).maximalIdentifier)
-        // "no" is written "nb" by the framework, as it is by nearly everyone.
-        let name = language.languageCode?.identifier
-        return (name == "no" ? "nb" : name, language.script?.identifier)
+        Locale.Language(identifier: one).isSpoken(as: Locale.Language(identifier: other))
     }
 
     /// The language's name in English, for a verdict. Chinese is named with its
     /// script, which is what tells one from the other.
     static func name(_ code: String) -> String {
-        let (language, script) = spoken(code)
-        let identifier = language == "zh" ? "zh-\(script ?? "")" : language ?? code
+        let language = Locale.Language(identifier: code).filledIn, name = language.spokenCode
+        let identifier = name == "zh" ? "zh-\(language.script?.identifier ?? "")" : name ?? code
         return Locale(identifier: "en").localizedString(forIdentifier: identifier) ?? code
     }
 }

@@ -368,6 +368,15 @@ struct AskOrderTests {
         // Both, and an id the pick keeps for itself.
         #expect(actions.mistakes.count == 3)
         #expect(books.actions.mistakes.isEmpty)
+        // With no words read, that nothing finds it by them is no mistake.
+        #expect(AskChatActions(list, readsOrders: .never).mistakes.count == 2)
+    }
+
+    /// One nobody uses would leave the reading off without a word.
+    @Test func aLanguageThatIsNoneIsAMistake() {
+        let list = books.actions.list
+        #expect(AskChatActions(list, readsOrders: .in("en", "de-AT", "pt-BR", "zh-Hant", "no")).mistakes.isEmpty)
+        #expect(AskChatActions(list, readsOrders: .in("ja", "jp")).mistakes == ["readsOrders names jp, which is no language Foundation knows"])
     }
 
     // MARK: - What the pick wrote

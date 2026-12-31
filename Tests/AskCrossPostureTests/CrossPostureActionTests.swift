@@ -164,6 +164,9 @@ import Testing
         let chat = AskChatActions(AskActionList { Self.place(Store()) }, uncovered: [AskUncoveredAction("sell", guide: "sell a shelf", line: "No.")])
         #expect(chat.list.actions.count == 1 && chat.uncovered.first?.id == "sell")
         #expect(chat.uncovered.first?.guide == "sell a shelf" && chat.uncovered.first?.line == "No.")
+        #expect(chat.readsOrders == .always)
+        let some = AskChatActions(chat.list, readsOrders: .in("en", "de"))
+        #expect(some.readsOrders == .in([Locale.Language(identifier: "en"), Locale.Language(identifier: "de")]) && some.readsOrders != .never)
     }
 
     @Test func aSettingIsAnAction() async throws {

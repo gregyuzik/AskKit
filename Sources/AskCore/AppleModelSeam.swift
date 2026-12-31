@@ -649,11 +649,10 @@ public actor AppleModelSeam: AskModelSeam {
         return english.localizedString(forIdentifier: tag) ?? english.localizedString(forLanguageCode: code)
     }
 
-    /// A language tag with the script and region it most likely means filled
-    /// in: "zh" is Simplified Chinese in China, "zh-Hant" Traditional Chinese
-    /// in Taiwan, "pt" Portuguese in Brazil.
+    /// A language tag with what it most likely means filled in
+    /// (`Locale.Language.filledIn`).
     nonisolated private static func likelyLanguage(_ tag: String) -> Locale.Language {
-        Locale.Language(identifier: Locale.Language(identifier: tag).maximalIdentifier)
+        Locale.Language(identifier: tag).filledIn
     }
 
     // MARK: - Sessions
