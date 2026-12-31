@@ -3028,6 +3028,53 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         wait(outcome, label: Self.undone)
     }
 
+    /// Two books an App Intent lent before the app had a window are one Undo in
+    /// the window that opens after it, and one Redo (`askUndoesIntents()`).
+    @MainActor
+    func testAWindowUndoesWhatAShortcutDidWithoutOne() {
+        let app = launchScripted(DemoLaunchArgument.lends)
+        openTheSettings(in: app)
+        let loans = app.staticTexts.matching(identifier: DemoAccessibility.loan)
+        XCTAssertTrue(loans.firstMatch.waitForExistence(timeout: uiTimeout), "The intent lent them.")
+        XCTAssertEqual(loans.count, 2)
+
+        undoInTheWindow(of: app)
+        XCTAssertTrue(loans.firstMatch.waitForNonExistence(timeout: uiTimeout), "One undo takes back both.")
+
+        press("z", [.command, .shift], in: app)
+        XCTAssertTrue(loans.firstMatch.waitForExistence(timeout: uiTimeout), "And one redo lends both again.")
+        XCTAssertEqual(loans.count, 2)
+    }
+
+    /// An undo of what an App Intent did says why it left something, over the
+    /// sheet that is up and after the system's own question has gone.
+    @MainActor
+    func testAWindowSaysWhyAnUndoLeftWhatAShortcutDid() {
+        let app = launchScripted(DemoLaunchArgument.lends)
+        openTheSettings(in: app)
+        let loans = app.staticTexts.matching(identifier: DemoAccessibility.loan)
+        XCTAssertTrue(loans.firstMatch.waitForExistence(timeout: uiTimeout), "The intent lent them.")
+        loans.firstMatch.swipeLeft()
+        app.buttons["Delete"].tap()
+
+        undoInTheWindow(of: app)
+        let understood = app.alerts.buttons["OK"]
+        XCTAssertTrue(understood.waitForExistence(timeout: uiTimeout), "An alert says that one was changed since.")
+        understood.tap()
+        XCTAssertTrue(loans.firstMatch.waitForNonExistence(timeout: uiTimeout), "The other was taken back.")
+        XCTAssertTrue(app.navigationBars["Settings"].exists, "The sheet stays up.")
+    }
+
+    /// With a shake on an iPhone, which asks first, and the keyboard elsewhere.
+    @MainActor
+    private func undoInTheWindow(of app: XCUIApplication) {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return press("z", .command, in: app) }
+        shake()
+        let undo = app.alerts.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: uiTimeout), "The system asks whether to undo it.")
+        undo.tap()
+    }
+
     /// Shake the simulator, as its Device menu does.
     @MainActor
     private func shake() {

@@ -10,7 +10,9 @@ library the first time. Both domains share one model seam, as a host's Asks woul
 turn going while the other is on screen. The demo declares no Private Cloud Compute entitlement, so it
 always answers on the device. What each domain can do is written once (`DemoActions.swift`), and its cards
 run it. In the Shortcuts app, "Ask the Demo" (`AskDemoIntent`) asks the library one question, and "Add a
-Reminder to the Demo" (`DemoReminderIntent`) runs the assistant's action.
+Reminder to the Demo" (`DemoReminderIntent`) runs the assistant's action. "Lend Books in the Demo"
+(`DemoLendIntent`) runs the library's on several books. Undo both in the demo, with ⌘Z, a shake or the
+three-finger swipe.
 
 Its Ask tab wears `askkit.bubbles`, a custom symbol in its asset catalog, and its mark the symbol's
 `askkit.bubbles.fill` sibling: three speech bubbles of one size, each up and to the right of the one in

@@ -135,11 +135,39 @@ nonisolated public struct AskActionList: Sendable {
     public func run(
         _ request: AskActionRequest, undoManager: UndoManager?, onUndo: (@MainActor (AskUndoOutcome) -> Void)? = nil
     ) async throws(AskActionFailure) -> AskActionDone {
-        let done = try await run(request)
-        if let undoManager, let undo = done.undo {
-            AskActionUndoEntry(of: request, in: self, undo: undo, on: undoManager, onUndo: onUndo).register()
+        let done = try await run(
+            [request], onUndo: { outcome, _ in onUndo?(outcome) },
+            keeping: { entry in if let undoManager { entry.register(on: undoManager) } }
+        )
+        return done[0]
+    }
+
+    /// Runs `requests` in order as one change, which one undo takes back whole.
+    ///
+    /// Each is checked before the first is run, so that one refused leaves
+    /// nothing done. One can still be refused on the way, by what those before
+    /// it did or by the app's store: what was done by then stays, and can be
+    /// undone.
+    ///
+    /// - Parameter keep: handed the change, for the undo stacks to put it on,
+    ///   unless nothing was changed.
+    @MainActor
+    package func run(
+        _ requests: [AskActionRequest], onUndo: @escaping @MainActor (AskUndoOutcome, UndoManager?) -> Void,
+        keeping keep: @MainActor (AskActionUndoEntry) -> Void
+    ) async throws(AskActionFailure) -> [AskActionDone] {
+        if requests.count > 1 {
+            for request in requests { if let refusal = await refusal(of: request) { throw refusal } }
         }
-        return done
+        let entry = AskActionUndoEntry(in: self, onUndo: onUndo)
+        defer { if entry.canUndo { keep(entry) } }
+        var all: [AskActionDone] = []
+        for request in requests {
+            let done = try await run(request)
+            entry.add(request, done.undo)
+            all.append(done)
+        }
+        return all
     }
 
     /// Takes back what an action did, if what it wrote is still there.

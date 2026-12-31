@@ -1,6 +1,7 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
 #if os(iOS) || os(visionOS)
+import AskActions
 import UIKit
 #elseif os(macOS)
 import AppKit
@@ -38,20 +39,8 @@ enum AskMarkedText {
     /// Whether the first responder under `root`, the screen's window, is a
     /// text input holding marked text. False with no window.
     static func isComposing(in root: UIView?) -> Bool {
-        guard let root, let input = firstResponder(in: root) as? any UITextInput else { return false }
+        guard let root, let input = root.askFirstResponder as? any UITextInput else { return false }
         return input.markedTextRange != nil
-    }
-
-    /// The first responder in `view`'s tree, a view controller of one of its
-    /// views included, depth first: a window has one at most.
-    /// `AskKeyboard.putAway(_:in:)` and `AskShakeToUndo` ask it too.
-    static func firstResponder(in view: UIView) -> UIResponder? {
-        if view.isFirstResponder { return view }
-        if let controller = view.next as? UIViewController, controller.isFirstResponder { return controller }
-        for subview in view.subviews {
-            if let found = firstResponder(in: subview) { return found }
-        }
-        return nil
     }
     #elseif os(macOS)
     /// Whether the active input context's client holds marked text. False

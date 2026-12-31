@@ -6,7 +6,8 @@ and the undo, and has every place run that.
 
 It is a library of its own. It has no chat in it, needs no model and imports neither SwiftUI nor App
 Intents, so an app that wants nothing else from AskKit can use it, and so can a widget, a watch app or a TV
-app. `AskCore` depends on it to put an action [on a chat's card](#from-a-chat).
+app. `AskCore` depends on it to put an action [on a chat's card](#from-a-chat), and `AskIntents` runs one
+[from an App Intent](#from-an-app-intent).
 
 - [Writing actions](#writing-actions), and [words and checks that depend on what was asked](#words-and-checks-that-depend-on-what-was-asked)
 - [Running one](#running-one): from a screen, an App Intent, a chat, a list of commands
@@ -228,7 +229,7 @@ can be undone as any change can.
 
 ### From an App Intent
 
-The parameters become the request, and the rest is the action's:
+Link `AskIntents`, and an intent for one of your actions is its parameters and one call:
 
 ```swift
 struct LendBookIntent: UndoableIntent {
@@ -239,26 +240,76 @@ struct LendBookIntent: UndoableIntent {
     @Parameter(title: "Borrower") var borrower: String
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        let actions = LibraryActions(library: .shared), request = actions.lend.request(book.id, borrower)
-        if actions.lend.isConfirmedFirst, let summary = await actions.all.summary(of: request) {
-            try await requestConfirmation(dialog: "\(summary)")
-        }
-        let done = try await actions.all.run(request, undoManager: undoManager)
+        let actions = LibraryActions(library: .shared)
+        let done = try await run(actions.lend.request(book.id, borrower), of: actions.all)
         return .result(dialog: "\(done.line)")
     }
 }
 ```
 
-- **Two things are readable before it runs.** `needsApp` is true where the action opens something: only an
-  intent that brings your app to the front can do that. `isConfirmedFirst` is true where you said to ask
-  first though it can be undone, and `summary(of:)` is what to ask.
+- **The action's own check decides**, and what it says in refusing is what Siri and Shortcuts say: let the
+  error out of `perform()`.
+- **It asks first where you said to** (`isConfirmedFirst`): the action's summary, what follows from it, and its
+  button. What can't be done isn't asked about, and a no ends the intent.
+
+What it did can be undone in your app, as if it had been done there. That takes one line on the root of each
+window:
+
+```swift
+struct LibraryScene: Scene {
+    var body: some Scene {
+        WindowGroup {
+            LendButton(book: "b1", borrower: "Ana", actions: LibraryActions(library: .shared))
+                .askUndoesIntents()
+        }
+    }
+}
+```
+
+Several things are one change, so one Undo takes all of it back. Each is checked before the first is done, and
+nothing found is nothing done:
+
+```swift
+struct LendBooksIntent: UndoableIntent {
+    static let title: LocalizedStringResource = "Lend Books"
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "Books") var books: [BookEntity]
+    @Parameter(title: "Borrower") var borrower: String
+
+    @MainActor func perform() async throws -> some IntentResult {
+        let actions = LibraryActions(library: .shared)
+        try await run(books.map { actions.lend.request($0.id, borrower) }, of: actions.all)
+        return .result()
+    }
+}
+```
+
+**The undo.** The system can launch your app with no window to run an intent, and the undo manager it gives the
+intent then is no window's, or there is none. So the undo waits, and the first window with `askUndoesIntents()`
+to come in front takes it. It is lost if the app is closed before that, as a window's undos are when it closes.
+
+- An undo that puts nothing back says why in an alert: the thing was changed since, or it is gone.
+  `askUndoesIntents { outcome in … }` says it your way instead (`outcome.line`).
+- For work of your own after an undo, pass `run(_:of:onUndo:)` a closure. It is told of every undo.
+- `askUndoesIntents()` also keeps a hidden view as the window's first responder while there is something to undo
+  and nothing else is it. Without one, a shake reaches nobody and the first three-finger swipe only has UIKit
+  set up its undo gesture, so it takes a second one to undo. The view brings up no keyboard and gives way to
+  any field, and it works for the undos your screens register themselves.
+- A window that isn't SwiftUI's calls `AskIntentUndo.shared.handOver(to:onRefusal:)` as it comes in front.
+
+**What stays yours to write.** App Intents reads an intent's type as your app is built, before anything runs:
+its title, its parameters' and their summary have to be literals in the intent itself, and so does its
+`authenticationPolicy`, which one from a protocol extension doesn't reach. Give an action that only whoever can
+unlock the device may do a policy of its own.
+
 - **Running needs no window.** An intent can run with the app in the background and the device locked, so an
-  action's work must not count on a view. If it may only be done by whoever can unlock the device, say so in
-  the intent's `authenticationPolicy`.
-- **Let its errors out of `perform()`.** Siri and Shortcuts say an `AskActionFailure`'s line.
-- **`UndoableIntent`** gives the intent the undo manager of whoever ran it, or nil.
-- **The intent's title is its own.** App Intents reads it from your code before the app runs, so it has to
-  be a literal, and so do its parameters'.
+  action's work must not count on a view. `needsApp` is true where the action opens something: only an intent
+  that brings your app to the front can do that.
+- **Keep an intent whose undo matters in the app.** In an extension its undo has no window to go to. Where the
+  type is in both, have it run in the app with `static var allowedExecutionTargets: IntentExecutionTargets { .main }`.
+- `AskIntents` links `AskCore`, for [an answer from the chat](ADOPTING.md), and compiles on all five platforms.
+  An app with no chat links it for the actions alone, and no model is asked for anything.
 
 ### From a chat
 

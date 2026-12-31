@@ -419,7 +419,7 @@ no Undo. Where none of yours can, write `perform(_:)`, which returns the line al
 **The system's Undo works too, with nothing to set up**: ⌘Z, Edit > Undo, the three-finger gestures and, on
 iPhone, a shake reach the change through the window's own undo stack while its chat is on screen, and Redo
 makes it again, by another call of `performWithUndo(_:)`. A shake goes to the first responder, so AskKit's
-screen is that while the chat has a change to undo and nothing else is: in a text field a shake is about what
+screen is that while the window has something to undo and nothing else is: in a text field a shake is about what
 was typed there. A control of your own asks the store: `canUndoProposal(_:)` and
 `undoProposal(_:undoManager:)` for one turn's card, and `undoChanges(_:undoManager:)` for several, such as
 `store.undoableTurns`, one after another with the newest first. Hand each your view's
@@ -752,9 +752,9 @@ detail the title already contains is left out. Put `.appEntityIdentifier(…)` o
 
 ## Siri and Shortcuts
 
-An App Intent that does one thing of your app's runs its [action](ACTIONS.md#from-an-app-intent). One of yours
-can also ask a question and show the answer on a card. That takes the `AskIntents`
-library, which is a product of its own so that an app with no such intent doesn't link App Intents.
+An App Intent that does one thing of your app's runs its [action](ACTIONS.md#from-an-app-intent) in one call, and
+the app's windows can undo it. One of yours can also ask a question and show the answer on a card. Both take the
+`AskIntents` library, which is a product of its own so that an app with no such intent doesn't link App Intents.
 
 ```swift
 import AppIntents

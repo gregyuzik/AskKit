@@ -4,6 +4,7 @@ import SwiftUI
 import TipKit
 
 import AskCore
+import AskIntents
 // SPI for `askSimulatedFold(_:)` and `askDrawsAtRest(_:)` alone: the stand-in
 // fold `-askFold` and the previews arrange the screen around, and the screen
 // drawn at rest for the UI tests' audits (`-askDrawsAtRest`). A host imports
@@ -25,9 +26,13 @@ struct AskKitDemoApp: App {
         // The engine `AskDemoIntent` asks, which is the library's own: the
         // system launches the app with no window to run an intent.
         AppDependencyManager.shared.add { await host.libraryAsk().engine }
-        // What `DemoReminderIntent` runs, on the list the assistant's own
-        // cards add to.
+        // What `DemoLendIntent` and `DemoReminderIntent` run, on the loans and
+        // the list the cards themselves change.
+        AppDependencyManager.shared.add { await host.libraryAsk().domain.actions }
         AppDependencyManager.shared.add { await host.assistantAsk().domain.actions }
+        if CommandLine.arguments.contains(DemoLaunchArgument.lends) {
+            Task { try? await DemoLendIntent.lendTwoBooks() }
+        }
         Self.startTips()
         #if DEBUG && os(macOS)
         // `DemoLaunchArgument.captureWindow`: the window written to a PNG for
@@ -78,6 +83,8 @@ struct AskKitDemoApp: App {
                 case .assistant(let ask): DemoAssistantView(ask: ask, host: host)
                 }
             }
+            // What a shortcut did is undone here (`DemoIntents`).
+            .askUndoesIntents()
             // A fold the simulator doesn't have, when the launch asks for
             // one, so the screen's arrangement around it can be seen.
             .askSimulatedFold(simulatedFold)

@@ -1278,9 +1278,6 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         queue(choice.side, of: choice.turn, bySystem: choice.system != nil)
     }
 
-    /// Whether the system's Undo or Redo has a change of this chat's to reach.
-    var hasSystemUndo: Bool { !undoStack.isEmpty }
-
     /// The change the system's Undo or Redo last reached, for the screen in
     /// that window to show, where the thread is scrolled away from it.
     private(set) var systemUndo: AskSystemUndo?

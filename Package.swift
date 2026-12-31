@@ -121,6 +121,12 @@ let package = Package(
             swiftSettings: memorySafe
         ),
         .testTarget(
+            name: "AskIntentsTests",
+            dependencies: ["AskActions", "AskIntents"],
+            path: "Tests/AskIntentsTests",
+            swiftSettings: memorySafe
+        ),
+        .testTarget(
             name: "AskEvaluationsTests",
             dependencies: ["AskActions", "AskCore", "AskEvaluations"],
             path: "Tests/AskEvaluationsTests",
@@ -165,7 +171,7 @@ let package = Package(
         // `@concurrent` still satisfies `Tool`.
         .testTarget(
             name: "AskReadmeApproachableTests",
-            dependencies: ["AskActions", "AskActionsTesting", "AskCore", "AskUI", "AskEvaluations"],
+            dependencies: ["AskActions", "AskActionsTesting", "AskCore", "AskUI", "AskIntents", "AskEvaluations"],
             path: "Tests/AskReadmeApproachableTests",
             swiftSettings: approachable
         )

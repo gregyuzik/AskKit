@@ -7,6 +7,7 @@ import AppIntents
 import AskActions
 import AskActionsTesting
 import AskCore
+import AskIntents
 import SwiftUI
 import Testing
 
@@ -329,12 +330,32 @@ struct LendBookIntent: UndoableIntent {
     @Parameter(title: "Borrower") var borrower: String
 
     @MainActor func perform() async throws -> some IntentResult & ProvidesDialog {
-        let actions = LibraryActions(library: .shared), request = actions.lend.request(book.id, borrower)
-        if actions.lend.isConfirmedFirst, let summary = await actions.all.summary(of: request) {
-            try await requestConfirmation(dialog: "\(summary)")
-        }
-        let done = try await actions.all.run(request, undoManager: undoManager)
+        let actions = LibraryActions(library: .shared)
+        let done = try await run(actions.lend.request(book.id, borrower), of: actions.all)
         return .result(dialog: "\(done.line)")
+    }
+}
+
+struct LendBooksIntent: UndoableIntent {
+    static let title: LocalizedStringResource = "Lend Books"
+    static let supportedModes: IntentModes = .background
+
+    @Parameter(title: "Books") var books: [BookEntity]
+    @Parameter(title: "Borrower") var borrower: String
+
+    @MainActor func perform() async throws -> some IntentResult {
+        let actions = LibraryActions(library: .shared)
+        try await run(books.map { actions.lend.request($0.id, borrower) }, of: actions.all)
+        return .result()
+    }
+}
+
+struct LibraryScene: Scene {
+    var body: some Scene {
+        WindowGroup {
+            LendButton(book: "b1", borrower: "Ana", actions: LibraryActions(library: .shared))
+                .askUndoesIntents()
+        }
     }
 }
 
@@ -455,5 +476,22 @@ nonisolated struct BookEntityQuery: EntityQuery {
         intent.book = BookEntity(id: "b3")
         let failure = await #expect(throws: AskActionFailure.self) { try await intent.perform() }
         #expect(failure?.line == "That book isn't in your library.")
+        #expect(AskIntentUndo.shared.isWaiting)
+
+        // Several at once are one undo, in the window that comes next.
+        let several = LendBooksIntent()
+        several.books = [BookEntity(id: "b1")]
+        several.borrower = "Ben"
+        _ = try await several.perform()
+        let window = UndoManager()
+        AskIntentUndo.shared.handOver(to: window) { _ in }
+        #expect(!AskIntentUndo.shared.isWaiting)
+        for book in ["b1", "b2"] {
+            window.undo()
+            for _ in 0..<10_000 where Library.shared.borrowers[book] != nil { await Task.yield() }
+            #expect(Library.shared.borrowers[book] == nil)
+        }
+        #expect(!window.canUndo)
+        _ = LendButton(book: "b1", borrower: "Ana", actions: LibraryActions(library: .shared)).askUndoesIntents { _ in }
     }
 }

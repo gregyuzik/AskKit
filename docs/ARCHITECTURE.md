@@ -25,10 +25,10 @@ doc comments describe the API. Where this document and the code disagree, the co
 | `AskActions` | What an app can do: its actions, the list that runs and undoes them, and what is saved of each ([ACTIONS.md](ACTIONS.md)). Depends on nothing here, and imports no Foundation Models, SwiftUI or App Intents. |
 | `AskCore` | The engine, the model seam, triage, persistence and the evaluation harness. No UI. Depends on `AskActions`, for the card that offers one. |
 | `AskUI` | The Ask screen, the conversation store that drives it, and a settings card. Depends on `AskCore`. |
-| `AskIntents` | One answer for an App Intent, and the snippet under it. Depends on `AskCore`. A library of its own because it links App Intents ([An answer for an App Intent](#an-answer-for-an-app-intent)). |
+| `AskIntents` | One answer for an App Intent and the snippet under it, and an action run from one, with its undo in the app's window. Depends on `AskCore`. A library of its own because it links App Intents ([An answer for an App Intent](#an-answer-for-an-app-intent), [An action for an App Intent](#an-action-for-an-app-intent)). |
 | `AskEvaluations` | What a host's tests ask its questions with, on Apple's Evaluations framework ([EVALUATING.md](EVALUATING.md)). Depends on `AskCore`. Only a test target links it. |
 | `AskActionsTesting` | What a host's tests try its actions with ([ACTIONS.md](ACTIONS.md#testing)). Depends on `AskActions`. Only a test target links it. |
-| `AskActionsTests`, `AskCoreTests`, `AskUITests`, `AskEvaluationsTests` | Swift Testing suites. |
+| `AskActionsTests`, `AskCoreTests`, `AskUITests`, `AskIntentsTests`, `AskEvaluationsTests` | Swift Testing suites. |
 | `AskCrossPostureTests` | Calls the public API, and in a file of its own the SPI, from a target with no settings. |
 | `AskReadmeApproachableTests` | README.md's two samples, ADOPTING.md's, EVALUATING.md's and ACTIONS.md's, `AskCrossPostureTests`' `ReadmeDomain.swift`, `ReadmeAssistantDomain.swift`, `SpotlightLibrary.swift`, `LibraryAnswers.swift` and `LibraryActions.swift` through symlinks, built again, and the README's and ACTIONS.md's run, under the package's posture, whose main-actor default isolation and `NonisolatedNonsendingByDefault` Xcode's app template turns on too. Not under strict memory safety, which the template doesn't. |
 
@@ -64,7 +64,8 @@ conformance, which no target sharing the posture can catch (`.claude/references/
 - in AskActions, an action, its list and what they return, and in AskCore the card that offers one
   (`AskActionList.proposal(for:)`, `perform(_:)` and `undo(_:of:)`);
 - in AskIntents, what an App Intent calls: `AskEngine.answerOnce(_:for:)`, `AskAnswerSnippet` and
-  `AskSnippetRow`;
+  `AskSnippetRow`, and for an action `UndoableIntent.run(_:of:onUndo:)`, with `askUndoesIntents(_:)` and
+  `AskIntentUndo` for the app's windows;
 - for a host with more of its own, `AppleAskSession` and `AskTriage.retryAfter(from:)` for a seam over
   its own model router, and `AskAnswering` for its own engine behind the store.
 
@@ -1319,7 +1320,7 @@ a locked device, nothing was undone and Undo is offered again.
   On the Mac the composer keeps the focus and undoes its own typing first, so what it held is forgotten as it
   is sent (`AskSentTyping`): Command-Z after a card's yes is the card's.
   A shake goes to the first responder, and a card's yes leaves iPhone's screen with none, so a view behind the
-  screen is it while the chat has an entry and nobody else is (`AskShakeToUndo`).
+  screen is it while the window has something to undo and nobody else is (`AskUndoResponder`, below).
 - **The model is told**, as of every other outcome: "It was confirmed and done, then undone".
 - **An earlier AskKit reads the file.** A change keeps the outcome `.confirmed` it had, with the undo record
   in a key of its own that an earlier version leaves out: it shows the change as done, with no Undo. It reads
@@ -1396,11 +1397,24 @@ so: what is on screen is a screen's to know, and an intent can run with none.
 **The card adds nothing to it.** An action's request is the card's payload, and its undo value is the turn's,
 as bytes, so both weigh what they would have. What the card says is the action's too, written from the request
 where it gives `button:` and `consequence:`. A place other than a chat that keeps an undo value keeps the bytes
-itself: `AskActions` writes no file, and an intent's undo is in its undo manager, in memory, for as long as that
-lasts. `AskSettingRequest` keeps its own payload and its own list,
+itself: `AskActions` writes no file, and an intent's undo is in memory
+([An action for an App Intent](#an-action-for-an-app-intent)). `AskSettingRequest` keeps its own payload and its own list,
 which saved chats and hosts have, and `AskSetting.action` puts a setting in a host's list of actions. The list
 reads no payload but its own: a host says which action a setting's card, or one from before it had actions,
 asks for (`perform(_:)` over a request), so an id two lists share never runs the wrong one.
+
+**Several requests can be one change** (`AskActionUndoEntry`), for an intent over several things. Each is checked
+before the first is run. There is no transaction across an app's store, so one the store refuses on the way
+leaves what was done before it, on the undo stack. An undo goes through them last first, leaves one that
+changed since, and takes the rest back.
+
+**An undo needs a first responder** (`AskUndoResponder`). A shake goes to it. The three-finger swipe is a gesture
+in a window UIKit keeps for text effects, which a scene doesn't have at first. In iOS 27.3's simulator, with
+nobody ever first responder, the first three-finger touch came to the app as an action whose handler made that
+window (`_UIProductivityGestureAction`, in a debugger), so the first swipe undid nothing and the second did. A
+view that becomes first responder has UIKit make it ahead, and then the first swipe undoes. On an iPad the view
+gives the place back at once, and a first swipe there has still now and then undone nothing, which isn't explained.
+No page of Apple's says any of this, and it hasn't been seen on a device.
 
 ### The list of actions
 
@@ -1635,6 +1649,31 @@ card nor a choice. At the median an order took 2.5 s in place of 1.6, and a ques
 tap and every order that second. What two readings can't mend is an order the first takes for a question or for nothing
 the app does, which is nearly all that was missed. Told the parts by names alone, and not by a guide, they agreed on 20
 orders of the 36 and not 23.
+
+### An action for an App Intent
+
+`UndoableIntent.run(_:of:onUndo:)` runs a host's action from its intent, and `askUndoesIntents(_:)` gives the
+app's windows the undo. [ACTIONS.md](ACTIONS.md#from-an-app-intent) is for the host.
+
+**The intent types are the host's.** Xcode reads an intent's title, parameters, summary and policy from its source
+as each target is built. A package can hold intents (`AppIntentsPackage`), but not one whose words come from the
+host's own action, which are known only as the app runs.
+
+**The undo is on two stacks until one is used.** The system looks for an undo manager to give an intent
+(`UndoableIntent`), and with no window it gives one that is nobody's, or none. `AskIntentUndo` knows the app's windows by their undo managers. A change whose
+manager is none of them is put there all the same, since the system may use it, and waits for a window too. It is
+one entry on both, so an undo from either takes it off the other: undone twice, it would say that it had been
+changed since.
+
+**It is in memory.** An undo value could be kept in a file, as a chat keeps a card's. But the stack it would come
+back to is a window's, and every other change on that stack ends with the process.
+
+**The question before is the action's own words.** What can't be done is refused first, since a yes to it would do
+nothing. The words are on one line because Shortcuts drops a line break.
+
+**The alert is UIKit's and AppKit's own** (`AskIntentAlert`). SwiftUI presents an alert from the view that has it,
+here the window's root, and would take down the sheet that is over it. It waits for a presentation that is still
+moving, as `AskPresentation` does: a shake's own question is one.
 
 ### An answer for an App Intent
 

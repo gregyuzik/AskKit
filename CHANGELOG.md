@@ -19,6 +19,12 @@ hand-offs say that they were opened, as before.
 
 ### Added
 
+- **An App Intent runs one of your actions in one call, and your app can undo it** (`AskIntents`,
+  [docs/ACTIONS.md](docs/ACTIONS.md#from-an-app-intent)). `UndoableIntent.run(_:of:onUndo:)` checks, asks first where
+  the action says to, does it, and says a refusal in the action's own words. Given several requests it makes one
+  change of them. `askUndoesIntents()` on a window's root has the window undo what an intent did, also when the app
+  had no window as it ran, and says why where an undo puts nothing back. `AskIntentUndo` is for a window that isn't
+  SwiftUI's.
 - **A chat can offer everything an app can do** (`AskDomain.chatActions`,
   [docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). A domain gives its `AskActionList`, and each request is read on the
   device before the chat's model gets it: a question goes on as before, and "lend Dune to Ana" becomes a card with
@@ -182,6 +188,9 @@ hand-offs say that they were opened, as before.
 - **The list of actions, the list of chats and every alert of AskKit's open whatever else is coming up.** Asked for
   while a popover or a sheet of the app's was on its way in, one didn't open, and no later tap opened it until the app
   was started again. It waits for that now, and opens in its place on the same tap.
+- **The first three-finger swipe undoes a card's change.** It did nothing where no field had had the keyboard yet: iOS
+  only set up its undo gesture, and the second swipe undid. The view that hears a shake for the chat has that done
+  ahead now, for anything the window can undo and not only the chat's changes. On an iPad a first swipe can still miss.
 - **A shake of an iPhone asks whether to undo a card's change**, as docs/ADOPTING.md said it did, and to redo one that
   was undone. It did nothing. In a text field it is still about what was typed there.
 - **A model that becomes available is heard of whenever it does.** A change that came just as AskKit read the last one

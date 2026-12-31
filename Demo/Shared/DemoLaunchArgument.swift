@@ -152,6 +152,16 @@ nonisolated enum DemoLaunchArgument {
     /// screen, do nothing there.
     static let assistant = "-askAssistant"
 
+    /// Lend two books with the demo's own App Intent (`DemoLendIntent`) as the
+    /// app launches, before it has a window: a window that opens then has the
+    /// undo of what a shortcut did (`askUndoesIntents(_:)`).
+    ///
+    /// The app runs it itself, through App Intents (`callAsFunction(donate:)`).
+    /// A test of the app from outside, as Siri runs an intent, is
+    /// AppIntentsTesting's, which refuses an app and a test bundle that no team
+    /// signed, and CI signs neither.
+    static let lends = "-askLends"
+
     /// Show no tips: `Tips.hideAllTipsForTesting()` before TipKit starts
     /// (`AskKitDemoApp.startTips()`), so none of AskUI's tips comes up.
     ///

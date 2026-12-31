@@ -127,7 +127,7 @@ dependencies: [
 | `AskCore` | The engine, and the `AskDomain` you implement | Your app |
 | `AskUI` | The Ask screen | Your app |
 | `AskActions` | What your app can do, written once, with its undo | Your app, [with or without Ask](docs/ACTIONS.md) |
-| `AskIntents` | One answer for Siri and Shortcuts | Your app, if it has [an App Intent that asks](docs/ADOPTING.md#siri-and-shortcuts) |
+| `AskIntents` | One answer for Siri and Shortcuts, or one of your actions with its undo | Your app, if it has [an App Intent that asks](docs/ADOPTING.md#siri-and-shortcuts) or [one that does something](docs/ACTIONS.md#from-an-app-intent) |
 | `AskEvaluations` | Your questions, asked and scored | [Your test target](docs/EVALUATING.md), never the app |
 | `AskActionsTesting` | Every action, run and undone | [Your test target](docs/ACTIONS.md#testing), never the app |
 
