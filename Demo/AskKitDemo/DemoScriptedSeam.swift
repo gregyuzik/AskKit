@@ -158,11 +158,13 @@ nonisolated private final class DemoScriptedSession: AskSession {
     }
 
     /// What AskKit asks of a request before it streams an answer: "Mark … as
-    /// lent" is an order to lend that, and everything else is a question.
+    /// lent" is an order to lend that, and everything else is a question. The
+    /// request comes last in the prompt, below what the thread was on, which
+    /// can be a card of the same words.
     func fill(
         _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
     ) async throws -> GeneratedContent? {
-        let order = prompt.firstMatch(of: /Mark (.+) as lent/).map { String($0.1) }
+        let order = prompt.split(separator: "\n").last?.firstMatch(of: /Mark (.+) as lent/).map { String($0.1) }
         return GeneratedContent(properties: [
             "kind": order == nil ? "question" : "order", "action": order == nil ? "none" : "lend", "thing": order ?? "", "second": "none"
         ])
