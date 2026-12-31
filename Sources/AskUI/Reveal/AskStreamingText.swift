@@ -27,15 +27,13 @@ struct AskStreamingText: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.askDrawsAtRest) private var drawsAtRest
-    /// Bumped once the last chunk has finished drawing in, so the body runs
-    /// again and pauses the clock.
-    @State private var settledTick = 0
+    /// The chunks the clock has seen finish drawing in, which pauses it.
+    @State private var settled: [AskRevealChunk] = []
 
-    /// Whether a chunk is still drawing in. It reads `settledTick`, so the
-    /// body runs again once the last one has settled.
+    /// Whether a chunk is still drawing in. The clock's word that these have
+    /// settled goes before the time read here, which can be a frame behind it.
     private var isDrawing: Bool {
-        _ = settledTick
-        return AskArrivals.isRevealing(chunks, at: Date.timeIntervalSinceReferenceDate)
+        chunks != settled && AskArrivals.isRevealing(chunks, at: Date.timeIntervalSinceReferenceDate)
     }
 
     init(
@@ -98,8 +96,17 @@ struct AskStreamingText: View {
             // where that would show.
             let stamped = AskReveal.text(attributed, chunks: chunks)
             // Paused once nothing is drawing in. A paused timeline still draws
-            // its last frame, the caret included, and the task wakes the body
-            // just after the last chunk settles, so that frame is a settled one.
+            // its last frame, the caret included, and it is the first frame
+            // past the last chunk's settling that pauses it, so that frame is
+            // a settled one.
+            //
+            // **Heard from the clock, never from the chunks.** A task that
+            // slept until they settled, started again for each new one, was
+            // asked for four times in the frame that drew an answer's first
+            // line: that frame came late, and the snapshots that had waited for
+            // it landed together. SwiftUI drops what is past the second
+            // (`AskTurn.waitTrail`). Whether anything is drawing in changes
+            // once, however many land.
             TimelineView(.animation(paused: !isDrawing)) { context in
                 stamped
                     .textRenderer(
@@ -110,13 +117,12 @@ struct AskStreamingText: View {
                             caret: caret
                         )
                     )
-            }
-            .task(id: chunks) {
-                let remaining = AskArrivals.timeUntilSettled(chunks, at: Date.timeIntervalSinceReferenceDate)
-                guard remaining > 0 else { return }
-                try? await Task.sleep(for: .seconds(remaining + 0.05))
-                guard !Task.isCancelled else { return }
-                settledTick &+= 1
+                    .onChange(
+                        of: AskArrivals.isRevealing(chunks, at: context.date.timeIntervalSinceReferenceDate),
+                        initial: true
+                    ) { _, isRevealing in
+                        if !isRevealing { settled = chunks }
+                    }
             }
         }
     }

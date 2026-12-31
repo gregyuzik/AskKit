@@ -779,18 +779,27 @@ import Testing
         #expect(late.offset == onTime.offset)
     }
 
-    /// The first step can come inside the update that set the glide off, where
-    /// a position written moves nothing, so it isn't the one that arrives.
     @Test func aGlideThatGoesAtOnceIsThereInTheNextFrame() {
         let now: TimeInterval = 100
         let follow = onAPhone(at: now)
         follow.geometryChanged(Self.sample(distanceFromContentFoot: 56), at: now)
         follow.glideToEnd(atOnce: true)
         let end = Self.sample(distanceFromContentFoot: 0).visibleTop
-        #expect(follow.glideStep(after: 0) == end - 56)
         #expect(follow.isGliding)
         #expect(follow.glideStep(after: 1.0 / 60) == end)
         #expect(!follow.isGliding)
+    }
+
+    /// The first frame moves the thread by its own length, and one that comes
+    /// late by all the time since the frame before.
+    @Test func aFrameIsGivenTheTimeSinceTheOneBefore() {
+        let frames = AskFrames()
+        #expect(frames.seconds(from: 10, to: 10.25) == 0.25)
+        #expect(frames.seconds(from: 10.25, to: 10.5) == 0.25)
+        #expect(frames.seconds(from: 11, to: 11.25) == 0.75)
+
+        frames.stop()
+        #expect(frames.seconds(from: 20, to: 20.25) == 0.25, "another glide starts from its own first frame")
     }
 
     @Test func aHandOnTheThreadTakesItFromTheGlide() {

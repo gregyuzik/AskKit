@@ -1,6 +1,10 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
+import QuartzCore
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// The thread on its way to its end: where it is and how fast it is going, a
 /// frame at a time.
@@ -46,14 +50,7 @@ nonisolated struct AskThreadGlide {
     }
 
     /// Moves on by one frame toward `end`, and says whether it has arrived.
-    ///
-    /// **With no time gone it moves nothing**, as at its first step, which can
-    /// come inside the update that set it off. A position written in the
-    /// update that lays the scroll view out moves nothing: a tab bar that
-    /// opened sent the thread to its new end at once there, under Reduce
-    /// Motion, and it stayed 56 pt short with the glide over.
     mutating func step(to end: CGFloat, after seconds: TimeInterval) -> Bool {
-        guard seconds > 0 else { return false }
         if !goesAtOnce {
             Self.spring.update(
                 value: &offset, velocity: &velocity, target: end, deltaTime: min(seconds, Self.longestStep)
@@ -81,14 +78,90 @@ struct AskThreadGliding: ViewModifier {
             .scrollPosition($position)
             .background {
                 if follow.isGliding {
-                    TimelineView(.animation) { context in
-                        Color.clear.onChange(of: context.date, initial: true) { last, now in
-                            guard let top = follow.glideStep(after: now.timeIntervalSince(last)) else { return }
-                            position.scrollTo(y: top)
-                        }
-                    }
+                    AskGlideClock(follow: follow, position: $position)
                 }
             }
+    }
+}
+
+/// Steps the glide once for each frame the display shows, while it is in the
+/// tree.
+///
+/// **From a display link, not a `TimelineView`**, whose date can only be acted
+/// on inside SwiftUI's update (`onChange(of:)`). A step writes `position`,
+/// which runs the update again, and in a frame that came late the timeline
+/// then read a later date and stepped again. SwiftUI drops what is past the
+/// second and logs "onChange(of: Date) action tried to update multiple times
+/// per frame". Traced on an iPhone 18 Pro simulator as cards landed: the thread
+/// went back to where the frame began, the follow read that as the reader
+/// scrolling up, and the glide ended there, short of the end. Nor does a
+/// position written in the update that lays the scroll view out move anything.
+/// A link's call comes once a frame, outside any update.
+private struct AskGlideClock: View {
+    let follow: AskScrollFollow
+    @Binding var position: ScrollPosition
+
+    @State private var frames = AskFrames()
+
+    var body: some View {
+        Color.clear
+            .onAppear {
+                let isRunning = frames.start { seconds in
+                    guard let top = follow.glideStep(after: seconds) else { return }
+                    position.scrollTo(y: top)
+                }
+                // With no display there is no frame to step in, and a glide
+                // left waiting for one would keep the next from setting off.
+                if !isRunning { follow.endGlide() }
+            }
+            .onDisappear { frames.stop() }
+    }
+}
+
+/// The display's frames, each with the seconds since the one before.
+///
+/// From `targetTimestamp`, as Apple asks of anything a link moves ("Always use
+/// `targetTimestamp` to drive any animation", *Optimizing iPhone and iPad apps
+/// to support ProMotion displays*).
+final class AskFrames: NSObject {
+    private var link: CADisplayLink?
+    private var step: ((TimeInterval) -> Void)?
+    private var lastTarget: CFTimeInterval?
+
+    /// Calls `step` for each frame until `stop()`, which the link, holding this
+    /// object, has to be given. False where there is no display.
+    func start(_ step: @escaping (TimeInterval) -> Void) -> Bool {
+        stop()
+        #if os(macOS)
+        // AppKit makes its own, for a screen.
+        let link = NSScreen.main?.displayLink(target: self, selector: #selector(frame(_:)))
+        #else
+        let link: CADisplayLink? = CADisplayLink(target: self, selector: #selector(frame(_:)))
+        #endif
+        guard let link else { return false }
+        self.step = step
+        self.link = link
+        // `.common`, so a menu or a scroll elsewhere doesn't hold the glide up.
+        link.add(to: .main, forMode: .common)
+        return true
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+        step = nil
+        lastTarget = nil
+    }
+
+    @objc private func frame(_ link: CADisplayLink) {
+        step?(seconds(from: link.timestamp, to: link.targetTimestamp))
+    }
+
+    /// The seconds since the frame before this one, which is due at `target`:
+    /// the frame's own length for the first, so the glide sets off in it.
+    func seconds(from start: CFTimeInterval, to target: CFTimeInterval) -> TimeInterval {
+        defer { lastTarget = target }
+        return target - (lastTarget ?? start)
     }
 }
 

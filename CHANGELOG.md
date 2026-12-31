@@ -137,6 +137,13 @@ hand-offs say that they were opened, as before.
 - **On the Mac a card's main button can be read in a window that isn't active.** The system draws the button gray
   there, and words that are black on a light accent stayed black, on dark gray in dark mode. They take the system's
   label color there now, whatever the accent, and so do those of the first screen's button.
+- **The thread reaches its end as a card lands.** In a frame that came late the glide there could step twice; SwiftUI
+  dropped the second step, logged "onChange(of: Date) action tried to update multiple times per frame", and put the
+  thread back, which ended the glide short of the new card. It takes one step for each frame now, and the same warning
+  about an answer's words (`Array<AskRevealChunk>`) is gone too.
+- **On Vision Pro a card's second button can be read.** Not Now and Undo were white on white, and so were Show
+  Options and the button that opens a card's sheet again; Try Again was filled with a tint the host set. They have
+  the system's own look there now. iPhone, iPad and Mac are as they were.
 - **On Vision Pro a button lights once as the reader looks at it.** The suggested questions, the composer's
   buttons, the evidence line and AskKit's other plain buttons lit twice, once in their own shape and once
   4 points outside it, so they shone too bright.
