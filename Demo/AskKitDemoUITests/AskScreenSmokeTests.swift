@@ -2689,17 +2689,18 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         expectTheListGone(in: app)
     }
 
-    /// Return ends the typing of a name, and starts a line in a note.
     @MainActor
-    func testReturnStartsALineInANoteAndNoneInAName() {
+    func testReturnEndsTheTypingOfAName() {
         let app = launchScripted()
         choose("Name the library", in: app)
         fillInTheText("Hawks\n", in: app)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout), "The typing has ended.")
         XCTAssertEqual(theTextField(in: app).value as? String, "Hawks")
-        app.buttons["BackButton"].tap()
-        app.buttons[Ids.actionsClose].tap()
-        XCTAssertTrue(element(Ids.actionList, in: app).waitForNonExistence(timeout: uiTimeout))
+    }
+
+    @MainActor
+    func testReturnStartsALineInANote() {
+        let app = launchScripted()
         choose("Add a note", in: app)
         found("The Peregrine", among: Ids.actionThing, in: app).tap()
         fillInTheText("Hawks\nOwls", in: app)
