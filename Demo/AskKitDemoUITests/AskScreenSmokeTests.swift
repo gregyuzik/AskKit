@@ -2374,6 +2374,36 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(element(Ids.followUps, in: app).waitForExistence(timeout: turnTimeout), "A question goes on to the session.")
     }
 
+    /// "Undo that" is a card that names the change, and a yes to it undoes the
+    /// change on its own card.
+    @MainActor
+    func testUndoThatIsACardForTheLastChange() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedStream]
+        app.launch()
+        sayYes(to: "Mark The Peregrine as lent.", in: app)
+        wait(element(Ids.proposalOutcome, in: app), label: Self.lent)
+
+        ask("Undo that.", in: app)
+        XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: turnTimeout), "It asks before it undoes anything.")
+        let named = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH 'Undo this change' AND label CONTAINS 'Mark The Peregrine as lent'"))
+        XCTAssertTrue(named.firstMatch.exists, "And names the change.")
+        XCTAssertEqual(element(Ids.proposalOutcome, in: app).label, Self.lent, "Which stands until then.")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "undo-that"
+        shot.lifetime = .keepAlways
+        add(shot)
+
+        app.buttons[Ids.proposalConfirm].tap()
+        let undone = app.descendants(matching: .any).matching(identifier: Ids.proposalOutcome)
+            .matching(NSPredicate(format: "label == %@", Self.undone))
+        let both = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: undone)
+        XCTAssertEqual(XCTWaiter().wait(for: [both], timeout: turnTimeout), .completed, "Both cards say so.")
+        XCTAssertFalse(app.buttons[Ids.proposalUndo].exists, "Nothing is left to undo.")
+    }
+
     /// A card says what it did with Undo beside it, for as long as the chat is
     /// kept: here in the chat a second launch opens on. Undone, it says so,
     /// has no Undo left, and what it changed is changed back.
