@@ -23,6 +23,7 @@ final class Library {
     func setBorrower(_ borrower: String?, of book: String) { borrowers[book] = borrower }
     func setHold(_ length: Duration?, on book: String) { holds[book] = length }
     func setSortsByAuthor(_ isOn: Bool) { sortsByAuthor = isOn }
+    func setTitle(_ title: String, of book: String) { titles[book] = title }
 }
 
 /// Which book was lent, and who had it before and since.
@@ -36,7 +37,7 @@ nonisolated struct LibraryActions: Sendable {
 
     /// One of the library's books, which is what most of these need.
     var book: AskNeed<String> {
-        .thing("book").found(by: named).refusing { @MainActor id in
+        .thing("book").found(among: books).refusing { @MainActor id in
             library.titles[id] == nil ? String(localized: "That book isn't in your library.") : nil
         }
     }
@@ -83,10 +84,15 @@ nonisolated struct LibraryActions: Sendable {
 
     var all: AskActionList {
         AskActionList {
-            lend
-            hold
-            sortByAuthor
-            statistics
+            AskActionSection(String(localized: "Your Books")) {
+                lend
+                hold
+                title
+            }
+            AskActionSection(String(localized: "The Library")) {
+                sortByAuthor
+                statistics
+            }
         }
     }
 }
@@ -122,10 +128,43 @@ nonisolated extension LibraryActions {
     }
 }
 
+/// Which book was given another title, and what it was before and since.
+nonisolated struct Retitling: Codable {
+    let book: String
+    let title: AskRewrite<String>
+}
+
 nonisolated extension LibraryActions {
-    /// The books somebody can mean by the words they used for one.
-    @MainActor func named(_ words: AskThingWords) async -> [AskThing] {
-        words.matches(among: library.titles.map { AskThing($0.key, $0.value) })
+    /// Named for the field it fills in, as the app's own form names it.
+    var title: AskAction<(String, String), Retitling> {
+        AskAction(
+            id: "title",
+            title: String(localized: "Title"),
+            guide: "change the title of a book",
+            systemImage: "character.cursor.ibeam",
+            needs: .all(book, .text("title")),
+            summary: { @MainActor book, title in
+                library.titles[book].map { String(localized: "Rename \($0) to \(title)") }
+            },
+            button: { _, _ in String(localized: "Change Title") },
+            change: { @MainActor book, title in
+                guard let before = library.titles[book] else { throw AskActionFailure() }
+                library.setTitle(title, of: book)
+                return .changed(String(localized: "Renamed."), undo: Retitling(book: book, title: AskRewrite(before: before, after: title)))
+            },
+            undo: { @MainActor (change: Retitling) in
+                guard let title = library.titles[change.book] else { return .gone }
+                return change.title.putBack(over: title) { library.setTitle($0, of: change.book) }
+            }
+        )
+        .startingFrom { @MainActor book in library.titles[book] }
+    }
+}
+
+nonisolated extension LibraryActions {
+    /// The books there are, for the chat to list and to find one among.
+    @MainActor func books() async -> [AskThing] {
+        library.titles.map { AskThing($0.key, $0.value) }.sorted { $0.title < $1.title }
     }
 
     /// What the chat can do, and what readers ask of it that it can't.
@@ -201,10 +240,13 @@ nonisolated struct BookEntityQuery: EntityQuery {
             with: [
                 AskActionSample(actions.lend.request("b1", "Ana")) { @MainActor in library.setBorrower("Ben", of: "b1") },
                 AskActionSample(actions.hold.request("b1", .seconds(7 * 86_400))) { @MainActor in library.setHold(nil, on: "b1") },
+                AskActionSample(actions.title.request("b1", "Arrakis")) { @MainActor in library.setTitle("Dune", of: "b1") },
                 AskActionSample(actions.sortByAuthor.request(true)) { @MainActor in library.setSortsByAuthor(false) },
                 AskActionSample(opening: actions.statistics.request())
             ],
-            reading: { [AnyHashable(library.borrowers), AnyHashable(library.holds), AnyHashable(library.sortsByAuthor)] }
+            reading: {
+                [AnyHashable(library.borrowers), AnyHashable(library.holds), AnyHashable(library.titles), AnyHashable(library.sortsByAuthor)]
+            }
         )
         #expect(problems.isEmpty, "\(problems)")
     }
@@ -217,7 +259,16 @@ nonisolated struct BookEntityQuery: EntityQuery {
         #expect(await need?.things(for: AskThingWords("Ulysses", in: "Lend Ulysses to Emma")) == [])
         #expect(need?.canBeFound == true && actions.lend.needs.last?.question == "Who is it going to?")
         #expect(actions.forChat.uncovered.map(\.id) == ["sell", "buy"])
-        #expect(actions.forChat.list.actions.count == 4 && actions.forChat.uncovered.first?.line == nil)
+        #expect(actions.forChat.list.actions.count == 5 && actions.forChat.uncovered.first?.line == nil)
+    }
+
+    /// What the list in the chat shows, and what a form in it starts from.
+    @Test func theActionsAreAListToChooseFrom() async {
+        let library = Library(), actions = LibraryActions(library: library)
+        #expect(actions.all.sections.map(\.title) == ["Your Books", "The Library"])
+        #expect(await actions.lend.needs.first?.things() == [AskThing("b1", "Dune"), AskThing("b2", "Emma")])
+        #expect(await actions.all.valuesNow(for: AskActionRequest(action: "title", values: ["book": .text("b1")])) == ["title": .text("Dune")])
+        #expect(await actions.all.button(of: actions.title.request("b1", "Arrakis")) == "Change Title")
     }
 
     @Test func aCardSaysWhatWasAskedFor() async {

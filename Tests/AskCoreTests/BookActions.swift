@@ -31,8 +31,10 @@ final class BookActions {
 
     nonisolated private func find(_ words: AskThingWords) async -> [AskThing] {
         await lookup.pass()
-        return words.matches(among: await books.map { AskThing($0.id, $0.title, detail: $0.year) })
+        return words.matches(among: await shelf())
     }
+
+    private func shelf() async -> [AskThing] { books.map { AskThing($0.id, $0.title, detail: $0.year) } }
 
     nonisolated private func action<Input: Sendable>(
         _ id: String, _ title: String, needs: AskNeed<Input>, _ summary: @escaping @Sendable (Input) -> String
@@ -52,7 +54,7 @@ final class BookActions {
         )
     }
 
-    nonisolated private var book: AskNeed<String> { .thing("book").found { [self] in await find($0) } }
+    nonisolated private var book: AskNeed<String> { .thing("book").found { [self] in await find($0) }.listed(by: shelf) }
 
     nonisolated var actions: AskChatActions {
         let list = AskActionList {
@@ -62,7 +64,7 @@ final class BookActions {
             action("return", "Mark as Returned", needs: book.refusing { @MainActor [self] id in
                 books.first { $0.id == id && $0.borrower == nil }.map { "\($0.title) isn't lent." }
             }) { "\($0) is back" }
-            action("delete", "Delete Books", needs: .things("book", upTo: 3).found { [self] in await find($0) }) { "Delete \($0.joined(separator: ", "))" }
+            action("delete", "Delete Books", needs: .things("book", upTo: 3).found { [self] in await find($0) }.listed(by: shelf)) { "Delete \($0.joined(separator: ", "))" }
             action("rate", "Rate", needs: .all(book, .number("stars", in: 1...5))) { "Rate \($0.0) \($0.1)" }
             action("quiet", "Quiet Hours", needs: .hours("hours")) { "Quiet \($0.from) to \($0.until)" }
             action("remind", "Remind Me", needs: .length("length", in: .seconds(60) ... .seconds(86_400))) { "In \($0.components.seconds) s" }

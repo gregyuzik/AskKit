@@ -28,6 +28,20 @@ import AskUI
         #expect(engine.domain.brand.title == SurfaceDomain.title)
     }
 
+    /// A card the reader chose is put on the thread off any actor, with no
+    /// model asked.
+    @Test func anEngineOffersAChosenCardOffAnyActor() async throws {
+        let status = await MainActor.run { AskModelStatus() }
+        let engine = AskEngine(domain: SurfaceDomain(), seam: SurfaceSeam(status: status), log: SurfaceQuietSink())
+        let card = AskProposal(title: "Lend Dune", actionLabel: "Lend")
+        var offered: [AskProposal?] = []
+        for try await event in engine.offer(card, about: ["Dune"], for: card.title) {
+            if case .answer(let answer) = event { offered.append(answer.proposal) }
+        }
+        #expect(offered == [card])
+        #expect(AskOrigin.action != .typed)
+    }
+
     /// A domain that declares its tools in groups writes no `makeTools(_:)`,
     /// whose default gives none, and a group built with its defaults is
     /// offered on every tier and in every session: both read off any actor.

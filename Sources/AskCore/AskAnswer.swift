@@ -222,7 +222,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         // `try?` for the same reason: a grounding a newer build named costs
         // the record of it, never the answer.
         grounding = try? container.decodeIfPresent(AskGrounding.self, forKey: .grounding)
-        leadsToActions = try container.decodeIfPresent(Bool.self, forKey: .leadsToActions)
+        leadsToActions = try? container.decodeIfPresent(Bool.self, forKey: .leadsToActions)
     }
 
     /// A list of rows decoded one row at a time, keeping those that still

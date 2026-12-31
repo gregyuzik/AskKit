@@ -11,8 +11,21 @@ nonisolated extension AskChatActions {
     ///   opens a sheet or a page is left out where it doesn't.
     package func choosable(opens: Bool) -> [AskAnyAction] {
         list.actions.filter { action in
-            (opens || !action.needsApp) && action.needs.allSatisfy { $0.isOptional || $0.canBeFilledIn }
+            (opens || !action.needsApp) && Self.unlistable(in: action) == nil
         }
+    }
+
+    /// What the log says of each action the list leaves out for want of the
+    /// things to choose from.
+    var unlisted: [String] {
+        list.actions.compactMap { action in
+            Self.unlistable(in: action).map { "\(action.id) isn't in the list to choose from: nothing lists its \($0.name) (AskNeed.listed(by:))" }
+        }
+    }
+
+    /// The need of `action`'s that no form can fill in.
+    private static func unlistable(in action: AskAnyAction) -> AskAnyNeed? {
+        action.needs.first { !$0.isOptional && !$0.canBeFilledIn }
     }
 }
 

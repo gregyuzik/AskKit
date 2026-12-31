@@ -19,7 +19,7 @@ nonisolated extension AskChatActions {
         }
         let ids = list.actions.map(\.id) + uncovered.map(\.id) + AskPickWords.reservedIDs
         let repeated = Set(ids).filter { id in ids.count { $0 == id } > 1 }.sorted()
-        return unfound + repeated.map { "two things a request can be read as are called \($0)" }
+        return unfound + unlisted + repeated.map { "two things a request can be read as are called \($0)" }
     }
 
     /// The need of `action`'s that no words can fill.

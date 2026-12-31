@@ -1401,6 +1401,33 @@ which saved chats and hosts have, and `AskSetting.action` puts a setting in a ho
 reads no payload but its own: a host says which action a setting's card, or one from before it had actions,
 asks for (`perform(_:)` over a request), so an id two lists share never runs the wrong one.
 
+### The list of actions
+
+A request in words needs the on-device model, which some devices don't have and which reads some languages better
+than others. So the same list of actions is there to choose from (`AskActionsSheet`), and each has a form for what
+it needs (`AskActionForm`). [ACTIONS.md](ACTIONS.md#the-list-to-choose-from) is for the host.
+
+**The card is the one there is.** A form ends in `AskActionList.proposal(for:)`, as an order does, and its card is
+put on the thread as a turn's whole answer (`AskEngine.offer(_:about:for:)`), with the card's title for the question
+and no tier. So confirming it, undoing it, saving it with the chat and opening it again are the proposal's
+([Proposals](#proposals)), and the next question's session is told of it as of any card. It takes its place in the
+thread as a question does: it stops a turn in flight, and a card still waiting is retired by it.
+
+**The app is asked again at every step**, since a form can stay open while what it is about changes under it. The
+values are checked as they change, each by itself (`AskActionList.refusal(knowing:)`), so what is refused is said
+under the control it is about. Going on lists the things again, so one deleted meanwhile is named rather than put on
+a card, and then the action's own check has the last word. A form left midway puts nothing on the thread, though the
+app was still answering, and a second tap on Continue does nothing.
+
+**A form opens on what is there now** (`AskAction.startingFrom(_:)`, or a setting's `get`), and a value the reader
+has chosen is never replaced by one read later. What would change nothing can't be gone on with.
+
+**The way in isn't the composer's.** A button in the question box would take width from the question and move with
+the keyboard. The bar's button is in one place on the first screen and in a running chat, and the menu bar has it
+too. The first screen adds a chip after the starters, the last since the rest are questions, on the screen that says no model can
+serve as well. An answer that says something can't be done in the chat has the chip under it (`AskAnswer.leadsToActions`),
+in place of a sentence telling the reader where to look, and what the model is told doesn't change.
+
 ### An order
 
 A chat can offer everything in an app's list of actions (`AskDomain.chatActions`), with no tool written for it.
@@ -1881,8 +1908,9 @@ visionOS, the first responder in the screen's window (`AskScreenWindow`); on the
 context's client. Not yet watched with an input method on a device, nor on visionOS at all.
 ⌘Return sends, ⌘. stops and ⇧⌘N is New Chat; ⌘Return is the circle's keyboard shortcut, which that check
 doesn't see. On the Mac and iPad, `AskCommands` in the host's `.commands` puts New Chat, Earlier Chats
-(`AskHistoryCommand`), Send and Stop in the File
-menu, acting on the focused window's composer, then Copy Question, Copy Answer, Edit & Resend and Ask Again, the
+(`AskListCommand`), Send and Stop in the File
+menu, acting on the focused window's composer, and Actions (`AskListCommand`, ⇧⌘K) for a domain with a list of
+them, then Copy Question, Copy Answer, Edit & Resend and Ask Again, the
 items of a question's menu (`AskQuestionBubble`), acting on the newest turn of the focused window's
 thread, which its screen hands up (`AskNewestTurnCommand`). Those four and Earlier Chats have no
 shortcuts: ⌘C is the system's Copy.
@@ -1976,6 +2004,10 @@ keyboard a tap gave it (`AskKeyboard`).
   for a domain that keeps its thread, except beside iPhone Duo's fold, where the chats are on screen.
   **Done** is the last of the screen's items to overflow; in iPhone Duo's bar strip, which the keyboard
   shortens, History goes while the reader types (`AskHistoryItem`).
+- **Actions** opens the list of what the chat can do ([The list of actions](#the-list-of-actions)), for a domain
+  that has one. On iPhone and iPad it is on the leading side, where Done takes its place while the reader types: a
+  title keeps its center with two items on one side and one on the other, and an iPhone's bar with three on one
+  side and two opposite drops the title and its caption.
 - **The navigation bar** minimizes on iOS only as the reader scrolls down: never while Done shows or a
   page is pushed over the thread, AskKit's (`askItemDestination`) or the host's own
   (`askItemIsPushed`), nor for a scroll the screen makes itself, whose offset can't say

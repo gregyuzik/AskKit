@@ -110,6 +110,35 @@ import Testing
         #expect(try await list.undo(list.perform(request), of: request) == nil)
     }
 
+    /// What a list to choose from needs of an action, built and read off the
+    /// main actor: its section, the things to list, and where its form starts.
+    @Test func aListToChooseFromIsBuiltOffTheMainActor() async throws {
+        let store = Store(), shelves = [AskThing("1", "Top"), AskThing("2", "Top Left")]
+        let one = AskNeed<String>.thing("shelf").listed { shelves }, several = AskNeed<[ShelfID]>.things("shelves", upTo: 3)
+        let need = try #require(one.parts.first)
+        #expect(need.canBeListed && !need.canBeFound)
+        #expect(await need.things() == shelves)
+        #expect(need.takes(.text("1")) && !need.takes(.flag(true)))
+        #expect(await several.listed { shelves }.parts.first?.things() == shelves)
+        let found = [one.found(among: { shelves }).parts.first, several.found(among: { shelves }).parts.first]
+        #expect(found.allSatisfy { $0?.canBeFound == true && $0?.canBeListed == true })
+
+        let place = Self.place(store).startingFrom { _ in store.placing.withLock(\.order) }
+        let list = AskActionList { AskActionSection("Shelves") { place } }
+        #expect(await list.valuesNow(for: AskActionRequest(action: "place", values: ["to": .text("2")])) == ["order": .text("0")])
+        #expect(list.sections.map(\.title) == ["Shelves"] && list.sections.first?.actions.map(\.id) == ["place"])
+        #expect(list.actions.first?.section == "Shelves")
+        let hours = AskAction<AskHours, Never>(id: "hours", title: "Hours", systemImage: "moon", needs: .hours("quiet"), opens: .page)
+            .startingFrom { AskHours(from: AskClockTime(minutes: 0), until: AskClockTime(minutes: 60)) }
+        #expect(await AskActionList { hours }.valuesNow(for: AskActionRequest(action: "hours")).keys.map(\.self) == ["quiet"])
+        let three = AskAction<(String, String, Int), Never>(
+            id: "three", title: "Three", systemImage: "3.circle",
+            needs: .all(.thing("shelf"), .text("label"), .number("row", in: 1...9)), opens: .sheet
+        ).startingFrom { shelf in (shelf, 2) }
+        #expect(await AskActionList { three }.valuesNow(for: AskActionRequest(action: "three", values: ["shelf": .text("7")]))
+            == ["label": .text("7"), "row": .number(2)])
+    }
+
     /// What a chat needs of an action, built and read off the main actor: how
     /// its things are found, what is asked for a value, and what it can't do.
     @Test func aChatsActionsAreBuiltOffTheMainActor() async {

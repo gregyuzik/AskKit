@@ -250,8 +250,10 @@ struct AskOrderTests {
         }
         let actions = AskChatActions(list)
         #expect(actions.offerable.map(\.id) == ["none"])
-        // It, and an id the pick keeps for itself.
-        #expect(actions.mistakes.count == 2)
+        // The same for the list to choose from, where nothing lists it either.
+        #expect(actions.choosable(opens: true).map(\.id) == ["none"])
+        // Both, and an id the pick keeps for itself.
+        #expect(actions.mistakes.count == 3)
         #expect(books.actions.mistakes.isEmpty)
     }
 
