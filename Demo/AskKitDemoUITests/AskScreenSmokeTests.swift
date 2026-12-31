@@ -2545,6 +2545,90 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertFalse(app.buttons[Ids.proposalOpenAgain].exists)
     }
 
+    // MARK: Chosen from the list
+
+    /// Open the list of actions from the bar and choose the one titled `title`.
+    @MainActor
+    private func choose(_ title: String, in app: XCUIApplication) {
+        let actions = app.buttons[Ids.actions]
+        XCTAssertTrue(actions.waitForExistence(timeout: uiTimeout), "The bar has the list.")
+        actions.tap()
+        XCTAssertTrue(element(Ids.actionList, in: app).waitForExistence(timeout: uiTimeout))
+        found(title, among: Ids.actionRow, in: app).tap()
+    }
+
+    /// The row a search of the list on screen leaves for `title`.
+    @MainActor
+    private func found(_ title: String, among identifier: String, in app: XCUIApplication) -> XCUIElement {
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        field.tap()
+        field.typeText(title)
+        let row = app.buttons.matching(identifier: identifier).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: uiTimeout), "The search finds \(title).")
+        return row
+    }
+
+    /// The whole way with no model asked: an action, the thing it is about,
+    /// what else it needs, and the card a request would have, confirmed and
+    /// undone as any is.
+    @MainActor
+    func testAnActionIsChosenFilledInAndDone() {
+        let app = launchScripted()
+        choose("Good for", in: app)
+        found("The Peregrine", among: Ids.actionThing, in: app).tap()
+        XCTAssertTrue(element(Ids.actionForm, in: app).waitForExistence(timeout: uiTimeout), "It needs more than the thing.")
+        app.buttons["Guests"].tap()
+        app.buttons["A trip"].tap()
+        XCTAssertTrue(app.buttons["Guests"].isSelected, "Several can be chosen.")
+        let goOn = app.buttons[Ids.actionContinue]
+        XCTAssertTrue(goOn.wait(for: \.isEnabled, toEqual: true, timeout: uiTimeout))
+        goOn.tap()
+
+        let confirm = app.buttons[Ids.proposalConfirm]
+        XCTAssertTrue(confirm.waitForExistence(timeout: uiTimeout), "The card is on the thread.")
+        XCTAssertTrue(element(Ids.actionForm, in: app).waitForNonExistence(timeout: uiTimeout), "And the list has gone.")
+        XCTAssertEqual(confirm.label, "Set Occasions", "An action titled with its field has a verb on its card.")
+        confirm.tap()
+        let outcome = element(Ids.proposalOutcome, in: app)
+        wait(outcome, label: "The Peregrine: good for a trip and guests.")
+        app.buttons[Ids.proposalUndo].tap()
+        wait(outcome, label: Self.undone)
+    }
+
+    /// Where the thing is all an action needs, choosing it is the way to the
+    /// card. One it can't be done to says why and can't be chosen.
+    @MainActor
+    func testAThingAloneLeadsToTheCardAndOneRefusedSaysWhy() {
+        let app = launchScripted()
+        choose("Mark as lent", in: app)
+        found("The Peregrine", among: Ids.actionThing, in: app).tap()
+        let confirm = app.buttons[Ids.proposalConfirm]
+        XCTAssertTrue(confirm.waitForExistence(timeout: uiTimeout))
+        confirm.tap()
+        wait(element(Ids.proposalOutcome, in: app), label: Self.lent)
+
+        choose("Mark as lent", in: app)
+        let row = found("The Peregrine", among: Ids.actionThing, in: app)
+        XCTAssertTrue(row.label.contains("already marked as lent"), "It says why: \(row.label)")
+        XCTAssertFalse(row.isEnabled)
+    }
+
+    /// An action that opens something of the app's opens it as the list goes,
+    /// and its card says what came of it.
+    @MainActor
+    func testAnActionThatOpensASheetOpensItAtOnce() {
+        let app = launchScripted()
+        choose("Write a review", in: app)
+        found("The Dispossessed", among: Ids.actionThing, in: app).tap()
+        let review = element(DemoAccessibility.reviewField, in: app)
+        XCTAssertTrue(review.waitForExistence(timeout: uiTimeout), "No second yes is asked for.")
+        review.tap()
+        review.typeText("Twice as good the second time.")
+        app.buttons[DemoAccessibility.reviewSave].tap()
+        wait(element(Ids.proposalOutcome, in: app), label: "Saved your review of The Dispossessed.")
+    }
+
     /// Press a shortcut, after one that does nothing: the simulated keyboard
     /// goes a few seconds after its last key, and the first key that brings it
     /// back reaches no app.

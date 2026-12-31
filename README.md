@@ -519,7 +519,7 @@ with the entitlement and launch it with `ASK_LIVE_PCC=1` in its environment
 Open `Demo/AskKitDemo.xcodeproj` and run `AskKitDemo_macOS`, or `AskKitDemo_iOS` or `AskKitDemo_visionOS`
 on a simulator. None of them needs signing. The demo has two sides:
 
-- **Your Things**, a library of thirty books, records, tools and clothes behind one search tool, and eleven
+- **Your Things**, a library of thirty books, records, tools and clothes behind one search tool, and fifteen
   things to do with them: "mark The Peregrine as lent", "give Kind of Blue five stars".
 - **Assistant**, with no data of its own. It converts units and proposes reminders.
 

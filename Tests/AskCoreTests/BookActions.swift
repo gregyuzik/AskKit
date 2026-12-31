@@ -56,6 +56,8 @@ final class BookActions {
 
     nonisolated private var book: AskNeed<String> { .thing("book").found { [self] in await find($0) }.listed(by: shelf) }
 
+    private nonisolated enum Shelf: String, CaseIterable { case art, fiction, poetry }
+
     nonisolated var actions: AskChatActions {
         let list = AskActionList {
             action("lend", "Mark as Lent", needs: .all(book.refusing { @MainActor [self] id in
@@ -69,6 +71,7 @@ final class BookActions {
             action("quiet", "Quiet Hours", needs: .hours("hours")) { "Quiet \($0.from) to \($0.until)" }
             action("remind", "Remind Me", needs: .length("length", in: .seconds(60) ... .seconds(86_400))) { "In \($0.components.seconds) s" }
             action("theme", "Change Theme", needs: .choice("theme", Theme.allCases) { $0.rawValue.capitalized }) { "Theme \($0.rawValue)" }
+            action("shelves", "Show Shelves", needs: .choices("shelves", Shelf.allCases) { $0.rawValue.capitalized }) { "Show \($0.map(\.rawValue).joined(separator: ", "))" }
             action("clear", "Clear the History", needs: .nothing) { _ in "Clear it" }
         }
         return AskChatActions(list, uncovered: [

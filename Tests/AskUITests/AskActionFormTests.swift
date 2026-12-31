@@ -60,6 +60,17 @@ import Testing
             )
         }
 
+        nonisolated enum Season: String, CaseIterable, Codable { case spring, summer, winter }
+
+        var seasons: [Season]?
+
+        nonisolated var pickSeasons: AskAction<[Season]?, AskRewrite<[Season]?>> {
+            AskAction(
+                id: "seasons", title: "Seasons", systemImage: "leaf", needs: .optional(.choices("seasons", Season.allCases) { $0.rawValue }),
+                get: { @MainActor [self] in seasons }, set: { @MainActor [self] in seasons = $0 }, line: { _ in "Set." }
+            )
+        }
+
         nonisolated var clear: AskAction<Void, String> {
             AskAction(id: "clear", title: "Clear", systemImage: "trash", needs: .nothing, change: { .changed("Cleared.", undo: "") }, undo: { _ in .undone })
         }
@@ -81,6 +92,7 @@ import Testing
                 if isPaidFor { lend }
                 delete
                 pickTheme
+                pickSeasons
                 clear
                 quiet
                 rate
@@ -186,6 +198,29 @@ import Testing
         books.theme = .plain
         await form.settle()
         #expect(form.values["theme"] == .text("plain") && !form.canGoOn)
+    }
+
+    /// The same ones are the same, whichever was tapped first, and none is an
+    /// answer where the action can do without.
+    @Test func severalOfAListAreAddedAndTakenOut() async throws {
+        books.seasons = [.summer, .winter]
+        let form = try form("seasons")
+        let need = form.needs[0]
+        guard case .choices(let choices) = need.kind else { return #expect(Bool(false)) }
+        await form.settle()
+        #expect(form.chosenIDs(for: need) == ["summer", "winter"] && !form.canGoOn)
+        form.toggle(choices[1], of: choices, for: need)
+        await form.settle()
+        #expect(form.chosenIDs(for: need) == ["winter"] && form.canGoOn)
+        form.toggle(choices[1], of: choices, for: need)
+        await form.settle()
+        #expect(form.values["seasons"] == .list(["summer", "winter"]) && !form.canGoOn)
+        form.toggle(choices[1], of: choices, for: need)
+        form.toggle(choices[2], of: choices, for: need)
+        await form.settle()
+        #expect(form.values["seasons"] == nil && form.canGoOn)
+        #expect(await form.goOn())
+        #expect(cards.cards.first?.card.payload(as: AskActionRequest.self)?.values.isEmpty == true)
     }
 
     // MARK: - What the app refuses
@@ -305,7 +340,7 @@ import Testing
     // MARK: - What the list shows
 
     @Test func anActionOnThingsNobodyListsIsntOffered() {
-        #expect(AskChatActions(books.list).choosable(opens: true).map(\.id) == ["lend", "delete", "theme", "clear", "quiet"])
+        #expect(AskChatActions(books.list).choosable(opens: true).map(\.id) == ["lend", "delete", "theme", "seasons", "clear", "quiet"])
     }
 
     @Test func onlyOneThingIsChosenByATap() throws {

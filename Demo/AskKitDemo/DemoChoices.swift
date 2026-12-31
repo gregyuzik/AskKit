@@ -24,10 +24,17 @@ final class DemoChoices {
         var pickTime: AskClockTime?
         var loanLength: Duration?
         private var purchasesByThing: [String: Purchase]?
+        private var occasionsByThing: [String: [Occasion]]?
 
         var purchases: [String: Purchase] {
             get { purchasesByThing ?? [:] }
             set { purchasesByThing = newValue }
+        }
+
+        /// What each thing is good for, by its id.
+        var occasions: [String: [Occasion]] {
+            get { occasionsByThing ?? [:] }
+            set { occasionsByThing = newValue }
         }
     }
 
@@ -42,6 +49,19 @@ final class DemoChoices {
         return nine
     }()
     nonisolated static let loanLengths: [Duration] = [.seconds(7 * 86_400), .seconds(14 * 86_400), .seconds(28 * 86_400)]
+
+    nonisolated enum Occasion: String, Codable, Sendable, CaseIterable {
+        case trip, evening, guests, gift
+
+        var name: String {
+            switch self {
+            case .trip: "A trip"
+            case .evening: "A quiet evening"
+            case .guests: "Guests"
+            case .gift: "A gift"
+            }
+        }
+    }
 
     nonisolated enum Order: String, Codable, Sendable, CaseIterable {
         case year, title, kind
@@ -113,6 +133,7 @@ struct DemoChoicesSection: View {
         }
         return each(values.ratings) { "\($0): \($1) of 5" } + each(values.notes) { "\($0): “\($1)”" }
             + each(values.purchases) { "\($0), bought on \($1.day)" }
+            + each(values.occasions) { "\($0) is good for \($1.map { $0.name.lowercased() }.formatted(.list(type: .and)))" }
             + each(values.rests) { "\($0) rests until \($1.formatted(date: .abbreviated, time: .omitted))" }
             + (values.bag.isEmpty ? [] : ["In the bag: " + values.bag.compactMap { DemoRow.withID($0)?.title }.formatted(.list(type: .and))])
             + (values.order == .year ? [] : ["Sorted \(values.order.name.lowercased())"]) + (values.dailyPick ? ["A pick every day"] : [])

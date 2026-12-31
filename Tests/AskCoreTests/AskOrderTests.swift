@@ -152,6 +152,17 @@ struct AskOrderTests {
         #expect(try await take("rate", "Emma", "Give Emma 4 stars", forms: [#"{"stars":4}"#]).values?["stars"] == .number(4))
     }
 
+    /// Several of a list come in its order, each once, and what it doesn't have
+    /// is passed over.
+    @Test func severalOfAListComeFromTheForm() async throws {
+        #expect(try await take("shelves", "", "Show poems and art", forms: [#"{"shelves":["poetry","art","poetry"]}"#]).values == ["shelves": .list(["art", "poetry"])])
+        #expect(try await take("shelves", "", "Show art and maps", forms: [#"{"shelves":["maps","art"]}"#]).values == ["shelves": .list(["art"])])
+        let desk = desk(["{}"])
+        let question = try #require(try await desk.take(AskPick(kind: .order("shelves"), thing: "", isFirstOfSeveral: false), for: "shelves", of: "Show shelves").question)
+        #expect(question.choices.map(\.title) == ["Art", "Fiction", "Poetry"])
+        #expect(try await desk.take(question.choices[1], for: question).values == ["shelves": .list(["fiction"])])
+    }
+
     /// A name nobody said is made up, and is asked for.
     @Test func aTextTheReaderDidntSayIsAskedFor() async throws {
         let question = try #require(try await take("lend", "Dune Messiah", "Lend Dune Messiah", forms: [#"{"borrower":"John"}"#]).question)

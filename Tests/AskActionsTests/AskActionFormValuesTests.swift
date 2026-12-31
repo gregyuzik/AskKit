@@ -58,6 +58,48 @@ struct AskActionFormValuesTests {
         #expect(note.takes(.text("Four")) && !note.takes(.text("Five!")))
     }
 
+    // MARK: - Several of a list
+
+    private enum Season: String, CaseIterable, Codable { case spring, summer, autumn, winter }
+
+    private static func seasons(_ choices: [Season] = Season.allCases) -> AskNeed<[Season]> { .choices("seasons", choices) { $0.rawValue.capitalized } }
+
+    private static func sort(_ needs: AskNeed<[Season]>) -> AskAction<[Season], Never> {
+        AskAction(id: "seasons", title: "Seasons", systemImage: "leaf", needs: needs, opens: .page)
+    }
+
+    /// Kept in the list's order, so the same ones are the same request.
+    @Test func severalOfAListAreKeptInItsOrder() throws {
+        let action = Self.sort(Self.seasons())
+        guard case .choices(let choices) = action.needs.first?.kind else { return #expect(Bool(false)) }
+        #expect(choices.map(\.id) == ["spring", "summer", "autumn", "winter"] && choices.first?.title == "Spring")
+        let request = action.request([.winter, .spring])
+        #expect(request.values == ["seasons": .list(["spring", "winter"])])
+        #expect(action.input(of: request) == [.spring, .winter])
+        #expect(action.input(of: AskActionRequest(action: "seasons", values: ["seasons": .list(["winter", "summer"])])) == [.summer, .winter])
+    }
+
+    @Test(arguments: [.list([]), .list(["spring", "monsoon"]), .list(["spring", "spring"]), .text("spring")] as [AskActionValue])
+    func whatIsntSeveralOfTheListIsRefused(value: AskActionValue) throws {
+        let action = Self.sort(Self.seasons())
+        #expect(try #require(action.needs.first).takes(value) == false)
+        #expect(action.input(of: AskActionRequest(action: "seasons", values: ["seasons": value])) == nil)
+    }
+
+    /// One the list no longer has isn't dropped on the way to the card.
+    @Test func oneTheListDoesntHaveIsRefusedAndNotLeftOut() {
+        let action = Self.sort(Self.seasons([.spring, .summer]))
+        #expect(action.input(of: action.request([.winter, .spring])) == nil)
+    }
+
+    @Test func noneOfAListIsLeftOut() {
+        let needs = AskNeed<[Season]?>.optional(Self.seasons())
+        let action = AskAction<[Season]?, Never>(id: "seasons", title: "Seasons", systemImage: "leaf", needs: needs, opens: .page)
+        #expect(action.request(nil).values.isEmpty)
+        #expect(action.input(of: action.request(nil)) == .some(nil))
+        #expect(action.input(of: action.request([.summer])) == [.summer])
+    }
+
     // MARK: - What would change
 
     @Test func aSettingStartsFromWhatItIs() async {

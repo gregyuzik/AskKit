@@ -94,6 +94,20 @@ final class AskActionForm {
         choose(chosen.contains { $0.id == thing.id } ? chosen.filter { $0.id != thing.id } : chosen + [thing], for: need)
     }
 
+    /// The ids chosen for a need that takes several of a list.
+    func chosenIDs(for need: AskAnyNeed) -> [String] {
+        if case .list(let ids) = values[need.name] { ids } else { [] }
+    }
+
+    /// Adds `choice` to those of `choices` chosen, or takes it out again, in the
+    /// list's own order: the same ones always read the same, whichever was
+    /// chosen first.
+    func toggle(_ choice: AskChoice, of choices: [AskChoice], for need: AskAnyNeed) {
+        let chosen = chosenIDs(for: need)
+        let ids = choices.map(\.id).filter { chosen.contains($0) != ($0 == choice.id) }
+        choose(ids.isEmpty ? nil : .list(ids), for: need.name)
+    }
+
     // MARK: - What the app says of it
 
     /// Reads what the action would change, for the values the reader hasn't

@@ -74,7 +74,7 @@ private struct AskNeedSection: View {
     /// beside what it shows.
     private var hasHeader: Bool {
         switch need.kind {
-        case .text, .things, .thing: true
+        case .text, .things, .thing, .choices: true
         case .choice(let choices): !AskNeedControl.isMenu(choices)
         case .hours, .length: !need.isOptional
         case .number(let range, let isWhole): !need.isOptional && !AskNeedControl.isStepped(range, isWhole: isWhole)

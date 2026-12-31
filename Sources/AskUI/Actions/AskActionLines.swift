@@ -15,6 +15,7 @@ nonisolated enum AskActionLines {
         return switch need.kind {
         case .thing, .choice: which
         case .things(_, let limit): several(upTo: limit)
+        case .choices: several
         default: need.asked
         }
     }
@@ -26,7 +27,12 @@ nonisolated enum AskActionLines {
 
     private static func several(upTo limit: Int) -> String {
         String(localized: "Which ones? You can choose up to \(limit).", bundle: #bundle,
-               comment: "Heading in a form over a list to choose several of the reader's things from, such as books. The argument is the most they can choose, always more than one. Use a word or a gender that fits any.")
+               comment: "Heading in a form over a list to choose several of the reader's things from, such as books. The argument is the most they can choose, always more than one. No word in it agrees with the number, so it reads the same for any. Use a word or a gender that fits any.")
+    }
+
+    private static var several: String {
+        String(localized: "Which ones?", bundle: #bundle,
+               comment: "Heading in a form over a list of choices, of which the reader can choose several, such as the seasons a jacket is for. Use a word or a gender that fits any.")
     }
 
     /// What the list of actions is called: its title, the button that opens it

@@ -76,7 +76,8 @@ CATALOG_ROOTS = ["Sources"]
 # Keys whose source passes an integer that isn't a count, so a locale may give
 # every value the same form: `"%lld%% of %@"` reads the same at 2% and at 5%.
 NOT_COUNTS = {
-    # No entries today. Add as `"key": "why"`, the key as the catalog spells it.
+    # `"key": "why"`, the key as the catalog spells it.
+    "Which ones? You can choose up to %lld.": "a limit, always more than one, with no noun after it to agree",
 }
 
 # The catalogs the package must always carry. Discovery alone cannot tell a

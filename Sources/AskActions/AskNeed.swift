@@ -1,7 +1,7 @@
 public import Foundation
 
 /// What an action is run with, and how it is kept in a request: a thing of the
-/// app's, a switch, a choice, a number, a length of time, a day, some text, or
+/// app's, a switch, a choice or several, a number, a length of time, a day, some text, or
 /// several of them.
 ///
 ///     needs: .thing("book")
@@ -213,6 +213,36 @@ nonisolated extension AskNeed where Value: RawRepresentable, Value.RawValue: Los
         AskNeed(
             name, .choice(choices.map { AskChoice(id: String($0.rawValue), title: title($0)) }),
             text: { String($0.rawValue) }, read: { id in choices.first { String($0.rawValue) == id } }
+        )
+    }
+}
+
+nonisolated extension AskNeed {
+    /// Several of `choices`, one at least: the seasons a jacket is for. Each is
+    /// kept as its raw value and shown as `title` says, in the order of
+    /// `choices`, whatever order they were chosen in.
+    ///
+    ///     needs: .all(.thing("garment"), .optional(.choices("seasons", Season.allCases) { $0.name }))
+    ///
+    /// Put it in an `optional` where none of them will do, which is nil.
+    ///
+    /// They are all there is to be, in place of what there was. To add one or
+    /// take one out, need a `choice` and an `onOff`.
+    public static func choices<Choice: RawRepresentable & Sendable>(
+        _ name: String, _ choices: [Choice], title: (Choice) -> String
+    ) -> AskNeed where Value == [Choice], Choice.RawValue: LosslessStringConvertible {
+        let ids = choices.map { String($0.rawValue) }
+        return AskNeed(
+            name, .choices(zip(ids, choices).map { AskChoice(id: $0, title: title($1)) }),
+            write: { chosen in
+                let chosen = chosen.map { String($0.rawValue) }
+                // One that isn't among them is kept, and refused as it is read.
+                return .list(ids.filter(chosen.contains) + chosen.filter { !ids.contains($0) })
+            },
+            read: { value in
+                guard case .list(let chosen) = value, !chosen.isEmpty, Set(chosen).count == chosen.count, chosen.allSatisfy(ids.contains) else { return nil }
+                return zip(ids, choices).filter { chosen.contains($0.0) }.map(\.1)
+            }
         )
     }
 }
@@ -465,6 +495,8 @@ nonisolated public enum AskNeedKind: Sendable, Equatable {
     case onOff
     /// One of these: its id, as `.text`.
     case choice([AskChoice])
+    /// Several of these, one at least: their ids, as `.list`.
+    case choices([AskChoice])
     /// A number in a range, whole or not, as `.number`.
     case number(ClosedRange<Double>, isWhole: Bool)
     /// A length of time in a range: its seconds, as `.number`.

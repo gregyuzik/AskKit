@@ -78,7 +78,8 @@ nonisolated enum AskPickWords {
         let what = switch need.kind {
         case .thing(let kind), .things(let kind, _): name == kind ? "The \(kind), as they named it" : "The \(kind) (\(name)), as they named it"
         case .onOff: "What they want it to be"
-        case .choice(let choices): "Which they want: " + choices.map { "\($0.id) (\(AskPrompt.clamp($0.title, AskPrompt.shortClamp)))" }.joined(separator: ", ")
+        case .choice(let choices): "Which they want: " + Self.list(of: choices)
+        case .choices(let choices): "Each of these they want: " + Self.list(of: choices)
         case .number: "The number (\(name))"
         case .length, .lengthChoice: "How long, in their words"
         case .day: "The day, in their words"
@@ -87,6 +88,10 @@ nonisolated enum AskPickWords {
         case .text: "The \(name), in their words"
         }
         return what + ". Only if they say it."
+    }
+
+    private static func list(of choices: [AskChoice]) -> String {
+        choices.map { "\($0.id) (\(AskPrompt.clamp($0.title, AskPrompt.shortClamp)))" }.joined(separator: ", ")
     }
 }
 

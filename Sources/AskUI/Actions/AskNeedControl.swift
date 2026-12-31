@@ -22,6 +22,8 @@ struct AskNeedControl: View {
             Toggle(need.question ?? form.action.title, isOn: Binding { value == .flag(true) } set: { choose(.flag($0)) })
         case .choice(let choices):
             choice(of: choices)
+        case .choices(let choices):
+            several(of: choices)
         case .number(let range, let isWhole):
             if Self.isStepped(range, isWhole: isWhole) {
                 stepper(range)
@@ -86,6 +88,17 @@ struct AskNeedControl: View {
             picker
         } else {
             picker.pickerStyle(.inline).labelsHidden()
+        }
+    }
+
+    /// Each as a row with a checkmark: no system picker takes several from a
+    /// list in a form.
+    private func several(of choices: [AskChoice]) -> some View {
+        let chosen = form.chosenIDs(for: need)
+        return ForEach(choices) { choice in
+            AskChoiceRow(title: choice.title, line: nil, isChosen: chosen.contains(choice.id)) {
+                form.toggle(choice, of: choices, for: need)
+            }
         }
     }
 

@@ -91,7 +91,7 @@ struct AskActionThings: View {
 }
 
 /// A row to choose with a tap, checked while it is chosen.
-private struct AskChoiceRow: View {
+struct AskChoiceRow: View {
     let title: String
     let line: String?
     let isChosen: Bool

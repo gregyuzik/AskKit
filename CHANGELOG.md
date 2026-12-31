@@ -35,6 +35,8 @@ hand-offs say that they were opened, as before.
   (⇧⌘K). An action that needs one of the app's things is on it once the app lists them: `AskNeed.found(among:)` lists
   and finds a thing from one closure, and `listed(by:)` goes with a `found(by:)`. A domain with no actions shows
   nothing new.
+- **`AskNeed.choices(_:_:title:)`**, several of a list: the seasons a jacket is for. `AskNeedKind` has a case for it,
+  `choices`.
 - **`AskAnswering.offer(_:about:for:)`** puts a card on the thread that no model offered, as a turn whose
   `AskOrigin` is `.action`. An engine of a host's own has a default for it.
 - **An evaluation can check an action's card**: `AskExpectation.values` is what it is to be done with, a record has how

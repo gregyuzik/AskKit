@@ -31,6 +31,7 @@ nonisolated struct DemoLibraryActions: Sendable {
                 rate
                 note
                 bought
+                goodFor
                 rest
                 pack
             }
@@ -161,6 +162,24 @@ nonisolated struct DemoLibraryActions: Sendable {
         .startingFrom { @MainActor id in choices.values.purchases[id].map { ($0.day, $0.shop) } }
     }
 
+    /// Several of a list, or none of it. Titled with its field too.
+    var goodFor: AskAction<(String, [DemoChoices.Occasion]?), DemoThingChange<[DemoChoices.Occasion]>> {
+        AskAction(
+            id: "goodFor",
+            title: "Good for",
+            guide: "set what something is good for: a trip, a quiet evening, guests, a gift",
+            systemImage: "hand.thumbsup",
+            needs: .all(Self.thing, .optional(.choices("occasions", DemoChoices.Occasion.allCases) { $0.name }.asking("What is it good for?"))),
+            summary: { id, occasions in "\(Self.title(id)): good for \(Self.shown(occasions))" },
+            button: { _ in "Set Occasions" },
+            change: { @MainActor id, occasions in
+                change(\.occasions, of: id, to: occasions, "\(Self.title(id)): good for \(Self.shown(occasions)).")
+            },
+            undo: { @MainActor (change: DemoThingChange<[DemoChoices.Occasion]>) in choices.undo(change.value, of: \.occasions[change.thing]) }
+        )
+        .startingFrom { @MainActor id in choices.values.occasions[id] }
+    }
+
     var rest: AskAction<(String, Duration), DemoThingChange<Date>> {
         AskAction(
             id: "rest",
@@ -248,9 +267,13 @@ nonisolated struct DemoLibraryActions: Sendable {
 
     /// Sets what `part` holds for one thing.
     @MainActor private func change<Value>(
-        _ part: WritableKeyPath<DemoChoices.Values, [String: Value]>, of id: String, to value: Value, _ line: String
+        _ part: WritableKeyPath<DemoChoices.Values, [String: Value]>, of id: String, to value: Value?, _ line: String
     ) -> AskChange<DemoThingChange<Value>> {
         .changed(line, undo: DemoThingChange(thing: id, value: choices.set(part.appending(path: \.[id]), to: value)))
+    }
+
+    private static func shown(_ occasions: [DemoChoices.Occasion]?) -> String {
+        occasions.map { $0.map { $0.name.lowercased() }.formatted(.list(type: .and)) } ?? "nothing in particular"
     }
 
     private static func title(_ id: String) -> String { DemoRow.withID(id)?.displayTitle ?? "It" }

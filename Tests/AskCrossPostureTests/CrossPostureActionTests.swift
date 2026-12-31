@@ -95,6 +95,15 @@ import Testing
         #expect(await list.undo(undo).line?.isEmpty == false)
     }
 
+    @Test func severalOfAListAreReadOffTheMainActor() throws {
+        let action = AskAction<[Order], Never>(
+            id: "orders", title: "Orders", systemImage: "list.bullet", needs: .choices("orders", Order.allCases) { "\($0)" }, opens: .page
+        )
+        guard case .choices(let choices) = action.needs.first?.kind else { return #expect(Bool(false)) }
+        #expect(choices.map(\.title) == ["title", "author"])
+        #expect(action.input(of: action.request([.author, .title])) == [.title, .author])
+    }
+
     @Test func anActionGoesOnACard() async throws {
         let store = Store(), place = Self.place(store)
         let list = AskActionList { place }

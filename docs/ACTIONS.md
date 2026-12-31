@@ -106,6 +106,7 @@ reads: a short English phrase for a reader that isn't a person, where the id doe
 | `.thing("book")`, `.things("book", upTo: 20)` | The id of one of your things, or several: a `String`, a `UUID`, or a type of yours that conforms to `AskThingID` |
 | `.onOff()` | `Bool` |
 | `.choice("theme", Theme.allCases) { $0.name }` | One of a list, such as an enum's cases |
+| `.choices("seasons", Season.allCases) { $0.name }` | Several of a list, in its order: an array, of one at least. They replace what was there. To add one or take one out, use `.all(.choice(…), .onOff())` |
 | `.number("rating", in: 1...5)` | An `Int` or a `Double` in a range |
 | `.length("for", in: .seconds(60)...(.seconds(86_400)))`, `.length("for", oneOf: choices)` | A `Duration`: any in a range, or one of a list |
 | `.day("due")`, `.time("at")`, `.hours("quiet")` | `AskDay`, `AskClockTime`, `AskHours` (`from:` and `until:`) |

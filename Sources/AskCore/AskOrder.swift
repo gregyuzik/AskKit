@@ -397,7 +397,7 @@ nonisolated enum AskOrderLines {
     /// What to ask for `need`, where the app wrote nothing.
     static func question(for need: AskAnyNeed) -> String {
         switch need.kind {
-        case .thing, .things, .choice: which
+        case .thing, .things, .choice, .choices: which
         case .onOff:
             String(localized: "On or off?", bundle: #bundle,
                    comment: "Question in Ask when the reader asks the app to change a setting that is on or off, and it isn't clear which they want.")
