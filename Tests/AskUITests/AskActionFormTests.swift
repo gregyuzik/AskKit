@@ -521,6 +521,22 @@ import Testing
         #expect(await going == false, "The card is there, and the reader isn't.")
     }
 
+    /// Going back is leaving, and a stack built again on the pages it had isn't.
+    @Test func goingBackInTheListLeavesTheForm() async throws {
+        let form = try await filled(), visit = AskActionsVisit()
+        visit.turn(to: form)
+        visit.path = [.form(form)]
+        cards.park.parks.withLock { $0 = true }
+        async let going = form.goOn()
+        await cards.park.isParked()
+        visit.path = [.form(form)]
+        #expect(form.isGoingOn)
+        visit.path = []
+        #expect(!form.isGoingOn)
+        cards.park.release()
+        #expect(await going == false)
+    }
+
     /// The chat closed under it: the form is still there to be tapped again.
     @Test func aCardTheChatDidntTakeCanBeAskedForAgain() async throws {
         let form = try await filled()
