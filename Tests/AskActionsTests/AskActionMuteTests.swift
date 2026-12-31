@@ -85,6 +85,20 @@ struct AskActionMuteTests {
         #expect(await list.refusal(of: mute.request("mail", .seconds(600)))?.line == "You're offline.")
     }
 
+    /// An action written elsewhere is refused what it refuses itself, and then
+    /// what its list has to say, before and as it runs.
+    @Test func anActionIsRefusedMoreFromOutside() async {
+        let mute = services.mute()
+        let stricter = mute.refusing { input in input.map { $0.0 == "mail" } == true ? "Mail stays." : nil }
+        let list = AskActionList { stricter }
+        #expect(await list.refusal(knowing: AskActionRequest(action: "mute")) == nil)
+        #expect(await stricter.refusal(knowing: "mail") == nil, "Not everything is chosen yet.")
+        #expect(await list.refusal(of: stricter.request("mail", .seconds(600))) == AskActionFailure(.refused, line: "Mail stays."))
+        #expect(await list.refusal(of: stricter.request("status", .seconds(600)))?.line == "Status can't be muted.")
+        await #expect(throws: AskActionFailure(.refused, line: "Mail stays.")) { try await list.run(stricter.request("mail", .seconds(600))) }
+        #expect(await AskActionList { mute }.refusal(of: mute.request("mail", .seconds(600))) == nil)
+    }
+
     /// And a value refused is refused as it is run, from a card saved before.
     @Test func aRefusedValueIsNotRun() async {
         let mute = services.mute(), list = AskActionList { mute }

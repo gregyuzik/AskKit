@@ -83,6 +83,15 @@ import Testing
             .startingFrom { @MainActor [self] in notes[$0] }
         }
 
+        /// The same for a note a book can do without.
+        nonisolated var remark: AskAction<(String, String?), String> {
+            AskAction(
+                id: "remark", title: "Remark", systemImage: "note", needs: .all(book, .optional(.text("note"))),
+                change: { _, _ in .changed("Noted.", undo: "") }, undo: { _ in .undone }
+            )
+            .startingFrom { @MainActor [self] in .some(notes[$0]) }
+        }
+
         var grades = ["dune": "Fine", "emma": "Loved", "hobbit": "Good"]
 
         /// A grade from a list of the book's own, or in the reader's words for
@@ -135,6 +144,7 @@ import Testing
                 pickTheme
                 pickSeasons
                 note
+                remark
                 grade
                 move
                 goal
@@ -289,6 +299,19 @@ import Testing
         #expect(!untouched.canGoOn)
         await untouched.settle()
         #expect(untouched.values["note"] == nil && !untouched.canGoOn)
+    }
+
+    /// With nothing there and nothing written, there is nothing to go on with. A
+    /// note too long to show is something there, for the reader to clear.
+    @Test(arguments: [("dune", nil, true), ("emma", nil, false), ("hobbit", nil, true), ("emma", "New", true), ("dune", "Sandy", false)] as [(String, String?, Bool)])
+    func nothingThereAndNothingWrittenChangesNothing(id: String, written: String?, goesOn: Bool) async throws {
+        books.notes["hobbit"] = String(repeating: "a", count: 501)
+        let form = try form("remark")
+        choose(id, in: form)
+        await form.settle()
+        form.choose(written.map(AskActionValue.text), for: "note")
+        await form.settle()
+        #expect(form.canGoOn == goesOn)
     }
 
     /// What the action starts from can be a thing, which the form shows by its
@@ -512,7 +535,7 @@ import Testing
     // MARK: - What the list shows
 
     @Test func anActionOnThingsNobodyListsIsntOffered() {
-        #expect(AskChatActions(books.list).choosable(opens: true).map(\.id) == ["lend", "delete", "theme", "seasons", "note", "grade", "move", "goal", "clear", "quiet"])
+        #expect(AskChatActions(books.list).choosable(opens: true).map(\.id) == ["lend", "delete", "theme", "seasons", "note", "remark", "grade", "move", "goal", "clear", "quiet"])
     }
 
     @Test func onlyOneThingIsChosenByATap() throws {

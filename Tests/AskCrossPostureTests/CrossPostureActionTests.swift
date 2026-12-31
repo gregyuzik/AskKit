@@ -181,6 +181,9 @@ import Testing
         let done = try await AskActionList { action }.run(request)
         #expect(isOn.withLock { $0 })
         #expect(done.undo != nil)
+        let refused = AskActionList { action.refusing { on in on == true ? "Alerts are off." : nil } }
+        #expect(await refused.refusal(of: request)?.line == "Alerts are off.")
+        #expect(await refused.refusal(of: action.request(false)) == nil)
         #expect(AskActionFailure().reason == .failed)
     }
 

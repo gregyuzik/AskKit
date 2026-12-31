@@ -43,9 +43,12 @@ final class AskActionForm {
     /// The app has been asked about the thing chosen, or about what the form
     /// opened with: until it has, the other values are the last thing's.
     private(set) var isRead = false
-    /// What the action would change, as it is now
-    /// (`AskActionList.valuesNow(for:)`).
+    /// What the action would change, as it is now, as far as the form can show
+    /// it.
     private var now: [String: AskActionValue] = [:]
+    /// All of it, so that a value too long to show isn't taken for none. Nil
+    /// where the app doesn't say (`AskActionList.allNow(for:)`).
+    private var allNow: [String: AskActionValue]?
     /// What the app has to choose a text from, by its need's name, for the thing
     /// chosen (`AskActionList.choicesNow(for:)`).
     private var offered: [String: [AskChoice]] = [:]
@@ -139,11 +142,12 @@ final class AskActionForm {
     func settle() async {
         guard let list = actions()?.list else { return }
         let read = request
-        let now = await list.valuesNow(for: read)
+        let allNow = await list.allNow(for: read)
+        let now = (allNow ?? [:]).filter { name, value in needs.contains { $0.name == name && $0.takes(value) } }
         let thingsNow = await things(in: now)
         let offered = await list.choicesNow(for: read)
         guard !Task.isCancelled, read == request else { return }
-        self.now = now
+        (self.now, self.allNow) = (now, allNow)
         self.offered = offered
         letGoOfWhatIsntOffered()
         for need in needs where !chosen.contains(need.name) {
@@ -210,10 +214,14 @@ final class AskActionForm {
             && needs.allSatisfy { need in values[need.name].map(need.takes) ?? need.isOptional }
     }
 
-    /// Everything the app says it would change reads so already.
+    /// Everything the app says it would change reads so already, where there is
+    /// nothing now and nothing is chosen among it.
     private var changesNothing: Bool {
-        needs.contains { now[$0.name] != nil }
-            && needs.allSatisfy { need in now[need.name].map { $0 == values[need.name] } ?? need.kind.isThing }
+        guard let allNow else { return false }
+        return needs.allSatisfy { need in
+            // The thing it is done to isn't among what it changes.
+            allNow[need.name] == values[need.name] || allNow[need.name] == nil && need.kind.isThing && !need.isOptional
+        }
     }
 
     private var request: AskActionRequest { AskActionRequest(action: action.id, values: values) }

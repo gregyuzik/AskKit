@@ -111,8 +111,8 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
     ///         return try await actions.perform(change.actionRequest)
     ///     }
     ///
-    /// `refusal` stays the tool's: its line is written for the model, and an
-    /// action's for the reader.
+    /// `refusal` stays the tool's: its line is written for the model. Say the
+    /// reader's with `setting.action.refusing { … }`.
     public var action: AskAction<Bool, AskRewrite<Bool>> {
         AskAction(
             id: id, title: title, guide: guide, systemImage: systemImage, needs: .onOff(),

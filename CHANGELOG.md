@@ -44,6 +44,9 @@ hand-offs say that they were opened, as before.
   Where they aren't read, a turn is what it is in a chat with no actions.
 - **`AskNeed.choices(_:_:title:)`**, several of a list: the seasons a jacket is for. `AskNeedKind` has a case for it,
   `choices`.
+- **`AskAction.refusing(_:)`** adds a check of the app's to an action written elsewhere, in the reader's words: a chat's
+  setting, whose own `refusal` is written for the model, can say that notifications are off before a form turns a
+  reminder on.
 - **`AskAction.offering(_:from:)`**, what a text is chosen from for the thing chosen: the grades a coin has, where a
   comic has others. The form lists them in place of a field to type in, and `AskActionList.choicesNow(for:)` reads
   them for a form of a host's own. `AskChoice` has a public `init(_:_:)`.

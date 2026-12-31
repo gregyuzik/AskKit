@@ -427,7 +427,8 @@ return (await context.offer(actions.lend.request(book.id, borrower), from: actio
 
 **The settings that chat may change** ([`AskSetting`](ADOPTING.md#actions-and-settings)) are actions already:
 list them with `for setting in settings { setting.action }`, and hand their cards to the list with
-`perform(change.actionRequest)`.
+`perform(change.actionRequest)`. A setting's `refusal` is written for the model. What the reader is to be told, such
+as that notifications are off, goes on its action: `setting.action.refusing { … }`.
 
 **A chat that had cards before it had actions** has some saved, each holding what your app wrote then. Keep
 that type, read it as the action's request, and the list runs and undoes the old card too:

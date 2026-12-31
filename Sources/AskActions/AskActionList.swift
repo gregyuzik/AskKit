@@ -198,7 +198,7 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     let fits: @Sendable ([String: AskActionValue]) -> Bool
     /// Why it can't be run with these values: all it needs, or, where the flag
     /// is false, those known so far.
-    let refuse: nonisolated(nonsending) @Sendable ([String: AskActionValue], Bool) async -> AskActionFailure?
+    var refuse: nonisolated(nonsending) @Sendable ([String: AskActionValue], Bool) async -> AskActionFailure?
     let work: (nonisolated(nonsending) @Sendable ([String: AskActionValue]) async throws -> AskActionDone)?
     let takeBack: (nonisolated(nonsending) @Sendable (AskActionUndo) async throws -> AskUndoOutcome)?
     /// What the rest of its values are now, as far as those chosen say
