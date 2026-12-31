@@ -270,6 +270,34 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
         isFirstOfSeveral = try container.decodeIfPresent(Bool.self, forKey: .isFirstOfSeveral)
     }
 
+    /// The cards whose changes this one takes back: what "undo that" and "undo
+    /// everything" come to in a chat with actions (`AskDomain.chatActions`).
+    /// Empty for every other card.
+    ///
+    /// AskKit's own card undoes them (`AskConversationStore.undoChanges(_:undoManager:)`),
+    /// and never hands this one to `AskDomain.performWithUndo(_:)`. For a host
+    /// that draws its own thread over `AskEngine`: a yes to it is an undo of
+    /// each of these, the first first.
+    public var undoes: [AskProposal.ID] { payload(as: Undoing.self)?.undoes ?? [] }
+
+    /// The payload of a card that takes back others' changes. Its key is
+    /// AskKit's own, which no host's type is read as.
+    private struct Undoing: Codable {
+        let undoes: [AskProposal.ID]
+        enum CodingKeys: String, CodingKey { case undoes = "askkit.undoes" }
+    }
+
+    /// A card that takes back what `changes` did, the newest first, and names
+    /// each as its own card did.
+    package init(undoing changes: [AskProposal]) throws {
+        try self.init(
+            title: changes.count == 1 ? AskOrderLines.undoThis : AskOrderLines.undoThese,
+            detail: changes.map(\.title).joined(separator: "\n"),
+            actionLabel: AskOrderLines.undoButton, systemImage: "arrow.uturn.backward",
+            payload: Undoing(undoes: changes.map(\.id))
+        )
+    }
+
     /// The payload as the domain's own type, decoded from the JSON AskKit
     /// encoded it as, or nil when there is none or it no longer decodes.
     public func payload<Value: Decodable>(as type: Value.Type) -> Value? {

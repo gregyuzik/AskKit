@@ -85,6 +85,9 @@ nonisolated struct AskOrderDesk: Sendable {
     /// What the thread was last on, for a thing the reader didn't name: its
     /// last card and the titles of its last answer.
     var thread = ""
+    /// The chat's cards whose change can be undone, newest first, or nil where
+    /// whoever asked didn't say (`AskQuestionNotes.undoable`).
+    var undoable: [AskProposal]?
 
     /// The most choices offered at once: what fits under an answer and can be
     /// read at a glance.
@@ -96,7 +99,7 @@ nonisolated struct AskOrderDesk: Sendable {
     /// nothing the chat can do.
     nonisolated(nonsending) func take(_ pick: AskPick, for id: String?, of request: String) async throws -> AskOrderStep {
         guard let id, let action = actions.offerable.first(where: { $0.id == id }) else {
-            if id == AskPickWords.undo { return .says(AskOrderLines.undo) }
+            if let id, AskPickWords.undoIDs.contains(id) { return try undo(everything: id == AskPickWords.undoAll, isFirstOfSeveral: pick.isFirstOfSeveral) }
             if let line = actions.uncovered.first(where: { $0.id == id })?.line { return .says(line) }
             return .says(AskOrderLines.cannot(await possible()))
         }
@@ -109,6 +112,18 @@ nonisolated struct AskOrderDesk: Sendable {
             if let step = await find([pick.thing], for: need, in: &order) { return step }
         }
         return try await goOn(&order)
+    }
+
+    /// A card that takes back the chat's last change still standing, or all of
+    /// them, and names each. The reader confirms it like any other: "undo that"
+    /// can be heard where nobody meant it, and which change was the last can be
+    /// a surprise.
+    private func undo(everything: Bool, isFirstOfSeveral: Bool) throws -> AskOrderStep {
+        guard let undoable else { return .says(AskOrderLines.undo) }
+        guard !undoable.isEmpty else { return .says(AskOrderLines.nothingToUndo) }
+        var card = try AskProposal(undoing: everything ? undoable : [undoable[0]])
+        if isFirstOfSeveral, !everything { card.isFirstOfSeveral = true }
+        return .card(card, about: [])
     }
 
     /// The order `question` was about, with one of its choices.
@@ -377,6 +392,26 @@ nonisolated enum AskOrderLines {
     static var undo: String {
         String(localized: "To undo a change, use Undo on its card.", bundle: #bundle,
                comment: "Answer in Ask when the reader asks to undo a change they made in this chat. Each change is a card in the chat, and Undo is the button on it.")
+    }
+
+    static var nothingToUndo: String {
+        String(localized: "There's no change in this chat to undo.", bundle: #bundle,
+               comment: "Answer in Ask when the reader asks to undo what they did in this chat, and nothing they did in it can be undone, or all of it has been.")
+    }
+
+    static var undoThis: String {
+        String(localized: "Undo this change", bundle: #bundle,
+               comment: "Title of a card in Ask when the reader asks to undo the last thing they did in this chat. Below it is that one change as its own card named it, such as “Mark Dune as lent”, and then a button, Undo.")
+    }
+
+    static var undoThese: String {
+        String(localized: "Undo these changes", bundle: #bundle,
+               comment: "Title of a card in Ask when the reader asks to undo everything they did in this chat. Below it are the changes, one on each line, as their own cards named them, such as “Mark Dune as lent”, and then a button, Undo.")
+    }
+
+    static var undoButton: String {
+        String(localized: "Undo", bundle: #bundle,
+               comment: "Button on a card in Ask that names one or more changes the reader made in this chat: puts all of them back as they were. The word the system's own Edit menu uses.")
     }
 
     /// That it can't be done, and some of what can.

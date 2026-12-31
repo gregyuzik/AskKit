@@ -94,7 +94,7 @@ extension AskEngineTests {
 
     @Test func whatTheAppAskedOrAPhotoIsNotRead() async throws {
         let (engine, session, log, _) = makeOrderEngine(BookActions(), [])
-        _ = await record(engine.ask("What is lent?", mode: .conversation, images: [], scope: nil, isStarter: true))
+        _ = await record(engine.ask("What is lent?", mode: .conversation, images: [], scope: nil, isStarter: true, undoable: nil))
         _ = await record(engine.ask("What is lent?", mode: .reroll, images: [], scope: nil))
         _ = await record(engine.ask("What is this?", mode: .conversation, images: [testPhoto()], scope: nil))
         _ = await record(engine.ask("What is lent?", mode: .standalone, images: [], scope: nil))
@@ -258,7 +258,7 @@ extension AskEngineTests {
     @Test func aStarterDropsWhatWasAsked() async throws {
         let (engine, _, log, _) = makeOrderEngine(BookActions(), [picked("rate", "Emma"), filled("{}"), picked("none", kind: "question")])
         _ = await record(engine.ask("Rate Emma."))
-        _ = await record(engine.ask("What is lent?", mode: .conversation, images: [], scope: nil, isStarter: true))
+        _ = await record(engine.ask("What is lent?", mode: .conversation, images: [], scope: nil, isStarter: true, undoable: nil))
         #expect(await record(engine.ask("4")).answer?.text == "Three of them.")
         #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("rate"), .skipped(.starter), .question])
     }
@@ -276,6 +276,23 @@ extension AskEngineTests {
         #expect(await recording.askError == .couldNotAnswer)
         books.lookup.release()
         #expect(request(on: await record(engine.ask("Emma.")))?.values == ["book": .text("emma")])
+    }
+
+    // MARK: - Undo in words
+
+    /// The engine is told what can be undone and puts it on a card. The log
+    /// says that it was an order, and the session hears nothing.
+    @Test func undoThatIsACardForTheNewestChange() async throws {
+        let (engine, session, log, _) = makeOrderEngine(BookActions(), [picked("undo"), picked("undo_all"), picked("undo")])
+        let changes = [AskProposal(title: "Lend Dune", actionLabel: "Lend"), AskProposal(title: "Rate Emma", actionLabel: "Rate")]
+        func undone(_ request: String, _ undoable: [AskProposal]?) async -> AskAnswer<FakeRow>? {
+            await record(engine.ask(request, mode: .conversation, images: [], scope: nil, isStarter: false, undoable: undoable)).answer
+        }
+        #expect(await undone("Undo that.", changes)?.proposal?.undoes == [changes[0].id])
+        #expect(await undone("Undo everything.", changes)?.proposal?.undoes == changes.map(\.id))
+        #expect(await undone("Undo that.", [])?.text == AskOrderLines.nothingToUndo)
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("undo"), .order("undo_all"), .order("undo")])
+        #expect(session.prompts.withLock { $0 }.isEmpty)
     }
 
     // MARK: - The deadline

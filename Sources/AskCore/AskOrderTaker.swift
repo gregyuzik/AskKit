@@ -30,7 +30,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         let request = turn.question
         let desk = AskOrderDesk(
             actions: actions, filler: filler, log: setup.log, locale: setup.locale, deadline: turn.deadline,
-            thread: ([last?.card?.title].compactMap(\.self) + (last?.rowTitles ?? [])).joined(separator: "\n")
+            thread: ([last?.card?.title].compactMap(\.self) + (last?.rowTitles ?? [])).joined(separator: "\n"),
+            undoable: turn.notes.undoable
         )
         if let question, let choice = question.choice(request) {
             report(.skipped(.choice))
@@ -60,7 +61,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             report(.order(question.order.action.id))
             return try await inTime { try await desk.take(request, naming: pick.thing, for: question) }
         case (.order(let id), _):
-            report(id.flatMap { actions.list[$0]?.id }.map { .order($0) } ?? .uncovered(id))
+            let isKnown = id.map { actions.list[$0] != nil || AskPickWords.undoIDs.contains($0) } ?? false
+            report(id.flatMap { isKnown ? .order($0) : nil } ?? .uncovered(id))
             return try await inTime { try await desk.take(pick, for: id, of: request) }
         case (.question, _), (.answer, nil):
             report(.question)

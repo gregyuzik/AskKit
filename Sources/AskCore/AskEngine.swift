@@ -577,21 +577,33 @@ public actor AskEngine<Domain: AskDomain> {
         images: [AskImageAttachment],
         scope: String?
     ) -> AsyncThrowingStream<Event, any Error> {
-        ask(question, mode: mode, images: images, scope: scope, isStarter: false)
+        ask(question, mode: mode, images: images, scope: scope, drawn: AskDrawn())
     }
 
-    /// Ask a question the app wrote itself, such as a starter
-    /// (`AskDomain.starters(overview:window:)`), where `isStarter` is true: it
-    /// is known to be one, so it isn't read for an order first
-    /// (`AskDomain.chatActions`). Otherwise this is `ask(_:mode:images:scope:)`.
+    /// `ask(_:mode:images:scope:)`, with what the screen knows of the request
+    /// beside its words. A domain with `AskDomain.chatActions` reads each
+    /// request for an order first; for any other this changes nothing.
+    ///
+    /// - Parameters:
+    ///   - isStarter: the app wrote it, such as a starter
+    ///     (`AskDomain.starters(overview:window:)`). It is known for a
+    ///     question, so it isn't read for an order.
+    ///   - undoable: the thread's cards whose change can be undone, newest
+    ///     first: what "undo that" and "undo everything" are answered with, on
+    ///     a card that names them (`AskProposal.undoes`). With nil the chat
+    ///     says that Undo is on each change's own card.
     public nonisolated func ask(
         _ question: String,
         mode: AskTurnMode,
         images: [AskImageAttachment],
         scope: String?,
-        isStarter: Bool
+        isStarter: Bool,
+        undoable: [AskProposal]?
     ) -> AsyncThrowingStream<Event, any Error> {
-        ask(question, mode: mode, images: images, scope: scope, isStarter: isStarter, drawn: AskDrawn())
+        ask(
+            question, mode: mode, images: images, scope: scope,
+            notes: AskQuestionNotes(isStarter: isStarter, undoable: undoable), drawn: AskDrawn()
+        )
     }
 
     /// `ask(_:mode:images:scope:)`, for a caller that reads the turn's own
@@ -601,13 +613,13 @@ public actor AskEngine<Domain: AskDomain> {
         mode: AskTurnMode,
         images: [AskImageAttachment],
         scope: String?,
-        isStarter: Bool = false,
+        notes: AskQuestionNotes = AskQuestionNotes(),
         drawn: AskDrawn<Row>
     ) -> AsyncThrowingStream<Event, any Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 await self.run(
-                    question, mode: mode, images: images, scope: scope, isStarter: isStarter, drawn: drawn,
+                    question, mode: mode, images: images, scope: scope, notes: notes, drawn: drawn,
                     continuation: continuation
                 )
             }
@@ -620,7 +632,7 @@ public actor AskEngine<Domain: AskDomain> {
         mode: AskTurnMode,
         images: [AskImageAttachment],
         scope: String?,
-        isStarter: Bool,
+        notes: AskQuestionNotes,
         drawn: AskDrawn<Row>,
         continuation: AsyncThrowingStream<Event, any Error>.Continuation
     ) async {
@@ -661,7 +673,7 @@ public actor AskEngine<Domain: AskDomain> {
         let chat = self.chat
         let work = Task {
             try await self.turn(
-                question, mode: mode, images: images, scope: scope, isStarter: isStarter, chat: chat, drawn: drawn,
+                question, mode: mode, images: images, scope: scope, notes: notes, chat: chat, drawn: drawn,
                 continuation: continuation
             )
         }
@@ -730,7 +742,7 @@ public actor AskEngine<Domain: AskDomain> {
         mode: AskTurnMode,
         images: [AskImageAttachment],
         scope: String?,
-        isStarter: Bool,
+        notes: AskQuestionNotes,
         chat: Int,
         drawn: AskDrawn<Row>,
         continuation: AsyncThrowingStream<Event, any Error>.Continuation
@@ -757,7 +769,7 @@ public actor AskEngine<Domain: AskDomain> {
         guard !question.isEmpty || !images.isEmpty else { throw AskError.couldNotAnswer }
         let turn = AskEngineTurn(
             question: question, mode: mode, images: images, scope: scope, chat: chat, started: started,
-            deadline: deadline, drawn: drawn, continuation: continuation
+            deadline: deadline, drawn: drawn, continuation: continuation, notes: notes
         )
 
         // 1. An answer the app can give without a model. Small talk, and the
@@ -848,7 +860,7 @@ public actor AskEngine<Domain: AskDomain> {
         // 3. An order, where the domain has actions: read ahead of the
         //    session and carried to its card by code. Anything else, and
         //    whatever couldn't be read, goes on to the session.
-        if let step = try await order(in: turn, isStarter: isStarter, onDevice: servable.contains(.onDevice)) {
+        if let step = try await order(in: turn, onDevice: servable.contains(.onDevice)) {
             // The device's model read it, whichever tier would have answered.
             if tier != .onDevice { continuation.yield(.tier(.onDevice)) }
             settle(step, of: turn)
@@ -951,13 +963,13 @@ public actor AskEngine<Domain: AskDomain> {
     /// What the request comes to where it is an order (`AskOrderTaker`), or nil
     /// where it is the session's to answer. Nil at once for a domain with no
     /// actions.
-    private func order(in turn: AskEngineTurn<Row>, isStarter: Bool, onDevice: Bool) async throws -> AskOrderStep? {
+    private func order(in turn: AskEngineTurn<Row>, onDevice: Bool) async throws -> AskOrderStep? {
         // What the app asked is asked of the chat's next request alone, however
         // that one is read.
         let question = turn.mode.joinsThread ? asked : nil
         if turn.mode.joinsThread { asked = nil }
         guard let actions = domain.chatActions, !actions.isEmpty else { return nil }
-        if let why = AskPickReport.Skip(of: turn, isStarter: isStarter, onDevice: onDevice) {
+        if let why = AskPickReport.Skip(of: turn, onDevice: onDevice) {
             log.pick(AskPickReport(outcome: .skipped(why), duration: .zero))
             return nil
         }

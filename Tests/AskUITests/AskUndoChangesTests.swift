@@ -754,6 +754,73 @@ import Testing
         await chat.store.openThread(try #require(chat.store.history.first))
         #expect(chat.store.canUndoProposal(try #require(chat.store.turns.last)))
     }
+
+    // MARK: - Undo in words
+
+    /// Asks for an undo of `turns`' changes, as "undo that" does, and says yes
+    /// to its card.
+    private func undo(_ turns: [AskTurn<UIRow>], in chat: Chat, undoManager: UndoManager? = nil) async throws -> AskTurn<UIRow> {
+        let card = try AskProposal(undoing: turns.compactMap { $0.answer?.proposal })
+        chat.asker.script(.init(events: [.tier(.onDevice), .answer(AskAnswer(text: "", proposal: card))]))
+        chat.store.ask("Undo that.")
+        await settle(chat.store)
+        let turn = try #require(chat.store.turns.last)
+        chat.store.confirmProposal(turn, undoManager: undoManager)
+        return turn
+    }
+
+    /// The store says what can be undone with each request, newest first, and a
+    /// yes to the card undoes what it names, as each card's own Undo does. The
+    /// domain is never asked to perform it.
+    @Test func undoEverythingUndoesEachNewestFirst() async throws {
+        let window = UndoManager()
+        let chat = try await chat(lending: ["The Peregrine", "Rumours", "Dune"], undoManager: window)
+        defer { chat.remove() }
+        let store = chat.store
+        store.undoProposal(store.turns[1])
+        await store.flushProposal()
+        let turn = try await undo([store.turns[2], store.turns[0]], in: chat, undoManager: window)
+        #expect(chat.asker.undoables.withLock { $0.last??.map(\.title) } == ["Mark Dune as lent", "Mark The Peregrine as lent"])
+        await store.flushProposal()
+        #expect(asked(chat.domain.undone.log) == ["Rumours", "Dune", "The Peregrine"])
+        #expect(chat.domain.performed.proposals.count == 3)
+        #expect(chat.phases == [.undone(Self.back), .undone(Self.back), .undone(Self.back), .done("Undone")])
+        #expect(!store.canUndoProposal(turn) && store.undoableTurns.isEmpty)
+        #expect(await chat.onDisk().last == .confirmed("Undone"))
+        #expect(window.canRedo, "The system's Redo makes the last one undone again.")
+    }
+
+    /// One change says what its own card says.
+    @Test(arguments: [nil, "This was edited since."]) func undoThatSaysWhatItsOwnCardDoes(refusal: String?) async throws {
+        let chat = try await chat()
+        defer { chat.remove() }
+        if let refusal { chat.domain.undone.error.withLock { $0 = AskProposalFailure(line: refusal) } }
+        let turn = try await undo([chat.store.turns[0]], in: chat)
+        await chat.store.flushProposal()
+        #expect(chat.store.proposalPhase(for: turn) == refusal.map { .failed($0, canRetry: true) } ?? .done(Self.back))
+    }
+
+    /// Some of them refused: the card says so, and each one's own says why. One
+    /// undone from its own card before the yes counts as undone.
+    @Test func undoEverythingSaysWhenSomeWerent() async throws {
+        let chat = try await chat(lending: ["The Peregrine", "Rumours"])
+        defer { chat.remove() }
+        let store = chat.store
+        let both = Array(store.turns)
+        store.undoProposal(both[1])
+        await store.flushProposal()
+        chat.domain.undone.error.withLock { $0 = AskProposalFailure(line: "This was edited since.") }
+        let turn = try await undo(both, in: chat)
+        await store.flushProposal()
+        #expect(store.proposalPhase(for: turn) == .failed(AskAnnouncement.notAllUndone, canRetry: true))
+        #expect(chat.phases[0] == .undoFailed("This was edited since.", done: Self.lent))
+
+        // Yes again, once the app can.
+        chat.domain.undone.error.withLock { $0 = nil }
+        store.confirmProposal(turn)
+        await store.flushProposal()
+        #expect(store.proposalPhase(for: turn) == .done("Undone") && chat.phases[0] == .undone(Self.back))
+    }
 }
 
 #endif
