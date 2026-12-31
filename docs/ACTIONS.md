@@ -306,10 +306,14 @@ What the chat needs of an action:
   only a few.
 - **Name what is close and can't be done.** The model has to choose from a list, and what is nearest to
   the request draws it. With "sell a book" on the list, "sell Dune" is that, and the chat says it can't be done here
-  and names some of what can, or says your `line`.
+  and names some of what can, or says your `line`. Each order is then read a second time beside these alone, which
+  catches most of what the first reading took for an action, and makes an order's card come about a second later. A
+  question is read once whatever you name, and with none named so is an order.
 
 Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rules-for-tools) from the reader's own words,
 and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too.
+A switch that is the way they want it has no card: the chat says that it's on already, where the action says how it is now
+(`startingFrom(_:)`, or its `get`).
 "Mute it", "and Emma too" and "turn it off again" are about what the last answer or card was about. Asked for two
 changes at once, the chat offers the first and says that another takes another request.
 
@@ -325,6 +329,60 @@ question asked with a photo, one of your starters and
 [is yours to say](#the-list-first-and-words-by-language).
 [ARCHITECTURE.md](ARCHITECTURE.md#an-order) says how it works and what it was measured to do, and
 [EVALUATING.md](EVALUATING.md#orders) how to ask your own actions of it.
+
+#### One verb for several actions
+
+A reader says "show Dune" and "show Ana", and never which of your actions they mean. Two ids that differ only in
+that are hard for a model to choose between, so give both one name:
+
+```swift
+nonisolated extension LibraryActions {
+    @MainActor func people() async -> [AskThing] {
+        Set(library.borrowers.values).sorted().map { AskThing($0, $0) }
+    }
+
+    /// "Show Dune", "show Ana" and "show them all": one verb.
+    var toShow: AskActionList {
+        AskActionList {
+            AskAction(
+                id: "showBook", title: String(localized: "Show Book"), guide: "show a book or somebody who has one",
+                systemImage: "book", needs: book, opens: .page
+            )
+            .known(as: "show")
+            AskAction(
+                id: "showBorrower", title: String(localized: "Show Borrower"),
+                systemImage: "person", needs: AskNeed<String>.thing("person").found(among: people), opens: .page
+            )
+            .known(as: "show")
+            AskAction(
+                id: "showLent", title: String(localized: "Show Everything Lent"), guide: "show every book that is lent",
+                systemImage: "tray.full", needs: .nothing, opens: .page
+            )
+            .known(as: "show", whenNothingIsNamed: true)
+        }
+    }
+}
+```
+
+The model then chooses "show", and AskKit the action, by what was named: `showBook` where a book has that name,
+`showBorrower` where a person has. A length of time or hours that were said tell two actions apart in the same way,
+"mute it" from "mute it for an hour". Where neither does, the reader is asked "Which one do you mean?", with the things
+or the actions to choose between.
+
+**One can be for when nothing is named**, or for all of them at once (`whenNothingIsNamed`): `showLent` above, a switch
+for every alert beside "mute" for one, or the page that stops everything beside "stop watching" for one. Without it
+those requests are asked which one they mean. A name nothing has isn't one of them: "show Ulysses" is told that it
+couldn't be found. The model tells the two apart, in one more short reading that no other order takes. A card only opens
+the page of a change that can't be undone, whichever way it was asked for.
+
+- **The id stays what a saved card keeps**, so a name can be given to an action that has shipped, and changed later.
+- **The name is one line to the model**, with every guide the actions have and then their titles. One guide that covers
+  them all is enough.
+- **A switch is one action**, with an `onOff`, and not one to turn it on and one to turn it off under two ids or one name:
+  two that say the same but for that are chosen between badly.
+- **They have to differ** in the kind of thing they need first (`.thing("book")`), or in taking a length or hours. Two
+  that don't are among the list's `mistakes`, which [the test kit](#testing) reports. An on or off, a choice, a number
+  or a text tells nothing apart.
 
 #### The list to choose from
 
@@ -499,7 +557,7 @@ It runs each action, undoes it and compares, asks for the undo again, then runs 
 thing in between and checks that the undo leaves that alone. It also asks as a menu does, with nothing chosen
 and with one value known, and names an action that is refused then though it can be done. An action with no
 sample is a problem too, so the test fails when someone adds one and forgets it. The list's own mistakes, such
-as two actions with one id, are named as well.
+as two actions with one id, or with one name and nothing to tell them apart, are named as well.
 
 ## What is saved
 

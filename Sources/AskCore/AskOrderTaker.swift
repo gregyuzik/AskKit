@@ -39,13 +39,10 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         }
 
         let picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale)
+        let prompt = AskPickWords.pickPrompt(request, offered: last?.card?.title, about: last?.rowTitles ?? [], asked: question?.text)
         let pick: AskPick
         do {
-            pick = try picker.read(try await filler.fill(
-                try picker.form(),
-                for: AskPickWords.pickPrompt(request, offered: last?.card?.title, about: last?.rowTitles ?? [], asked: question?.text),
-                deadline: turn.deadline
-            ))
+            pick = try picker.read(try await filler.fill(try picker.form(), for: prompt, deadline: turn.deadline))
         } catch {
             // The turn's own stop, and never one from below, which is a
             // failure of the pick's.
@@ -56,17 +53,34 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         var kind = pick.kind
         if case .order(let id?) = kind, let question,
            try await inTime({ await desk.isAnswer(pick, for: id, in: request, to: question) }) { kind = .answer }
+        if case .order(let id?) = kind { kind = .order(try await checked(id, for: prompt)) }
         switch (kind, question) {
         case (.answer, let question?):
-            report(.order(question.order.action.id))
+            report(.order(question.name))
             return try await inTime { try await desk.take(request, naming: pick.thing, for: question) }
         case (.order(let id), _):
-            let isKnown = id.map { actions.list[$0] != nil || AskPickWords.undoIDs.contains($0) } ?? false
+            let isKnown = id.map { actions.names.contains($0) || AskPickWords.undoIDs.contains($0) } ?? false
             report(id.flatMap { isKnown ? .order($0) : nil } ?? .uncovered(id))
             return try await inTime { try await desk.take(pick, for: id, of: request) }
         case (.question, _), (.answer, nil):
             report(.question)
             return nil
+        }
+    }
+
+    /// What an order the pick read as one for `id` is for, once it has been
+    /// looked at beside what the app can't do (`AskPickCheck`). A check that
+    /// fails says nothing against the order, and it stands.
+    private nonisolated(nonsending) func checked(_ id: String, for prompt: String) async throws -> String {
+        guard let check = AskPickCheck(of: id, in: actions, locale: setup.locale) else { return id }
+        do {
+            let found = try AskForm.chosen(in: try await filler.fill(try check.form(), for: prompt, deadline: turn.deadline))
+            if found != id { setup.log.routing("[pick] an order for \(id) is one for \(found), which can't be done") }
+            return found
+        } catch {
+            try Task.checkCancellation()
+            setup.log.routing("[pick] an order for \(id) couldn't be checked: \(AskTriage.tag(for: error))")
+            return id
         }
     }
 

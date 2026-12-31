@@ -196,9 +196,11 @@ nonisolated final class CancellableHold: Sendable {
         state.withLock { $0.armed = true }
     }
 
-    func release() {
+    /// Lets the calls waiting here go on, and the ones after them, or holds
+    /// those as it held these.
+    func release(holdingTheNext: Bool = false) {
         let waiting = state.withLock { state in
-            state.armed = false
+            state.armed = holdingTheNext
             defer { state.waiting = [:] }
             return Array(state.waiting.values)
         }

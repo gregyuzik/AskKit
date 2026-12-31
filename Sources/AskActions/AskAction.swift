@@ -263,6 +263,45 @@ nonisolated extension AskAction {
     }
 }
 
+// MARK: - Naming one
+
+nonisolated extension AskAction {
+    /// The same, known by `name` to a model that chooses among actions, where its
+    /// `id` serves that badly.
+    ///
+    ///     renameBook.known(as: "rename")
+    ///     renameShelf.known(as: "rename")
+    ///
+    /// The `id` stays the action's own, and is what a request, a saved card and
+    /// an undo keep. A name is for a short English verb phrase with underscores
+    /// between its words, and can change with any version.
+    ///
+    /// **Several actions may share one**, where people ask for them in the same
+    /// words: a model tells a verb well, and badly which kind of thing it is said
+    /// of. Code then chooses among them by what the reader named: the thing,
+    /// where only one action's lookup has it, and then whether they said a length
+    /// of time or the hours. Where that leaves more than one, a chat asks which.
+    /// Two that nothing can tell apart so are among the list's `mistakes`.
+    ///
+    /// **One can be for when nothing is named**, or for all of them at once, so
+    /// that "stop watching everything" isn't asked which:
+    ///
+    ///     unwatch.known(as: "stop_watching")
+    ///     unwatchAll.known(as: "stop_watching", whenNothingIsNamed: true)
+    ///
+    /// A name that nothing has is still said to be: "stop watching Ulysses".
+    ///
+    /// - Parameter whenNothingIsNamed: Whether it is the one meant where a
+    ///   request names nothing the others could be about. It needs no thing
+    ///   itself.
+    public func known(as name: String, whenNothingIsNamed: Bool = false) -> AskAction {
+        var action = self
+        action.erased.name = name
+        action.erased.isForNothingNamed = whenNothingIsNamed
+        return action
+    }
+}
+
 nonisolated extension AskAction where Undo == Never {
     /// An action that opens a sheet or a page of the app's, and has nothing to
     /// undo.

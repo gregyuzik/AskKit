@@ -167,10 +167,15 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
     nonisolated public struct Pick: Codable, Sendable, Equatable {
         /// It was taken for an order.
         public var isOrder: Bool
-        /// The id it was taken to be an order for: an action's, or that of
+        /// What it was taken to be an order for: the action, by its id or the
+        /// name it has in the pick (`AskAction.known(as:)`), or by its id
         /// something the app said the chat can't do. Nil for an order for
         /// anything else.
         public var action: String?
+        /// It was taken for an order for something the chat can't do.
+        public var isUncovered: Bool { cannotBeDone ?? false }
+        /// Nil in a record kept by a version without it, and where it is false.
+        private var cannotBeDone: Bool?
         /// Why it wasn't read, or how reading it failed. It then went on to
         /// the session, as a question does.
         public var unread: String?
@@ -219,15 +224,27 @@ nonisolated extension AskTurnRecord.Pick {
         switch report.outcome {
         case .question: break
         case .order(let id): (isOrder, action) = (true, id)
-        case .uncovered(let id): (isOrder, action) = (true, id)
+        case .uncovered(let id): (isOrder, action, cannotBeDone) = (true, id, true)
         case .skipped(let why): unread = "skipped, \(why.rawValue)"
         case .failed(let tag): unread = "failed, \(tag)"
         }
     }
 
+    /// What it was read as; nil where it wasn't.
+    var reading: AskExpectation.Reading? {
+        guard unread == nil else { return nil }
+        return isUncovered ? .uncovered : isOrder ? .order : .question
+    }
+
+    var what: String {
+        if let unread { return unread }
+        guard isOrder else { return "a question" }
+        return isUncovered ? "an order for what it can't do\(action.map { ", \($0)" } ?? "")" : "an order, \(action ?? "for nothing it has")"
+    }
+
     var line: String {
         let time = seconds.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "en_US_POSIX")))
-        return (unread ?? (isOrder ? "an order, \(action ?? "for nothing it has")" : "a question")) + ", in \(time) s"
+        return "\(what), in \(time) s"
     }
 }
 

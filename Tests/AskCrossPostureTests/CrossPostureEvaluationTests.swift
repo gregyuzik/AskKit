@@ -104,7 +104,9 @@ import Testing
         let expected = try #require(sample.turns.last?.expectation)
         #expect(expected.values == ["book": AskActionValue.text("b4"), "note": nil] && AskMetric.values.name == "Values")
         let pick = try JSONDecoder().decode(AskTurnRecord.Pick.self, from: Data(#"{"isOrder":true,"action":"lend","seconds":0.8}"#.utf8))
-        #expect(pick.isOrder && pick.action == "lend" && pick.unread == nil && pick.seconds == 0.8)
+        #expect(pick.isOrder && pick.action == "lend" && pick.unread == nil && pick.seconds == 0.8 && !pick.isUncovered)
+        let reading = AskExpectation(reading: .question).reading
+        #expect(reading == AskExpectation.Reading.question && reading != .order && reading != .uncovered && AskMetric.reading.name == "Reading")
     }
 
     private static let polite: PoliteAnswers = {

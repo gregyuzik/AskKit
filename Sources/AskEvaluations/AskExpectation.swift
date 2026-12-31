@@ -47,6 +47,16 @@ nonisolated public struct AskExpectation: Codable, Sendable {
     }
     /// Nil with none, as `titlesToRead` is.
     private var cardValues: [String: AskActionValue?]?
+    /// What the request is read as before the chat's model has it, in a domain
+    /// with actions (`AskTurnRecord.pick`). Nil checks nothing.
+    ///
+    /// The card doesn't say it all. "Can I sort my shelves?" read as an order
+    /// may only be asked "Which one do you mean?", which offers no card, and
+    /// still isn't an answer. A request that wasn't read at all, as in a
+    /// language the domain has none read in, fails whichever is expected.
+    ///
+    ///     AskExpectation(reading: .question)
+    public var reading: Reading?
     /// The question kinds that are right, when the kind matters
     /// (`AskDomain.questionKinds`).
     public var kinds: [AskQuestionKind]
@@ -75,6 +85,7 @@ nonisolated public struct AskExpectation: Codable, Sendable {
         tiles: Tiles = Tiles(),
         card: Card = .notOffered,
         values: [String: AskActionValue?] = [:],
+        reading: Reading? = nil,
         kinds: [AskQuestionKind] = [],
         grounding: Bool? = nil,
         tools: [TrajectoryExpectation] = [],
@@ -85,6 +96,7 @@ nonisolated public struct AskExpectation: Codable, Sendable {
         self.never = never
         self.tiles = tiles
         self.card = card
+        self.reading = reading
         self.kinds = kinds
         self.grounding = grounding
         self.tools = tools
@@ -154,6 +166,21 @@ nonisolated public struct AskExpectation: Codable, Sendable {
         public static func some(of titles: [String], _ count: ClosedRange<Int> = 1...3) -> Tiles {
             Tiles(only: titles, fewest: count.lowerBound, most: count.upperBound)
         }
+    }
+
+    /// What a request can be read as.
+    ///
+    /// New cases can be added, so a `switch` over this needs an
+    /// `@unknown default`.
+    @nonexhaustive
+    nonisolated public enum Reading: String, Codable, Sendable {
+        /// A question, which the chat's model answers: "Can I lend a book?"
+        case question
+        /// An order for one of the app's actions, or for an undo.
+        case order
+        /// An order for something the chat can't do, which the answer says
+        /// (`AskUncoveredAction`).
+        case uncovered
     }
 
     /// The card an answer may offer. A string literal is a card by that name.

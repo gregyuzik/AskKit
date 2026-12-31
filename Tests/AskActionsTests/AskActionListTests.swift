@@ -117,4 +117,58 @@ struct AskActionListTests {
         for outcome in [AskUndoOutcome.changedSince, .gone, .notSaved, .unknown] { #expect(outcome.line?.isEmpty == false) }
         for reason in [AskActionFailure.Reason.failed, .unknown, .unreadable, .opens] { #expect(!AskActionFailure(reason).line.isEmpty) }
     }
+
+    // MARK: - Names
+
+    /// The name is for a model alone: what is saved and what is run go by the
+    /// id.
+    @Test func anActionHasANameBesideItsID() async throws {
+        #expect(shelf.lend.name == "lend")
+        let lend = shelf.lend.known(as: "give")
+        #expect(lend.id == "lend" && lend.name == "give")
+        #expect(lend.request("dune", "Ana").action == "lend")
+        let done = try await AskActionList { lend }.run(lend.request("dune", "Ana"))
+        #expect(done.undo?.action == "lend")
+    }
+
+    /// Two of one name have to differ in the kind of thing they are about, or in
+    /// whether they take a length of time or the hours.
+    @Test func actionsOfOneNameHaveToBeToldApart() {
+        func action<Input: Sendable>(_ id: String, needs: AskNeed<Input>) -> AskAction<Input, Never> {
+            AskAction(id: id, title: id, systemImage: "bell", needs: needs, opens: .page).known(as: "mute")
+        }
+        let long = AskNeed<Duration>.length("for", in: .seconds(60) ... .seconds(86_400))
+        let list = AskActionList {
+            action("book", needs: AskNeed<String>.thing("book"))
+            action("shelf", needs: AskNeed<String>.thing("shelf"))
+            action("book_for", needs: .all(AskNeed<String>.thing("book"), long))
+            action("hours", needs: .hours("hours"))
+            action("all", needs: .nothing)
+        }
+        #expect(list.mistakes.isEmpty)
+
+        let same = AskActionList {
+            action("book", needs: AskNeed<String>.thing("book"))
+            // A choice, a thing it can do without and a longer list tell nothing.
+            action("books", needs: .all(AskNeed<[String]>.things("book", upTo: 3), .optional(AskNeed<String>.thing("shelf")), .onOff()))
+            action("all", needs: .nothing)
+            action("sound", needs: .onOff())
+            action("for", needs: long)
+            action("choice", needs: .length("for", oneOf: [.seconds(60)]))
+        }
+        #expect(same.mistakes == [
+            "book and books are both known as mute, and no request tells them apart: both need a thing of the kind “book”",
+            "all and sound are both known as mute, and no request tells them apart: neither needs a thing, a length of time or hours",
+            "for and choice are both known as mute, and no request tells them apart: both need a length of time"
+        ])
+        // One for when nothing is named has to need nothing named.
+        #expect(AskActionList {
+            action("book", needs: AskNeed<String>.thing("book")).known(as: "mute", whenNothingIsNamed: true)
+        }.mistakes == ["book is for when nothing is named, and needs a thing"])
+        // An id is a name too.
+        #expect(AskActionList {
+            action("mute_all", needs: .nothing)
+            AskAction(id: "mute", title: "Mute", systemImage: "bell", needs: .nothing, opens: .page)
+        }.mistakes.count == 1)
+    }
 }

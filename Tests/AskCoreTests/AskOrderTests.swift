@@ -58,12 +58,12 @@ import Testing
     /// A name they never wrote is the model's own, and isn't said to them.
     @Test func aMadeUpNameIsAskedFor() async throws {
         let question = try #require(try await take("return", "travel bag", "It is back").question)
-        #expect(question.need.name == "book" && question.text == AskOrderLines.which)
+        #expect(question.need?.name == "book" && question.text == AskOrderLines.which)
     }
 
     @Test func noNameIsAsked() async throws {
         let question = try #require(try await take("return", "", "It is back").question)
-        #expect(question.need.name == "book" && question.choices.isEmpty)
+        #expect(question.need?.name == "book" && question.choices.isEmpty)
     }
 
     @Test func aNameTwoHaveIsTheReadersToChoose() async throws {
@@ -162,7 +162,7 @@ import Testing
         let step = try await shelving([form]).take(
             AskPick(kind: .order("move"), thing: "Dune", isFirstOfSeveral: false), for: "move", of: "Put Dune on a shelf"
         )
-        #expect(step.question?.need.name == "shelf" && step.question?.order.values == ["book": .text("dune")])
+        #expect(step.question?.need?.name == "shelf" && step.question?.order?.values == ["book": .text("dune")])
     }
 
     /// The first thing has to be told apart, and the second, which they named
@@ -173,7 +173,7 @@ import Testing
         let question = try #require(try await desk.take(
             AskPick(kind: .order("box"), thing: "Emma", isFirstOfSeveral: false), for: "box", of: "Box up Emma from the attic"
         ).question)
-        #expect(question.need.name == "books" && question.choices.count == 2)
+        #expect(question.need?.name == "books" && question.choices.count == 2)
         #expect(try await desk.take(question.choices[1], for: question).values == ["books": .list(["emma2"]), "shelf": .text("attic")])
     }
 
@@ -248,7 +248,7 @@ import Testing
     func aNumberTheReaderDidntSayIsAskedFor(request: String, locale: String, number: Double?) async throws {
         let step = try await take("rate", "Emma", request, forms: [#"{"stars":4}"#], locale: locale)
         #expect(step.values?["stars"] == number.map { .number($0) })
-        if number == nil { #expect(step.question?.need.name == "stars") }
+        if number == nil { #expect(step.question?.need?.name == "stars") }
     }
 
     /// A number is the one they wrote, however its thousands are parted, and
@@ -276,7 +276,7 @@ import Testing
 
     @Test func aNumberOutOfRangeIsAskedForAgain() async throws {
         let question = try #require(try await take("rate", "Emma", "Give Emma 9 stars", forms: [#"{"stars":9}"#]).question)
-        #expect(question.need.name == "stars" && question.choices.map(\.title) == ["1", "2", "3", "4", "5"])
+        #expect(question.need?.name == "stars" && question.choices.map(\.title) == ["1", "2", "3", "4", "5"])
     }
 
     @Test func hoursAndLengthsAreReadByCode() async throws {
@@ -288,14 +288,42 @@ import Testing
 
     @Test func aFormThatFailsLeavesTheValuesToAsk() async throws {
         let question = try #require(try await take("rate", "Emma", "Give Emma 4 stars").question)
-        #expect(question.need.name == "stars")
+        #expect(question.need?.name == "stars")
     }
 
     @Test func anAnswerInWordsIsReadByCodeWhereItCanBe() async throws {
         let desk = desk(["{}"])
         let question = try #require(try await desk.take(AskPick(kind: .order("remind"), thing: "", isFirstOfSeveral: false), for: "remind", of: "Remind me").question)
-        #expect(question.text == AskOrderLines.question(for: question.need))
+        #expect(question.text == AskOrderLines.question(for: try #require(question.need)))
         #expect(try await desk.take("in 20 minutes", naming: "", for: question).values == ["length": .number(1200)])
+    }
+
+    // MARK: - On or off
+
+    /// A switch, and one that is a thing's, each of them on or off now.
+    private static func switches(areOn isOn: Bool) -> AskChatActions {
+        let pick = AskSetting(id: "daily_pick", title: "Daily Pick", isOn: { isOn }, set: { _ in }).action
+        let star = AskAction(
+            id: "star", title: "Star", systemImage: "star", needs: .all(AskNeed<String>.thing("book").found { $0.matches(among: [AskThing("dune", "Dune")]) }, .onOff()),
+            opens: .page
+        ).startingFrom { _ in isOn }
+        return AskChatActions(AskActionList { pick; star })
+    }
+
+    /// The card has what was read from the request, whichever way it is now,
+    /// and one that is so already says so and which way that is.
+    @Test(arguments: [true, false], [true, false]) func aSwitchIsTurnedTheWayThatWasAsked(isOn: Bool, wanted: Bool) async throws {
+        for (id, thing, title) in [("daily_pick", "", "Daily Pick"), ("star", "Dune", "Star")] {
+            let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+            seam.session(for: .onDevice).forms.withLock { $0 = [filled(#"{"on":"\#(wanted ? "on" : "off")"}"#)] }
+            let desk = AskOrderDesk(
+                actions: Self.switches(areOn: isOn), filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
+                locale: Locale(identifier: "en_US"), deadline: clock.now + .seconds(45)
+            )
+            let step = try await desk.take(AskPick(kind: .order(id), thing: thing, isFirstOfSeveral: false), for: id, of: "Switch it")
+            #expect(step.values?["on"] == (isOn == wanted ? nil : .flag(wanted)))
+            #expect(step.said == (isOn == wanted ? "“\(title)” is already \(wanted ? "on" : "off")." : nil))
+        }
     }
 
     // MARK: - What can't be done
@@ -457,7 +485,13 @@ import Testing
     }
 }
 
-nonisolated private extension AskOrderStep {
+nonisolated extension AskOrderQuestion {
+    /// The value it asks for, and the order that needs it.
+    var need: AskAnyNeed? { if case .value(let need, _) = subject { need } else { nil } }
+    var order: AskOrder? { if case .value(_, let order) = subject { order } else { nil } }
+}
+
+nonisolated extension AskOrderStep {
     var card: AskProposal? { if case .card(let card, _) = self { card } else { nil } }
     var values: [String: AskActionValue]? { card?.payload(as: AskActionRequest.self)?.values }
     var question: AskOrderQuestion? { if case .asks(let question) = self { question } else { nil } }
