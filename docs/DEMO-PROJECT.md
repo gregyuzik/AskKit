@@ -26,8 +26,8 @@ Apple Intelligence, and `-askScriptedAnswer` needs no model. To run on a device,
 `DEVELOPMENT_TEAM = <your team ID>` in an untracked `Demo/Local.xcconfig`.
 
 Every launch argument is declared in `Demo/Shared/DemoLaunchArgument.swift`. All but `-askAssistant`,
-`-askScriptedStream`, `-askHoldTurn`, `-askHostField`, `-askHidesTips`, `-askAppearance` and
-`-askDrawsAtRest` are listed, off, in each app scheme's Run > Arguments: tick one to use it. Add those seven
+`-askScriptedStream`, `-askHoldTurn`, `-askHostField`, `-askNotice`, `-askHidesTips`, `-askAppearance` and
+`-askDrawsAtRest` are listed, off, in each app scheme's Run > Arguments: tick one to use it. Add those eight
 to the scheme in Xcode, or pass one at launch, as
 `xcrun simctl launch <device> com.example.askkitdemo -askAssistant`. The three that image the Mac window
 are under [Imaging the Mac window](#imaging-the-mac-window).
@@ -47,6 +47,7 @@ are under [Imaging the Mac window](#imaging-the-mac-window).
 | `-askScriptedStream` | Every question answered with one fixed answer, written a few characters at a time after a search of the demo's things: the same stream every time, with no model, for what shows only while an answer is written. "Mark … as lent" is an order, and gets its card. |
 | `-askHoldTurn` | Every turn held in flight until Stop, answered as under `-askScriptedAnswer` with an answer that never comes: the wait row stays up, for screenshots and profiles of a turn in flight. |
 | `-askHostField` | A text field of the demo's own at the top of every answer's footer, on the library, as a host's note on an answer would be: it keeps the keyboard a tap gives it. |
+| `-askNotice` (iOS) | A popover of the demo's own that comes up under the first touch, so it is on its way in as that touch opens the list of actions or of chats. |
 | `-askHidesTips` | AskUI's tips hidden, as every UI test launches the demo. Without it the demo configures TipKit at launch and shows them; TipKit remembers a tip that has gone, so delete the app to see them again. The starter's tip waits for a second visit to Ask: another tab and back under `-askTabs`, or the next launch. |
 | `-askAppearance <light or dark>` | The demo launched in light or dark, whatever the device is set to, as the UI tests' accessibility audits launch it. Set on the device, the change is the system's to deliver: under load it hadn't reached the app seven seconds after the setter returned, and an audit "in dark" read a screen still drawn light. |
 | `-askDrawsAtRest` | Every answer drawn at rest, as the UI tests' accessibility audits launch the demo: what an answer brings is at full from its first frame, its prose comes without the reveal, and the screen moves nothing of its own (AskUI's SPI `askDrawsAtRest(_:)`). An answer's pieces arrive for up to a second after it lands, on the wall clock, which an audit can't see the end of. |
@@ -137,11 +138,12 @@ shared schemes (`xcshareddata/xcschemes/`), `project.xcworkspace/contents.xcwork
   The iPhone's list is left unset: the check is the iPad's.
 - **The launch arguments** are in each app scheme's Run arguments, off, so the scheme launches the demo
   plainly ([Running it](#running-it)). A flag for one platform alone, such as `-askTabs` or
-  `-askCaptureWindow`, is listed in every scheme all the same. Seven aren't: `-askAssistant`, which
+  `-askCaptureWindow`, is listed in every scheme all the same. Eight aren't: `-askAssistant`, which
   opens on the assistant rather than where the demo was left (the app's own switch moves between the
   domains and remembers which was on screen); `-askScriptedStream` and `-askHoldTurn`, which write an
   answer without a model and hold every turn in flight; `-askHostField`, which puts a field of the demo's
-  own under every answer; and three for the UI tests, `-askHidesTips`, which hides AskUI's tips, and `-askAppearance` and
+  own under every answer; and four for the UI tests, `-askNotice`, which puts a popover in the way of what
+  the first touch opens, `-askHidesTips`, which hides AskUI's tips, and `-askAppearance` and
   `-askDrawsAtRest`, which the audits launch in.
 - **`AskKitDemoUITests`** is iOS only. The smoke suite drives the screen on an iPhone 18 Pro simulator,
   and the Mac and visionOS apps are checked by hand, since a UI-test bundle per platform would be three

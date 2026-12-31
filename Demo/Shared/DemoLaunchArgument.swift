@@ -10,9 +10,9 @@ import Foundation
 /// targets and the UI-test target.
 ///
 /// Each one but `scriptedStream`, `holdTurn`, `assistant`, `hidesTips`,
-/// `appearance`, `drawsAtRest` and `hostField` is also in the Run arguments of
+/// `appearance`, `drawsAtRest`, `notice` and `hostField` is also in the Run arguments of
 /// the three app schemes (`AskKitDemo_iOS`, `_macOS` and `_visionOS`), off, so it
-/// can be ticked in Xcode's scheme editor; those seven are passed at launch, or added to
+/// can be ticked in Xcode's scheme editor; those eight are passed at launch, or added to
 /// a scheme by hand. A new one goes into all three, added there in Xcode.
 nonisolated enum DemoLaunchArgument {
     /// Start with an empty thread: `AskPersistence.perLaunch` instead of
@@ -200,6 +200,14 @@ nonisolated enum DemoLaunchArgument {
     ///
     /// Not in the schemes' Run arguments: pass it at launch.
     static let hostField = "-askHostField"
+
+    /// Bring up a notice of the host's own under the reader's next touch: a
+    /// popover presented with UIKit, still on its way in as the finger lifts,
+    /// and so in the way of a list that touch asks for (`DemoNotice`). On iOS
+    /// alone.
+    ///
+    /// Not in the schemes' Run arguments: pass it at launch.
+    static let notice = "-askNotice"
 
     /// On the Mac, in a Debug build: write the window to a PNG at the path
     /// after this flag, then quit (`DemoWindowCapture`). How the README's Mac

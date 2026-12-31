@@ -1318,6 +1318,8 @@ a locked device, nothing was undone and Undo is offered again.
   lasts for a window: its cards' own Undo still works.
   On the Mac the composer keeps the focus and undoes its own typing first, so what it held is forgotten as it
   is sent (`AskSentTyping`): Command-Z after a card's yes is the card's.
+  A shake goes to the first responder, and a card's yes leaves iPhone's screen with none, so a view behind the
+  screen is it while the chat has an entry and nobody else is (`AskShakeToUndo`).
 - **The model is told**, as of every other outcome: "It was confirmed and done, then undone".
 - **An earlier AskKit reads the file.** A change keeps the outcome `.confirmed` it had, with the undo record
   in a key of its own that an earlier version leaves out: it shows the change as done, with no Undo. It reads
@@ -1423,6 +1425,12 @@ form typed in with the keyboard minimized is gone on with, and `@State` in it st
 the form they fill in are held by what presents the sheet (`AskActionsVisit`, in `AskActionsPresentation`), which
 closes it by its binding once the card is there. Nobody has left until the sheet is closed, the screen under it goes
 or they go back from the form: the content's `onDisappear` isn't the reader's.
+
+**The sheet waits for what is coming up** (`AskPresentation`), as do the list of chats and AskUI's alerts and
+dialogs. UIKit refuses to present over a view controller that is still presenting another, such as a popover of the
+host's, and SwiftUI neither asks again nor turns the binding back, so setting it true once more changes nothing. So
+AskUI turns it true once nothing is on its way in or out over the screen. Put up anything the reader asks for with
+`askSheet(_:onDismiss:content:)`, or with the system's own modifier on `isPresented` and `askTakesItsTurn(_:)`.
 
 **A form opens on what is there now** (`AskAction.startingFrom(_:)`, or a setting's `get`), and a value the reader
 has chosen is never replaced by one read later. What is there can depend on two choices, a thing and which of its

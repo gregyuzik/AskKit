@@ -1,10 +1,11 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
 import Foundation
+import Observation
 
 /// The changes this chat made that the system's Undo and Redo reach: Command-Z,
-/// Edit > Undo, a shake and the three-finger gestures, through the window's own
-/// `UndoManager`.
+/// Edit > Undo, the three-finger gestures and an iPhone's shake
+/// (`AskShakeToUndo`), through the window's own `UndoManager`.
 ///
 /// **One entry a turn, whichever way it is undone.** The card's Undo goes
 /// through the window's stack too (`undo(_:named:on:)`), so the entry it
@@ -18,6 +19,7 @@ import Foundation
 ///
 /// `UndoManager` keeps an unowned reference to a target ("registerUndo
 /// (withTarget:handler:)", Apple), so each action holds its entry itself.
+@Observable
 final class AskUndoStack {
     /// What choosing the entry does next, which is the stack it is on.
     enum Side {
@@ -86,9 +88,11 @@ final class AskUndoStack {
     }
 
     private var entries: [UUID: Entry] = [:]
-    private let carryOut: (Choice) -> Void
+    /// Whether nothing of the chat's is there for the system to undo or redo.
+    var isEmpty: Bool { entries.isEmpty }
+    @ObservationIgnored private let carryOut: (Choice) -> Void
     /// The turn whose undo is being chosen from here, not by the system.
-    private var choosing: UUID?
+    @ObservationIgnored private var choosing: UUID?
 
     init(carryOut: @escaping (Choice) -> Void) {
         self.carryOut = carryOut

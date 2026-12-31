@@ -2908,6 +2908,47 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertFalse(chip.exists, "An answer to a question has none.")
     }
 
+    /// A list asked for while something of the host's is on its way in over the
+    /// screen comes up in its place, on that tap. UIKit refuses it if it is
+    /// presented then, and it never opened again (`AskPresentation`).
+    @MainActor
+    func testAListOpensThoughSomethingElseIsComingUp() {
+        for (button, list) in [(Ids.actions, Ids.actionList), (Ids.history, Ids.historyList)] {
+            let app = XCUIApplication()
+            // Chats that are kept, for the list of them.
+            app.launchArguments = [
+                DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedAnswer, DemoLaunchArgument.notice
+            ]
+            app.launch()
+            XCTAssertTrue(app.buttons[button].waitForExistence(timeout: uiTimeout))
+            app.buttons[button].tap()
+            XCTAssertTrue(element(list, in: app).waitForExistence(timeout: uiTimeout), "\(list) comes up.")
+        }
+    }
+
+    /// A shake undoes the card's change where nothing is typed in, as it does
+    /// for a text field that is.
+    @MainActor
+    func testAShakeUndoesTheCardsChange() {
+        let app = launchScripted(DemoLaunchArgument.assistant)
+        sayYes(to: "Remind me to water the plants at 6 PM", in: app)
+        let outcome = element(Ids.proposalOutcome, in: app)
+        wait(outcome, label: "Reminder added: water the plants, at 6 PM.")
+        shake()
+        let undo = app.alerts.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: uiTimeout), "The system asks whether to undo it.")
+        undo.tap()
+        wait(outcome, label: Self.undone)
+    }
+
+    /// Shake the simulator, as its Device menu does.
+    @MainActor
+    private func shake() {
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("com.apple.UIKit.SimulatorShake" as CFString), nil, nil, true
+        )
+    }
+
     /// Press a shortcut, after one that does nothing: the simulated keyboard
     /// goes a few seconds after its last key, and the first key that brings it
     /// back reaches no app.

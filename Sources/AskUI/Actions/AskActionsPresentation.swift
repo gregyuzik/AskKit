@@ -18,7 +18,7 @@ import SwiftUI
 /// as the content does.
 struct AskActionsPresentation<Domain: AskDomain>: ViewModifier {
     let store: AskConversationStore<Domain>
-    @Binding var isPresented: Bool
+    let sheet: AskPresentation
     @Binding var voiceOverTarget: AskVoiceOverTarget?
 
     /// The reader's visit to the list, a new one each time it opens.
@@ -30,14 +30,14 @@ struct AskActionsPresentation<Domain: AskDomain>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $isPresented, onDismiss: sheetHasGone) {
+            .askSheet(sheet, onDismiss: sheetHasGone) {
                 AskActionsSheet(store: store, opens: opener != nil, visit: visit) {
                     chosen = store.turns.last
-                    isPresented = false
+                    sheet.isUp = false
                 }
             }
-            .onChange(of: isPresented) {
-                if !isPresented, chosen == nil { visit.leave() }
+            .onChange(of: sheet.isUp) {
+                if !sheet.isUp, chosen == nil { visit.leave() }
             }
             .onDisappear { visit.leave() }
     }

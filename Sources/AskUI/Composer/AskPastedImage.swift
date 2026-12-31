@@ -97,12 +97,12 @@ extension View {
 private struct AskPhotoPaste: ViewModifier {
     let attach: (CGImage) -> Void
 
-    @State private var couldNotRead = false
+    @State private var couldNotRead = AskPresentation()
 
     func body(content: Content) -> some View {
         content
             .pasteDestination(for: AskPastedImage.self) { images in
-                couldNotRead = !AskPastedImage.attachFirst(of: images, to: attach)
+                if !AskPastedImage.attachFirst(of: images, to: attach) { couldNotRead.ask() }
             }
             // With only the system's OK, as the alert over a chat that
             // wouldn't open has (`askChatRefusalAlert`).
@@ -112,8 +112,9 @@ private struct AskPhotoPaste: ViewModifier {
                     bundle: #bundle,
                     comment: "Title of an alert with only an OK button, and read by VoiceOver, when an image the reader pasted into the Ask composer can't be opened: its data is damaged, or in a format the device can't read. Nothing was attached or sent."
                 ),
-                isPresented: $couldNotRead
+                isPresented: couldNotRead.isPresented
             ) {}
+            .askTakesItsTurn(couldNotRead)
     }
 }
 #endif

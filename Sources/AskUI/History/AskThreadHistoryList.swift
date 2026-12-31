@@ -281,20 +281,21 @@ nonisolated enum AskChatOpening {
 /// the chat, which VoiceOver reads as it comes (`askChatRefusalAlert`).
 ///
 /// The line outlives the alert, so its title doesn't empty as it goes.
-nonisolated struct AskChatRefusal {
-    var isShown = false
+struct AskChatRefusal {
+    let alert = AskPresentation()
     private(set) var line = ""
 
     mutating func show(for summary: AskThreadSummary) {
         line = AskChatOpening.refusal(for: summary)
-        isShown = true
+        alert.ask()
     }
 }
 
 extension View {
     /// The alert `refusal` shows, with only the system's OK.
-    func askChatRefusalAlert(_ refusal: Binding<AskChatRefusal>) -> some View {
-        alert(Text(refusal.wrappedValue.line), isPresented: refusal.isShown) {}
+    func askChatRefusalAlert(_ refusal: AskChatRefusal) -> some View {
+        alert(Text(refusal.line), isPresented: refusal.alert.isPresented) {}
+            .askTakesItsTurn(refusal.alert)
     }
 }
 
@@ -328,11 +329,11 @@ struct AskDeleteAllChatsButton: View {
     /// where there is one, since nothing is left in it to look at.
     let onConfirm: () -> Void
 
-    @State private var confirms = false
+    @State private var confirms = AskPresentation()
 
     var body: some View {
         Button(role: .destructive) {
-            confirms = true
+            confirms.ask()
         } label: {
             Label {
                 Self.title
@@ -343,7 +344,7 @@ struct AskDeleteAllChatsButton: View {
         .accessibilityIdentifier(AskAccessibility.historyDeleteAll)
         .confirmationDialog(
             Text("Delete all chats?", bundle: #bundle, comment: "Title of the dialog that asks before every Ask chat is deleted, the one on screen included."),
-            isPresented: $confirms,
+            isPresented: confirms.isPresented,
             titleVisibility: .visible
         ) {
             Button(role: .destructive) {
@@ -355,6 +356,7 @@ struct AskDeleteAllChatsButton: View {
         } message: {
             Text("Every chat will be deleted, including the current one. This can't be undone.", bundle: #bundle, comment: "Under 'Delete all chats?': says that the chat on screen is deleted too, and that the deletion is final.")
         }
+        .askTakesItsTurn(confirms)
     }
 
     /// One key for the button and the dialog's, which say the same thing, and

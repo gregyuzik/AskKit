@@ -91,9 +91,19 @@ final class AskScreenWindow {
     /// Whether something is presented over the screen: a sheet of its own or of
     /// the app's. `presentedViewController` reads the view controller's
     /// ancestors too, and a screen that is in a sheet itself has none over it.
-    var isCovered: Bool {
+    var isCovered: Bool { presented != nil }
+
+    private var presented: UIViewController? {
         sequence(first: probe as UIResponder?, next: { $0?.next })
-            .lazy.compactMap { $0 as? UIViewController }.first?.presentedViewController != nil
+            .lazy.compactMap { $0 as? UIViewController }.first?.presentedViewController
+    }
+
+    /// What there is in the way of a presentation over the screen
+    /// (`AskPresentation`).
+    var way: AskPresentation.Way {
+        guard probe?.window != nil else { return .gone }
+        guard let presented else { return .clear }
+        return presented.transitionCoordinator == nil ? .covered : .changing
     }
 }
 #endif
