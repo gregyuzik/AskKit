@@ -1414,17 +1414,20 @@ thread as a question does: it stops a turn in flight, and a card still waiting i
 **The app is asked again at every step**, since a form can stay open while what it is about changes under it. The
 values are checked as they change, each by itself (`AskActionList.refusal(knowing:)`), so what is refused is said
 under the control it is about. Going on lists the things again, so one deleted meanwhile is named rather than put on
-a card, and then the action's own check has the last word. A form left midway puts nothing on the thread, though the
-app was still answering, and a second tap on Continue does nothing.
+a card, and then the action's own check has the last word. A form gone back from or closed midway puts nothing on the
+thread, though the app was still answering, and a second tap on Continue does nothing.
 
 **A form opens on what is there now** (`AskAction.startingFrom(_:)`, or a setting's `get`), and a value the reader
-has chosen is never replaced by one read later. What would change nothing can't be gone on with.
+has chosen is never replaced by one read later. When they choose another thing, Continue waits until what is there now
+has been read for that one, so nothing read for the last goes on its card. What would change nothing can't be gone on
+with.
 
 **The way in isn't the composer's.** A button in the question box would take width from the question and move with
 the keyboard. The bar's button is in one place on the first screen and in a running chat, and the menu bar has it
-too. The first screen adds a chip after the starters, the last since the rest are questions, on the screen that says no model can
-serve as well. An answer that says something can't be done in the chat has the chip under it (`AskAnswer.leadsToActions`),
-in place of a sentence telling the reader where to look, and what the model is told doesn't change.
+too. The first screen adds a chip after the starters, the last since the rest are questions, on the screen that says
+no model can serve as well. An answer that says something can't be done in the chat has the chip under it
+(`AskAnswer.leadsToActions`), in place of a sentence telling the reader where to look, and what the model is told
+doesn't change.
 
 ### An order
 

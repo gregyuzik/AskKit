@@ -295,9 +295,9 @@ What the chat needs of an action:
 
 - **Its things have to be found by words.** `found(among:)` takes the things there are, and finds one by its title.
   Where a thing has a nickname, or there are too many to list, write `found(by:)` instead: it is handed what the
-  reader called the thing and all they said, and returns what that can be. One found is put on the card, a few are offered to choose
-  from, and with none the chat says it couldn't find it. So never return the nearest. An action with a thing
-  that can't be found is left out of the chat, and the log says so.
+  reader called the thing and all they said, and returns what that can be. One found is put on the card, a few are
+  offered to choose from, and with none the chat says it couldn't find it. So never return the nearest. An action
+  with a thing that can't be found is left out of the chat, and the log says so.
 - **Say what it is where its id doesn't.** The model chooses from the ids, each with its `guide`, or its title where
   it has none. "mark a book as lent" is a good guide: a few plain English words, and none that name another action.
 - **A question for what is missing.** "Lend Dune" has no borrower, so the chat asks for one. `asking(_:)` is your
