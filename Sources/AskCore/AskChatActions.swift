@@ -16,7 +16,9 @@ nonisolated public struct AskChatActions: Sendable {
     /// The app's actions. The chat offers each of them, but for one that needs
     /// a thing the app doesn't say how to find (`AskNeed.found(by:)`).
     public let list: AskActionList
-    /// What readers ask for and the chat can't do.
+    /// What readers ask for and the chat can't do. With any named, each order for
+    /// one of `list` is checked beside them before anything comes of it, which is
+    /// one short generation more, and none for a question.
     public let uncovered: [AskUncoveredAction]
     /// For which readers a request is read for an order. The list to choose
     /// from is there for every reader, whatever this says.
