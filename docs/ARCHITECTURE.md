@@ -2207,9 +2207,9 @@ what it is.
   (`AskScreen.quietTextColor(_:)`). A menu is an
   `askContextMenu`, whose symbols are one color: under a host's levels UIKit drew them in light mode's.
   Each ratio, the accents it was measured on and the reason for each choice are in the doc comments of
-  `AskContrast.swift`, `AskSpectrum.swift` and `AskComposer.swift`, and at each button that wears
-  `.tint(.primary)`; how the demo's UI suite runs Apple's audit on the real pixels, and what it lets
-  through, is in `AskScreenSmokeTests.swift`.
+  `AskContrast.swift`, `AskSpectrum.swift` and `AskComposer.swift`, those of a button that isn't the
+  accent's included (`askQuietButtonTint`); how the demo's UI suite runs Apple's audit on the real
+  pixels, and what it lets through, is in `AskScreenSmokeTests.swift`.
 - **Copying.** The question's Copy Question and Copy Answer, from its menu or the menu bar, stay on the
   device, since either can quote the reader's data: `.localOnly` on iOS and visionOS, expiring after
   120 s, and `prepareForNewContents(with: .currentHostOnly)` on the Mac, with no expiry. An answer's

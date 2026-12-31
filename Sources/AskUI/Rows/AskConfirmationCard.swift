@@ -324,12 +324,7 @@ struct AskConfirmationCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .buttonStyle(.bordered)
-        // The label is the tint: the style draws it so and ignores a foreground
-        // style set on it, and its fill follows the tint too. The default's
-        // system blue on its gray is 2.67:1 in light and 3.78:1 in dark, which
-        // Apple's audit fails and nearly passes; `.primary` on its gray is
-        // 12.56:1 and 8.05:1, and still the quiet button beside the accent's.
-        .tint(.primary)
+        .askQuietButtonTint()
         .disabled(!taps.declines)
         .accessibilityIdentifier(AskAccessibility.proposalDecline)
     }
@@ -376,10 +371,9 @@ struct AskConfirmationCard: View {
                     }
                 }
         }
-        // Not Now's look, for its reason: the quiet button, whose tint is its
-        // label's color.
+        // Not Now's look: the quiet button.
         .buttonStyle(.bordered)
-        .tint(.primary)
+        .askQuietButtonTint()
         .disabled(isUndoing)
         // Said outright, as the confirm button's name is.
         .accessibilityLabel(undo)
@@ -404,7 +398,7 @@ struct AskConfirmationCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .buttonStyle(.bordered)
-        .tint(.primary)
+        .askQuietButtonTint()
         .disabled(draftOpener == nil)
         .accessibilityIdentifier(AskAccessibility.proposalOpenAgain)
     }

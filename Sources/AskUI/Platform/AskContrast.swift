@@ -77,6 +77,30 @@ extension View {
     func askGlassText() -> some View {
         foregroundStyle(AskGlassForeground(minimum: AskGlassForeground.text))
     }
+
+    /// The tint of a button that isn't the accent's, such as the confirmation
+    /// card's Not Now, bordered or in the platform's own style.
+    ///
+    /// **On iOS the label is the tint**: the style draws it so, ignores a
+    /// foreground style set on it, and tints its fill too. The default's
+    /// system blue on that gray is 2.67:1 in light and 3.78:1 in dark, which
+    /// Apple's audit fails and nearly passes; `.primary` on its gray is
+    /// 12.56:1 and 8.05:1, and still the quiet button beside the accent's.
+    ///
+    /// **On visionOS the platter is the tint, and the label is white whatever
+    /// it is.** `.primary` is white there, so the words were white on white.
+    /// Untinted, the style draws what Apple's Human Interface Guidelines ask
+    /// for in a window (Buttons, visionOS): the thin material under a vibrant
+    /// label, and never "a white background fill and black text", which says
+    /// that a button is on. Nil, not nothing, so a tint the host set around
+    /// the screen doesn't fill it either.
+    func askQuietButtonTint() -> some View {
+        #if os(visionOS)
+        tint(nil as Color?)
+        #else
+        tint(.primary)
+        #endif
+    }
 }
 
 /// Text or a glyph on glass: `.secondary` where it clears the contrast its
@@ -177,10 +201,11 @@ nonisolated struct AskOnAccent: ShapeStyle {
 /// `.borderedProminent`'s is `.primary` already, but `.glassProminent` dims
 /// its own to about 2:1.
 ///
-/// **visionOS keeps the style's own label.** Its prominent button is a
-/// `.bordered` platter with no fill of the accent (`askGlassButton`), so no
-/// accent sits under the words to judge them on, and black there would be
-/// black on a dark platter.
+/// **visionOS keeps the style's own white label.** The first screen's button
+/// is a platter there with no fill of the accent (`askGlassButton`), where
+/// black would be black on a dark platter. The confirmation card's is filled
+/// with the accent, as elsewhere, and its white isn't judged on it: on the
+/// system blue it reads, and on a yellow it doesn't.
 ///
 /// Text on a fill of the accent over the screen, such as the question bubble,
 /// is `AskOnFill`, held to the same 4.5:1 on the fill as it is worn, opacity
@@ -218,7 +243,7 @@ struct AskOnAccentLabel: ViewModifier {
 
     /// Whether the words on `accent` are black rather than the style's white:
     /// where white falls under text's 4.5:1 on it and black does better.
-    /// Never on visionOS, where no fill of the accent sits under them.
+    /// Never on visionOS (the type's note says why).
     nonisolated static func isBlack(on accent: AskContrast.RGB) -> Bool {
         #if os(visionOS)
         false

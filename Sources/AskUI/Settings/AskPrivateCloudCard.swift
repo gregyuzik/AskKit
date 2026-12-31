@@ -341,11 +341,7 @@ public struct AskPrivateCloudCard: View {
                 }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
-                // The label is the tint, and the system blue on the style's
-                // gray is under 4.5:1 in both appearances; `.primary` is what
-                // the confirmation card's "Not Now" wears on the same gray,
-                // for the same reason, and the fill still marks it a button.
-                .tint(.primary)
+                .askQuietButtonTint()
                 .accessibilityIdentifier(AskAccessibility.privateCloudShowOptions)
             }
             if let source = AskAnswerSource.of(

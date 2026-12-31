@@ -107,18 +107,10 @@ struct AskFailureRow: View {
                         // pt, and 60 on visionOS (`AskGrowth.touchTarget`).
                         .frame(minHeight: AskGrowth.touchTarget)
                 }
-                // A fill and not glass (the type's note says why). On its
-                // gray the label is `.primary`, as the card's Not Now is
-                // (`AskConfirmationCard`): the style draws its words in the
-                // tint, and the system blue there falls under 4.5:1. visionOS
-                // has no glass on content to keep off, and its
-                // `askGlassButton` is `.bordered` already.
-                #if os(visionOS)
-                .askGlassButton()
-                #else
+                // A fill and not glass (the type's note says why), as the
+                // card's Not Now is (`AskConfirmationCard`).
                 .buttonStyle(.bordered)
-                .tint(.primary)
-                #endif
+                .askQuietButtonTint()
                 .accessibilityIdentifier(AskAccessibility.retry)
             }
             if !coaching.isEmpty {

@@ -588,7 +588,7 @@ struct AskFirstScreen<Mark: View>: View {
                         // window that isn't active (`AskOnAccentLabel`).
                         .modifier(AskOnAccentLabel(accent: actionAccent))
                 }
-                .askGlassButton(prominent: true)
+                .askGlassButton()
                 #if !os(visionOS)
                 // Filled with the color its label is judged on, whatever
                 // tint the host set around the screen (`actionAccent`).
