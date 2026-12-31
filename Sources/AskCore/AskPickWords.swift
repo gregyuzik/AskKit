@@ -32,24 +32,37 @@ nonisolated enum AskPickWords {
     static func pickInstructions(for actions: AskChatActions, afterAsking: Bool) -> String {
         let lines = ["\(none): only asks a question, wants no change"]
             + (afterAsking ? ["\(answer): answers what the app just asked them"] : [])
-            + actions.offerable.map(line(for:))
-            + actions.uncovered.map { "\($0.id): \($0.guide)" } + [
+            + actions.names.map { line(for: $0, in: actions) }
+            + actions.uncovered.map(line(for:)) + [
                 "\(undo): only says to undo the last change (\(AskOrderLines.undoThis))",
                 "\(undoAll): says to undo everything, all the changes (\(AskOrderLines.undoThese))"
             ]
         return "Say which action the person asks the app for.\n\n" + lines.joined(separator: "\n")
     }
 
-    /// An action's line: what it is in English, and in brackets its title, which
-    /// has the words a reader of another language asks for it in.
-    private static func line(for action: AskAnyAction) -> String {
-        "\(action.id): " + (action.guide.map { "\($0) (\(action.title))" } ?? action.title)
+    /// The line of the action with this name: what it is in English, and in
+    /// brackets its title, which has the words a reader of another language asks
+    /// for it in. Several that share the name have one line, with each guide and
+    /// each title once.
+    private static func line(for name: String, in actions: AskChatActions) -> String {
+        let named = actions.offerable.filter { $0.name == name }
+        let guides = named.compactMap(\.guide).uniqued().joined(separator: "; "), titles = named.map(\.title).uniqued().joined(separator: ", ")
+        return "\(name): " + (guides.isEmpty ? titles : "\(guides) (\(titles))")
+    }
+
+    private static func line(for uncovered: AskUncoveredAction) -> String { "\(uncovered.id): \(uncovered.guide)" }
+
+    /// The check's instructions: the action an order was read as, beside what
+    /// the app said it can't do. Nothing else is in the list, so the model has
+    /// only that to tell.
+    static func checkInstructions(of name: String, in actions: AskChatActions) -> String {
+        "Say what the person asks for.\n\n" + line(for: name, in: actions) + "\n\n" + actions.uncovered.map(line(for:)).joined(separator: "\n")
     }
 
     /// What tells an order from a question, with the first few of the app's
     /// own actions to go by.
     static func kindGuide(for actions: AskChatActions) -> String {
-        let few = actions.offerable.prefix(5).map { $0.id.replacing("_", with: " ") }
+        let few = actions.names.prefix(5).map { $0.replacing("_", with: " ") }
         let such = few.isEmpty ? "" : ", such as \(few.formatted(.list(type: .or).locale(Locale(identifier: "en_US"))))"
         return "order if they tell or ask the app to do something\(such); question if they want to know something, or how to do it"
     }

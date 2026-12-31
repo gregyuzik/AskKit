@@ -11,6 +11,9 @@ nonisolated extension AskChatActions {
     /// The actions a request can be read as.
     var offerable: [AskAnyAction] { list.actions.filter { Self.unfindable(in: $0) == nil } }
 
+    /// What the pick calls them, each once (`AskAction.known(as:)`).
+    var names: [String] { offerable.map(\.name).uniqued() }
+
     /// What is wrong with it for a chat, in English: each action the chat
     /// leaves out, and each id used twice.
     var mistakes: [String] {
@@ -19,7 +22,7 @@ nonisolated extension AskChatActions {
             Self.unfindable(in: action).map { "\(action.id) is never offered: nothing finds its \($0.name) by words (AskNeed.found(by:))" }
         }
         let strangers = readsOrders.strangers.map { "readsOrders names \($0), which is no language Foundation knows" }
-        let ids = list.actions.map(\.id) + uncovered.map(\.id) + AskPickWords.reservedIDs
+        let ids = list.actions.map(\.name).uniqued() + uncovered.map(\.id) + AskPickWords.reservedIDs
         let repeated = Set(ids).filter { id in ids.count { $0 == id } > 1 }.sorted()
         return unfound + unlisted + strangers + repeated.map { "two things a request can be read as are called \($0)" }
     }
@@ -42,7 +45,7 @@ nonisolated struct AskPick: Sendable, Equatable {
         case question
         /// An answer to what the app just asked.
         case answer
-        /// An order for the action with this id, or for nothing in the list.
+        /// An order for the action with this name, or for nothing in the list.
         case order(String?)
     }
 
@@ -83,7 +86,7 @@ nonisolated struct AskPicker: Sendable {
 
     func form() throws -> AskForm {
         let ids = ([AskPickWords.none] + (asked == nil ? [] : [AskPickWords.answer])
-            + actions.offerable.map(\.id) + actions.uncovered.map(\.id) + [AskPickWords.undo, AskPickWords.undoAll]).uniqued()
+            + actions.names + actions.uncovered.map(\.id) + [AskPickWords.undo, AskPickWords.undoAll]).uniqued()
         let root = DynamicGenerationSchema(name: "Request", properties: [
             .init(
                 name: "kind", description: AskPickWords.kindGuide(for: actions),
@@ -132,6 +135,49 @@ nonisolated struct AskPicker: Sendable {
             isFirstOfSeveral: second != AskPickWords.none && second != action
         )
     }
+}
+
+// MARK: - The check
+
+/// The generation that looks again at an order for one of the app's actions,
+/// before anything is done with it: is it that, or one of the things the app
+/// said it can't do (`AskChatActions.uncovered`)?
+///
+/// In the pick's long list the action nearest to what was asked draws it. Beside
+/// what can't be done, and with nothing else to choose from, it does so much less.
+/// It costs an order one more short generation, and a question none.
+nonisolated struct AskPickCheck: Sendable {
+    let actions: AskChatActions
+    /// The name the pick chose.
+    let name: String
+    /// The reader's, as the pick's.
+    var locale: Locale?
+
+    /// The most tokens the form may take: an id, and what is around it.
+    static let maximumTokens = 40
+
+    /// Nil where there is nothing to check: the app named nothing it can't do,
+    /// or `name` is no action of its own.
+    init?(of name: String, in actions: AskChatActions, locale: Locale?) {
+        guard !actions.uncovered.isEmpty, actions.names.contains(name) else { return nil }
+        (self.name, self.actions, self.locale) = (name, actions, locale)
+    }
+
+    func form() throws -> AskForm {
+        let ids = ([name] + actions.uncovered.map(\.id)).uniqued()
+        let root = DynamicGenerationSchema(name: "Request", properties: [
+            .init(name: "action", schema: DynamicGenerationSchema(name: "Action", anyOf: ids))
+        ])
+        return AskForm(
+            instructions: [AskPrompt.localeLine(locale ?? .current), AskPickWords.checkInstructions(of: name, in: actions)]
+                .compactMap(\.self).joined(separator: "\n\n"),
+            schema: try GenerationSchema(root: root, dependencies: []), maximumTokens: Self.maximumTokens
+        )
+    }
+
+    /// What the order is for, by the filled-in form: `name`, or the id of what
+    /// can't be done.
+    func read(_ content: GeneratedContent) throws -> String { try content.value(String.self, forProperty: "action") }
 }
 
 // MARK: - What the log is told

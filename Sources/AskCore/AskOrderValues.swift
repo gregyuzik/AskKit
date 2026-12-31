@@ -7,7 +7,10 @@ import FoundationModels
 /// One of the values an order can be settled with, as the reader is offered it.
 nonisolated struct AskOrderChoice: Sendable, Equatable {
     let title: String
-    let value: AskActionValue
+    /// Nil where all it says is which action the order is for.
+    let value: AskActionValue?
+    /// The id of the action it is for, where that was asked.
+    var action: String?
 }
 
 /// The generation that fills in what an order's action needs beside the thing
@@ -168,7 +171,8 @@ nonisolated struct AskValueReader: Sendable {
     private func reading<Named>(_ named: AskReading<Named>, _ choices: (Named) -> [AskOrderChoice]) -> Reading {
         if case .notSaid = named { return .notSaid }
         let choices = named.readings.flatMap(choices)
-        return choices.count == 1 ? .value(choices[0].value) : .unclear(choices)
+        guard choices.count == 1, let value = choices[0].value else { return .unclear(choices) }
+        return .value(value)
     }
 
     /// Each day of `interval`, which is two for a weekend.

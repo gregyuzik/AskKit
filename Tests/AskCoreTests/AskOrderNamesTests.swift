@@ -1,0 +1,202 @@
+#if canImport(FoundationModels) && !os(tvOS)
+
+import AskActions
+import Foundation
+import Synchronization
+import Testing
+@testable import AskCore
+
+/// Actions that share a name in the pick, and what code tells them apart by:
+/// the kind of thing named, and whether a time was said.
+@Suite(.hangBackstop) struct AskOrderNamesTests {
+    private let clock = TestClock()
+
+    /// Two services, their parts, and what can be done to either. One part and
+    /// one service have the same name.
+    private static let services = [AskThing("s1", "GitHub"), AskThing("s2", "Slack"), AskThing("s3", "Status")]
+    private static let parts = [AskThing("p1", "GitHub Actions"), AskThing("p2", "Huddles", detail: "Slack"), AskThing("p3", "Status", detail: "Slack")]
+
+    private static func thing(_ kind: String, _ things: [AskThing], nickname: String? = nil) -> AskNeed<String> {
+        .thing(kind).found { words in
+            words.name == nickname ? [things[0]] : words.matches(among: things)
+        }
+    }
+
+    private static func action<Input: Sendable>(_ id: String, _ title: String, _ name: String? = nil, needs: AskNeed<Input>) -> AskAction<Input, Never> {
+        let action = AskAction(
+            id: id, title: title, guide: title.lowercased(), systemImage: "bell", needs: needs, summary: { "\(id) \($0)" }, opens: .page
+        )
+        return name.map { action.known(as: $0) } ?? action
+    }
+
+    private static let long = AskNeed<Duration>.length("for", in: .seconds(60) ... .seconds(7 * 86_400))
+
+    private static let list = AskActionList {
+        action("mute_service", "Mute", "mute", needs: .all(thing("service", services, nickname: "GH"), long))
+        action("mute_part", "Mute Part", "mute", needs: .all(thing("part", parts), long))
+        action("quiet_hours", "Quiet Hours", "mute", needs: .hours("hours"))
+        action("star", "Star", needs: thing("service", services))
+        action("watch", "Watch", needs: thing("service", services))
+        action("watch_for", "Watch for a While", "watch", needs: .all(thing("service", services), long))
+        action("check_one", "Check Again", "check", needs: thing("service", services))
+        action("check_all", "Check All", "check", needs: .nothing)
+    }
+
+    private func desk(_ forms: [String] = [], thread: String = "", list: AskActionList = Self.list) -> AskOrderDesk {
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+        seam.session(for: .onDevice).forms.withLock { $0 = forms.map { .success($0) } }
+        return AskOrderDesk(
+            actions: AskChatActions(list), filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
+            locale: Locale(identifier: "en_US"), deadline: clock.now + .seconds(45), thread: thread
+        )
+    }
+
+    private func take(_ name: String, _ thing: String, _ request: String, _ desk: AskOrderDesk) async throws -> AskOrderStep {
+        try await desk.take(AskPick(kind: .order(name), thing: thing, isFirstOfSeveral: false), for: name, of: request)
+    }
+
+    // MARK: - What tells them apart
+
+    /// The kind of thing the name is of. A title that is all of the name comes
+    /// before one that is a word of it, or has it among others.
+    @Test(arguments: [
+        ("Slack", "mute_service", "s2"), ("Huddles", "mute_part", "p2"), ("GitHub", "mute_service", "s1"), ("GitHub Actions", "mute_part", "p1"),
+        ("the github actions", "mute_part", "p1"), ("Actions", "mute_part", "p1")
+    ])
+    func theThingNamedTellsTheAction(thing: String, action: String, id: String) async throws {
+        let step = try await take("mute", thing, "Mute \(thing) for an hour", desk([#"{"for":"an hour"}"#]))
+        #expect(step.request == AskActionRequest(action: action, values: [action == "mute_service" ? "service" : "part": .text(id), "for": .number(3600)]))
+    }
+
+    /// With no name in the pick, the whole request is looked in.
+    @Test func aThingIsLookedForInTheRequest() async throws {
+        #expect(try await take("mute", "", "Mute GitHub Actions for an hour", desk([#"{"for":"an hour"}"#])).request?.action == "mute_part")
+    }
+
+    @Test(arguments: [
+        ("Watch Slack", "watch", nil), ("Watch Slack for two hours", "watch_for", 7200), ("Watch Slack until noon", "watch", nil)
+    ] as [(String, String, Double?)])
+    func aLengthSaidTellsTheAction(request: String, action: String, seconds: Double?) async throws {
+        let step = try await take("watch", "Slack", request, desk([#"{"for":"two hours"}"#]))
+        #expect(step.request?.action == action && step.request?.values["for"] == seconds.map { .number($0) })
+    }
+
+    /// A time that is the thing's own name isn't one that was said.
+    @Test func aTimeInTheNameIsNone() async throws {
+        let shows = [AskThing("t1", "24 Hours")]
+        let list = AskActionList {
+            Self.action("watch", "Watch", needs: Self.thing("show", shows))
+            Self.action("watch_for", "Watch for a While", "watch", needs: .all(Self.thing("show", shows), Self.long))
+        }
+        #expect(try await take("watch", "24 Hours", "Watch 24 Hours", desk(list: list)).request?.action == "watch")
+        #expect(try await take("watch", "24 Hours", "Watch 24 Hours for 2 hours", desk([#"{"for":"2 hours"}"#], list: list)).request?.action == "watch_for")
+    }
+
+    @Test func hoursSaidTellTheAction() async throws {
+        let step = try await take("mute", "", "No alerts from 22:00 to 07:00", desk([#"{"hours":"22:00 to 07:00"}"#]))
+        #expect(step.request == AskActionRequest(action: "quiet_hours", values: ["hours": .text("22:00-07:00")]))
+        // The thing comes first: these are hours for one service, which it can't
+        // have, so how long is asked.
+        #expect(try await take("mute", "Slack", "Mute Slack from 22:00 to 07:00", desk(["{}"])).question?.order?.action.id == "mute_service")
+    }
+
+    /// With nothing named, the one that needs nothing is meant, but not where
+    /// "it" can be what the thread was on.
+    @Test func nothingNamedIsTheOneThatNeedsNothing() async throws {
+        #expect(try await take("check", "", "Check again", desk()).request == AskActionRequest(action: "check_all"))
+        #expect(try await take("check", "Slack", "Check Slack again", desk()).request?.action == "check_one")
+        let question = try #require(try await take("check", "", "Check it again", desk(thread: "Slack")).question)
+        #expect(question.choices.map(\.title) == ["Check Again", "Check All"] && question.name == "check")
+    }
+
+    // MARK: - What is asked
+
+    /// Two kinds have a thing of this name, and each choice says which.
+    @Test func aNameInTwoKindsIsTheReadersToChoose() async throws {
+        let desk = desk([#"{"for":"an hour"}"#])
+        let question = try #require(try await take("mute", "Status", "Mute Status for an hour", desk).question)
+        #expect(question.text == AskOrderLines.which && question.choices.map(\.title) == ["Status (Mute)", "Status (Slack)"])
+        let choice = try #require(question.choice("Status (Slack)"))
+        #expect(try await desk.take(choice, for: question).request == AskActionRequest(action: "mute_part", values: ["part": .text("p3"), "for": .number(3600)]))
+    }
+
+    /// One the app finds by a nickname is as likely as one whose title has it.
+    @Test func aNicknameIsNoWorseThanATitle() async throws {
+        #expect(try await take("mute", "GH", "Mute GH for an hour", desk([#"{"for":"an hour"}"#])).request?.values["service"] == .text("s1"))
+    }
+
+    /// A name nothing has is said to be, and with a name that could be the
+    /// reader's word for all of them the actions are there to choose from.
+    @Test func aNameNothingHasIsSaidOrAsked() async throws {
+        let things = AskActionList {
+            Self.action("mute_service", "Mute", "mute", needs: Self.thing("service", Self.services))
+            Self.action("mute_part", "Mute Part", "mute", needs: Self.thing("part", Self.parts))
+        }
+        #expect(try await take("mute", "Ulysses", "Mute Ulysses", desk(list: things)).said?.contains("Ulysses") == true)
+        let desk = desk()
+        let question = try #require(try await take("check", "everything", "Check everything", desk).question)
+        #expect(question.choices.map(\.title) == ["Check Again", "Check All"])
+        #expect(try await desk.take(try #require(question.choice("Check All")), for: question).request == AskActionRequest(action: "check_all"))
+    }
+
+    /// Nothing named, and what the thread was on is there to choose from, of
+    /// either kind. The rest of the request is still read.
+    @Test func nothingNamedOffersWhatTheThreadWasOn() async throws {
+        let things = AskActionList {
+            Self.action("mute_service", "Mute", "mute", needs: .all(Self.thing("service", Self.services), Self.long))
+            Self.action("mute_part", "Mute Part", "mute", needs: .all(Self.thing("part", Self.parts), Self.long))
+        }
+        let desk = desk([#"{"for":"an hour"}"#], thread: "Slack\nHuddles", list: things)
+        let question = try #require(try await take("mute", "", "Mute it for an hour", desk).question)
+        #expect(question.choices.map(\.title) == ["Slack", "Huddles"])
+        #expect(try await desk.take(question.choices[1], for: question).request
+            == AskActionRequest(action: "mute_part", values: ["part": .text("p2"), "for": .number(3600)]))
+    }
+
+    /// Answered in words, the name is looked for in the answer, and a length in
+    /// both.
+    @Test(arguments: [("Mute it for an hour", "Huddles", "Huddles"), ("Mute it", "Huddles, for an hour", "Huddles")])
+    func anAnswerInWordsTellsTheAction(request: String, reply: String, thing: String) async throws {
+        let things = AskActionList {
+            Self.action("mute_service", "Mute", "mute", needs: .all(Self.thing("service", Self.services), Self.long))
+            Self.action("mute_part", "Mute Part", "mute", needs: .all(Self.thing("part", Self.parts), Self.long))
+        }
+        let desk = desk([#"{"for":"an hour"}"#], list: things)
+        let question = try #require(try await take("mute", "", request, desk).question)
+        #expect(question.choices.isEmpty)
+        #expect(try await desk.take(reply, naming: thing, for: question).request
+            == AskActionRequest(action: "mute_part", values: ["part": .text("p2"), "for": .number(3600)]))
+    }
+
+    // MARK: - What the pick is told
+
+    /// One name is one line, with what each action says of itself, and one id
+    /// to choose.
+    @Test func aNameIsOneLine() throws {
+        let actions = AskChatActions(Self.list, uncovered: [AskUncoveredAction("fix", guide: "fix a service")])
+        #expect(actions.names == ["mute", "star", "watch", "check"] && actions.mistakes == actions.unlisted)
+        let lines = AskPicker(actions: actions, asked: nil).instructions.split(separator: "\n")
+        #expect(lines.contains("mute: mute; mute part; quiet hours (Mute, Mute Part, Quiet Hours)"))
+        #expect(lines.count { $0.hasPrefix("mute") } == 1)
+        #expect(throws: Never.self) { try AskPicker(actions: actions, asked: nil).form() }
+        let check = try #require(AskPickCheck(of: "star", in: actions, locale: Locale(identifier: "de_DE")))
+        #expect(try check.form().instructions == "The person's locale is de_DE.\n\nSay what the person asks for.\n\nstar: star (Star)\n\nfix: fix a service"
+            .replacing("The person's locale is de_DE.", with: try #require(AskPrompt.localeLine(Locale(identifier: "de_DE")))))
+        #expect(AskPickCheck(of: "mute_part", in: actions, locale: nil) == nil, "An id the pick doesn't know.")
+        #expect(AskPickCheck(of: "star", in: AskChatActions(Self.list), locale: nil) == nil)
+    }
+
+    /// A name can't be that of what the app can't do, or one of the pick's own.
+    @Test func aNameTwoThingsHaveIsAMistake() {
+        let list = AskActionList { Self.action("a", "A", "undo", needs: .nothing) ; Self.action("b", "B", "fix", needs: .nothing) }
+        #expect(AskChatActions(list, uncovered: [AskUncoveredAction("fix", guide: "fix it")]).mistakes == [
+            "two things a request can be read as are called fix", "two things a request can be read as are called undo"
+        ])
+    }
+}
+
+nonisolated private extension AskOrderStep {
+    var request: AskActionRequest? { card?.payload(as: AskActionRequest.self) }
+}
+
+#endif

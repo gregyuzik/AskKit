@@ -14,14 +14,16 @@ extension AskEngineTests {
     /// An engine whose domain has `books`' actions, on sessions that fill in
     /// `forms`, one each, and answer whatever else they are asked.
     /// On a clock that stands still unless a test moves it: a pick held here
-    /// would run out of its few seconds on a busy machine.
+    /// would run out of its few seconds on a busy machine. What the app can't do
+    /// is left out unless a test is about it, since each order is then checked by
+    /// a form more.
     private func makeOrderEngine(
         _ books: BookActions, _ forms: [Result<String, any Error>]?,
         states: [AskTierState] = [.serving(.onDevice)], clock: TestClock = TestClock(),
-        reading: AskOrderReading = .always, locale: Locale? = nil
+        reading: AskOrderReading = .always, locale: Locale? = nil, uncovered: [AskUncoveredAction] = []
     ) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink, FakeSeam) {
         var domain = FakeDomain()
-        domain.chatActions = AskChatActions(books.actions.list, uncovered: books.actions.uncovered, readsOrders: reading)
+        domain.chatActions = AskChatActions(books.actions.list, uncovered: uncovered, readsOrders: reading)
         let (engine, seam, log) = makeEngine(domain: domain, states: states, clock: clock, warmsBetweenTurns: false, locale: locale)
         for tier in [AskTier.onDevice, .privateCloud] {
             let session = seam.session(for: tier)
@@ -247,6 +249,97 @@ extension AskEngineTests {
         session.formHold.release()
         #expect(request(on: await second)?.values == ["book": .text("hobbit")])
         #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("return")])
+    }
+
+    // MARK: - The check
+
+    /// An order is looked at again beside what the app can't do, with nothing
+    /// else to choose from, and stands where it is what it was read as.
+    @Test func anOrderIsCheckedBesideWhatCantBeDone() async throws {
+        let books = BookActions()
+        let (engine, session, log, seam) = makeOrderEngine(books, [picked("return", "emma"), checked("return")], uncovered: books.actions.uncovered)
+        #expect(request(on: await record(engine.ask("Emma is back.")))?.values == ["book": .text("emma")])
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("return")])
+        // The same prompt, and a list of its own.
+        let prompts = session.formPrompts.withLock { $0 }
+        #expect(prompts.count == 2 && prompts[0] == prompts[1])
+        let instructions = try #require(seam.instructionsSeen.withLock { $0 }.last)
+        #expect(instructions.hasSuffix("return: mark as returned (Mark as Returned)\n\nsell: sell a book\nprint: print a label"))
+    }
+
+    /// One that is for something the app can't do says so, as if the pick had.
+    @Test(arguments: [("sell", "Selling is done in the shop."), ("print", "be done in this chat. Some of what can:")])
+    func anOrderTheCheckTakesBackSaysItCantBeDone(id: String, line: String) async throws {
+        let books = BookActions()
+        let (engine, session, log, _) = makeOrderEngine(books, [picked("return", "emma"), checked(id)], uncovered: books.actions.uncovered)
+        let answer = try #require(await record(engine.ask("Sell Emma.")).answer)
+        #expect(answer.proposal == nil && answer.leadsToActions == true && answer.text.contains(line))
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.uncovered(id)])
+        #expect(log.routings.withLock { $0 }.contains { $0.contains("an order for return is one for \(id)") })
+        #expect(session.prompts.withLock { $0 }.isEmpty)
+    }
+
+    /// Refused, cut off, out of time or with a form that isn't whole, the check
+    /// says nothing against the order.
+    @Test(arguments: [AskTokenCapReached.fillCap, URLError(.badServerResponse), CancellationError(), nil] as [(any Error)?])
+    func aFailedCheckLetsTheOrderStand(failure: (any Error)?) async throws {
+        let books = BookActions()
+        let (engine, _, log, _) = makeOrderEngine(books, [picked("clear"), failure.map { .failure($0) } ?? .success("{}")], uncovered: books.actions.uncovered)
+        let recording = await record(engine.ask("Clear the history."))
+        #expect(request(on: recording)?.action == "clear" && recording.error == nil)
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("clear")])
+        let line = try #require(log.routings.withLock { $0 }.first { $0.contains("couldn't be checked") })
+        if let failure { #expect(line.hasSuffix(AskTriage.tag(for: failure))) }
+    }
+
+    @Test func aSlowCheckIsLetGoOf() async throws {
+        let clock = TestClock(), books = BookActions()
+        let (engine, session, log, _) = makeOrderEngine(books, [picked("clear"), checked("sell")], clock: clock, uncovered: books.actions.uncovered)
+        session.formHold.arm()
+        async let recording = record(engine.ask("Clear the history."))
+        await session.formHold.isReached()
+        session.formHold.release(holdingTheNext: true)
+        await session.formHold.isReached()
+        clock.advance(by: AskFormFiller.limit)
+        #expect(request(on: await recording)?.action == "clear")
+        #expect(log.picks.withLock { $0 } == [AskPickReport(outcome: .order("clear"), duration: AskFormFiller.limit)])
+    }
+
+    /// A question, an undo, an answer to what the app asked and what can't be
+    /// done anyway have nothing to check, and nor has any order of an app that
+    /// says nothing of what it can't do.
+    @Test(arguments: [picked("return", "emma", kind: "question"), picked("undo"), picked("sell", "Emma"), picked("none")])
+    func whatIsNoOrderForAnActionIsntChecked(form: Result<String, any Error>) async throws {
+        let books = BookActions()
+        let (engine, session, _, _) = makeOrderEngine(books, [form, checked("print")], uncovered: books.actions.uncovered)
+        _ = await record(engine.ask("Undo that."))
+        #expect(session.formPrompts.withLock { $0 }.count == 1)
+    }
+
+    @Test func anAnswerIsntChecked() async throws {
+        let books = BookActions()
+        let (engine, session, _, _) = makeOrderEngine(
+            books, [picked("return"), checked("return"), picked("answer", "Emma"), checked("sell")], uncovered: books.actions.uncovered
+        )
+        _ = await record(engine.ask("It is back."))
+        #expect(request(on: await record(engine.ask("Emma.")))?.values == ["book": .text("emma")])
+        #expect(session.formPrompts.withLock { $0 }.count == 3)
+    }
+
+    /// Stop while an order is checked is the turn's stop.
+    @Test func stopDuringTheCheckStopsTheTurn() async throws {
+        let books = BookActions()
+        let (engine, session, log, _) = makeOrderEngine(books, [picked("clear"), checked("clear")], uncovered: books.actions.uncovered)
+        session.formHold.arm()
+        async let stopped = record(engine.ask("Clear the history."))
+        await session.formHold.isReached()
+        session.formHold.release(holdingTheNext: true)
+        await session.formHold.isReached()
+        await engine.stop()
+        let recording = await stopped
+        #expect(recording.answer == nil && recording.error is CancellationError)
+        #expect(log.picks.withLock { $0 }.isEmpty)
+        session.formHold.release()
     }
 
     // MARK: - What the next request goes by

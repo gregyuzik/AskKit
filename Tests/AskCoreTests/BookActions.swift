@@ -86,6 +86,9 @@ nonisolated func picked(_ action: String, _ thing: String = "", kind: String = "
     .success(#"{"kind":"\#(kind)","action":"\#(action)","thing":"\#(thing)","second":"\#(second)"}"#)
 }
 
+/// The check of an order as the model writes it.
+nonisolated func checked(_ action: String) -> Result<String, any Error> { .success(#"{"action":"\#(action)"}"#) }
+
 /// A form of values as the model writes it.
 nonisolated func filled(_ json: String) -> Result<String, any Error> { .success(json) }
 

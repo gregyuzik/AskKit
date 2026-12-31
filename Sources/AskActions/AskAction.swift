@@ -263,6 +263,32 @@ nonisolated extension AskAction {
     }
 }
 
+// MARK: - Naming one
+
+nonisolated extension AskAction {
+    /// The same, known by `name` to a model that chooses among actions, where its
+    /// `id` serves that badly.
+    ///
+    ///     renameBook.known(as: "rename")
+    ///     renameShelf.known(as: "rename")
+    ///
+    /// The `id` stays the action's own, and is what a request, a saved card and
+    /// an undo keep. A name is for a short English verb phrase with underscores
+    /// between its words, and can change with any version.
+    ///
+    /// **Several actions may share one**, where people ask for them in the same
+    /// words: a model tells a verb well, and badly which kind of thing it is said
+    /// of. Code then chooses among them by what the reader named: the thing,
+    /// where only one action's lookup has it, and then whether they said a length
+    /// of time or the hours. Where that leaves more than one, a chat asks which.
+    /// Two that nothing can tell apart so are among the list's `mistakes`.
+    public func known(as name: String) -> AskAction {
+        var action = self
+        action.erased.name = name
+        return action
+    }
+}
+
 nonisolated extension AskAction where Undo == Never {
     /// An action that opens a sheet or a page of the app's, and has nothing to
     /// undo.
