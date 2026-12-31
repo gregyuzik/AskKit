@@ -1083,7 +1083,7 @@ nonisolated extension AskDomain {
     }
 
     private func chatActions(for proposal: AskProposal) -> AskActionList? {
-        proposal.payload(as: AskActionRequest.self) == nil ? nil : chatActions?.list
+        proposal.payload(as: AskActionRequest.self).flatMap { chatActions?.holding($0.action) }
     }
 
     /// Nil: the chat only answers.

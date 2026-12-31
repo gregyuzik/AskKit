@@ -9,7 +9,7 @@ nonisolated extension AskChatActions {
     var isEmpty: Bool { offerable.isEmpty && uncovered.isEmpty }
 
     /// The actions a request can be read as.
-    var offerable: [AskAnyAction] { list.actions.filter { Self.unfindable(in: $0) == nil } }
+    var offerable: [AskAnyAction] { words.actions.filter { Self.unfindable(in: $0) == nil } }
 
     /// What the pick calls them, each once (`AskAction.known(as:)`).
     var names: [String] { offerable.map(\.name).uniqued() }
@@ -18,13 +18,16 @@ nonisolated extension AskChatActions {
     /// leaves out, and each id used twice.
     var mistakes: [String] {
         // By words: where none are read, the list to choose from is all there is.
-        let unfound = readsOrders == .never ? [] : list.actions.compactMap { action in
+        let unfound = readsOrders == .never ? [] : words.actions.compactMap { action in
             Self.unfindable(in: action).map { "\(action.id) is never offered: nothing finds its \($0.name) by words (AskNeed.found(by:))" }
         }
         let strangers = readsOrders.strangers.map { "readsOrders names \($0), which is no language Foundation knows" }
-        let ids = list.actions.map(\.name).uniqued() + uncovered.map(\.id) + AskPickWords.reservedIDs
+        // One action, whichever list a request for it came by.
+        let changed = words.actions.filter { action in list[action.id].map { $0.needs.map(\.name) != action.needs.map(\.name) } == true }
+            .map { "\($0.id) needs something else in the words' own list (AskChatActions.words)" }
+        let ids = words.actions.map(\.name).uniqued() + uncovered.map(\.id) + AskPickWords.reservedIDs
         let repeated = Set(ids).filter { id in ids.count { $0 == id } > 1 }.sorted()
-        return unfound + unlisted + strangers + repeated.map { "two things a request can be read as are called \($0)" }
+        return unfound + unlisted + strangers + changed + repeated.map { "two things a request can be read as are called \($0)" }
     }
 
     /// The need of `action`'s that no words can fill.

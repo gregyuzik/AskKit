@@ -15,6 +15,8 @@ import SwiftUI
 /// on one is the way on. Anything else opens a form, and one that needs nothing
 /// goes straight on.
 ///
+/// Opened on an action chosen in the thread, it is that action's form alone.
+///
 /// The sheet closes as the card goes on the thread behind it (`onCard`). For an
 /// action that opens something of the app's, the screen opens that once the
 /// sheet has gone.
@@ -34,7 +36,7 @@ struct AskActionsSheet<Domain: AskDomain>: View {
 
     var body: some View {
         NavigationStack(path: $visit.path) {
-            AskActionChooser(actions: { store.domain.chatActions }, opens: opens, onChoose: choose)
+            first
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(role: .close) { dismiss() }
@@ -53,10 +55,22 @@ struct AskActionsSheet<Domain: AskDomain>: View {
     }
 
     @ViewBuilder
+    private var first: some View {
+        if let form = visit.only {
+            formPage(form)
+        } else {
+            AskActionChooser(actions: { store.domain.chatActions }, opens: opens, onChoose: choose)
+        }
+    }
+
+    private func formPage(_ form: AskActionForm) -> some View {
+        AskActionFormPage(form: form) { Task { await goOn(with: form) } }
+    }
+
+    @ViewBuilder
     private func destination(_ page: AskActionPage) -> some View {
         switch page {
-        case .form(let form):
-            AskActionFormPage(form: form) { Task { await goOn(with: form) } }
+        case .form(let form): formPage(form)
         case .things(let name, let form, let leadsOn):
             if let need = form.needs.first(where: { $0.name == name }) {
                 AskActionThings(form: form, need: need, leadsOn: leadsOn) { chose(in: form, leadsOn: leadsOn) }
@@ -65,10 +79,7 @@ struct AskActionsSheet<Domain: AskDomain>: View {
     }
 
     private func choose(_ action: AskAnyAction) {
-        let form = AskActionForm(
-            action, from: { [store] in store.domain.chatActions },
-            offer: { [store] card, titles in await store.offer(card, about: titles) != nil }
-        )
+        let form = store.form(for: action)
         visit.turn(to: form)
         guard let first = form.needs.first else {
             Task { await goOn(with: form, settlingFirst: true) }
@@ -98,7 +109,19 @@ struct AskActionsSheet<Domain: AskDomain>: View {
         guard visit.form === form, visit.path == page else { return }
         // The form's own page says it under what it is about.
         if case .form = visit.path.last { return }
+        if visit.path.isEmpty, visit.only === form { return }
         if let why = form.refusal ?? form.refusals.values.first { visit.refuse(why) }
+    }
+}
+
+extension AskConversationStore {
+    /// A form for `action`, whose card goes on this thread, with what `request`
+    /// says of it filled in.
+    func form(for action: AskAnyAction, saying request: AskActionRequest? = nil) -> AskActionForm {
+        AskActionForm(
+            action, saying: request, from: { [self] in domain.chatActions },
+            offer: { [self] card, titles in await offer(card, about: titles) != nil }
+        )
     }
 }
 

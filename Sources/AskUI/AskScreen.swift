@@ -173,6 +173,9 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     @State private var chatsSheet = AskPresentation()
     /// The list of what the chat can do.
     @State private var actionsSheet = AskPresentation()
+    /// The turn an action the reader chose in the thread comes to, whose form
+    /// opens here and in no other window (`AskActionsPresentation`).
+    @State private var chosenTurn: UUID?
     /// Whether the bar is showing Done.
     ///
     /// **A mirror of `isComposerFocused`, set inside `withAnimation`.** A
@@ -666,7 +669,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
             .modifier(AskDrawsSettledTips(tips: tips))
         }
         .modifier(AskActionsPresentation(
-            store: store, sheet: actionsSheet, voiceOverTarget: $voiceOverTarget
+            store: store, sheet: actionsSheet, chosenTurn: $chosenTurn, voiceOverTarget: $voiceOverTarget
         ))
         #if !os(macOS)
         .environment(\.askScreenWindow, screenWindow)
@@ -1383,7 +1386,8 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     buildersToken: buildersToken,
                     onCopy: { copy($0) },
                     onEdit: { editAndResend($0) },
-                    onActions: openActions
+                    onActions: openActions,
+                    onChosen: { chosenTurn = $0 }
                 )
                 // Read by each answer's prose, beside Button Shapes, so a
                 // change reaches the rows the thread's comparison would skip.

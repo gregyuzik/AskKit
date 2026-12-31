@@ -81,9 +81,37 @@ final class BookActions {
     }
 }
 
+nonisolated extension BookActions {
+    /// The same in three sections, one of them with a few more that nobody asks
+    /// for here: long enough for an order to be read twice.
+    var manyActions: AskActionList {
+        let all = actions.list.actions, loans = ["lend", "return"]
+        return AskActionList {
+            AskActionSection("Loans", guide: "lending books and getting them back") { all.filter { loans.contains($0.id) } }
+            AskActionSection("Your Books") { all.filter { !loans.contains($0.id) } }
+            AskActionSection("More") {
+                for number in 1 ... AskChatActions.fewestToReadTwice {
+                    AskAction(id: "more_\(number)", title: "More \(number)", systemImage: "book", needs: .nothing, opens: .page)
+                }
+            }
+        }
+    }
+}
+
 /// A pick as the model writes it.
 nonisolated func picked(_ action: String, _ thing: String = "", kind: String = "order", second: String = "none") -> Result<String, any Error> {
     .success(#"{"kind":"\#(kind)","action":"\#(action)","thing":"\#(thing)","second":"\#(second)"}"#)
+}
+
+/// The two forms of a second reading as the model writes them: the part, by its
+/// place, and the action in it. What an order is for if it is for neither
+/// reading's action is written as the second.
+nonisolated func part(_ number: Int, kind: String = "order") -> Result<String, any Error> {
+    .success(#"{"kind":"\#(kind)","part":"part_\#(number)"}"#)
+}
+
+nonisolated func again(_ action: String, _ thing: String = "") -> Result<String, any Error> {
+    .success(#"{"action":"\#(action)","thing":"\#(thing)"}"#)
 }
 
 /// The check of an order as the model writes it.

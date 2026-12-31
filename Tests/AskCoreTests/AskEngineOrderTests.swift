@@ -17,13 +17,15 @@ extension AskEngineTests {
     /// would run out of its few seconds on a busy machine. What the app can't do
     /// is left out unless a test is about it, since each order is then checked by
     /// a form more.
-    private func makeOrderEngine(
+    ///
+    /// - Parameter list: the actions, or nil for the few `books` has.
+    func makeOrderEngine(
         _ books: BookActions, _ forms: [Result<String, any Error>]?,
         states: [AskTierState] = [.serving(.onDevice)], clock: TestClock = TestClock(),
-        reading: AskOrderReading = .always, locale: Locale? = nil, uncovered: [AskUncoveredAction] = []
+        reading: AskOrderReading = .always, locale: Locale? = nil, uncovered: [AskUncoveredAction] = [], list: AskActionList? = nil
     ) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink, FakeSeam) {
         var domain = FakeDomain()
-        domain.chatActions = AskChatActions(books.actions.list, uncovered: uncovered, readsOrders: reading)
+        domain.chatActions = AskChatActions(list ?? books.actions.list, uncovered: uncovered, readsOrders: reading)
         let (engine, seam, log) = makeEngine(domain: domain, states: states, clock: clock, warmsBetweenTurns: false, locale: locale)
         for tier in [AskTier.onDevice, .privateCloud] {
             let session = seam.session(for: tier)
@@ -34,7 +36,7 @@ extension AskEngineTests {
         return (engine, seam.session(for: .onDevice), log, seam)
     }
 
-    private func request(on recording: TurnRecording) -> AskActionRequest? {
+    func request(on recording: TurnRecording) -> AskActionRequest? {
         recording.answer?.proposal?.payload(as: AskActionRequest.self)
     }
 

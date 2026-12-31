@@ -22,6 +22,13 @@ final class AskActionsVisit {
     /// Why the way on from a page with no room to say it was refused.
     private(set) var refusal: String?
     let refusalAlert = AskPresentation()
+    /// The form the visit is for, where it isn't for the list.
+    let only: AskActionForm?
+
+    init(on form: AskActionForm? = nil) {
+        only = form
+        self.form = form
+    }
 
     /// Turns to `form`, and from the one before it.
     func turn(to form: AskActionForm) {

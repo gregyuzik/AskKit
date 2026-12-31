@@ -619,6 +619,25 @@ import Testing
         #expect(!written.contains("grounding"))
     }
 
+    /// The actions to choose from are under their own key, and only on an answer
+    /// that has some. An answer whose choices this build can't read is read
+    /// without them, and not lost for it.
+    @Test func whatAnAnswerOffersToChooseFromIsWrittenInThePinnedFormAndReadsBack() throws {
+        let offered = [
+            AskActionChoice(title: "Mark as Lent: Dune", systemImage: "person", action: "lend", thing: "Dune", isFirstOfSeveral: false),
+            AskActionChoice(title: "Sort by Author", systemImage: "arrow.up.arrow.down", action: "sort", thing: "", isFirstOfSeveral: true)
+        ]
+        var answer = AskAnswer<Row>(text: "Did you mean one of these?")
+        #expect(try !canonical(JSONEncoder().encode(answer)).contains("choices"))
+        answer.choices = offered
+        var written = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(answer)) as? [String: Any])
+        #expect(try canonical(value: #require(written["choices"])) == canonical(Data(AskOnDiskFormatFixtures.choices.utf8)))
+        #expect(try JSONDecoder().decode(AskAnswer<Row>.self, from: JSONSerialization.data(withJSONObject: written)).choices == offered)
+        written["choices"] = [["title": "Lend"]]
+        let read = try JSONDecoder().decode(AskAnswer<Row>.self, from: JSONSerialization.data(withJSONObject: written))
+        #expect(read.choices == nil && read.text == answer.text)
+    }
+
     /// The JSON value `data` holds, written one way: keys sorted, indented.
     private func canonical(_ data: Data) throws -> String {
         try canonical(value: JSONSerialization.jsonObject(with: data))

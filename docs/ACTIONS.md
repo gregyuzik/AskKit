@@ -286,11 +286,22 @@ nonisolated extension LibraryActions {
 }
 ```
 
-Each request in words is read once on the device before the chat's model sees it. A question goes on to that model as
+Each request in words is read on the device before the chat's model sees it. A question goes on to that model as
 it always did. "Lend Dune to Ana" is an order, and becomes a card with your action on it, which the reader still
 confirms. No tool is written for any of it, and the domain's `performWithUndo(_:)` and `undo(_:of:)` run an action's
 card without a line of yours: one you write for other cards calls the list for these, as
 [below](#a-tool-that-offers-one).
+
+**With 16 actions or more, an order is read twice**, the second time by the list's sections. Where the readings agree it
+is the card, and where they don't, the chat asks "Did you mean one of these?" with up to three actions to tap, each with
+the thing it found, and a last one for none of them, which the chat then answers. Tapping one leads to its card, or to
+its form with what was said filled in. An order's card comes about a second later for it, and a question's answer no later.
+
+- **Give the list sections** (`AskActionSection`), of what belongs together to a reader. A list with none is read once.
+- **Give each a `guide`**, the line the second reading goes by, in English like an action's:
+  `AskActionSection(String(localized: "Your Books"), guide: "lending a book, holding one and naming it")`.
+- **A screen of your own** has the same answer: the question is its text, and the actions and the last one are its
+  `followUps`. Ask the one the reader chose, as you ask any follow-up.
 
 What the chat needs of an action:
 
@@ -307,9 +318,10 @@ What the chat needs of an action:
   only a few.
 - **Name what is close and can't be done.** The model has to choose from a list, and what is nearest to
   the request draws it. With "sell a book" on the list, "sell Dune" is that, and the chat says it can't be done here
-  and names some of what can, or says your `line`. Each order is then read a second time beside these alone, which
-  catches most of what the first reading took for an action, and makes an order's card come about a second later. A
-  question is read once whatever you name, and with none named so is an order.
+  and names some of what can, or says your `line`. Each order is then checked once more beside these alone, which
+  catches most of what the reading took for an action, and makes an order's card come about a second later. The second
+  reading of a long list has them on it already, so there it's checked only where that one failed. A question is read
+  once whatever you name, and with a short list and none named so is an order.
 
 Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rules-for-tools) from the reader's own words,
 and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too.
@@ -385,6 +397,33 @@ the page of a change that can't be undone, whichever way it was asked for.
   that don't are among the list's `mistakes`, which [the test kit](#testing) reports. An on or off, a choice, a number
   or a text tells nothing apart.
 
+#### Words for fewer actions than the list
+
+What reads well as a list can be too much for words: 30 fields of a form, each an action. So give the words a list of
+their own, and the reader still has all of it to tap:
+
+```swift
+nonisolated extension LibraryActions {
+    /// All of it to choose from, and less of it in words.
+    var withFewerWords: AskChatActions {
+        AskChatActions(
+            all,
+            inWords: AskActionList {
+                AskActionSection(String(localized: "Your Books"), guide: "lending a book and keeping one aside") {
+                    lend
+                    hold.known(as: "keep_aside")
+                }
+                AskActionSection(String(localized: "The Library")) { statistics }
+            },
+            uncovered: forChat.uncovered
+        )
+    }
+}
+```
+
+An action is one, whichever list has it: the same id needs the same values in both, or it is among the `mistakes`. In the
+words' list it can have another name for the model (`known(as:)`) and stand in another section.
+
 #### The list to choose from
 
 `chatActions` also puts a list of the actions in the chat, for somebody who would rather choose than type, and for a
@@ -400,7 +439,8 @@ is said there, ahead of the card. Six things make it read well:
 - **A thing has to be listed.** `found(among:)` lists it and finds it, from one closure; where you wrote
   `found(by:)`, add `listed(by:)`. An action that needs a thing nothing lists is left out of the list, and one with
   a thing it can do without is asked for without it.
-- **`AskActionSection` gives the list its sections**, in your order. They change nothing else.
+- **`AskActionSection` gives the list its sections**, in your order. An order in words is
+  [read by them too](#from-a-chat), once the list is long.
 - **`startingFrom(_:)` says what is there now**, so that a form opens on it: the title a new one replaces. A form
   left as it opened changes nothing and can't be gone on with. A setting written with `get:` needs none. Where the
   value depends on two choices, a thing and which of its fields, the closure takes both. The form asks again when

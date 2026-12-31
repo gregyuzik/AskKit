@@ -187,6 +187,8 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     /// The title of the section it is listed under (`AskActionSection`), in
     /// the reader's language, or nil for one listed in none.
     public internal(set) var section: String?
+    /// What a model is told of that section (`AskActionSection.guide`).
+    var sectionGuide: String?
 
     /// What it says of itself.
     struct Words {

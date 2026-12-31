@@ -40,3 +40,6 @@ API breakage: constructor AskExpectation.init(names:says:never:onlyIfRead:tiles:
 // A card chosen from the list of what the chat can do: a new case of an open
 // enum.
 API breakage: enumelement AskOrigin.action has been added as a new enum case
+//
+// A card, or a choice with its action in it: a new case of an open enum.
+API breakage: enumelement AskExpectation.Card.offeredOrAmongChoices has been added as a new enum case

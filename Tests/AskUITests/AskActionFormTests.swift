@@ -205,9 +205,9 @@ import Testing
     private let books = Books()
     private let cards = Cards()
 
-    private func form(_ id: String) throws -> AskActionForm {
+    private func form(_ id: String, saying values: [String: AskActionValue]? = nil) throws -> AskActionForm {
         AskActionForm(
-            try #require(books.list[id]), from: { [books] in AskChatActions(books.list) },
+            try #require(books.list[id]), saying: values.map { AskActionRequest(action: id, values: $0) }, from: { [books] in AskChatActions(books.list) },
             offer: { [cards] card, titles in
                 await cards.park.wait()
                 guard cards.takes else { return false }
@@ -228,6 +228,37 @@ import Testing
         form.choose(.text("Sam"), for: "borrower")
         await form.settle()
         return form
+    }
+
+    // MARK: - From what was said in the chat
+
+    /// A form for an action chosen in the thread opens on what the reader had
+    /// said, with each thing by its name, and goes on once the rest is there.
+    @Test func aFormOpensOnWhatWasSaid() async throws {
+        let form = try form("lend", saying: ["book": .text("dune")])
+        await form.settle()
+        #expect(form.things["book"]?.map(\.title) == ["Dune"])
+        #expect(!form.canGoOn)
+        form.choose(.text("Sam"), for: "borrower")
+        await form.settle()
+        #expect(await form.goOn())
+        #expect(cards.cards.map(\.card.title) == ["Lend Dune to Sam"] && cards.cards.first?.titles == ["Dune"])
+    }
+
+    /// What was said is the reader's choice: what the app has now doesn't take
+    /// its place.
+    @Test func whatWasSaidStaysOverWhatIsThereNow() async throws {
+        let form = try form("note", saying: ["book": .text("dune"), "note": .text("Read twice")])
+        await form.settle()
+        #expect(form.values["note"] == .text("Read twice"))
+    }
+
+    /// A thing that has gone since is left to choose.
+    @Test func aThingGoneSinceItWasSaidIsLeftToChoose() async throws {
+        books.titles["dune"] = nil
+        let form = try form("lend", saying: ["book": .text("dune")])
+        await form.settle()
+        #expect(form.things["book", default: []].isEmpty && form.values["book"] == nil && !form.canGoOn)
     }
 
     // MARK: - The way through

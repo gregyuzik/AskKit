@@ -60,6 +60,9 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     /// Whether the chips lead with the list of what the chat can do
     /// (`AskConversationStore.leadsToActions`).
     var leadsToActions = false
+    /// Whether the actions the answer offers can still be chosen from
+    /// (`AskConversationStore.takesAChoice`).
+    var takesAChoice = false
     /// When the answer these pieces belong to ended, or nil on every turn but
     /// the one that ended most recently (`AskArrival`).
     let arrivalEnding: TimeInterval?
@@ -108,6 +111,9 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     let onRerollPick: () -> Void
     /// Opens the list of what the chat can do.
     var onActions: () -> Void = {}
+    /// The reader chose one of the actions the answer offers, or none of them.
+    var onChoose: (AskActionChoice) -> Void = { _ in }
+    var onChooseNone: () -> Void = {}
     let onRetry: () -> Void
     /// Stops the turn in flight: VoiceOver's Magic Tap on the wait row or on
     /// prose still being written.
@@ -192,6 +198,7 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
             && lhs.followUps == rhs.followUps
             && lhs.offersAnotherPick == rhs.offersAnotherPick
             && lhs.leadsToActions == rhs.leadsToActions
+            && lhs.takesAChoice == rhs.takesAChoice
             && lhs.arrivalEnding == rhs.arrivalEnding
             && lhs.offersFeedback == rhs.offersFeedback
             && lhs.proposalPhase == rhs.proposalPhase
@@ -317,7 +324,9 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
     /// Spelled once, because the chips count from it too.
     private var evidenceStep: Int {
         turn.answer.map { answer in
-            answer.tiles.isEmpty ? 0 : (answer.basis == nil ? 1 : 2)
+            // Behind the last of the actions to choose from.
+            if let choices = answer.choices { return choices.count + 1 }
+            return answer.tiles.isEmpty ? 0 : (answer.basis == nil ? 1 : 2)
         } ?? 0
     }
 
@@ -384,6 +393,9 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                         links: proseLinks
                     )
                 }
+            }
+            if let choices = turn.answer?.choices {
+                AskActionChoices(choices: choices, takesATap: takesAChoice, morph: morph, onChoose: onChoose, onNone: onChooseNone)
             }
             // Tiles below the prose: the sentence is the answer, the tiles are
             // what it stood on.

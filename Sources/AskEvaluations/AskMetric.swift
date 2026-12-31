@@ -41,6 +41,11 @@ nonisolated public enum AskMetric {
     public static let tiles = Metric("Tiles", description: "The right tiles show.")
     /// The right card is offered, or none (`AskExpectation.card`).
     public static let card = Metric("Card", description: "The right card is offered, or none.")
+    /// The right action is among those the reader is given to choose from
+    /// (`AskExpectation.Card.offeredOrAmongChoices`), or nothing is, where
+    /// nothing should be. It says nothing of an answer with no choice in it, so
+    /// its mean is how often a choice that was offered was a good one.
+    public static let choice = Metric("Choice", description: "The right action is among those to choose from.")
     /// The card's action has the right thing and the right values
     /// (`AskExpectation.values`).
     public static let values = Metric("Values", description: "The card's action has the right thing and values.")
@@ -79,7 +84,7 @@ nonisolated public enum AskMetric {
     }
 
     /// The checks AskKit has, in the order a report lists them.
-    static let checks = [names, says, never, onlyIfRead, tiles, card, values, reading, kind, grounding, tools, language]
+    static let checks = [names, says, never, onlyIfRead, tiles, card, choice, values, reading, kind, grounding, tools, language]
 }
 
 /// A sample's metrics, read from its record.

@@ -1,3 +1,4 @@
+package import AskActions
 public import Foundation
 import Synchronization
 
@@ -117,6 +118,15 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// screen offers the list of what it can (`AskDomain.chatActions`). Nil for
     /// every other, which is then saved as it always was.
     package var leadsToActions: Bool?
+    /// The actions the reader can choose from, where it isn't clear which one
+    /// their request was for. `followUps` holds the same titles and "None of
+    /// these", for a screen that draws no rows. Nil for every other answer,
+    /// which is then saved as it always was.
+    package var choices: [AskActionChoice]?
+    /// The form of the action the reader chose there, with what they said filled
+    /// in, where the answer asks for the rest. For the screen they are on, so
+    /// it isn't saved.
+    package var form: AskActionRequest?
 
     /// An answer with each field as given and no payload. The engine builds
     /// one per turn; a domain builds one for a deterministic answer
@@ -198,6 +208,11 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         self.grounding = grounding
     }
 
+    /// What is saved: all of it but `form`.
+    private enum CodingKeys: String, CodingKey {
+        case text, matches, tiles, followUps, questionKind, isTruncated, basis, payload, proposal, grounding, leadsToActions, choices
+    }
+
     /// Hand-written so a thread saved before a field existed still decodes.
     ///
     /// The synthesized initializer throws on a missing key, and a throw here
@@ -223,6 +238,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         // the record of it, never the answer.
         grounding = try? container.decodeIfPresent(AskGrounding.self, forKey: .grounding)
         leadsToActions = try? container.decodeIfPresent(Bool.self, forKey: .leadsToActions)
+        choices = try? container.decodeIfPresent([AskActionChoice].self, forKey: .choices)
     }
 
     /// A list of rows decoded one row at a time, keeping those that still

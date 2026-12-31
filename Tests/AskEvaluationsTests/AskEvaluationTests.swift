@@ -147,6 +147,31 @@ import Testing
         }
     }
 
+    /// An order two readings don't agree on has the reader choose, and its
+    /// record says from what.
+    @Test func anOrderThatIsntClearIsRecordedWithItsChoices() async throws {
+        let list = AskActionList {
+            AskActionSection("Loans") { Self.lending.list.actions }
+            AskActionSection("Others") {
+                for number in 1...30 { AskAction(id: "more_\(number)", title: "More \(number)", systemImage: "book", needs: .nothing, opens: .page) }
+            }
+        }
+        let forms = [
+            #"{"kind": "order", "action": "lend", "thing": "1984", "second": "none"}"#,
+            #"{"kind": "order", "part": "part_2"}"#, #"{"action": "more_2", "thing": ""}"#, #"{"action": "more_1", "thing": ""}"#
+        ]
+        let sample = AskSample("Do something with 1984.", expecting: AskExpectation(card: .offeredOrAmongChoices("more_2"), reading: .order))
+        var scripted = try await Scripted([sample], domain: ShelfDomain(chatActions: AskChatActions(list))) { request in
+            ScriptedReply(answer: forms[request.number])
+        }
+        scripted.evaluation.clock = AskClock(StillClock())
+        let record = try await scripted.record(of: sample), turn = try #require(record.turns.first)
+        #expect(turn.choices?.map(\.title) == ["Lend: 1984", "More 2", "More 1"] && turn.choices?.map(\.action) == ["lend", "more_2", "more_1"])
+        #expect(turn.pick?.among == ["lend", "more_2", "more_1"] && turn.pick?.isOrder == true && turn.pick?.action == nil)
+        #expect(turn.isRight && turn.checks.contains { $0.name == AskMetric.choice.name }, "\(turn.checks)")
+        #expect(record.lines.contains { $0.contains("a choice of lend, more_2, more_1") } && record.lines.contains { $0.contains("an order for one of lend, more_2, more_1") })
+    }
+
     /// A record kept before one said whether an order was for something the
     /// chat can't do is still read.
     @Test func aPickKeptWithoutItIsRead() throws {

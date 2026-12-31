@@ -13,9 +13,12 @@ public import Foundation
 /// readers. `docs/ACTIONS.md` says what an action needs for either, and
 /// `docs/ARCHITECTURE.md` how the reading works.
 nonisolated public struct AskChatActions: Sendable {
-    /// The app's actions. The chat offers each of them, but for one that needs
-    /// a thing the app doesn't say how to find (`AskNeed.found(by:)`).
+    /// The app's actions, which the reader can choose from.
     public let list: AskActionList
+    /// The actions a request in words can be for: `list`, unless the app gave
+    /// the words a list of their own. The chat offers each of them, but for one
+    /// that needs a thing the app doesn't say how to find (`AskNeed.found(by:)`).
+    public let words: AskActionList
     /// What readers ask for and the chat can't do. With any named, each order for
     /// one of `list` is checked beside them before anything comes of it, which is
     /// one short generation more, and none for a question.
@@ -26,19 +29,39 @@ nonisolated public struct AskChatActions: Sendable {
 
     /// What the chat can do.
     ///
+    /// **The words can have a list of their own**, where what serves a reader
+    /// who chooses serves a model badly: one that leaves out an action people
+    /// find in the list and never ask for, or has one "mute" where the list has
+    /// a row for each kind of alert. Its actions keep their names and their
+    /// lines for the model (`AskAction.known(as:)`, `AskAction.guide`) apart
+    /// from the titles people see:
+    ///
+    ///     AskChatActions(Library.actions, inWords: Library.spoken)
+    ///
+    /// A card from either is run and undone. An action in both, by its `id`, is
+    /// `list`'s when it runs.
+    ///
     /// - Parameters:
     ///   - list: the app's actions.
+    ///   - words: those a request in words can be for, or nil for all of `list`.
     ///   - uncovered: what readers will ask for that isn't in the list. The
     ///     model is held to a closed list, and one that is close to what was
     ///     asked draws it: name what is close and can't be done, such as
     ///     selling a book beside lending one. A few will do.
     ///   - readsOrders: for which readers a request is read for an order:
     ///     every one, unless you say otherwise.
-    public init(_ list: AskActionList, uncovered: [AskUncoveredAction] = [], readsOrders: AskOrderReading = .always) {
+    public init(
+        _ list: AskActionList, inWords words: AskActionList? = nil, uncovered: [AskUncoveredAction] = [],
+        readsOrders: AskOrderReading = .always
+    ) {
         self.list = list
+        self.words = words ?? list
         self.uncovered = uncovered
         self.readsOrders = readsOrders
     }
+
+    /// The list that has the action with this id: the reader's own first.
+    package func holding(_ id: String) -> AskActionList { list[id] == nil && words[id] != nil ? words : list }
 }
 
 /// For which readers a chat with actions reads each request for an order
