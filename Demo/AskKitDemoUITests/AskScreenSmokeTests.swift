@@ -3028,6 +3028,27 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         wait(outcome, label: Self.undone)
     }
 
+    /// Two books an App Intent lent before the app had a window are one Undo in
+    /// the window that opens after it, and one Redo (`askUndoesIntents()`).
+    @MainActor
+    func testAWindowUndoesWhatAShortcutDidWithoutOne() {
+        let app = launchScripted(DemoLaunchArgument.lends)
+        openTheSettings(in: app)
+        let loans = app.staticTexts.matching(identifier: DemoAccessibility.loan)
+        XCTAssertTrue(loans.firstMatch.waitForExistence(timeout: uiTimeout), "The intent lent them.")
+        XCTAssertEqual(loans.count, 2)
+
+        shake()
+        let undo = app.alerts.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: uiTimeout), "The system asks whether to undo it.")
+        undo.tap()
+        XCTAssertTrue(loans.firstMatch.waitForNonExistence(timeout: uiTimeout), "One undo takes back both.")
+
+        press("z", [.command, .shift], in: app)
+        XCTAssertTrue(loans.firstMatch.waitForExistence(timeout: uiTimeout), "And one redo lends both again.")
+        XCTAssertEqual(loans.count, 2)
+    }
+
     /// Shake the simulator, as its Device menu does.
     @MainActor
     private func shake() {

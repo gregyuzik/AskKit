@@ -30,6 +30,9 @@ struct AskKitDemoApp: App {
         // the list the cards themselves change.
         AppDependencyManager.shared.add { await host.libraryAsk().domain.actions }
         AppDependencyManager.shared.add { await host.assistantAsk().domain.actions }
+        if CommandLine.arguments.contains(DemoLaunchArgument.lends) {
+            Task { try? await DemoLendIntent.lendTwoBooks() }
+        }
         Self.startTips()
         #if DEBUG && os(macOS)
         // `DemoLaunchArgument.captureWindow`: the window written to a PNG for

@@ -46,9 +46,17 @@ struct DemoLendIntent: UndoableIntent {
 
     @Dependency private var actions: DemoLibraryActions
 
-    @MainActor func perform() async throws -> some IntentResult {
+    /// Hands the books on, for the shortcut's next action.
+    @MainActor func perform() async throws -> some IntentResult & ReturnsValue<[DemoBookEntity]> {
         try await run(books.map { actions.lend.request($0.id) }, of: actions.all)
-        return .result()
+        return .result(value: books)
+    }
+
+    /// What `DemoLaunchArgument.lends` runs.
+    static func lendTwoBooks() async throws {
+        let intent = DemoLendIntent()
+        intent.books = DemoRow.all.filter { $0.kind == .book }.prefix(2).map(DemoBookEntity.init)
+        _ = try await intent(donate: false)
     }
 }
 
