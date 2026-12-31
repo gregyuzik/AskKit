@@ -152,15 +152,12 @@ struct AskChatRowLabel: View {
     var wash: Color?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// The app's language, which a title written in it reads in the direction
-    /// of, as the question it came from does (`AskWritingDirection`).
-    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            // The reader's own words, or `shownTitle`'s: an `AttributedString`,
-            // never looked up as a key.
-            Text(AskWritingDirection.directed(summary.shownTitle, in: locale))
+            // The reader's own words, or `shownTitle`'s, never looked up as a
+            // key.
+            AskDirectedText(summary.shownTitle)
                 .fontWeight(isOpen ? .semibold : nil)
                 .foregroundStyle(.primary)
                 .lineLimit(Self.titleLineLimit(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize))

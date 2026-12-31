@@ -259,6 +259,22 @@ nonisolated enum DirectionSamples {
         #expect(lines(row("GitHub: is Actions down?"), locale: DirectionSamples.ar).first == false)
     }
 
+    /// And the card of what was asked for, under the bubble that says the same:
+    /// its title, its detail and what came of it.
+    @Test(arguments: [("Koi Scarf · موسم", true), ("Koi Scarf · Season", false)])
+    func aCardsWordsReadAsTheBubbleOverItDoes(words: String, readsRightToLeft: Bool) {
+        func card(detail: String?, _ phase: AskProposalPhase) -> AskConfirmationCard {
+            AskConfirmationCard(
+                proposal: AskProposal(title: words, detail: detail, actionLabel: "موسم"), phase: phase, accent: .blue,
+                awaitsOutcome: false, outcomePlace: AskOutcomePlace(turn: UUID()),
+                onConfirm: { _ in }, onOpen: { _, _, _ in }, onDecline: {}, onOutcomeFocused: {}, onOutcomeHeard: { _ in }
+            )
+        }
+        #expect(lines(AskQuestionBubble(question: words, accent: .blue, onCopy: {}, onEdit: {}, onAskAgain: {}), locale: DirectionSamples.ar) == [readsRightToLeft])
+        #expect(lines(card(detail: words, .awaiting), locale: DirectionSamples.ar).prefix(2) == [readsRightToLeft, readsRightToLeft])
+        #expect(lines(card(detail: nil, .done(words)), locale: DirectionSamples.ar).prefix(2) == [readsRightToLeft, readsRightToLeft])
+    }
+
     /// Mid-stream, through the reveal's slices: one chunk ending inside the
     /// first paragraph and one running across the line break, each a `Text`
     /// of its own, joined.

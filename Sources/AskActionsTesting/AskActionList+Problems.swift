@@ -19,9 +19,10 @@ nonisolated extension AskActionList {
     /// Each sample's action is run and undone, and what the test reads has to
     /// be as it was. It is undone again, which has to do nothing. Then it is
     /// run once more, the thing is changed as the sample says, and the undo has
-    /// to leave that alone. An action no sample runs is named, and so is one
-    /// that says it can't be done before everything it needs is known, and then
-    /// can be.
+    /// to leave that alone. One whose sample says that it changes nothing is run
+    /// once, and what the test reads has to be as it was. An action no sample
+    /// runs is named, and so is one that says it can't be done before everything
+    /// it needs is known, and then can be.
     ///
     /// - Parameter reading: everything the actions can change, by value. What
     ///   it leaves out isn't checked.
@@ -63,9 +64,27 @@ nonisolated extension AskActionList {
             guard let refusal = await refusal(knowing: AskActionRequest(action: request.action, values: known)) else { continue }
             throw Found(kind: .refusedEarly, what: "it can be done, and with \(known.keys.first.map { "only \($0)" } ?? "nothing") known it is refused, saying “\(refusal.line)”")
         }
+        let opens = self[request.action]?.needsApp == true
+        if sample.changesNothing {
+            guard !opens else {
+                throw Found(kind: .sample, what: "it opens something in the app, so its sample is AskActionSample(opening:)")
+            }
+            let before = try await state()
+            let done = try await run(request)
+            let after = try await state()
+            guard after == before, done.undo == nil else {
+                throw Found(
+                    kind: .changedSomething,
+                    what: "it said “\(done.line)”, and \(after == before ? "kept an undo" : "left \(after) and not \(before)")")
+            }
+            return
+        }
         guard let changeSince = sample.changeSince else {
-            guard self[request.action]?.needsApp == true else {
-                throw Found(kind: .sample, what: "it changes something, so its sample has to say how that could change again")
+            guard opens else {
+                throw Found(kind: .sample, what: """
+                    it runs, so its sample has to say how what it changes could change again, or that it changes \
+                    nothing (AskActionSample(changingNothing:))
+                    """)
             }
             return
         }

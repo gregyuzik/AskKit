@@ -3,14 +3,15 @@
 import AskCore
 import SwiftUI
 
-/// The app's own words, drawn verbatim in the direction the rest of the thread
-/// draws words of their language in (`AskWritingDirection`): right to left in an
-/// Arabic app where they hold a word of Arabic, though they open on a Latin
-/// name.
+/// The reader's words, the model's or the app's own, drawn as they are, in the
+/// direction the app's language is read in where they are written in it
+/// (`AskWritingDirection`): a question in an Arabic app reads right to left
+/// though it opens on a Latin name.
 ///
-/// `Text(verbatim:)` alone follows the first letter that has a direction, so a
+/// **One view for all of them, so that two that say the same read the same.**
+/// `Text(verbatim:)` alone follows the first letter that has a direction, and a
 /// card titled "Koi Scarf · موسم" would read in the opposite order from the
-/// bubble over it, which says the same.
+/// bubble over it.
 struct AskDirectedText: View {
     private let words: String
 

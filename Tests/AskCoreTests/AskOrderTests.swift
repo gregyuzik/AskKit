@@ -326,6 +326,31 @@ import Testing
         }
     }
 
+    private nonisolated enum Alert: String, CaseIterable, Codable { case due, overdue }
+
+    /// Which of a book's alerts it is about is no change, so it doesn't keep the
+    /// chat from saying that the alert is on already.
+    @Test(arguments: [true, false]) func aSwitchTwoChoicesSayIsAlreadyOn(isOn: Bool) async throws {
+        let alert = AskAction(
+            id: "alert", title: "Alert", systemImage: "bell",
+            needs: .all(
+                AskNeed<String>.thing("book").found { $0.matches(among: [AskThing("dune", "Dune")]) },
+                .choice("alert", Alert.allCases) { $0.rawValue }, .onOff()
+            ),
+            opens: .page
+        ).startingFrom { (_: String, _: Alert) in isOn }
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)])
+        seam.session(for: .onDevice).forms.withLock { $0 = [filled(#"{"alert":"overdue","on":"on"}"#)] }
+        let desk = AskOrderDesk(
+            actions: AskChatActions(AskActionList { alert }), filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
+            locale: Locale(identifier: "en_US"), deadline: clock.now + .seconds(45)
+        )
+        let step = try await desk.take(
+            AskPick(kind: .order("alert"), thing: "Dune", isFirstOfSeveral: false), for: "alert", of: "Turn on the overdue alert for Dune")
+        #expect(step.said == (isOn ? "“Alert” is already on." : nil))
+        #expect((step.values == nil) == isOn)
+    }
+
     // MARK: - What can't be done
 
     @Test func whatIsntCoveredSaysSo() async throws {

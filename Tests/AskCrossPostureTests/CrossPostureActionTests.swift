@@ -150,6 +150,25 @@ import Testing
             == ["label": .text("7"), "row": .number(2)])
     }
 
+    /// What a form starts from once two values are chosen, and what is only
+    /// suggested, in each shape a suggestion takes.
+    @Test func whatAFormStartsFromIsReadOffTheMainActor() async {
+        let edit = AskAction<(String, String, Int?), Never>(
+            id: "edit", title: "Edit", systemImage: "pencil",
+            needs: .all(.thing("shelf"), .text("side"), .optional(.number("row", in: 1...9))), opens: .sheet
+        )
+        let request = AskActionRequest(action: "edit", values: ["shelf": .text("7"), "side": .text("left")])
+        #expect(await AskActionList { edit.startingFrom { (shelf: String, _: String) in Int(shelf) } }.valuesNow(for: request) == ["row": .number(7)])
+        #expect(await AskActionList { edit.suggesting { (shelf: String, _: String) in Int(shelf) } }.valuesSuggested(for: request) == ["row": .number(7)])
+        #expect(await AskActionList { edit.suggesting { (shelf: String) in (shelf, 2) } }.valuesSuggested(for: request)
+            == ["side": .text("7"), "row": .number(2)])
+        let place = Self.place(Store()).suggesting { _ in Order.allCases.first }
+        #expect(await AskActionList { place }.valuesSuggested(for: AskActionRequest(action: "place", values: ["to": .text("2")])) == ["order": .text("0")])
+        let hours = AskAction<AskHours, Never>(id: "hours", title: "Hours", systemImage: "moon", needs: .hours("quiet"), opens: .page)
+            .suggesting { AskHours(from: AskClockTime(minutes: 0), until: AskClockTime(minutes: 60)) }
+        #expect(await AskActionList { hours }.valuesSuggested(for: AskActionRequest(action: "hours")).keys.map(\.self) == ["quiet"])
+    }
+
     /// What a chat needs of an action, built and read off the main actor: how
     /// its things are found, what is asked for a value, and what it can't do.
     @Test func aChatsActionsAreBuiltOffTheMainActor() async {

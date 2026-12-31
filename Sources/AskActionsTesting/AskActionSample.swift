@@ -8,6 +8,8 @@ nonisolated public struct AskActionSample: Sendable {
     let request: AskActionRequest
     let finish: (nonisolated(nonsending) @Sendable () async throws -> AskActionDone)?
     let changeSince: (nonisolated(nonsending) @Sendable () async throws -> Void)?
+    /// Whether running it has to leave everything as it was.
+    let changesNothing: Bool
 
     /// A sample of an action that changes something.
     ///
@@ -20,6 +22,7 @@ nonisolated public struct AskActionSample: Sendable {
         self.request = request
         finish = nil
         changeSince = changedSince
+        changesNothing = false
     }
 
     /// A sample of an action that opens a sheet whose work can be undone.
@@ -37,6 +40,7 @@ nonisolated public struct AskActionSample: Sendable {
         self.request = request
         self.finish = finish
         changeSince = changedSince
+        changesNothing = false
     }
 
     /// A sample of an action that opens something with nothing to undo.
@@ -44,6 +48,19 @@ nonisolated public struct AskActionSample: Sendable {
         self.request = request
         finish = nil
         changeSince = nil
+        changesNothing = false
+    }
+
+    /// A sample of an action that runs and changes nothing the app keeps: one
+    /// that checks something, or opens a page on the web.
+    ///
+    /// It is run once. Nothing the test reads may have changed, and it may keep
+    /// no undo.
+    public init(changingNothing request: AskActionRequest) {
+        self.request = request
+        finish = nil
+        changeSince = nil
+        changesNothing = true
     }
 }
 
@@ -67,6 +84,9 @@ nonisolated public struct AskActionProblem: Sendable, Equatable, CustomStringCon
         case refusedEarly
         /// It ran and nothing the test reads was changed.
         case changedNothing
+        /// Its sample says that it changes nothing, and it changed something or
+        /// kept an undo.
+        case changedSomething
         /// It changed something and kept nothing to undo it with.
         case noUndo
         /// Its undo didn't put things back as they were.

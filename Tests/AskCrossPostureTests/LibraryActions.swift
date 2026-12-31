@@ -19,11 +19,15 @@ final class Library {
     private(set) var borrowers: [String: String] = [:]
     private(set) var holds: [String: Duration] = [:]
     private(set) var sortsByAuthor = false
+    private(set) var details: [String: [BookField: String]] = ["b1": [.shelf: "By the door"]]
+    private(set) var quietHours: AskHours?
 
     func setBorrower(_ borrower: String?, of book: String) { borrowers[book] = borrower }
     func setHold(_ length: Duration?, on book: String) { holds[book] = length }
     func setSortsByAuthor(_ isOn: Bool) { sortsByAuthor = isOn }
     func setTitle(_ title: String, of book: String) { titles[book] = title }
+    func setDetail(_ field: BookField, of book: String, to text: String?) { details[book, default: [:]][field] = text }
+    func setQuietHours(_ hours: AskHours?) { quietHours = hours }
 }
 
 /// Which book was lent, and who had it before and since.
@@ -158,6 +162,69 @@ nonisolated extension LibraryActions {
             }
         )
         .startingFrom { @MainActor book in library.titles[book] }
+    }
+}
+
+nonisolated enum BookField: String, CaseIterable, Codable {
+    case shelf, source
+
+    var title: String {
+        switch self {
+        case .shelf: String(localized: "Where it is kept")
+        case .source: String(localized: "Where it came from")
+        }
+    }
+}
+
+/// Which of a book's details was written, and what it said before and since.
+nonisolated struct DetailEdit: Codable {
+    let book: String
+    let field: BookField
+    let text: AskRewrite<String?>
+}
+
+nonisolated extension LibraryActions {
+    var detail: AskAction<(String, BookField, String?), DetailEdit> {
+        AskAction(
+            id: "detail",
+            title: String(localized: "Edit Details"),
+            systemImage: "pencil",
+            needs: .all(book, .choice("field", BookField.allCases) { $0.title }, .optional(.line("text"))),
+            change: { @MainActor book, field, text in
+                let edit = DetailEdit(book: book, field: field, text: AskRewrite(before: library.details[book]?[field], after: text))
+                library.setDetail(field, of: book, to: text)
+                return .changed(String(localized: "Saved."), undo: edit)
+            },
+            undo: { @MainActor (edit: DetailEdit) in
+                edit.text.putBack(over: library.details[edit.book]?[edit.field]) { library.setDetail(edit.field, of: edit.book, to: $0) }
+            }
+        )
+        .startingFrom { @MainActor book, field in library.details[book]?[field] }
+    }
+
+    var quietHours: AskAction<AskHours, AskRewrite<AskHours?>> {
+        AskAction(
+            id: "quietHours",
+            title: String(localized: "Set Quiet Hours"),
+            systemImage: "moon",
+            needs: .hours("hours"),
+            change: { @MainActor hours in
+                let before = library.quietHours
+                library.setQuietHours(hours)
+                return .changed(String(localized: "Quiet hours are on."), undo: AskRewrite(before: before, after: hours))
+            },
+            undo: { @MainActor (hours: AskRewrite<AskHours?>) in hours.putBack(over: library.quietHours) { library.setQuietHours($0) } }
+        )
+        .startingFrom { @MainActor in library.quietHours }
+        .suggesting { AskHours("22:00-07:00") }
+    }
+
+    /// Says how things are, and has nothing to undo.
+    var countLoans: AskAction<Void, Never?> {
+        AskAction(
+            id: "countLoans", title: String(localized: "Count What Is Lent"), systemImage: "number", needs: .nothing,
+            change: { @MainActor in .unchanged(String(localized: "\(library.borrowers.count) lent.")) }, undo: { _ in .gone }
+        )
     }
 }
 
@@ -324,6 +391,30 @@ nonisolated struct BookEntityQuery: EntityQuery {
         #expect(await actions.lend.needs.first?.things() == [AskThing("b1", "Dune"), AskThing("b2", "Emma")])
         #expect(await actions.all.valuesNow(for: AskActionRequest(action: "title", values: ["book": .text("b1")])) == ["title": .text("Dune")])
         #expect(await actions.all.button(of: actions.title.request("b1", "Arrakis")) == "Change Title")
+    }
+
+    /// A form starts from what the book and the field say together, and from the
+    /// night where no hours are set.
+    @Test func aFormStartsFromTwoChoicesOrASuggestion() async {
+        let library = Library(), actions = LibraryActions(library: library)
+        let list = AskActionList { actions.detail; actions.quietHours; actions.countLoans }
+        let shelf = AskActionRequest(action: "detail", values: ["book": .text("b1"), "field": .text("shelf")])
+        #expect(await list.valuesNow(for: shelf) == ["text": .text("By the door")])
+        #expect(await list.valuesNow(for: AskActionRequest(action: "detail", values: ["book": .text("b1")])).isEmpty)
+        #expect(await list.valuesNow(for: AskActionRequest(action: "quietHours")).isEmpty)
+        #expect(await list.valuesSuggested(for: AskActionRequest(action: "quietHours")) == ["hours": .text("22:00-07:00")])
+
+        let problems = await list.problems(
+            with: [
+                AskActionSample(actions.detail.request("b1", .shelf, "In the hall")) { @MainActor in library.setDetail(.shelf, of: "b1", to: nil) },
+                AskActionSample(actions.quietHours.request(AskHours(from: AskClockTime(minutes: 0), until: AskClockTime(minutes: 60)))) { @MainActor in
+                    library.setQuietHours(nil)
+                },
+                AskActionSample(changingNothing: actions.countLoans.request())
+            ],
+            reading: { [AnyHashable(library.details), AnyHashable(library.quietHours), AnyHashable(library.borrowers)] }
+        )
+        #expect(problems.isEmpty, "\(problems)")
     }
 
     @Test func aCardSaysWhatWasAskedFor() async {

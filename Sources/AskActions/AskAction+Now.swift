@@ -203,8 +203,8 @@ nonisolated extension AskActionList {
 
     /// What the app suggests for `request`'s action, by the names of its values:
     /// where a form starts that has nothing to start from now
-    /// (`AskAction.suggesting(_:)`). Empty where `valuesNow(for:)` has
-    /// something.
+    /// (`AskAction.suggesting(_:)`). Empty where the app says that something is
+    /// there (`AskAction.startingFrom(_:)`).
     nonisolated(nonsending) public func valuesSuggested(for request: AskActionRequest) async -> [String: AskActionValue] {
         self[request.action]?.fitting(await start(for: request).suggested) ?? [:]
     }
