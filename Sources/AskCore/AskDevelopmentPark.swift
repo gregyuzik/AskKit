@@ -40,7 +40,7 @@ nonisolated public enum AskDevelopmentPark {
     /// The build, the signature, the process's name, the environment and the
     /// launch arguments can't change under a process, and are read once.
     public static var reason: String? {
-        appOptIn.withLock { $0 }() ? nil : buildReason
+        appOptIn.withLock { $0.closure }() ? nil : buildReason
     }
 
     /// Whether this process keeps off Private Cloud Compute right now.
@@ -66,10 +66,10 @@ nonisolated public enum AskDevelopmentPark {
     /// park doesn't know about development signing would, by passing "not
     /// parked", unpark every Profile run this one parks.
     public static func setAppOptIn(_ optIn: @escaping @Sendable () -> Bool) {
-        appOptIn.withLock { $0 = optIn }
+        appOptIn.withLock { $0.closure = optIn }
     }
 
-    private static let appOptIn = Mutex<@Sendable () -> Bool>({ false })
+    private static let appOptIn = Mutex(AskLockedClosure<@Sendable () -> Bool> { false })
 
     /// The processes `swift test` runs tests in: `swiftpm-testing-helper` for
     /// Swift Testing and `xctest` for XCTest. Neither sets XCTest's

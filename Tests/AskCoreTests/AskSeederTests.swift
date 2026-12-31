@@ -34,12 +34,12 @@ struct AskSeederTests {
         let deadline = ContinuousClock().now + .seconds(45)
         let budget = try #require(AskContinuation.seedBudget(contextSize: 8_192, tier: .onDevice, sessionCost: 3_000))
 
-        session.tokenCounter.withLock { $0 = { _ in budget / 2 + 1 } }
+        session.tokenCounter.withLock { $0.closure = { _ in budget / 2 + 1 } }
         let one = try #require(await seeder.seed(open, with: thread, deadline: deadline))
         #expect(one.exchanges.map(\.tail.question) == ["q3"])
         #expect(one.recapped.map(\.question) == ["q1", "q2"])
 
-        session.tokenCounter.withLock { $0 = { _ in budget / 3 } }
+        session.tokenCounter.withLock { $0.closure = { _ in budget / 3 } }
         let all = try #require(await seeder.seed(open, with: thread, deadline: deadline))
         #expect(all.exchanges.map(\.tail.question) == ["q1", "q2", "q3"] && all.recapped.isEmpty)
         #expect(session.seededRecords.withLock { $0.map(\.record.count) } == [1, 3])

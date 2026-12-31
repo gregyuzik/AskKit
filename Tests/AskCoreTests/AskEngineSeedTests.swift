@@ -598,7 +598,7 @@ extension AskEngineTests {
     @Test func aCountedSeedKeepsWhatTheEstimateWouldRecap() async throws {
         let (engine, _, session, log) = makeSeedingEngine()
         session.fixedCost.withLock { $0 = 3_000 }
-        session.tokenCounter.withLock { $0 = { _ in 50 } }
+        session.tokenCounter.withLock { $0.closure = { _ in 50 } }
         let third = await twoLongAnswersThenAThird(session, engine: engine)
         #expect(third.answer?.text == "Three.")
         #expect(third.summarizedCount == 0)
@@ -623,7 +623,7 @@ extension AskEngineTests {
         let (engine, _, session, log) = makeSeedingEngine()
         session.fixedCost.withLock { $0 = 3_000 }
         session.tokenCounter.withLock {
-            $0 = { entries in FakeSession.promptText(of: entries)?.contains("first?") == true ? nil : 50 }
+            $0.closure = { entries in FakeSession.promptText(of: entries)?.contains("first?") == true ? nil : 50 }
         }
         let third = await twoLongAnswersThenAThird(session, engine: engine)
         #expect(third.summarizedCount == 1)
@@ -636,7 +636,7 @@ extension AskEngineTests {
     /// count**, a host's or one whose count failed: the estimate plans it.
     @Test func noFixedCostAsksForNoCounts() async throws {
         let (engine, _, session, log) = makeSeedingEngine()
-        session.tokenCounter.withLock { $0 = { _ in 50 } }
+        session.tokenCounter.withLock { $0.closure = { _ in 50 } }
         let third = await twoLongAnswersThenAThird(session, engine: engine)
         #expect(third.summarizedCount == 1)
         #expect(session.countedEntries.withLock { $0 }.isEmpty)
@@ -652,7 +652,7 @@ extension AskEngineTests {
         let session = seam.session(for: .privateCloud)
         session.seeds.withLock { $0 = true }
         session.fixedCost.withLock { $0 = 3_000 }
-        session.tokenCounter.withLock { $0 = { _ in 50 } }
+        session.tokenCounter.withLock { $0.closure = { _ in 50 } }
         session.script(FakeSession.Script(contextSize: 32_768))
         session.scripts([grounded("Two."), FakeSession.Script(error: AskError.couldNotAnswer), grounded("Dune.")])
         _ = await record(engine.ask("How many?"))
@@ -677,7 +677,7 @@ extension AskEngineTests {
         let session = seam.session(for: .onDevice)
         session.seeds.withLock { $0 = true }
         session.fixedCost.withLock { $0 = 3_000 }
-        session.tokenCounter.withLock { $0 = { _ in 50 } }
+        session.tokenCounter.withLock { $0.closure = { _ in 50 } }
         session.script(FakeSession.Script(contextSize: 8_192))
         session.scripts([runsAway("Two."), grounded("Dune.")])
         domain.deadlineOverride.set(.milliseconds(200))

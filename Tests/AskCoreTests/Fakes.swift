@@ -240,14 +240,14 @@ nonisolated final class CancellableHold: Sendable {
 
 /// Something a test runs inside a fake's synchronous callback.
 nonisolated final class TestHook: Sendable {
-    private let body = Mutex<(@Sendable () -> Void)?>(nil)
+    private let body = Mutex(AskLockedClosure<(@Sendable () -> Void)?>(nil))
 
     func set(_ newBody: (@Sendable () -> Void)?) {
-        body.withLock { $0 = newBody }
+        body.withLock { $0.closure = newBody }
     }
 
     func run() {
-        body.withLock { $0 }?()
+        body.withLock { $0.closure }?()
     }
 }
 
@@ -658,7 +658,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     let fixedCost = Mutex<Int?>(nil)
     /// How `tokenCount(of:)` counts the entries it is handed: nil for every
     /// count, as a host's session says, unless a test counts.
-    let tokenCounter = Mutex<(@Sendable ([Transcript.Entry]) -> Int?)?>(nil)
+    let tokenCounter = Mutex(AskLockedClosure<(@Sendable ([Transcript.Entry]) -> Int?)?>(nil))
     /// The entries each `tokenCount(of:)` was handed, in order.
     let countedEntries = Mutex<[[Transcript.Entry]]>([])
     /// Where `tokenCount(of:)` can be made to wait, as a count that takes
@@ -668,7 +668,7 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     func tokenCount(of entries: [Transcript.Entry]) async -> Int? {
         countedEntries.withLock { $0.append(entries) }
         await tokenCountHold.pass()
-        return tokenCounter.withLock { $0 }?(entries)
+        return tokenCounter.withLock { $0.closure }?(entries)
     }
 
     func fixedTokenCost(for shape: AskReplyShape) async -> Int? {

@@ -104,6 +104,10 @@ new compiles unchanged, shows no Undo, and has its hand-offs say that they were 
 - **On Vision Pro a button lights once as the reader looks at it.** The suggested questions, the composer's
   buttons, the evidence line and AskKit's other plain buttons lit twice, once in their own shape and once
   4 points outside it, so they shone too bright.
+- **A process that runs thousands of generations no longer crashes on the closure `AskInferenceHold.setHeld(_:)`
+  or `AskDevelopmentPark.setAppOptIn(_:)` took.** Swift wrapped it once more at each read
+  (swiftlang/swift#54724), until calling it overflowed the stack: past 5,000 reads on a secondary thread. A
+  question reads each ten times or so, so a batch or a long test run could meet it, and hardly a chat.
 
 ## [0.12.0] - 2026-12-26
 
