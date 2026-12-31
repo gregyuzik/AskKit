@@ -1421,7 +1421,8 @@ thread, though the app was still answering, and a second tap on Continue does no
 **A form opens on what is there now** (`AskAction.startingFrom(_:)`, or a setting's `get`), and a value the reader
 has chosen is never replaced by one read later. When they choose another thing, Continue waits until what is there now
 has been read for that one, so nothing read for the last goes on its card. What would change nothing can't be gone on
-with.
+with. What a text can be chosen from (`AskAction.offering(_:from:)`) is read with it, and a choice the next thing
+hasn't got is let go of.
 
 **The way in isn't the composer's.** A button in the question box would take width from the question and move with
 the keyboard. The bar's button is in one place on the first screen and in a running chat, and the menu bar has it

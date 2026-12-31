@@ -14,7 +14,7 @@ struct AskActionListTests {
             AskAnyNeed(name: "book", kind: .thing("book")), AskAnyNeed(name: "borrower", kind: .text(upTo: 20))
         ])
         #expect(shelf.actions["theme"]?.needs == [AskAnyNeed(name: "theme", kind: .choice([
-            AskChoice(id: "plain", title: "Plain"), AskChoice(id: "night", title: "Night")
+            AskChoice("plain", "Plain"), AskChoice("night", "Night")
         ]))])
         #expect(shelf.actions["statistics"]?.needs.isEmpty == true)
         #expect(AskNeed<String?>.optional(.text("when")).parts.map(\.isOptional) == [true])

@@ -368,6 +368,12 @@ private final class Switches {
         let request = try #require(card.payload(as: AskSettingRequest.self)).actionRequest
         let performed = try await actions.perform(request)
         #expect(performed.line == Self.line("Turned On") && switches.values["quietHours"] == true)
+        // Chosen from the list, it says as much as the card the tool offers.
+        for isOn in [true, false] {
+            let listed = try await actions.proposal(for: AskSettingRequest(setting: "quietHours", on: isOn).actionRequest)
+            let offered = try switches.settings[0].proposal(on: isOn)
+            #expect([listed.title, listed.detail, listed.actionLabel] == [offered.title, offered.detail, offered.actionLabel])
+        }
         #expect(try await actions.undo(performed, of: request) == nil)
         #expect(switches.values["quietHours"] == false)
 

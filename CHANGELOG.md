@@ -44,6 +44,9 @@ hand-offs say that they were opened, as before.
   Where they aren't read, a turn is what it is in a chat with no actions.
 - **`AskNeed.choices(_:_:title:)`**, several of a list: the seasons a jacket is for. `AskNeedKind` has a case for it,
   `choices`.
+- **`AskAction.offering(_:from:)`**, what a text is chosen from for the thing chosen: the grades a coin has, where a
+  comic has others. The form lists them in place of a field to type in, and `AskActionList.choicesNow(for:)` reads
+  them for a form of a host's own. `AskChoice` has a public `init(_:_:)`.
 - **`AskAnswering.offer(_:about:for:)`** puts a card on the thread that no model offered, as a turn whose
   `AskOrigin` is `.action`. An engine of a host's own has a default for it.
 - **An evaluation can check an action's card**: `AskExpectation.values` is what it is to be done with, a record has how
@@ -66,7 +69,7 @@ hand-offs say that they were opened, as before.
 - **An action on a card.** `AskToolContext.offer(_:from:)` offers one, `AskActionList.perform(_:)` and `undo(_:of:)`
   are a domain's `performWithUndo(_:)` and `undo(_:of:)`, and `AskPerformed(_:)` takes what a sheet's action did.
   Both take a request as well as a card, for a card an earlier version of the app saved, and `AskSetting.action`
-  is one of the chat's settings as an action, so the app lists it with the rest.
+  is one of the chat's settings as an action, with the card the tool offers, so the app lists it with the rest.
 - **Undo on a card.** `AskDomain.performWithUndo(_:)` carries out a proposal and returns an `AskPerformed`, the
   card's line with an undo value of the app's own, and `AskDomain.undo(_:of:)` is handed both back when the
   reader chooses Undo: on any turn, after a relaunch, and in an earlier chat opened again. The app can refuse

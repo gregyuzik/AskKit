@@ -1,6 +1,7 @@
-/// Where a form starts: what an action would change, as it is now.
+/// What a form knows once the first value is chosen: what the action would
+/// change, as it is now, and what a text can be chosen from.
 ///
-/// A setting's action knows without being told, from its `get`.
+/// A setting's action knows what it is now without being told, from its `get`.
 nonisolated extension AskAction {
     /// The action, with what it would change as that is now, for a form to
     /// start from: the title an "Edit Title" would replace.
@@ -36,6 +37,42 @@ nonisolated extension AskAction {
         starting { [needs] _ in await now().map(needs.values(of:)) }
     }
 
+    /// The action, with what its text called `name` is chosen from for the first
+    /// value chosen: a coin's grades, where a comic has others.
+    ///
+    ///     grade.offering("grade") { @MainActor thing in
+    ///         library.grades(for: thing).map { AskChoice($0.rawValue, $0.name) }
+    ///     }
+    ///
+    /// A form has a list of them in place of a field to type in, and the field
+    /// where there are none. A request can still hold other text, so refuse what
+    /// isn't one of them. Where the choices depend on nothing, need a
+    /// `choice(_:_:title:)`.
+    public func offering<First: Sendable, Second>(
+        _ name: String, from choices: nonisolated(nonsending) @escaping @Sendable (First) async -> [AskChoice]
+    ) -> AskAction where Input == (First, Second) {
+        offering(name) { [needs] in needs.first(in: $0, as: First.self) } from: { await choices($0) }
+    }
+
+    /// The same, for an action that needs three values.
+    public func offering<First: Sendable, Second, Third>(
+        _ name: String, from choices: nonisolated(nonsending) @escaping @Sendable (First) async -> [AskChoice]
+    ) -> AskAction where Input == (First, Second, Third) {
+        offering(name) { [needs] in needs.first(in: $0, as: First.self) } from: { await choices($0) }
+    }
+
+    private func offering<First: Sendable>(
+        _ name: String, for first: @escaping @Sendable ([String: AskActionValue]) -> First?,
+        from choices: nonisolated(nonsending) @escaping @Sendable (First) async -> [AskChoice]
+    ) -> AskAction {
+        var action = self
+        action.erased.offers[name] = { values in
+            guard let first = first(values) else { return [] }
+            return await choices(first)
+        }
+        return action
+    }
+
     func starting(
         _ now: nonisolated(nonsending) @escaping @Sendable ([String: AskActionValue]) async -> [String: AskActionValue]?
     ) -> AskAction {
@@ -53,5 +90,18 @@ nonisolated extension AskActionList {
     nonisolated(nonsending) public func valuesNow(for request: AskActionRequest) async -> [String: AskActionValue] {
         guard let action = self[request.action], let now = await action.now?(request.values) else { return [:] }
         return now.filter { name, value in action.needs.contains { $0.name == name && $0.takes(value) } }
+    }
+
+    /// What each text `request`'s action needs can be chosen from, by the names
+    /// of its values, for what `request` holds. Those with nothing to choose from
+    /// are left out (`AskAction.offering(_:from:)`).
+    nonisolated(nonsending) public func choicesNow(for request: AskActionRequest) async -> [String: [AskChoice]] {
+        guard let action = self[request.action] else { return [:] }
+        var choices: [String: [AskChoice]] = [:]
+        for need in action.needs {
+            let offered = await action.offers[need.name]?(request.values).filter { need.takes(.text($0.id)) } ?? []
+            if !offered.isEmpty { choices[need.name] = offered }
+        }
+        return choices
     }
 }

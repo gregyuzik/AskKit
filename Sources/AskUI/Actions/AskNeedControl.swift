@@ -15,7 +15,7 @@ struct AskNeedControl: View {
     @Environment(\.timeZone) private var timeZone
 
     var body: some View {
-        switch need.kind {
+        switch form.kind(of: need) {
         case .thing, .things:
             things
         case .onOff:

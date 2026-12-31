@@ -46,6 +46,9 @@ final class AskActionForm {
     /// What the action would change, as it is now
     /// (`AskActionList.valuesNow(for:)`).
     private var now: [String: AskActionValue] = [:]
+    /// What the app has to choose a text from, by its need's name, for the thing
+    /// chosen (`AskActionList.choicesNow(for:)`).
+    private var offered: [String: [AskChoice]] = [:]
     /// The names of what the reader chose, which nothing read later replaces.
     @ObservationIgnored private var chosen: Set<String> = []
     /// The app's actions as they are now.
@@ -69,6 +72,15 @@ final class AskActionForm {
     var onlyThing: AskAnyNeed? {
         guard needs.count == 1, let need = needs.first, !need.isOptional, case .thing = need.kind else { return nil }
         return need
+    }
+
+    /// How the form asks for `need`: as its kind says, or as one of a few where
+    /// the app has some for the thing chosen. What is there now stays among
+    /// them, though the app would offer it no more.
+    func kind(of need: AskAnyNeed) -> AskNeedKind {
+        guard let offered = offered[need.name] else { return need.kind }
+        guard case .text(let now) = now[need.name], !offered.contains(where: { $0.id == now }) else { return .choice(offered) }
+        return .choice(offered + [AskChoice(now, now)])
     }
 
     // MARK: - Choosing
@@ -129,8 +141,11 @@ final class AskActionForm {
         let read = request
         let now = await list.valuesNow(for: read)
         let thingsNow = await things(in: now)
+        let offered = await list.choicesNow(for: read)
         guard !Task.isCancelled, read == request else { return }
         self.now = now
+        self.offered = offered
+        letGoOfWhatIsntOffered()
         for need in needs where !chosen.contains(need.name) {
             if need.kind.isThing {
                 things[need.name] = thingsNow[need.name]
@@ -158,6 +173,15 @@ final class AskActionForm {
         if refused != found { refused = found }
         if refusal != whole { refusal = whole }
         if !isRead { isRead = true }
+    }
+
+    /// Forgets a choice the reader made for the last thing and can't make for
+    /// this one.
+    private func letGoOfWhatIsntOffered() {
+        for need in needs where offered[need.name] != nil && chosen.contains(need.name) {
+            guard case .choice(let choices) = kind(of: need), case .text(let id) = values[need.name] else { continue }
+            if !choices.contains(where: { $0.id == id }) { chosen.remove(need.name) }
+        }
     }
 
     /// The things among `values`, by their need's name, as the app lists them

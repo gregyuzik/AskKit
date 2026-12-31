@@ -336,7 +336,7 @@ screen and under an answer that says something can't be done here, and from the 
 
 There is nothing to write for one action. The form comes from its `needs`: a switch, a menu, a date, and for a
 thing a list to search, whose rows have an `AskThing`'s `detail` under its title. What `refusing` and `refusal:` say
-is said there, ahead of the card. Four things make it read well:
+is said there, ahead of the card. Five things make it read well:
 
 - **A thing has to be listed.** `found(among:)` lists it and finds it, from one closure; where you wrote
   `found(by:)`, add `listed(by:)`. An action that needs a thing nothing lists is left out of the list, and one with
@@ -344,6 +344,9 @@ is said there, ahead of the card. Four things make it read well:
 - **`AskActionSection` gives the list its sections**, in your order. They change nothing else.
 - **`startingFrom(_:)` says what is there now**, so that a form opens on it: the title a new one replaces. A setting
   written with `get:` needs none.
+- **`offering(_:from:)` lists what a text can be for the thing chosen**: the grades a coin has, where a comic has
+  others. The form has them to choose from, and a field to type in for a thing with none. Refuse what isn't one of
+  them all the same, since a request can hold any text.
 - **A title can be the field alone.** `title` below is "Title" in the list, where its section says whose. A card
   has no section, so give such an action a `summary:` that says what will happen and a `button:` with a verb:
 
