@@ -183,7 +183,7 @@ Each runs on the engine's actor, its caller's, so it can interleave with the eng
 
    **Then an order, in a domain with actions** (`AskDomain.chatActions`). One short generation on the
    device, on a session of its own and whatever tier the turn is on, reads the request: a question goes
-   on to step 6 as it would have, @PICK@ later, and an order never gets there. Code takes it to a card, or
+   on to step 6 as it would have, a second or so later, and an order never gets there. Code takes it to a card, or
    to what the app asks or says in place of one, and that is the turn's answer ([An order](#an-order)).
    The wait row says what it says of a turn that hasn't called a tool yet. A domain without actions runs
    nothing here.
@@ -1463,8 +1463,9 @@ where the app has just asked something, "answer".
 
 **What it costs a question** is its own time, and on a follow-up some of the thread's cache too. The device keeps few
 prefixes read, and a generation on another session, however short, had the kept session's next request read its
-transcript again: its first token came 0.6 to 0.8 s later than without. So the first word is @FIRST@ later on a first
-question and @FOLLOW@ on a follow-up, and a card is up in @CARD@.
+transcript again: its first token came 0.6 to 0.8 s later than without. So the first word came 0.65 s later on a first
+question and 1.2 s later on a follow-up, and about 2 s later on both on a device busy with other work. A card is up in
+2 to 2.4 s.
 
 **With no on-device model there is no pick**, though Private Cloud Compute can answer: a network round trip ahead
 of every question would cost more than it gives, in time and in the reader's quota. The request goes to the session
@@ -1501,7 +1502,18 @@ session is let go of, and the next question's is seeded with what was offered an
 
 **What it was measured to do**, on the on-device model:
 
-@MEASURED@
+| | English | German | Japanese |
+| --- | --- | --- | --- |
+| An order or a follow-up that came out right | 17 of 18 | 16 of 18 | 18 of 18 |
+| A plain question that got a card | 0 of 10 | 0 of 10 | 0 of 10 |
+| Read alone: a request read right | 58 of 61 | 56 of 61 | 56 of 61 |
+| Read alone: a question taken for an order | 1 of 30 | 2 of 30 | 2 of 30 |
+| Read alone: something the app can't do, taken for an order it can | 0 of 7 | 0 of 7 | 1 of 7 |
+
+The first two rows are whole turns, the others the pick by itself on more and harder requests. A question taken for an
+order is mostly one about doing a thing the app can do: "Can I sort my library?" is read as an order to sort it in all
+three languages. "Undo everything" is often read as "undo that" in German and in Japanese, which names one change on
+the card where they meant all. No other language has been measured.
 
 ### An answer for an App Intent
 
