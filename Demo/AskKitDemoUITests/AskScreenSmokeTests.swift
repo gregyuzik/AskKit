@@ -2590,12 +2590,17 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
     /// Open the list of actions from the bar and choose the one titled `title`.
     @MainActor
-    private func choose(_ title: String, in app: XCUIApplication) {
+    private func choose(_ title: String, submitting: Bool = false, in app: XCUIApplication) {
         let actions = app.buttons[Ids.actions]
         XCTAssertTrue(actions.waitForExistence(timeout: uiTimeout), "The bar has the list.")
         actions.tap()
         XCTAssertTrue(element(Ids.actionList, in: app).waitForExistence(timeout: uiTimeout))
-        found(title, among: Ids.actionRow, in: app).tap()
+        let row = found(title, among: Ids.actionRow, in: app)
+        if submitting {
+            app.searchFields.firstMatch.typeText("\n")
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout), "Return on the search puts its keyboard away.")
+        }
+        row.tap()
     }
 
     /// The row a search of the list on screen leaves for `title`.
@@ -2655,18 +2660,63 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         choose("Add a note", in: app)
         found("The Peregrine", among: Ids.actionThing, in: app).tap()
+        fillInTheText("Hawks", in: app)
+        waitForTheKeyboard(in: app)
+        goOn(in: app)
+        expectTheListGone(in: app)
+    }
+
+    @MainActor
+    func testTheListStaysClosedAfterReturnATextAndAMenu() {
+        fillInAShelf(submitting: true)
+    }
+
+    @MainActor
+    func testTheListStaysClosedAfterATextAndAMenu() {
+        fillInAShelf(submitting: false)
+    }
+
+    @MainActor
+    func testTheListStaysClosedAfterReturnAndATextAlone() {
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
+        choose("Name the library", submitting: true, in: app)
+        fillInTheText("Hawks", in: app)
+        waitForTheKeyboard(in: app)
+        goOn(in: app)
+        expectTheListGone(in: app)
+    }
+
+    @MainActor
+    private func fillInAShelf(submitting: Bool) {
+        let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
+        choose("New shelf", submitting: submitting, in: app)
+        fillInTheText("Hawks", in: app)
+        waitForTheKeyboard(in: app)
+        element(Ids.actionForm, in: app).buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Which year?")).firstMatch.tap()
+        let year = app.buttons["1953"]
+        XCTAssertTrue(year.waitForExistence(timeout: uiTimeout), "The menu is open.")
+        year.tap()
+        goOn(in: app)
+        expectTheListGone(in: app)
+    }
+
+    /// Type in the form's one text field.
+    @MainActor
+    private func fillInTheText(_ text: String, in app: XCUIApplication) {
         let form = element(Ids.actionForm, in: app)
         XCTAssertTrue(form.waitForExistence(timeout: uiTimeout))
-        let note = form.descendants(matching: .any).matching(NSPredicate(
+        let field = form.descendants(matching: .any).matching(NSPredicate(
             format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue
         )).firstMatch
-        note.tap()
-        note.typeText("Hawks")
-        waitForTheKeyboard(in: app)
+        field.tap()
+        field.typeText(text)
+    }
+
+    @MainActor
+    private func goOn(in app: XCUIApplication) {
         let goOn = app.buttons[Ids.actionContinue]
         XCTAssertTrue(goOn.wait(for: \.isEnabled, toEqual: true, timeout: uiTimeout))
         goOn.tap()
-        expectTheListGone(in: app)
     }
 
     @MainActor
