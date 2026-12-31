@@ -2680,8 +2680,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     func testTheListStaysClosedAfterReturnAndATextAlone() {
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         choose("Name the library", submitting: true, in: app)
-        fillInTheText("Hawks", in: app)
-        waitForTheKeyboard(in: app)
+        typeWithTheKeyboardMinimized("Hawks", in: app)
         goOn(in: app)
         expectTheListGone(in: app)
     }
@@ -2690,14 +2689,23 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     private func fillInAShelf(submitting: Bool) {
         let app = launchScripted(DemoLaunchArgument.tabs, DemoLaunchArgument.slot)
         choose("New shelf", submitting: submitting, in: app)
-        fillInTheText("Hawks", in: app)
-        waitForTheKeyboard(in: app)
         element(Ids.actionForm, in: app).buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Which year?")).firstMatch.tap()
         let year = app.buttons["1953"]
         XCTAssertTrue(year.waitForExistence(timeout: uiTimeout), "The menu is open.")
         year.tap()
+        typeWithTheKeyboardMinimized("Hawks", in: app)
         goOn(in: app)
         expectTheListGone(in: app)
+    }
+
+    @MainActor
+    private func typeWithTheKeyboardMinimized(_ text: String, in app: XCUIApplication) {
+        let field = element(Ids.actionForm, in: app).textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        field.tap()
+        let hide = app.keyboards.buttons["Hide keyboard"]
+        if hide.waitForExistence(timeout: 3) { hide.tap() }
+        field.typeText(text)
     }
 
     /// Type in the form's one text field.

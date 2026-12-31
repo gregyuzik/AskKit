@@ -57,7 +57,8 @@ struct AskKeyboardReader: View {
         // typed in, and a layout there had SwiftUI build the sheet's content
         // again: the list of actions went back to its top and never closed
         // (`AskActionsSheet`), in an app with tabs and the composer's slot.
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { _ in
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            lrLog("keyboard \(note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] ?? ""), covered \(window.isCovered)")
             if !window.isCovered { window.window?.layoutIfNeeded() }
         }
         .accessibilityHidden(true)

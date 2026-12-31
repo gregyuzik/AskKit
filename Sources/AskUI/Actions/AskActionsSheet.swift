@@ -4,6 +4,15 @@ import AskActions
 import AskCore
 import SwiftUI
 
+nonisolated func lrLog(_ what: String, stack: Bool = false) {
+    NSLog("LR %@", what)
+    guard stack else { return }
+    for line in Thread.callStackSymbols.dropFirst(1).prefix(140) {
+        NSLog("LR    %@", String(line.dropFirst(4).split(separator: " ", maxSplits: 2).enumerated().filter { $0.offset != 1 }.map(\.element).joined(separator: " ").prefix(300)))
+    }
+}
+final class LRMade { let id = UUID().uuidString.prefix(4); init() { } }
+
 /// Everything the chat can do, for the reader to choose from: the app's own
 /// list (`AskDomain.chatActions`) in its sections, and a form for what the one
 /// chosen needs. It ends in the card the chat has for the action already, with
@@ -31,8 +40,11 @@ struct AskActionsSheet<Domain: AskDomain>: View {
     /// Why the way on from a page with no room to say it was refused.
     @State private var refusal: String?
     @State private var showsRefusal = false
+    @State private var lrID = UUID()
 
     var body: some View {
+        _ = lrLog("sheet body \(lrID.uuidString.prefix(4)) path \(path.count)", stack: path.isEmpty)
+        _ = Self._logChanges()
         NavigationStack(path: $path) {
             AskActionChooser(actions: { store.domain.chatActions }, opens: opens, onChoose: choose)
                 .toolbar {
@@ -53,7 +65,8 @@ struct AskActionsSheet<Domain: AskDomain>: View {
         .onChange(of: path) { before, now in
             if now.count < before.count, form?.isGoingOn == true { form?.leave() }
         }
-        .onDisappear { form?.leave() }
+        .onAppear { lrLog("sheet appears") }
+        .onDisappear { lrLog("sheet disappears, going on \(form?.isGoingOn == true)", stack: true); form?.leave() }
     }
 
     @ViewBuilder
@@ -98,7 +111,10 @@ struct AskActionsSheet<Domain: AskDomain>: View {
 
     private func goOn(with form: AskActionForm, settlingFirst: Bool = false) async {
         let page = path
-        if await form.goOn(settlingFirst: settlingFirst) {
+        lrLog("go on")
+        let there = await form.goOn(settlingFirst: settlingFirst)
+        lrLog("went on: \(there)")
+        if there {
             if let turn = store.turns.last { onCard(turn) }
             return dismiss()
         }
