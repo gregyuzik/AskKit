@@ -287,8 +287,10 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
         enum CodingKeys: String, CodingKey { case undoes = "askkit.undoes" }
     }
 
+    #if canImport(FoundationModels) && !os(tvOS)
     /// A card that takes back what `changes` did, the newest first, and names
-    /// each as its own card did.
+    /// each as its own card did. Only a chat that takes orders makes one
+    /// (`AskOrder.swift`).
     package init(undoing changes: [AskProposal]) throws {
         try self.init(
             title: changes.count == 1 ? AskOrderLines.undoThis : AskOrderLines.undoThese,
@@ -297,6 +299,7 @@ nonisolated public struct AskProposal: Codable, Sendable, Equatable, Identifiabl
             payload: Undoing(undoes: changes.map(\.id))
         )
     }
+    #endif
 
     /// The payload as the domain's own type, decoded from the JSON AskKit
     /// encoded it as, or nil when there is none or it no longer decodes.
