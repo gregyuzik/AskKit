@@ -42,6 +42,18 @@ hand-offs say that they were opened, as before.
   nobody's (`.never`), or those of readers who use one of the languages named (`.in("en", "de", "pt-BR")`). So a chat
   can start with the list to choose from alone, and have words read in each language once they are measured there.
   Where they aren't read, a turn is what it is in a chat with no actions.
+- **An order is checked beside what the app says it can't do.** Where a domain names some (`AskChatActions.uncovered`),
+  each request read as an order for one of its actions is read once more, with that action and those alone to choose
+  from, so "put the drill up for sale" is told that it can't be done here in place of a card for whatever came
+  closest. A check that fails leaves the order as it was. A question is read once, as before, and an app that names
+  nothing it can't do runs no check.
+- **Several actions can share one name in the pick** (`AskAction.known(as:)`,
+  [docs/ACTIONS.md](docs/ACTIONS.md#one-verb-for-several-actions)): "mute" for a service and for a part of one. The
+  model chooses the name, and AskKit the action, by the thing that was named or by whether a length or hours were
+  said, or it asks which. The id stays what a saved card keeps. `AskActionList.mistakes`, and so the test kit, names two
+  that nothing tells apart. One of them can be for when nothing is named (`known(as:whenNothingIsNamed:)`), so "stop
+  watching everything" isn't asked which.
+- **An order to turn on what is on already says so**, in place of a card that changes nothing.
 - **`AskNeed.choices(_:_:title:)`**, several of a list: the seasons a jacket is for. `AskNeedKind` has a case for it,
   `choices`.
 - **`AskAction.refusing(_:)`** adds a check of the app's to an action written elsewhere, in the reader's words: a chat's
@@ -54,6 +66,8 @@ hand-offs say that they were opened, as before.
   `AskOrigin` is `.action`. An engine of a host's own has a default for it.
 - **An evaluation can check an action's card**: `AskExpectation.values` is what it is to be done with, a record has how
   the request was read (`AskTurnRecord.pick`), and `AskLogSink.pick(_:)` hands a host the same.
+  `AskExpectation.reading` says what it should be read as, a question, an order or something the app can't do, with
+  `AskMetric.reading` for the rate: "can I sort my books?" taken for an order may show no card and still be wrong.
 - **`AskActions`, a library that describes what an app can do, runs it and undoes it**
   ([docs/ACTIONS.md](docs/ACTIONS.md)). An `AskAction` is written once, with what it needs, the check that says why
   it can't be done now, its line and its undo, and a button, an App Intent and a chat's card all run it through an
@@ -118,6 +132,9 @@ hand-offs say that they were opened, as before.
   is 9:00 and 21:00 and the caller asks. The calendar and the time it is now are passed in.
   "Not before 9" is after 9, and "don't call before 9", whose "not" could be either's, can't be told. A date with
   its month is read as Apple's formatters write it, in words and in numbers.
+  A length can be a whole one ("einen ganzen Tag", "一整天"), the next one with a number or none ("for the next hour",
+  "pendant les 8 prochaines heures", "خلال الأربع ساعات القادمة"), a small one ("na godzinkę", "una horita") or have its
+  "for" written onto it ("bir saatliğine", "לשעה"). How often is none ("1日3回"), nor is "for next week", a date.
   `AskNamedDay`, `AskPartOfDay`, `AskClockTime` and `AskNamedHours` are what it answers with.
 
 ### Changed
@@ -137,6 +154,13 @@ hand-offs say that they were opened, as before.
 - **On the Mac a card's main button can be read in a window that isn't active.** The system draws the button gray
   there, and words that are black on a light accent stayed black, on dark gray in dark mode. They take the system's
   label color there now, whatever the accent, and so do those of the first screen's button.
+- **The thread reaches its end as a card lands.** In a frame that came late the glide there could step twice; SwiftUI
+  dropped the second step, logged "onChange(of: Date) action tried to update multiple times per frame", and put the
+  thread back, which ended the glide short of the new card. It takes one step for each frame now, and the same warning
+  about an answer's words (`Array<AskRevealChunk>`) is gone too.
+- **On Vision Pro a card's second button can be read.** Not Now and Undo were white on white, and so were Show
+  Options and the button that opens a card's sheet again; Try Again was filled with a tint the host set. They have
+  the system's own look there now. iPhone, iPad and Mac are as they were.
 - **On Vision Pro a button lights once as the reader looks at it.** The suggested questions, the composer's
   buttons, the evidence line and AskKit's other plain buttons lit twice, once in their own shape and once
   4 points outside it, so they shone too bright.

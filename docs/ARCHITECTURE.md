@@ -1449,6 +1449,9 @@ where the app has just asked something, "answer".
   so the generation is stopped there (`AskSession.fill`).
 - **An action's line ends with its title**, in brackets after the English guide. That is the one place the model sees
   the words a reader of another language asks for it in.
+- **A name can stand for several actions** (`AskAction.known(as:)`), where their ids differ only in the kind of thing
+  or in a length: "mute a service" and "mute a part of one". The list then has one line for the name, with each
+  action's guide and title in it, and which action is meant is code's to tell, below.
 - **It sees what the thread was on**, for "mute it" and "the other one too": the last card's title, the titles the
   last answer was about, and what the app asked, each fenced as data (house rule 3), with the request after them.
 - **Its output is capped** at 120 tokens. Without a cap one ran on until it had filled the window.
@@ -1467,11 +1470,19 @@ where the app has just asked something, "answer".
 - **No session is made ready for it.** One prewarmed ahead was slower to its first field than a new one, 0.98 s
   against 0.75 s.
 
+**An order is checked beside what the app can't do** (`AskPickCheck`). A closed list draws a request to what is
+nearest in it: "put the drill up for sale" to an action that notes where something was bought. So an order for one of
+the app's actions is read once more, on the same prompt, with a list of that action and the ids of `uncovered` and
+nothing else, and one id to fill in. What it says is the order: the action, or something that can't be done, which
+the answer then says. A question, an undo and an answer to what the app asked aren't checked, and nor is anything in
+an app that names nothing it can't do. A check that throws, is refused or takes over 6 s says nothing against the
+order, which stands: the reader still confirms its card.
+
 **What it costs a question** is its own time, and on a follow-up some of the thread's cache too. The device keeps few
 prefixes read, and a generation on another session, however short, had the kept session's next request read its
 transcript again: its first token came 0.6 to 0.8 s later than without. So the first word came 0.65 s later on a first
 question and 1.2 s later on a follow-up, and about 2 s later on both on a device busy with other work. A card is up in
-2 to 2.4 s.
+2 to 2.4 s, and with the check 0.8 s after that at the median.
 
 **With no on-device model there is no pick**, though Private Cloud Compute can answer: a network round trip ahead
 of every question would cost more than it gives, in time and in the reader's quota. The request goes to the session
@@ -1479,18 +1490,33 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
 
 **Code takes an order to its card** (`AskOrderDesk`), and never guesses:
 
-1. **The thing.** The need's own lookup is handed what the reader called it and all they said
+1. **Which action, where several have the name** (`AskOrderDesk.tell`). First by the thing: each action's own lookup is
+   handed the name, and the ones that find something by it stay, those whose title fits the name best where more
+   than one does ("GitHub Actions" is the part's before it is GitHub's). Then by time: a length or hours that
+   `AskTimeWords` reads in what they said, outside the thing's name, leave the actions that take one, and with none
+   said those that can do without. More than one left is asked, with the things or the actions to choose between, and
+   what they answer is read with the request. No word is read for what was asked (house rule 7): the model chose the
+   name, and code reads what goes with it. Two actions that none of this can tell apart are a mistake of the list's
+   (`AskActionList.mistakes`).
+
+   An app can keep one of them for when nothing is named (`known(as:whenNothingIsNamed:)`). The pick seldom leaves the
+   thing empty: it writes "all services" for "stop watching everything", as it writes "Ulysses" for a service nobody
+   has. So where nothing is found, one more generation chooses among these actions alone, each with its guide. What it
+   says is one of them only where that is the app's one for nothing named. Else the name is said not to be found.
+2. **The thing.** The need's own lookup is handed what the reader called it and all they said
    (`AskNeed.found(by:)`). One found goes on the card. Several are the reader's to choose between, less those the
    action would refuse. With none, the chat says it couldn't find it, and says so only of a name the reader wrote:
    for one the model came up with, it asks which they mean.
-2. **The values.** One more generation (`AskValueForm`) fills in what the action still needs, on a form with that
+3. **The values.** One more generation (`AskValueForm`) fills in what the action still needs, on a form with that
    action's needs alone and every field optional, so the model has no other field to fill by mistake. A day, a
    time, hours or a length comes back as the reader's words, and `AskTimeWords` reads them. A number the reader
    didn't write is one the model made up, and is asked for.
-3. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
+4. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
    was asked is kept in memory for the next request, which can answer it or be about something else.
-4. **The action's check** runs as soon as it can say no (`AskActionList.refusal(knowing:)`), and its line is the answer.
-5. **The card** is the one the action makes anywhere else, and the turn's whole answer
+5. **The action's check** runs as soon as it can say no (`AskActionList.refusal(knowing:)`), and its line is the answer.
+6. **A switch that is so already has no card** (`AskOrderDesk.already`): the answer says that it is on, or off, which
+   also tells a reader who was misread. The way it is now never decides what a card says.
+7. **The card** is the one the action makes anywhere else, and the turn's whole answer
    ([Proposals](#proposals)). Asked for two changes, it says that it is for the first.
 
 **What the chat can't do, it says**, with a few of the things it can. The nearest action is never offered.
@@ -1515,10 +1541,14 @@ session is let go of, and the next question's is seeded with what was offered an
 | Read alone: a request read right | 58 of 61 | 56 of 61 | 56 of 61 |
 | Read alone: a question taken for an order | 1 of 30 | 2 of 30 | 2 of 30 |
 | Read alone: something the app can't do, taken for an order it can | 0 of 7 | 0 of 7 | 1 of 7 |
+| Read alone: "can I" or "how do I" about what the app can do, taken for an order | 5 of 20 | 12 of 20 | 9 of 20 |
 
 The first two rows are whole turns, the others the pick by itself on more and harder requests. A question taken for an
 order is mostly one about doing a thing the app can do: "Can I sort my library?" is read as an order to sort it in all
-three languages. "Undo everything" is often read as "undo that" in German and in Japanese, which names one change on
+three languages. Naming "can I" and "how do I" in the `kind` guide had 41 of those 60 right in place of 34 and lost an
+order, a polite one in German, so it isn't there: an order missed is worse than a card to say no to. The check took what
+the app can't do and was read as an order from 2 of 18 to none, and no order was lost to it. It was refused by the
+guardrails for one action in every language, and those orders stood. "Undo everything" is often read as "undo that" in German and in Japanese, which names one change on
 the card where they meant all. No other language has been measured.
 
 ### An answer for an App Intent
@@ -2177,9 +2207,9 @@ what it is.
   (`AskScreen.quietTextColor(_:)`). A menu is an
   `askContextMenu`, whose symbols are one color: under a host's levels UIKit drew them in light mode's.
   Each ratio, the accents it was measured on and the reason for each choice are in the doc comments of
-  `AskContrast.swift`, `AskSpectrum.swift` and `AskComposer.swift`, and at each button that wears
-  `.tint(.primary)`; how the demo's UI suite runs Apple's audit on the real pixels, and what it lets
-  through, is in `AskScreenSmokeTests.swift`.
+  `AskContrast.swift`, `AskSpectrum.swift` and `AskComposer.swift`, those of a button that isn't the
+  accent's included (`askQuietButtonTint`); how the demo's UI suite runs Apple's audit on the real
+  pixels, and what it lets through, is in `AskScreenSmokeTests.swift`.
 - **Copying.** The question's Copy Question and Copy Answer, from its menu or the menu bar, stay on the
   device, since either can quote the reader's data: `.localOnly` on iOS and visionOS, expiring after
   120 s, and `prepareForNewContents(with: .currentHostOnly)` on the Mac, with no expiry. An answer's
@@ -2557,7 +2587,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
 - **order**: a request to do something, not to be told something. In a domain with actions, code takes it to a card
   ([An order](#an-order)).
 - **pick**: the generation that reads a request ahead of the session, a question or an order for one of the app's
-  actions (`AskPicker`). Not "Another pick", which asks a question again, nor the question kind `pick`.
+  actions (`AskPicker`). Its **check** is a second, shorter one that looks at an order again beside what the app can't
+  do (`AskPickCheck`). Not "Another pick", which asks a question again, nor the question kind `pick`.
 - **bank**: chips laid out together (`AskChipRow`), the first screen's starters on glass in their own
   container and the thread's follow-ups and coaching on fills, or the tiles under an answer
   (`AskTileGrid`). Each tile is the host's view; the bank is AskKit's.

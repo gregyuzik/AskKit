@@ -120,6 +120,40 @@ import Testing
         #expect(turn.isRight)
     }
 
+    /// What a request was read as is held to what it is, card or none: an order
+    /// that only asked back shows no card, and one that wasn't read at all is
+    /// wrong whatever was expected.
+    @Test(arguments: [
+        ([#"{"kind": "question", "action": "none", "thing": "", "second": "none"}"#], AskExpectation.Reading.question, "a question"),
+        ([#"{"kind": "order", "action": "lend", "thing": "", "second": "none"}"#, #"{"action": "lend"}"#], .order, "an order, lend"),
+        ([picked, #"{"action": "sell"}"#], .uncovered, "an order for what it can't do, sell"),
+        ([#"{"kind": "order", "action": "none", "thing": "", "second": "none"}"#], .uncovered, "an order for what it can't do"),
+        ([], nil, "failed, ScriptError")
+    ] as [([String], AskExpectation.Reading?, String)])
+    func aRequestIsHeldToWhatItWasReadAs(_ forms: [String], _ reading: AskExpectation.Reading?, _ what: String) async throws {
+        let actions = AskChatActions(Self.lending.list, uncovered: [AskUncoveredAction("sell", guide: "sell a book")])
+        for expected in [AskExpectation.Reading.question, .order, .uncovered] {
+            let sample = AskSample("Can I lend it?", expecting: AskExpectation(reading: expected))
+            var scripted = try await Scripted([sample], domain: ShelfDomain(chatActions: actions)) { request in
+                if request.number < forms.count { return ScriptedReply(answer: forms[request.number]) }
+                return forms.isEmpty && request.number == 0 ? ScriptedReply(error: ScriptError(what: "a form")) : .reading("You can.")
+            }
+            scripted.evaluation.clock = AskClock(StillClock())
+            let turn = try #require(try await scripted.record(of: sample).turns.first)
+            let check = try #require(turn.checks.first { $0.name == AskMetric.reading.name })
+            #expect(check.passed == (expected == reading) && turn.card == nil)
+            #expect(turn.pick?.isUncovered == (reading == .uncovered))
+            if expected != reading { #expect(check.reason == "read as \(what), \(expected.rawValue) expected") }
+        }
+    }
+
+    /// A record kept before one said whether an order was for something the
+    /// chat can't do is still read.
+    @Test func aPickKeptWithoutItIsRead() throws {
+        let kept = try JSONDecoder().decode(AskTurnRecord.Pick.self, from: Data(#"{"isOrder":true,"action":"lend","seconds":1.5}"#.utf8))
+        #expect(kept.isOrder && kept.action == "lend" && !kept.isUncovered)
+    }
+
     /// Whose Mac a sample is asked on decides whether its request is read.
     @Test(arguments: [("de_DE", nil), ("fr_FR", "skipped, language")] as [(String, String?)])
     func aSamplesLocaleSaysWhetherItIsRead(_ locale: String, _ unread: String?) async throws {

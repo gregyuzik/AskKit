@@ -204,7 +204,32 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "Sunday school", "sun"),
         (.day, "January 3 2200", "? 2200-01-03"),
         (.hours, "I'm not in. Call after 10 pm!", "? after 22:00 | until 22:00"),
-        (.hours, "Are you not in? Call after 10 pm", "after 22:00")
+        (.hours, "Are you not in? Call after 10 pm", "after 22:00"),
+        (.length, "Mute it for a whole day", "1d"),
+        (.length, "for a full day", "1d"),
+        (.length, "for an entire week", "1w"),
+        (.length, "two whole days", "2d"),
+        (.length, "for one full hour", "1h"),
+        (.length, "for a full 24 hours", "24h"),
+        (.length, "for a full house", ""),
+        (.length, "the whole day", ""),
+        (.length, "all day", ""),
+        (.length, "the full hour", ""),
+        (.length, "for the next hour", "1h"),
+        (.length, "Mute it for the next 4 hours", "4h"),
+        (.length, "in the next hour", "1h"),
+        (.length, "for the next day", "1d"),
+        (.length, "for the next week", "1w"),
+        (.length, "for the next half hour", "30m"),
+        (.length, "for next hour", "1h"),
+        (.length, "for next week", ""),
+        (.length, "the next hour's train", ""),
+        (.length, "next week", ""),
+        (.length, "the next day", ""),
+        (.length, "until the next hour", ""),
+        (.length, "for the next few hours", ""),
+        (.length, "on the next train", ""),
+        (.length, "at the next hour", "")
     ]
 
     private static let arabic: Lines = [
@@ -244,7 +269,46 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "لا ترسل تنبيهات بعد الساعة 10 مساء", "? after 22:00 | until 22:00"),
         (.hours, "لا تنس بعد الساعة 10 مساء", "after 22:00"),
         (.day, "3 يناير", "01-03"),
-        (.day, "أحد الأصدقاء", "")
+        (.day, "أحد الأصدقاء", ""),
+        (.length, "ليوم كامل", "1d"),
+        (.length, "ليوم واحد", "1d"),
+        (.length, "ليوم", "1d"),
+        (.length, "اكتم GitHub ليوم", "1d"),
+        (.length, "لساعة", "1h"),
+        (.length, "اكتم GitHub لساعة", "1h"),
+        (.length, "لساعة ونصف", "1h30m"),
+        (.length, "لساعتين", "2h"),
+        (.length, "ليومين", "2d"),
+        (.length, "لأسبوع", "1w"),
+        (.length, "لثلاثة أيام", "3d"),
+        (.length, "ل3 أيام", "3d"),
+        (.length, "لعشر دقائق", "10m"),
+        (.length, "لنصف ساعة", "30m"),
+        (.length, "لشهر", "1mo"),
+        (.length, "ليوم السبت الساعة 9", ""),
+        (.length, "لشهر رمضان", ""),
+        (.length, "القائمة كاملة", ""),
+        (.length, "طوال اليوم", ""),
+        (.length, "خلال الأربع ساعات القادمة", "4h"),
+        (.length, "خلال الساعات الأربع القادمة", "4h"),
+        (.length, "خلال الـ4 ساعات القادمة", "4h"),
+        (.length, "خلال ال 4 ساعات الجاية", "4h"),
+        (.length, "لمدة أربع ساعات", "4h"),
+        (.length, "لمدة عشرين دقيقة", "20m"),
+        (.length, "لمدة خمس وأربعين دقيقة", "45m"),
+        (.length, "لمدة أربع وعشرين ساعة", "24h"),
+        (.length, "لمدة اثنتي عشرة ساعة", "12h"),
+        (.length, "للساعة القادمة", "1h"),
+        (.length, "خلال الساعة القادمة", "1h"),
+        (.length, "خلال الأيام الثلاثة القادمة", "3d"),
+        (.length, "لثلاثين دقيقة", "30m"),
+        (.length, "للأربع ساعات الجاية", "4h"),
+        (.length, "الأسبوع القادم", ""),
+        (.length, "في الساعة الرابعة", ""),
+        (.length, "الساعة القادمة", ""),
+        (.length, "المرة القادمة", ""),
+        (.length, "أربعين شخصا", ""),
+        (.length, "يوم السبت القادم", "")
     ]
 
     private static let czech: Lines = [
@@ -293,7 +357,26 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "2 pro mě", ""),
         (.day, "Ne, díky", ""),
         (.day, "po obědě", ""),
-        (.day, "čt v 9", "thu")
+        (.day, "čt v 9", "thu"),
+        (.length, "na celý den", "1d"),
+        (.length, "na celou hodinu", "1h"),
+        (.length, "na jeden celý týden", "1w"),
+        (.length, "dva celé dny", "2d"),
+        (.length, "po dobu jedné hodiny", "1h"),
+        (.length, "po dobu jednoho dne", "1d"),
+        (.length, "na dobu tří dnů", "3d"),
+        (.length, "na hodinku", "1h"),
+        (.length, "celý den pršelo", ""),
+        (.length, "během dne", ""),
+        (.length, "dobrý den", ""),
+        (.length, "na příští hodinu", "1h"),
+        (.length, "na následujících 8 hodin", "8h"),
+        (.length, "během následující hodiny", "1h"),
+        (.length, "na dalších pět hodin", "5h"),
+        (.length, "na půl hodinky", "30m"),
+        (.length, "na příští týden", ""),
+        (.length, "na další den", ""),
+        (.length, "příště", "")
     ]
 
     private static let danish: Lines = [
@@ -338,7 +421,19 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "den 3. januar", "01-03"),
         (.day, "kan man", ""),
         (.day, "min søn", ""),
-        (.day, "tors. kl. 9", "thu")
+        (.day, "tors. kl. 9", "thu"),
+        (.length, "en hel dag", "1d"),
+        (.length, "i en hel time", "1h"),
+        (.length, "to hele dage", "2d"),
+        (.length, "hele dagen", ""),
+        (.length, "en hel del", ""),
+        (.length, "i den næste time", "1h"),
+        (.length, "de næste 8 timer", "8h"),
+        (.length, "den næste time", "? 1h"),
+        (.length, "en times tid", "1h"),
+        (.length, "de kommende to dage", "2d"),
+        (.length, "næste uge", ""),
+        (.length, "næste gang", "")
     ]
 
     private static let german: Lines = [
@@ -410,7 +505,32 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "Sa", "sat"),
         (.day, "so spät", ""),
         (.day, "am Do", "thu"),
-        (.day, "What do I do?", "")
+        (.day, "What do I do?", ""),
+        (.length, "einen ganzen Tag", "1d"),
+        (.length, "Schalte GitHub einen ganzen Tag lang stumm", "1d"),
+        (.length, "für eine volle Stunde", "1h"),
+        (.length, "zwei ganze Tage", "2d"),
+        (.length, "nach 2 vollen Stunden", "2h"),
+        (.length, "eine ganze Stunde und 30 Minuten", "1h30m"),
+        (.length, "den ganzen Tag", ""),
+        (.length, "eine ganze Menge", ""),
+        (.length, "zur vollen Stunde", ""),
+        (.length, "für die nächste Stunde", "1h"),
+        (.length, "Schalte GitHub die nächste Stunde stumm", "? 1h"),
+        (.length, "für die nächsten 8 Stunden", "8h"),
+        (.length, "für die nächsten acht Stunden", "8h"),
+        (.length, "in der nächsten Stunde", "1h"),
+        (.length, "in den kommenden 2 Tagen", "2d"),
+        (.length, "für ein Stündchen", "1h"),
+        (.length, "für ne Stunde", "1h"),
+        (.length, "nen ganzen Tag", "1d"),
+        (.length, "eine Stunde lang", "1h"),
+        (.length, "für nächste Woche", ""),
+        (.length, "für die nächste Woche", ""),
+        (.length, "bis zur nächsten Stunde", ""),
+        (.length, "der nächste Tag", ""),
+        (.length, "den Stundenplan", ""),
+        (.length, "guten Tag", "")
     ]
 
     private static let spanish: Lines = [
@@ -460,7 +580,23 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "el 3 de enero de 2027", "2027-01-03"),
         (.day, "jue 9:00", "thu"),
         (.day, "mar azul", ""),
-        (.day, "3/1", "? 01-03 | 03-01")
+        (.day, "3/1", "? 01-03 | 03-01"),
+        (.length, "un día entero", "1d"),
+        (.length, "por una semana completa", "1w"),
+        (.length, "una hora entera y media", "1h30m"),
+        (.length, "todo el día", ""),
+        (.length, "una lista completa", ""),
+        (.length, "durante la próxima hora", "1h"),
+        (.length, "durante las próximas 8 horas", "8h"),
+        (.length, "las 8 próximas horas", "8h"),
+        (.length, "en los próximos dos días", "2d"),
+        (.length, "por una horita", "1h"),
+        (.length, "todo un día", "1d"),
+        (.length, "durante las siguientes 3 horas", "3h"),
+        (.length, "la próxima semana", ""),
+        (.length, "para la próxima semana", ""),
+        (.length, "la próxima vez", ""),
+        (.length, "a la hora de siempre", "")
     ]
 
     private static let french: Lines = [
@@ -515,7 +651,27 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "un jeu vidéo", ""),
         (.day, "la mer", ""),
         (.day, "mon réveil", ""),
-        (.day, "à sept 30", "")
+        (.day, "à sept 30", ""),
+        (.length, "pendant une journée", "1d"),
+        (.length, "une journée entière", "1d"),
+        (.length, "deux journées", "2d"),
+        (.length, "une pleine heure", "1h"),
+        (.length, "une heure pleine et demie", "1h30m"),
+        (.length, "toute la journée", ""),
+        (.length, "bonne journée", ""),
+        (.length, "une réservation complète", ""),
+        (.length, "pendant les 8 prochaines heures", "8h"),
+        (.length, "pendant les huit prochaines heures", "8h"),
+        (.length, "pour la prochaine heure", "1h"),
+        (.length, "au cours de la prochaine heure", "1h"),
+        (.length, "pendant les prochaines 24 heures", "24h"),
+        (.length, "les deux prochains jours", "2d"),
+        (.length, "une petite heure", "1h"),
+        (.length, "pour la semaine prochaine", ""),
+        (.length, "la prochaine fois", ""),
+        (.length, "le prochain train", ""),
+        (.length, "de bonne heure", ""),
+        (.length, "le mois prochain", "")
     ]
 
     private static let hebrew: Lines = [
@@ -555,7 +711,29 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "אל תתקשר אחרי 22:00", "? after 22:00 | until 22:00"),
         (.hours, "בלי התראות אחרי 22:00", "? after 22:00 | until 22:00"),
         (.day, "ב-3 בינואר", "01-03"),
-        (.day, "ביום ו׳", "fri")
+        (.day, "ביום ו׳", "fri"),
+        (.length, "ליום שלם", "1d"),
+        (.length, "שבוע שלם", "1w"),
+        (.length, "ליום אחד", "1d"),
+        (.length, "ליום", "1d"),
+        (.length, "השתק את GitHub ליום", "1d"),
+        (.length, "לחצי שעה", "30m"),
+        (.length, "שלושה ימים שלמים", "3d"),
+        (.length, "ליום שישי", ""),
+        (.length, "ליום הולדת", ""),
+        (.length, "כל היום", ""),
+        (.length, "רשימה שלמה", ""),
+        (.length, "לשעה הקרובה", "1h"),
+        (.length, "בשעה הקרובה", "1h"),
+        (.length, "ל-4 השעות הקרובות", "4h"),
+        (.length, "בארבע השעות הקרובות", "4h"),
+        (.length, "לשעתיים הקרובות", "2h"),
+        (.length, "לשלושת הימים הקרובים", "3d"),
+        (.length, "לעשר הדקות הקרובות", "10m"),
+        (.length, "בשבוע הבא", ""),
+        (.length, "בפעם הבאה", ""),
+        (.length, "בשעה 4", ""),
+        (.length, "השעות הנוחות", "")
     ]
 
     private static let indonesian: Lines = [
@@ -602,7 +780,21 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "Jangan lupa setelah jam 22.00", "after 22:00"),
         (.day, "3 Januari", "01-03"),
         (.day, "jum jam 9", "fri"),
-        (.day, "min 5", "")
+        (.day, "min 5", ""),
+        (.length, "sehari penuh", "1d"),
+        (.length, "selama 1 jam penuh", "1h"),
+        (.length, "sehari 3 kali", ""),
+        (.length, "sehari sekali", ""),
+        (.length, "sepanjang hari", ""),
+        (.length, "selama satu jam ke depan", "1h"),
+        (.length, "selama 8 jam ke depan", "8h"),
+        (.length, "sejam ke depan", "1h"),
+        (.length, "sejaman", "1h"),
+        (.length, "selama sejam", "1h"),
+        (.length, "seharian penuh", "1d"),
+        (.length, "minggu depan", ""),
+        (.length, "jam 8", ""),
+        (.length, "lain kali", "")
     ]
 
     private static let italian: Lines = [
@@ -649,7 +841,24 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "il 3 gennaio", "01-03"),
         (.day, "3 set", ""),
         (.day, "gio 9:00", ""),
-        (.day, "ven alle 9", "fri")
+        (.day, "ven alle 9", "fri"),
+        (.length, "per un'intera giornata", "1d"),
+        (.length, "un intero giorno", "1d"),
+        (.length, "per una giornata", "1d"),
+        (.length, "due intere settimane", "2w"),
+        (.length, "tutta la giornata", ""),
+        (.length, "l'intera giornata", ""),
+        (.length, "una lista completa", ""),
+        (.length, "per la prossima ora", "1h"),
+        (.length, "per le prossime 8 ore", "8h"),
+        (.length, "nella prossima ora", "1h"),
+        (.length, "nelle prossime 2 ore", "2h"),
+        (.length, "per un'oretta", "1h"),
+        (.length, "un'oretta", "1h"),
+        (.length, "nei prossimi tre giorni", "3d"),
+        (.length, "la prossima settimana", ""),
+        (.length, "per la prossima settimana", ""),
+        (.length, "la prossima volta", "")
     ]
 
     private static let japanese: Lines = [
@@ -702,7 +911,31 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "2027年1月3日", "2027-01-03"),
         (.day, "水を飲む", ""),
         (.day, "土曜日ではない", "? sat"),
-        (.hours, "21時ではない", "? 21:00")
+        (.hours, "21時ではない", "? 21:00"),
+        (.length, "1日", "? 1d"),
+        (.length, "GitHubを1日止めて", "? 1d"),
+        (.length, "丸1日", "1d"),
+        (.length, "まる一日ミュート", "1d"),
+        (.length, "1日だけ", "1d"),
+        (.length, "3日の間", "3d"),
+        (.length, "3日に", ""),
+        (.length, "3日目", ""),
+        (.length, "1日おき", ""),
+        (.length, "1日3回", ""),
+        (.length, "1日に3回", ""),
+        (.length, "1時間に1回", ""),
+        (.length, "12月1日", ""),
+        (.length, "次の1時間", "1h"),
+        (.length, "これから1時間", "1h"),
+        (.length, "今後4時間", "4h"),
+        (.length, "一時間だけ", "1h"),
+        (.length, "1時間ほど", "1h"),
+        (.length, "次の八時間", "8h"),
+        (.length, "向こう3日間", "3d"),
+        (.length, "次の時間", ""),
+        (.length, "来週", ""),
+        (.length, "次回", ""),
+        (.length, "1時", "")
     ]
 
     private static let korean: Lines = [
@@ -751,7 +984,23 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "2027년 1월 3일", "2027-01-03"),
         (.day, "토마토", ""),
         (.day, "토요일이 아니라", "? sat"),
-        (.hours, "22시 이후 안 됨", "? after 22:00 | until 22:00")
+        (.hours, "22시 이후 안 됨", "? after 22:00 | until 22:00"),
+        (.length, "꼬박 하루", "1d"),
+        (.length, "1일 동안", "1d"),
+        (.length, "하루 동안", "1d"),
+        (.length, "하루에 한 번", ""),
+        (.length, "1일 3회", ""),
+        (.length, "3일에", ""),
+        (.length, "일주일에 두 번", ""),
+        (.length, "앞으로 1시간 동안", "1h"),
+        (.length, "다음 4시간 동안", "4h"),
+        (.length, "한 시간만", "1h"),
+        (.length, "앞으로 네 시간", "4h"),
+        (.length, "한 시간 정도", "1h"),
+        (.length, "다음 시간", ""),
+        (.length, "다음 주", ""),
+        (.length, "다음에", ""),
+        (.length, "한 시", "")
     ]
 
     private static let norwegian: Lines = [
@@ -792,7 +1041,21 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "3. januar", "01-03"),
         (.day, "kan man", ""),
         (.day, "tors. kl. 9", ""),
-        (.day, "fre. kl. 9", "fri")
+        (.day, "fre. kl. 9", "fri"),
+        (.length, "en hel dag", "1d"),
+        (.length, "i en hel time", "1h"),
+        (.length, "ei hel uke", "1w"),
+        (.length, "ei uke", "1w"),
+        (.length, "to hele dager", "2d"),
+        (.length, "hele dagen", ""),
+        (.length, "i neste time", "1h"),
+        (.length, "den neste timen", "? 1h"),
+        (.length, "de neste 8 timene", "8h"),
+        (.length, "de neste åtte timene", "8h"),
+        (.length, "en times tid", "1h"),
+        (.length, "de kommende to dagene", "2d"),
+        (.length, "neste uke", ""),
+        (.length, "neste gang", "")
     ]
 
     private static let dutch: Lines = [
@@ -835,7 +1098,24 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "Geen meldingen na 22 uur", "? after 22:00 | until 22:00"),
         (.day, "3 januari", "01-03"),
         (.day, "vr om 9 uur", "fri"),
-        (.day, "zo laat", "")
+        (.day, "zo laat", ""),
+        (.length, "een hele dag", "1d"),
+        (.length, "voor een heel uur", "1h"),
+        (.length, "twee hele dagen", "2d"),
+        (.length, "een uurtje", "1h"),
+        (.length, "een halfuurtje", "30m"),
+        (.length, "een etmaal", "1d"),
+        (.length, "de hele dag", ""),
+        (.length, "een heel boek", ""),
+        (.length, "het komende uur", "? 1h"),
+        (.length, "voor het komende uur", "1h"),
+        (.length, "de komende 8 uur", "8h"),
+        (.length, "in de volgende twee uur", "2h"),
+        (.length, "voor de komende 3 dagen", "3d"),
+        (.length, "een weekje", "1w"),
+        (.length, "volgende week", ""),
+        (.length, "voor volgende week", ""),
+        (.length, "de volgende keer", "")
     ]
 
     private static let polish: Lines = [
@@ -885,7 +1165,30 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "3 stycznia", "01-03"),
         (.day, "o 9 się zaczyna", ""),
         (.day, "czw. o 9", "thu"),
-        (.day, "film pt. Ida", "")
+        (.day, "film pt. Ida", ""),
+        (.length, "na cały dzień", "1d"),
+        (.length, "na całą godzinę", "1h"),
+        (.length, "na jeden cały dzień", "1d"),
+        (.length, "dwie pełne godziny", "2h"),
+        (.length, "na dobę", "1d"),
+        (.length, "na godzinkę", "1h"),
+        (.length, "w ciągu jednej godziny", "1h"),
+        (.length, "cały dzień był spokojny", ""),
+        (.length, "w ciągu dnia", ""),
+        (.length, "raz na dobę", ""),
+        (.length, "całą listę", ""),
+        (.length, "na całą dobę", "1d"),
+        (.length, "na najbliższą godzinę", "1h"),
+        (.length, "przez następne 4 godziny", "4h"),
+        (.length, "przez najbliższych 8 godzin", "8h"),
+        (.length, "na najbliższą dobę", "1d"),
+        (.length, "w ciągu najbliższej godziny", "1h"),
+        (.length, "na minutkę", "1m"),
+        (.length, "na pół godzinki", "30m"),
+        (.length, "na przyszły tydzień", ""),
+        (.length, "na następny tydzień", ""),
+        (.length, "na następny dzień", ""),
+        (.length, "następnym razem", "")
     ]
 
     private static let portuguese: Lines = [
@@ -937,7 +1240,22 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "3 de janeiro de 2027", "2027-01-03"),
         (.day, "vou ter tempo", ""),
         (.day, "sáb às 9", "sat"),
-        (.day, "30 seg", "")
+        (.day, "30 seg", ""),
+        (.length, "por um dia inteiro", "1d"),
+        (.length, "uma semana inteira", "1w"),
+        (.length, "duas horas inteiras e meia", "2h30m"),
+        (.length, "o dia inteiro", ""),
+        (.length, "uma lista completa", ""),
+        (.length, "pela próxima hora", "1h"),
+        (.length, "na próxima hora", "1h"),
+        (.length, "durante a próxima hora", "1h"),
+        (.length, "pelas próximas 8 horas", "8h"),
+        (.length, "nos próximos dois dias", "2d"),
+        (.length, "por uma horinha", "1h"),
+        (.length, "um dia todo", "1d"),
+        (.length, "na próxima semana", ""),
+        (.length, "da próxima vez", ""),
+        (.length, "pelas 9", "")
     ]
 
     private static let russian: Lines = [
@@ -989,7 +1307,31 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "Без уведомлений после 22:00", "? after 22:00 | until 22:00"),
         (.day, "3 января 2027 г.", "2027-01-03"),
         (.day, "3-го января", "01-03"),
-        (.day, "в пт", "fri")
+        (.day, "в пт", "fri"),
+        (.length, "на целый день", "1d"),
+        (.length, "на целый час", "1h"),
+        (.length, "на целую неделю", "1w"),
+        (.length, "два полных дня", "2d"),
+        (.length, "на одни сутки", "1d"),
+        (.length, "на двое суток", "2d"),
+        (.length, "на часок", "1h"),
+        (.length, "целый день шёл дождь", ""),
+        (.length, "на весь день", ""),
+        (.length, "раз в сутки", ""),
+        (.length, "на полный экран", ""),
+        (.length, "на ближайший час", "1h"),
+        (.length, "в ближайший час", "1h"),
+        (.length, "на следующие 8 часов", "8h"),
+        (.length, "в течение следующего часа", "1h"),
+        (.length, "на ближайшие два дня", "2d"),
+        (.length, "на пару часиков", ""),
+        (.length, "на часик", "1h"),
+        (.length, "на целые сутки", "1d"),
+        (.length, "на ближайшие сутки", "1d"),
+        (.length, "на следующую неделю", ""),
+        (.length, "на следующий день", ""),
+        (.length, "в следующий раз", ""),
+        (.length, "в 2 часа", "")
     ]
 
     private static let swedish: Lines = [
@@ -1030,7 +1372,21 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "den 3 januari", "01-03"),
         (.day, "kan man", ""),
         (.day, "min son", ""),
-        (.day, "fre kl. 9", "fri")
+        (.day, "fre kl. 9", "fri"),
+        (.length, "en hel dag", "1d"),
+        (.length, "i en hel timme", "1h"),
+        (.length, "två hela dagar", "2d"),
+        (.length, "hela dagen", ""),
+        (.length, "en hel del", ""),
+        (.length, "den närmaste timmen", "? 1h"),
+        (.length, "under nästa timme", "1h"),
+        (.length, "de närmaste 8 timmarna", "8h"),
+        (.length, "de närmaste åtta timmarna", "8h"),
+        (.length, "i två timmars tid", "2h"),
+        (.length, "de kommande tre dagarna", "3d"),
+        (.length, "nästa vecka", ""),
+        (.length, "nästa gång", ""),
+        (.length, "de senaste nyheterna", "")
     ]
 
     private static let thai: Lines = [
@@ -1077,7 +1433,29 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "อย่างช้า 22:00 น.", "until 22:00"),
         (.day, "3 มกราคม", "01-03"),
         (.day, "ไม่ใช่วันเสาร์", "? sat"),
-        (.day, "3 มกราคม 2570", "? 2570-01-03")
+        (.day, "3 มกราคม 2570", "? 2570-01-03"),
+        (.length, "หนึ่งวันเต็ม", "1d"),
+        (.length, "เป็นเวลา 1 ชม.", "1h"),
+        (.length, "2 ชม. 30 นาที", "2h30m"),
+        (.length, "iPhone 15 ชมพู", ""),
+        (.length, "ทั้งวัน", ""),
+        (.length, "สักชั่วโมงนึง", "1h"),
+        (.length, "สักชั่วโมง", "1h"),
+        (.length, "ชั่วโมงเดียว", "1h"),
+        (.length, "ปิดเสียงสักชั่วโมงนึง", "1h"),
+        (.length, "สี่ชั่วโมง", "4h"),
+        (.length, "อีกสี่ชั่วโมง", "4h"),
+        (.length, "ยี่สิบสี่ชั่วโมง", "24h"),
+        (.length, "สักครึ่งชั่วโมง", "30m"),
+        (.length, "สองวัน", "2d"),
+        (.length, "อาทิตย์นึง", "1w"),
+        (.length, "วันเดียว", "1d"),
+        (.length, "สักสองชั่วโมง", "2h"),
+        (.length, "สักวันหนึ่ง", ""),
+        (.length, "สักวันนึง", ""),
+        (.length, "ชั่วโมงหน้า", ""),
+        (.length, "ทุกชั่วโมง", ""),
+        (.length, "วันจันทร์หน้า", "")
     ]
 
     private static let turkish: Lines = [
@@ -1128,7 +1506,34 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.day, "3 kas", ""),
         (.day, "per favore", ""),
         (.day, "cum 9:00", "fri"),
-        (.day, "cumartesi değil", "? sat")
+        (.day, "cumartesi değil", "? sat"),
+        (.length, "bir saatliğine", "1h"),
+        (.length, "GitHub'ı bir saatliğine sessize al", "1h"),
+        (.length, "1 saatliğine", "1h"),
+        (.length, "iki günlüğüne", "2d"),
+        (.length, "bir haftalığına", "1w"),
+        (.length, "3 aylığına", "3mo"),
+        (.length, "yarım saatliğine", "30m"),
+        (.length, "bir buçuk saatliğine", "1h30m"),
+        (.length, "bir saatlik", "1h"),
+        (.length, "bir tam gün", "1d"),
+        (.length, "bir günlük tut", "? 1d"),
+        (.length, "haftalık rapor", ""),
+        (.length, "saatlik ücret", ""),
+        (.length, "her 2 saatte bir", ""),
+        (.length, "bütün gün", ""),
+        (.length, "tam ekran", ""),
+        (.length, "önümüzdeki bir saat", "1h"),
+        (.length, "önümüzdeki 4 saat boyunca", "4h"),
+        (.length, "önümüzdeki saat boyunca", "? 1h"),
+        (.length, "bir saatçik", "1h"),
+        (.length, "bir saat boyunca", "1h"),
+        (.length, "tam bir gün", "1d"),
+        (.length, "yirmi dört saatliğine", "24h"),
+        (.length, "gelecek hafta", ""),
+        (.length, "bir dahaki sefere", ""),
+        (.length, "saat 3'te", ""),
+        (.length, "saatçi", "")
     ]
 
     private static let ukrainian: Lines = [
@@ -1176,7 +1581,26 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "Не дзвони після 22:00", "? after 22:00 | until 22:00"),
         (.hours, "Без сповіщень після 22:00", "? after 22:00 | until 22:00"),
         (.day, "3 січня", "01-03"),
-        (.day, "у пт", "fri")
+        (.day, "у пт", "fri"),
+        (.length, "на цілий день", "1d"),
+        (.length, "на цілу годину", "1h"),
+        (.length, "дві повні години", "2h"),
+        (.length, "на добу", "1d"),
+        (.length, "на дві доби", "2d"),
+        (.length, "протягом однієї години", "1h"),
+        (.length, "на годинку", "1h"),
+        (.length, "на весь день", ""),
+        (.length, "протягом дня", ""),
+        (.length, "раз на добу", ""),
+        (.length, "на найближчу годину", "1h"),
+        (.length, "упродовж наступних 4 годин", "4h"),
+        (.length, "на найближчі вісім годин", "8h"),
+        (.length, "на цілу добу", "1d"),
+        (.length, "у найближчу годину", "1h"),
+        (.length, "на пів годинки", "30m"),
+        (.length, "на наступний тиждень", ""),
+        (.length, "на наступний день", ""),
+        (.length, "наступного разу", "")
     ]
 
     private static let vietnamese: Lines = [
@@ -1221,7 +1645,23 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "Đừng gọi tôi sau 22 giờ", "? after 22:00 | until 22:00"),
         (.hours, "Đừng quên sau 22 giờ", "after 22:00"),
         (.day, "ngày 3 tháng 1", "01-03"),
-        (.day, "CN lúc 9 giờ", "sun")
+        (.day, "CN lúc 9 giờ", "sun"),
+        (.length, "trọn một ngày", "1d"),
+        (.length, "một ngày hai lần", ""),
+        (.length, "1 ngày 2 lần", ""),
+        (.length, "cả ngày", ""),
+        (.length, "trong giờ tới", "1h"),
+        (.length, "trong một giờ tới", "1h"),
+        (.length, "trong 8 giờ tới", "8h"),
+        (.length, "trong vòng 1 tiếng tới", "1h"),
+        (.length, "nguyên một ngày", "1d"),
+        (.length, "cả một ngày", "1d"),
+        (.length, "tuần tới", ""),
+        (.length, "ngày tới", ""),
+        (.length, "lần tới", ""),
+        (.length, "lúc 8 giờ tới", ""),
+        (.length, "trong 2 giờ", "2h"),
+        (.hours, "từ 8 giờ tới 9 giờ", "? 08:00-09:00 | 20:00-21:00 | 08:00-21:00 | 20:00-09:00")
     ]
 
     private static let simplifiedChinese: Lines = [
@@ -1277,7 +1717,27 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "对不起，22点以后", "after 22:00"),
         (.day, "1月3日", "01-03"),
         (.day, "1月3号", "01-03"),
-        (.day, "不是周六", "? sat")
+        (.day, "不是周六", "? sat"),
+        (.length, "一整天", "1d"),
+        (.length, "静音一整天", "1d"),
+        (.length, "一整个星期", "1w"),
+        (.length, "两整天", "2d"),
+        (.length, "整整两天", "2d"),
+        (.length, "整天", ""),
+        (.length, "一天三次", ""),
+        (.length, "1天3次", ""),
+        (.length, "一整套", ""),
+        (.length, "9点整", ""),
+        (.length, "接下来的一小时", "1h"),
+        (.length, "接下来4小时", "4h"),
+        (.length, "未来八小时", "8h"),
+        (.length, "下一个小时", "1h"),
+        (.length, "一个钟头", "1h"),
+        (.length, "未来一天", "1d"),
+        (.length, "下周", ""),
+        (.length, "下次", ""),
+        (.length, "下一站", ""),
+        (.length, "小时候", "")
     ]
 
     private static let traditionalChinese: Lines = [
@@ -1313,6 +1773,16 @@ nonisolated struct TimePhrase: Sendable, CustomTestStringConvertible {
         (.hours, "不晚於22點", "until 22:00"),
         (.hours, "22點以後不要提醒我", "? after 22:00 | until 22:00"),
         (.hours, "別忘了22點以後", "after 22:00"),
-        (.day, "1月3號", "01-03")
+        (.day, "1月3號", "01-03"),
+        (.length, "一整天", "1d"),
+        (.length, "一整個星期", "1w"),
+        (.length, "一整個月", "1mo"),
+        (.length, "整天", ""),
+        (.length, "一天三次", ""),
+        (.length, "接下來的一小時", "1h"),
+        (.length, "未來八小時", "8h"),
+        (.length, "下一個小時", "1h"),
+        (.length, "下週", ""),
+        (.length, "下次", "")
     ]
 }

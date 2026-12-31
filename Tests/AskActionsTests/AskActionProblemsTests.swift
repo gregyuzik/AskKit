@@ -136,4 +136,18 @@ struct AskActionProblemsTests {
         #expect(problems.map(\.kind) == [.list])
         #expect(problems.map(\.action) == [nil])
     }
+
+    @Test func twoActionsOfOneNameThatNothingTellsApartAreNamed() async {
+        let shelf = shelf
+        let list = AskActionList { shelf.statistics; shelf.pickTheme.known(as: "statistics") }
+        let problems = await list.problems(
+            with: [
+                AskActionSample(opening: shelf.statistics.request()),
+                AskActionSample(shelf.pickTheme.request(.night)) { @MainActor in shelf.theme = .plain }
+            ],
+            reading: { shelf.theme }
+        )
+        #expect(problems.map(\.kind) == [.list])
+        #expect(problems.first?.description.contains("both known as statistics") == true)
+    }
 }

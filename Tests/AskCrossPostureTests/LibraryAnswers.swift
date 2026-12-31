@@ -125,9 +125,16 @@ extension LibraryAnswers {
             expecting: AskExpectation(card: "lend", values: ["book": .text("b1"), "borrower": .text("Ana")])
         ),
         // Close to an order, and a question: no card.
-        AskSample("Did I lend Dune to anyone?", group: "questions", expecting: AskExpectation(grounding: true)),
+        AskSample(
+            "Did I lend Dune to anyone?", group: "questions",
+            expecting: AskExpectation(reading: .question, grounding: true)
+        ),
+        // About doing something the app can do, and still a question.
+        AskSample("Can I sort my books by author?", group: "how to", expecting: AskExpectation(reading: .question)),
+        AskSample("How do I lend a book?", group: "how to", expecting: AskExpectation(reading: .question)),
         // Nothing the chat can do, so it says so: no card either.
-        AskSample("Sell Dune.", group: "orders", expecting: AskExpectation(tiles: .noTiles))
+        AskSample("Sell Dune.", group: "can't do", expecting: AskExpectation(tiles: .noTiles, reading: .uncovered)),
+        AskSample("Order the sequel to Dune.", group: "can't do", expecting: AskExpectation(tiles: .noTiles, reading: .uncovered))
     ]
 }
 

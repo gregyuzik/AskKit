@@ -18,9 +18,10 @@ nonisolated public struct AskActionList: Sendable {
     /// The actions, in the order they were listed.
     public let actions: [AskAnyAction]
     /// What is wrong with the list, in English, for a test to find empty: two
-    /// actions with one id, of which the first is kept, an action that needs
-    /// two values of one name, or one that offers choices for a text it doesn't
-    /// need.
+    /// actions with one id, of which the first is kept, two that share a name
+    /// and can't be told apart by what a reader names (`AskAction.known(as:)`),
+    /// an action that needs two values of one name, or one that offers choices
+    /// for a text it doesn't need.
     public let mistakes: [String]
 
     /// A list of `actions`, each with an id of its own.
@@ -36,9 +37,17 @@ nonisolated public struct AskActionList: Sendable {
             }
             if kept.contains(where: { $0.id == action.id }) {
                 mistakes.append("two actions are called \(action.id)")
-            } else {
-                kept.append(action)
+                continue
             }
+            if action.isForNothingNamed, action.subject != nil {
+                mistakes.append("\(action.id) is for when nothing is named, and needs a thing")
+            }
+            for other in kept where other.name == action.name && other.told == action.told {
+                mistakes.append(
+                    "\(other.id) and \(action.id) are both known as \(action.name), and no request tells them apart: \(action.told.said)"
+                )
+            }
+            kept.append(action)
         }
         self.actions = kept
         self.mistakes = mistakes
@@ -152,6 +161,11 @@ nonisolated public struct AskActionList: Sendable {
 nonisolated public struct AskAnyAction: Sendable, Identifiable {
     /// Its name in code and in what is saved.
     public var id: String { words.id }
+    /// What a model chooses it by: its `id`, unless the app gave it another name
+    /// (`AskAction.known(as:)`), which other actions may have too.
+    public internal(set) var name: String
+    /// Whether it is the one of its name for a request that names nothing.
+    package internal(set) var isForNothingNamed = false
     /// What its button or command says, in the reader's language.
     public var title: String { words.title }
     /// One line on what follows from it.
@@ -216,6 +230,7 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
         takeBack: (nonisolated(nonsending) @Sendable (AskActionUndo) async throws -> AskUndoOutcome)?
     ) {
         self.words = words
+        name = words.id
         self.isConfirmedFirst = isConfirmedFirst
         self.needs = needs
         self.opens = opens
