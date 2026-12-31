@@ -141,7 +141,7 @@ public actor AskEngine<Domain: AskDomain> {
     /// it means to rather than race scripted work against the wall clock.
     /// `warmsBetweenTurns` false warms only as the draft begins (`prewarm()`):
     /// an evaluation's, and a test's that counts what a turn builds.
-    init(
+    package init(
         domain: Domain,
         seam: any AskModelSeam,
         log: (any AskLogSink)?,

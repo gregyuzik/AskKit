@@ -89,9 +89,10 @@ import Testing
     @Test func anOrdersRecordHasThePickAndTheActionsValues() async throws {
         let expected = AskExpectation(card: "lend", values: ["book": .text("b4"), "to": .text("Sam")])
         let sample = AskSample("Lend 1984 to Sam.", expecting: expected)
-        let scripted = try await Scripted([sample], domain: ShelfDomain(chatActions: Self.lending)) { request in
+        var scripted = try await Scripted([sample], domain: ShelfDomain(chatActions: Self.lending)) { request in
             ScriptedReply(answer: request.number == 0 ? Self.picked : #"{"to": "Sam"}"#)
         }
+        scripted.evaluation.clock = AskClock(StillClock())
         let turn = try #require(try await scripted.record(of: sample).turns.first)
         #expect(turn.pick?.isOrder == true && turn.pick?.action == "lend" && turn.pick?.unread == nil)
         #expect(turn.generations.map(\.purpose) == [.form, .form])
@@ -107,10 +108,11 @@ import Testing
         (nil, "failed, ScriptError")
     ] as [(String?, String?)])
     func whatIsntAnOrderIsTheSessions(_ form: String?, _ unread: String?) async throws {
-        let scripted = try await Scripted([Self.count], domain: ShelfDomain(chatActions: Self.lending)) { request in
+        var scripted = try await Scripted([Self.count], domain: ShelfDomain(chatActions: Self.lending)) { request in
             guard request.number == 0 else { return .reading("You own four books.") }
             return form.map { ScriptedReply(answer: $0) } ?? ScriptedReply(error: ScriptError(what: "a form"))
         }
+        scripted.evaluation.clock = AskClock(StillClock())
         let turn = try #require(try await scripted.record(of: Self.count).turns.first)
         #expect(turn.pick?.isOrder == false && turn.pick?.action == nil)
         #expect(turn.pick?.unread?.hasPrefix(unread ?? "") == (unread == nil ? nil : true), "\(turn.pick?.unread ?? "read")")

@@ -138,7 +138,7 @@ nonisolated package struct AskClock: Sendable {
     /// sleeping is cancelled first.
     let sleep: @Sendable (_ until: ContinuousClock.Instant) async throws -> Void
 
-    init<C: Clock>(_ clock: C) where C.Instant == ContinuousClock.Instant {
+    package init<C: Clock>(_ clock: C) where C.Instant == ContinuousClock.Instant {
         now = { clock.now }
         sleep = { try await clock.sleep(until: $0, tolerance: nil) }
     }
