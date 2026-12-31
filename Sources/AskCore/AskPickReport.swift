@@ -46,6 +46,9 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
         case unsupported
         /// It was one of the answers the app had offered, which code reads.
         case choice
+        /// The app has none read in the reader's language
+        /// (`AskChatActions.readsOrders`).
+        case language
     }
 
     /// What the request was taken for.

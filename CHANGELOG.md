@@ -37,6 +37,11 @@ hand-offs say that they were opened, as before.
   (⇧⌘K). An action that needs one of the app's things is on it once the app lists them: `AskNeed.found(among:)` lists
   and finds a thing from one closure, and `listed(by:)` goes with a `found(by:)`. A domain with no actions shows
   nothing new.
+- **Whose requests are read for an order is the app's to say** (`AskChatActions.readsOrders`,
+  [docs/ACTIONS.md](docs/ACTIONS.md#the-list-first-and-words-by-language)): every reader's (`.always`, the default),
+  nobody's (`.never`), or those of readers who use one of the languages named (`.in("en", "de", "pt-BR")`). So a chat
+  can start with the list to choose from alone, and have words read in each language once they are measured there.
+  Where they aren't read, a turn is what it is in a chat with no actions.
 - **`AskNeed.choices(_:_:title:)`**, several of a list: the seasons a jacket is for. `AskNeedKind` has a case for it,
   `choices`.
 - **`AskAnswering.offer(_:about:for:)`** puts a card on the thread that no model offered, as a turn whose

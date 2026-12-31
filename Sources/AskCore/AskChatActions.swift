@@ -1,20 +1,26 @@
 public import AskActions
+public import Foundation
 
 /// What a chat can do for the reader when they ask it to, beside answering
 /// (`AskDomain.chatActions`).
 ///
 ///     var chatActions: AskChatActions? { AskChatActions(Library.actions) }
 ///
-/// Each request the model would get is first read on the device: a question
-/// goes to the chat as it always did, and an order becomes a card with one of
-/// these actions on it, which the reader confirms. `docs/ACTIONS.md` says what
-/// an action needs for that, and `docs/ARCHITECTURE.md` how the reading works.
+/// The screen has a list of them to choose from, with no model asked. And each
+/// request the model would get is first read on the device: a question goes to
+/// the chat as it always did, and an order becomes a card with one of these
+/// actions on it, which the reader confirms. `readsOrders` says for which
+/// readers. `docs/ACTIONS.md` says what an action needs for either, and
+/// `docs/ARCHITECTURE.md` how the reading works.
 nonisolated public struct AskChatActions: Sendable {
     /// The app's actions. The chat offers each of them, but for one that needs
     /// a thing the app doesn't say how to find (`AskNeed.found(by:)`).
     public let list: AskActionList
     /// What readers ask for and the chat can't do.
     public let uncovered: [AskUncoveredAction]
+    /// For which readers a request is read for an order. The list to choose
+    /// from is there for every reader, whatever this says.
+    public let readsOrders: AskOrderReading
 
     /// What the chat can do.
     ///
@@ -24,9 +30,75 @@ nonisolated public struct AskChatActions: Sendable {
     ///     model is held to a closed list, and one that is close to what was
     ///     asked draws it: name what is close and can't be done, such as
     ///     selling a book beside lending one. A few will do.
-    public init(_ list: AskActionList, uncovered: [AskUncoveredAction] = []) {
+    ///   - readsOrders: for which readers a request is read for an order:
+    ///     every one, unless you say otherwise.
+    public init(_ list: AskActionList, uncovered: [AskUncoveredAction] = [], readsOrders: AskOrderReading = .always) {
         self.list = list
         self.uncovered = uncovered
+        self.readsOrders = readsOrders
+    }
+}
+
+/// For which readers a chat with actions reads each request for an order
+/// (`AskChatActions.readsOrders`), by the language they use.
+///
+///     AskChatActions(Library.actions, readsOrders: .never)
+///     AskChatActions(Library.actions, readsOrders: .in("en", "de", "pt-BR"))
+///
+/// How well a request is read differs by language and by the app's own actions,
+/// so an app can start with the list to choose from alone, and turn the reading
+/// on in each language it has measured (`docs/EVALUATING.md`).
+///
+/// **The language is the reader's**, `Locale.current`'s, which is what the model
+/// that reads a request is told they use. AskKit never works out what language a
+/// question is in, here or for its answer: an English request on a phone in
+/// German is read where German is.
+///
+/// **Where a request isn't read**, the turn is what it is in a chat with no
+/// actions, and the model is told of none. "Undo that" in words goes with it,
+/// since that same reading is what tells it from a question: each card keeps
+/// its Undo.
+nonisolated public struct AskOrderReading: Sendable, Equatable {
+    /// The languages to read requests in, or nil for all.
+    let languages: [Locale.Language]?
+
+    /// Every request, whatever language the reader uses.
+    public static let always = AskOrderReading(languages: nil)
+
+    /// No request: the reader chooses from the list.
+    public static let never = AskOrderReading(languages: [])
+
+    /// The requests of readers who use one of these languages, each by its
+    /// identifier: "en", "pt-BR", "zh-Hans".
+    ///
+    /// One named without a region covers all of its regions, as "de" covers
+    /// German in Austria, and one named with a region covers that region alone,
+    /// or the countries in it, as "es-419" covers Latin America's.
+    /// A script counts always, and is the likeliest where you name none: "zh" is
+    /// "zh-Hans", and "zh-Hant" is a language of its own.
+    public static func `in`(_ identifiers: String...) -> AskOrderReading {
+        .in(identifiers.map(Locale.Language.init(identifier:)))
+    }
+
+    /// The same, from a list of languages.
+    public static func `in`(_ languages: [Locale.Language]) -> AskOrderReading {
+        AskOrderReading(languages: languages)
+    }
+
+    /// Whether the requests of a reader who uses `language` are read.
+    func covers(_ language: Locale.Language) -> Bool {
+        guard let languages else { return true }
+        return languages.contains { named in
+            guard named.isSpoken(as: language) else { return false }
+            guard let place = named.region, let readers = language.filledIn.region else { return true }
+            return place.holds(readers)
+        }
+    }
+
+    /// The identifiers named that are no language's, "jp" for Japanese among
+    /// them, which no reader uses.
+    var strangers: [String] {
+        (languages ?? []).filter { $0.filledIn.languageCode?.isISOLanguage != true }.map(\.minimalIdentifier)
     }
 }
 

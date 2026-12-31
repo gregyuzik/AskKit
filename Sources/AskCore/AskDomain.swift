@@ -871,11 +871,15 @@ nonisolated public protocol AskDomain: Sendable {
     ///
     ///     var chatActions: AskChatActions? { AskChatActions(Library.actions) }
     ///
-    /// **With one, each request is read on the device before the session gets
-    /// it**, by a short generation of its own. A question goes on to the
-    /// session, as in a domain without: give that one the tools it answers
-    /// from, and leave what changes anything to the list. An order is carried
-    /// to a card by code: the thing is found by the need's own lookup
+    /// **With one, the screen has a list of the actions to choose from**, with
+    /// no model asked.
+    ///
+    /// **And each request is read on the device before the session gets it**, by
+    /// a short generation of its own, for every reader or for those whose
+    /// language the app names (`AskChatActions.readsOrders`). A question goes on
+    /// to the session, as in a domain without: give that one the tools it
+    /// answers from, and leave what changes anything to the list. An order is
+    /// carried to a card by code: the thing is found by the need's own lookup
     /// (`AskNeed.found(by:)`), what the reader left out is asked for, and the
     /// card's action runs once they confirm it. `docs/ACTIONS.md` has the
     /// whole of it.
@@ -884,8 +888,7 @@ nonisolated public protocol AskDomain: Sendable {
     /// them, go on working beside it.
     ///
     /// Read for each request, so it can change with what the app can do, such
-    /// as for a setting this device lacks. While it says the same, the session
-    /// that reads the next request can be made ready ahead of it.
+    /// as for a setting this device lacks.
     var chatActions: AskChatActions? { get }
 
     /// An answer the app can give without a model: small talk, or a starter on

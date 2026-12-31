@@ -321,7 +321,8 @@ and undoes what the card names (`AskProposal.undoes`).
 **Reading words needs the on-device model**, whichever model answers the questions. Without it every request goes to
 the chat's model as in a domain with no actions, which offers nothing, and the list below is the way to an action. A
 question asked with a photo, one of your starters and
-"Another pick" aren't read, and an App Intent's one-shot question never is.
+"Another pick" aren't read, and an App Intent's one-shot question never is. Which readers' requests are read
+[is yours to say](#the-list-first-and-words-by-language).
 [ARCHITECTURE.md](ARCHITECTURE.md#an-order) says how it works and what it was measured to do, and
 [EVALUATING.md](EVALUATING.md#orders) how to ask your own actions of it.
 
@@ -374,6 +375,43 @@ nonisolated extension LibraryActions {
     }
 }
 ```
+
+#### The list first, and words by language
+
+How well a request is read differs by language, and by what your own actions are called. So a chat can start with the
+list alone, and have requests read in each language once you have asked your own actions of it there:
+
+```swift
+nonisolated extension LibraryActions {
+    /// The list to choose from, and no request read for an order.
+    var toChooseFrom: AskChatActions { AskChatActions(all, readsOrders: .never) }
+
+    /// The same list, and requests read in the languages they were read well in.
+    var forMeasuredLanguages: AskChatActions {
+        AskChatActions(all, uncovered: forChat.uncovered, readsOrders: .in("en", "de", "ja"))
+    }
+}
+```
+
+1. **Start with the list alone**, `.never`. `uncovered` is for the reading, so the list needs none.
+2. **Measure**, on a domain that gives `.always` whatever the app gives: a request in a language you leave out isn't
+   read there either. [EVALUATING.md](EVALUATING.md#orders) says how, with a `locale` on each sample.
+3. **Name the languages that did well**, with `.in(…)`. With nothing said, requests are read for every reader.
+
+**The language is the reader's**, `Locale.current`'s, which is what the model that reads a request is told they use.
+AskKit never works out what language a question is in, here or for its answer, so an English request on a phone in
+German is read where you name German. "de" covers German in Austria too, "pt-BR" is Brazil's alone, and "es-419" is
+Spanish in each country of Latin America. The two ways of writing Chinese are apart: "zh-Hans", which "zh" means, and
+"zh-Hant".
+
+**Where requests aren't read, a question is answered as in a chat with no actions**: nothing runs ahead of it, the
+model is told of none, and your own tools go on offering their cards. So there:
+
+- **An order in words offers nothing** unless a tool of yours does. The chat's model answers it in its own words, and
+  the "Choose an action" chip isn't under that answer: only the reading can tell that something can't be done here.
+  Where no model can answer, the chip is there as before.
+- **"Undo that" in words doesn't undo**, since the same reading is what tells it from a question. Undo is on each
+  change's own card, for one chosen from the list as for any other.
 
 #### A tool that offers one
 

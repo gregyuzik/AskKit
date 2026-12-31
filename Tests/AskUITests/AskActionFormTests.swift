@@ -551,6 +551,9 @@ import Testing
         #expect(!makeStore(domain: domain, asker: ScriptedAsker()).offersActions(opens: false))
         domain.chatActions = AskChatActions(AskActionList { Self.clear })
         #expect(makeStore(domain: domain, asker: ScriptedAsker()).offersActions(opens: false))
+        // The list is there whether or not a request in words is read.
+        domain.chatActions = AskChatActions(AskActionList { Self.clear }, readsOrders: .never)
+        #expect(makeStore(domain: domain, asker: ScriptedAsker()).offersActions(opens: false))
     }
 
     @Test func noModelLeadsToTheListAndAnyOtherFailureDoesnt() async {

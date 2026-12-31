@@ -582,7 +582,8 @@ public actor AskEngine<Domain: AskDomain> {
 
     /// `ask(_:mode:images:scope:)`, with what the screen knows of the request
     /// beside its words. A domain with `AskDomain.chatActions` reads each
-    /// request for an order first; for any other this changes nothing.
+    /// request for an order first, in the languages it says to
+    /// (`AskChatActions.readsOrders`); for any other this changes nothing.
     ///
     /// - Parameters:
     ///   - isStarter: the app wrote it, such as a starter
@@ -997,14 +998,16 @@ public actor AskEngine<Domain: AskDomain> {
 
     /// What the request comes to where it is an order (`AskOrderTaker`), or nil
     /// where it is the session's to answer. Nil at once for a domain with no
-    /// actions.
+    /// actions, and for one that has no order read in the reader's language.
     private func order(in turn: AskEngineTurn<Row>, onDevice: Bool) async throws -> AskOrderStep? {
         // What the app asked is asked of the chat's next request alone, however
         // that one is read.
         let question = turn.mode.joinsThread ? asked : nil
         if turn.mode.joinsThread { asked = nil }
         guard let actions = domain.chatActions, !actions.isEmpty else { return nil }
-        if let why = AskPickReport.Skip(of: turn, onDevice: onDevice) {
+        // The language the pick's instructions would open with (`AskPicker.instructions`).
+        let language = (setup.locale ?? .current).language
+        if let why = AskPickReport.Skip(of: turn, for: actions, language: language, onDevice: onDevice) {
             log.pick(AskPickReport(outcome: .skipped(why), duration: .zero))
             return nil
         }

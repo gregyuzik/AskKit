@@ -176,6 +176,16 @@ nonisolated extension LibraryActions {
     }
 }
 
+nonisolated extension LibraryActions {
+    /// The list to choose from, and no request read for an order.
+    var toChooseFrom: AskChatActions { AskChatActions(all, readsOrders: .never) }
+
+    /// The same list, and requests read in the languages they were read well in.
+    var forMeasuredLanguages: AskChatActions {
+        AskChatActions(all, uncovered: forChat.uncovered, readsOrders: .in("en", "de", "ja"))
+    }
+}
+
 struct LendButton: View {
     let book: String
     let borrower: String
@@ -260,6 +270,14 @@ nonisolated struct BookEntityQuery: EntityQuery {
         #expect(need?.canBeFound == true && actions.lend.needs.last?.question == "Who is it going to?")
         #expect(actions.forChat.uncovered.map(\.id) == ["sell", "buy"])
         #expect(actions.forChat.list.actions.count == 5 && actions.forChat.uncovered.first?.line == nil)
+    }
+
+    /// The list is the same whoever's requests are read.
+    @Test func theListComesFirst() {
+        let actions = LibraryActions(library: Library())
+        #expect(actions.forChat.readsOrders == .always && actions.toChooseFrom.readsOrders == .never)
+        #expect(actions.forMeasuredLanguages.readsOrders == .in("en", "de", "ja"))
+        #expect(actions.toChooseFrom.list.actions.map(\.id) == actions.forMeasuredLanguages.list.actions.map(\.id))
     }
 
     /// What the list in the chat shows, and what a form in it starts from.
