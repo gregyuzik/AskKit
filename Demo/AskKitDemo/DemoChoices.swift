@@ -132,13 +132,13 @@ struct DemoChoicesSection: View {
             DemoRow.all.compactMap { row in part[row.id].map { line(row.title, $0) } }
         }
         return each(values.ratings) { "\($0): \($1) of 5" } + each(values.notes) { "\($0): “\($1)”" }
-            + each(values.purchases) { "\($0), bought on \($1.day)" }
+            + each(values.purchases) { "\($0), bought on \($1.day.shown)" }
             + each(values.occasions) { "\($0) is good for \($1.map { $0.name.lowercased() }.formatted(.list(type: .and)))" }
             + each(values.rests) { "\($0) rests until \($1.formatted(date: .abbreviated, time: .omitted))" }
             + (values.bag.isEmpty ? [] : ["In the bag: " + values.bag.compactMap { DemoRow.withID($0)?.title }.formatted(.list(type: .and))])
             + (values.order == .year ? [] : ["Sorted \(values.order.name.lowercased())"]) + (values.dailyPick ? ["A pick every day"] : [])
-            + (values.quietHours.map { ["Quiet from \($0.from) to \($0.until)"] } ?? [])
-            + (values.pickTime.map { ["The daily pick at \($0)"] } ?? [])
+            + (values.quietHours.map { ["Quiet from \($0.from.shown) to \($0.until.shown)"] } ?? [])
+            + (values.pickTime.map { ["The daily pick at \($0.shown)"] } ?? [])
             + (values.loanLength.map { ["Loans of \($0.formatted(.units(allowed: [.weeks], width: .wide)))"] } ?? [])
     }
 }

@@ -77,6 +77,7 @@ nonisolated struct DemoLibraryActions: Sendable {
                 DemoRow.all.filter { loans.loans[$0.id] != nil }.map(\.thing)
             },
             summary: { DemoRow.withID($0).map { "Mark \($0.displayTitle) as returned" } },
+            refusal: { @MainActor _ in loans.loans.isEmpty ? "Nothing is out on loan." : nil },
             change: { @MainActor id in
                 guard loans.loans[id] != nil else { return .unchanged("\(Self.title(id)) isn't out on loan.") }
                 return .changed("\(Self.title(id)) is back.", undo: loans.change(id, to: nil))
@@ -170,10 +171,10 @@ nonisolated struct DemoLibraryActions: Sendable {
             guide: "set what something is good for: a trip, a quiet evening, guests, a gift",
             systemImage: "hand.thumbsup",
             needs: .all(Self.thing, .optional(.choices("occasions", DemoChoices.Occasion.allCases) { $0.name }.asking("What is it good for?"))),
-            summary: { id, occasions in "\(Self.title(id)): good for \(Self.shown(occasions))" },
+            summary: { id, occasions in "\(Self.title(id)): \(Self.shown(occasions))" },
             button: { _ in "Set Occasions" },
             change: { @MainActor id, occasions in
-                change(\.occasions, of: id, to: occasions, "\(Self.title(id)): good for \(Self.shown(occasions)).")
+                change(\.occasions, of: id, to: occasions, "\(Self.title(id)): \(Self.shown(occasions)).")
             },
             undo: { @MainActor (change: DemoThingChange<[DemoChoices.Occasion]>) in choices.undo(change.value, of: \.occasions[change.thing]) }
         )
@@ -217,7 +218,7 @@ nonisolated struct DemoLibraryActions: Sendable {
     var sort: AskAction<DemoChoices.Order, AskRewrite<DemoChoices.Order>> {
         AskAction(
             id: "sort", title: "Sort the library", guide: "sort the library by title, year or kind", systemImage: "arrow.up.arrow.down",
-            needs: .choice("order", DemoChoices.Order.allCases) { $0.name },
+            needs: .choice("order", DemoChoices.Order.allCases) { $0.name }.asking("How should it be sorted?"),
             summary: { "Sort the library \($0.name.lowercased())" },
             get: { @MainActor in choices.values.order }, set: { @MainActor in choices.set(\.order, to: $0) },
             line: { "Sorted \($0.name.lowercased())." }
@@ -227,7 +228,7 @@ nonisolated struct DemoLibraryActions: Sendable {
     var dailyPick: AskAction<Bool, AskRewrite<Bool>> {
         AskAction(
             id: "dailyPick", title: "Daily pick", guide: "turn the daily pick on or off", systemImage: "sparkles",
-            needs: .onOff(), summary: { "Turn the daily pick \($0 ? "on" : "off")" },
+            needs: .onOff(), summary: { "Turn the daily pick \($0 ? "on" : "off")" }, button: { $0 ? "Turn On" : "Turn Off" },
             get: { @MainActor in choices.values.dailyPick }, set: { @MainActor in choices.set(\.dailyPick, to: $0) },
             line: { $0 ? "A pick comes every day." : "No more daily picks." }
         )
@@ -236,16 +237,16 @@ nonisolated struct DemoLibraryActions: Sendable {
     var pickTime: AskAction<AskClockTime, AskRewrite<AskClockTime>> {
         AskAction(
             id: "pickTime", title: "Time of the daily pick", guide: "set when the daily pick comes", systemImage: "clock",
-            needs: .time("time"), summary: { "Send the daily pick at \($0)" }, button: { _ in "Set Time" },
+            needs: .time("time"), summary: { "Send the daily pick at \($0.shown)" }, button: { _ in "Set Time" },
             get: { @MainActor in choices.values.pickTime ?? DemoChoices.usualPickTime },
-            set: { @MainActor in choices.set(\.pickTime, to: $0) }, line: { "The daily pick comes at \($0)." }
+            set: { @MainActor in choices.set(\.pickTime, to: $0) }, line: { "The daily pick comes at \($0.shown)." }
         )
     }
 
     var loanLength: AskAction<Duration, AskRewrite<Duration>> {
         AskAction(
             id: "loanLength", title: "Length of a loan", guide: "set how long books are lent for", systemImage: "hourglass",
-            needs: .length("length", oneOf: DemoChoices.loanLengths), summary: { "Lend for \($0.shown)" }, button: { _ in "Set Length" },
+            needs: .length("length", oneOf: DemoChoices.loanLengths), summary: { "Make loans last \($0.shown)" }, button: { _ in "Set Length" },
             get: { @MainActor in choices.values.loanLength ?? DemoChoices.loanLengths[1] },
             set: { @MainActor in choices.set(\.loanLength, to: $0) }, line: { "Books are lent for \($0.shown)." }
         )
@@ -258,8 +259,8 @@ nonisolated struct DemoLibraryActions: Sendable {
             guide: "set the hours with no notifications",
             systemImage: "bell.slash",
             needs: .hours("hours"),
-            summary: { "Quiet from \($0.from) to \($0.until)" },
-            change: { @MainActor hours in .changed("Quiet from \(hours.from) to \(hours.until).", undo: choices.set(\.quietHours, to: hours)) },
+            summary: { "Quiet from \($0.from.shown) to \($0.until.shown)" },
+            change: { @MainActor hours in .changed("Quiet from \(hours.from.shown) to \(hours.until.shown).", undo: choices.set(\.quietHours, to: hours)) },
             undo: { @MainActor (hours: AskRewrite<AskHours?>) in choices.undo(hours, of: \.quietHours) }
         )
         .startingFrom { @MainActor in choices.values.quietHours }
@@ -273,7 +274,7 @@ nonisolated struct DemoLibraryActions: Sendable {
     }
 
     private static func shown(_ occasions: [DemoChoices.Occasion]?) -> String {
-        occasions.map { $0.map { $0.name.lowercased() }.formatted(.list(type: .and)) } ?? "nothing in particular"
+        occasions.map { "good for " + $0.map { $0.name.lowercased() }.formatted(.list(type: .and)) } ?? "no occasions set"
     }
 
     private static func title(_ id: String) -> String { DemoRow.withID(id)?.displayTitle ?? "It" }
@@ -298,8 +299,18 @@ nonisolated private extension DemoRow {
     var thing: AskThing { AskThing(id, title, detail: year.formatted(.number.grouping(.never))) }
 }
 
-nonisolated private extension AskDay {
+nonisolated extension AskDay {
     var shown: String { start()?.formatted(date: .long, time: .omitted) ?? description }
+}
+
+nonisolated extension AskClockTime {
+    /// As the reader's clock shows it, which its `description` isn't.
+    var shown: String {
+        let midnight = Date(timeIntervalSinceReferenceDate: 0)
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.timeZone = .gmt
+        return midnight.addingTimeInterval(Double(hour * 60 + minute) * 60).formatted(style)
+    }
 }
 
 nonisolated private extension Duration {

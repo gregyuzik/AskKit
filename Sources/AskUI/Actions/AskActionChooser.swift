@@ -70,15 +70,19 @@ private struct AskActionRow: View {
     var body: some View {
         Button(action: onChoose) {
             Label {
-                AskTitledLines(title: action.title, line: refusal ?? action.detail)
+                AskTitledLines(title: action.title, line: refusal ?? action.detail, isRefused: refusal != nil)
             } icon: {
-                Image(systemName: action.systemImage)
+                if refusal == nil {
+                    Image(systemName: action.systemImage)
+                } else {
+                    Image(systemName: action.systemImage).askDeemphasizedText()
+                }
             }
             .contentShape(.rect)
         }
         // The text's own first level, as a chat's row is (`AskEarlierChatButton`).
         .tint(HierarchicalShapeStyle.primary)
-        .askRowButton()
+        .askRowButton(isRefused: refusal != nil)
         .disabled(refusal != nil)
         .accessibilityIdentifier(AskAccessibility.actionRow)
     }
@@ -87,28 +91,45 @@ private struct AskActionRow: View {
 extension View {
     /// A button that is the whole of its row. A list draws one as the row on
     /// iOS and visionOS, and on the Mac as a push button stretched across it.
-    func askRowButton() -> some View {
-        #if os(macOS)
-        buttonStyle(.plain)
-        #else
-        self
-        #endif
+    ///
+    /// Disabled because the app refuses it (`isRefused`), it draws itself: the
+    /// system dims the whole of a disabled button, and the line in this one is
+    /// why it can't be chosen, which is there to be read.
+    @ViewBuilder
+    func askRowButton(isRefused: Bool) -> some View {
+        if isRefused {
+            buttonStyle(AskRefusedRowButtonStyle())
+        } else {
+            #if os(macOS)
+            buttonStyle(.plain)
+            #else
+            self
+            #endif
+        }
     }
+}
+
+private struct AskRefusedRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
 /// A row's title with a quieter line under it.
 struct AskTitledLines: View {
     let title: String
     let line: String?
+    /// Whether the app refuses it, and `line` is why.
+    var isRefused = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title)
+            if isRefused {
+                Text(title).askDeemphasizedText()
+            } else {
+                Text(title)
+            }
             if let line {
                 Text(line)
                     .font(.subheadline)
-                    // Its own gray, which a row that can't be chosen doesn't
-                    // dim: the line is why it can't.
                     .askDeemphasizedText()
             }
         }

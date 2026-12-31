@@ -12,6 +12,8 @@ struct AskNeedControl: View {
     /// What the value is asked with, which names the control.
     let question: String
 
+    @Environment(\.timeZone) private var timeZone
+
     var body: some View {
         switch need.kind {
         case .thing, .things:
@@ -39,7 +41,6 @@ struct AskNeedControl: View {
             }
         case .day:
             DatePicker(question, selection: day, displayedComponents: .date)
-                .environment(\.timeZone, .gmt)
         case .time:
             AskTimePicker(title: question, time: value?.text.flatMap(AskClockTime.init) ?? .nextHour) { choose(.text($0.description)) }
         case .hours:
@@ -117,13 +118,13 @@ struct AskNeedControl: View {
 
     // MARK: - A day, and hours
 
-    /// The day as the picker has one, at midnight in a zone with no summer
-    /// time, in which it is read back.
+    /// The day as the picker has one, a moment of it where the reader is: the
+    /// picker marks today, which in another zone can be another day.
     private var day: Binding<Date> {
         Binding {
-            (value?.text.flatMap(AskDay.init) ?? AskDay(.now)).start(in: .gmt) ?? .now
+            (value?.text.flatMap(AskDay.init) ?? AskDay(.now, in: timeZone)).start(in: timeZone) ?? .now
         } set: {
-            choose(.text(AskDay($0, in: .gmt).description))
+            choose(.text(AskDay($0, in: timeZone).description))
         }
     }
 

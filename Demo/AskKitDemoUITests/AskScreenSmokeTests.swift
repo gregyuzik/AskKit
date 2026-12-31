@@ -2670,6 +2670,27 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         wait(element(Ids.proposalOutcome, in: app), label: "Saved your review of The Dispossessed.")
     }
 
+    /// An answer that says something can't be done in the chat has the way to
+    /// what can be under it.
+    @MainActor
+    func testWhatCantBeDoneLeadsToTheList() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = [DemoLaunchArgument.hidesTips, DemoLaunchArgument.freshHistory, DemoLaunchArgument.scriptedStream]
+        app.launch()
+        ask("Sell The Peregrine.", in: app)
+        XCTAssertTrue(element(Ids.starters, in: app).waitForNonExistence(timeout: uiTimeout), "The first screen, which has one too, is gone.")
+        let chip = app.buttons[Ids.chooseAction]
+        XCTAssertTrue(chip.waitForExistence(timeout: turnTimeout))
+        chip.tap()
+        XCTAssertTrue(element(Ids.actionList, in: app).waitForExistence(timeout: uiTimeout))
+        app.buttons[Ids.actionsClose].tap()
+
+        ask("What are my oldest books?", in: app)
+        XCTAssertTrue(element(Ids.followUps, in: app).waitForExistence(timeout: turnTimeout))
+        XCTAssertFalse(chip.exists, "An answer to a question has none.")
+    }
+
     /// Press a shortcut, after one that does nothing: the simulated keyboard
     /// goes a few seconds after its last key, and the first key that brings it
     /// back reaches no app.

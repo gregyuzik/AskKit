@@ -71,7 +71,8 @@ struct AskActionThings: View {
         let isChosen = chosen.contains { $0.id == candidate.id }
         let isOneTooMany = limit.map { chosen.count >= $0 } == true && !isChosen
         return AskChoiceRow(
-            title: candidate.thing.title, line: candidate.refusal ?? candidate.thing.detail, isChosen: isChosen
+            title: candidate.thing.title, line: candidate.refusal ?? candidate.thing.detail, isChosen: isChosen,
+            isRefused: candidate.refusal != nil && !isChosen
         ) {
             guard limit == nil else { return form.toggle(candidate.thing, for: need) }
             form.choose([candidate.thing], for: need)
@@ -95,12 +96,14 @@ struct AskChoiceRow: View {
     let title: String
     let line: String?
     let isChosen: Bool
+    /// Whether it can't be chosen, and `line` is why.
+    var isRefused = false
     let onTap: () -> Void
 
     var body: some View {
         Button(action: onTap) {
             HStack {
-                AskTitledLines(title: title, line: line)
+                AskTitledLines(title: title, line: line, isRefused: isRefused)
                 if isChosen {
                     Image(systemName: "checkmark")
                         .foregroundStyle(.tint)
@@ -111,7 +114,7 @@ struct AskChoiceRow: View {
             .contentShape(.rect)
         }
         .foregroundStyle(.primary)
-        .askRowButton()
+        .askRowButton(isRefused: isRefused)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
