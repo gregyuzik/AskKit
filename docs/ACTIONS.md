@@ -290,8 +290,9 @@ What the chat needs of an action:
   a thing has a nickname, or where there are too many to list. One found is put on the card, a few are offered to choose
   from, and with none the chat says it couldn't find it. So never return the nearest. An action with a thing
   that can't be found is left out of the chat, and the log says so.
-- **Say what it is where its id doesn't.** The model chooses from the ids, each with its `guide`, or its title where
-  it has none. "mark a book as lent" is a good guide: a few plain English words, and none that name another action.
+- **Say what it is where its id doesn't.** The model chooses from the ids, each with its `guide` and then its title,
+  which has the words your readers ask for it in. "mark a book as lent" is a good guide: a few plain English words, and
+  none that name another action.
 - **A question for what is missing.** "Lend Dune" has no borrower, so the chat asks for one. `asking(_:)` is your
   question. Without it AskKit asks its own, such as "For how long?", with the choices under it where there are
   only a few.
@@ -303,6 +304,11 @@ Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rule
 and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too.
 "Mute it", "and Emma too" and "turn it off again" are about what the last answer or card was about. Asked for two
 changes at once, the chat offers the first and says that another takes another request.
+
+**"Undo that" and "undo everything" work with nothing more from you.** The chat answers with a card that names the
+last change still standing, or every one this chat made, and a yes to it undoes each as its own card's Undo does. A
+thread you draw yourself over `AskEngine` hands in what can be undone (`ask(_:mode:images:scope:isStarter:undoable:)`)
+and undoes what the card names (`AskProposal.undoes`).
 
 **It needs the on-device model**, whichever model answers the questions. Without it every request goes to the chat's
 model as in a domain with no actions, which offers nothing. A question asked with a photo, one of your starters and

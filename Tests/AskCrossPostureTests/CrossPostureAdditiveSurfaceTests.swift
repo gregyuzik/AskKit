@@ -28,6 +28,17 @@ import AskUI
         #expect(engine.domain.brand.title == SurfaceDomain.title)
     }
 
+    /// What a thread of the host's own says of a request beside its words, and
+    /// a stream it lets go of: both off any actor. No app's card is one that
+    /// undoes others.
+    @Test func aRequestIsAskedWithWhatCanBeUndone() async {
+        let status = await MainActor.run { AskModelStatus() }
+        let engine = AskEngine(domain: SurfaceDomain(), seam: SurfaceSeam(status: status), log: SurfaceQuietSink())
+        let card = AskProposal(title: "Mark Dune as lent", actionLabel: "Lend")
+        _ = engine.ask("Undo that.", mode: .conversation, images: [], scope: nil, isStarter: false, undoable: [card])
+        #expect(card.undoes.isEmpty)
+    }
+
     /// A domain that declares its tools in groups writes no `makeTools(_:)`,
     /// whose default gives none, and a group built with its defaults is
     /// offered on every tier and in every session: both read off any actor.

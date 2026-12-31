@@ -322,7 +322,7 @@ nonisolated enum AskAnnouncement {
     /// where one or more of them weren't.
     static var notAllUndone: String {
         String(
-            localized: "Not all of these changes were undone. Each one's own card says what happened.",
+            localized: "Not all of these changes were undone. Each one's card says what happened.",
             bundle: #bundle,
             comment: "Line on a card in Ask that lists several changes the reader made in this chat, after they chose Undo on it and the app could not put back one or more of them. Each change has a card of its own higher up in the chat, which says why. Also spoken by VoiceOver."
         )

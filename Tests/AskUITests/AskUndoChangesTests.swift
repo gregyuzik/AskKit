@@ -821,6 +821,31 @@ import Testing
         await store.flushProposal()
         #expect(store.proposalPhase(for: turn) == .done("Undone") && chat.phases[0] == .undone(Self.back))
     }
+
+    /// New Chat with the first of two undone: the other is left alone. Opened
+    /// again, the card says so and takes a yes for the one that is left.
+    @Test func undoEverythingStopsWithItsChatAndCanGoOn() async throws {
+        let chat = try await chat(lending: ["The Peregrine", "Rumours"])
+        defer { chat.remove() }
+        let (store, host) = (chat.store, chat.domain.undone.log)
+        host.parks.withLock { $0 = true }
+        _ = try await undo(Array(store.turns), in: chat)
+        await host.isParked()
+        host.parks.withLock { $0 = false }
+        store.startOver()
+        host.release()
+        await store.flushProposal()
+        await store.flushPersistence()
+        #expect(asked(host) == ["Rumours"])
+
+        await store.openThread(try #require(store.history.first))
+        let card = try #require(store.turns.last)
+        #expect(chat.phases == [.done(Self.lent), .undone(Self.back), .failed(AskAnnouncement.notAllUndone, canRetry: true)])
+        store.confirmProposal(card)
+        await store.flushProposal()
+        #expect(asked(host) == ["Rumours", "The Peregrine"])
+        #expect(store.proposalPhase(for: card) == .done("Undone"))
+    }
 }
 
 #endif
