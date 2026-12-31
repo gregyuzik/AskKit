@@ -801,6 +801,57 @@ import Testing
         #expect(!follow.isGliding)
     }
 
+    /// The turn's height, which asks for the glide, may be reported before the
+    /// scroll view's. A frame between the two finds the thread at the end it
+    /// had before the growth, which is no place to stop: nothing asks again
+    /// for a growth already asked for.
+    ///
+    /// The numbers are an answer's follow-ups landing on an iPhone 18 Pro
+    /// simulator, which rested their own 64 pt short of its end. In one case the
+    /// growth finds no glide under way, and in the others one that has just
+    /// set off or just arrived.
+    @Test(arguments: [nil, 0, 1])
+    func aGlideIsNotOverUntilTheGrowthThatAskedForItIsReported(framesBefore: Int?) {
+        let now: TimeInterval = 100
+        let follow = AskScrollFollow()
+        follow.streamingChanged(true, at: now)
+        var thread = AskThreadGeometry(contentHeight: 838, containerHeight: 619, insetTop: 116, offset: 103)
+        follow.geometryChanged(thread, at: now)
+        if let framesBefore {
+            follow.glideToEnd()
+            _ = glide(follow, through: &thread, frames: framesBefore, at: now)
+        }
+
+        follow.glideToEnd()
+        let early = glide(follow, through: &thread, frames: 1, at: now + 0.1)
+        thread.contentHeight = 902
+        follow.geometryChanged(thread, at: now + 0.15)
+        let late = glide(follow, through: &thread, at: now + 0.15)
+
+        #expect(early == [103])
+        #expect(late.last == 167, "\(late)")
+        #expect(thread.distanceFromContentFoot == 0)
+        #expect(!follow.isGliding)
+    }
+
+    /// Before the frame that would find a glide's end where it was, the
+    /// reader's own step up is still theirs.
+    @Test func aStepUpFromAGlidesEndIsTheReaders() {
+        let now: TimeInterval = 100
+        let follow = onAPhone(at: now)
+        var thread = Self.sample(distanceFromContentFoot: 0)
+        follow.geometryChanged(thread, at: now)
+        follow.glideToEnd()
+        _ = glide(follow, through: &thread, frames: 1, at: now)
+        #expect(follow.isGliding)
+
+        thread.offset -= 120
+        follow.geometryChanged(thread, at: now + 0.02)
+        #expect(!follow.isGliding)
+        #expect(!follow.isAtFoot)
+        #expect(follow.glideStep(after: 1.0 / 60) == nil)
+    }
+
     /// A question sent with the keyboard up: the follow-ups go and the wait row
     /// comes before the glide's first frame, and the scroll view has moved the
     /// thread meanwhile. Set off from where it was asked for, the glide's first
@@ -835,6 +886,8 @@ import Testing
         follow.glideToEnd(atOnce: true)
         let end = Self.sample(distanceFromContentFoot: 0).visibleTop
         #expect(follow.isGliding)
+        #expect(follow.glideStep(after: 1.0 / 60) == end)
+        follow.geometryChanged(Self.sample(distanceFromContentFoot: 0), at: now)
         #expect(follow.glideStep(after: 1.0 / 60) == end)
         #expect(!follow.isGliding)
     }

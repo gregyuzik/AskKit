@@ -33,6 +33,15 @@ import AppKit
 /// glide was asked for, brought it back up 222 pt, the follow read that as the
 /// reader scrolling up, and the thread rested there, the follow-ups under the
 /// composer.
+///
+/// **And to where the end is a frame later too.** The growth a glide is asked
+/// for with is the last turn's own height, which may be known before the scroll
+/// view reports its content's: traced there, 36 to 98 ms before on a busy
+/// phone, with one frame between them. That frame finds the thread at the end
+/// it had, and a glide that was over with it left the follow-ups' 64 pt under
+/// the composer, since the growth had been asked for already. So a glide is
+/// over at a frame that finds the end where the one before did, both of them
+/// since it was last asked for.
 nonisolated struct AskThreadGlide {
     /// Critically damped, so it never passes the end and pulls the newest line
     /// back off the bottom edge. Long enough that an answer's tiles are carried
@@ -50,8 +59,15 @@ nonisolated struct AskThreadGlide {
     private(set) var offset: CGFloat?
     /// In points a second, positive down the thread.
     private(set) var velocity: CGFloat = 0
-    /// Whether the last step put the thread at its end.
+    /// The end the last step put the thread at, or nil while it is on its way.
+    private var reached: CGFloat?
+    /// Whether the glide is over: the last two steps found the same end, and
+    /// put the thread there.
     private(set) var hasArrived = false
+
+    /// Whether the last step put the thread at its end, which the next one may
+    /// find further on.
+    var isAtEnd: Bool { reached != nil }
 
     /// Whether the first step goes the whole way: Reduce Motion takes the
     /// position without the travel (house rule 8).
@@ -60,6 +76,10 @@ nonisolated struct AskThreadGlide {
     init(atOnce: Bool = false) {
         goesAtOnce = atOnce
     }
+
+    /// Asked for again on the way, by a growth the scroll view may not have
+    /// reported yet.
+    mutating func askedAgain() { reached = nil }
 
     /// Moves on by one frame toward `end` from `place`, where the thread is,
     /// and answers with where that puts it.
@@ -80,11 +100,13 @@ nonisolated struct AskThreadGlide {
                 value: &next, velocity: &velocity, target: end, deltaTime: min(seconds, Self.longestStep)
             )
         }
-        hasArrived = goesAtOnce || (abs(end - next) < 0.5 && abs(velocity) < 30)
-        if hasArrived {
+        let isThere = goesAtOnce || (abs(end - next) < 0.5 && abs(velocity) < 30)
+        if isThere {
             next = end
             velocity = 0
         }
+        hasArrived = isThere && reached.map { abs(end - $0) < 0.5 } ?? false
+        reached = isThere ? end : nil
         offset = next
         return next
     }
