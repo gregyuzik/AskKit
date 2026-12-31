@@ -65,10 +65,6 @@ struct AskChipRow: View {
     /// The chip that takes VoiceOver's focus once "Don't Suggest This" has
     /// taken the one that had it, until it has.
     @State private var chipToFocus: AskChipFocus?
-    /// The app's language: a starter written in it reads in its direction,
-    /// as a follow-up the model wrote opens on a Latin name as often as an
-    /// answer does (`AskWritingDirection`).
-    @Environment(\.locale) private var locale
 
     /// A line of a chip's words as the text size scales it: `.subheadline`,
     /// 20 pt at the default size.
@@ -200,7 +196,7 @@ struct AskChipRow: View {
                 Button {
                     onTap(starter)
                 } label: {
-                    Text(AskWritingDirection.directed(starter.text, in: locale))
+                    AskDirectedText(starter.text)
                         .font(.subheadline)
                         // **Wraps rather than truncates.** A starter is a
                         // whole question. Held to one line, it would put

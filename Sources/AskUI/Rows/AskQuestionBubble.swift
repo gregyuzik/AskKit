@@ -51,9 +51,6 @@ struct AskQuestionBubble: View {
     /// Where the bubble is in the thread's content
     /// (`AskScrollFollow.threadContent`), each time that changes.
     private let onPlaced: ((CGRect) -> Void)?
-    /// The app's language: a question asked in it reads in its direction, one
-    /// that opens on a Latin name included (`AskWritingDirection`).
-    @Environment(\.locale) private var locale
 
     init(
         question: String,
@@ -111,7 +108,7 @@ struct AskQuestionBubble: View {
     }
 
     private var words: some View {
-        Text(AskWritingDirection.directed(question, in: locale))
+        AskDirectedText(question)
             .font(.body)
             // **Menu-bearing, not selectable.** Copy Question, Copy Answer, Edit &
             // Resend and Ask Again reach a reader's touch through this

@@ -429,7 +429,10 @@ nonisolated struct AskOrderDesk: Sendable {
     /// that. A card never has the opposite of what is in force for that reason
     /// alone: it has what was read from the request.
     private nonisolated(nonsending) func already(_ order: AskOrder) async -> String? {
-        let said = order.values.filter { name, _ in order.action.needs.contains { $0.name == name && !$0.isThing } }
+        // What it is about, a thing and which of its alerts, is no change.
+        let said = order.values.filter { name, _ in
+            !order.action.startsAfter.contains(name) && order.action.needs.contains { $0.name == name && !$0.isThing }
+        }
         let isOn = order.action.needs.lazy.filter { $0.kind == .onOff }.compactMap { need in
             if case .flag(let isOn) = said[need.name] { isOn } else { nil }
         }.first

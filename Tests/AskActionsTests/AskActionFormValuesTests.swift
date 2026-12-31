@@ -178,6 +178,46 @@ struct AskActionFormValuesTests {
         #expect(await none.valuesNow(for: request).isEmpty)
     }
 
+    /// A thing, and which of its fields: nothing is read before both are chosen.
+    @Test func aThirdValueStartsFromTheTwoBeforeIt() async {
+        let action = AskAction<(String, Shelf.Theme, String?), Never>(
+            id: "edit", title: "Edit", systemImage: "pencil",
+            needs: .all(.thing("book"), .choice("field", Shelf.Theme.allCases) { $0.rawValue }, .optional(.text("text", upTo: 9))), opens: .sheet
+        )
+        let list = AskActionList {
+            action
+                .startingFrom { book, field in field == .plain ? "\(book) now" : nil }
+                .suggesting { (book: String, field: Shelf.Theme) in "\(book) \(field.rawValue)" }
+        }
+        func values(_ values: [String: AskActionValue]) async -> [[String: AskActionValue]] {
+            let request = AskActionRequest(action: "edit", values: values)
+            return [await list.valuesNow(for: request), await list.valuesSuggested(for: request)]
+        }
+        #expect(await values(["book": .text("dune")]) == [[:], [:]])
+        #expect(await values(["field": .text("plain")]) == [[:], [:]])
+        #expect(await values(["book": .text("dune"), "field": .text("plain")]) == [["text": .text("dune now")], [:]])
+        #expect(await values(["book": .text("dc"), "field": .text("night")]) == [[:], ["text": .text("dc night")]])
+        #expect(await values(["book": .text("dune"), "field": .text("night")]) == [[:], [:]], "It is longer than the action takes.")
+        #expect(list["edit"]?.startsAfter == ["book", "field"])
+    }
+
+    /// Whichever of the two is said first.
+    @Test func aSuggestionIsMadeWhereNothingIsThere() async {
+        for lend in [
+            shelf.lend.suggesting { _ in "Ben" }.startingFrom { @MainActor [shelf] in shelf.books[$0]?.borrower },
+            shelf.lend.startingFrom { @MainActor [shelf] in shelf.books[$0]?.borrower }.suggesting { _ in "Ben" }
+        ] {
+            shelf.books["emma"]?.borrower = "Ana"
+            let list = AskActionList { lend }
+            #expect(await list.valuesSuggested(for: AskActionRequest(action: "lend", values: ["book": .text("dune")])) == ["borrower": .text("Ben")])
+            #expect(await list.valuesSuggested(for: AskActionRequest(action: "lend", values: ["book": .text("emma")])).isEmpty)
+        }
+        let alone = AskActionList { shelf.lend.suggesting { _ in "Ben" } }
+        #expect(await alone.valuesSuggested(for: AskActionRequest(action: "lend", values: ["book": .text("dune")])) == ["borrower": .text("Ben")])
+        #expect(await alone.valuesNow(for: AskActionRequest(action: "lend", values: ["book": .text("dune")])).isEmpty)
+        #expect(await alone.valuesSuggested(for: AskActionRequest(action: "gone")).isEmpty)
+    }
+
     @Test func anActionOnNoThingStartsFromWhatTheAppSays() async throws {
         let quiet = AskAction<AskHours, Never>(id: "quiet", title: "Quiet Hours", systemImage: "moon", needs: .hours("hours"), opens: .page)
         let hours = AskHours(from: try #require(AskClockTime(hour: 22, minute: 0)), until: try #require(AskClockTime(hour: 7, minute: 0)))

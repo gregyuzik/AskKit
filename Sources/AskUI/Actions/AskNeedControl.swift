@@ -110,10 +110,28 @@ struct AskNeedControl: View {
         isWhole && range.upperBound - range.lowerBound <= 30
     }
 
+    /// None until the reader has stepped to one, and back to none from the
+    /// lowest where none will do. A way with no step left is dimmed.
     private func stepper(_ range: ClosedRange<Double>) -> some View {
-        Stepper(value: Binding { value?.number ?? range.lowerBound } set: { choose(.number($0)) }, in: range, step: 1) {
-            LabeledContent(question) { Text(value?.number ?? range.lowerBound, format: .number).monospacedDigit() }
-        }
+        let number = value?.number
+        let toNone: (() -> Void)? = number != nil && need.isOptional ? { choose(nil) } : nil
+        return Stepper(
+            label: {
+                LabeledContent(question) {
+                    if let number { Text(number, format: .number).monospacedDigit() } else { unchosen }
+                }
+            },
+            onIncrement: Self.next(after: number, up: true, in: range).map { next in { choose(.number(next)) } },
+            onDecrement: Self.next(after: number, up: false, in: range).map { next in { choose(.number(next)) } } ?? toNone
+        )
+    }
+
+    /// The number a step up or down from `number` leads to, or nil where there
+    /// is none. From none it is up to the lowest.
+    nonisolated static func next(after number: Double?, up: Bool, in range: ClosedRange<Double>) -> Double? {
+        guard let number else { return up ? range.lowerBound : nil }
+        let next = up ? number + 1 : number - 1
+        return range.contains(next) ? next : nil
     }
 
     // MARK: - A day, and hours

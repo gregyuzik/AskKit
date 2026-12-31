@@ -18,10 +18,12 @@ struct AskActionThings: View {
     @State private var query = ""
     /// The things, or nil until the app has listed them.
     @State private var candidates: [AskActionForm.Candidate]?
+    @State private var titlePlace = AskActionTitle.Place()
 
     var body: some View {
         let shown = candidates?.filter { AskActionSearch.finds(query, in: [$0.thing.title, $0.thing.detail]) } ?? []
         List {
+            AskActionTitle(form.action.title, place: $titlePlace)
             if !shown.isEmpty || need.isOptional {
                 Section {
                     if need.isOptional, query.isEmpty { none }
@@ -44,10 +46,7 @@ struct AskActionThings: View {
             }
         }
         .searchable(text: $query)
-        .navigationTitle(form.action.title)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .askActionTitle(form.action.title, place: $titlePlace)
         .toolbar {
             if leadsOn, limit != nil {
                 ToolbarItem(placement: .confirmationAction) {
@@ -126,7 +125,12 @@ struct AskContinueButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text("Continue", bundle: #bundle, comment: "Button at the top of a form where the reader has filled in what an action needs, such as which book to lend and to whom. The next step shows what will be done, to confirm.")
+            let title = Text("Continue", bundle: #bundle, comment: "Button at the top of a form where the reader has filled in what an action needs, such as which book to lend and to whom. The next step shows what will be done, to confirm.")
+            // The system dims it while it is disabled, but not in a host that
+            // sets a text color at its root: the label wears that at full
+            // strength, enabled or not. A quieter level of the same color says
+            // it in both.
+            if isEnabled { title } else { title.foregroundStyle(.tertiary) }
         }
         .disabled(!isEnabled)
         .accessibilityIdentifier(AskAccessibility.actionContinue)

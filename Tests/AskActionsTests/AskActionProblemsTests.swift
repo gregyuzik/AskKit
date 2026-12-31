@@ -98,6 +98,28 @@ struct AskActionProblemsTests {
         #expect(await kinds(rating(change: { _ in .changed("Rated.", undo: 5) }, undo: undo)) == [.changedNothing])
     }
 
+    /// A check has nothing to undo: it is right where it leaves everything as it
+    /// was, and named where it doesn't, or keeps an undo.
+    @Test func aCheckHasToLeaveEverythingAsItWas() async {
+        let shelf = shelf
+        func kinds(_ change: @escaping @MainActor @Sendable () -> AskChange<Int>) async -> [AskActionProblem.Kind] {
+            let list = AskActionList {
+                AskAction(
+                    id: "check", title: "Check", systemImage: "checkmark", needs: .nothing,
+                    change: { @MainActor _ in change() }, undo: { @MainActor (_: Int) in .undone })
+            }
+            let sample = AskActionSample(changingNothing: AskActionRequest(action: "check"))
+            return await list.problems(with: [sample], reading: { shelf.books }).map(\.kind)
+        }
+        #expect(await kinds { .unchanged("All there.") }.isEmpty)
+        #expect(await kinds { shelf.books["dune"]?.rating = 4; return .unchanged("All there.") } == [.changedSomething])
+        #expect(await kinds { .changed("All there.", undo: 4) } == [.changedSomething])
+
+        let opening = await shelf.actions.problems(
+            with: [AskActionSample(changingNothing: shelf.statistics.request())], reading: { shelf.books })
+        #expect(opening.first { $0.action == "statistics" }?.kind == .sample)
+    }
+
     @Test func aSampleThatShowsNothingIsNamed() async {
         let shelf = shelf
         let problems = await shelf.actions.problems(

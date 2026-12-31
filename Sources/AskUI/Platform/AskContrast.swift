@@ -201,11 +201,10 @@ nonisolated struct AskOnAccent: ShapeStyle {
 /// `.borderedProminent`'s is `.primary` already, but `.glassProminent` dims
 /// its own to about 2:1.
 ///
-/// **visionOS keeps the style's own white label.** The first screen's button
-/// is a platter there with no fill of the accent (`askGlassButton`), where
-/// black would be black on a dark platter. The confirmation card's is filled
-/// with the accent, as elsewhere, and its white isn't judged on it: on the
-/// system blue it reads, and on a yellow it doesn't.
+/// **Only on a button that is filled with the accent.** visionOS's first screen
+/// has one that isn't, a platter (`askGlassButton`), and black would be black on
+/// a dark one, so it goes without this there. The confirmation card's is filled
+/// on every platform.
 ///
 /// Text on a fill of the accent over the screen, such as the question bubble,
 /// is `AskOnFill`, held to the same 4.5:1 on the fill as it is worn, opacity
@@ -243,13 +242,8 @@ struct AskOnAccentLabel: ViewModifier {
 
     /// Whether the words on `accent` are black rather than the style's white:
     /// where white falls under text's 4.5:1 on it and black does better.
-    /// Never on visionOS (the type's note says why).
     nonisolated static func isBlack(on accent: AskContrast.RGB) -> Bool {
-        #if os(visionOS)
-        false
-        #else
         AskContrast.prefersBlack(on: accent, minimum: AskGlassForeground.text)
-        #endif
     }
 }
 

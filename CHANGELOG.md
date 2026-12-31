@@ -59,6 +59,11 @@ hand-offs say that they were opened, as before.
 - **`AskAction.refusing(_:)`** adds a check of the app's to an action written elsewhere, in the reader's words: a chat's
   setting, whose own `refusal` is written for the model, can say that notifications are off before a form turns a
   reminder on.
+- **`AskAction.startingFrom(_:)` can read two choices**, a thing and which of its fields, and a form follows both
+  until the reader writes. An empty form is no order to clear what the app couldn't read or the form can't show.
+- **`AskAction.suggesting(_:)`**, what a form starts from where nothing is in force, such as hours for a schedule that
+  is off. It can be gone on with as it stands. `AskActionList.valuesSuggested(for:)` reads it for a form of a host's
+  own.
 - **`AskAction.offering(_:from:)`**, what a text is chosen from for the thing chosen: the grades a coin has, where a
   comic has others. The form lists them in place of a field to type in, and `AskActionList.choicesNow(for:)` reads
   them for a form of a host's own. `AskChoice` has a public `init(_:_:)`.
@@ -85,7 +90,8 @@ hand-offs say that they were opened, as before.
   for a list. `AskTimeWords.duration(in:now:)` reads one from the reader's words.
 - **`AskActionsTesting`**, for a test target: it runs each of an app's actions, undoes it, and names any that doesn't
   put things back, writes over a later change, is refused before everything it needs is known though it can be done,
-  or has no sample.
+  or has no sample. An action that only checks something, or opens a page on the web, has a sample that says it
+  changes nothing (`AskActionSample(changingNothing:)`), and is named if it does.
 - **An action on a card.** `AskToolContext.offer(_:from:)` offers one, `AskActionList.perform(_:)` and `undo(_:of:)`
   are a domain's `performWithUndo(_:)` and `undo(_:of:)`, and `AskPerformed(_:)` takes what a sheet's action did.
   Both take a request as well as a card, for a card an earlier version of the app saved, and `AskSetting.action`
@@ -170,6 +176,14 @@ hand-offs say that they were opened, as before.
 - **On Vision Pro a card's second button can be read.** Not Now and Undo were white on white, and so were Show
   Options and the button that opens a card's sheet again; Try Again was filled with a tint the host set. They have
   the system's own look there now. iPhone, iPad and Mac are as they were.
+- **And so can its main button on a light accent.** White on a yellow is black now, and black on any accent white falls
+  short on, the system blue included, as on the other platforms.
+- **In an Arabic or a Hebrew app a card reads as the question over it does.** A title that opens on a Latin name and
+  goes on in the app's language read left to right on the card, and right to left in the bubble. So do the lines of
+  the list of actions and of its forms.
+- **A form in the list of actions shows the whole of its title on iPhone and iPad**, on as many lines as it takes: the
+  bar cut a long one, in German or at a large text size. Its Continue is dim while it can't be used, in an app that
+  sets a text color at its root too, and a number to step to opens on none in place of the lowest.
 - **On Vision Pro a button lights once as the reader looks at it.** The suggested questions, the composer's
   buttons, the evidence line and AskKit's other plain buttons lit twice, once in their own shape and once
   4 points outside it, so they shone too bright.

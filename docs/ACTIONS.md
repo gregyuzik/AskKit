@@ -395,14 +395,32 @@ screen and under an answer that says something can't be done here, and from the 
 
 There is nothing to write for one action. The form comes from its `needs`: a switch, a menu, a date, and for a
 thing a list to search, whose rows have an `AskThing`'s `detail` under its title. What `refusing` and `refusal:` say
-is said there, ahead of the card. Five things make it read well:
+is said there, ahead of the card. Six things make it read well:
 
 - **A thing has to be listed.** `found(among:)` lists it and finds it, from one closure; where you wrote
   `found(by:)`, add `listed(by:)`. An action that needs a thing nothing lists is left out of the list, and one with
   a thing it can do without is asked for without it.
 - **`AskActionSection` gives the list its sections**, in your order. They change nothing else.
-- **`startingFrom(_:)` says what is there now**, so that a form opens on it: the title a new one replaces. A setting
-  written with `get:` needs none.
+- **`startingFrom(_:)` says what is there now**, so that a form opens on it: the title a new one replaces. A form
+  left as it opened changes nothing and can't be gone on with. A setting written with `get:` needs none. Where the
+  value depends on two choices, a thing and which of its fields, the closure takes both. The form asks again when
+  either changes, and keeps what the reader has written themselves:
+
+```swift
+        .startingFrom { @MainActor book, field in library.details[book]?[field] }
+```
+
+  An action whose value is `.optional` needs it most. Return nil where nothing is there, or where you can't read what
+  is: a form that is empty for that reason is no order to clear it, and only a reader who clears the field gives one.
+  Without `startingFrom` a field left empty is a value left out.
+- **`suggesting(_:)` says what to start from where nothing is there**: hours for a schedule that is off. It isn't in
+  force, so the reader can go on with it as it stands:
+
+```swift
+        .startingFrom { @MainActor in library.quietHours }
+        .suggesting { AskHours("22:00-07:00") }
+```
+
 - **`offering(_:from:)` lists what a text can be for the thing chosen**: the grades a coin has, where a comic has
   others. The form has them to choose from, and a field to type in for a thing with none. Refuse what isn't one of
   them all the same, since a request can hold any text.
@@ -559,6 +577,10 @@ thing in between and checks that the undo leaves that alone. It also asks as a m
 and with one value known, and names an action that is refused then though it can be done. An action with no
 sample is a problem too, so the test fails when someone adds one and forgets it. The list's own mistakes, such
 as two actions with one id, or with one name and nothing to tell them apart, are named as well.
+
+An action that opens something in the app with nothing to undo has `AskActionSample(opening:)`. One that runs and
+changes nothing, a check or a page on the web, has `AskActionSample(changingNothing:)`: it is run once, and named if
+anything you read has changed or if it kept an undo. It does run, so have it reach nothing outside the test.
 
 ## What is saved
 

@@ -583,10 +583,13 @@ struct AskFirstScreen<Mark: View>: View {
                     Text(nothingToAskAction.label)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
+                        #if !os(visionOS)
                         // The style's white, or black where white falls
                         // under 4.5:1 on the accent, and `.primary` in a Mac
                         // window that isn't active (`AskOnAccentLabel`).
+                        // visionOS's button isn't filled with the accent.
                         .modifier(AskOnAccentLabel(accent: actionAccent))
+                        #endif
                 }
                 .askGlassButton()
                 #if !os(visionOS)

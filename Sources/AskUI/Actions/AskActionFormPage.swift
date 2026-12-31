@@ -10,8 +10,11 @@ struct AskActionFormPage: View {
     let form: AskActionForm
     let onContinue: () -> Void
 
+    @State private var titlePlace = AskActionTitle.Place()
+
     var body: some View {
         Form {
+            AskActionTitle(form.action.title, place: $titlePlace)
             ForEach(form.needs, id: \.name) { need in
                 AskNeedSection(form: form, need: need)
             }
@@ -21,10 +24,7 @@ struct AskActionFormPage: View {
         }
         .formStyle(.grouped)
         .accessibilityIdentifier(AskAccessibility.actionForm)
-        .navigationTitle(form.action.title)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .askActionTitle(form.action.title, place: $titlePlace)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 AskContinueButton(isEnabled: form.canGoOn, action: onContinue)
@@ -33,7 +33,7 @@ struct AskActionFormPage: View {
         .disabled(form.isGoingOn)
         // Asked as each value changes, and once for a run of keystrokes.
         .task(id: form.values) {
-            if form.isRead { try? await Task.sleep(for: .milliseconds(250)) }
+            if form.isRead || form.isBeingTyped { try? await Task.sleep(for: .milliseconds(250)) }
             guard !Task.isCancelled else { return }
             await form.settle()
         }

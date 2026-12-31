@@ -26,7 +26,7 @@ struct AskProposalLine: View {
     @AccessibilityFocusState private var isFocused: Bool
 
     var body: some View {
-        Text(verbatim: Self.words(for: proposal))
+        AskDirectedText(Self.words(for: proposal))
             .font(.subheadline)
             // Whole at every text size: it is what says nothing has changed.
             .fixedSize(horizontal: false, vertical: true)

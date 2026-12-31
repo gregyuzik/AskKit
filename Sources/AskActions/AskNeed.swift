@@ -19,16 +19,20 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
     /// aren't: one that doesn't fit, or one the app's own check refuses
     /// (`refusing(_:)`).
     private let check: nonisolated(nonsending) @Sendable ([String: AskActionValue]) async -> AskActionFailure?
-    /// The first of several values apart from the rest, or nil where there is
-    /// only one.
-    private var split: Split?
+    /// Several values one by one, or none where there is only one.
+    private var members: [Member] = []
 
-    /// Several values as the first of them and the rest, each handed over with
-    /// its type gone.
-    private struct Split: Sendable {
-        let writeFirst: @Sendable (any Sendable) -> [String: AskActionValue]?
-        let readFirst: @Sendable ([String: AskActionValue]) -> (any Sendable)?
-        let writeRest: @Sendable ([any Sendable]) -> [String: AskActionValue]?
+    /// One of several values, with its type gone. It can be several itself.
+    private struct Member: Sendable {
+        let names: Set<String>
+        let write: @Sendable (any Sendable) -> [String: AskActionValue]?
+        let read: @Sendable ([String: AskActionValue]) -> (any Sendable)?
+
+        init<Each>(_ need: AskNeed<Each>) {
+            names = Set(need.parts.map(\.name))
+            write = { ($0 as? Each).map(need.write) }
+            read = { need.read($0) }
+        }
     }
 
     fileprivate init(
@@ -68,14 +72,24 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
     /// isn't one of these: what was asked for whole, or nothing.
     func input(of values: [String: AskActionValue]) -> Value? { hasOnlyItsOwn(values) ? read(values) : nil }
 
-    /// `first`, the first of several values, alone.
-    func values(ofFirst first: some Sendable) -> [String: AskActionValue]? { split?.writeFirst(first) }
+    /// `some`, those of several values from the one at `index` on, in order.
+    func values(of some: [any Sendable], from index: Int = 0) -> [String: AskActionValue]? {
+        guard members.count >= index + some.count else { return nil }
+        var values: [String: AskActionValue] = [:]
+        for (member, value) in zip(members.dropFirst(index), some) {
+            guard let written = member.write(value) else { return nil }
+            values.merge(written) { $1 }
+        }
+        return values
+    }
 
-    /// The first of several values, where `values` hold it.
-    func first<First>(in values: [String: AskActionValue], as type: First.Type) -> First? { split?.readFirst(values) as? First }
+    /// The one of several values at `index`, where `values` hold it.
+    func value<Each>(at index: Int, in values: [String: AskActionValue], as type: Each.Type) -> Each? {
+        members.indices.contains(index) ? members[index].read(values) as? Each : nil
+    }
 
-    /// `rest`, every value after the first, in order.
-    func values(ofRest rest: [any Sendable]) -> [String: AskActionValue]? { split?.writeRest(rest) }
+    /// The names of the first `count` of several values.
+    func names(ofFirst count: Int) -> Set<String> { members.prefix(count).reduce(into: []) { $0.formUnion($1.names) } }
 
     /// Why nothing can be done with `values`, which may leave some out, or nil
     /// where it can.
@@ -107,7 +121,7 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
             guard let value = read(values) else { return nil }
             return await why(value).map { AskActionFailure(.refused, line: $0) }
         })
-        need.split = split
+        need.members = members
         return need
     }
 
@@ -131,7 +145,7 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
             },
             write: write, read: read, check: check
         )
-        need.split = split
+        need.members = members
         return need
     }
 }
@@ -363,10 +377,7 @@ nonisolated extension AskNeed {
                 return await second.check(values)
             }
         )
-        both.split = AskNeed<(First, Second)>.Split(
-            writeFirst: { ($0 as? First).map(first.write) }, readFirst: { first.read($0) },
-            writeRest: { ($0.first as? Second).map(second.write) }
-        )
+        both.members = [Member(first), Member(second)]
         return both
     }
 
@@ -388,13 +399,7 @@ nonisolated extension AskNeed {
                 return await third.check(values)
             }
         )
-        all.split = AskNeed<(First, Second, Third)>.Split(
-            writeFirst: { ($0 as? First).map(first.write) }, readFirst: { first.read($0) },
-            writeRest: { rest in
-                guard rest.count == 2, let second = (rest[0] as? Second).map(second.write), let third = (rest[1] as? Third).map(third.write) else { return nil }
-                return second.merging(third) { $1 }
-            }
-        )
+        all.members = [Member(first), Member(second), Member(third)]
         return all
     }
 }

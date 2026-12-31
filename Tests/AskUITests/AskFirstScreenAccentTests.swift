@@ -28,8 +28,7 @@ import Testing
 
     /// **The host's accent reaches the label's judgment.** Set in the
     /// environment, as `AskScreen` sets it, it is what the label's color is
-    /// worked out on: white on the navy, and black on the yellow where the
-    /// accent fills the button.
+    /// worked out on: white on the navy, and black on the yellow.
     @Test func theScreensAccentIsWhatTheLabelIsJudgedOn() {
         var environment = EnvironmentValues()
         environment.askFirstScreenAccent = navy
@@ -37,11 +36,7 @@ import Testing
         #expect(!AskOnAccentLabel.isBlack(on: AskContrast.RGB(environment.askFirstScreenAccent.resolve(in: environment))))
 
         environment.askFirstScreenAccent = yellow
-        #if os(visionOS)
-        #expect(!AskOnAccentLabel.isBlack(on: AskContrast.RGB(environment.askFirstScreenAccent.resolve(in: environment))))
-        #else
         #expect(AskOnAccentLabel.isBlack(on: AskContrast.RGB(environment.askFirstScreenAccent.resolve(in: environment))))
-        #endif
     }
 }
 

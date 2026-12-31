@@ -43,17 +43,20 @@ final class AskActionForm {
     /// The app has been asked about the thing chosen, or about what the form
     /// opened with: until it has, the other values are the last thing's.
     private(set) var isRead = false
-    /// What the action would change, as it is now, as far as the form can show
-    /// it.
-    private var now: [String: AskActionValue] = [:]
-    /// All of it, so that a value too long to show isn't taken for none. Nil
-    /// where the app doesn't say (`AskActionList.allNow(for:)`).
-    private var allNow: [String: AskActionValue]?
+    /// What the form opens on, as far as it can show it: what is there now, or
+    /// what the app suggests where nothing is.
+    private var opening: [String: AskActionValue] = [:]
+    /// What is there now, all of it, so that a value too long to show isn't
+    /// taken for none, and never what is only suggested. Nil where the app
+    /// doesn't say, or couldn't (`AskActionList.start(for:)`).
+    private var inForce: [String: AskActionValue]?
     /// What the app has to choose a text from, by its need's name, for the thing
     /// chosen (`AskActionList.choicesNow(for:)`).
     private var offered: [String: [AskChoice]] = [:]
     /// The names of what the reader chose, which nothing read later replaces.
-    @ObservationIgnored private var chosen: Set<String> = []
+    private var chosen: Set<String> = []
+    /// The value that changed last is typed, so the next key may follow at once.
+    @ObservationIgnored private(set) var isBeingTyped = false
     /// The app's actions as they are now.
     @ObservationIgnored private let actions: () -> AskChatActions?
     /// Puts the card on the thread, and says whether it is there.
@@ -78,12 +81,12 @@ final class AskActionForm {
     }
 
     /// How the form asks for `need`: as its kind says, or as one of a few where
-    /// the app has some for the thing chosen. What is there now stays among
+    /// the app has some for the thing chosen. What the form opened on stays among
     /// them, though the app would offer it no more.
     func kind(of need: AskAnyNeed) -> AskNeedKind {
         guard let offered = offered[need.name] else { return need.kind }
-        guard case .text(let now) = now[need.name], !offered.contains(where: { $0.id == now }) else { return .choice(offered) }
-        return .choice(offered + [AskChoice(now, now)])
+        guard case .text(let text) = opening[need.name], !offered.contains(where: { $0.id == text }) else { return .choice(offered) }
+        return .choice(offered + [AskChoice(text, text)])
     }
 
     // MARK: - Choosing
@@ -96,21 +99,36 @@ final class AskActionForm {
         refused[name] = nil
         gone[name] = nil
         refusal = nil
-        if let need = needs.first(where: { $0.name == name }), whatIsNowDepends(on: need) { isRead = false }
+        guard let need = needs.first(where: { $0.name == name }) else { return }
+        isBeingTyped = need.kind.isText
+        if formStartsAnew(with: need) {
+            isRead = false
+            letGoOfWhatWasCleared()
+        }
     }
 
-    /// Whether another choice for `need` can change what the action starts from
-    /// (`AskAction.startingFrom(_:)`): its first value, or a thing. Not text,
-    /// which changes with each key.
-    private func whatIsNowDepends(on need: AskAnyNeed) -> Bool {
-        if case .text = need.kind { return false }
-        return needs.count > 1 && (need.kind.isThing || need.name == action.needs.first?.name)
+    /// Whether another choice for `need` can change what the rest of the form
+    /// opens on (`AskAction.startingFrom(_:)`), or what it offers: one the
+    /// action is about, its first value, or a thing. A first text the app reads
+    /// nothing for isn't, since it changes with each key.
+    private func formStartsAnew(with need: AskAnyNeed) -> Bool {
+        if action.startsAfter.contains(need.name) { return true }
+        return needs.count > 1 && !need.kind.isText && (need.kind.isThing || need.name == action.needs.first?.name)
+    }
+
+    /// Forgets what the reader left empty of the rest: it was cleared of what
+    /// they were on, and would clear what the next one has, unseen.
+    private func letGoOfWhatWasCleared() {
+        chosen = chosen.filter { values[$0] != nil || action.startsAfter.contains($0) }
     }
 
     /// Chooses these things for the need of this name: the one, or all of
     /// several.
     func choose(_ things: [AskThing], for need: AskAnyNeed) {
         self.things[need.name] = things
+        // None is a choice too, where the form showed none for want of what is
+        // there.
+        chosen.insert(need.name)
         choose(need.kind.value(of: things), for: need.name)
     }
 
@@ -136,26 +154,26 @@ final class AskActionForm {
 
     // MARK: - What the app says of it
 
-    /// Reads what the action would change, for the values the reader hasn't
-    /// chosen, and what the app refuses of those there are. The form asks each
-    /// time one changes.
+    /// Reads what the action would change, or what the app suggests, for the
+    /// values the reader hasn't chosen, and what the app refuses of those there
+    /// are. The form asks each time one changes.
     func settle() async {
         guard let list = actions()?.list else { return }
         let read = request
-        let allNow = await list.allNow(for: read)
-        let now = (allNow ?? [:]).filter { name, value in needs.contains { $0.name == name && $0.takes(value) } }
-        let thingsNow = await things(in: now)
+        let (inForce, suggested) = await list.start(for: read)
+        let opening = action.fitting(inForce ?? [:]).merging(action.fitting(suggested)) { now, _ in now }
+        let openingThings = await things(in: opening)
         let offered = await list.choicesNow(for: read)
         guard !Task.isCancelled, read == request else { return }
-        (self.now, self.allNow) = (now, allNow)
+        (self.opening, self.inForce) = (opening, inForce)
         self.offered = offered
         letGoOfWhatIsntOffered()
         for need in needs where !chosen.contains(need.name) {
             if need.kind.isThing {
-                things[need.name] = thingsNow[need.name]
-                values[need.name] = need.kind.value(of: thingsNow[need.name] ?? [])
+                things[need.name] = openingThings[need.name]
+                values[need.name] = need.kind.value(of: openingThings[need.name] ?? [])
             } else {
-                let value = now[need.name] ?? (need.isOptional ? nil : need.kind.opensOn)
+                let value = opening[need.name] ?? (need.isOptional ? nil : need.kind.opensOn)
                 if values[need.name] != value { values[need.name] = value }
             }
         }
@@ -206,22 +224,28 @@ final class AskActionForm {
     }
 
     /// Whether the card can be asked for: everything the action can't do
-    /// without is there, nothing is refused, and it would change something.
+    /// without is there, nothing is refused, and it would change something the
+    /// reader can see.
     var canGoOn: Bool { !isGoingOn && isReady }
 
     private var isReady: Bool {
-        isRead && refused.isEmpty && refusal == nil && !changesNothing
+        isRead && refused.isEmpty && refusal == nil && !changesNothing && !clearsWhatIsUnseen
             && needs.allSatisfy { need in values[need.name].map(need.takes) ?? need.isOptional }
     }
 
-    /// Everything the app says it would change reads so already, where there is
-    /// nothing now and nothing is chosen among it.
+    /// Everything the action would change reads so already, where the app says
+    /// how that is now: an empty form where nothing is there, or where what is
+    /// there couldn't be read, is no order to clear it. Whatever else it is
+    /// about, a thing and which of its fields, isn't among what it changes.
     private var changesNothing: Bool {
-        guard let allNow else { return false }
-        return needs.allSatisfy { need in
-            // The thing it is done to isn't among what it changes.
-            allNow[need.name] == values[need.name] || allNow[need.name] == nil && need.kind.isThing && !need.isOptional
-        }
+        guard action.saysWhatIsNow else { return false }
+        return needs.allSatisfy { action.startsAfter.contains($0.name) || inForce?[$0.name] == values[$0.name] }
+    }
+
+    /// There is something now that the form can't show, such as a text longer
+    /// than the action takes, and the reader hasn't said what becomes of it.
+    private var clearsWhatIsUnseen: Bool {
+        needs.contains { values[$0.name] == nil && inForce?[$0.name] != nil && !chosen.contains($0.name) }
     }
 
     private var request: AskActionRequest { AskActionRequest(action: action.id, values: values) }
@@ -324,6 +348,8 @@ extension AskActionForm: nonisolated Hashable {
 }
 
 nonisolated extension AskNeedKind {
+    var isText: Bool { if case .text = self { true } else { false } }
+
     /// These things as a request keeps them, or nil for none.
     func value(of things: [AskThing]) -> AskActionValue? {
         guard let first = things.first else { return nil }
@@ -332,12 +358,11 @@ nonisolated extension AskNeedKind {
 
     /// What a control for it shows before the reader has touched it, so what is
     /// on screen is what goes on the card. Nil for one that shows nothing
-    /// chosen: a thing, a choice, text, or a number to type, whose lowest is
-    /// seldom the one meant, and is a price of nothing.
+    /// chosen: a thing, a choice, text, or a number, whose lowest is seldom the
+    /// one meant: one star, or a price of nothing.
     var opensOn: AskActionValue? {
         switch self {
         case .onOff: .flag(true)
-        case .number(let range, let isWhole): AskNeedControl.isStepped(range, isWhole: isWhole) ? .number(range.lowerBound) : nil
         case .length(let range): .length(AskLengthUnit.opensOn(range))
         case .day: .text(AskDay(.now).description)
         case .time: .text(AskClockTime.nextHour.description)

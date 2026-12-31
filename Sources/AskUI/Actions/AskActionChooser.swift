@@ -123,12 +123,12 @@ struct AskTitledLines: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if isRefused {
-                Text(title).askDeemphasizedText()
+                AskDirectedText(title).askDeemphasizedText()
             } else {
-                Text(title)
+                AskDirectedText(title)
             }
             if let line {
-                Text(line)
+                AskDirectedText(line)
                     .font(.subheadline)
                     .askDeemphasizedText()
             }

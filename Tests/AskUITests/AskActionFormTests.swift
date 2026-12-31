@@ -92,6 +92,34 @@ import Testing
             .startingFrom { @MainActor [self] in .some(notes[$0]) }
         }
 
+        nonisolated enum Field: String, CaseIterable, Codable { case place, source }
+
+        var fields = ["dune place": "Attic", "dune source": "A market", "emma place": "Hall"]
+        /// Whether the app can read what is in a field.
+        var isUnlocked = true
+
+        /// One of a book's fields, which can be left empty.
+        nonisolated var edit: AskAction<(String, Field, String?), String> {
+            AskAction(
+                id: "edit", title: "Edit", systemImage: "pencil",
+                needs: .all(book, .choice("field", Field.allCases) { $0.rawValue }, .optional(.text("text"))),
+                change: { _, _, _ in .changed("Written.", undo: "") }, undo: { _ in .undone }
+            )
+            .startingFrom { @MainActor [self] book, field in isUnlocked ? fields["\(book) \(field.rawValue)"] : nil }
+        }
+
+        /// The hours nobody rings, where some are set.
+        var hours: AskHours?
+
+        nonisolated var silence: AskAction<AskHours, String> {
+            AskAction(
+                id: "silence", title: "Silence", systemImage: "bell.slash", needs: .hours("hours"),
+                change: { _ in .changed("Silent.", undo: "") }, undo: { _ in .undone }
+            )
+            .startingFrom { @MainActor [self] in hours }
+            .suggesting { AskHours("22:00-07:00") }
+        }
+
         var grades = ["dune": "Fine", "emma": "Loved", "hobbit": "Good"]
 
         /// A grade from a list of the book's own, or in the reader's words for
@@ -151,7 +179,17 @@ import Testing
                 clear
                 quiet
                 rate
+                edit
+                silence
+                stars
             }
+        }
+
+        nonisolated var stars: AskAction<(String, Int), String> {
+            AskAction(
+                id: "stars", title: "Stars", systemImage: "star", needs: .all(book, .number("stars", in: 1...5)),
+                change: { _, _ in .changed("Rated.", undo: "") }, undo: { _ in .undone }
+            )
         }
     }
 
@@ -302,8 +340,9 @@ import Testing
     }
 
     /// With nothing there and nothing written, there is nothing to go on with. A
-    /// note too long to show is something there, for the reader to clear.
-    @Test(arguments: [("dune", nil, true), ("emma", nil, false), ("hobbit", nil, true), ("emma", "New", true), ("dune", "Sandy", false)] as [(String, String?, Bool)])
+    /// note too long to show is something there, and a form that shows none of it
+    /// is no order to clear it.
+    @Test(arguments: [("dune", nil, true), ("emma", nil, false), ("hobbit", nil, false), ("emma", "New", true), ("dune", "Sandy", false)] as [(String, String?, Bool)])
     func nothingThereAndNothingWrittenChangesNothing(id: String, written: String?, goesOn: Bool) async throws {
         books.notes["hobbit"] = String(repeating: "a", count: 501)
         let form = try form("remark")
@@ -312,6 +351,113 @@ import Testing
         form.choose(written.map(AskActionValue.text), for: "note")
         await form.settle()
         #expect(form.canGoOn == goesOn)
+    }
+
+    @Test func whatCantBeShownIsClearedOnlyByTheReader() async throws {
+        books.notes["hobbit"] = String(repeating: "a", count: 501)
+        let form = try form("remark")
+        choose("hobbit", in: form)
+        await form.settle()
+        form.choose(.text("New"), for: "note")
+        form.choose(nil, for: "note")
+        await form.settle()
+        #expect(form.canGoOn)
+    }
+
+    // MARK: - What two choices say
+
+    private func choose(_ field: Books.Field, in form: AskActionForm) { form.choose(.text(field.rawValue), for: "field") }
+
+    /// Which field it is says what is there as much as which book does.
+    @Test func aFormFollowsBothChoicesItStartsFrom() async throws {
+        let form = try form("edit")
+        choose("dune", in: form)
+        await form.settle()
+        #expect(form.values["text"] == nil && !form.canGoOn)
+        for (field, text) in [(Books.Field.place, "Attic"), (.source, "A market")] {
+            choose(field, in: form)
+            #expect(!form.canGoOn, "What it says is the last field's.")
+            await form.settle()
+            #expect(form.values["text"] == .text(text) && !form.canGoOn)
+        }
+        choose("emma", in: form)
+        await form.settle()
+        #expect(form.values["text"] == nil && !form.canGoOn, "Nothing is there, and nothing was cleared.")
+        choose(.place, in: form)
+        await form.settle()
+        #expect(form.values["text"] == .text("Hall"))
+    }
+
+    @Test func whatWasWrittenStaysWhenAnEarlierChoiceChanges() async throws {
+        let form = try form("edit")
+        choose("dune", in: form)
+        choose(.place, in: form)
+        await form.settle()
+        form.choose(.text("Cellar"), for: "text")
+        choose(.source, in: form)
+        await form.settle()
+        #expect(form.values["text"] == .text("Cellar") && form.canGoOn)
+    }
+
+    /// Cleared for one field, it isn't cleared for the next.
+    @Test func whatWasClearedIsClearedOfThatFieldAlone() async throws {
+        let form = try form("edit")
+        choose("dune", in: form)
+        choose(.place, in: form)
+        await form.settle()
+        form.choose(nil, for: "text")
+        await form.settle()
+        #expect(form.canGoOn)
+        choose(.source, in: form)
+        await form.settle()
+        #expect(form.values["text"] == .text("A market") && !form.canGoOn)
+    }
+
+    /// A field the app can't read opens empty, and that is no order to clear it.
+    @Test func whatCouldntBeReadIsntCleared() async throws {
+        books.isUnlocked = false
+        let form = try form("edit")
+        choose("dune", in: form)
+        choose(.place, in: form)
+        await form.settle()
+        #expect(form.values["text"] == nil && !form.canGoOn)
+        form.choose(.text("Cellar"), for: "text")
+        await form.settle()
+        #expect(form.canGoOn)
+    }
+
+    // MARK: - What the app suggests
+
+    /// A suggestion can be gone on with as it stands, and what is in force
+    /// can't.
+    @Test func aSuggestionIsAChoiceAsItStands() async throws {
+        let form = try form("silence")
+        await form.settle()
+        #expect(form.values["hours"] == .text("22:00-07:00") && form.canGoOn)
+        #expect(await form.goOn())
+        #expect(cards.cards.first?.card.payload(as: AskActionRequest.self)?.values == ["hours": .text("22:00-07:00")])
+
+        books.hours = AskHours("23:00-06:00")
+        let set = try self.form("silence")
+        await set.settle()
+        #expect(set.values["hours"] == .text("23:00-06:00") && !set.canGoOn)
+    }
+
+    /// No number of stars is the one meant until the reader says so.
+    @Test func aNumberToStepToOpensOnNone() async throws {
+        let form = try form("stars")
+        choose("dune", in: form)
+        await form.settle()
+        #expect(form.values["stars"] == nil && !form.canGoOn)
+        form.choose(.number(1), for: "stars")
+        await form.settle()
+        #expect(form.canGoOn)
+    }
+
+    /// Up from none is the lowest, and an end has no way past it.
+    @Test(arguments: [(nil, true, 1), (nil, false, nil), (1, false, nil), (1, true, 2), (5, true, nil), (5, false, 4)] as [(Double?, Bool, Double?)])
+    func aStepStaysWithinTheRange(from number: Double?, up: Bool, to next: Double?) {
+        #expect(AskNeedControl.next(after: number, up: up, in: 1...5) == next)
     }
 
     /// What the action starts from can be a thing, which the form shows by its
@@ -551,7 +697,7 @@ import Testing
     // MARK: - What the list shows
 
     @Test func anActionOnThingsNobodyListsIsntOffered() {
-        #expect(AskChatActions(books.list).choosable(opens: true).map(\.id) == ["lend", "delete", "theme", "seasons", "note", "remark", "grade", "move", "goal", "clear", "quiet"])
+        #expect(AskChatActions(books.list).choosable(opens: true).map(\.id) == ["lend", "delete", "theme", "seasons", "note", "remark", "grade", "move", "goal", "clear", "quiet", "edit", "silence", "stars"])
     }
 
     @Test func onlyOneThingIsChosenByATap() throws {

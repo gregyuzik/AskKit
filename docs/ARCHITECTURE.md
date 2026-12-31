@@ -1425,10 +1425,20 @@ closes it by its binding once the card is there. Nobody has left until the sheet
 or they go back from the form: the content's `onDisappear` isn't the reader's.
 
 **A form opens on what is there now** (`AskAction.startingFrom(_:)`, or a setting's `get`), and a value the reader
-has chosen is never replaced by one read later. When they choose another thing, Continue waits until what is there now
-has been read for that one, so nothing read for the last goes on its card. What would change nothing can't be gone on
-with, a field left blank where nothing was included. What a text can be chosen from (`AskAction.offering(_:from:)`) is read with it, and a choice the next thing
-hasn't got is let go of.
+has chosen is never replaced by one read later. What is there can depend on two choices, a thing and which of its
+fields. When either changes, Continue waits until it has been read again, so nothing read for the last goes on the
+next one's card. What a text can be chosen from (`AskAction.offering(_:from:)`) is read with it, and a choice the
+next thing hasn't got is let go of.
+
+**An empty form is no order to clear.** What would change nothing can't be gone on with, a field left blank where
+nothing was included, and an app that couldn't read what is there says nothing is. Where something is there that the
+form can't show, such as a text longer than the action takes, the reader has to say what becomes of it. A field they
+cleared is cleared for the thing they were on: choosing another lets go of that, and keeps what they wrote. Where the
+app doesn't say what is there now, none of this is known, and an empty field is a value left out.
+
+**A suggestion is a choice as it stands** (`AskAction.suggesting(_:)`), since it isn't what is in force. It is asked
+for only where nothing is. A number to step to opens on none for the opposite reason: its lowest is a real rating or
+price, and nobody chose it.
 
 **The way in isn't the composer's.** A button in the question box would take width from the question and move with
 the keyboard. The bar's button is in one place on the first screen and in a running chat, and the menu bar has it
@@ -1852,8 +1862,9 @@ which for an answer's prose comes down to its first letter with a direction, so 
 paragraph that opens on a Latin name read left to right. Foundation's `AttributedString.WritingDirection`
 asks for the direction of the text's primary language, and the answer is asked for in the app's
 language, so in an app whose language reads right to left, each paragraph holding a letter of that
-language is marked right to left (`AskWritingDirection`, in the prose, the question over it, a chat's
-title, the follow-ups, the basis line and an App Intent's snippet); the rest are left to SwiftUI.
+language is marked right to left (`AskWritingDirection`, in the prose, the question over it, a card, a chat's
+title, the follow-ups, the basis line, the list of actions and an App Intent's snippet); the rest are left to
+SwiftUI. Outside the prose and the snippet, `AskDirectedText` draws them.
 NaturalLanguage can't name the primary language of such a paragraph: it calls vultyr's Arabic and
 Hebrew ones English at a probability of 1.00. The mark is an attribute, never a bidi character, since
 chunks, links, VoiceOver and Copy Answer count characters. The caret goes after the glyph the reading

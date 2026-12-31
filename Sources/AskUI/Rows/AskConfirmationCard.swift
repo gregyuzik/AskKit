@@ -98,7 +98,8 @@ nonisolated public enum AskProposalPhase: Equatable, Sendable {
 ///
 /// **Nothing here acts.** The buttons call back, the store asks the domain,
 /// and the card shows what came of it. The title and detail are the app's own
-/// words about its own rows (`AskProposal`), drawn verbatim.
+/// words about its own rows (`AskProposal`), drawn as they are, in the direction
+/// the bubble over them reads in (`AskDirectedText`).
 ///
 /// **Confirming forks on the proposal's kind, and the fork is here rather than
 /// in the store.** A `.perform` goes to `AskDomain.performWithUndo(_:)` by way
@@ -260,7 +261,7 @@ struct AskConfirmationCard: View {
                 title
             }
             if let detail = proposal.detail {
-                Text(verbatim: detail)
+                AskDirectedText(detail)
             }
         }
         .font(.subheadline)
@@ -268,7 +269,7 @@ struct AskConfirmationCard: View {
     }
 
     private var title: some View {
-        Text(verbatim: proposal.title)
+        AskDirectedText(proposal.title)
             .fontWeight(.semibold)
     }
 
@@ -287,7 +288,7 @@ struct AskConfirmationCard: View {
 
     private var confirmButton: some View {
         Button(action: confirm) {
-            Text(verbatim: proposal.actionLabel)
+            AskDirectedText(proposal.actionLabel)
                 // **Room to wrap**, as Try Again's label has it
                 // (`AskFailureRow`): the app's own words, which at an
                 // accessibility size can be wider than the column, where a
@@ -393,7 +394,7 @@ struct AskConfirmationCard: View {
     /// said so.
     private var openAgainButton: some View {
         Button { open(again: true) } label: {
-            Text(verbatim: proposal.actionLabel)
+            AskDirectedText(proposal.actionLabel)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -453,7 +454,7 @@ struct AskConfirmationCard: View {
         identifier: String = AskAccessibility.proposalOutcome
     ) -> some View {
         Label {
-            Text(verbatim: line)
+            AskDirectedText(line)
         } icon: {
             Image(systemName: systemImage)
         }
