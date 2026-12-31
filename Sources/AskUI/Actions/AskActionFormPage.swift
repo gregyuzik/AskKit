@@ -10,8 +10,11 @@ struct AskActionFormPage: View {
     let form: AskActionForm
     let onContinue: () -> Void
 
+    @State private var titlePlace = AskActionTitle.Place()
+
     var body: some View {
         Form {
+            AskActionTitle(form.action.title, place: $titlePlace)
             ForEach(form.needs, id: \.name) { need in
                 AskNeedSection(form: form, need: need)
             }
@@ -21,7 +24,7 @@ struct AskActionFormPage: View {
         }
         .formStyle(.grouped)
         .accessibilityIdentifier(AskAccessibility.actionForm)
-        .askActionTitle(form.action.title)
+        .askActionTitle(form.action.title, place: $titlePlace)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 AskContinueButton(isEnabled: form.canGoOn, action: onContinue)

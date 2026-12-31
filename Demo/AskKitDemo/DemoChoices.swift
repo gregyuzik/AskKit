@@ -181,12 +181,21 @@ struct DemoChoicesSection: View {
         }
     }
 
+    private typealias Detail = DemoChoices.Detail
+
     private var lines: [String] {
         let values = choices.values
         func each<Value>(_ part: [String: Value], _ line: (String, Value) -> String) -> [String] {
             DemoRow.all.compactMap { row in part[row.id].map { line(row.title, $0) } }
         }
-        return each(values.ratings) { "\($0): \($1) of 5" } + each(values.notes) { "\($0): “\($1)”" }
+        let details = DemoRow.all.flatMap { row in
+            Detail.allCases.compactMap { detail in
+                let text = values[detail, of: row.id]
+                guard text != Detail.first[row.id]?[detail.rawValue] else { return String?.none }
+                return "\(row.title), \(detail.name.lowercased()): \(text ?? "nothing")"
+            }
+        }
+        return details + each(values.ratings) { "\($0): \($1) of 5" } + each(values.notes) { "\($0): “\($1)”" }
             + each(values.purchases) { "\($0), bought on \($1.day.shown)" }
             + each(values.occasions) { "\($0) is good for \($1.map { $0.name.lowercased() }.formatted(.list(type: .and)))" }
             + each(values.rests) { "\($0) rests until \($1.formatted(date: .abbreviated, time: .omitted))" }

@@ -18,10 +18,12 @@ struct AskActionThings: View {
     @State private var query = ""
     /// The things, or nil until the app has listed them.
     @State private var candidates: [AskActionForm.Candidate]?
+    @State private var titlePlace = AskActionTitle.Place()
 
     var body: some View {
         let shown = candidates?.filter { AskActionSearch.finds(query, in: [$0.thing.title, $0.thing.detail]) } ?? []
         List {
+            AskActionTitle(form.action.title, place: $titlePlace)
             if !shown.isEmpty || need.isOptional {
                 Section {
                     if need.isOptional, query.isEmpty { none }
@@ -44,7 +46,7 @@ struct AskActionThings: View {
             }
         }
         .searchable(text: $query)
-        .askActionTitle(form.action.title)
+        .askActionTitle(form.action.title, place: $titlePlace)
         .toolbar {
             if leadsOn, limit != nil {
                 ToolbarItem(placement: .confirmationAction) {

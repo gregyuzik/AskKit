@@ -2642,6 +2642,62 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         wait(outcome, label: Self.undone)
     }
 
+    /// A form whose text two choices say, a thing and which of its details,
+    /// opens on that text and follows the second, until the reader writes. What
+    /// was there or what is empty is nothing to go on with.
+    @MainActor
+    func testAFormFollowsTheTwoChoicesItStartsFrom() {
+        let app = launchScripted()
+        choose("Edit a detail", in: app)
+        found("The Peregrine", among: Ids.actionThing, in: app).tap()
+        let text = theTextField(in: app)
+        // An empty field's value is its prompt.
+        for (detail, words) in [
+            ("Where it is kept", "The shelf in the hall"), ("Where it came from", "A market in Hay"), ("What is written in it", "Optional")
+        ] {
+            app.buttons[detail].tap()
+            wait(text, value: words, "It opens on what is there.")
+            XCTAssertFalse(app.buttons[Ids.actionContinue].isEnabled)
+        }
+        fillInTheText("To Ana", in: app)
+        app.buttons["Where it is kept"].tap()
+        goOn(in: app)
+        XCTAssertTrue(
+            app.staticTexts["The Peregrine, where it is kept: To Ana"].waitForExistence(timeout: uiTimeout), "What the reader wrote stays."
+        )
+    }
+
+    /// What the app suggests can be gone on with as it stands.
+    @MainActor
+    func testASuggestionCanBeGoneOnWith() {
+        let app = launchScripted()
+        choose("Set quiet hours", in: app)
+        XCTAssertTrue(element(Ids.actionForm, in: app).waitForExistence(timeout: uiTimeout))
+        goOn(in: app)
+        XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: uiTimeout), "The card is on the thread.")
+    }
+
+    /// An action's name is the page's own first line, which wraps where the bar
+    /// would cut it. The bar says it once that has scrolled away.
+    @MainActor
+    func testAnActionsNameIsOnItsPageAndThenInTheBar() {
+        let title = "Leave out of picks"
+        let app = launchScripted()
+        choose(title, in: app)
+        let things = element(Ids.actionThings, in: app)
+        XCTAssertTrue(things.waitForExistence(timeout: uiTimeout))
+        let onPage = things.staticTexts[title], inBar = app.navigationBars.staticTexts[title]
+        XCTAssertTrue(onPage.waitForExistence(timeout: uiTimeout))
+        XCTAssertFalse(inBar.exists, "It is said once.")
+        things.swipeUp()
+        XCTAssertTrue(inBar.waitForExistence(timeout: uiTimeout))
+        found("The Peregrine", among: Ids.actionThing, in: app).tap()
+        let form = element(Ids.actionForm, in: app)
+        XCTAssertTrue(form.waitForExistence(timeout: uiTimeout))
+        XCTAssertTrue(form.staticTexts[title].waitForExistence(timeout: uiTimeout), "And so is a form's.")
+        XCTAssertTrue(inBar.waitForNonExistence(timeout: uiTimeout))
+    }
+
     /// The list goes for good as its card lands, with the software keyboard up
     /// for a search of the things.
     @MainActor
