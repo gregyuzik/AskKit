@@ -44,10 +44,7 @@ struct AskActionThings: View {
             }
         }
         .searchable(text: $query)
-        .navigationTitle(form.action.title)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .askActionTitle(form.action.title)
         .toolbar {
             if leadsOn, limit != nil {
                 ToolbarItem(placement: .confirmationAction) {
@@ -126,7 +123,12 @@ struct AskContinueButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text("Continue", bundle: #bundle, comment: "Button at the top of a form where the reader has filled in what an action needs, such as which book to lend and to whom. The next step shows what will be done, to confirm.")
+            let title = Text("Continue", bundle: #bundle, comment: "Button at the top of a form where the reader has filled in what an action needs, such as which book to lend and to whom. The next step shows what will be done, to confirm.")
+            // The system dims it while it is disabled, but not in a host that
+            // sets a text color at its root: the label wears that at full
+            // strength, enabled or not. A quieter level of the same color says
+            // it in both.
+            if isEnabled { title } else { title.foregroundStyle(.tertiary) }
         }
         .disabled(!isEnabled)
         .accessibilityIdentifier(AskAccessibility.actionContinue)

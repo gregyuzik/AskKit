@@ -207,6 +207,22 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
         let consequence: Line
     }
 
+    /// Where a form starts: values for the rest of what the action needs, for
+    /// those chosen.
+    struct Start: Sendable {
+        typealias Read = nonisolated(nonsending) @Sendable ([String: AskActionValue]) async -> [String: AskActionValue]?
+
+        /// The names of the values it is read for, which the action is about
+        /// and doesn't change.
+        let after: Set<String>
+        let read: Read
+
+        init(after: Set<String> = [], _ read: @escaping Read) {
+            self.after = after
+            self.read = read
+        }
+    }
+
     private let words: Words
     let says: Says
     let fits: @Sendable ([String: AskActionValue]) -> Bool
@@ -217,7 +233,10 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     let takeBack: (nonisolated(nonsending) @Sendable (AskActionUndo) async throws -> AskUndoOutcome)?
     /// What the rest of its values are now, as far as those chosen say
     /// (`AskAction.startingFrom(_:)`).
-    var now: (nonisolated(nonsending) @Sendable ([String: AskActionValue]) async -> [String: AskActionValue]?)?
+    var now: Start?
+    /// What the app suggests for them where nothing is there now
+    /// (`AskAction.suggesting(_:)`).
+    var suggestion: Start?
     /// What a text can be chosen from, by its need's name, as far as the values
     /// chosen say (`AskAction.offering(_:from:)`).
     var offers: [String: nonisolated(nonsending) @Sendable ([String: AskActionValue]) async -> [AskChoice]] = [:]

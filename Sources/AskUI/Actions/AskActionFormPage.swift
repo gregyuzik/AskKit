@@ -21,10 +21,7 @@ struct AskActionFormPage: View {
         }
         .formStyle(.grouped)
         .accessibilityIdentifier(AskAccessibility.actionForm)
-        .navigationTitle(form.action.title)
-        #if os(iOS)
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
+        .askActionTitle(form.action.title)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 AskContinueButton(isEnabled: form.canGoOn, action: onContinue)
@@ -33,7 +30,7 @@ struct AskActionFormPage: View {
         .disabled(form.isGoingOn)
         // Asked as each value changes, and once for a run of keystrokes.
         .task(id: form.values) {
-            if form.isRead { try? await Task.sleep(for: .milliseconds(250)) }
+            if form.isRead || form.isBeingTyped { try? await Task.sleep(for: .milliseconds(250)) }
             guard !Task.isCancelled else { return }
             await form.settle()
         }

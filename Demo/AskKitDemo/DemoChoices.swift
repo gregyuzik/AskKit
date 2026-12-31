@@ -27,6 +27,7 @@ final class DemoChoices {
         var libraryName: String?
         private var occasionsByThing: [String: [Occasion]]?
         private var shelvesMade: [Shelf]?
+        private var detailsByThing: [String: [String: String]]?
 
         var purchases: [String: Purchase] {
             get { purchasesByThing ?? [:] }
@@ -37,6 +38,16 @@ final class DemoChoices {
         var occasions: [String: [Occasion]] {
             get { occasionsByThing ?? [:] }
             set { occasionsByThing = newValue }
+        }
+
+        /// One detail of one thing. Some were there before the reader wrote any.
+        subscript(detail: Detail, of thing: String) -> String? {
+            get { (detailsByThing ?? Detail.first)[thing]?[detail.rawValue] }
+            set {
+                var details = detailsByThing ?? Detail.first
+                details[thing, default: [:]][detail.rawValue] = newValue
+                detailsByThing = details
+            }
         }
 
         var shelves: [Shelf] {
@@ -70,6 +81,22 @@ final class DemoChoices {
         return nine
     }()
     nonisolated static let loanLengths: [Duration] = [.seconds(7 * 86_400), .seconds(14 * 86_400), .seconds(28 * 86_400)]
+
+    /// What can be written down of a thing, each by itself.
+    nonisolated enum Detail: String, Codable, Sendable, CaseIterable {
+        case place, source, dedication
+
+        var name: String {
+            switch self {
+            case .place: "Where it is kept"
+            case .source: "Where it came from"
+            case .dedication: "What is written in it"
+            }
+        }
+
+        /// What is known of the things before anyone writes more, by their ids.
+        static let first = ["b6": [place.rawValue: "The shelf in the hall", source.rawValue: "A market in Hay"]]
+    }
 
     nonisolated enum Occasion: String, Codable, Sendable, CaseIterable {
         case trip, evening, guests, gift
@@ -127,6 +154,13 @@ final class DemoChoices {
 nonisolated struct DemoThingChange<Value: Codable & Equatable & Sendable>: Codable, Sendable {
     let thing: String
     let value: AskRewrite<Value?>
+}
+
+/// One detail of one thing as it was, and as an action left it.
+nonisolated struct DemoDetailChange: Codable, Sendable {
+    let thing: String
+    let detail: DemoChoices.Detail
+    let value: AskRewrite<String?>
 }
 
 /// What the chat's cards have set, where a host's own screens would show it.

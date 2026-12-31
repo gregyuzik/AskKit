@@ -226,14 +226,14 @@ nonisolated public struct AskAction<Input: Sendable, Undo: Codable & Sendable>: 
     nonisolated(nonsending) public func refusal<First, Second>(
         knowing first: First
     ) async -> AskActionFailure? where Input == (First, Second) {
-        await erased.refuse(needs.values(ofFirst: first) ?? [:], false)
+        await erased.refuse(needs.values(of: [first]) ?? [:], false)
     }
 
     /// The same, for an action that needs three values.
     nonisolated(nonsending) public func refusal<First, Second, Third>(
         knowing first: First
     ) async -> AskActionFailure? where Input == (First, Second, Third) {
-        await erased.refuse(needs.values(ofFirst: first) ?? [:], false)
+        await erased.refuse(needs.values(of: [first]) ?? [:], false)
     }
 
     /// What a sheet the action opened did, with what takes it back.
@@ -379,7 +379,7 @@ nonisolated extension AskAction where Input: Codable & Equatable, Undo == AskRew
                 return try await get() == rewrite.before ? .undone : .notSaved
             }
         )
-        erased.now = { _ in (try? await get()).map(needs.values(of:)) }
+        erased.now = AskAnyAction.Start { _ in (try? await get()).map(needs.values(of:)) }
     }
 }
 

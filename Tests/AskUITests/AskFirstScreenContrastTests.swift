@@ -25,7 +25,6 @@ import Testing
         return AskContrast.RGB(red: value, green: value, blue: value)
     }
 
-    #if !os(visionOS)
     /// **Words on the accent are held to text's 4.5:1, not a glyph's 3:1.**
     /// White is 3.52:1 on the system blue, 3.23:1 on its dark #0091FF, 4.02:1
     /// on #007AFF and 3.57:1 on the system red, all under the bar, where black
@@ -83,21 +82,6 @@ import Testing
                     #expect(AskContrast.ratio(label, accent) >= AskGlassForeground.text, "\(accent)")
                 }
             }
-        }
-    }
-    #endif
-
-    /// **visionOS keeps the style's own label.** Its prominent button is a
-    /// bordered platter with no fill of the accent, so nothing is judged on
-    /// the accent there, a light one included. Everywhere else a light accent
-    /// fills the button, and the words on it are black.
-    @Test func theLabelIsJudgedOnTheAccentOnlyWhereTheAccentFillsTheButton() {
-        for accent in [yellow, mint, systemBlue] {
-            #if os(visionOS)
-            #expect(!AskOnAccentLabel.isBlack(on: accent), "\(accent)")
-            #else
-            #expect(AskOnAccentLabel.isBlack(on: accent), "\(accent)")
-            #endif
         }
     }
 

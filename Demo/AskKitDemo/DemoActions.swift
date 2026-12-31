@@ -30,6 +30,7 @@ nonisolated struct DemoLibraryActions: Sendable {
                 review
                 rate
                 note
+                detail
                 bought
                 goodFor
                 rest
@@ -143,6 +144,30 @@ nonisolated struct DemoLibraryActions: Sendable {
             undo: { @MainActor (change: DemoThingChange<String>) in choices.undo(change.value, of: \.notes[change.thing]) }
         )
         .startingFrom { @MainActor id in choices.values.notes[id] }
+    }
+
+    /// One of a thing's details, chosen after the thing: what is there now
+    /// depends on both.
+    var detail: AskAction<(String, DemoChoices.Detail, String?), DemoDetailChange> {
+        AskAction(
+            id: "detail",
+            title: "Edit a detail",
+            guide: "write down where something is kept, where it came from or what is written in it",
+            systemImage: "square.and.pencil",
+            needs: .all(
+                Self.thing, .choice("detail", DemoChoices.Detail.allCases) { $0.name }.asking("Which detail?"),
+                .optional(.line("text", upTo: 80).asking("What should it say?"))
+            ),
+            summary: { id, detail, text in "\(Self.title(id)), \(detail.name.lowercased()): \(text ?? "nothing")" },
+            change: { @MainActor id, detail, text in
+                let value = choices.set(\.[detail, of: id], to: text)
+                return .changed("\(detail.name): \(text ?? "nothing").", undo: DemoDetailChange(thing: id, detail: detail, value: value))
+            },
+            undo: { @MainActor (change: DemoDetailChange) in
+                choices.undo(change.value, of: \.[change.detail, of: change.thing])
+            }
+        )
+        .startingFrom { @MainActor id, detail in choices.values[detail, of: id] }
     }
 
     /// Titled with its field alone, as an app's own screen would call it, so its
@@ -297,6 +322,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             undo: { @MainActor (hours: AskRewrite<AskHours?>) in choices.undo(hours, of: \.quietHours) }
         )
         .startingFrom { @MainActor in choices.values.quietHours }
+        .suggesting { AskHours("22:00-07:00") }
     }
 
     /// Sets what `part` holds for one thing.
