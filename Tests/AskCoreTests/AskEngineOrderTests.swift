@@ -349,7 +349,9 @@ extension AskEngineTests {
     /// An order while a card waits is a card of its own, and "it" is the
     /// thing the last one was about.
     @Test func anOrderWhileACardWaitsKnowsWhatItIsAbout() async throws {
-        let (engine, session, _, _) = makeOrderEngine(BookActions(), [picked("return", "emma"), picked("rate", "Emma"), filled(#"{"stars":4}"#)])
+        let (engine, session, _, _) = makeOrderEngine(BookActions(), [
+            picked("return", "emma"), picked("rate", "Emma"), checked(AskPickWords.onTheCard), filled(#"{"stars":4}"#)
+        ])
         let first = await record(engine.ask("Emma is back."))
         #expect(first.answer?.proposal != nil)
         let second = await record(engine.ask("And give it four stars."))
@@ -385,7 +387,9 @@ extension AskEngineTests {
     /// "Give it four stars", where the model lost what "it" is: what the thread
     /// was on is there to choose from, and the stars aren't asked for again.
     @Test func whatTheThreadWasOnIsThereToChoose() async throws {
-        let (engine, _, _, _) = makeOrderEngine(BookActions(), [picked("return", "Emma"), picked("rate"), filled(#"{"stars":4}"#)])
+        let (engine, _, _, _) = makeOrderEngine(
+            BookActions(), [picked("return", "Emma"), picked("rate"), checked(AskPickWords.onTheCard), filled(#"{"stars":4}"#)]
+        )
         _ = await record(engine.ask("Emma is back."))
         #expect(await record(engine.ask("Give it four stars.")).answer?.followUps == ["Emma"])
         #expect(request(on: await record(engine.ask("Emma")))?.values == ["book": .text("emma"), "stars": .number(4)])

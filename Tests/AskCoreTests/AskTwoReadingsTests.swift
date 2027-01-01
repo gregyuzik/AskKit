@@ -340,6 +340,87 @@ extension AskEngineTests {
         #expect(outcomes(log) == [.unsure(["clear", "lend", "delete"]), .question, .question])
     }
 
+    // MARK: - What a row says of the values
+
+    /// Keeping a book aside for a while, for a button that says for how long or
+    /// one that doesn't.
+    private func holding(_ books: BookActions, button: @escaping @Sendable (Duration) -> String) -> AskActionList {
+        let all = books.manyActions.actions
+        return AskActionList {
+            AskActionSection("Loans") {
+                all.filter { $0.id == "lend" }
+                AskAction(
+                    id: "hold", title: "Put on Hold", systemImage: "hourglass",
+                    needs: .all(
+                        AskNeed<String>.thing("book").found { @MainActor in $0.matches(among: books.books.map { AskThing($0.id, $0.title) }) },
+                        .length("for", in: .seconds(3_600) ... .seconds(30 * 86_400))
+                    ),
+                    summary: { "Hold \($0) for \($1.components.seconds) s" }, button: { button($1) },
+                    change: { _, _ in .changed("Held.", undo: "before") }, undo: { (_: String) in .undone }
+                )
+            }
+            all.filter { $0.id != "lend" }
+        }
+    }
+
+    /// Where the request says how long, the row is worded as its card's button
+    /// will be, and its card has that length, with no form for it.
+    @Test func aRowSaysWhatItsCardsButtonWill() async throws {
+        let books = BookActions(), list = holding(books) { "Hold for \($0.formatted(.units(allowed: [.days], width: .wide)))" }
+        let (engine, session, _, _) = makeOrderEngine(books, [picked("hold", "Emma"), part(1), again("lend", "Emma"), again("none")], list: list)
+        let offered = await record(engine.ask("Keep Emma for 7 days.")).answer
+        #expect(offered?.choices?.map(\.title) == ["Hold for 7 days: Emma", "Mark as Lent: Emma"])
+        let card = await record(engine.ask("Hold for 7 days: Emma"))
+        #expect(card.answer?.proposal?.actionLabel == "Hold for 7 days")
+        #expect(request(on: card)?.values == ["book": .text("emma"), "for": .number(7 * 86_400)])
+        #expect(session.formPrompts.withLock { $0 }.count == 4)
+    }
+
+    /// Where the button says nothing of it, or can't be made for want of the
+    /// thing, the row says it after the action's title.
+    @Test(arguments: [("Emma", "Put on Hold: Emma (1 week)"), ("Ulysses", "Put on Hold: 1 week")])
+    func aRowSaysWhatItsButtonDoesnt(thing: String, title: String) async throws {
+        let books = BookActions(), list = holding(books) { _ in "Set Aside" }
+        let (engine, _, _, _) = makeOrderEngine(books, [picked("hold", thing), part(1), again("lend", "Emma"), again("none")], list: list)
+        #expect(await record(engine.ask("Keep \(thing) for 7 days.")).answer?.choices?.first?.title == title)
+    }
+
+    /// One action alone says it too, with no thing to go by.
+    @Test func theOneActionOfferedSaysItsValue() async throws {
+        let (engine, session, _, _) = makeTwice([picked("remind"), part(1, kind: "question"), again("none")])
+        let answer = await record(engine.ask("In two hours, please.")).answer
+        #expect(answer?.text == AskOrderLines.didYouMeanThis && answer?.choices?.map(\.title) == ["Remind Me: 2 hours"])
+        #expect(request(on: await record(engine.ask("Remind Me: 2 hours")))?.values == ["length": .number(7_200)])
+        #expect(session.formPrompts.withLock { $0 }.count == 3)
+    }
+
+    /// What wasn't said, can be two things or is for the action or for another
+    /// one isn't on the row. Nor is a time in a thing's own name.
+    @Test(arguments: [
+        ("Remind me.", "none", "Remind Me"), ("Remind me in two or three hours.", "none", "Remind Me"),
+        ("Remind me, and be quiet for two hours.", "quiet", "Remind Me"), ("Remind me of 24 Hours.", "none", "Remind Me")
+    ])
+    func aRowSaysNoValueItIsntSureOf(request: String, second: String, title: String) async throws {
+        let (engine, _, _, _) = makeTwice([
+            picked("remind", request.contains("24") ? "24 Hours" : "", second: second), part(1), again("lend", "Emma"), again("none")
+        ])
+        #expect(await record(engine.ask(request)).answer?.choices?.first?.title == title)
+    }
+
+    /// The value is kept with the row, so a chat opened again on another day has
+    /// the card its row says.
+    @Test func whatARowSaysIsKeptWithIt() async throws {
+        let books = BookActions()
+        let (before, _, _, _) = makeTwice([picked("remind"), part(1), again("lend", "Emma"), again("none")], books: books)
+        let answer = try #require(await record(before.ask("Remind me in two hours.")).answer)
+        let saved = try JSONDecoder().decode(AskAnswer<FakeRow>.self, from: try JSONEncoder().encode(answer))
+        #expect(saved.choices?.map(\.values) == [["length": .number(7_200)], nil])
+        let (engine, session, _, _) = makeTwice([], books: books)
+        await engine.resume(from: [AskThreadTail(question: "Remind me in two hours.", answer: saved)])
+        #expect(request(on: await record(engine.ask("Remind Me: 2 hours")))?.values == ["length": .number(7_200)])
+        #expect(session.formPrompts.withLock { $0 }.isEmpty)
+    }
+
     // MARK: - None of these
 
     /// The session answers the request, as if none had been offered: by the
