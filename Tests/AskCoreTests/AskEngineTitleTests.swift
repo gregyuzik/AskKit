@@ -151,6 +151,70 @@ extension AskEngineTests {
         #expect(log.picks.withLock { $0 }.map(\.outcome) == [.question])
         books.lookup.release()
     }
+
+    /// What is done on the way to a title, each a thing that can take its time on a
+    /// busy device.
+    nonisolated enum Step: CaseIterable { case cardsTitle, makingSure, makingSureOfTheFirstOfTwo }
+
+    /// An engine whose app holds at `step`, and what lets it go on.
+    private func makeHeldEngine(at step: Step, clock: TestClock) -> (AskEngine<FakeDomain>, TestHold) {
+        let things = AskTitleReaderTests.things(["Dune", "Emma"]), hold = TestHold(), lookups = CallCount()
+        let book = AskNeed<String>.thing("book").found { words in
+            lookups.record()
+            // The first is for what the request names.
+            if step != .cardsTitle, lookups.recorded == 2 { await hold.pass() }
+            return words.matches(among: things)
+        }
+        let back = AskAction<String, Never>(id: "back", title: "Returned", systemImage: "book", needs: book, summary: { id in
+            if step == .cardsTitle { await hold.pass() }
+            return "\(AskTitleReaderTests.title(id, things)) is back"
+        }, opens: .page)
+        var domain = FakeDomain()
+        domain.chatActions = AskChatActions(AskActionList { back }, readsTitles: true, readsSeveral: true)
+        let (engine, seam, _) = makeEngine(domain: domain, states: [.serving(.onDevice)], clock: clock, warmsBetweenTurns: false)
+        seam.session(for: .onDevice).script(grounded("Three of them."))
+        seam.session(for: .onDevice).forms.withLock { $0 = [aQuestion] }
+        hold.arm(once: true)
+        return (engine, hold)
+    }
+
+    /// The second is for an app's lookup that doesn't come back. A title that has been
+    /// found, and has only to be made sure of, isn't lost to it, nor one that is
+    /// being compared.
+    @Test(arguments: Step.allCases) func aTitleNearlyToldOutlastsTheLimit(step: Step) async {
+        let clock = TestClock(), (engine, hold) = makeHeldEngine(at: step, clock: clock)
+        async let recording = record(engine.ask(step == .makingSureOfTheFirstOfTwo ? "Emma is back and Dune is back" : "Emma is back"))
+        await hold.isReached()
+        clock.advance(by: AskTitleReader.limit)
+        // Long enough for a timer that has passed to be heard of.
+        for _ in 0..<100 { await Task.yield() }
+        hold.release()
+        #expect(request(on: await recording)?.values == ["book": .text("b1")])
+    }
+
+    /// And no longer than a model would take.
+    @Test(arguments: Step.allCases) func aTitleNearlyToldIsLetGoOfInTheEnd(step: Step) async {
+        let clock = TestClock(), (engine, hold) = makeHeldEngine(at: step, clock: clock)
+        async let recording = record(engine.ask(step == .makingSureOfTheFirstOfTwo ? "Emma is back and Dune is back" : "Emma is back"))
+        await hold.isReached()
+        clock.advance(by: AskTitleReader.longestLimit)
+        #expect(await recording.answer?.text == "Three of them.")
+        hold.release()
+    }
+
+    /// What is asked back in a new chat has answers to tap, with no model having
+    /// said anything in it. The app's own answer isn't the thread's to remember, and
+    /// the screen shows what it offers all the same (AskUI's store).
+    @Test func aQuestionInANewChatIsKept() async {
+        let (engine, session, _) = makeTitleEngine(BookActions())
+        #expect(await !engine.hasKeptConversation)
+        #expect(await record(engine.ask("Rate Dune")).answer?.followUps.count == 5)
+        #expect(await engine.hasKeptConversation && session.prompts.withLock { $0 }.isEmpty)
+
+        let (own, _, _) = makeTitleEngine(BookActions(), answer: AskAnswer(text: "Which one?", followUps: ["Lend Dune", "Lend Emma"]))
+        #expect(await record(own.ask("Lend it")).answer?.followUps.count == 2)
+        #expect(await !own.hasKeptConversation)
+    }
 }
 
 extension BookActions {

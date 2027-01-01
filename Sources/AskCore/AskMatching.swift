@@ -24,7 +24,19 @@ nonisolated package enum AskMatching {
     /// The things `text` names, in the order it names them, each outside every
     /// longer title it names (`AskAnswer.mentioned(in:among:locale:)`).
     static func named(in text: String, among things: [AskThing]) -> [AskThing] {
-        AskAnswer<AskThingRow>.mentioned(in: text, among: things.map { AskThingRow(thing: $0) }).map(\.thing)
+        let possible = those(of: things) { $0.possible(in: text) }
+        return AskAnswer<AskThingRow>.mentioned(in: text, among: possible.map { AskThingRow(thing: $0) }).map(\.thing)
+    }
+
+    /// Those of `things` whose title could have `text` in it, for a rule to read: all
+    /// it would find are among them (`AskTitleList`).
+    static func those(of things: [AskThing], holding text: String) -> [AskThing] {
+        those(of: things) { $0.possible(holding: text) }
+    }
+
+    private static func those(of things: [AskThing], _ possible: (AskTitleList) -> [Int]) -> [AskThing] {
+        guard things.count >= AskTitleLists.shortest else { return things }
+        return possible(AskTitleLists.shared.list(of: things.map(\.title))).map { things[$0] }
     }
 
     /// Whether `request` can only mean the thing by `title`, which it names. A

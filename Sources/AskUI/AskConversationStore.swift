@@ -63,8 +63,8 @@ import os
 ///   can't-serve first screen and the quota banner read it.
 /// - `hasKeptConversation` says whether the engine keeps a conversation. The
 ///   store reads it as each turn ends, after a reset, a restore and a seed,
-///   and as it refreshes, and the follow-up chips show only while it is
-///   true.
+///   and as it refreshes, and the follow-up chips of an answer that came on a
+///   tier show only while it is true.
 ///
 /// Seven members are required: `ask(_:mode:images:scope:)`, `stop()`,
 /// `reset()`, `prewarm()`, `refreshStatus()`, `status` and
@@ -157,7 +157,7 @@ nonisolated public protocol AskAnswering<Row>: Sendable {
     /// `AskConversationStore.refresh()`.
     ///
     /// **Required, and the engine's own.** An engine that never said would
-    /// show no follow-up chips, so there is no default. And it is never the
+    /// show no follow-up chips of a model's, so there is no default. And it is never the
     /// mirror's: the seam, and its mirror, can be shared, and one engine's
     /// reset, such as an evaluation's, would hide another's chips.
     var hasKeptConversation: Bool { get async }
@@ -2942,9 +2942,14 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// `hasKeptConversation`.** With no conversation kept and no tail for a
     /// recap, a chip's "which of those…" would reach a model with nothing to
     /// resolve "those" against.
+    ///
+    /// **Those of an answer the app gave by itself don't, in a chat that reads
+    /// titles** (`AskChatActions.readsTitles`): "Which one?", with the title of a card
+    /// for each. The app wrote them to stand alone, and no model has to have answered
+    /// for one to be that card, nor is one asked.
     var followUps: [AskStarter] {
         guard let last = turns.last, last.isComplete, last.failure == nil else { return [] }
-        guard hasKeptConversation else { return [] }
+        guard hasKeptConversation || last.tier == nil && domain.chatActions?.readsTitles == true else { return [] }
         // Those of an answer with actions to choose from are its rows
         // (`takesAChoice`).
         guard last.answer?.choices == nil else { return [] }

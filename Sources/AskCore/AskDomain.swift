@@ -898,6 +898,11 @@ nonisolated public protocol AskDomain: Sendable {
     /// to answer, nor about a request that was a card by its title
     /// (`AskChatActions.readsTitles`), which comes first.
     ///
+    /// Its `followUps` are in no conversation that a model could read "those" in.
+    /// So in a new chat they show only where the chat reads titles, for one to be a
+    /// card's: "Which one?", with "Lend Dune" and "Lend Emma" under it. Elsewhere
+    /// they show once the chat has a conversation.
+    ///
     /// **A throw fails the turn**, and no model is asked either: the domain
     /// took the question and couldn't answer it. An `AskError` it throws is
     /// the turn's error as it is, and a `CancellationError` a stop. Anything

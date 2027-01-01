@@ -280,10 +280,12 @@ nonisolated extension AskThingWords {
     }
 
     private func named(among things: [AskThing]) -> [AskThing] {
-        let same = things.filter { AskMatching.isTitle($0.title, named: name) }
+        let same = AskMatching.those(of: things, holding: name).filter { AskMatching.isTitle($0.title, named: name) }
         guard same.isEmpty else { return same }
         let words = AskMatching.words(of: name)
-        let holding = words.isEmpty ? [] : things.filter { thing in words.allSatisfy { AskMatching.opensAWord($0, of: thing.title) } }
+        let holding = words.first.map { first in
+            AskMatching.those(of: things, holding: first).filter { thing in words.allSatisfy { AskMatching.opensAWord($0, of: thing.title) } }
+        } ?? []
         return holding.isEmpty ? AskMatching.named(in: name, among: things) : holding
     }
 }

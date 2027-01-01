@@ -14,9 +14,11 @@ import Foundation
 /// up.
 ///
 /// **What joins them is what Foundation joins a list with** in the reader's
-/// language (`ListFormatStyle`), its commas among it, since a list of such words
-/// of our own would be one for every language. A word that stands in the name of
-/// one of the app's things joins nothing there, as in "War and Peace".
+/// language (`ListFormatStyle`), since a list of such words of our own would be one
+/// for every language, **and a comma** of any script: Foundation joins a Chinese
+/// list with 、 and 和, and people type ， between two sentences. A comma or a word
+/// that stands in the name of one of the app's things joins nothing there, as in
+/// "War and Peace", and a comma between two digits is the number's.
 ///
 /// **Japanese and Korean join two names by a word that Foundation has in no
 /// list** (`particles(after:locale:)`): と, and 와, 과 or 하고. Each is part of other
@@ -58,15 +60,18 @@ nonisolated struct AskJoinedTitles: Sendable {
     private let end: String.Index
     private let widths: AskPlainWidths
     private let joints: [Joint]
+    private let progress: AskTitleProgress
 
     /// The most places looked at. A request with more is a text.
     private static let mostJoints = 12
 
     /// Nil for a request that nothing in could be joined at.
     ///
-    /// - Parameter named: what the app's lookups found in the whole of it.
-    nonisolated(nonsending) init?(desk: AskOrderDesk, request: String, named: [String: [AskThing]]) async {
-        let request = request.withoutDirections, plain = AskMatching.plainPunctuation(request), locale = desk.locale ?? .current
+    /// - Parameters:
+    ///   - named: what the app's lookups found in the whole of it.
+    ///   - progress: what is told how far looking has come.
+    nonisolated(nonsending) init?(desk: AskOrderDesk, request: String, named: [String: [AskThing]], progress: AskTitleProgress) async {
+        let request = request.withoutDirections, plain = Self.plain(request), locale = desk.locale ?? .current
         guard let widths = AskPlainWidths(request, plain: plain) else { return nil }
         var named = named
         let writtenOn = Set(Self.joints(in: plain, outside: [], locale: locale).filter(\.isWrittenOn).map(\.end)).sorted(by: >)
@@ -75,14 +80,15 @@ nonisolated struct AskJoinedTitles: Sendable {
             // onto.
             let apart = writtenOn.reduce(into: plain) { $0.insert(" ", at: $1) }
             for (kind, need) in Dictionary(desk.actions.offerable.compactMap(\.subject).map { ($0.thingKind, $0) }, uniquingKeysWith: { first, _ in first }) {
-                named[kind] = ((named[kind] ?? []) + (await need.things(for: AskThingWords("", in: apart)))).uniqued()
+                let more = await progress.lookingUp { await need.things(for: AskThingWords("", in: apart)) }
+                named[kind] = ((named[kind] ?? []) + more).uniqued()
             }
         }
         let names = named.values.joined().flatMap { Self.places(of: $0, in: plain, locale: locale) }
         let joints = Self.joints(in: plain, outside: names, locale: locale)
         guard !joints.isEmpty, joints.count <= Self.mostJoints else { return nil }
         (self.desk, self.request, self.named, self.names) = (desk, request, named, Set(names))
-        (self.plain, self.widths, self.joints) = (plain, widths, joints)
+        (self.plain, self.widths, self.joints, self.progress) = (plain, widths, joints, progress)
         end = AskPlainTitle.stop(endingIn: plain).flatMap { stop in names.contains { $0.contains(stop) } ? nil : stop } ?? plain.endIndex
     }
 
@@ -180,9 +186,9 @@ nonisolated struct AskJoinedTitles: Sendable {
         // With nothing for a kind it names no thing of, an action's own lookup is
         // asked: what can be watched no more isn't what can be watched.
         var named = named.mapValues { things in
-            things.filter { !Self.places(of: $0, in: AskMatching.plainPunctuation(text), locale: desk.locale ?? .current).isEmpty }
+            things.filter { !Self.places(of: $0, in: Self.plain(text), locale: desk.locale ?? .current).isEmpty }
         }
-        guard let found = await AskTitleReader(desk: desk, request: text)?.found(naming: &named) else { return .none }
+        guard let found = await AskTitleReader(desk: desk, request: text, progress: progress)?.found(naming: &named) else { return .none }
         if case .one(let order) = found, case .undo = order.what { return .none }
         return found
     }
@@ -219,19 +225,19 @@ nonisolated struct AskJoinedTitles: Sendable {
 
     // MARK: - What joins them
 
-    /// The places in `text` where Foundation would join a list, but for those
-    /// inside one of `names`.
+    /// The places in `text` where Foundation would join a list, or where anyone
+    /// types a comma, but for those inside one of `names` and a comma in a number.
     ///
     /// A comma and the word for "and" are one place, in a language that sets none
     /// before it in a list too: two whole sentences can have both.
     private static func joints(in text: String, outside names: [Range<String.Index>], locale: Locale) -> [Joint] {
         var found: Set<Joint> = [], commas: Set<Joint> = []
-        for joiner in joiners(before: text.split(whereSeparator: \.isWhitespace).map(String.init), locale: locale) {
+        for joiner in joiners(before: text.split(whereSeparator: \.isWhitespace).map(String.init), locale: locale).union(typedCommas) {
             let core = joiner.trimmingCharacters(in: .whitespacesAndNewlines)
             // Thai sets only a space between the first two of three.
             guard !core.isEmpty else { continue }
             let places = text.ranges { text.range(of: core, options: .caseInsensitive, range: $0, locale: locale) }
-            for place in places where !names.contains(where: { $0 != place && $0.contains(place.lowerBound) }) {
+            for place in places where !names.contains(where: { $0 != place && $0.contains(place.lowerBound) }) && !isInANumber(place, in: text) {
                 var (start, end) = (place.lowerBound, place.upperBound)
                 while start > text.startIndex, text[text.index(before: start)].isWhitespace { start = text.index(before: start) }
                 while end < text.endIndex, text[end].isWhitespace { end = text.index(after: end) }
@@ -279,6 +285,23 @@ nonisolated struct AskJoinedTitles: Sendable {
         }
     }
 
+    /// The commas people type between two sentences, though Foundation's list has
+    /// none of them in Arabic, Chinese, Japanese and Thai. A full-width one is plain
+    /// here (`plain(_:)`).
+    private static let typedCommas: Set<String> = [",", "،"]
+
+    /// Whether the comma at `place` has a digit right before it and one right after,
+    /// as in "1,5". Between two numbers there is a space.
+    private static func isInANumber(_ place: Range<String.Index>, in text: String) -> Bool {
+        func isDigit(_ character: Character?) -> Bool { character?.unicodeScalars.first?.properties.numericType == .decimal }
+        return typedCommas.contains(String(text[place])) && isDigit(text[..<place.lowerBound].last) && isDigit(text[place.upperBound...].first)
+    }
+
+    /// `text` with plain punctuation, its commas among it, character for character.
+    private static func plain(_ text: String) -> String {
+        AskMatching.plainPunctuation(text).replacing("，", with: ",")
+    }
+
     private static func isWord(_ character: Character?) -> Bool {
         character.map { $0.isLetter && !AskScripts.writesWordsWithoutSpaces($0) } ?? false
     }
@@ -310,7 +333,7 @@ nonisolated struct AskJoinedTitles: Sendable {
     /// Everywhere `text` has the title of `thing`, whatever its case and accents.
     /// In a longer word too: Arabic and Hebrew write "and" onto a name.
     private static func places(of thing: AskThing, in text: String, locale: Locale) -> [Range<String.Index>] {
-        let title = AskMatching.plainPunctuation(thing.title).withoutDirections, comparison = AskTitleComparison(locale)
+        let title = plain(thing.title).withoutDirections, comparison = AskTitleComparison(locale)
         return title.isEmpty ? [] : text.ranges { comparison.range(of: title, in: text, within: $0) }
     }
 

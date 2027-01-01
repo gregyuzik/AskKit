@@ -102,10 +102,21 @@ nonisolated extension AskAnyAction {
     /// a button's words, which two actions in different sections may share.
     var claims: [(title: String, key: [String?], isOwn: Bool)] {
         let name = "\u{FFFC}", value = "\u{FFFD}", kind = told.kind
-        let own = titled.map { $0(name) } + titledValue.map { $0(name, value) } + titledSwitch.flatMap { [$0.on, $0.off] }
+        let own = titled.map { $0(name) } + titlesWithAValue(for: name, value) + titledSwitch.flatMap { [$0.on, $0.off] }
         let button = subject == nil && needs.allSatisfy(\.isOptional) ? [title] : []
-        return (own.map { ($0, true) } + button.map { ($0, false) }).map { title, isOwn in
+        return (own.map { ($0, true) } + button.map { ($0, false) }).filter { !$0.0.allSatisfy(\.isWhitespace) }.map { title, isOwn in
             (title, [kind, title.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)], isOwn)
+        }
+    }
+
+    /// Its titles with a value in them, about `name` and with `value` for the value.
+    /// One that says nothing for that, and is written for some of the choices alone,
+    /// gives those.
+    package func titlesWithAValue(for name: String, _ value: String) -> [String] {
+        titledValue.flatMap { titled -> [String] in
+            let title = titled(name, value)
+            guard title.allSatisfy(\.isWhitespace), placeable.count == 1, case .choice(let choices) = placeable[0].kind else { return [title] }
+            return choices.map { titled(name, $0.title) }
         }
     }
 

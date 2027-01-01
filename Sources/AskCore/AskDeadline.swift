@@ -114,6 +114,23 @@ nonisolated public enum AskDeadline {
         return try await race(operation) { try? await clock.sleep(deadline) }
     }
 
+    /// The same, for work that can have little left to do when its deadline passes:
+    /// it has until `later` where `isNearlyDone` says so then.
+    static func run<T: Sendable>(
+        until deadline: ContinuousClock.Instant,
+        or later: ContinuousClock.Instant,
+        where isNearlyDone: @escaping @Sendable () -> Bool,
+        on clock: AskClock,
+        _ operation: @escaping @Sendable () async throws -> T
+    ) async throws -> T? {
+        try Task.checkCancellation()
+        guard deadline > clock.now() else { return nil }
+        return try await race(operation) {
+            try? await clock.sleep(deadline)
+            if later > deadline, isNearlyDone() { try? await clock.sleep(later) }
+        }
+    }
+
     /// One of a session's own reads, such as its transcript's tool calls,
     /// its usage or its window, inside the turn's deadline: nil once the
     /// deadline has passed, or when the caller lets go.

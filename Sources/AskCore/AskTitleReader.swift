@@ -2,6 +2,7 @@
 
 import AskActions
 import Foundation
+import Synchronization
 
 /// An order a reader wrote word for word as the app has it on the card: which,
 /// with what it says of the values the action needs.
@@ -58,6 +59,10 @@ nonisolated enum AskTitledRequest: Sendable {
 nonisolated struct AskTitleReader: Sendable {
     let desk: AskOrderDesk
     private let request: String
+    /// The same with the full-width commas it was typed with, where it has any: one
+    /// can be in the name of a thing, and the app's lookup tells it from a plain one.
+    private let withWideCommas: String?
+    private let progress: AskTitleProgress
     /// The request as it is compared (`AskPlainTitle`).
     private let plain: String
     private let values: AskValueReader
@@ -73,25 +78,37 @@ nonisolated struct AskTitleReader: Sendable {
     /// How long looking may take, with the app's lookups in it. Every request
     /// waits for it, and one that isn't told by then is the model's.
     static let limit = Duration.seconds(1)
+    /// How long it may take where little of it is left when that has passed, as on a
+    /// busy device (`AskTitleProgress`).
+    static let longestLimit = Duration.seconds(3)
     /// The most cards one action is tried as. One with more choices than that
     /// is the model's to read.
     private static let maximumCards = 64
 
     /// Nil for a request that is no title whatever the app has: a question, by
     /// its mark, and one too long for it.
-    init?(desk: AskOrderDesk, request: String) {
+    ///
+    /// - Parameter progress: what is told how far looking has come.
+    init?(desk: AskOrderDesk, request: String, progress: AskTitleProgress = AskTitleProgress()) {
         guard request.count <= Self.longest else { return nil }
         plain = AskPlainTitle.of(request)
         guard !plain.isEmpty, !AskPlainTitle.asks(plain) else { return nil }
         self.desk = desk
         // An app's lookup tells a full-width letter from a plain one, and the
         // folding leaves the space.
-        let request = request.folding(options: .widthInsensitive, locale: nil).replacing("\u{3000}", with: " ")
+        let parts = request.split(separator: "，", omittingEmptySubsequences: false).map { part in
+            part.folding(options: .widthInsensitive, locale: nil).replacing("\u{3000}", with: " ")
+        }
+        let request = parts.joined(separator: ",")
         self.request = request
+        withWideCommas = parts.count > 1 ? parts.joined(separator: "，") : nil
+        self.progress = progress
         values = desk.reader(of: "")
         openings = Self.cuts(in: request).filter(\.isStart).dropFirst().map { cut in
             (AskPlainTitle.of(String(request[..<cut.index]), keepsStop: true), String(request[cut.index...]))
         }
+        // Quotation marks alone, which would be a title with nothing in it.
+        .filter { !$0.0.isEmpty }
         befores = desk.actions.words.actions.contains { !$0.titledValue.isEmpty }
             ? request.indices.map { (AskPlainTitle.of(request[..<$0] + Self.place), $0) } : []
     }
@@ -112,7 +129,7 @@ nonisolated struct AskTitleReader: Sendable {
         switch await found(naming: &named) {
         case .one(let order): return .order(order)
         case .none where several != .never:
-            return await AskJoinedTitles(desk: desk, request: request, named: named)?.request(canAsk: several == .always)
+            return await AskJoinedTitles(desk: desk, request: withWideCommas ?? request, named: named, progress: progress)?.request(canAsk: several == .always)
         case .none, .unsure: return nil
         }
     }
@@ -146,14 +163,20 @@ nonisolated struct AskTitleReader: Sendable {
             }
             let kind = need.thingKind
             var things = named[kind] ?? []
-            if named[kind] == nil || things.isEmpty && fits(action) { things = await need.things(for: AskThingWords("", in: request)) }
+            if named[kind] == nil || things.isEmpty && fits(action) {
+                things = await progress.lookingUp { await need.things(for: AskThingWords("", in: request)) }
+                if let withWideCommas {
+                    things = (things + (await progress.lookingUp { await need.things(for: AskThingWords("", in: withWideCommas)) })).uniqued()
+                }
+            }
             named[kind] = things
             for thing in things {
                 let cards = await cards(of: action, about: (need, thing))
                 guard !cards.isEmpty else { continue }
                 found += cards
+                progress.hasATitle()
                 // By its name, the lookup has to have this one and no other.
-                let sure = await need.things(for: AskThingWords(thing.title, in: request))
+                let sure = await progress.lookingUp { await need.things(for: AskThingWords(thing.title, in: request)) }
                 guard found.count == 1, sure.map(\.id) == [thing.id] else { return .unsure }
             }
         }
@@ -220,9 +243,17 @@ nonisolated struct AskTitleReader: Sendable {
         guard action.placeable.count == 1, let need = action.placeable.first else { return [] }
         let name = about?.thing.title ?? ""
         return action.titledValue.flatMap { titled -> [AskActionValue] in
+            // One can be written for some of the choices alone, and say nothing for the
+            // place.
+            if case .choice(let choices) = need.kind {
+                return choices.filter { choice in
+                    let title = titled(name, choice.title)
+                    return isSaid(title) && about.map { names($0.thing, title) } ?? true
+                }
+                .map { .text($0.id) }
+            }
             let title = titled(name, Self.place)
             guard about.map({ names($0.thing, title) }) ?? true else { return [] }
-            if case .choice(let choices) = need.kind { return choices.filter { isSaid(titled(name, $0.title)) }.map { .text($0.id) } }
             return words(at: title).compactMap { words in
                 guard let value = value(of: need, in: words) else { return values.writtenLength(of: need, in: words) }
                 return frame(of: value, for: need, in: words, isTyped: true) == Self.place ? value : nil
@@ -239,13 +270,23 @@ nonisolated struct AskTitleReader: Sendable {
         return AskPlainTitle.typed(AskPlainTitle.of(title)).flatMap { title -> [String] in
             let around = title.split(separator: Self.place, omittingEmptySubsequences: false)
             guard around.count == 2 else { return [] }
-            let (before, after) = (around[0] + Self.place, Self.place + around[1])
-            return befores.filter { $0.plain == before }.flatMap { _, start in
+            let (before, after) = (String(around[0] + Self.place), Self.place + around[1])
+            return befores.filter { Self.isSame($0.plain, before, beside: request[$0.end]) }.flatMap { _, start in
                 let rest = request[start...]
-                let ends = rest.indices.dropFirst().filter { AskPlainTitle.of(Self.place + rest[$0...]) == after }
+                let ends = rest.indices.dropFirst().filter { end in
+                    Self.isSame(AskPlainTitle.of(Self.place + rest[end...]), after, beside: rest[rest.index(before: end)])
+                }
                 return (ends + [rest.endIndex].filter { _ in after == Self.place }).map { String(rest[..<$0]) }
             }
         }
+    }
+
+    /// Whether what was typed beside a value is what a title has beside its place,
+    /// where `character` is the value's there. One that sets no words apart has a
+    /// space before it or none, as it has in the title it is in.
+    private static func isSame(_ typed: String, _ title: String, beside character: Character) -> Bool {
+        func close(_ text: String) -> String { text.replacing(" " + place, with: place).replacing(place + " ", with: place) }
+        return typed == title || AskScripts.writesWordsWithoutSpaces(character) && close(typed) == close(title)
     }
 
     /// The values `need` can have on a card the request is the title of: each
@@ -274,7 +315,7 @@ nonisolated struct AskTitleReader: Sendable {
     /// thing's name in it and some value.
     private func fits(_ action: AskAnyAction) -> Bool {
         let said = plain.filter { $0 != " " }
-        return (action.titled.map { $0(Self.namePlace) } + action.titledValue.map { $0(Self.namePlace, Self.place) })
+        return (action.titled.map { $0(Self.namePlace) } + action.titlesWithAValue(for: Self.namePlace, Self.place))
             .flatMap { AskPlainTitle.typed(AskPlainTitle.of($0)) }
             .contains { title in
                 let around = title.filter { $0 != " " }.split(omittingEmptySubsequences: false) { [Self.namePlace, Self.place].contains(String($0)) }
@@ -412,6 +453,27 @@ nonisolated struct AskTitleReader: Sendable {
         }
         if last?.isWhitespace == false { cuts.append((text.endIndex, false)) }
         return cuts
+    }
+}
+
+/// How far a look for a title has come, for the deadline it is under: whether what
+/// is left is worth waiting for.
+///
+/// The deadline is for an app's lookup that hangs. One that is under way with no
+/// title found can be that. With a title found, all that is left is to make sure of
+/// its thing, and with no lookup under way, to compare: both are soon done on a
+/// device with time for them.
+nonisolated final class AskTitleProgress: Sendable {
+    private let state = Mutex((lookups: 0, hasATitle: false))
+
+    var isNearlyDone: Bool { state.withLock { $0.hasATitle || $0.lookups == 0 } }
+
+    func hasATitle() { state.withLock { $0.hasATitle = true } }
+
+    nonisolated(nonsending) func lookingUp<T>(_ lookup: nonisolated(nonsending) () async -> T) async -> T {
+        state.withLock { $0.lookups += 1 }
+        defer { state.withLock { $0.lookups -= 1 } }
+        return await lookup()
     }
 }
 

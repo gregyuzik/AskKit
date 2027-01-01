@@ -430,6 +430,50 @@ import Testing
         ])
     }
 
+    /// A title written only for some values is empty for the rest, and for the mark
+    /// that stands for one where a list is checked. An empty one is no title: not
+    /// one that two actions share, nor one that a request can be.
+    @Test func anEmptyTitleIsNone() async {
+        let all = Titles.things(["Dune", "Blue"]), key = AskNeed<Key>.choice("by", Key.allCases) { $0.rawValue.capitalized }
+        let sort = Titles.action("sort", needs: key) { _ in nil }.titled { ["Year": "Oldest first", "Title": "From A to Z"][$0] ?? "" }
+        let list = AskActionList {
+            sort
+            Titles.action("group", needs: key) { _ in nil }.titled { $0 == "Year" ? "One shelf a year" : " " }
+            Titles.action("file", needs: .all(Titles.book(all), key)) { _ in nil }.titled { $1 == "Title" ? "File \($0) by its name" : "" }
+            Titles.action("tidy", needs: .all(Titles.book(all), key)) { _ in nil }.titled { $1 == "Year" ? "Tidy \($0) by its year" : "" }
+            Titles.action("open", needs: Titles.book(all)) { _ in nil }.titled { _ in "" }
+            Titles.action("close", needs: Titles.book(all)) { _ in nil }.titled { _ in "" }
+            Titles.action("rest", needs: Titles.days) { _ in "" }
+            Titles.action("covers", needs: .onOff()) { _ in nil }.titled(on: "Show covers", off: "")
+            Titles.action("spines", needs: .onOff()) { _ in nil }.titled(on: "Show spines", off: "")
+        }
+        #expect(list.mistakes.isEmpty, "\(list.mistakes)")
+        for (request, card) in [
+            ("Oldest first", "sort by=year"), ("from A to Z.", "sort by=title"), ("One shelf a year", "group by=year"), ("File Dune by its name", "file b0 by=title"),
+            ("tidy blue by its year", "tidy b1 by=year"), ("File Dune by its year", nil), ("Dune", nil), ("“” 2 hours", nil), ("2 hours", nil), ("“Dune”", nil),
+            ("Show covers", "covers on=true"), ("Show spines", "spines on=true")
+        ] as [(String, String?)] {
+            #expect(await Titles.card(request, in: list) == card, "“\(request)”")
+        }
+        // What two do have in common is told, though neither writes it for the mark.
+        let shared = AskActionList {
+            sort
+            Titles.action("group", needs: key) { _ in nil }.titled { $0 == "Year" ? "oldest first" : "" }
+        }
+        #expect(shared.mistakes == ["sort and group are both titled “oldest first”, and no request tells them apart by it"])
+    }
+
+    /// Where the lookup of the first finds nothing, an action whose titles are
+    /// written out for each choice has its own asked.
+    @Test func aTitleForEachChoiceHasItsOwnLookup() async {
+        let all = Titles.things(["Dune"]), key = AskNeed<Key>.choice("by", Key.allCases) { $0.rawValue.capitalized }
+        let list = AskActionList {
+            Titles.action("sell", needs: Titles.book([])) { _ in nil }.titled { "Sell \($0)" }
+            Titles.action("file", needs: .all(Titles.book(all), key)) { _ in nil }.titled { $1 == "Title" ? "File \($0) by its name" : "" }
+        }
+        #expect(await Titles.card("File Dune by its name", in: list) == "file b0 by=title")
+    }
+
     /// One text for two actions is a model's to tell, and more than a few are too
     /// many. Two about different kinds of thing may share one.
     @Test func aTitleIsOneActions() {
