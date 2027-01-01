@@ -25,6 +25,9 @@ nonisolated struct AskOrder: Sendable {
     var unclear: [String: [AskOrderChoice]] = [:]
     /// The titles of the things found, for the next request to go by.
     var titles: [String] = []
+    /// The names of values they want taken away, or that there is nothing of to
+    /// take away: left out of the card (`AskNeed.optional(_:clearsWhenLeftOut:)`).
+    var leftOut: Set<String> = []
     /// The request has been read for its values. Which thing it is about can be
     /// asked before that.
     var isRead = false
@@ -34,12 +37,19 @@ nonisolated struct AskOrder: Sendable {
     var open: [AskAnyNeed] {
         action.needs.filter { need in
             (values[need.name] == nil || names[need.name] != nil) && !(need.isThing && need.isOptional && !need.canBeFound)
+                && !leftOut.contains(need.name)
         }
     }
     /// One card does it to more than one thing: "delete Jaws and Dune" is one
     /// change where the action takes a list.
     var isForSeveralThings: Bool { values.values.contains { if case .list(let ids) = $0 { ids.count > 1 } else { false } } }
     var asRequest: AskActionRequest { AskActionRequest(action: action.id, values: values) }
+    /// What is known of what it changes, less what it is about.
+    var changes: [String: AskActionValue] {
+        values.filter { name, _ in !action.startsAfter.contains(name) && action.needs.contains { $0.name == name && !$0.isThing } }
+    }
+    /// They said something of what it changes: a value, or that one is to go.
+    var saysAChange: Bool { !changes.isEmpty || !leftOut.isEmpty }
 }
 
 /// What the app asked the reader before it could offer an order's card, kept
@@ -197,7 +207,23 @@ nonisolated struct AskOrderDesk: Sendable {
         case .undo(let everything): return try undo(everything: everything, isFirstOfSeveral: false)
         case .action(var order, let about):
             if let about, let step = await add(about.thing, for: about.need, in: &order) { return step }
-            return try await settle(&order)
+            await keepWhatIsNotSaid(in: &order)
+            return try await settle(&order, isTitle: true)
+        }
+    }
+
+    /// Keeps what is there now of each value `order`'s card would take away with
+    /// no word of it: its title is the same with the value and without. Where the
+    /// app doesn't say what is there, each is still to be asked for.
+    private nonisolated(nonsending) func keepWhatIsNotSaid(in order: inout AskOrder) async {
+        guard order.action.saysWhatIsNow else { return order.leftOut = [] }
+        guard !order.leftOut.isEmpty, let now = await actions.words.start(for: order.asRequest).now else { return }
+        for name in order.leftOut {
+            guard let value = now[name], order.action.needs.contains(where: { $0.name == name && $0.takes(value) }) else { continue }
+            let kept = await order.action.summary(with: order.values.merging([name: value]) { $1 })
+            guard await order.action.summary(with: order.values) == kept else { continue }
+            order.values[name] = value
+            order.leftOut.remove(name)
         }
     }
 
@@ -439,7 +465,11 @@ nonisolated struct AskOrderDesk: Sendable {
         }
         for need in open where !need.isThing {
             switch filled.map({ reader.value(of: need, in: $0) }) {
-            case .value(let value): order.values[need.name] = value
+            case .value(.text(let text)) where need.isText && need.name != reader.asked && Self.isNoValue(text, of: need, in: order): break
+            case .value(let value):
+                // One of a list is written as readily where they said none.
+                guard try await isSaid(value, of: need, in: order, by: reader, asked: asked) else { break }
+                order.values[need.name] = value
             case .unclear(let choices): order.unclear[need.name] = choices
             case .notSaid, nil: break
             }
@@ -450,9 +480,12 @@ nonisolated struct AskOrderDesk: Sendable {
             order.values[way.name] = nil
             order.unclear[way.name] = AskValueReader.choices(for: way)
         }
+        // Asked for what can be taken away, "nothing, take it off" is an answer.
+        if let asked, let need, need.clearsWhenLeftOut, order.values[need.name] == nil, order.unclear[need.name] == nil,
+           try await isTakenAway(need, in: order, asked: asked) { order.leftOut.insert(need.name) }
         // Something asked for in so many words, and answered in some that no
         // form made anything of, is those words.
-        if let asked, let need, case .text(let limit) = need.kind, order.values[need.name] == nil, asked.reply.count <= limit {
+        if let asked, let need, case .text(let limit) = need.kind, order.open.contains(where: { $0.name == need.name }), asked.reply.count <= limit {
             order.values[need.name] = .text(asked.reply)
         }
         // After every value, since one of these can end in a question, and all
@@ -466,7 +499,107 @@ nonisolated struct AskOrderDesk: Sendable {
         for need in open where need.isThing {
             if let names = order.names[need.name], let step = await find(names, for: need, in: &order) { return step }
         }
-        return try await settle(&order)
+        return try await settle(&order, asked: need?.name)
+    }
+
+    /// Whether `text`, which a form has for `need`, is no value of it: the name of
+    /// the thing the order is about, or on one line the sentence that has that in
+    /// it. "Chloé has Dune right now" is no borrower of Dune.
+    ///
+    /// It goes by what the model wrote beside what the app has. A name said a
+    /// second time is a value, as in "call Dune Dune Messiah", and a note can have
+    /// anything in it but the name alone.
+    private static func isNoValue(_ text: String, of need: AskAnyNeed, in order: AskOrder) -> Bool {
+        // What nothing was found by is no name: it can be the value itself.
+        let names = order.titles.isEmpty ? [] : (order.titles + [order.thing]).filter { !$0.isEmpty }
+        let isName = names.contains { AskMatching.isTitle($0, named: text) }
+        guard isName || need.isShort else { return false }
+        if isName || names.contains(where: { AskMatching.isNamed($0, in: text) }) {
+            let name = names.first { AskMatching.isNamed($0, in: order.request) }
+            return !AskMatching.says(text, in: name.map { AskMatching.leavingOut($0, onceOf: order.request) } ?? order.request)
+        }
+        return AskMatching.says(order.request, in: text)
+    }
+
+    /// Whether `value`, which a form has for `need`, was said at all. Only what is
+    /// of a list and can be left out is in doubt, since a form writes one of a list
+    /// as readily where they said none, or all of it: the request says it by its
+    /// title, or one more form, of nothing else, has it too.
+    private nonisolated(nonsending) func isSaid(
+        _ value: AskActionValue, of need: AskAnyNeed, in order: AskOrder, by reader: AskValueReader,
+        asked: (question: AskOrderQuestion, reply: String)?
+    ) async throws -> Bool {
+        guard need.isOptional, need.name != reader.asked else { return true }
+        let (choices, ids): ([AskChoice], [String]) = switch (need.kind, value) {
+        case (.choice(let choices), .text(let id)): (choices, [id])
+        case (.choices(let choices), .list(let ids)): (choices, ids)
+        default: ([], [])
+        }
+        let chosen = choices.filter { ids.contains($0.id) }
+        guard !chosen.isEmpty, !chosen.contains(where: { AskMatching.says($0.title, in: reader.said) }) else { return true }
+        // All there is to choose is what it writes where it was told nothing.
+        guard chosen.count == 1 || chosen.count < choices.count else { return false }
+        do {
+            let form = try AskForm(
+                choosing: choices.map(\.id) + [AskPickWords.none], by: AskPickWords.saidInstructions(for: order.action, need, choices), locale: locale
+            )
+            let id = try AskForm.chosen(in: try await filler.fill(
+                form, for: AskPickWords.valuePrompt(order.request, asked: asked?.question.text, answer: asked?.reply), deadline: deadline
+            ))
+            return ids.contains(id)
+        } catch {
+            try Task.checkCancellation()
+            log.routing("whether an order says its \(need.name) couldn't be told: \(AskTriage.tag(for: error))")
+            return false
+        }
+    }
+
+    /// Whether they want `need`, of which they said no value, taken away. One
+    /// that can't be told says no, and the value is asked for.
+    private nonisolated(nonsending) func isTakenAway(
+        _ need: AskAnyNeed, in order: AskOrder, asked: (question: AskOrderQuestion, reply: String)? = nil
+    ) async throws -> Bool {
+        do {
+            let form = try AskForm(
+                choosing: [AskPickWords.change, AskPickWords.takeAway], by: AskPickWords.leavingOutInstructions(for: order.action, need), locale: locale
+            )
+            return try AskForm.chosen(in: try await filler.fill(
+                form, for: AskPickWords.valuePrompt(order.request, asked: asked?.question.text, answer: asked?.reply), deadline: deadline
+            )) == AskPickWords.takeAway
+        } catch {
+            try Task.checkCancellation()
+            log.routing("whether an order takes its \(need.name) away couldn't be told: \(AskTriage.tag(for: error))")
+            return false
+        }
+    }
+
+    /// What becomes of each of `needs`, which are taken away when they are left
+    /// out, where no value of them was said
+    /// (`AskNeed.optional(_:clearsWhenLeftOut:)`): left out where they want that,
+    /// or there is nothing of it now; what it is now where they said something
+    /// else, another of them to take away included; and otherwise still to be
+    /// asked for. A card's title says what it leaves out (`AskTitledOrder`), so no
+    /// form is run for it.
+    private nonisolated(nonsending) func keepOrLeaveOut(_ needs: [AskAnyNeed], in order: inout AskOrder, isTitle: Bool) async throws {
+        guard !needs.isEmpty else { return }
+        let now = await actions.words.start(for: order.asRequest).now
+        func isNothingNow(_ need: AskAnyNeed) -> Bool { order.action.saysWhatIsNow && now?[need.name] == nil }
+        for need in needs {
+            if order.saysAChange, isNothingNow(need) {
+                order.leftOut.insert(need.name)
+            } else if !isTitle, try await isTakenAway(need, in: order) {
+                order.leftOut.insert(need.name)
+            }
+        }
+        // Only now is it known whether one of them was to be taken away.
+        guard order.saysAChange else { return }
+        for need in needs where !order.leftOut.contains(need.name) {
+            if let value = now?[need.name], need.takes(value) {
+                order.values[need.name] = value
+            } else if isNothingNow(need) {
+                order.leftOut.insert(need.name)
+            }
+        }
     }
 
     /// Whether a second reading has the switch in `order` the other way than
@@ -499,8 +632,16 @@ nonisolated struct AskOrderDesk: Sendable {
     }
 
     /// The card, or what the reader is asked first.
-    private nonisolated(nonsending) func settle(_ order: inout AskOrder) async throws -> AskOrderStep {
-        for need in order.open where !need.isOptional || order.unclear[need.name] != nil || order.names[need.name] != nil {
+    ///
+    /// - Parameters:
+    ///   - asked: the name of the value they were just asked for.
+    ///   - isTitle: whether the request is the title of a card, which no form is
+    ///     run for.
+    private nonisolated(nonsending) func settle(_ order: inout AskOrder, asked: String? = nil, isTitle: Bool = false) async throws -> AskOrderStep {
+        let unsaid = order.open.filter { $0.clearsWhenLeftOut && $0.name != asked && order.unclear[$0.name] == nil && order.names[$0.name] == nil }
+        try await keepOrLeaveOut(unsaid, in: &order, isTitle: isTitle)
+        for need in order.open
+            where !need.isOptional || need.clearsWhenLeftOut || order.unclear[need.name] != nil || order.names[need.name] != nil {
             if let names = order.names[need.name] {
                 if let step = await find(names, for: need, in: &order) { return step }
                 continue
@@ -530,14 +671,14 @@ nonisolated struct AskOrderDesk: Sendable {
     /// alone: it has what was read from the request.
     private nonisolated(nonsending) func already(_ order: AskOrder) async -> String? {
         // What it is about, a thing and which of its alerts, is no change.
-        let said = order.values.filter { name, _ in
-            !order.action.startsAfter.contains(name) && order.action.needs.contains { $0.name == name && !$0.isThing }
-        }
+        let said = order.changes
         let isOn = order.action.needs.lazy.filter { $0.kind == .onOff }.compactMap { need in
             if case .flag(let isOn) = said[need.name] { isOn } else { nil }
         }.first
         guard let isOn else { return nil }
         let now = await actions.words.valuesNow(for: order.asRequest)
+        // One that is there and is to go is a change too.
+        guard order.leftOut.allSatisfy({ now[$0] == nil }) else { return nil }
         return said.allSatisfy { now[$0.key] == $0.value } ? AskOrderLines.already(order.action.title, isOn: isOn) : nil
     }
 

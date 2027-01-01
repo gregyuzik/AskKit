@@ -227,7 +227,7 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
         let id: String
         let title: String
         let detail: String?
-        let guide: String?
+        var guide: String?
         let systemImage: String
     }
 
@@ -257,7 +257,7 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
         }
     }
 
-    private let words: Words
+    private var words: Words
     let says: Says
     /// What an order for it about one of the app's things is called, by the
     /// thing's title, where the app wrote that (`AskAction.titled(_:)`).
@@ -295,6 +295,31 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
         self.refuse = refuse
         self.work = work
         self.takeBack = takeBack
+    }
+
+    /// The same, known by `name` to a model that chooses among actions, and by
+    /// `guide` where it has one: for an action whose types are gone, such as one
+    /// taken from a list to be named for a chat (`AskChatActions`).
+    ///
+    ///     AskChatActions(actions, inWords: AskActionList {
+    ///         actions.actions.map { $0.id == "renameShelf" ? $0.known(as: "rename", guide: "rename a book or a shelf") : $0 }
+    ///     })
+    ///
+    /// It is `AskAction.known(as:whenNothingIsNamed:)`, which says what a name is
+    /// for and when several actions may share one. The `id`, the title and what
+    /// it does stay as they are.
+    ///
+    /// - Parameters:
+    ///   - guide: What it does, in a short English phrase, in place of its own.
+    ///     Nil leaves that.
+    ///   - whenNothingIsNamed: Whether it is the one meant where a request names
+    ///     nothing the others of its name could be about.
+    public func known(as name: String, guide: String? = nil, whenNothingIsNamed: Bool = false) -> AskAnyAction {
+        var action = self
+        action.name = name
+        action.isForNothingNamed = whenNothingIsNamed
+        if let guide { action.words.guide = guide }
+        return action
     }
 }
 

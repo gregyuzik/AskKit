@@ -36,6 +36,13 @@ nonisolated package enum AskMatching {
         return request.range(of: plainPunctuation(title)).map { $0.lowerBound > request.startIndex } ?? false
     }
 
+    /// `text` without the first place it names `title`, or as it is where it
+    /// doesn't.
+    static func leavingOut(_ title: String, onceOf text: String) -> String {
+        guard let place = AskAnswer<AskNoRow>.mention(of: title, in: text) else { return text }
+        return plainPunctuation(text).replacingCharacters(in: place, with: " ")
+    }
+
     /// Whether `request` holds `text`, whatever its case, accents, spaces and
     /// punctuation: what a model says the reader wrote, and what they did.
     static func says(_ text: String, in request: String) -> Bool {
@@ -65,6 +72,13 @@ nonisolated package enum AskMatching {
             start = title.index(after: found.lowerBound)
         }
         return false
+    }
+
+    /// Whether more of `name` is in `title` than isn't, by its words: "the
+    /// library" in "Show Library", and "books by Le Guin" in no "Show by Year".
+    static func isMostly(_ name: String, in title: String) -> Bool {
+        let words = words(of: name), known = words.filter { opensAWord($0, of: title) }
+        return known.joined().count * 2 > words.joined().count
     }
 
     /// `text` with its typographic quotation marks, dashes and ellipses made

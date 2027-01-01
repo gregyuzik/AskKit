@@ -131,6 +131,17 @@ struct AskActionListTests {
         #expect(done.undo?.action == "lend")
     }
 
+    /// So has one whose types are gone, as it is in a list, and a guide of its own
+    /// with it. What is run and shown is the same.
+    @Test func anActionOfAListCanBeNamedToo() async throws {
+        let listed = try #require(AskActionList { shelf.lend }.actions.first), named = listed.known(as: "give", guide: "give a book away")
+        #expect(named.id == "lend" && named.name == "give" && named.guide == "give a book away")
+        #expect(named.title == listed.title && named.systemImage == listed.systemImage && named.needs == listed.needs)
+        #expect(listed.known(as: "give").guide == listed.guide)
+        #expect(!named.isForNothingNamed && listed.known(as: "give", whenNothingIsNamed: true).isForNothingNamed)
+        #expect(try await AskActionList { [named] }.run(shelf.lend.request("dune", "Ana")).undo?.action == "lend")
+    }
+
     /// Two of one name have to differ in the kind of thing they are about, or in
     /// whether they take a length of time or the hours.
     @Test func actionsOfOneNameHaveToBeToldApart() {

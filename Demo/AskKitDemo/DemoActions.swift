@@ -160,7 +160,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             systemImage: "square.and.pencil",
             needs: .all(
                 Self.thing, .choice("detail", DemoChoices.Detail.allCases) { $0.name }.asking("Which detail?"),
-                .optional(.line("text", upTo: 80).asking("What should it say?"))
+                .optional(.line("text", upTo: 80).asking("What should it say?"), clearsWhenLeftOut: true)
             ),
             summary: { id, detail, text in "\(Self.title(id)), \(detail.name.lowercased()): \(text ?? "nothing")" },
             change: { @MainActor id, detail, text in
@@ -182,7 +182,10 @@ nonisolated struct DemoLibraryActions: Sendable {
             title: "Date bought",
             guide: "set the day they bought something, and where",
             systemImage: "calendar.badge.plus",
-            needs: .all(Self.thing, .day("day").asking("When did you buy it?"), .optional(.text("shop", upTo: 40).asking("Where from?"))),
+            needs: .all(
+                Self.thing, .day("day").asking("When did you buy it?"),
+                .optional(.line("shop", naming: "shop", upTo: 40).asking("Where from?"), clearsWhenLeftOut: true)
+            ),
             summary: { id, day, _ in "\(Self.title(id)): bought on \(day.shown)" },
             button: { _ in "Set Date" },
             consequence: { _, _, shop in shop.map { "From \($0)." } },
@@ -202,7 +205,10 @@ nonisolated struct DemoLibraryActions: Sendable {
             title: "Good for",
             guide: "set what something is good for: a trip, a quiet evening, guests, a gift",
             systemImage: "hand.thumbsup",
-            needs: .all(Self.thing, .optional(.choices("occasions", DemoChoices.Occasion.allCases) { $0.name }.asking("What is it good for?"))),
+            needs: .all(
+                Self.thing,
+                .optional(.choices("occasions", DemoChoices.Occasion.allCases) { $0.name }.asking("What is it good for?"), clearsWhenLeftOut: true)
+            ),
             summary: { id, occasions in "\(Self.title(id)): \(Self.shown(occasions))" },
             button: { _ in "Set Occasions" },
             change: { @MainActor id, occasions in

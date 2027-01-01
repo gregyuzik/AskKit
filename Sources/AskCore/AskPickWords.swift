@@ -203,6 +203,38 @@ nonisolated enum AskPickWords {
         """
     }
 
+    /// The ids for what becomes of a value that is taken away when it is left
+    /// out (`AskNeed.optional(_:clearsWhenLeftOut:)`).
+    static let change = "change", takeAway = "take_away"
+
+    /// The instructions for telling whether they want `need` of `action` taken
+    /// away, for a request that says no value of it: "correct what I paid" says
+    /// none either.
+    static func leavingOutInstructions(for action: AskAnyAction, _ need: AskAnyNeed) -> String {
+        let name = need.name.replacing("_", with: " ")
+        return """
+        The person asks the app for this: \(action.guide ?? action.title).
+
+        Say what they want of the \(name).
+
+        \(change): they want to set, add, change or correct it
+        \(takeAway): they want it removed, cleared, emptied or forgotten, so that there is none
+        """
+    }
+
+    /// The instructions for telling which of `choices` they said of `need`, which
+    /// `action` can do without.
+    static func saidInstructions(for action: AskAnyAction, _ need: AskAnyNeed, _ choices: [AskChoice]) -> String {
+        """
+        The person asks the app for this: \(action.guide ?? action.title).
+
+        Say which \(need.name.replacing("_", with: " ")) they ask for.
+
+        \(none): they don't say which \(need.name.replacing("_", with: " "))
+        \(choices.map { "\($0.id): \(AskPrompt.clamp($0.title, AskPrompt.shortClamp))" }.joined(separator: "\n"))
+        """
+    }
+
     /// The request, and what they answered where the app had to ask.
     static func valuePrompt(_ request: String, asked: String?, answer: String?) -> String {
         guard let answer else { return AskPrompt.fencedQuestion(request) }
@@ -213,8 +245,9 @@ nonisolated enum AskPickWords {
     /// What to write for `need`.
     static func guide(for need: AskAnyNeed) -> String {
         let name = need.name.replacing("_", with: " ")
+        func named(_ kind: String) -> String { name == kind ? "The \(kind), as they named it" : "The \(kind) (\(name)), as they named it" }
         let what = switch need.kind {
-        case .thing(let kind), .things(let kind, _): name == kind ? "The \(kind), as they named it" : "The \(kind) (\(name)), as they named it"
+        case .thing(let kind), .things(let kind, _): named(kind)
         case .onOff: "What they want it to be"
         case .choice(let choices): "Which they want: " + Self.list(of: choices)
         case .choices(let choices): "Each of these they want: " + Self.list(of: choices)
@@ -223,7 +256,7 @@ nonisolated enum AskPickWords {
         case .day: "The day, in their words"
         case .time: "The time, in their words"
         case .hours: "The hours, from when to when, in their words"
-        case .text: "The \(name), in their words"
+        case .text: need.namedKind.map(named) ?? "The \(name), in their words"
         }
         return what + ". Only if they say it."
     }

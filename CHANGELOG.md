@@ -66,6 +66,9 @@ hand-offs say that they were opened, as before.
   by Le Guin" was a card for the nearest action, a choice, or told that it can't be done. An app names it once in
   `uncovered`, for all that its tools find, count, list and suggest, and the request is then answered as a question is.
   `AskPickReport.Outcome` has a case for it (`answeredInChat`). A chat that names none reads what it did, to the word.
+  Where readings differ on whether a request is that or an action, the action is offered only where what was named says
+  that it was meant: a thing of that name to change, a title of more than one word to open, or an action that needs no
+  thing and has the name in its own title. One that is asked about first (`isConfirmedFirst`) never is.
 - **An order for one of many actions is read twice, and where it isn't clear the reader chooses**
   ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). With 16 actions or more, in two sections or more, the second reading
   goes by the sections. Where both come to one action it is the card, as before. Where they don't, the chat asks "Did you
@@ -93,9 +96,21 @@ hand-offs say that they were opened, as before.
 - **What only one reading of an order makes something of is offered too**, where a list is long enough to be read twice: an
   order the first reading has for nothing in the list, or that the guardrails refuse beside all of it. So is what else an
   order can be for where nothing in the app has the name in it, with the action it was read as.
+- **A value that leaving out takes away is taken away in words only where that was asked for**
+  (`AskNeed.optional(_:clearsWhenLeftOut:)`, [docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). "Correct what I paid for
+  Dune" says no price, and was a card that clears it. An action that says so has the price asked for, "take the price off
+  Dune" still clears it, and a card for something else of the thing keeps what is there (`AskAction.startingFrom(_:)`).
+  `optional(_:)` is as it was, and so is every form.
+- **A text can name a kind of thing** (`AskNeed.line(_:naming:upTo:)`): a person, a shop, a place. In words the model is
+  asked for one of those, and gives the name where it gave the sentence.
+- **What wasn't said of a value isn't on the card.** The sentence that has the thing's own name in it, "Chloé has Dune
+  right now", is no borrower of Dune, and is asked for. And an order that fills an `.optional(.choice(…))` or
+  `.optional(.choices(…))` whose title it doesn't say now runs one short generation more, about a second, and leaves the
+  value off the card unless that has it too. No app has to ask for either, and no form on screen changes.
 - **The words can have a list of their own** (`AskChatActions(_:inWords:uncovered:readsOrders:)`,
   [docs/ACTIONS.md](docs/ACTIONS.md#words-for-fewer-actions-than-the-list)): an action can be on the list to choose from
-  and not be offered for words, or be known to the model by another name there.
+  and not be offered for words, or be known to the model by another name there. An action taken from the list, its types
+  gone, can be given a name and a guide for that (`AskAnyAction.known(as:guide:whenNothingIsNamed:)`).
 - **Several actions can share one name in the pick** (`AskAction.known(as:)`,
   [docs/ACTIONS.md](docs/ACTIONS.md#one-verb-for-several-actions)): "mute" for a service and for a part of one. The
   model chooses the name, and AskKit the action, by the thing that was named or by whether a length or hours were

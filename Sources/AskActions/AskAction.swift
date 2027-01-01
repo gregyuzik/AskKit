@@ -296,8 +296,7 @@ nonisolated extension AskAction {
     ///   itself.
     public func known(as name: String, whenNothingIsNamed: Bool = false) -> AskAction {
         var action = self
-        action.erased.name = name
-        action.erased.isForNothingNamed = whenNothingIsNamed
+        action.erased = erased.known(as: name, whenNothingIsNamed: whenNothingIsNamed)
         return action
     }
 }
