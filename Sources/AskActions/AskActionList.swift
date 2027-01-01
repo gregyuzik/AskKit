@@ -21,7 +21,8 @@ nonisolated public struct AskActionList: Sendable {
     /// actions with one id, of which the first is kept, two that share a name
     /// and can't be told apart by what a reader names (`AskAction.known(as:)`),
     /// an action that needs two values of one name, one that offers choices for
-    /// a text it doesn't need, or one with a title for a thing it doesn't need
+    /// a text it doesn't need, or one with a title for a thing it doesn't need,
+    /// or for a value that isn't the only one it could be
     /// (`AskAction.titled(_:)`).
     public let mistakes: [String]
 
@@ -45,6 +46,10 @@ nonisolated public struct AskActionList: Sendable {
             }
             if action.titled != nil, action.subject == nil {
                 mistakes.append("\(action.id) has a title for a thing, and needs none")
+            }
+            if action.titledValue != nil, action.placeable.count != 1 {
+                let why = action.placeable.isEmpty ? "none that can be read there" : "more than one that could be it"
+                mistakes.append("\(action.id) has a title with a value in it, and needs \(why)")
             }
             for other in kept where other.name == action.name && other.told == action.told {
                 mistakes.append(
@@ -262,6 +267,11 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     /// What an order for it about one of the app's things is called, by the
     /// thing's title, where the app wrote that (`AskAction.titled(_:)`).
     package internal(set) var titled: (@Sendable (String) -> String)?
+    /// The same with a place for one value, by the thing's title, or nothing
+    /// where it is about none, and the value's words.
+    package internal(set) var titledValue: (@Sendable (_ thing: String, _ value: String) -> String)?
+    /// What an order to turn it on is called, and one to turn it off.
+    package internal(set) var titledSwitch: (on: String, off: String)?
     let fits: @Sendable ([String: AskActionValue]) -> Bool
     /// Why it can't be run with these values: all it needs, or, where the flag
     /// is false, those known so far.

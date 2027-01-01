@@ -12,9 +12,10 @@ import Testing
 extension AskEngineTests {
     private func makeTitleEngine(
         _ books: BookActions, _ forms: [Result<String, any Error>] = [], states: [AskTierState] = [.serving(.onDevice)],
-        reading: AskOrderReading = .always, readsTitles: Bool = true, clock: TestClock = TestClock()
+        reading: AskOrderReading = .always, readsTitles: Bool = true, answer: AskAnswer<FakeRow>? = nil, clock: TestClock = TestClock()
     ) -> (AskEngine<FakeDomain>, FakeSession, FakeLogSink) {
         var domain = FakeDomain()
+        domain.deterministic = answer
         domain.chatActions = AskChatActions(books.titledActions, readsOrders: reading, readsTitles: readsTitles)
         let (engine, seam, log) = makeEngine(domain: domain, states: states, clock: clock, warmsBetweenTurns: false)
         for tier in [AskTier.onDevice, .privateCloud] {
@@ -64,6 +65,22 @@ extension AskEngineTests {
             #expect(log.picks.withLock { $0 }.map(\.outcome) == [.order("return"), .order("clear")])
             #expect(session.formPrompts.withLock { $0 }.isEmpty)
         }
+    }
+
+    /// A title comes before the app's own answer, which then needs no way to tell
+    /// one. Anything else is the app's as before, a title with something left to
+    /// ask among it.
+    @Test func aTitleComesBeforeTheAppsOwnAnswer() async {
+        for states in [[AskTierState.down(.onDevice, .modelNotReady)], [.serving(.onDevice)]] {
+            let (engine, _, log) = makeTitleEngine(BookActions(), states: states, answer: AskAnswer(text: "From the app."))
+            #expect(request(on: await record(engine.ask("Emma is back")))?.action == "return")
+            #expect(await record(engine.ask("Dune is back")).answer?.text == "Dune isn't lent.")
+            #expect(log.picks.withLock { $0 }.map(\.isByTitle) == [true, true])
+            #expect(await record(engine.ask("Lend Dune")).answer?.text == "From the app.")
+            #expect(await record(engine.ask("Hello")).answer?.text == "From the app.")
+        }
+        let (engine, _, log) = makeTitleEngine(BookActions(), readsTitles: false, answer: AskAnswer(text: "From the app."))
+        #expect(await record(engine.ask("Emma is back")).answer?.text == "From the app." && log.picks.withLock { $0 }.isEmpty)
     }
 
     /// What the card still needs is asked, and a model reads the answer. So it is

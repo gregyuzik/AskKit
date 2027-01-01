@@ -22,22 +22,22 @@ import Testing
         }
     }
 
-    nonisolated private static func action<Input: Sendable>(
+    nonisolated static func action<Input: Sendable>(
         _ id: String, _ title: String? = nil, needs: AskNeed<Input>, _ summary: @escaping @Sendable (Input) -> String?
     ) -> AskAction<Input, Never> {
         AskAction(id: id, title: title ?? id, systemImage: "book", needs: needs, summary: { summary($0) }, opens: .page)
     }
 
-    nonisolated private static func things(_ titles: [String]) -> [AskThing] { titles.enumerated().map { AskThing("b\($0.offset)", $0.element) } }
+    nonisolated static func things(_ titles: [String]) -> [AskThing] { titles.enumerated().map { AskThing("b\($0.offset)", $0.element) } }
 
-    nonisolated private static func book(_ things: [AskThing]) -> AskNeed<String> { .thing("book").found { $0.matches(among: things) } }
+    nonisolated static func book(_ things: [AskThing]) -> AskNeed<String> { .thing("book").found { $0.matches(among: things) } }
 
-    nonisolated private static func title(_ id: String, _ things: [AskThing]) -> String { things.first { $0.id == id }?.title ?? id }
+    nonisolated static func title(_ id: String, _ things: [AskThing]) -> String { things.first { $0.id == id }?.title ?? id }
 
-    nonisolated private static let days = AskNeed<Duration>.length("for", in: .seconds(60) ... .seconds(90 * 86_400))
+    nonisolated static let days = AskNeed<Duration>.length("for", in: .seconds(60) ... .seconds(90 * 86_400))
 
     /// `length` as the card of an app in `locale` has it.
-    nonisolated private static func shown(_ length: Duration, _ locale: String = "en_US") -> String {
+    nonisolated static func shown(_ length: Duration, _ locale: String = "en_US") -> String {
         length.formatted(.units(allowed: [.weeks, .days, .hours, .minutes], width: .wide).locale(Locale(identifier: locale)))
     }
 
@@ -54,7 +54,7 @@ import Testing
 
     /// The action and the values of the card `request` is, in one line, or nil
     /// where it is none.
-    private static func card(_ request: String, in list: AskActionList, locale: String = "en_US") async -> String? {
+    static func card(_ request: String, in list: AskActionList, locale: String = "en_US") async -> String? {
         guard let titled = await read(request, in: list, locale: locale) else { return nil }
         guard case .action(let order, let about) = titled.what else { return titled.name }
         let values = order.values.sorted { $0.key < $1.key }.map { name, value in
