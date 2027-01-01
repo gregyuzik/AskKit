@@ -2387,8 +2387,8 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
   end (`defaultScrollAnchor(_:for:)`, `.initialOffset`) and the scroll view keeps it there as its rows go from
   estimated heights to their own (`.sizeChanges`, only until it has opened: `AskScrollFollow.holdsItsEnd`). The
   follow reads no geometry meanwhile: the heights, the bars' insets and the scrolls between them are more than
-  the two updates SwiftUI takes in a frame, and it logged a fault at every launch on a saved chat. A resize's scroll is instant, the resize being the
-  motion.
+  the two updates SwiftUI takes in a frame, and it logged a fault at every launch on a saved chat. A resize's
+  scroll is instant, the resize being the motion.
 - **The scroll view stays out of the Stage's animation**, which its rows keep. In an animated update a
   scroll view animates its own offset as its content changes size, over whatever it is asked: a follow-up
   tapped took its bank away as its question arrived, and the thread dropped 190 pt in one frame.
@@ -2904,7 +2904,8 @@ Each is the obvious thing to try, ruled out for the reason given.
   the end up with the tab bar, which is wanted, and also 189 pt up with the keyboard, and 395 pt down the
   rows they open in the last answer, which are to open in place. It cuts into the glide too: the third
   question asked came to rest 140 pt short of its end. SwiftUI has no role for the container alone. The follow
-  and the tab bar's rise are each a glide of the screen's own.
+  and the tab bar's rise are each a glide of the screen's own, and the keyboard's is a scroll target
+  (`AskKeyboardScrollTarget`). A chat that is opening has the anchor, until it has opened.
 - **An animated `scrollTo` as the follow**, to 0.9.2, under `withAnimation` with an ease-out of 0.25 s. It
   doesn't survive its content changing size on the way, which is what an answer does: its tiles grew the
   thread 273 pt, its follow-ups 116 pt more 50 ms later, and the thread stood still, still `.animating`,
