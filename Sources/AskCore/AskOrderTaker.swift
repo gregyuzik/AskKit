@@ -207,10 +207,20 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             report(.order(id), after: took)
             return step
         case .settled(let only): return try await take(only, desk, since: started)
+        case .settledByNow(let only, let refused):
+            // How it is now tells a thing from its opposite, unless what they
+            // want is so already: "take the star off" something with none. So
+            // it is the card where one more reading, of the two alone, has it
+            // for that, and where it doesn't they are told and asked.
+            let name = only.order.action.name, between = try await reading(among: [name, refused.order.action.name], for: again)
+            if between?.kind == .order(name) { return try await take(only, desk, since: started) }
+            return try await choice(of: [only], ratherThan: refused, desk, since: started)
         case .unsure(let readings):
             // A second reading that couldn't be made says the model is busy or
-            // won't have the request: the first's is enough to ask about.
-            let other = second == nil ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: again)
+            // won't have the request: the first's is enough to ask about. Two
+            // that are about one thing have the order half right, and it is one
+            // of them.
+            let other = second == nil || AskOrderDesk.areAboutOneThing(readings) ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: again)
             return try await choice(of: try await inTime { try await desk.few(of: readings, or: other, for: turn.question) }, desk, since: started)
         }
     }
@@ -252,11 +262,14 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
 
     /// Has the reader choose from `few`, what an order can be for. Where none of
     /// it can be done now, the first says why: there is nothing to choose.
+    ///
+    /// - Parameter refused: what it can be for too and can't be done now, which
+    ///   the question opens by saying.
     private nonisolated(nonsending) func choice(
-        of few: [AskOrderDesk.Candidate], _ desk: AskOrderDesk, since started: ContinuousClock.Instant
+        of few: [AskOrderDesk.Candidate], ratherThan refused: AskOrderDesk.Candidate? = nil, _ desk: AskOrderDesk, since started: ContinuousClock.Instant
     ) async throws -> AskOrderStep {
         if let first = few.first, first.refusal != nil { return try await take(first, desk, since: started) }
-        let question = try await inTime { await desk.question(offering: few) }
+        let question = try await inTime { await desk.question(offering: few, ratherThan: refused) }
         report(.unsure(few.map(\.order.action.name).uniqued()), after: setup.clock.now() - started)
         return .asks(question)
     }
@@ -305,10 +318,16 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     /// What the order is for if it is for none of `names`, all that two readings
     /// came to: one more to choose from. Nil where it is for nothing else either.
     private nonisolated(nonsending) func other(than names: [String], for prompt: String) async throws -> AskPick? {
-        let rest = actions.names.filter { !names.contains($0) }, picker = AskPartPicker(actions: actions, parts: parts, locale: setup.locale)
-        guard !rest.isEmpty else { return nil }
-        return try await tried("what else an order can be for couldn't be read") {
-            try picker.read(try await filler.fill(try picker.form(among: rest), for: prompt, deadline: turn.deadline), isFirstOfSeveral: false)
+        let rest = actions.names.filter { !names.contains($0) }
+        return rest.isEmpty ? nil : try await reading(among: rest, for: prompt)
+    }
+
+    /// What the order is for with nothing but `names` of the app's to choose
+    /// from, or nil where that couldn't be read.
+    private nonisolated(nonsending) func reading(among names: [String], for prompt: String) async throws -> AskPick? {
+        let picker = AskPartPicker(actions: actions, parts: parts, locale: setup.locale)
+        return try await tried("which of \(names.count) actions an order is for couldn't be read") {
+            try picker.read(try await filler.fill(try picker.form(among: names), for: prompt, deadline: turn.deadline), isFirstOfSeveral: false)
         }
     }
 

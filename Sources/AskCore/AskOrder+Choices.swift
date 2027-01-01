@@ -20,6 +20,9 @@ nonisolated extension AskOrderDesk {
         /// (`standing(_:)`). Or none of it can be done now, and the first says
         /// why.
         case settled(Candidate)
+        /// They differ, and of what they came to the one can be done now and the
+        /// other can't.
+        case settledByNow(Candidate, over: Candidate)
         /// What each reading came to, the first one's first.
         case unsure([[Candidate]])
     }
@@ -40,7 +43,16 @@ nonisolated extension AskOrderDesk {
         }
         let left = Self.few(of: [one, two]), isSettled = !one.isEmpty && !two.isEmpty && left.count == 1
         guard let best = left.first, best.refusal != nil || isSettled && best.hasItsThing else { return .unsure([one, two]) }
-        return .settled(best)
+        let refused = (one + two).first { $0.refusal != nil && $0.order.action.name != best.order.action.name && !$0.isOneRow(with: best) }
+        guard best.refusal == nil, let refused else { return .settled(best) }
+        return .settledByNow(best, over: refused)
+    }
+
+    /// Whether `readings` all found the same for what the order is about, and
+    /// differ in what to do with it.
+    static func areAboutOneThing(_ readings: [[Candidate]]) -> Bool {
+        let things = Set(readings.joined().map(\.things))
+        return readings.allSatisfy { !$0.isEmpty } && things.count == 1 && things != [[]]
     }
 
     /// The few to choose from, best first: what the readings came to, and what
@@ -85,8 +97,9 @@ nonisolated extension AskOrderDesk {
     }
 
     /// The question that offers `candidates` to choose from, best first, and a
-    /// last answer that it is none of them.
-    nonisolated(nonsending) func question(offering candidates: [Candidate]) async -> AskOrderQuestion {
+    /// last answer that it is none of them. It opens with why `refused`, which
+    /// the order can be for too, can't be done now.
+    nonisolated(nonsending) func question(offering candidates: [Candidate], ratherThan refused: Candidate? = nil) async -> AskOrderQuestion {
         var orders: [AskOrder] = [], rows: [AskThing] = []
         for candidate in candidates {
             let (order, row) = await worded(candidate)
@@ -94,8 +107,9 @@ nonisolated extension AskOrderDesk {
             rows.append(AskThing(order.action.id, row, detail: order.action.section))
         }
         let choices = zip(Self.choices(among: rows), orders).map { AskOrderChoice(title: $0.title, value: nil, action: $1.action.id) }
+        let asks = orders.count == 1 ? AskOrderLines.didYouMeanThis : AskOrderLines.didYouMean
         return AskOrderQuestion(
-            subject: .reading(orders), text: orders.count == 1 ? AskOrderLines.didYouMeanThis : AskOrderLines.didYouMean,
+            subject: .reading(orders), text: [refused?.refusal?.line, asks].compactMap(\.self).joined(separator: "\n\n"),
             choices: choices + [AskOrderChoice(title: AskOrderLines.none(of: orders.count), value: nil)]
         )
     }

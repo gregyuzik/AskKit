@@ -87,7 +87,7 @@ extension AskEngineTests {
         #expect(request(on: await record(carded.ask("Clear the history.")))?.action == "clear" && outcomes(cards) == [.order("clear")])
         let (told, _, tells, _) = makeFinding([anOrder, picked("sell", "Emma")])
         #expect(await record(told.ask("Sell Emma.")).answer?.text == "Selling is done in the shop." && outcomes(tells) == [.uncovered("sell")])
-        let (asked, _, asks, _) = makeFinding([anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), again("none")])
+        let (asked, _, asks, _) = makeFinding([anOrder, picked("rate", "Emma"), part(1), again("return", "Emma")])
         #expect(await record(asked.ask("Emma is with Ana.")).answer?.choices?.map(\.title) == ["Rate: Emma", "Mark as Returned: Emma"])
         #expect(outcomes(asks) == [.unsure(["rate", "return"])])
     }
@@ -95,10 +95,10 @@ extension AskEngineTests {
     /// Of two actions that the readings have it for, what is left isn't the
     /// chat's for being what is left: "None of these" is there for that.
     @Test func whatIsLeftOfAChoiceIsNotTheChats() async throws {
-        let (engine, _, log, _) = makeFinding([anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), again("find", "Emma")])
+        let (engine, _, log, _) = makeFinding([anOrder, picked("clear"), part(1), again("return", "Emma"), again("find", "Emma")])
         let answer = try #require(await record(engine.ask("Emma is with Ana.")).answer)
-        #expect(answer.choices?.map(\.title) == ["Rate: Emma", "Mark as Returned: Emma"])
-        #expect(outcomes(log) == [.unsure(["rate", "return"])])
+        #expect(answer.choices?.map(\.title) == ["Clear the History", "Mark as Returned: Emma"])
+        #expect(outcomes(log) == [.unsure(["clear", "return"])])
     }
 
     /// In an app that reads no orders, or not this reader's, it changes nothing.

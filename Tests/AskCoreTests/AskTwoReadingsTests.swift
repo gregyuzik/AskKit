@@ -98,13 +98,21 @@ extension AskEngineTests {
     /// last one that it was none of these. Nothing is done, and no card is up.
     @Test func whereTheyDifferTheReaderChooses() async throws {
         let books = BookActions()
-        let (engine, session, log, _) = makeTwice([anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), again("delete", "Emma")], books: books)
+        let (engine, session, log, _) = makeTwice([anOrder, picked("clear"), part(1), again("return", "Emma"), again("delete", "Emma")], books: books)
         let answer = try #require(await record(engine.ask("Do something with Emma.")).answer)
         #expect(answer.text == AskOrderLines.didYouMean && answer.proposal == nil)
-        #expect(answer.choices?.map(\.title) == ["Rate: Emma", "Mark as Returned: Emma", "Delete Books: Emma"])
-        #expect(answer.followUps == ["Rate: Emma", "Mark as Returned: Emma", "Delete Books: Emma", Self.none])
-        #expect(outcomes(log) == [.unsure(["rate", "return", "delete"])])
+        #expect(answer.choices?.map(\.title) == ["Clear the History", "Mark as Returned: Emma", "Delete Books: Emma"])
+        #expect(answer.followUps == ["Clear the History", "Mark as Returned: Emma", "Delete Books: Emma", Self.none])
+        #expect(outcomes(log) == [.unsure(["clear", "return", "delete"])])
         #expect(session.prompts.withLock { $0 }.isEmpty && books.done.isEmpty)
+    }
+
+    /// Two readings about one thing have the order half right, and it is one of
+    /// them: no third is waited for.
+    @Test func twoAboutOneThingAreEnough() async throws {
+        let (engine, session, log, _) = makeTwice([anOrder, picked("rate", "Emma"), part(1), again("return", "emma")])
+        #expect(await record(engine.ask("Do something with Emma.")).answer?.choices?.map(\.title) == ["Rate: Emma", "Mark as Returned: Emma"])
+        #expect(outcomes(log) == [.unsure(["rate", "return"])] && session.formPrompts.withLock { $0 }.count == 4)
     }
 
     /// The third is what the order is for if it is for neither, from a list
@@ -112,13 +120,13 @@ extension AskEngineTests {
     /// two are enough.
     @Test(arguments: [again("none"), again("print"), again("undo"), .failure(URLError(.badServerResponse))])
     func twoAreEnoughWhereThereIsNoThird(third: Result<String, any Error>) async throws {
-        let (engine, session, _, seam) = makeTwice([anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), third], checks: true)
+        let (engine, session, _, seam) = makeTwice([anOrder, picked("clear"), part(1), again("return", "Emma"), third], checks: true)
         let recording = await record(engine.ask("Do something with Emma."))
-        #expect(recording.error == nil && recording.answer?.choices?.map(\.title) == ["Rate: Emma", "Mark as Returned: Emma"])
+        #expect(recording.error == nil && recording.answer?.choices?.map(\.title) == ["Clear the History", "Mark as Returned: Emma"])
         #expect(session.formPrompts.withLock { $0 }.count == 5)
         let instructions = try #require(seam.instructionsSeen.withLock { $0 }.last)
         #expect(instructions.contains("\nlend: ") && instructions.contains("\nmore_1: ") && instructions.contains("\nsell: "))
-        #expect(!instructions.contains("\nrate: ") && !instructions.contains("\nreturn: "))
+        #expect(!instructions.contains("\nclear: ") && !instructions.contains("\nreturn: "))
     }
 
     /// The same action for two things is two choices, and the same thing twice
@@ -168,21 +176,39 @@ extension AskEngineTests {
             books, [anOrder, picked("tidy", thing), part(1), again("lend", thing.isEmpty ? "Emma" : thing), again("none")], list: books.tidyingActions)
         let offered = await record(engine.ask("Tidy \(thing) up.")).answer?.choices?.map(\.title)
         #expect(offered == titles)
-        #expect(session.formPrompts.withLock { $0 }.count == 5)
+        #expect(session.formPrompts.withLock { $0 }.count == (thing.isEmpty ? 5 : 4))
     }
 
     // MARK: - One is left
 
     /// What its action refuses now is no choice where the other can be done:
-    /// Emma is lent, so it can be taken back and not lent. It is the card, and no
-    /// third reading is waited for.
+    /// Emma is lent, so it can be taken back and not lent. It is the card where
+    /// one more reading, of the two alone, has it for that.
     @Test(arguments: [("lend", "return", "Emma", "emma"), ("return", "lend", "Emma", "emma"), ("return", "lend", "Dune Messiah", "messiah")])
     func whatIsRefusedNowIsNoChoice(first: String, second: String, thing: String, id: String) async throws {
-        let (engine, session, log, _) = makeTwice([anOrder, picked(first, thing), part(1), again(second, thing), filled(#"{"borrower":"Sam"}"#)])
+        let able = id == "emma" ? "return" : "lend"
+        let (engine, session, log, seam) = makeTwice([
+            anOrder, picked(first, thing), part(1), again(second, thing), again(able, thing), filled(#"{"borrower":"Sam"}"#)
+        ])
         let card = request(on: await record(engine.ask("\(thing) goes to Sam.")))
-        #expect(card?.action == (id == "emma" ? "return" : "lend") && card?.values["book"] == .text(id))
-        #expect(outcomes(log) == [.order(id == "emma" ? "return" : "lend")])
-        #expect(session.formPrompts.withLock { $0 }.count == (id == "emma" ? 4 : 5))
+        #expect(card?.action == able && card?.values["book"] == .text(id))
+        #expect(outcomes(log) == [.order(able)])
+        #expect(session.formPrompts.withLock { $0 }.count == (able == "return" ? 5 : 6))
+        let instructions = seam.instructionsSeen.withLock { $0 }[4]
+        #expect(instructions.contains("\nlend: ") && instructions.contains("\nreturn: ") && !instructions.contains("\nrate: "))
+    }
+
+    /// Where that one has it for what can't be done, or for neither, or can't be
+    /// made, the reader may want what is so already. They are told that it is,
+    /// and asked about the other: a card would do the opposite of what they said.
+    @Test(arguments: [again("lend", "Emma"), again("none"), .failure(URLError(.badServerResponse))])
+    func whatIsSoAlreadyIsSaidBesideTheOther(third: Result<String, any Error>) async throws {
+        let (engine, _, log, _) = makeTwice([anOrder, picked("return", "Emma"), part(1), again("lend", "Emma"), third])
+        let answer = try #require(await record(engine.ask("Ana is to have Emma.")).answer)
+        #expect(answer.text == "Ana has it.\n\n" + AskOrderLines.didYouMeanThis && answer.proposal == nil)
+        #expect(answer.followUps == ["Mark as Returned: Emma", AskOrderLines.none(of: 1)])
+        #expect(outcomes(log) == [.unsure(["return"])])
+        #expect(request(on: await record(engine.ask("Mark as Returned: Emma")))?.action == "return")
     }
 
     /// Where nothing it can be for can be done, the first says why, in the app's
@@ -252,8 +278,8 @@ extension AskEngineTests {
         #expect(outcomes(log) == [.order(id)])
         // Beside another action it is one of two.
         let (asked, _, _, _) = makeOrderEngine(
-            books, [anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), again("twin", "Emma")], list: list)
-        #expect(await record(asked.ask("Emma.")).answer?.choices?.map(\.title) == ["Rate: Emma", "Mark as Returned: Emma"])
+            books, [anOrder, picked("clear"), part(1), again("return", "Emma"), again("twin", "Emma")], list: list)
+        #expect(await record(asked.ask("Emma.")).answer?.choices?.map(\.title) == ["Clear the History", "Mark as Returned: Emma"])
     }
 
     // MARK: - What can't be done
@@ -359,7 +385,7 @@ extension AskEngineTests {
     @Test func theOneChosenIsItsCard() async throws {
         let books = BookActions()
         let (engine, session, log, _) = makeTwice(
-            [anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), again("delete", "Emma"), filled(#"{"stars":4}"#)], books: books
+            [anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), filled(#"{"stars":4}"#)], books: books
         )
         _ = await record(engine.ask("Four for Emma."))
         let card = await record(engine.ask("Rate: Emma"))
@@ -372,7 +398,7 @@ extension AskEngineTests {
     /// too, for a reader who closes that.
     @Test func whatTheChosenOneNeedsIsAskedForInItsForm() async throws {
         let (engine, _, _, _) = makeTwice([
-            anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), again("delete", "Emma"), filled("{}"), anOrder, picked("return"), part(1), again("return")
+            anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), filled("{}"), anOrder, picked("return"), part(1), again("return")
         ])
         _ = await record(engine.ask("Emma."))
         let answer = try #require(await record(engine.ask("Rate: Emma")).answer)
@@ -389,8 +415,8 @@ extension AskEngineTests {
     /// has the two, where a form has every book.
     @Test func whichOfTwoThingsHasNoForm() async throws {
         let books = BookActions([.init(id: "a", title: "Dune", year: "1965"), .init(id: "b", title: "Dune", year: "2003")])
-        let (engine, _, _, _) = makeTwice([anOrder, picked("rate", "Dune"), part(1), again("lend", "Dune"), again("clear")], books: books)
-        #expect(await record(engine.ask("Dune.")).answer?.choices?.map(\.title) == ["Rate", "Mark as Lent", "Clear the History"])
+        let (engine, _, _, _) = makeTwice([anOrder, picked("rate", "Dune"), part(1), again("lend", "Dune")], books: books)
+        #expect(await record(engine.ask("Dune.")).answer?.choices?.map(\.title) == ["Rate", "Mark as Lent"])
         let answer = await record(engine.ask("Rate")).answer
         #expect(answer?.followUps == ["Dune (1965)", "Dune (2003)"] && answer?.form == nil)
     }
@@ -399,14 +425,14 @@ extension AskEngineTests {
     /// asked again.
     @Test func aChoiceCanBeSaidInWords() async throws {
         let (engine, session, _, seam) = makeTwice([
-            anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), again("delete", "Emma"),
+            anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"),
             picked("answer", kind: "order"), .failure(URLError(.badServerResponse)), picked("answer", kind: "order"), checked("second")
         ])
         let offered = await record(engine.ask("Emma.")).answer
         #expect(await record(engine.ask("The second one.")).answer?.choices == offered?.choices)
         #expect(request(on: await record(engine.ask("The second one.")))?.action == "return")
         let instructions = try #require(seam.instructionsSeen.withLock { $0 }.last)
-        #expect(instructions.hasSuffix("first: Rate: Emma\nsecond: Mark as Returned: Emma\nthird: Delete Books: Emma\nnone: none of these"))
+        #expect(instructions.hasSuffix("first: Rate: Emma\nsecond: Mark as Returned: Emma\nnone: none of these"))
         #expect(session.prompts.withLock { $0 }.isEmpty)
     }
 
@@ -447,19 +473,19 @@ extension AskEngineTests {
     /// will be, and its card has that length, with no form for it.
     @Test func aRowSaysWhatItsCardsButtonWill() async throws {
         let books = BookActions(), list = holding(books) { "Hold for \($0.formatted(.units(allowed: [.days], width: .wide)))" }
-        let (engine, session, _, _) = makeOrderEngine(books, [anOrder, picked("hold", "Emma"), part(1), again("return", "Emma"), again("none")], list: list)
+        let (engine, session, _, _) = makeOrderEngine(books, [anOrder, picked("hold", "Emma"), part(1), again("return", "Emma")], list: list)
         let offered = await record(engine.ask("Keep Emma for 7 days.")).answer
         #expect(offered?.choices?.map(\.title) == ["Hold for 7 days: Emma", "Mark as Returned: Emma"])
         let card = await record(engine.ask("Hold for 7 days: Emma"))
         #expect(card.answer?.proposal?.actionLabel == "Hold for 7 days")
         #expect(request(on: card)?.values == ["book": .text("emma"), "for": .number(7 * 86_400)])
-        #expect(session.formPrompts.withLock { $0 }.count == 5)
+        #expect(session.formPrompts.withLock { $0 }.count == 4)
     }
 
     /// A button that names the thing too is the row whole.
     @Test func aRowNamesItsThingOnce() async throws {
         let books = BookActions(), list = holding(books) { _ in "Hold Emma for 7 Days" }
-        let (engine, _, _, _) = makeOrderEngine(books, [anOrder, picked("hold", "Emma"), part(1), again("return", "Emma"), again("none")], list: list)
+        let (engine, _, _, _) = makeOrderEngine(books, [anOrder, picked("hold", "Emma"), part(1), again("return", "Emma")], list: list)
         #expect(await record(engine.ask("Keep Emma for 7 days.")).answer?.choices?.first?.title == "Hold Emma for 7 Days")
     }
 
@@ -554,10 +580,10 @@ extension AskEngineTests {
     /// told which, by the request it was offered for.
     @Test func aChatOpenedAgainCanStillBeToldWhich() async throws {
         let books = BookActions()
-        let (before, _, _, _) = makeTwice([anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), again("delete", "Emma")], books: books)
+        let (before, _, _, _) = makeTwice([anOrder, picked("rate", "Emma"), part(1), again("return", "Emma")], books: books)
         let answer = try #require(await record(before.ask("Four for Emma.")).answer)
         let saved = try JSONDecoder().decode(AskAnswer<FakeRow>.self, from: try JSONEncoder().encode(answer))
-        #expect(saved == answer && saved.choices?.count == 3)
+        #expect(saved == answer && saved.choices?.count == 2)
 
         let (engine, session, log, _) = makeTwice([filled(#"{"stars":4}"#)], books: books)
         await engine.resume(from: [AskThreadTail(question: "Four for Emma.", answer: saved)])
@@ -570,7 +596,7 @@ extension AskEngineTests {
     /// what draws nothing: said again, it is still that request.
     @Test func noneOfTheseIsSoInAChatOpenedAgain() async throws {
         let books = BookActions(), written = "Four for \u{200F}Emma. " + String(repeating: "Please. ", count: 100)
-        let (before, _, _, _) = makeTwice([anOrder, picked("rate", "Emma"), part(1), again("return", "Emma"), again("none")], books: books)
+        let (before, _, _, _) = makeTwice([anOrder, picked("rate", "Emma"), part(1), again("return", "Emma")], books: books)
         let answer = try #require(await record(before.ask(written)).answer)
         let (engine, session, log, _) = makeTwice([], books: books)
         await engine.resume(from: [AskThreadTail(question: written, answer: answer)])
