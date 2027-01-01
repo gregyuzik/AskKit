@@ -133,6 +133,7 @@ deadline), and nothing it hands them to can write the thread:
 | `AskGeneration` | One prompt on one session: streams it, judges it and answers, with tiles, follow-ups and the refine pass |
 | `AskVerdict` | What grounds an answer, and what the policy keeps, asked of each partial and of the finished prose |
 | `AskOrderTaker` | A request read for an order ahead of the session, once or twice, and an order taken to its card ([An order](#an-order)) |
+| `AskTitleReader` | A request that is the title of a card, found with no model ([An order by its title](#an-order-by-its-title)) |
 | `AskFreshAttempt` | A question on a new session: the seed or the recap, the first prompt, and the grounded retry (`AskAppSearch`) |
 | `AskSessionMaker` | Builds a session with its tools and instructions, and has `AskDomainChecks` check them |
 | `AskSeeder` | Plans what of the record fits a new session, and writes it there |
@@ -170,7 +171,8 @@ Each runs on the engine's actor, its caller's, so it can interleave with the eng
    turn, and so is a throw from it, which asks no model and reads, cools and hands down no tier: an
    `AskError` is the turn's error, a cancellation a stop, and anything else is logged by its tag
    (`AskTriage.tag(for:)`) and fails the turn as `.model(tag:)`, which Try Again retries, as a failed
-   domain search does.
+   domain search does. Then, where the domain's chat reads titles, a request that is one of a card's is that card,
+   the whole turn too ([by its title](#an-order-by-its-title)).
 5. **The tier.** The engine reads every tier's state once (`AskModelSeam.tierStates()`). A servable tier
    is available, speaks the answer language, has quota left and isn't cooling down. The on-device model,
    listed first, serves whenever it can, a question with a photo included, since it reads images too.
@@ -1530,7 +1532,8 @@ none of them does (`AskUncoveredAction`), "none", "undo", "undo_all" and, where 
 - **Nor for a reader whose language the app leaves out** (`AskChatActions.readsOrders`), since how well it
   reads differs by language and by the app's own actions. The language is the locale's that its instructions open with,
   and never the request's: the engine looks at what language a question is in nowhere else. The turn is then the one a
-  domain with no actions has, but for a line in the log (`AskPickReport.Skip.language`). "Undo that" in words goes with
+  domain with no actions has, but for a line in the log (`AskPickReport.Skip.language`), and for a request that is
+  [a title](#an-order-by-its-title) where the chat reads those. "Undo that" in words goes with
   them, since they are what tells it from a question. The list to choose from is there all the same.
 - **Its schema stays in the prompt**, though it repeats both lists of ids. With its fields told in the instructions
   and the schema left out (`includeSchemaInPrompt`), a pick came a twentieth of a second sooner and chose worse: 33 of
@@ -1803,6 +1806,38 @@ that point back, one was asked what the note should say. What is left on the car
 takes a thing ("Mark a book as lent"): both readings have the action right, and the first has the card's thing for it.
 A short form that asks whether the order points back was tried in a dozen wordings. Each missed most of those or took
 "I want to write a review of it" for one, so there is none.
+
+#### An order by its title
+
+"Pack Dune" is, to the word, what the card for it says. Where a chat turns it on (`AskChatActions.readsTitles`), a request
+is held against the app's own titles before any tier is asked (`AskTitleReader`), and one that is a title is its card,
+with no generation at all. [ACTIONS.md](ACTIONS.md#a-request-that-is-a-cards-title) has what is matched.
+
+**It keeps house rule 7.** That rule is against a list of words, in English or in any number of languages, that decides
+what a reader meant. Here there is none. The words are the host's own titles, looked up in the language the app runs in
+and made with the thing, the value or the choice in them, so what is matched is in every language the app ships, and is
+right wherever its card is. Nor is a part of a request ever weighed: it is the whole title or it is nothing, and then the
+model reads all of it. AskKit adds no word of its own, not even the "for" of "for 2 weeks", which counts only where the
+app's own button or title has it there.
+
+- **A wrong card is worse than a slow one**, so whatever is in doubt is the model's: two things or two actions that fit, a
+  name that is part of a longer one the request has, a question mark at the end, a value that reads two ways, and one
+  that an action can do without, unless it is a length.
+- **Titles are made, and not taken apart** (`AskPlainTitle`). Each action's `summary` is asked for with each value that
+  code can name, up to 64 for an action, and compared with the request, both folded alike: NFKC, case, accents, quotes,
+  digits and the last full stop. An accent stays in the scripts written without spaces, where it is another
+  letter.
+- **The thing is the host's lookup's** (`AskNeed.found(by:)`), which gets the whole request, as it gets a message a model
+  chose. The card's own title, or that of `titled(_:)`, has to hold the thing's title. Each kind of thing is looked for
+  once, and for a second time only where nothing was found and an action with a `titled(_:)` that fits has a lookup of
+  its own.
+- **It can't hold up a question.** The lookups are let go of after one second (`AskTitleReader.limit`), and a request
+  with a question mark at its end runs none.
+- **From there it is any order**: `AskOrderDesk` checks it, refuses it, or asks for what is missing. What is asked for is
+  asked only where the answer will be read.
+- **It runs for a reader `readsOrders` leaves out, and with no on-device model.** Both are about how well a model reads,
+  and here none reads. So a chat that only has its list still gives a card to whoever types one of its rows out.
+- **The log says so** (`AskPickReport.isByTitle`), since such an order says nothing of how well the model reads.
 
 ### An action for an App Intent
 
@@ -2701,7 +2736,9 @@ Code comments cite these by number ("house rule 4"), so the numbers are fixed.
    "Ask eval" is a term of art, and translating it would be false precision. The `questionKind` the model
    returned decides whether an answer shows tiles; a host's English keyword lists may steer the prompt
    before generation, but decide nothing after it. The model tells an order from a question too, and chooses
-   its action. Code only checks what the model wrote against what the reader did.
+   its action. Code only checks what the model wrote against what the reader did. A request that is the
+   app's own title for a card, all of it, needs no telling: that is the host's text in the reader's
+   language, and no list of words ([An order by its title](#an-order-by-its-title)).
 
    *Why:* a rule written as an English word list silently stops working in the other 24 languages.
 8. **Reduce Motion has an answer in every animation, VoiceOver hears every terminal state, and Dynamic

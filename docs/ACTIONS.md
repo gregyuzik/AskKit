@@ -431,7 +431,8 @@ thread you draw yourself over `AskEngine` hands in what can be undone (`ask(_:mo
 and undoes what the card names (`AskProposal.undoes`).
 
 **Reading words needs the on-device model**, whichever model answers the questions. Without it every request goes to
-the chat's model as in a domain with no actions, which offers nothing, and the list below is the way to an action. A
+the chat's model as in a domain with no actions, which offers nothing, and the list below is the way to an action. One
+that is a card's own title [needs no model](#a-request-that-is-a-cards-title), where you turn that on. A
 question asked with a photo, one of your starters and
 "Another pick" aren't read, and an App Intent's one-shot question never is. Which readers' requests are read
 [is yours to say](#the-list-first-and-words-by-language).
@@ -628,6 +629,62 @@ model is told of none, and your own tools go on offering their cards. So there:
   Where no model can answer, the chip is there as before.
 - **"Undo that" in words doesn't undo**, since the same reading is what tells it from a question. Undo is on each
   change's own card, for one chosen from the list as for any other.
+
+#### A request that is a card's title
+
+"Pack Dune" is what the card for it says already, so no model has to read it. Turn on `readsTitles`, and a request that
+is the title of one of your cards, and nothing more, is that card at once:
+
+```swift
+nonisolated extension LibraryActions {
+    /// What a reader types word for word as the app has it is a card at once.
+    var inTheAppsWords: AskChatActions {
+        AskChatActions(
+            AskActionList {
+                lend.titled { String(localized: "Lend \($0)") }
+                hold.titled { String(localized: "Put \($0) on hold") }
+                sortByAuthor
+                statistics
+            },
+            readsTitles: true
+        )
+    }
+}
+```
+
+A request is held against what you have written:
+
+| What it is held against | For | Example |
+|---|---|---|
+| The card's title, `summary:` | every value it can have: on and off, each choice, and the numbers, days, times and lengths in the request | "Sort by Author", "Keep Dune for 2 weeks" |
+| `titled(_:)` | an action about a thing | "Lend Dune" |
+| `title` | an action that needs nothing | "Show Statistics" |
+| The Undo button's words, AskKit's own | the last change still standing | "Undo" |
+
+- **Write one line, `titled(_:)`, and only where `summary:` isn't what people type**: it says more than the thing ("Lend
+  Dune to Ana"), says it in other words ("Mark Dune as lent"), or isn't there. "Pack Dune" needs nothing.
+- **All of the request has to be the title.** Case, accents, the width of letters, quotes and a full stop at the end
+  don't count. One word more, a second name or a "not", and the model reads it as before. So does anything with a
+  question mark at its end, "Lend Dune?" and a book called "Who Goes There?" alike.
+- **One action and one thing.** Two books called Dune, or two actions with one title, and it goes the usual way.
+- **A value left over at the end is read**, by the code that reads it from any order, where it stands alone or after the
+  words your own button or title has before it: "Keep Dune 2 weeks", and "for 2 weeks" where the button says "Keep for 2
+  weeks". What the action still needs is asked for, as ever: "Lend Dune" asks who to. Something it can do without is
+  read there only if it is a length, so "Lend Dune tomorrow" is the model's.
+- **Your checks run as ever**, and a refusal is said as ever. It is a card, and nothing is done until they tap it.
+- **It is matched in the language your app is running in**, the one your titles are in, and no other. Where a language
+  changes the name itself, as Turkish and Polish do, a request with the name changed goes to the model.
+- **Your lookups run for every request** with no question mark, each kind of thing once, before anything else does. One
+  that isn't back within a second is let go of, and the request goes the usual way. Leave `readsTitles` out where a
+  lookup waits for a network.
+
+**It works where no words are read too**: for a language `readsOrders` leaves out, under `.never`, and with no on-device
+model. That setting is for how well a model reads each language, and here none does. What you get there is the card, a
+refusal and "Undo". A title with something still to ask for, "Lend Dune", goes to the chat's model there, since the
+answer to "Who to?" would have nobody to read it.
+
+A starter, a photo, "Another pick" and an App Intent's question aren't held against titles, as they aren't read for an
+order.
 
 #### A tool that offers one
 

@@ -49,6 +49,13 @@ hand-offs say that they were opened, as before.
   nobody's (`.never`), or those of readers who use one of the languages named (`.in("en", "de", "pt-BR")`). So a chat
   can start with the list to choose from alone, and have words read in each language once they are measured there.
   Where they aren't read, a turn is what it is in a chat with no actions.
+- **A request that is the title of a card is that card at once, with no model** (`AskChatActions.readsTitles`, off unless
+  you turn it on, [docs/ACTIONS.md](docs/ACTIONS.md#a-request-that-is-a-cards-title)). "Pack Dune" is held against the
+  titles your cards have, in the language your app runs in, and only if all of it is one: a word more, a question mark or
+  two things of that name, and the model reads it as before. `AskAction.titled(_:)` gives the title people type to an
+  action whose card says more, "Lend Dune" for "Lend Dune to Ana". It works with no on-device model and where
+  `readsOrders` leaves the reader's language out. `AskPickReport.isByTitle`, and a record's `pick`, say that an order was
+  read so.
 - **An order is checked beside what the app says it can't do.** Where a domain names some (`AskChatActions.uncovered`),
   each request read as an order for one of its actions is read once more, with that action and those alone to choose
   from, so "put the drill up for sale" is told that it can't be done here in place of a card for whatever came

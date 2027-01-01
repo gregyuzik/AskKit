@@ -235,7 +235,8 @@ A record says how the request was read (`AskTurnRecord.pick`): for an order or a
 included, for which action, by the name it has [in the pick](ACTIONS.md#one-verb-for-several-actions), or for something
 the app can't do, how long that took, and why it wasn't read where it wasn't. So where the wrong card came up you see
 whether the action was misread or its thing wasn't found. The generations ahead of the answer are in the record too, as
-`.form`.
+`.form`. An order that was [a card's own title](ACTIONS.md#a-request-that-is-a-cards-title) has none, and its record says
+"by its title" (`isByTitle`): what it got says nothing of how well the model reads.
 
 **Ask in each language before you turn it on there** ([`readsOrders`](ACTIONS.md#the-list-first-and-words-by-language)),
 with the reader's `locale` on each sample, which is what decides whether it is read. Give the evaluation a domain whose

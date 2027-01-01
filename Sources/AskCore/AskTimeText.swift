@@ -221,15 +221,17 @@ nonisolated struct AskTimeText {
         character.unicodeScalars.first.map { (0x05D0...0x05EA).contains($0.value) } == true
     }
 
-    /// `word` without its accents. Foundation's `diacriticInsensitive` folding
-    /// leaves Arabic's vowel marks and hamzas, so the marks are taken off here;
-    /// kana's voicing marks tell letters apart and stay. Turkish's dotless i
-    /// and Polish's ł have no mark to take off and are often typed plain.
-    private static func folded(_ word: String) -> String {
-        let marks = word.decomposedStringWithCanonicalMapping.unicodeScalars.filter {
-            $0.properties.generalCategory != .nonspacingMark || $0.value == 0x3099 || $0.value == 0x309A
+    /// `text` without its accents. Foundation's `diacriticInsensitive` folding
+    /// leaves Arabic's vowel marks and hamzas, so the marks are taken off here.
+    /// Those of a script written without spaces tell letters apart and stay:
+    /// kana's voicing, Thai's vowels and tones. Turkish's dotless i and Polish's
+    /// ł have no mark to take off and are often typed plain.
+    static func folded(_ text: String) -> String {
+        text.reduce(into: "") { folded, character in
+            guard !AskScripts.writesWordsWithoutSpaces(character) else { return folded.append(character) }
+            let marks = String(character).decomposedStringWithCanonicalMapping.unicodeScalars.filter { $0.properties.generalCategory != .nonspacingMark }
+            folded += String(String.UnicodeScalarView(marks)).precomposedStringWithCanonicalMapping
         }
-        return String(String.UnicodeScalarView(marks)).precomposedStringWithCanonicalMapping
-            .replacing("ı", with: "i").replacing("ł", with: "l")
+        .replacing("ı", with: "i").replacing("ł", with: "l")
     }
 }

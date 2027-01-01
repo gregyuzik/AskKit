@@ -1,0 +1,66 @@
+import Foundation
+
+/// A request and a card's title in the form they are compared in, whole against
+/// whole: without the case, accents, width, kind of digits, quotation marks and
+/// final stop that a reader leaves out or types another way.
+///
+/// Nothing else is taken off. A question mark, a dash or one word more makes it
+/// another text. `AskTitleComparison` is for a title looked for inside a text,
+/// where it can say how far that title runs, and leaves the quotes and the width
+/// to whoever calls it.
+nonisolated enum AskPlainTitle {
+    /// `text` in that form.
+    ///
+    /// - Parameter keepsStop: whether a final stop is left, for a text that more
+    ///   follows on.
+    static func of(_ text: String, keepsStop: Bool = false) -> String {
+        // The marks that set the direction of a name, and a soft hyphen.
+        let visible = String(String.UnicodeScalarView(text.unicodeScalars.filter { $0.properties.generalCategory != .format }))
+        let characters = Array(AskTimeText.folded(
+            AskMatching.plainPunctuation(visible).precomposedStringWithCompatibilityMapping.lowercased().replacing("ß", with: "ss")
+        ))
+        var plain = "", hasSpace = false
+        for (index, character) in characters.enumerated() where !isQuote(at: index, in: characters) {
+            if character.isWhitespace {
+                hasSpace = true
+                continue
+            }
+            // Chinese and Japanese set a Latin name apart or don't.
+            if hasSpace, let last = plain.last, ![last, character].contains(where: AskScripts.writesWordsWithoutSpaces) { plain.append(" ") }
+            hasSpace = false
+            plain += AskTimeText.digit(character).map(String.init) ?? (hyphens.contains(character) ? "-" : String(character))
+        }
+        guard !keepsStop, let stop = plain.last, stops.contains(stop), plain.dropLast().last != stop else { return plain }
+        plain.removeLast()
+        return plain.last == " " ? String(plain.dropLast()) : plain
+    }
+
+    /// Whether a text in that form ends as a question does.
+    static func asks(_ plain: String) -> Bool { plain.last.map { ["?", "؟"].contains($0) } ?? false }
+
+    /// What a reader types for `plain`, a title in that form: itself, but in
+    /// Korean, where an app writes both forms of a particle for a name it
+    /// doesn't know, "을(를)", and a reader the one the name takes.
+    static func typed(_ plain: String) -> [String] {
+        guard plain.contains("("), let both = plain.firstMatch(of: /(\p{Script=Hangul})\((\p{Script=Hangul})\)/) else { return [plain] }
+        let rest = typed(String(plain[both.range.upperBound...]))
+        return ["\(both.1)", "\(both.2)", "\(both.1)\(both.2)", "\(both.0)"].flatMap { particle in
+            rest.map { plain[..<both.range.lowerBound] + particle + $0 }
+        }
+    }
+
+    private static let stops: Set<Character> = [".", "。"]
+    private static let hyphens: Set<Character> = ["\u{2010}", "\u{2212}"]
+    private static let brackets: Set<Character> = ["«", "»", "‹", "›", "„", "‚", "‟", "‛", "「", "」", "『", "』", "《", "》", "〈", "〉", "〝", "〞", "〟"]
+
+    /// Whether the character there is a quotation mark round something, and no
+    /// letter's: an apostrophe inside a word and the mark of a Hebrew acronym
+    /// stay.
+    private static func isQuote(at index: Int, in characters: [Character]) -> Bool {
+        let character = characters[index]
+        guard !brackets.contains(character) else { return true }
+        guard ["'", "\"", "׳", "״", "′"].contains(character) else { return false }
+        guard index > 0, index + 1 < characters.count else { return true }
+        return ![characters[index - 1], characters[index + 1]].allSatisfy { $0.isLetter && !AskScripts.writesWordsWithoutSpaces($0) }
+    }
+}
