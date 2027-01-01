@@ -52,6 +52,7 @@ import Testing
         #expect(list.possible(in: "Lend Dune to Ana") == [2000])
         #expect(list.possible(in: "What should I read next").isEmpty)
         #expect(list.possible(holding: "1999") == [1999])
+        #expect(list.possible(holding: "01999") == [1999] && list.possible(in: "Shelf 01999 of Novels").contains(1999))
     }
 
     /// Made once, and again for a list with one thing more, one fewer, one renamed

@@ -497,6 +497,70 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertFalse(pill.exists, "Upright again, nothing offers the way back.")
     }
 
+    /// **The end of the thread comes up with the keyboard, and a reader up the
+    /// thread stays where they are.** On the device's side, where the keyboard
+    /// takes half the window or more, and upright.
+    ///
+    /// The failure it guards: a card at the end of the thread, whole until the
+    /// reader tapped the field, went under the keyboard and the composer, and a
+    /// scroll to see it put the keyboard away.
+    @MainActor
+    func testTheEndOfTheThreadComesUpWithTheKeyboard() throws {
+        try requireXCUIDeviceToTurnTheDevice()
+        let app = launchScripted()
+        let field = app.textFields[Ids.field]
+        XCTAssertTrue(field.waitForExistence(timeout: uiTimeout))
+        let send = app.buttons[Ids.send]
+        let earlier = ["Which books are from 1967", "What records do I own"]
+        // Enough to scroll through on an iPad upright too.
+        for question in (runsOnAnIPad ? earlier + earlier : earlier) + ["Can I lend The Peregrine to Sam?"] {
+            field.tap()
+            enter(question, into: field)
+            send.tap()
+            wait(send, label: "Write a question")
+        }
+        XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: turnTimeout), "A card waits at the end.")
+
+        for onItsSide in [true, false] {
+            try turn(app, onItsSide: onItsSide)
+            app.swipeUp()
+            let way = onItsSide ? "on its side" : "upright"
+            // The line under the card, which ends the thread.
+            let read = { [self] in [lowestFrame(of: [Ids.evidence], in: app), frame(of: field)] }
+            let typing = { [self] (what: String, ends: ([CGRect]) -> Bool) in
+                field.tap()
+                let keyboard = app.keyboards.firstMatch
+                XCTAssertTrue(keyboard.waitForExistence(timeout: uiTimeout))
+                let top = restingReadings("The keyboard, \(way)", reading: { [frame(of: keyboard)] })[0].minY
+                return restingReadings("\(what), \(way)", reading: read) { $0[1].maxY <= top + 1 && ends($0) }
+            }
+            let putAway = { [self] in
+                app.buttons[Ids.done].tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: uiTimeout))
+            }
+
+            let before = restingReadings("The end of the thread, over the composer \(way)", reading: read) { $0[0].maxY <= $0[1].minY }
+            let typed = typing("The end of the thread, over the composer and the keyboard") { $0[0].maxY <= $0[1].minY }
+            XCTAssertEqual(
+                typed[1].minY - typed[0].maxY, before[1].minY - before[0].maxY, accuracy: 2, "As far over it as it was, \(way)."
+            )
+            putAway()
+            let after = restingReadings("The composer, back at the foot \(way)", reading: read) { abs($0[1].minY - before[1].minY) <= 1 }
+            XCTAssertEqual(after[0].maxY, before[0].maxY, accuracy: 2, "And the thread goes back down with it, \(way).")
+
+            // Up the thread by less than a screen, so the line is still listed.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)),
+                withVelocity: .slow, thenHoldForDuration: 0.3
+            )
+            let up = restingReadings("A reader up the thread, \(way)", reading: read)
+            XCTAssertGreaterThan(up[0].maxY, before[0].maxY + 20, "The end went down, \(way).")
+            let typedUp = typing("The thread, under the keyboard") { _ in true }
+            XCTAssertEqual(typedUp[0].maxY, up[0].maxY, accuracy: 2, "The reader is where they were, \(way).")
+            putAway()
+        }
+    }
+
     /// A reader who scrolled up to an earlier answer and opened one of its
     /// tiles is where they were when they come back: the thread coming back
     /// into view is no new question. And a reader at the foot is still there.
@@ -1562,7 +1626,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// through the chevron and through Done, the two ways out that never touch
     /// the scroll view, so nothing but the screen itself can put it back.
     ///
-    /// `AskFirstScreenScrollTarget` is what puts it back. Measured without it, this
+    /// `AskKeyboardScrollTarget` is what puts it back. Measured without it, this
     /// test failed on its first assertion, the starters 82.7 pt above where
     /// they started.
     ///
@@ -1996,8 +2060,8 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
     /// The failure it guards: `AskScrollFollow.restsAtItsEnd(at:)`'s, where
     /// nothing scrolled as the bar opened, and the thread's last 56 pt ended
     /// under the face. And a rise that holds the thread to its end from then
-    /// on, which takes it up with the next keyboard and down to the end of the
-    /// rows the reader opens next.
+    /// on, which takes it down to the end of the rows the reader opens next. The
+    /// keyboard takes the end up over the composer, and back.
     @MainActor
     func testATapThatOpensTheTabBarTakesTheEndOfTheThreadUpWithIt() throws {
         try requireTheFaceInTheSlot()
@@ -2038,12 +2102,14 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         let done = app.buttons[Ids.done]
         face.tap()
         XCTAssertTrue(done.waitForExistence(timeout: uiTimeout), "The face raises the composer over the keyboard.")
-        let typing = restingReadings("The thread, under the keyboard", reading: read)
-        XCTAssertEqual(typing[0].maxY, back[0].maxY, accuracy: 2, "The keyboard comes up over a thread that stays.")
+        let field = app.textFields[Ids.field]
+        let overTheComposer = { [self] in [lowestFrame(of: [Ids.evidence], in: app), frame(of: field)] }
+        let typing = restingReadings("The end of the thread, over the raised composer", reading: overTheComposer) { $0[0].maxY <= $0[1].minY }
+        XCTAssertLessThan(typing[0].maxY, back[0].maxY - 100, "It came up with the keyboard.")
         done.tap()
         XCTAssertTrue(done.waitForNonExistence(timeout: uiTimeout))
         let put = restingReadings("The thread, with the keyboard away", reading: read) { abs($0[1].minY - open[1].minY) <= 1 }
-        XCTAssertEqual(put[0].maxY, back[0].maxY, accuracy: 2, "And so does its going.")
+        XCTAssertEqual(put[0].maxY, back[0].maxY, accuracy: 2, "It went back down with it.")
 
         lowestInReach(app.buttons.matching(identifier: Ids.evidence))?.tap()
         XCTAssertTrue(element(Ids.evidenceRows, in: app).waitForExistence(timeout: uiTimeout), "The rows open.")

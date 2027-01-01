@@ -332,6 +332,23 @@ import Testing
         }
     }
 
+    /// However it is written, and with two that are written apart the one that is
+    /// written as they wrote it. With neither, it is no one card.
+    @Test func aNumberInANameIsReadByItsValue() async {
+        let all = Self.things(["Volume 01", "Agent 7", "Agent 007", "24 Hours"])
+        let list = AskActionList {
+            Self.action("pack", needs: Self.book(all)) { "Pack \(Self.title($0, all))" }
+            Self.action("rate", needs: .all(Self.book(all), .number("stars", in: 1...9))) { _ in nil }.titled { "Rate \($0)" }.titled { "Rate \($0) \($1)" }
+        }
+        for (request, card) in [
+            ("Pack Volume 1", "pack b0"), ("Pack Volume 01", "pack b0"), ("Pack Volume ١", "pack b0"), ("Pack Volume 10", nil), ("Rate Volume 1 5", "rate b0 stars=5"),
+            ("Rate Volume 001 5", "rate b0 stars=5"), ("Pack Agent 7", "pack b1"), ("Pack Agent 007", "pack b2"), ("Pack Agent 07", nil), ("Rate Agent 7 3", "rate b1 stars=3"),
+            ("Pack 024 Hours", "pack b3")
+        ] as [(String, String?)] {
+            #expect(await Self.card(request, in: list) == card, "“\(request)”")
+        }
+    }
+
     /// Two things of one name are the reader's to choose between, and the name
     /// of one the app finds and doesn't call so is no name of it here.
     @Test func oneThingHasToBeMeant() async {

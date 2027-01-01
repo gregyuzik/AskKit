@@ -280,7 +280,7 @@ nonisolated extension AskOrderDesk {
         return readings.map { reading in
             reading.filter { candidate in
                 let name = candidate.order.thing
-                return candidate.canUse(name) || !things.contains { AskMatching.isTitle($0.title, named: name) }
+                return candidate.canUse(name) || !things.contains { AskMatching.isCalled($0.title, name) }
             }
         }
     }
@@ -309,7 +309,7 @@ private nonisolated extension AskOrderDesk.Candidate {
         order.action.needs.contains { need in
             switch need.kind {
             case .onOff, .number, .length, .lengthChoice, .day, .time, .hours: false
-            case .choice(let choices), .choices(let choices): choices.contains { AskMatching.isTitle($0.title, named: name) }
+            case .choice(let choices), .choices(let choices): choices.contains { AskMatching.isCalled($0.title, name) }
             default: true
             }
         }

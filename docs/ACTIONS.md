@@ -375,7 +375,8 @@ What the chat needs of an action:
   *Kind of Blue*. Hand `words.matches(among:)` what else each goes by, `AskCalledThing(thing, others: [artist])`, and
   it finds those too, in `found(by:)`. Looking through 5,000 things took a fifth of a second on a Mac, and half a second
   for a name in another script than theirs, so read them off the main actor. A number in a name is that number whole: "Air Max 97"
-  finds no Air Max 9. An action that would change nothing about
+  finds no Air Max 9. It is the same however it is written: "Volume 1" finds Volume 01, and of Agent 7 and Agent 007 the
+  one written as the reader has it comes first, or alone where the name is all of its title. An action that would change nothing about
   some of them, as for a book that is lent already, says so with `isWanted: false`: one is found only where no other has
   the name, for your check to say why not.
 - **Say what it is where its id doesn't.** The model chooses from the ids, each with its `guide` and then its title,
