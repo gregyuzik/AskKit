@@ -1746,8 +1746,8 @@ order that second. Nearly all that was missed was taken for a question, which tw
 the app does, where the second's is now offered. Told the parts by names alone, and not by a guide, they agreed on 20
 orders of the 36 and not 23. This was with the kind in the pick's form.
 
-What is no choice, and the values that take no form, were measured on 184 orders, once each, with the same words to the
-model before and after: 84 for the demo's 18 actions in English, German and Japanese, and 100 in the same for a
+What is no choice, and the values that take no form, were measured on 184 orders, once each, with the same words to
+the model before and after: 84 for the demo's 18 actions in English, German and Japanese, and 100 in the same for a
 list of about 60 with some made up, half of them for one of two opposites.
 
 | | Before | After |
@@ -1756,13 +1756,13 @@ list of about 60 with some made up, half of them for one of two opposites.
 | The right one to choose | 40 | 31 |
 | Another action's card | 3 | 3 |
 
-The other four are told why it can't be done, which is so: "take the star off Rumours", which has none. With how things
-are now alone to go by, and no form of the two, that was a card to give it one. 30 questions got no card and no choice,
-before or after. A third reading alone had the right action in one order, and there the two weren't about one
-thing. 20 orders ran a form less, four for five, and took the model 7.0 s in place of 8.4 at the
-median, on a Mac where another job had it all the while. The rest took what they did. Most choices that are left are two
-actions that both make sense of the words: "Housekeeping was a present from my sister, write that down" is a note or a
-detail.
+The other four are told why it can't be done, which is so: "take the star off Rumours", which has none. With how
+things are now alone to go by, and no form of the two, that was a card to give it one. 30 questions got no card and no
+choice, before or after. A third reading alone had the right action in one order, and there the two weren't about one
+thing. 20 orders ran a form less, four for five, and took the model 7.0 s in place of 8.4 at the median, on a Mac
+where another job had it all the while. One ran a form more, and the rest took what they did. Most choices that are
+left are two actions that both make sense of the words: "Housekeeping was a present from my sister, write that down"
+is a note or a detail.
 
 After a card, on the demo's 18 actions, 30 orders that name nothing and 30 that point back to the card, ten of each in
 English, German and Japanese, once each. One that names nothing was read as a question both ways:
