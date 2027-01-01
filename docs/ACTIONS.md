@@ -345,8 +345,10 @@ card without a line of yours: one you write for other cards calls the list for t
 
 **With 16 actions or more, an order is read twice**, the second time by the list's sections. Where the readings agree it
 is the card, and where they don't, the chat asks "Did you mean one of these?" with up to three actions to tap, each with
-the thing it found, and a last one for none of them, which the chat then answers. Tapping one leads to its card, or to
-its form with what was said filled in. An order's card comes about a second later for it, and a question's answer no later.
+the thing it found, and a last one for none of them, which the chat then answers. A day, a time or a length they said is
+on its row too, in the words of your `button:` where those say it, "Hold for 7 days: Dune", and after your title where
+they don't. Tapping one leads to its card, or to its form with what was said filled in. An order's card comes about a
+second later for it, and a question's answer no later.
 
 - **Give the list sections** (`AskActionSection`), of what belongs together to a reader. A list with none is read once.
 - **Give each a `guide`**, the line the second reading goes by, in English like an action's:
@@ -380,8 +382,10 @@ A switch that is the way they want it has no card: the chat says that it's on al
 (`startingFrom(_:)`, or its `get`).
 Which way they want it is read twice, and where the readings differ the chat asks "On or off?". It is read beside the
 action's `guide` and title, so let those say what is on when it is on: "show the covers larger", and not "covers".
-"Mute it", "and Emma too" and "turn it off again" are about what the last answer or card was about. Asked for two
-changes at once, the chat offers the first and says that another takes another request.
+"Mute it", "and Emma too" and "turn it off again" are about what the last answer or card was about. An order that names
+nothing and doesn't point back, as "I want to rate a book" after a card for Dune, can come to a card for Dune too,
+whose `summary:` says so. Asked for two changes at once, the chat offers the first and says that another takes another
+request.
 
 **"Undo that" and "undo everything" work with nothing more from you.** The chat answers with a card that names the
 last change still standing, or every one this chat made, and a yes to it undoes each as its own card's Undo does. A

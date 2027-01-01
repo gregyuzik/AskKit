@@ -121,15 +121,22 @@ nonisolated struct AskValueReader: Sendable {
     /// `need`'s value in `text`, for a kind code can read: a day, a time, the
     /// hours, a length.
     func value(of need: AskAnyNeed, in text: String) -> Reading {
+        guard let choices = readings(of: need, in: text) else { return .notSaid }
+        if choices.count == 1, let value = choices[0].value { return .value(value) }
+        if choices.isEmpty, case .lengthChoice = need.kind { return .unclear(Self.choices(for: need)) }
+        return .unclear(choices)
+    }
+
+    /// What `text` can say of `need`, for the same kinds, each as a reader is
+    /// shown it; or nil where it says nothing of it.
+    func readings(of need: AskAnyNeed, in text: String) -> [AskOrderChoice]? {
         switch need.kind {
-        case .day: return reading(words.date(in: text, now: now)) { days(in: $0) }
-        case .time: return reading(words.hours(in: text)) { if case .at(let time) = $0 { [choice(time)] } else { [] } }
-        case .hours: return reading(words.hours(in: text)) { if case .span(let from, let until) = $0 { [choice(from, until)] } else { [] } }
-        case .length(let range): return reading(words.duration(in: text, now: now)) { range.contains($0) ? [Self.choice($0)] : [] }
-        case .lengthChoice(let choices):
-            let read = reading(words.duration(in: text, now: now)) { choices.contains($0) ? [Self.choice($0)] : [] }
-            return read == .unclear([]) ? .unclear(choices.map(Self.choice)) : read
-        default: return .notSaid
+        case .day: readings(words.date(in: text, now: now)) { days(in: $0) }
+        case .time: readings(words.hours(in: text)) { if case .at(let time) = $0 { [choice(time)] } else { [] } }
+        case .hours: readings(words.hours(in: text)) { if case .span(let from, let until) = $0 { [choice(from, until)] } else { [] } }
+        case .length(let range): readings(words.duration(in: text, now: now)) { range.contains($0) ? [Self.choice($0)] : [] }
+        case .lengthChoice(let choices): readings(words.duration(in: text, now: now)) { choices.contains($0) ? [Self.choice($0)] : [] }
+        default: nil
         }
     }
 
@@ -165,14 +172,11 @@ nonisolated struct AskValueReader: Sendable {
         return text?.isEmpty == false ? text : nil
     }
 
-    /// `named` as a value where it can only be one, and otherwise as what it
-    /// can be. Something said that is none of what the need takes, such as an
-    /// hour where hours are wanted, is unclear with nothing to choose from.
-    private func reading<Named>(_ named: AskReading<Named>, _ choices: (Named) -> [AskOrderChoice]) -> Reading {
-        if case .notSaid = named { return .notSaid }
-        let choices = named.readings.flatMap(choices)
-        guard choices.count == 1, let value = choices[0].value else { return .unclear(choices) }
-        return .value(value)
+    /// What `named` can be. Something said that is none of what the need takes,
+    /// such as an hour where hours are wanted, is unclear with nothing to choose
+    /// from.
+    private func readings<Named>(_ named: AskReading<Named>, _ choices: (Named) -> [AskOrderChoice]) -> [AskOrderChoice]? {
+        if case .notSaid = named { nil } else { named.readings.flatMap(choices) }
     }
 
     /// Each day of `interval`, which is two for a weekend.
