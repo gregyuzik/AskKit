@@ -297,9 +297,9 @@ nonisolated struct AskJoinedTitles: Sendable {
         return typedCommas.contains(String(text[place])) && isDigit(text[..<place.lowerBound].last) && isDigit(text[place.upperBound...].first)
     }
 
-    /// `text` with plain punctuation, its commas among it, character for character.
+    /// `text` with plain punctuation, its commas among it, and plain digits.
     private static func plain(_ text: String) -> String {
-        AskMatching.plainPunctuation(text).replacing("，", with: ",")
+        AskMatching.plainDigits(AskMatching.plainPunctuation(text)).replacing("，", with: ",")
     }
 
     private static func isWord(_ character: Character?) -> Bool {
@@ -334,7 +334,7 @@ nonisolated struct AskJoinedTitles: Sendable {
     /// In a longer word too: Arabic and Hebrew write "and" onto a name.
     private static func places(of thing: AskThing, in text: String, locale: Locale) -> [Range<String.Index>] {
         let title = plain(thing.title).withoutDirections, comparison = AskTitleComparison(locale)
-        return title.isEmpty ? [] : text.ranges { comparison.range(of: title, in: text, within: $0) }
+        return title.isEmpty ? [] : text.ranges { comparison.range(of: title, in: text, within: $0) }.filter { !AskMatching.cutsANumber($0, in: text) }
     }
 
     /// `name` with the quotation marks round it, and the spaces in them.

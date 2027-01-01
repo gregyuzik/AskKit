@@ -1137,7 +1137,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// Every place a title is named in prose, both with their punctuation
     /// made plain, in order and lazily, so a caller that wants only the first
     /// scans no further. A title shorter than `wholeWordBelow` counts only as
-    /// a whole word.
+    /// a whole word, and one with a number at an end only with all of that number
+    /// (`AskMatching.cutsANumber(_:in:)`).
     private static func mentions(
         of needle: String, inPlain haystack: String, by comparison: AskTitleComparison
     ) -> UnfoldSequence<Range<String.Index>, String.Index> {
@@ -1146,6 +1147,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
             while start < haystack.endIndex,
                   let range = comparison.range(of: needle, in: haystack, within: start..<haystack.endIndex) {
                 start = range.upperBound
+                guard !AskMatching.cutsANumber(range, in: haystack) else { continue }
                 if needle.count >= wholeWordBelow || isWholeWord(range, in: haystack) { return range }
             }
             return nil

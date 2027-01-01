@@ -280,9 +280,12 @@ nonisolated extension AskThingWords {
     }
 
     private func named(among things: [AskThing]) -> [AskThing] {
-        let same = AskMatching.those(of: things, holding: name).filter { AskMatching.isTitle($0.title, named: name) }
+        let plain = AskMatching.plainDigits(name)
+        let same = AskMatching.those(of: things, holding: name).filter { AskMatching.isTitle(AskMatching.plainDigits($0.title), named: plain) }
         guard same.isEmpty else { return same }
-        let words = AskMatching.words(of: name)
+        // A number tells one from another though it is a single digit.
+        let digits = plain.split { !$0.isLetter && !$0.isNumber }.filter { $0.count == 1 && $0.allSatisfy(\.isNumber) }
+        let words = AskMatching.words(of: name) + digits.map { String($0) }
         let holding = words.first.map { first in
             AskMatching.those(of: things, holding: first).filter { thing in words.allSatisfy { AskMatching.opensAWord($0, of: thing.title) } }
         } ?? []

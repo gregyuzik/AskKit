@@ -219,6 +219,15 @@ import Testing
         #expect(await read("关注 岁月，生活", in: list, locale: "zh-Hans") == ["关注 岁月", "关注 生活"])
     }
 
+    /// The start of a longer number names nothing, and so joins nothing.
+    @Test func aNumberInANameIsThatNumberHereToo() async {
+        let all = Titles.things(["Air Max 9", "Air Max 97", "Emma"])
+        let list = AskActionList { Titles.action("pack", needs: Titles.book(all)) { "Pack \(Titles.title($0, all))" } }
+        #expect(await read("Pack Air Max 97 and Air Max 9", in: list) == ["Pack Air Max 97", "Pack Air Max 9"])
+        #expect(await read("Pack Air Max 97, Emma", in: list) == ["Pack Air Max 97", "Pack Emma"])
+        #expect(await read("Pack Air Max 975 and Emma", in: list) == nil)
+    }
+
     /// "1,5" is a number, and "1, 5" two.
     @Test(arguments: Titles.wordings) func aCommaInANumberJoinsNothing(_ wording: Wording) async {
         let list = Self.list(wording, others: ["1", "5", "٣", "٧"]), locale = wording.locale

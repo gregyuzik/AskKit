@@ -100,7 +100,8 @@ hand-offs say that they were opened, as before.
   [docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)): by some words of its title, by who made it, or by how either sounds
   where the reader writes another script, as カインド・オブ・ブルー for *Kind of Blue*. `AskThingWords.telling(in:)` gives the
   words of a text that tell one thing from another, for a finder of the app's own. A list of thousands is made ready to
-  be found in by title once, and again when a title in it changes, so a request no longer waits for it.
+  be found in by title once, and again when a title in it changes, so a request no longer waits for it. A number in a
+  name is that number whole, in any script's digits: "Air Max 97" is no Air Max 9.
 - **An order for one of many actions is read twice, and where it isn't clear the reader chooses**
   ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). With 16 actions or more, in two sections or more, the second reading
   goes by the sections. Where both come to one action it is the card, as before. Where they don't, the chat asks "Did you
