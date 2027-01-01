@@ -895,7 +895,8 @@ nonisolated public protocol AskDomain: Sendable {
     /// a device where nothing can serve (`answersWithoutModel`). An answer
     /// returned here is the whole turn, and no model is asked; nil leaves the
     /// question to one. Not asked about a photo sent alone, which has no words
-    /// to answer.
+    /// to answer, nor about a request that was a card by its title
+    /// (`AskChatActions.readsTitles`), which comes first.
     ///
     /// **A throw fails the turn**, and no model is asked either: the domain
     /// took the question and couldn't answer it. An `AskError` it throws is

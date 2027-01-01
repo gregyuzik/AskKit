@@ -20,16 +20,78 @@ nonisolated extension AskAction {
     /// name. Two actions of a list with one title here are told apart by a
     /// model, as if neither had it.
     ///
+    /// **Where the action is about no thing, it is for the one value it needs**,
+    /// with a place for it, as the title with two has (below):
+    ///
+    ///     quietHours.titled { String(localized: "No alerts from \($0)") }
+    ///     theme.titled { String(localized: "Switch to \($0) mode") }
+    ///
     /// - Parameter title: the title, for the title of the first thing the
     ///   action needs, which has to be in it.
     public func titled(_ title: @escaping @Sendable (String) -> String) -> AskAction {
         var action = self
-        action.erased.titled = title
+        if erased.subject == nil, !erased.placeable.isEmpty {
+            action.erased.titledValue = { _, value in title(value) }
+        } else {
+            action.erased.titled = title
+        }
+        return action
+    }
+
+    /// The same, called `title` with one value more in it: for how long, until
+    /// when, how many, which of its choices.
+    ///
+    ///     hold.titled { String(localized: "Put \($0) on hold for \($1)") }
+    ///
+    /// **The value goes where your text has it**, so the translator puts it where
+    /// the language does, before the verb or with a word of its own: "%1$@ für
+    /// %2$@ zurücklegen". A request with a length, a day, a time, the hours or a
+    /// number there, and your text around it, is that card. A choice is there by
+    /// its own title, as it stands. Where that needs another form in the sentence,
+    /// write the sentence out for each in `summary`.
+    ///
+    /// It goes beside the title for the thing alone, and isn't needed where
+    /// `summary` says the value.
+    ///
+    /// - Parameter title: the title, for the title of the first thing the
+    ///   action needs and the words for the value, both of which have to be in it.
+    ///   The action needs one value of those kinds and no more, though it can be
+    ///   optional.
+    public func titled(_ title: @escaping @Sendable (_ thing: String, _ value: String) -> String) -> AskAction {
+        var action = self
+        // About no thing it is a mistake, which the list names as it does for
+        // any title with a place for one.
+        if erased.subject == nil { action.erased.titled = { title($0, "") } } else { action.erased.titledValue = title }
+        return action
+    }
+
+    /// The same, for a switch: what a reader types to turn it on, and to turn it
+    /// off.
+    ///
+    ///     dailyPick.titled(on: String(localized: "Turn on the daily pick"), off: String(localized: "Turn off the daily pick"))
+    ///
+    /// Two sentences, since a language can say one of them another way. It isn't
+    /// needed where `summary` says both. AskCore's `AskSetting` takes the two
+    /// itself, for the action it gives.
+    public func titled(on: String, off: String) -> AskAction where Input == Bool {
+        var action = self
+        action.erased.titledSwitch = (on, off)
         return action
     }
 }
 
 nonisolated extension AskAnyAction {
+    /// The values a title can have a place for (`AskAction.titled(_:)`), which
+    /// has to be one: each that code reads from a request, and a choice.
+    package var placeable: [AskAnyNeed] {
+        needs.filter { need in
+            switch need.kind {
+            case .number, .length, .lengthChoice, .day, .time, .hours, .choice: true
+            default: false
+            }
+        }
+    }
+
     /// What running it with `values` would do, in the app's own words, or nil
     /// where it has none for them: not its title, as
     /// `AskActionList.summary(of:)` says then.

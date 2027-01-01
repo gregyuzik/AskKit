@@ -48,6 +48,8 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
     /// What to say instead of offering to turn the setting on or off. Public
     /// so an app's tests can ask its own check.
     public let refusal: (@MainActor @Sendable (Bool) async -> String?)?
+    /// What a reader types to turn it on, and to turn it off (`titled(on:off:)`).
+    private var typed: (on: String, off: String)?
 
     /// A setting Ask may offer to change.
     ///
@@ -84,6 +86,22 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
         self.refusal = refusal
     }
 
+    /// The same, with what a reader types to turn it on, and to turn it off, in
+    /// their language.
+    ///
+    ///     AskSetting(id: "dailyPick", …)
+    ///         .titled(on: String(localized: "Turn on the daily pick"), off: String(localized: "Turn off the daily pick"))
+    ///
+    /// Where a chat reads titles (`AskChatActions.readsTitles`), a request that is
+    /// one of the two is the setting's card at once, with no model. The card is
+    /// still titled with the setting's name. It is `AskAction.titled(on:off:)` on
+    /// the setting's `action`.
+    public func titled(on: String, off: String) -> AskSetting {
+        var setting = self
+        setting.typed = (on, off)
+        return setting
+    }
+
     /// The card that offers to turn the setting on or off. Public so an app's
     /// tests can read it.
     public func proposal(on: Bool) throws -> AskProposal {
@@ -114,7 +132,7 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
     /// `refusal` stays the tool's: its line is written for the model. Say the
     /// reader's with `setting.action.refusing { … }`.
     public var action: AskAction<Bool, AskRewrite<Bool>> {
-        AskAction(
+        let action = AskAction(
             id: id, title: title, guide: guide, systemImage: systemImage, needs: .onOff(),
             button: { Self.actionLabel(on: $0) }, consequence: { _ in Self.detail },
             get: { [isOn] in await isOn() },
@@ -127,6 +145,7 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
             },
             line: Self.line
         )
+        return typed.map { action.titled(on: $0.on, off: $0.off) } ?? action
     }
 
     private static var detail: String {

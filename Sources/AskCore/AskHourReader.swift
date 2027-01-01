@@ -808,6 +808,14 @@ nonisolated struct AskHourReader {
         return (found.filter { !$0.amounts.isEmpty }, isUnsure || found.contains { $0.amounts.isEmpty })
     }
 
+    /// Whether the text is one length and has no word beside it.
+    var isLength: Bool {
+        if length(at: 0)?.end == tokens.count { return true }
+        // "En halvtime", whose article is read past.
+        guard let one = count(.one, at: 0) else { return false }
+        return [AskHourWord.halfHour, .quarterHour].contains { word in count(word, at: one).map { one + $0 } == tokens.count }
+    }
+
     /// The length at `start`, its smaller units with it: "1 hour 30 minutes".
     private func length(at start: Int, isAfterLasting: Bool = false) -> Length? {
         guard var length = oneUnit(at: start) ?? comingUnit(at: start) ?? unitAlone(at: start, isAfterLasting: isAfterLasting) else { return nil }

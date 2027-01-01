@@ -38,10 +38,19 @@ nonisolated enum AskPlainTitle {
     /// Whether a text in that form ends as a question does.
     static func asks(_ plain: String) -> Bool { plain.last.map { ["?", "؟"].contains($0) } ?? false }
 
-    /// What a reader types for `plain`, a title in that form: itself, but in
-    /// Korean, where an app writes both forms of a particle for a name it
-    /// doesn't know, "을(를)", and a reader the one the name takes.
+    /// What a reader types for `plain`, a title in that form: itself, but where a
+    /// language has more forms of an ending for a name than an app, which doesn't
+    /// know the name, can write.
+    ///
+    /// In Korean an app writes both forms of a particle, "을(를)", and a reader the
+    /// one the name takes. In Turkish it writes one of the eight, "%@'i", and a
+    /// reader the one that goes with the name's last vowel, "Dune'u", "Emma'yı".
+    /// Its apostrophe is gone where no letter is before it, as after "1984" and
+    /// the place for a name.
     static func typed(_ plain: String) -> [String] {
+        if let ending = plain.firstMatch(of: /(\p{L}'|[\p{N}?!.)\x{FFFC}])y?[iu](?=\s|$)/) {
+            return ["i", "u", "yi", "yu"].map { plain.replacingCharacters(in: ending.range, with: ending.1 + $0) }
+        }
         guard plain.contains("("), let both = plain.firstMatch(of: /(\p{Script=Hangul})\((\p{Script=Hangul})\)/) else { return [plain] }
         let rest = typed(String(plain[both.range.upperBound...]))
         return ["\(both.1)", "\(both.2)", "\(both.1)\(both.2)", "\(both.0)"].flatMap { particle in

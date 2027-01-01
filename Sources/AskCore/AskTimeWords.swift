@@ -124,6 +124,10 @@ public nonisolated struct AskTimeWords: Sendable {
         return .of(durations, isUnsure: named.isUnsure || durations.isEmpty && !named.lengths.isEmpty)
     }
 
+    /// Whether `text` is a length from its first word to its last: "an hour and a
+    /// half", and not "for an hour and a half".
+    func isLength(_ text: String) -> Bool { AskHourReader(lexicon.tokens(text), lexicon: lexicon).isLength }
+
     /// The date a day said at `now` is, from its midnight to the next, or a
     /// weekend's from its first day's.
     ///

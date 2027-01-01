@@ -50,12 +50,13 @@
 #      gate_catalogs         (the String Catalogs against the shared standard)
 #   3. ci.sh test            (`swift test`, cold, with a minimum count)
 #   4. ci.sh api             (the public API against the newest release tag)
-#   5. ci.sh builds          (the package for eight destinations)
-#   6. ci.sh demo            (the demo's three apps and its UI tests, built)
-#   7. ci.sh build-ios-tests (the package's tests, built for an iPhone seat)
+#   5. ci.sh build-release   (a host's Release build of the public API, cold)
+#   6. ci.sh builds          (the package for eight destinations)
+#   7. ci.sh demo            (the demo's three apps and its UI tests, built)
+#   8. ci.sh build-ios-tests (the package's tests, built for an iPhone seat)
 #      ci.sh build-ui-smoke  (the demo's UI tests, built for it)
-# Nothing runs on a simulator (below). Steps 2 and 7 need PREPUSH_LIB. A cache
-# may skip 3 to 7, never the checks. A
+# Nothing runs on a simulator (below). Steps 2 and 8 need PREPUSH_LIB. A cache
+# may skip 3 to 8, never the checks. A
 # change to THIS file reaches no compiler, but it decides what passing means,
 # so a cache has to count it as a change to the tree. The release tag `api`
 # compares with is no part of the tree, so a tree that passed stays passed
@@ -198,6 +199,8 @@ SWIFT_TEST_FLOOR=$(sed -n 's/^SWIFT_TEST_FLOOR=//p' "$ci")
 gate_logged "ci.sh test" gate_check test . --floor SWIFT_TEST_FLOOR -- "$ci" test || gate_finish --failed
 gate_step "ci.sh api"
 "$ci" api || gate_finish --failed
+gate_step "ci.sh build-release"
+"$ci" build-release || gate_finish --failed
 
 # The builds share one DerivedData, kept warm between pushes, where a warning
 # in a file nothing recompiles would stay hidden. So each build's output is

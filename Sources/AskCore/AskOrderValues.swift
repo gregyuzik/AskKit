@@ -153,6 +153,18 @@ nonisolated struct AskValueReader: Sendable {
         return value
     }
 
+    /// The length `text` is where nothing but one is meant and it is just what
+    /// the system writes for it, though the words can mean something else: "3日"
+    /// is three days, and the third of a month. Nil for any other kind.
+    func writtenLength(of need: AskAnyNeed, in text: String) -> AskActionValue? {
+        guard need.isLength else { return nil }
+        let written = words.duration(in: text, now: now).readings.filter {
+            AskPlainTitle.of(Self.shown($0, in: words.calendar.locale ?? .current)) == AskPlainTitle.of(text)
+        }
+        guard written.count == 1, need.takes(.length(written[0])) else { return nil }
+        return .length(written[0])
+    }
+
     /// What `text` can say of `need`, for the same kinds, each as a reader is
     /// shown it; or nil where it says nothing of it. A day is the one they said,
     /// with its year, where `text` has less of it.
@@ -225,9 +237,11 @@ nonisolated struct AskValueReader: Sendable {
     }
 
     private static func choice(_ length: Duration) -> AskOrderChoice {
-        AskOrderChoice(
-            title: length.formatted(.units(allowed: [.weeks, .days, .hours, .minutes, .seconds], width: .wide)), value: .length(length)
-        )
+        AskOrderChoice(title: shown(length, in: .current), value: .length(length))
+    }
+
+    private static func shown(_ length: Duration, in locale: Locale) -> String {
+        length.formatted(.units(allowed: [.weeks, .days, .hours, .minutes, .seconds], width: .wide).locale(locale))
     }
 
     private func shown(_ time: AskClockTime) -> String {

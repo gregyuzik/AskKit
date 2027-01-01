@@ -819,7 +819,18 @@ public actor AskEngine<Domain: AskDomain> {
         //    and no one to ask.
         if let chosen = notes.chosen { return settle(.card(chosen.card, about: chosen.titles), of: turn) }
 
-        // 1. An answer the app can give without a model. Small talk, and the
+        // 1. An order that is its card's own title, word for word. Code tells it,
+        //    so it waits for no tier, and is a card where none can serve. Before
+        //    the app's own answer, which would otherwise have to tell one too, so
+        //    as to leave it alone. One that leaves something to ask goes on to 4:
+        //    only a model reads the answer.
+        let titled = try await orderByTitle(in: turn)
+        if let titled, !titled.step.isQuestion {
+            log.pick(titled.report)
+            return settle(titled.step, of: turn)
+        }
+
+        // 2. An answer the app can give without a model. Small talk, and the
         //    starters on a device where nothing can serve.
         //
         //    **A throw is the host's failure, not a tier's**, as the domain's
@@ -856,16 +867,6 @@ public actor AskEngine<Domain: AskDomain> {
             if mode.joinsThread { asked = nil }
             continuation.yield(.answer(held.replacing(basis: held.basis ?? setup.basis(for: held))))
             return
-        }
-
-        // 2. An order that is its card's own title, word for word. Code tells it,
-        //    so it waits for no tier, and is a card where none can serve. One
-        //    that leaves something to ask goes on to 4: only a model reads the
-        //    answer.
-        let titled = try await orderByTitle(in: turn)
-        if let titled, !titled.step.isQuestion {
-            log.pick(titled.report)
-            return settle(titled.step, of: turn)
         }
 
         // 3. Who can serve, from ONE read, inside the turn's deadline: the read

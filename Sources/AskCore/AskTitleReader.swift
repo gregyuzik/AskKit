@@ -33,6 +33,8 @@ nonisolated struct AskTitledOrder: Sendable {
 /// (`AskAction.titled(_:)`), the title of an action that needs nothing, and the
 /// chat's own "Undo". So it takes nothing from the model that house rule 7
 /// leaves to it: with one word more, or one fewer, the model reads the request.
+/// Where a value goes in the sentence is the app's text's to say too, in each
+/// language.
 ///
 /// **One action and one thing, or none.** Two that could be meant, a name two
 /// things have, and a thing the app's lookup isn't sure of are all left to the
@@ -52,6 +54,9 @@ nonisolated struct AskTitleReader: Sendable {
     /// The request up to each of its words, as it is compared, with what is left
     /// of it there.
     private let openings: [(plain: String, rest: String)]
+    /// The request up to each of its characters, as it is compared, with a place
+    /// after it. Empty where no title has one.
+    private let befores: [(plain: String, end: String.Index)]
 
     /// The longest request looked at: a title of a few words, and a name.
     static let longest = 200
@@ -77,6 +82,8 @@ nonisolated struct AskTitleReader: Sendable {
         openings = Self.cuts(in: request).filter(\.isStart).dropFirst().map { cut in
             (AskPlainTitle.of(String(request[..<cut.index]), keepsStop: true), String(request[cut.index...]))
         }
+        befores = desk.actions.words.actions.contains { $0.titledValue != nil }
+            ? request.indices.map { (AskPlainTitle.of(request[..<$0] + Self.place), $0) } : []
     }
 
     /// The order the request is, or nil where it is none, or could be another.
@@ -99,7 +106,7 @@ nonisolated struct AskTitleReader: Sendable {
             default: ""
             }
             var things = named[kind] ?? []
-            if named[kind] == nil || things.isEmpty && fits(action.titled) { things = await need.things(for: AskThingWords("", in: request)) }
+            if named[kind] == nil || things.isEmpty && fits(action) { things = await need.things(for: AskThingWords("", in: request)) }
             named[kind] = things
             for thing in things {
                 let cards = await cards(of: action, about: (need, thing))
@@ -147,20 +154,60 @@ nonisolated struct AskTitleReader: Sendable {
         }
         guard said.isEmpty else { return orders(said, isWhole: true) }
 
+        // What the app calls it with one value more, or turned on or off.
+        said += placed(in: action, about: about).map { known.merging($0) { $1 } }
+
         // What it is called with no more than its thing, and where it needs none
         // its button. What else the action needs is then asked for, unless it is
         // what the request ends with.
         if let about, let titled = action.titled?(about.thing.title), names(about.thing, titled) {
-            if isSaid(titled) { return orders([known]) }
+            if isSaid(titled) { return orders(said + [known]) }
             said += await ending(titled, with: known, of: action, in: open)
         } else if about == nil, needed.isEmpty, isSaid(action.title) {
-            return orders([known])
+            return orders(said + [known])
         }
         for values in whole {
             guard let title = await action.summary(with: values), about.map({ names($0.thing, title) }) ?? true else { continue }
             said += await ending(title, with: values, of: action, in: open)
         }
         return orders(said)
+    }
+
+    /// The value `action`'s own title for one has in the request, or for a switch
+    /// the one it is the title of.
+    private func placed(in action: AskAnyAction, about: About?) -> [[String: AskActionValue]] {
+        if let titles = action.titledSwitch, let need = action.needs.first(where: { $0.kind == .onOff }) {
+            return [(titles.on, true), (titles.off, false)].filter { isSaid($0.0) }.map { [need.name: .flag($0.1)] }
+        }
+        guard let titled = action.titledValue, action.placeable.count == 1, let need = action.placeable.first else { return [] }
+        let name = about?.thing.title ?? "", title = titled(name, Self.place)
+        guard about.map({ names($0.thing, title) }) ?? true else { return [] }
+        let values = if case .choice(let choices) = need.kind {
+            choices.filter { isSaid(titled(name, $0.title)) }.map { AskActionValue.text($0.id) }
+        } else {
+            words(at: title).compactMap { words in
+                guard let value = value(of: need, in: words) else { return values.writtenLength(of: need, in: words) }
+                return frame(of: value, for: need, in: words, isTyped: true) == Self.place ? value : nil
+            }
+        }
+        return values.uniqued().map { [need.name: $0] }
+    }
+
+    /// What the request has where `title` has the place, and everything round it
+    /// as `title` does.
+    private func words(at title: String) -> [String] {
+        // What breaks off is no title.
+        guard !plain.hasSuffix("..") else { return [] }
+        return AskPlainTitle.typed(AskPlainTitle.of(title)).flatMap { title -> [String] in
+            let around = title.split(separator: Self.place, omittingEmptySubsequences: false)
+            guard around.count == 2 else { return [] }
+            let (before, after) = (around[0] + Self.place, Self.place + around[1])
+            return befores.filter { $0.plain == before }.flatMap { _, start in
+                let rest = request[start...]
+                let ends = rest.indices.dropFirst().filter { AskPlainTitle.of(Self.place + rest[$0...]) == after }
+                return (ends + [rest.endIndex].filter { _ in after == Self.place }).map { String(rest[..<$0]) }
+            }
+        }
     }
 
     /// The values `need` can have on a card the request is the title of: each
@@ -185,15 +232,23 @@ nonisolated struct AskTitleReader: Sendable {
     /// Whether the request is `title`, as the app wrote it.
     private func isSaid(_ title: String) -> Bool { AskPlainTitle.typed(AskPlainTitle.of(title)).contains(plain) }
 
-    /// Whether the request could be `title` with some thing's name in it.
-    private func fits(_ title: (@Sendable (String) -> String)?) -> Bool {
-        guard let title else { return false }
+    /// Whether the request could be one of `action`'s own titles, with some
+    /// thing's name in it and some value.
+    private func fits(_ action: AskAnyAction) -> Bool {
         let said = plain.filter { $0 != " " }
-        return AskPlainTitle.typed(AskPlainTitle.of(title(Self.namePlace))).contains { title in
-            let around = title.filter { $0 != " " }.split(separator: Self.namePlace, maxSplits: 1, omittingEmptySubsequences: false)
-            guard around.count == 2, said.hasPrefix(around[0]) else { return false }
-            return around[1].isEmpty || said.dropFirst(around[0].count).contains(around[1])
-        }
+        return [action.titled?(Self.namePlace), action.titledValue?(Self.namePlace, Self.place)].compactMap(\.self)
+            .flatMap { AskPlainTitle.typed(AskPlainTitle.of($0)) }
+            .contains { title in
+                let around = title.filter { $0 != " " }.split(omittingEmptySubsequences: false) { [Self.namePlace, Self.place].contains(String($0)) }
+                guard around.count > 1, said.hasPrefix(around[0]) else { return false }
+                var rest = said.dropFirst(around[0].count)
+                return around.dropFirst().allSatisfy { part in
+                    guard !part.isEmpty else { return true }
+                    guard let place = rest.range(of: part) else { return false }
+                    rest = rest[place.upperBound...]
+                    return true
+                }
+            }
     }
 
     /// Whether `title` names `thing`. One that doesn't says nothing of which is
@@ -282,23 +337,29 @@ nonisolated struct AskTitleReader: Sendable {
     /// `value`, or nil where it doesn't say that alone.
     ///
     /// Those are the fewest that say it: what can go and leave the value is
-    /// beside it, as "for" and "please" are. Where a reader `isTyped` more onto
-    /// them than a number or a word has, as in "-5", it is no value.
+    /// beside it, as "for" and "please" are. A length has the words with them
+    /// that are of it, though it is said without, as the first of "eine halbe
+    /// Stunde" and the last of "30分钟". Where a reader `isTyped` more onto them
+    /// than a number or a word has, as in "-5", it is no value.
     private func frame(of value: AskActionValue, for need: AskAnyNeed, in text: String, isTyped: Bool = false) -> String? {
-        let cuts = Self.cuts(in: text)
+        let cuts = Self.cuts(in: text), starts = cuts.filter(\.isStart).map(\.index), ends = cuts.filter { !$0.isStart }.map(\.index)
         func says(_ range: Range<String.Index>) -> Bool { self.value(of: need, in: String(text[range])) == value }
-        guard says(text.startIndex..<text.endIndex),
-              let start = cuts.last(where: { $0.isStart && says($0.index..<text.endIndex) })?.index,
-              let end = cuts.first(where: { !$0.isStart && $0.index > start && says(start..<$0.index) })?.index else { return nil }
-        if isTyped {
-            guard let first = text[start..<end].first, first.isLetter || first.isNumber,
-                  text[start..<end].allSatisfy({ $0.isLetter || $0.isNumber || $0.isWhitespace || Self.joints.contains($0) }) else { return nil }
+        guard says(text.startIndex..<text.endIndex), let start = starts.last(where: { says($0..<text.endIndex) }),
+              let end = ends.first(where: { $0 > start && says(start..<$0) }) else { return nil }
+        var words = start..<end
+        if need.isLength {
+            let around = starts.filter { $0 <= start }.suffix(4).flatMap { start in ends.filter { $0 >= end }.prefix(4).reversed().map { start..<$0 } }
+            words = around.first { says($0) && values.words.isLength(String(text[$0])) } ?? words
         }
-        return AskPlainTitle.of(text[..<start] + Self.place + text[end...])
+        if isTyped {
+            guard let first = text[words].first, first.isLetter || first.isNumber,
+                  text[words].allSatisfy({ $0.isLetter || $0.isNumber || $0.isWhitespace || Self.joints.contains($0) }) else { return nil }
+        }
+        return AskPlainTitle.of(text[..<words.lowerBound] + Self.place + text[words.upperBound...])
     }
 
     /// What can stand in a length, a day or a number, beside letters and digits.
-    private static let joints: Set<Character> = [".", ",", ":", "'", "-", "٫", "،", "\""]
+    private static let joints: Set<Character> = [".", ",", ":", "'", "’", "-", "٫", "،", "\""]
 
     /// Where the words of `text` start and end. One of a script that sets none
     /// apart is each of its characters.
@@ -316,7 +377,7 @@ nonisolated struct AskTitleReader: Sendable {
     }
 }
 
-nonisolated private extension AskAnyNeed {
+nonisolated extension AskAnyNeed {
     var isLength: Bool {
         switch kind {
         case .length, .lengthChoice: true

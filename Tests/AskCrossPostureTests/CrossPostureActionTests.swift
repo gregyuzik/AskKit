@@ -138,7 +138,7 @@ import Testing
         #expect(list.sections.map(\.title) == ["Shelves"] && list.sections.first?.actions.map(\.id) == ["place"])
         #expect(list.actions.first?.section == "Shelves")
         let hours = AskAction<AskHours, Never>(id: "hours", title: "Hours", systemImage: "moon", needs: .hours("quiet"), opens: .page)
-            .startingFrom { AskHours(from: AskClockTime(minutes: 0), until: AskClockTime(minutes: 60)) }
+            .startingFrom { AskHours("00:00-01:00") }
         #expect(await AskActionList { hours }.valuesNow(for: AskActionRequest(action: "hours")).keys.map(\.self) == ["quiet"])
         let three = AskAction<(String, String, Int), Never>(
             id: "three", title: "Three", systemImage: "3.circle",
@@ -165,7 +165,7 @@ import Testing
         let place = Self.place(Store()).suggesting { _ in Order.allCases.first }
         #expect(await AskActionList { place }.valuesSuggested(for: AskActionRequest(action: "place", values: ["to": .text("2")])) == ["order": .text("0")])
         let hours = AskAction<AskHours, Never>(id: "hours", title: "Hours", systemImage: "moon", needs: .hours("quiet"), opens: .page)
-            .suggesting { AskHours(from: AskClockTime(minutes: 0), until: AskClockTime(minutes: 60)) }
+            .suggesting { AskHours("00:00-01:00") }
         #expect(await AskActionList { hours }.valuesSuggested(for: AskActionRequest(action: "hours")).keys.map(\.self) == ["quiet"])
     }
 
@@ -203,6 +203,24 @@ import Testing
         #expect(keeper.goesAndLooks && keeper.writesDown)
         let titled = AskChatActions(AskActionList { Self.place(Store()).titled { "Put \($0) away" } }, readsTitles: true)
         #expect(titled.readsTitles && !keeper.readsTitles && titled.list.mistakes.isEmpty)
+    }
+
+    /// What a request is held against beside a card's own title, for an action's
+    /// value and for a switch.
+    @Test func aTitleHasAPlaceForAValue() {
+        let rest = AskAction<(String, Duration), Never>(
+            id: "rest", title: "Rest", systemImage: "moon", needs: .all(.thing("shelf"), .length("for", in: .seconds(60) ... .seconds(3_600))), opens: .page
+        )
+        let sort = AskAction<Order, Never>(id: "sort", title: "Sort", systemImage: "arrow.up", needs: .choice("by", Order.allCases) { "\($0)" }, opens: .page)
+        let lights = AskAction<Bool, Never>(id: "lights", title: "Lights", systemImage: "lightbulb", needs: .onOff(), opens: .page)
+        let pick = AskSetting(id: "pick", title: "Daily Pick", isOn: { false }, set: { _ in }).titled(on: "Turn on the daily pick", off: "Turn it off")
+        let list = AskActionList {
+            rest.titled { "Rest \($0)" }.titled { "Rest \($0) for \($1)" }
+            sort.titled { "Sort by \($0)" }
+            lights.titled(on: "Lights on", off: "Lights off")
+            pick.action
+        }
+        #expect(list.mistakes.isEmpty && list.actions.map(\.id) == ["rest", "sort", "lights", "pick"])
     }
 
     @Test func aSettingIsAnAction() async throws {

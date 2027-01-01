@@ -56,6 +56,12 @@ hand-offs say that they were opened, as before.
   action whose card says more, "Lend Dune" for "Lend Dune to Ana". It works with no on-device model and where
   `readsOrders` leaves the reader's language out. `AskPickReport.isByTitle`, and a record's `pick`, say that an order was
   read so.
+- **A title people type can have a value in it, where each language puts it** (`AskAction.titled(_:)` with two places).
+  With "Put %1$@ on hold for %2$@" in the app's catalog, and "%1$@ für %2$@ zurücklegen" in German, "Put Dune on hold for
+  two weeks" is that card at once in each language. The value is a length, a day, a time, hours, a number or a choice, and
+  only what says that and no more: "about two weeks" is the model's. A switch has two such titles, `titled(on:off:)`, on
+  an action and on an `AskSetting`, and an action about no thing one with its value in it, "Switch to %@ mode". In
+  Turkish a name takes whichever ending it needs, where the app's text has one.
 - **An order is checked beside what the app says it can't do.** Where a domain names some (`AskChatActions.uncovered`),
   each request read as an order for one of its actions is read once more, with that action and those alone to choose
   from, so "put the drill up for sale" is told that it can't be done here in place of a card for whatever came
