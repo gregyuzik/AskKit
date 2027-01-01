@@ -106,8 +106,6 @@ hand-offs say that they were opened, as before.
 - **What wasn't said of a value isn't on the card.** The sentence that has the thing's own name in it, "Chloé has Dune
   right now", is no borrower of Dune, and is asked for. One of a list that can be left out is told twice where the request
   doesn't have its title, for one short generation more.
-- **A remark isn't told that it can't be done.** With `AskChatActions.writesDown`, a report that no reading has anything
-  for goes to the chat's model: "this one never gets old".
 - **The words can have a list of their own** (`AskChatActions(_:inWords:uncovered:readsOrders:)`,
   [docs/ACTIONS.md](docs/ACTIONS.md#words-for-fewer-actions-than-the-list)): an action can be on the list to choose from
   and not be offered for words, or be known to the model by another name there. An action taken from the list, its types

@@ -187,22 +187,6 @@ extension AskEngineTests {
         }
     }
 
-    /// A report that fits nothing is a remark, and the session's: with a list
-    /// read once, or where the second reading has nothing for it either. One for
-    /// what the app said it can't do is told so.
-    @Test(arguments: [
-        ([picked("none", "Emma", kind: "order"), part(1), again("none")], false, AskPickReport.Outcome.question),
-        ([picked("none", "Emma", kind: "order"), part(1), again("sell", "Emma")], false, .question),
-        ([picked("none", "Emma", kind: "order"), .failure(URLError(.badServerResponse))], false, .question),
-        ([picked("sell", "Emma", kind: "order")], true, .uncovered("sell"))
-    ] as [([Result<String, any Error>], Bool, AskPickReport.Outcome)])
-    func aReportThatFitsNothingIsTheSessions(forms: [Result<String, any Error>], isTold: Bool, outcome: AskPickReport.Outcome) async throws {
-        let (engine, _, log, _) = makeKinds([told(.tellsIt)] + forms, near: true, checks: true)
-        let answer = try #require(await record(engine.ask("Emma never gets old.")).answer)
-        #expect(answer.text == (isTold ? "Selling is done in the shop." : "Three of them.") && (answer.leadsToActions == true) == isTold)
-        #expect(outcomes(log) == [outcome])
-    }
-
     /// Out of time, the pick had its turn, and the reader waits for no more.
     @Test func aPickOutOfTimeHasNoSecond() async throws {
         let clock = TestClock()

@@ -48,7 +48,7 @@ nonisolated public struct AskChatActions: Sendable {
     /// Whether one of the actions writes down what the reader tells it, as
     /// "Mark as Returned" or "Log a Run" does, so that "Dune is back" and "I ran
     /// five kilometres" are orders. Where none does, each is a remark for the
-    /// chat to answer, and so is one that fits no action where one does.
+    /// chat to answer.
     public let writesDown: Bool
 
     /// What the chat can do.

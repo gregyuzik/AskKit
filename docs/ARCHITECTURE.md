@@ -1494,9 +1494,7 @@ of the app's actions in its prompt.
   `LanguageModelSession` instances to focus on one part at a time with a new context window". It spares a question the
   reading of that list too, which was most of what it waited for.
 - **Those two are told twice.** Each is an order only where the next form has it for one too: the pick, or the second
-  reading where the pick failed. That form then has `kind` as its first field, question or order. And a report that
-  neither reading has anything for is the session's, as a remark: "this one never gets old" asks for nothing that could
-  be refused. One for what the app said it can't do is told so, as any order is.
+  reading where the pick failed. That form then has `kind` as its first field, question or order.
 - **A question right after a card is told again without the card.** The form sees the card, so that "it" is something,
   and beside it "I want to write a review of it" was told for a question about the card's thing in each language
   measured. Without it that is an order, and of 36 questions after a card each was still one. So where the two differ

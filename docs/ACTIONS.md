@@ -378,8 +378,7 @@ What the chat needs of an action:
   question. Without it AskKit asks its own, such as "For how long?", with the choices under it where there are
   only a few.
 - **Say so where one writes down what readers report**: `AskChatActions(all, writesDown: true)`. "Dune is back" and "I
-  lent it to Ana" ask for nothing, so without it most of these go to the chat's model as remarks. With it, one that fits
-  no action still goes there: "this one never gets old" isn't told that it can't be done. And where one goes
+  lent it to Ana" ask for nothing, so without it most of these go to the chat's model as remarks. And where one goes
   and looks, as "Check the Waiting List" would, `goesAndLooks: true` makes "see if my copy has come in" an order for it.
   Both are close to a question, so each is an order only once it has been read as one twice. Leave out what no action
   does, and the model has a kind less to choose from.

@@ -45,9 +45,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
 
         var picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale)
         let prompt = AskPickWords.pickPrompt(request, offered: last?.card?.title, about: last?.rowTitles ?? [], asked: question?.text)
-        // Whether it was told for an order ahead of the pick, and for one that is
-        // a report of how something is.
-        var isTold = false, isReport = false
+        // Whether it was told for an order ahead of the pick.
+        var isTold = false
         let pick: AskPick
         do {
             if question == nil {
@@ -62,7 +61,6 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
                 // in", "did I lend it to Sam". So the next form tells them again,
                 // and what is a question only beside the last card.
                 picker.isOrder = kind == .wantsItDone
-                isReport = kind == .tellsIt
             }
             pick = try picker.read(try await filler.fill(try picker.form(), for: prompt, deadline: turn.deadline))
         } catch {
@@ -78,13 +76,6 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             return nil
         }
         if isTold, pick.kind == .order(nil), let taken = try await readTheOtherWay(prompt, desk, isOrder: true, since: started) { return taken.step }
-        // A report no reading has an action for is a remark: "this one never gets
-        // old" asks for nothing that could be refused. One for what the app said
-        // it can't do is told so as any order is.
-        if isReport, pick.kind == .order(nil) {
-            report(.question)
-            return nil
-        }
         var kind = pick.kind
         if case .order(let id?) = kind, let question,
            try await inTime({ await desk.isAnswer(pick, for: id, in: request, to: question) }) { kind = .answer }
