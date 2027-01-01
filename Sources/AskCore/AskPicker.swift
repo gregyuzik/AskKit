@@ -149,9 +149,11 @@ nonisolated struct AskPicker: Sendable {
 /// "Prompting an on-device foundation model" says to "break up the steps across
 /// multiple `LanguageModelSession` instances to focus on one part at a time"
 /// where one request isn't reliable. As the first field of the pick's form it
-/// was told over a list of everything the app can do, and "Can I sort my
-/// library?" was an order to sort it. It costs an order its time, and spares a
-/// question the reading of that list, which is most of what it waited for.
+/// was told over a list of everything the app can do, and of the demo's questions
+/// on how something is done every other one was taken for an order to do it. It
+/// costs an order its time, and spares a question the reading of that list,
+/// which is most of what it waited for ("An order" in docs/ARCHITECTURE.md has
+/// the numbers).
 ///
 /// Not where the app has just asked something: an answer can read as a question
 /// or as an order, so that is the pick's to tell, which has what was asked

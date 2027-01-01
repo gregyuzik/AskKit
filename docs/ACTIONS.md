@@ -371,9 +371,11 @@ What the chat needs of an action:
 - **A question for what is missing.** "Lend Dune" has no borrower, so the chat asks for one. `asking(_:)` is your
   question. Without it AskKit asks its own, such as "For how long?", with the choices under it where there are
   only a few.
-- **Say so where one goes and looks**, as "Check the Waiting List" would: `AskChatActions(all, goesAndLooks: true)`.
-  "See if my copy has come in" is then an order for it. It is close to a question, so it is an order only once it has
-  been read as one twice. Leave it out where no action does, and the model has one kind less to choose from.
+- **Say so where one writes down what readers report**: `AskChatActions(all, writesDown: true)`. "Dune is back" and "I
+  lent it to Ana" ask for nothing, so without it most of these go to the chat's model as remarks. And where one goes
+  and looks, as "Check the Waiting List" would, `goesAndLooks: true` makes "see if my copy has come in" an order for it.
+  Both are close to a question, so each is an order only once it has been read as one twice. Leave out what no action
+  does, and the model has a kind less to choose from.
 - **Name what is close and can't be done.** The model has to choose from a list, and what is nearest to
   the request draws it. With "sell a book" on the list, "sell Dune" is that, and the chat says it can't be done here
   and names some of what can, or says your `line`. Each order is then checked once more beside these alone, which

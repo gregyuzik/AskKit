@@ -183,10 +183,10 @@ Each runs on the engine's actor, its caller's, so it can interleave with the eng
    (`AskError.modelUnavailable`). The first event is `.tier`, even the spent tier's.
 
    **Then an order, in a domain with actions** (`AskDomain.chatActions`). One short generation on the
-   device, on a session of its own and whatever tier the turn is on, tells what kind of request it is: a question goes
-   on to step 6 as it would have, a little later, and an order never gets there. The next ones say which action it is
-   for. Code takes it to a card, or
-   to what the app asks or says in place of one, and that is the turn's answer ([An order](#an-order)).
+   device, on a session of its own and whatever tier the turn is on, tells what kind of request it is: a
+   question goes on to step 6 as it would have, half a second or so later, and an order never gets there. The
+   next ones say which action it is for. Code takes it to a card, or to what the app asks or says in place of
+   one, and that is the turn's answer ([An order](#an-order)).
    The wait row says what it says of a turn that hasn't called a tool yet. A domain without actions, or one
    that has no request read in the reader's language, runs nothing here.
 6. **The session.**
@@ -1480,22 +1480,24 @@ becomes a card, which the reader still confirms. [ACTIONS.md](ACTIONS.md#from-a-
 the device whatever tier answers, through the generation gate like any other. It has one field to fill in, and nothing
 of the app's actions in its prompt.
 
-- **It is one of three kinds**, or of four: they want something done; they ask how it is done, or whether it can be;
-  they ask anything else; and, in an app that says so (`AskChatActions.goesAndLooks`), they want it to go and look. A
-  question of either kind is the session's from there, and a kind that isn't one of these is a question.
+- **It is one of three kinds**: they want something done; they ask how it is done, or whether it can be; they ask
+  anything else. A question of either kind is the session's from there, and a kind that isn't one of these is a question.
+- **An app can add two**: they want it to go and look (`AskChatActions.goesAndLooks`), and they report something for it
+  to write down (`AskChatActions.writesDown`). Neither is there unless the app says that one of its actions does that,
+  since each is near to a question: "see if my copy is back" and "my copy is back" to "is my copy back?". The demo's
+  library says the second, since much of it writes down what readers report.
 - **It is a form of its own, and not the pick's first field**, which it was. Beside a list of everything the app can do,
-  a request is taken for one of them: "Can I sort my library?" was an order to sort it. Apple's "Prompting an on-device
-  foundation model" has it the same way: "break up the steps across multiple `LanguageModelSession` instances to focus
-  on one part at a time with a new context window". It spares a question the reading of that list too, which was most of
-  what it waited for.
-- **A request to go and look is told twice.** "See if my copy is back" is close to "is my copy back?", so it is an order only where the
-  next form has it for one too: the pick, or the second reading where the pick failed. That form then has `kind` as its
-  first field, question or order.
+  a request is taken for one of them, and every other question on how something is done was an order to do it. Apple's
+  "Prompting an on-device foundation model" has it the same way: "break up the steps across multiple
+  `LanguageModelSession` instances to focus on one part at a time with a new context window". It spares a question the
+  reading of that list too, which was most of what it waited for.
+- **Those two are told twice.** Each is an order only where the next form has it for one too: the pick, or the second
+  reading where the pick failed. That form then has `kind` as its first field, question or order.
 - **It fails to the session.** With the kind not told, nothing says that it is an order, so nothing more is read.
 - **It isn't run where the app has just asked something.** "The first one?" can be an answer, a question or an order,
-  and only the pick knows what was asked. `kind` is then its first field, as it is for a request to look. A question is one whatever
-  action would follow it, since a card nobody asked for is worse than an answer, and the generation is stopped there
-  (`AskSession.fill`).
+  and only the pick knows what was asked. `kind` is then its first field, as it is for those two. A question is one
+  whatever action would follow it, since a card nobody asked for is worse than an answer, and the generation is stopped
+  there (`AskSession.fill`).
 
 **The pick then says which order** (`AskPicker`), in a generation like that one. It fills in three fields, in this
 order: `action`, one id of a closed list; `thing`, what it is about in the reader's words; and `second`, another id
@@ -1541,8 +1543,9 @@ order, which stands: the reader still confirms its card.
 **What it costs a question** is its own time, and on a follow-up some of the thread's cache too. The device keeps few
 prefixes read, and a generation on another session, however short, had the kept session's next request read its
 transcript again: its first token came 0.6 to 0.8 s later than without. So the first word came 0.65 s later on a first
-question and 1.2 s later on a follow-up, and about 2 s later on both on a device busy with other work. A card is up in
-2 to 2.4 s, and with the check 0.8 s after that at the median.
+question and 1.2 s later on a follow-up, and about 2 s later on both on a device busy with other work. That was with
+the kind in the pick's form, which took a question twice as long as the form of its own does. A card takes that form
+more, and the check where there is one.
 
 **With no on-device model there is no pick**, though Private Cloud Compute can answer: a network round trip ahead
 of every question would cost more than it gives, in time and in the reader's quota. The request goes to the session
@@ -1602,24 +1605,29 @@ which change was the last.
 **The kept session hears none of it.** An order's turn goes into the record as a card a tool put up does, the
 session is let go of, and the next question's is seeded with what was offered and what became of it.
 
-**What it was measured to do**, on the on-device model:
+**What it was measured to do**, on the on-device model and the demo's 18 actions: 186 requests in English, German and
+Japanese, once each. The first column is from when the pick told the kind with its first field.
 
-| | English | German | Japanese |
+| | In the pick's form | A form of its own | And `writesDown` |
 | --- | --- | --- | --- |
-| An order or a follow-up that came out right | 17 of 18 | 16 of 18 | 18 of 18 |
-| A plain question that got a card | 0 of 10 | 0 of 10 | 0 of 10 |
-| Read alone: a request read right | 58 of 61 | 56 of 61 | 56 of 61 |
-| Read alone: a question taken for an order | 1 of 30 | 2 of 30 | 2 of 30 |
-| Read alone: something the app can't do, taken for an order it can | 0 of 7 | 0 of 7 | 1 of 7 |
-| Read alone: "can I" or "how do I" about what the app can do, taken for an order | 5 of 20 | 12 of 20 | 9 of 20 |
+| An order, of 87: the right card | 56 | 57 | 60 |
+| The right one to choose, or asked for what was left out | 28 | 20 | 22 |
+| Taken for a question | 3 | 9 | 5 |
+| A card for another action | 0 | 1 | 0 |
+| A question on how something is done, of 30: left to the session | 15 | 22 | 23 |
+| Any other question, of 48: left to the session | 47 | 47 | 47 |
+| Something the app can't do, of 21: said so | 18 | 21 | 21 |
 
-The first two rows are whole turns, the others the pick by itself on more and harder requests. A question taken for an
-order is mostly one about doing a thing the app can do: "Can I sort my library?" is read as an order to sort it in all
-three languages. Naming "can I" and "how do I" in the `kind` guide had 41 of those 60 right in place of 34 and lost an
-order, a polite one in German, so it isn't there: an order missed is worse than a card to say no to. The check took what
-the app can't do and was read as an order from 2 of 18 to none, and no order was lost to it. It was refused by the
-guardrails for one action in every language, and those orders stood. "Undo everything" is often read as "undo that" in German and in Japanese, which names one change on
-the card where they meant all. No other language has been measured.
+Seven of the nine orders in the second column tell the library something to write down, "Go is back with me" and "I got
+Abbey Road on 3 May 2025", which is what `writesDown` is for. What is still taken for a question is "I want to write a
+review" in German and in Japanese, and a remark on what a thing is good for. "Can I sort my library?" is still an order
+to sort it in English and in Japanese. At the median, in English and German, a question waited TQ0 s with the kind in
+the pick's form and TQ1 s with a form of its own, and a card was up in TC0 s and TC1 s.
+
+The check took what the app can't do and was read as an order from 2 of 18 to none, and no order was lost to it. It was
+refused by the guardrails for one action in every language, and those orders stood. "Undo everything" is often read as
+"undo that" in German and in Japanese, which names one change on the card where they meant all. No other language has
+been measured.
 
 #### Two readings of an order
 
@@ -1676,11 +1684,11 @@ On the demo's 18 actions, 12 of them, and 48 with some made up, orders in Englis
 | 48 | 36 | 25 | 4 | 12 | 17 | 0 |
 
 No choice was without the right action, and four requests for what the demo can't do and six questions got neither a
-card nor a choice. At the median an order took 2.5 s in place of 1.6, and a question 1.1 and 1.0, by the same form. Under
-16 actions one reading does: at 12, two wrong cards fewer, which the reader would have said no to, cost two right ones a
-tap and every order that second. What two readings can't mend is an order the first takes for a question or for nothing
-the app does, which is nearly all that was missed. Told the parts by names alone, and not by a guide, they agreed on 20
-orders of the 36 and not 23.
+card nor a choice. At the median an order took 2.5 s in place of 1.6, and a question no longer. Under 16 actions one
+reading does: at 12, two wrong cards fewer, which the reader would have said no to, cost two right ones a tap and every
+order that second. Nearly all that was missed was taken for a question, which two readings can't mend, or for nothing
+the app does, where the second's is now offered. Told the parts by names alone, and not by a guide, they agreed on 20
+orders of the 36 and not 23. This was with the kind in the pick's form.
 
 After a card, on the demo's 18 actions, 30 orders that name nothing and 30 that point back to the card, ten of each in
 English, German and Japanese, once each. One that names nothing was read as a question both ways:
@@ -2765,8 +2773,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   made it.
 - **order**: a request to do something, not to be told something. In a domain with actions, code takes it to a card
   ([An order](#an-order)).
-- **kind**, of a request: an order, one for the app to go and look, or a question, on how to do something or on
-  anything else. A form of its own tells it ahead of everything (`AskKindForm`). Not a question's kind
+- **kind**, of a request: an order, one for the app to go and look, a report for it to write down, or a question, on
+  how to do something or on anything else. A form of its own tells it ahead of everything (`AskKindForm`). Not a question's kind
   (`AskQuestionKind`), which the session writes with its answer.
 - **pick**: the generation that says which of the app's actions an order is for, ahead of the session
   (`AskPicker`). Its **check** is a second, shorter one that looks at the order again beside what the app can't do
