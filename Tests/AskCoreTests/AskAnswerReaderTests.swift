@@ -242,7 +242,7 @@ import Testing
 
     @Test(arguments: wordings) func aNumberIsRead(_ wording: Wording) async {
         for reply in ["4", "4.", wording.four] { #expect(await Self.value(reply, for: Self.stars, wording.locale) == .number(4), "“\(reply)”") }
-        for reply in ["-4", "4?", "4 xyz", "4 5", "4th", "400", wording.twoHours[0], wording.request] {
+        for reply in ["-4", "4?", "4 xyz", "4 5", "4th", "400", "4:30", "4-5", wording.twoHours[0], wording.request] {
             #expect(await Self.value(reply, for: Self.stars, wording.locale) == nil, "“\(reply)”")
         }
     }
@@ -281,6 +281,10 @@ import Testing
         #expect(await Self.value("9", for: .time("at")) == nil)
         #expect(await Self.value("1,500", for: .number("pages", in: 0...5_000)) == nil)
         #expect(await Self.value("a", for: Self.stars) == nil)
+        let offset = AskNeed<Double>.number("offset", in: -10...10)
+        #expect(await Self.value("-5", for: offset) == .number(-5))
+        #expect(await Self.value("5", for: offset) == .number(5))
+        for reply in ["minus 5", "--5", "-11", "-"] { #expect(await Self.value(reply, for: offset) == nil, "“\(reply)”") }
         #expect(await Self.value("2 hours", for: .text("note", upTo: 20)) == nil)
     }
 
@@ -291,7 +295,8 @@ import Testing
             _ values: [String: AskActionValue], after reply: String, for need: AskNeed<Input>, action: String = "ask", known: [String: AskActionValue] = [:]
         ) async throws -> Bool {
             let card = try AskProposal(title: "Ask", actionLabel: "Ask", payload: AskActionRequest(action: action, values: values))
-            return try #require(await Self.reader(reply, for: need, known: known)?.allows(card))
+            let reader = try #require(Self.reader(reply, for: need, known: known))
+            return await reader.allows(card)
         }
         let two = AskActionValue.length(.seconds(7_200)), eight = AskActionValue.length(.seconds(28_800))
         #expect(try await allows(["for": two], after: "make it 2 hours please", for: Self.length))
@@ -301,6 +306,9 @@ import Testing
         #expect(try await allows(["for": eight], after: "2 hours or so", for: Self.length, action: "other"))
         #expect(try await allows(["stars": .number(4)], after: "4 stars", for: Self.stars))
         #expect(try await !allows(["stars": .number(5)], after: "4 stars", for: Self.stars))
+        let offset = AskNeed<Double>.number("offset", in: -10...10)
+        #expect(try await allows(["offset": .number(-5)], after: "-5", for: offset))
+        for number in [5.0, -5] { #expect(try await !allows(["offset": .number(number)], after: "minus 5", for: offset)) }
         #expect(try await allows(["shade": .text("dark")], after: "the dark one", for: Self.shade))
         #expect(try await !allows(["shade": .text("light")], after: "the dark one", for: Self.shade))
         #expect(try await !allows(["on": .flag(true)], after: "don’t turn it on", for: .onOff("on")))

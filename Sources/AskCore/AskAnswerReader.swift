@@ -52,16 +52,28 @@ nonisolated struct AskAnswerReader: Sendable {
             return named.count == 1 ? named[0] : nil
         case .onOff: return isOn.map { AskOrderChoice(title: reply, value: .flag($0)) }
         default:
-            guard AskTitleReader.isTyped(values.said), let value = value(of: need), need.takes(value) else { return nil }
-            return AskOrderChoice(title: reply, value: value)
+            return value(of: need).map { AskOrderChoice(title: reply, value: $0) }
         }
     }
 
     private var isOn: Bool? { AskAnswerWords.of(desk.locale ?? .current).isOn(reply) }
 
-    /// The number, length, day, time or hours that all of the answer is.
+    /// The number, length, day, time or hours that all of the answer is, where the
+    /// action can take it. A number that can be below zero has its sign.
     private func value(of need: AskAnyNeed) -> AskActionValue? {
-        let words = values.words, said = values.said
+        let isNegative = isSigned(need) && values.said.first.map { $0 == "-" || $0 == "−" } == true
+        let said = isNegative ? String(values.said.dropFirst()) : values.said
+        guard AskTitleReader.isTyped(said), let value = value(of: need, in: said) else { return nil }
+        let signed = if isNegative, let number = value.number { AskActionValue.number(-number) } else { value }
+        return need.takes(signed) ? signed : nil
+    }
+
+    private func isSigned(_ need: AskAnyNeed) -> Bool {
+        if case .number(let range, isWhole: _) = need.kind { range.lowerBound < 0 } else { false }
+    }
+
+    private func value(of need: AskAnyNeed, in said: String) -> AskActionValue? {
+        let words = values.words
         switch need.kind {
         case .number: return words.onlyNumber(in: said).map(AskActionValue.number)
         case .length, .lengthChoice: return words.onlyLength(in: said, now: values.now).map(AskActionValue.length)
@@ -109,6 +121,9 @@ nonisolated struct AskAnswerReader: Sendable {
         // A way is said in so many forms that only the plainest are sure.
         case .onOff: return isOn.map { .flag($0) == value } ?? false
         case .text: return if case .text(let text) = value { AskMatching.says(text, in: reply) } else { false }
+        // "Minus" is a word of each language, so where one can be below zero only an
+        // answer that is the number and no more is sure.
+        case .number where isSigned(need): return self.value(of: need) == value
         case .number: return if case .number(let number) = value { values.words.numbers(in: values.said).contains(number) } else { false }
         default: return self.value(of: need) == value || values.readings(of: need, in: values.said)?.contains { $0.value == value } == true
         }

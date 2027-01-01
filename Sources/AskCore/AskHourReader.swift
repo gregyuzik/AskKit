@@ -839,8 +839,8 @@ nonisolated struct AskHourReader {
     }
 
     /// Whether the text is one number from its first word to its last. An article
-    /// is none: "a", "une".
-    var isNumber: Bool { number(at: 0).map { $0.end == tokens.count && !$0.isArticle } ?? false }
+    /// is none ("a", "une"), and neither is a time ("4:30").
+    var isNumber: Bool { number(at: 0).map { $0.end == tokens.count && !$0.isArticle && !$0.isColon } ?? false }
 
     /// The length at `start`, its smaller units with it: "1 hour 30 minutes".
     private func length(at start: Int, isAfterLasting: Bool = false) -> Length? {
