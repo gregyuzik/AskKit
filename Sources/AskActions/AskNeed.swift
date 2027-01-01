@@ -344,12 +344,27 @@ nonisolated extension AskNeed where Value == String {
     public static func line(_ name: String, upTo limit: Int = 500) -> AskNeed {
         text(name, upTo: limit).changingParts { $0.isOneLine = true }
     }
+
+    /// A line that names a `kind` of thing the app has no list of, in English: a
+    /// person, a shop, a place.
+    ///
+    ///     needs: .all(.thing("book"), .line("borrower", naming: "person"))
+    ///
+    /// A form shows the same field. Where a request in words says it, the model
+    /// is asked for a person and not for some words, and "I lent Dune to Chloé"
+    /// gives the name alone. What the app does have a list of is a `thing(_:named:)`.
+    public static func line(_ name: String, naming kind: String, upTo limit: Int = 500) -> AskNeed {
+        line(name, upTo: limit).changingParts { $0.namedKind = kind }
+    }
 }
 
 // MARK: - Several
 
 nonisolated extension AskNeed {
     /// `need`, which may be left out.
+    ///
+    /// Where leaving it out takes away what is there, say so:
+    /// `optional(_:clearsWhenLeftOut:)`.
     public static func optional<Wrapped>(_ need: AskNeed<Wrapped>) -> AskNeed where Value == Wrapped? {
         AskNeed(
             parts: need.parts.map { part in
@@ -361,6 +376,20 @@ nonisolated extension AskNeed {
             read: { values in need.parts.allSatisfy { values[$0.name] == nil } ? .some(nil) : need.read(values).map(Optional.some) },
             check: need.check
         )
+    }
+
+    /// `need`, which may be left out, and where `clears` is true is taken away by
+    /// that: a rating with no stars is none.
+    ///
+    ///     needs: .all(.thing("book"), .optional(.number("stars", in: 1...5), clearsWhenLeftOut: true))
+    ///
+    /// A form is the same either way: what it leaves empty is what the reader
+    /// left empty. In words, leaving something out says nothing. So a chat takes
+    /// away only what they asked to have taken away, keeps what is there where
+    /// they said something else of the thing (`AskAction.startingFrom(_:)`), and
+    /// asks for the value where they said neither.
+    public static func optional<Wrapped>(_ need: AskNeed<Wrapped>, clearsWhenLeftOut clears: Bool) -> AskNeed where Value == Wrapped? {
+        optional(need).changingParts { $0.clearsWhenLeftOut = clears }
     }
 
     /// Two values, each by a name of its own.
@@ -425,6 +454,11 @@ nonisolated public struct AskAnyNeed: Sendable, Equatable {
     public internal(set) var isOptional: Bool
     /// Whether it is text that goes on one line (`AskNeed.line(_:upTo:)`).
     public internal(set) var isOneLine = false
+    /// What kind of thing the text names, in English (`AskNeed.line(_:naming:upTo:)`).
+    package internal(set) var namedKind: String?
+    /// Whether to leave it out is to take away what is there
+    /// (`AskNeed.optional(_:clearsWhenLeftOut:)`).
+    package internal(set) var clearsWhenLeftOut = false
     /// What to ask the reader for it, in their language, where the app wrote
     /// that (`AskNeed.asking(_:)`).
     public internal(set) var question: String?
@@ -462,11 +496,15 @@ nonisolated public struct AskAnyNeed: Sendable, Equatable {
         await listing?() ?? []
     }
 
-    var isText: Bool { if case .text = kind { true } else { false } }
+    package var isText: Bool { if case .text = kind { true } else { false } }
+
+    /// Whether it is text of a few words, a name or a title, which goes on one
+    /// line: what `line(_:upTo:)` is for, or any of 80 characters or fewer.
+    package var isShort: Bool { if case .text(let limit) = kind { isOneLine || limit <= 80 } else { false } }
 
     public static func == (lhs: AskAnyNeed, rhs: AskAnyNeed) -> Bool {
         lhs.name == rhs.name && lhs.kind == rhs.kind && lhs.isOptional == rhs.isOptional && lhs.isOneLine == rhs.isOneLine
-            && lhs.question == rhs.question
+            && lhs.question == rhs.question && lhs.namedKind == rhs.namedKind && lhs.clearsWhenLeftOut == rhs.clearsWhenLeftOut
     }
 }
 

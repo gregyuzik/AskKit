@@ -307,8 +307,12 @@ extension AskEngineTests {
 
     /// Refused, cut off or with a form that isn't whole at either step, the
     /// second reading says nothing, and one alone isn't sure of it: what it read
-    /// is offered, with no wait for another. The check goes on.
-    @Test(arguments: [0, 1], [AskTokenCapReached.fillCap, URLError(.badServerResponse), CancellationError(), nil] as [(any Error)?])
+    /// is offered, with no wait for another. The check goes on. So it is where the
+    /// guardrails pass one form's words and not the next one's.
+    @Test(arguments: [0, 1], [
+        LanguageModelError.guardrailViolation(.init(debugDescription: "blocked")), AskTokenCapReached.fillCap, URLError(.badServerResponse),
+        CancellationError(), nil
+    ] as [(any Error)?])
     func aFailedSecondReadingLeavesAChoice(step: Int, failure: (any Error)?) async throws {
         let failed: Result<String, any Error> = failure.map { .failure($0) } ?? .success("{}")
         let (engine, session, log, _) = makeTwice(

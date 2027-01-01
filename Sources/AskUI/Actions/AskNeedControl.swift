@@ -46,7 +46,7 @@ struct AskNeedControl: View {
         case .hours:
             hours
         case .text(let limit):
-            AskTextField(question: question, isOptional: need.isOptional, limit: limit, isOneLine: need.isOneLine || limit <= 80, text: value?.text ?? "") { text in
+            AskTextField(question: question, isOptional: need.isOptional, limit: limit, isOneLine: need.isShort, text: value?.text ?? "") { text in
                 choose(text.allSatisfy(\.isWhitespace) ? nil : .text(text))
             }
         }

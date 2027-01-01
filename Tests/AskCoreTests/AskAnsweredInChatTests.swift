@@ -60,9 +60,9 @@ extension AskEngineTests {
         #expect(session.prompts.withLock { $0 }.count == 1)
     }
 
-    /// An action about something the app has, or about no thing, is to say yes or
-    /// no to, whichever form has the request for the chat: given to the chat, a
-    /// real order would be lost.
+    /// An action about something the app has, or one that needs no thing and has
+    /// what was named in its title, is to say yes or no to, whichever form has the
+    /// request for the chat: given to the chat, a real order would be lost.
     @Test(arguments: [
         FoundReading(testDescription: "the check", forms: [anOrder, picked("return", "Emma"), checked("find")], isLong: false),
         FoundReading(testDescription: "the second", forms: [anOrder, picked("return", "Emma"), part(1), again("find", "Emma")]),
@@ -94,13 +94,53 @@ extension AskEngineTests {
         #expect(outcomes(asks) == [.unsure(["rate", "return"])])
     }
 
-    /// Of two actions that the readings have it for, what is left isn't the
-    /// chat's for being what is left: "None of these" is there for that.
-    @Test func whatIsLeftOfAChoiceIsNotTheChats() async throws {
-        let (engine, _, log, _) = makeFinding([anOrder, picked("clear"), part(1), again("return", "Emma"), again("find", "Emma")])
-        let answer = try #require(await record(engine.ask("Emma is with Ana.")).answer)
-        #expect(answer.choices?.map(\.title) == ["Clear the History", "Mark as Returned: Emma"])
-        #expect(outcomes(log) == [.unsure(["clear", "return"])])
+    /// Of two actions that the readings have it for, with the third for the chat,
+    /// those that something else speaks for are to choose from. With none it is
+    /// the chat's.
+    @Test(arguments: [
+        ("the history", "Emma", ["Clear the History", "Mark as Returned: Emma"]), ("", "Emma", ["Mark as Returned: Emma"]), ("", "a rainy evening", [])
+    ])
+    func aThirdReadingForTheChatLeavesWhatWasMeant(first: String, second: String, titles: [String]) async throws {
+        let (engine, _, log, _) = makeFinding([anOrder, picked("clear", first), part(1), again("return", second), again("find", second)])
+        let answer = try #require(await record(engine.ask("Something for \(second).")).answer)
+        #expect(answer.choices?.map(\.title) ?? [] == titles)
+        #expect(outcomes(log) == [titles.isEmpty ? .answeredInChat("find") : .unsure(titles.count > 1 ? ["clear", "return"] : ["return"])])
+    }
+
+    /// One reading for an action, and another for the chat to answer. What was
+    /// named says whether it was meant.
+    @Test(arguments: [
+        // It needs nothing, so nothing is found for it: its title says it.
+        ("clear", "the history", "Clear it", true), ("clear", "every book on trees", "List every book on trees", false), ("clear", "", "Show them", false),
+        // A thing of that name, or one a wide lookup came back with.
+        ("lend", "hobbit", "hobbit is with Ana", true), ("lend", "anything by Austen", "Anything by Austen?", false),
+        // Its page is what the answer leads to as well, but for a title.
+        ("open", "blue dune", "blue dune's page, please", true), ("open", "fiction", "List my fiction", false),
+        // Never what is asked about first.
+        ("erase", "blue dune", "Erase blue dune", false)
+    ])
+    func whatWasNamedSaysWhetherAnActionWasMeant(id: String, name: String, request: String, isMeant: Bool) async throws {
+        let things = [AskThing("blue", "Blue Dune"), AskThing("hobbit", "The Hobbit"), AskThing("fiction", "Fiction"), AskThing("emma", "Emma")]
+        let book = AskNeed<String>.thing("book").found { words in
+            words.name.contains("Austen") ? [things[3]] : words.matches(among: things)
+        }
+        let list = AskActionList {
+            AskAction<Void, Never>(id: "clear", title: "Clear the History", systemImage: "book", needs: .nothing, opens: .sheet)
+            AskAction(
+                id: "lend", title: "Lend", systemImage: "book", needs: book, change: { _ in .changed("Lent.", undo: "") }, undo: { (_: String) in .undone }
+            )
+            AskAction<String, Never>(id: "open", title: "Open", systemImage: "book", needs: book, opens: .page)
+            AskAction(
+                id: "erase", title: "Erase", systemImage: "book", isConfirmedFirst: true, needs: book,
+                change: { _ in .changed("Erased.", undo: "") }, undo: { (_: String) in .undone }
+            )
+        }
+        let desk = AskOrderDesk(
+            actions: AskChatActions(list), filler: AskFormFiller(seam: FakeSeam(status: AskModelStatus(), states: []), clock: AskClock(TestClock())),
+            log: FakeLogSink(), locale: nil, deadline: .now + .seconds(45)
+        )
+        let candidates = await desk.candidates(AskPick(kind: .order(id), thing: name, isFirstOfSeveral: false), for: id, of: request)
+        #expect(candidates.count == 1 && candidates.map { $0.isMeant(by: request) } == [isMeant])
     }
 
     /// In an app that reads no orders, or not this reader's, it changes nothing.

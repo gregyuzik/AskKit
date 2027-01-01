@@ -1,0 +1,226 @@
+#if canImport(FoundationModels) && !os(tvOS)
+
+import AskActions
+import Foundation
+import FoundationModels
+import Synchronization
+import Testing
+@testable import AskCore
+
+/// What counts as said of a value, with the forms the model fills in written
+/// out: a text that is a value and not the sentence round it, one of a list that
+/// was asked for, and a value taken away only where they asked for that.
+@Suite(.hangBackstop) struct AskSaidValuesTests {
+    private nonisolated enum Layout: String, CaseIterable { case grid, list }
+    private nonisolated enum Mood: String, CaseIterable { case calm, loud, odd }
+
+    private nonisolated static func action<Input: Sendable>(_ id: String, _ needs: AskNeed<Input>) -> AskAction<Input, Never> {
+        AskAction(id: id, title: id.capitalized, guide: "\(id) a book", systemImage: "book", needs: needs, opens: .page)
+    }
+
+    private nonisolated static let book = AskNeed<String>.thing("book").found { words in
+        words.matches(among: [AskThing("dune", "Dune"), AskThing("emma", "Emma")])
+    }
+
+    /// Dune has three stars and a shop now, and Emma nothing.
+    private nonisolated static let actions = AskChatActions(AskActionList {
+        action("lend", .all(book, .line("borrower", naming: "person").asking("To whom?")))
+        action("rename", .all(book, .line("title", upTo: 100)))
+        action("note", .all(book, .text("note")))
+        action("stars", .all(book, .optional(.number("stars", in: 1...5), clearsWhenLeftOut: true)))
+        action("rate", .all(book, .optional(.number("stars", in: 1...5))))
+        action("place", .all(book, .optional(.line("place", naming: "place"), clearsWhenLeftOut: true).asking("Where is it?")))
+        action("moods", .all(book, .optional(.choices("moods", Mood.allCases) { $0.rawValue.capitalized }, clearsWhenLeftOut: true)))
+        action("bought", .all(book, .number("price", in: 1...100), .optional(.line("shop", naming: "shop"), clearsWhenLeftOut: true)))
+            .startingFrom { id in id == "dune" ? (9, "Hansen's") : nil }
+        action("paid", .all(book, .number("price", in: 1...100), .optional(.line("shop", naming: "shop"), clearsWhenLeftOut: true)))
+        action("library", .optional(.choice("layout", Layout.allCases) { $0.rawValue.capitalized }))
+    })
+
+    private let clock = TestClock()
+
+    /// A desk whose forms come to `forms`, in order, and then fail.
+    private func desk(_ forms: [String]) -> (desk: AskOrderDesk, session: FakeSession, seam: FakeSeam) {
+        let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)]), session = seam.session(for: .onDevice)
+        session.forms.withLock { $0 = forms.map { .success($0) } }
+        let desk = AskOrderDesk(
+            actions: Self.actions, filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
+            locale: Locale(identifier: "en_US"), deadline: clock.now + .seconds(45)
+        )
+        return (desk, session, seam)
+    }
+
+    private func take(_ id: String, _ thing: String, _ request: String, _ forms: [String]) async throws -> (step: AskOrderStep, forms: Int) {
+        let (desk, session, _) = desk(forms)
+        let step = try await desk.take(AskPick(kind: .order(id), thing: thing, isFirstOfSeveral: false), for: id, of: request)
+        return (step, session.formPrompts.withLock { $0 }.count)
+    }
+
+    // MARK: - A text
+
+    /// The sentence it was said in, its thing's name, or the whole request is no
+    /// borrower: what it is is asked.
+    @Test(arguments: [
+        ("Chloé has Dune right now", "Chloé has Dune right now"), ("Dune is with Chloé, note that", "Dune is with Chloé"), ("Lend Dune", "Dune"),
+        ("Lend Dune", "dune"), ("Leo has it", "Leo has it.")
+    ])
+    func aSentenceIsNoName(request: String, text: String) async throws {
+        let thing = request.contains("Dune") ? "Dune" : "Emma"
+        let (step, _) = try await take("lend", thing, request, [#"{"borrower":"\#(text)"}"#])
+        #expect(step.question?.text == "To whom?" && step.values == nil)
+    }
+
+    /// A name said beside the thing's is a value, with that in it or without.
+    @Test(arguments: [
+        ("lend", "Chloé has Dune right now", #"{"borrower":"Chloé"}"#, "Chloé"),
+        ("rename", "Rename Dune to Dune Messiah", #"{"title":"Dune Messiah"}"#, "Dune Messiah"),
+        ("rename", "Dune is really called The Dune Book", #"{"title":"The Dune Book"}"#, "The Dune Book"),
+        // A note can have the book's name in it, and be all they wrote.
+        ("note", "Dune was a gift from my sister", #"{"note":"Dune was a gift from my sister"}"#, "Dune was a gift from my sister")
+    ])
+    func whatIsSaidBesideTheNameIsAValue(id: String, request: String, form: String, text: String) async throws {
+        let values = try await take(id, "Dune", request, [form]).step.values
+        #expect(values?.filter { $0.key != "book" }.map(\.value) == [.text(text)])
+    }
+
+    /// But not the name alone.
+    @Test func aNameIsNoNote() async throws {
+        #expect(try await take("note", "Dune", "Write a note on Dune", [#"{"note":"Dune"}"#]).step.question?.need?.name == "note")
+    }
+
+    /// Asked for it, they can answer in a sentence, which is theirs to put right
+    /// on the card.
+    @Test func anAnswerIsTakenAsItIs() async throws {
+        let (desk, _, _) = desk(["{}", "{}"])
+        let question = try #require(
+            try await desk.take(AskPick(kind: .order("lend"), thing: "Dune", isFirstOfSeveral: false), for: "lend", of: "Lend Dune").question)
+        #expect(try await desk.take("Dune is for Ana", naming: "", for: question).values?["borrower"] == .text("Dune is for Ana"))
+    }
+
+    /// A text that names a kind of thing is asked for as one, and the rest as
+    /// before, to the letter.
+    @Test func aKindIsInTheWords() {
+        func guide(_ need: AskNeed<String>) -> String? { need.parts.first.map(AskPickWords.guide(for:)) }
+        #expect(guide(.line("borrower", naming: "person")) == "The person (borrower), as they named it. Only if they say it.")
+        #expect(guide(.line("shop", naming: "shop")) == "The shop, as they named it. Only if they say it.")
+        #expect(guide(.line("borrower")) == "The borrower, in their words. Only if they say it.")
+        #expect(guide(.text("borrower")) == "The borrower, in their words. Only if they say it.")
+    }
+
+    // MARK: - One of a list that can be left out
+
+    /// Said by its title it is taken, with no more forms. Otherwise one more, of
+    /// nothing else, has to have it too, and where that fails it wasn't said.
+    @Test(arguments: [
+        ("Show the library as a list", [#"{"layout":"list"}"#], AskActionValue.text("list"), 1),
+        ("Show the library in rows", [#"{"layout":"list"}"#, #"{"action":"list"}"#], .text("list"), 2),
+        ("Show the library", [#"{"layout":"grid"}"#, #"{"action":"none"}"#], nil, 2),
+        ("Show the library", [#"{"layout":"grid"}"#, #"{"action":"list"}"#], nil, 2), ("Show the library", [#"{"layout":"grid"}"#], nil, 2),
+        ("Show the library", ["{}"], nil, 1)
+    ] as [(String, [String], AskActionValue?, Int)])
+    func oneOfAListIsToldTwice(request: String, forms: [String], value: AskActionValue?, count: Int) async throws {
+        let (step, asked) = try await take("library", "", request, forms)
+        #expect(step.values == value.map { ["layout": $0] } ?? [:] && asked == count)
+    }
+
+    /// Of several too, and all of the list is what a form writes of none.
+    @Test(arguments: [
+        ("Emma is for loud and odd evenings", [#"{"moods":["loud","odd"]}"#], AskActionValue.list(["loud", "odd"]), 1),
+        ("Emma is for a party", [#"{"moods":["loud"]}"#, #"{"action":"loud"}"#], .list(["loud"]), 2),
+        ("Change the moods of Emma", [#"{"moods":["calm","loud","odd"]}"#, #"{"action":"change"}"#], nil, 2)
+    ] as [(String, [String], AskActionValue?, Int)])
+    func severalOfAListAreToldTwice(request: String, forms: [String], value: AskActionValue?, count: Int) async throws {
+        let (step, asked) = try await take("moods", "Emma", request, forms)
+        #expect(step.values?["moods"] == value && asked == count)
+        if value == nil { #expect(step.question?.need?.name == "moods") }
+    }
+
+    /// The words of that form name what there is to choose, and none of it first.
+    @Test func theSecondFormIsOfNothingElse() async throws {
+        let (desk, _, seam) = desk([#"{"layout":"grid"}"#, #"{"action":"none"}"#])
+        _ = try await desk.take(AskPick(kind: .order("library"), thing: "", isFirstOfSeveral: false), for: "library", of: "Show the library")
+        let words = seam.instructionsSeen.withLock { $0.last ?? "" }
+        #expect(words.hasSuffix("""
+        The person asks the app for this: library a book.
+
+        Say which layout they ask for.
+
+        none: they don't say which layout
+        grid: Grid
+        list: List
+        """))
+    }
+
+    // MARK: - Taken away when it is left out
+
+    /// What was said is its value. With none said it is left out where they want
+    /// it taken away, and asked for where they don't, or where that can't be told.
+    @Test(arguments: [
+        ("Give Dune 4 stars", [#"{"stars":4}"#], ["book": .text("dune"), "stars": .number(4)], 1),
+        ("Take the stars off Dune", [#"{"stars":1}"#, #"{"action":"take_away"}"#], ["book": .text("dune")], 2),
+        ("Change the stars of Dune", [#"{"stars":1}"#, #"{"action":"change"}"#], nil, 2), ("Change the stars of Dune", ["{}"], nil, 2)
+    ] as [(String, [String], [String: AskActionValue]?, Int)])
+    func aValueIsTakenAwayOnlyWhereTheySaySo(request: String, forms: [String], values: [String: AskActionValue]?, count: Int) async throws {
+        let (step, asked) = try await take("stars", "Dune", request, forms)
+        #expect(step.values == values && asked == count)
+        #expect((step.question?.need?.name == "stars") == (values == nil))
+    }
+
+    /// One that is only left out is as it was: a card without it, by one form.
+    @Test func aValueThatIsLeftOutIsNotAskedFor() async throws {
+        let (step, asked) = try await take("rate", "Dune", "Rate Dune", ["{}"])
+        #expect(step.values == ["book": .text("dune")] && asked == 1)
+    }
+
+    /// Asked for it, "none, take it away" is an answer, and no text.
+    @Test(arguments: [("take_away", AskActionValue?.none), ("change", .text("nowhere any more"))]) func itCanBeTheAnswer(way: String, value: AskActionValue?) async throws {
+        let (desk, session, _) = desk(["{}", #"{"action":"change"}"#, "{}", #"{"action":"\#(way)"}"#])
+        let question = try #require(
+            try await desk.take(AskPick(kind: .order("place"), thing: "Dune", isFirstOfSeveral: false), for: "place", of: "Correct where Dune is").question)
+        #expect(question.text == "Where is it?")
+        let values = try #require(try await desk.take("nowhere any more", naming: "", for: question).values)
+        #expect(values["book"] == .text("dune") && values["place"] == value)
+        #expect(session.formPrompts.withLock { $0 }.count == 4)
+    }
+
+    /// Where they said something else of the thing, what is there stays, and
+    /// with nothing there, there is nothing to ask or to take away. An app that
+    /// doesn't say what is there has it asked for.
+    @Test(arguments: [
+        ("bought", "Dune", [#"{"price":12}"#, #"{"action":"change"}"#], AskActionValue.text("Hansen's"), 2),
+        ("bought", "Dune", [#"{"price":12}"#, #"{"action":"take_away"}"#], nil, 2), ("bought", "Emma", [#"{"price":12}"#], nil, 1),
+        ("paid", "Dune", [#"{"price":12}"#, #"{"action":"change"}"#], nil, 2)
+    ] as [(String, String, [String], AskActionValue?, Int)])
+    func whatIsThereStays(id: String, thing: String, forms: [String], shop: AskActionValue?, count: Int) async throws {
+        let (step, asked) = try await take(id, thing, "\(thing) was 12", forms)
+        #expect(asked == count)
+        guard id == "bought" else {
+            #expect(step.question?.need?.name == "shop")
+            return
+        }
+        #expect(step.values?["price"] == .number(12) && step.values?["shop"] == shop && step.question == nil)
+    }
+
+    @Test func theWayIsReadBesideTheAction() async throws {
+        let (desk, _, seam) = desk(["{}", #"{"action":"take_away"}"#])
+        _ = try await desk.take(AskPick(kind: .order("stars"), thing: "Dune", isFirstOfSeveral: false), for: "stars", of: "Take the stars off Dune")
+        let words = seam.instructionsSeen.withLock { $0.last ?? "" }
+        #expect(words.hasSuffix("""
+        The person asks the app for this: stars a book.
+
+        Say what they want of the stars.
+
+        change: they want to set, add, change or correct it
+        take_away: they want it removed, cleared, emptied or forgotten, so that there is none
+        """))
+    }
+
+    /// The form to fill in is the same whichever it is.
+    @Test func aFormIsTheSameEitherWay() {
+        let left = AskNeed<Int?>.optional(.number("stars", in: 1...5)), cleared = AskNeed<Int?>.optional(.number("stars", in: 1...5), clearsWhenLeftOut: true)
+        #expect(left.parts.map(\.kind) == cleared.parts.map(\.kind) && cleared.parts.allSatisfy(\.isOptional))
+        #expect(left.parts != cleared.parts && left.parts == AskNeed<Int?>.optional(.number("stars", in: 1...5), clearsWhenLeftOut: false).parts)
+    }
+}
+
+#endif

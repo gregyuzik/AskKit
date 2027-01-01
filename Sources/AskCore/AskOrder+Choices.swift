@@ -196,6 +196,32 @@ nonisolated extension AskOrderDesk {
 
         /// Whether the app has what it is about, or it is about no thing.
         var hasItsThing: Bool { !things.isEmpty || order.action.subject == nil }
+
+        /// Whether anything but the one reading says that `request` is an order
+        /// for this, where another has it for the chat to answer itself.
+        ///
+        /// A reading alone says it as readily of "suggest a book for the train".
+        /// What was named says more, by what the action does:
+        /// - One that needs no thing has nothing to be found, so it counts where
+        ///   what was named is in its own title: "lay the library out as a list"
+        ///   and "Show the Library".
+        /// - One that changes a thing counts where that has the name: not
+        ///   something a wide lookup came back with.
+        /// - One that opens a thing is what the chat's answer does for "my
+        ///   records" too, whose tiles open. It counts for a title in more than
+        ///   one word, which is no kind of thing.
+        /// - One that is asked about first, as what deletes is, never counts, nor
+        ///   does one that can't be done now.
+        func isMeant(by request: String) -> Bool {
+            guard refusal == nil, !order.action.isConfirmedFirst else { return false }
+            let name = order.thing
+            guard order.action.subject != nil else { return AskMatching.isMostly(name, in: order.action.title) }
+            return things.contains { thing in
+                let isNamed = [name, request].contains { AskMatching.isNamed(thing.title, in: $0) }
+                guard order.action.opens == nil else { return isNamed && thing.title.contains { $0.isWhitespace || $0.isPunctuation } }
+                return isNamed || AskMatching.words(of: name).contains { AskMatching.opensAWord($0, of: thing.title) }
+            }
+        }
     }
 
     /// `pick` as an order for each action it can be for: one, or those of a

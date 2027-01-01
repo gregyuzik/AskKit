@@ -50,8 +50,9 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
 
         var picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale)
         let prompt = AskPickWords.pickPrompt(request, offered: last?.card?.title, about: last?.rowTitles ?? [], asked: question?.text)
-        // Whether it was told for an order ahead of the pick.
-        var isTold = false
+        // Whether it was told for an order ahead of the pick, and for one that is
+        // a report of how something is.
+        var isTold = false, isReport = false
         let pick: AskPick
         do {
             if question == nil {
@@ -66,6 +67,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
                 // in", "did I lend it to Sam". So the next form tells them again,
                 // and what is a question only beside the last card.
                 picker.isOrder = kind == .wantsItDone
+                isReport = kind == .tellsIt
             }
             pick = try picker.read(try await filler.fill(try picker.form(), for: prompt, deadline: turn.deadline))
         } catch {
@@ -81,6 +83,13 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             return nil
         }
         if isTold, pick.kind == .order(nil), let taken = try await readTheOtherWay(prompt, desk, isOrder: true, since: started) { return taken.step }
+        // A report no reading has an action for is a remark: "this one never gets
+        // old" asks for nothing that could be refused. One for what the app said
+        // it can't do is told so as any order is.
+        if isReport, pick.kind == .order(nil) {
+            report(.question)
+            return nil
+        }
         var kind = pick.kind
         if case .order(let id?) = kind, let question,
            try await inTime({ await desk.isAnswer(pick, for: id, in: request, to: question) }) { kind = .answer }
@@ -142,8 +151,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
 
     /// What an order comes to that one reading has for `id`, an action, and
     /// another for `other`, which the chat answers itself: that action to say yes
-    /// or no to where the app has what it is about and it can be done now, and
-    /// else the session's.
+    /// or no to where something says that it was meant, and else the session's
+    /// (`AskOrderDesk.Candidate.isMeant(by:)`).
     ///
     /// "Show me something for a rainy evening" is a reading for an action about
     /// "rainy evening", which the app has nothing of. "Write a review of Emma" has
@@ -153,9 +162,15 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     private nonisolated(nonsending) func offer(
         _ pick: AskPick, for id: String, or other: String, _ desk: AskOrderDesk, since started: ContinuousClock.Instant
     ) async throws -> AskOrderStep? {
-        let few = try await inTime {
-            try await desk.few(of: [await desk.candidates(pick, for: id, of: turn.question).filter { $0.hasItsThing && $0.refusal == nil }], or: nil, for: turn.question)
-        }
+        try await offer(try await inTime { [await desk.candidates(pick, for: id, of: turn.question)] }, or: other, desk, since: started)
+    }
+
+    /// The same, where `readings` have it for more than one action.
+    private nonisolated(nonsending) func offer(
+        _ readings: [[AskOrderDesk.Candidate]], or other: String, _ desk: AskOrderDesk, since started: ContinuousClock.Instant
+    ) async throws -> AskOrderStep? {
+        let meant = readings.map { $0.filter { $0.isMeant(by: turn.question) } }
+        let few = try await inTime { try await desk.few(of: meant, or: nil, for: turn.question) }
         return few.isEmpty ? leave(other, since: started) : try await choice(of: few, desk, since: started)
     }
 
@@ -226,6 +241,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             // one of them.
             let isEnough = second == nil || AskOrderDesk.areAboutOneThing(readings)
             let other = isEnough ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: again)
+            if case .order(let other?) = other?.kind, actions.answersInChat(other) { return try await offer(readings, or: other, desk, since: started) }
             return try await choice(of: try await inTime { try await desk.few(of: readings, or: other, for: turn.question) }, desk, since: started)
         }
     }
