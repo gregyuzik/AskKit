@@ -239,6 +239,42 @@ import Testing
         }
     }
 
+    /// The same in each of the other languages: about, every, more than, at
+    /// least, in and ago.
+    @Test(arguments: [
+        ("ar", ["حوالي ساعتين", "كل ساعتين", "أكثر من ساعتين", "أقل من ساعتين", "بعد ساعتين", "ليس ساعتين"]),
+        ("cs", ["asi 2 hodiny", "každé 2 hodiny", "víc než 2 hodiny", "aspoň 2 hodiny", "za 2 hodiny", "před 2 hodinami"]),
+        ("da", ["cirka 2 timer", "hver 2. time", "mere end 2 timer", "mindst 2 timer", "om 2 timer", "2 timer siden"]),
+        ("de", ["etwa 2 Stunden", "alle 2 Stunden", "mehr als 2 Stunden", "mindestens 2 Stunden", "in 2 Stunden", "vor 2 Stunden", "höchstens eine halbe Stunde", "keine 2 Stunden", "jede Stunde"]),
+        ("es", ["unas 2 horas", "cada 2 horas", "más de 2 horas", "al menos 2 horas", "dentro de 2 horas", "hace 2 horas", "cada hora"]),
+        ("es-MX", ["unas 2 horas", "cada 2 horas", "más de 2 horas", "menos de una hora", "en 2 horas", "hace 2 horas"]),
+        ("fr", ["environ 2 heures", "toutes les 2 heures", "plus de 2 heures", "au moins 2 heures", "dans 2 heures", "il y a 2 heures", "chaque heure"]),
+        ("he", ["בערך שעתיים", "כל שעתיים", "יותר משעתיים", "לפחות שעתיים", "בעוד שעתיים", "לפני שעתיים"]),
+        ("id", ["sekitar 2 jam", "setiap 2 jam", "lebih dari 2 jam", "minimal 2 jam", "2 jam lagi", "2 jam yang lalu"]),
+        ("it", ["circa 2 ore", "ogni 2 ore", "più di 2 ore", "almeno 2 ore", "tra 2 ore", "2 ore fa", "ogni ora"]),
+        ("ja", ["約2時間", "2時間ごと", "2時間以上", "2時間以内", "2時間後", "2時間前", "2時間おき", "あと2時間", "毎時間", "2時間くらい", "2時間目"]),
+        ("ko", ["약 2시간", "2시간마다", "2시간 이상", "2시간 이내", "2시간 후", "2시간 전", "매시간", "2시간쯤"]),
+        ("nb", ["omtrent 2 timer", "hver 2. time", "mer enn 2 timer", "minst 2 timer", "om 2 timer", "for 2 timer siden"]),
+        ("nl", ["ongeveer 2 uur", "elke 2 uur", "meer dan 2 uur", "minstens 2 uur", "over 2 uur", "2 uur geleden", "elk uur"]),
+        ("pl", ["około 2 godzin", "co 2 godziny", "ponad 2 godziny", "co najmniej 2 godziny", "za 2 godziny", "2 godziny temu"]),
+        ("pt-BR", ["cerca de 2 horas", "a cada 2 horas", "mais de 2 horas", "pelo menos 2 horas", "daqui a 2 horas", "2 horas atrás"]),
+        ("ru", ["около 2 часов", "каждые 2 часа", "больше 2 часов", "минимум 2 часа", "через 2 часа", "2 часа назад"]),
+        ("sv", ["ungefär 2 timmar", "varannan timme", "mer än 2 timmar", "minst 2 timmar", "om 2 timmar", "för 2 timmar sedan"]),
+        ("th", ["ประมาณ 2 ชั่วโมง", "ทุก 2 ชั่วโมง", "มากกว่า 2 ชั่วโมง", "อย่างน้อย 2 ชั่วโมง", "อีก 2 ชั่วโมง", "2 ชั่วโมงที่แล้ว"]),
+        ("tr", ["yaklaşık 2 saat", "her 2 saatte bir", "2 saatten fazla", "en az 2 saat", "2 saat sonra", "2 saat önce"]),
+        ("uk", ["близько 2 годин", "кожні 2 години", "більше 2 годин", "щонайменше 2 години", "через 2 години", "2 години тому"]),
+        ("vi", ["khoảng 2 giờ", "mỗi 2 giờ", "hơn 2 giờ", "ít nhất 2 giờ", "2 giờ nữa", "2 giờ trước"]),
+        ("zh-Hans", ["大约2小时", "每2小时", "2小时以上", "至少2小时", "2小时后", "2小时前", "每小时", "2小时内"]),
+        ("zh-Hant", ["大約2小時", "每2小時", "2小時以上", "至少2小時", "2小時後", "2小時前", "每小時", "2小時內"])
+    ] as [(String, [String])])
+    func whatIsNoLengthIsTheModelsInEachLanguage(locale: String, lengths: [String]) async throws {
+        let wording = try #require(Self.wordings.first { $0.locale == locale }), list = Self.list(wording)
+        for words in lengths {
+            let card = await Titles.card(wording.says(words), in: list, locale: locale)
+            #expect(card == nil, "“\(wording.says(words))”")
+        }
+    }
+
     /// Turkish ends a name by its last vowel, and an app's text has one ending
     /// for all of them.
     @Test(arguments: [
