@@ -86,7 +86,11 @@ nonisolated struct AskChangesForm: Sendable {
         let needed = named.things.map(\.title).filter { AskMatching.writes($0, in: request) }
         guard changes.allSatisfy({ Self.isSaid($0, in: request) }), needed.allSatisfy({ title in titles.contains { $0.contains(title) } }),
               titles.allSatisfy({ $0.intersection(single).count < 2 }) else { return .unclear }
-        return .several(changes)
+        // In the order they were asked for, where that can be told: now and then the
+        // model has the last one first.
+        let places = titles.compactMap { titles in named.things.firstIndex { titles.contains($0.title) } }
+        guard places.count == changes.count else { return .several(changes) }
+        return .several(zip(places, changes).enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.map(\.element.1))
     }
 
     /// `change` as a request of its own: on one line, and without the full stop of

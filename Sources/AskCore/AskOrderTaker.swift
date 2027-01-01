@@ -125,7 +125,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         AskOrderDesk(
             actions: actions, filler: filler, log: setup.log, locale: setup.locale, deadline: turn.deadline,
             thread: ([last?.card?.title].compactMap(\.self) + (last?.rowTitles ?? [])).joined(separator: "\n"),
-            undoable: turn.notes.undoable
+            undoable: turn.notes.undoable, isOneOfSeveral: turn.notes.isOneOfSeveral
         )
     }
 
@@ -227,13 +227,13 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     }
 
     /// Whether the first reading is a reason to ask what the changes are: it has a
-    /// second action, or the same one twice, or there is a thing in the request
-    /// that it has no place for (`AskOrderDesk.NamedThings.leavesOneOut`). An order for one
-    /// change has none and waits for nothing. The other reason is two readings that
-    /// differ (`readAgain(_:for:_:_:unasked:since:)`).
+    /// second action, or the same one twice, or there is something in the
+    /// request that it has no place for (`AskOrderDesk.NamedThings.leavesSomethingOut`).
+    /// An order for one change has none and waits for nothing. The other reason is
+    /// two readings that differ (`readAgain(_:for:_:_:unasked:since:)`).
     private func mayAskForSeveral(_ pick: AskPick, _ named: AskOrderDesk.NamedThings) -> Bool {
         // An action that takes several things has them all on its one card.
-        pick.isFirstOfSeveral || named.leavesOneOut || pick.isTwice && !actions.offerable.contains {
+        pick.isFirstOfSeveral || named.leavesSomethingOut || pick.isTwice && !actions.offerable.contains {
             pick.kind == .order($0.name) && $0.subject?.takesSeveral == true
         }
     }

@@ -171,7 +171,9 @@ extension AskEngineTests {
     /// takes several, or needs none at all.
     @Test(arguments: [
         ("Emma is back, and delete The Hobbit.", picked("delete", "The Hobbit"), ["Emma is back", "delete The Hobbit"]),
-        ("Emma is back, and clear the history.", picked("clear"), ["Emma is back", "clear the history"])
+        ("Emma is back, and clear the history.", picked("clear"), ["Emma is back", "clear the history"]),
+        // And so is a length of time, a day or an hour it has no use for.
+        ("Emma is back. Remind me of it in two hours.", picked("return", "Emma"), ["Emma is back", "Remind me of it in two hours"])
     ])
     func aThingThatIsLeftOutIsAnotherChange(request: String, pick: Result<String, any Error>, written: [String]) async throws {
         let (engine, _, _) = makeSeveral([anOrder, pick, changes(written[0], written[1]), picked("return", "Emma", kind: "order")])
@@ -250,13 +252,17 @@ extension AskEngineTests {
     /// one about two things, where an order is for one, was never taken apart. A
     /// title that is an everyday word is missed only where it is written as one.
     @Test(arguments: [
-        ("Emma is back and lend Go", ["Emma is back", "lend it"], false), ("Emma and Go are back", ["Emma and Go are back", "Emma is back"], false),
-        ("Emma and Go are back", ["Emma is back", "Go is back"], true), ("Go ahead, Emma is back and clear it", ["Emma is back", "clear it"], true)
+        ("Emma is back and lend Go", ["Emma is back", "lend it"], false, false),
+        ("Emma and Go are back", ["Emma and Go are back", "Emma is back"], false, true),
+        ("Emma and Go are back", ["Emma is back", "Go is back"], true, true),
+        ("Go ahead, Emma is back and clear it", ["Emma is back", "clear it"], true, false)
     ])
-    func eachThingIsInAChangeOfItsOwn(request: String, written: [String], isRight: Bool) {
+    func eachThingIsInAChangeOfItsOwn(request: String, written: [String], isRight: Bool, titled: Bool) {
         let things = [AskThing("emma", "Emma"), AskThing("go", "Go")]
         let form = AskChangesForm(named: AskOrderDesk.NamedThings(things: things, single: things))
         #expect(form.read(written, of: request) == (isRight ? .several(written) : .unclear))
+        // In the order they were asked for, whichever the model wrote first.
+        if isRight { #expect(form.read(written.reversed(), of: request) == .several(titled ? written : written.reversed())) }
     }
 
     // MARK: - One that isn't a card
@@ -277,6 +283,34 @@ extension AskEngineTests {
         let (engine, _, log) = makeSeveral([picked("none", kind: "question")])
         let recording = await ask(engine, change: "how many are lent", before: AskFurtherChanges(next: ["Emma is back"]))
         #expect(recording.answer?.text == "Three of them." && outcomes(log) == [.question])
+    }
+
+    /// "Rate Emma, and note that the cover is torn": written out alone, the second
+    /// has lost what it is about, and there is no cover among the books. It is about
+    /// the one before, where the name nothing has is a part of the text, and not
+    /// where they asked for something by it.
+    @Test(arguments: [
+        ("note that the cover is torn", picked("note", "cover", kind: "order"), #"{"note":"the cover is torn"}"#, true),
+        ("lend Ulysses to Sam", picked("lend", "Ulysses", kind: "order"), #"{"borrower":"Sam"}"#, false)
+    ])
+    func whatLostItsThingIsAboutTheOneBefore(change: String, pick: Result<String, any Error>, values: String, isAboutEmma: Bool) async throws {
+        var domain = FakeDomain()
+        let books = BookActions()
+        domain.chatActions = AskChatActions(AskActionList {
+            books.actions.list.actions
+            books.action("note", "Add a Note", needs: .all(books.book, .text("note", upTo: 200))) { "Note on \($0.0): \($0.1)" }
+        }, readsSeveral: true)
+        let (engine, seam, _) = makeEngine(domain: domain, states: [.serving(.onDevice)], warmsBetweenTurns: false)
+        seam.session(for: .onDevice).forms.withLock {
+            $0 = [
+                anOrder, picked("rate", "Emma", second: "note"), changes("Rate Emma five stars", change), picked("rate", "Emma", kind: "order"),
+                filled(#"{"stars":5}"#), pick, filled(values)
+            ]
+        }
+        #expect(request(on: await record(engine.ask("Rate Emma five stars and \(change)"))) == Self.emma)
+        let second = await ask(engine, change: change)
+        #expect(request(on: second)?.values == (isAboutEmma ? ["book": .text("emma"), "note": .text("the cover is torn")] : nil))
+        #expect((second.answer?.text.contains("Ulysses") == true) != isAboutEmma)
     }
 
     /// One that lacks something asks for it, and the next comes after the answer:

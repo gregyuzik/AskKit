@@ -1902,17 +1902,23 @@ model chose or the app's own lookup found, and never a word: "and" is in "Simon 
 words would do for 25 languages (house rule 7). There are three:
 
 - **The pick has a second action**, or the same one twice, in a field that it always had.
-- **The request names a thing that the order has no place for** (`AskOrderDesk.NamedThings.leavesOneOut`): a second
+- **The request names a thing that the order has no place for** (`AskOrderDesk.NamedThings.leavesSomethingOut`): a second
   book, for an action that takes one, or a jacket beside an order about a book. An action that takes several things has
   them all on its card. One that takes a text may have any name in it, so there another kind of thing is no reason.
-- **Two readings differ** ([above](#two-readings-of-an-order)) and it would be for the reader to choose: each may have one
-  of two changes.
+- **Two readings differ** ([above](#two-readings-of-an-order)), about two things or about none, where it would be for the
+  reader to choose: each may have one of two changes. Two that differ about one thing are two ways to take one change.
 
 **One short form then writes each change out** (`AskChangesForm`), as a request that could have been sent alone, with what
-was said once for all in each. What two changes share and where one ends is grammar, which is the model's to read. Code
-checks that there are two or more, all different, and that each is made of words that are in the request. Where any of
-that fails, or the form does, the request is one order and is read as it is without this. So a request for one change
-pays nothing where there is no reason, and one form where there is.
+was said once for all in each. What two changes share and where one ends is grammar, which is the model's to read. It
+says how many there are first, and then writes the list: without the number two that share a time came back as one more
+often. An example in the instructions was copied into the answer, so there is none. Where the pick has two things for what
+one order is about, "leave Rumours and Blue out for two weeks", that there are two is known, and the form has a field for each
+in place of the list.
+
+Code checks that there are two or more, all different, that each is made of words that are in the request, that no thing
+the request names was lost, and that none still has two things where an order is for one. Where that fails, or the form
+does, the request is read as it is without this, and its card says that it is for one change and that another takes another
+request. So a request for one change pays nothing where there is no reason, and one form where there is.
 
 **Each change is a turn of its own**, under the reader's words for it (`AskOrigin.furtherChange`), because a turn is what
 has one card, one undo and one place on the thread. The first is the turn that was asked. The engine reads the first

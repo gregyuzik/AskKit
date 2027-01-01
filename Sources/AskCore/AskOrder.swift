@@ -145,6 +145,8 @@ nonisolated struct AskOrderDesk: Sendable {
     /// The chat's cards whose change can be undone, newest first, or nil where
     /// whoever asked didn't say (`AskQuestionNotes.undoable`).
     var undoable: [AskProposal]?
+    /// The request is one of several changes that one request asked for.
+    var isOneOfSeveral = false
 
     /// The most choices offered at once: what fits under an answer and can be
     /// read at a glance.
@@ -161,7 +163,30 @@ nonisolated struct AskOrderDesk: Sendable {
             if let line = actions.uncovered.first(where: { $0.id == id })?.line { return .cannot(line) }
             return .cannot(AskOrderLines.cannot(await possible()))
         }
-        return orders.count == 1 ? try await start(&orders[0]) : try await tell(orders)
+        guard orders.count == 1 else { return try await tell(orders) }
+        let order = orders[0], step = try await start(&orders[0])
+        guard isOneOfSeveral, case .unfound(let name) = step else { return step }
+        return try await aboutTheLast(order, ratherThan: name) ?? step
+    }
+
+    /// What `order`, one change of several, comes to for the thing the one before
+    /// was about, or nil where nothing says that it is about that.
+    ///
+    /// "Rate Abbey Road and note that its sleeve is torn" is written out as "note
+    /// that its sleeve is torn", and there is no sleeve among their records. It is
+    /// about the last one where the name nothing has is a part of the text: nobody
+    /// asked for the sleeve, as they do in "and lend Ulysses to Sam".
+    private nonisolated(nonsending) func aboutTheLast(_ order: AskOrder, ratherThan name: String) async throws -> AskOrderStep? {
+        guard let need = order.action.subject, order.action.needs.contains(where: \.isText) else { return nil }
+        let before = await thingsInTheThread(for: need, in: order)
+        guard before.count == 1 else { return nil }
+        var order = order
+        order.thing = before[0].title
+        let step = try await start(&order)
+        let isInAText = order.action.needs.contains { need in
+            if need.isText, case .text(let text) = order.values[need.name] { AskMatching.says(name, in: text) } else { false }
+        }
+        return isInAText ? step : nil
     }
 
     /// `request` as `pick` has it, for each of the actions the pick calls `name`.
@@ -371,17 +396,19 @@ nonisolated struct AskOrderDesk: Sendable {
         /// Those of `single` that the pick took the order to be about, where that is
         /// more than one.
         var both: [AskThing] = []
-        /// Whether the order has no place for one of them: for a second one where it
-        /// takes one, and for one that isn't in what the pick wrote, "The
-        /// Dispossessed is back, and pack the jacket".
-        var leavesOneOut = false
+        /// Whether the order has no place for something they said: for a second one
+        /// where it takes one, for one that isn't in what the pick wrote, "The
+        /// Dispossessed is back, and pack the jacket", and for a day, a time or a
+        /// length that the action has no use for, "turn on the daily pick and send it
+        /// at 8 am".
+        var leavesSomethingOut = false
     }
 
     /// What `request` names, beside an order for one of `meant`, the actions
     /// `pick` is for.
     ///
-    /// One of another kind than the action's isn't left out where the action takes
-    /// more than its thing: "lend Dune to Emma" has Emma for a name.
+    /// Only a thing of the action's own kind is left out where it takes more than
+    /// that: "lend Dune to Emma" has Emma for a name, and a note can say when.
     nonisolated(nonsending) func named(beside pick: AskPick, for meant: [AskAnyAction], in request: String) async -> NamedThings {
         var all: [String: [AskThing]] = [:]
         for need in actions.offerable.compactMap(\.subject) where all[need.thingKind] == nil {
@@ -399,9 +426,24 @@ nonisolated struct AskOrderDesk: Sendable {
                 if case .text = need.kind { true } else { need.isThing && need.name != action.subject?.name }
             }
         }
-        let isOut = (canHoldAName ? ofItsKind : things).contains { !AskMatching.isNamed($0.title, in: pick.thing) }
+        // "Go ahead and…" counts as the book too: it costs that request a form, and
+        // not counted, "Go is back, and clear the history" would lose a change. And
+        // "And Then There Were None" is the one with dots before it.
+        let isOut = (canHoldAName ? ofItsKind : things).contains { thing in
+            !AskMatching.isNamed(thing.title, in: pick.thing) && !AskMatching.says(thing.title, in: pick.thing)
+        } || !canHoldAName && !meant.isEmpty
+            && saysATime(Self.leavingOut(things.map(\.title) + [pick.thing], called: "", of: request, in: request), unusedBy: meant)
         let both = pick.isFirstOfSeveral ? [] : AskMatching.named(in: pick.thing, among: single)
-        return NamedThings(things: things, single: single, both: both.count > 1 ? both : [], leavesOneOut: single.count > 1 || isOut)
+        return NamedThings(things: things, single: single, both: both.count > 1 ? both : [], leavesSomethingOut: single.count > 1 || isOut)
+    }
+
+    /// Whether `text` has a day, a time or a length that none of `actions` takes.
+    private func saysATime(_ text: String, unusedBy actions: [AskAnyAction]) -> Bool {
+        let reader = reader(of: text), needs = actions.flatMap(\.needs)
+        let takesHours = needs.contains { $0.kind == .time || $0.kind == .hours }, takesALength = actions.contains { !$0.lengths.isEmpty }
+        return !takesHours && reader.words.hours(in: text) != .notSaid
+            || !takesALength && reader.words.duration(in: text, now: reader.now) != .notSaid
+            || !needs.contains { $0.kind == .day } && reader.words.date(in: text, now: reader.now) != .notSaid
     }
 
     /// The things the thread was last on, to choose from where the reader named
