@@ -134,6 +134,7 @@ deadline), and nothing it hands them to can write the thread:
 | `AskVerdict` | What grounds an answer, and what the policy keeps, asked of each partial and of the finished prose |
 | `AskOrderTaker` | A request read for an order ahead of the session, once or twice, and an order taken to its card ([An order](#an-order)) |
 | `AskTitleReader` | A request that is the title of a card, found with no model ([An order by its title](#an-order-by-its-title)) |
+| `AskAnswerReader` | An answer to what the app asked for, read with no model, and what a card after it may say ([An answer to a question](#an-answer-to-a-question)) |
 | `AskFreshAttempt` | A question on a new session: the seed or the recap, the first prompt, and the grounded retry (`AskAppSearch`) |
 | `AskSessionMaker` | Builds a session with its tools and instructions, and has `AskDomainChecks` check them |
 | `AskSeeder` | Plans what of the record fits a new session, and writes it there |
@@ -1638,7 +1639,8 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    included, it stays what it is now. Where nothing is there now and something else was said, no form is run. One that
    fails takes nothing away.
 5. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
-   was asked is kept in memory for the next request, which can answer it or be about something else. Only the actions
+   was asked is kept in memory for the next request, which can answer it, [most often with no
+   model](#an-answer-to-a-question), or be about something else. Only the actions
    a request was offered as are kept with the answer, so a chat opened again can still be told which.
 6. **The action's check** runs as soon as it can say no (`AskActionList.refusal(knowing:)`), and its line is the answer.
 7. **Which way a switch is turned is read twice.** The form with the values writes "on" or "off" as readily where it
@@ -1866,8 +1868,8 @@ with no generation at all. [ACTIONS.md](ACTIONS.md#a-request-that-is-a-cards-tit
 what a reader meant. Here there is none. The words are the host's own titles, looked up in the language the app runs in
 and made with the thing, the value or the choice in them, so what is matched is in every language the app ships, and is
 right wherever its card is. Nor is a part of a request ever weighed: it is the whole title or it is nothing, and then the
-model reads all of it. AskKit adds no word of its own, not even the "for" of "for 2 weeks", which counts only where the
-app's own button or title has it there.
+model reads all of it. AskKit adds no word of its own here, not even the "for" of "for 2 weeks", which counts only where
+the app's own button or title has it there.
 
 - **A wrong card is worse than a slow one**, so whatever is in doubt is the model's: two things or two actions that fit, a
   name that is part of a longer one the request has, a question mark at the end, a value that reads two ways, and one
@@ -1907,10 +1909,40 @@ app's own button or title has it there.
   asked only where the answer will be read.
 - **It comes before the host's own answer** (`deterministicAnswer(for:)`). After it, a host that answers every question on a
   device with no model would have to tell a title first, to leave it alone. A title that leaves something to ask waits
-  until after that answer, since a model has to read what is said to it.
+  until after that answer, since a model may have to read what is said to it.
 - **It runs for a reader `readsOrders` leaves out, and with no on-device model.** Both are about how well a model reads,
   and here none reads. So a chat that only has its list still gives a card to whoever types one of its rows out.
 - **The log says so** (`AskPickReport.isByTitle`), since such an order says nothing of how well the model reads.
+
+#### An answer to a question
+
+"For how long?" is answered with "2 hours", and code reads that as well as a model does, sooner, and where no model can be
+reached. So the next request after a question for a value goes to `AskAnswerReader` first, ahead of the titles and of the
+host's own answer, and one that is such a value, whole, fills it (`AskOrderTaker.readAnswer()`). The order then goes on as
+ever: to its card, its refusal or the next question.
+
+**It keeps house rule 7.** What is wanted was told already, by the order that is being asked about, and code only chooses
+among the values that one need can have. The words it knows are those a value comes with and never a request: the "for" of
+"for 2 hours", the "on" of "on Saturday", and yes, no, on and off for a switch (`AskAnswerWords`, a table for each
+language, beside the calendar's words in `AskTimeLanguages`).
+
+- **All of the answer is the value, or none of it is read.** A length, a number, a day, a time or hours may have no other
+  word with it than those few, no "about", no "or" and no "in 2 hours", and no question mark. It has to be one the need
+  takes. A choice is told by its whole title, one there was no room for under the question included, and a thing by its
+  whole title where exactly one has it.
+- **A text is a model's to read**, since any words at all can be one, a new request among them.
+- **What was asked comes first.** A choice with the title of another action is the choice while it is asked for, and the
+  action at any other time. Anything else the reader says goes on to the titles, and then to the model.
+- **The lookup for a thing is let go of after a second**, as one for a title is.
+
+**A wrong value can't come after a question.** An answer that code can't read is the on-device form's to read, and where
+that can't be had, the chat's own model gets it with the tools that can offer a card. A card of its for the action that
+was asked about has to say what the answer does (`AskAnswerReader.allows(_:)`): the value asked for has to be said in it,
+and what was known stays unless the answer names another. If not, the card is dropped, and the question is asked again, in
+place of any prose the turn had drawn (`.restarted`, house rule 5). A card for another action is a new request's.
+
+**And none is lost.** Where no tier can serve, or the one that answered can't be reached, the turn asks the question
+again instead of failing, and it can then be answered with a value code reads. A refusal is still a refusal.
 
 #### Several changes in one request
 
@@ -2657,7 +2689,8 @@ what it is.
   the open chat's wash. In dark mode it is `.secondary`, the second level of a host that sets text colors of
   its own, and half of the only one of a host that sets one, which no view can tell apart. No view can
   tell a colored ground of the host's either, where that gray can fall short, so the host gives the color
-  (`AskScreen.quietTextColor(_:)`). A menu is an
+  (`AskScreen.quietTextColor(_:)`). On visionOS text is `.primary` on either, since its glass is as light as the room
+  behind it, and the host's color isn't read there. A menu is an
   `askContextMenu`, whose symbols are one color: under a host's levels UIKit drew them in light mode's.
   Each ratio, the accents it was measured on and the reason for each choice are in the doc comments of
   `AskContrast.swift`, `AskSpectrum.swift` and `AskComposer.swift`, those of a button that isn't the

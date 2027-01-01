@@ -262,10 +262,14 @@ extension AskScreen {
     /// On a color it can fall under that, and no view can read what it is drawn
     /// on: choose one that holds 4.5:1 on the hardest ground you draw, in
     /// light and in dark. Increase Contrast draws the primary color whatever
-    /// this is, visionOS keeps the system's vibrant one, and text on glass and
-    /// the history sheet, whose ground is the system's, keep AskKit's. The
-    /// modifiers that set the host's views keep it, so it can be named before
-    /// or after them.
+    /// this is, and text on glass and the history sheet, whose ground is the
+    /// system's, keep AskKit's. The modifiers that set the host's views keep it,
+    /// so it can be named before or after them.
+    ///
+    /// **visionOS doesn't read it.** The whole screen is on the system's glass
+    /// there, which is as light or as dark as the room behind it, so no one color
+    /// holds 4.5:1 on it. The quieter text is the system's primary one instead,
+    /// whose vibrancy follows the glass.
     ///
     /// - Parameter color: The color, or nil for AskKit's gray.
     /// - Returns: The same screen, drawing its quieter text in `color`.

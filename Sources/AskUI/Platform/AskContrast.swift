@@ -24,8 +24,17 @@ extension View {
     /// `.secondary` that only nearly passes: on dark the audit agrees with
     /// WCAG's ratio, and APCA doesn't. It is 5.27:1 even on #2C2C2E. The
     /// Mac's white at 55% is 5.91:1 on its #1E1E1E window; that leg isn't
-    /// UI-tested. visionOS keeps `.secondary` too: its text sits on glass,
-    /// where `.secondary` is vibrant and a fixed color wouldn't be.
+    /// UI-tested.
+    ///
+    /// **On visionOS it is `.primary`**, and the smaller size says that the line
+    /// is the quieter one. Its text sits on glass, which is as light as the room
+    /// behind it: over a lit room a second line in `.secondary` was 3.3:1 in the
+    /// list of actions. Apple's Human Interface Guidelines give subtitles the
+    /// secondary vibrancy (Materials, visionOS), and ask for the most contrast
+    /// there is between text and its container, which is the system's white
+    /// (Typography, visionOS), and for 4.5:1 at this size (Accessibility). A
+    /// fixed gray would lose the vibrancy that follows the room, and `.primary` at
+    /// four fifths of its strength fell short of 4.5:1 on the same rows.
     ///
     /// **Measured on a call of its own.** With `.dynamicType` and another check
     /// in the same call, the audit fails the disclosure line in both appearances at every
@@ -50,7 +59,8 @@ extension View {
     /// (`AskScreen.quietTextColor(_:)`). Measured for white and the system's
     /// grays, the gray here is 3.5:1 on a pink like #F2A6A6 and 4.2:1 on a
     /// mint like #A8E0BF, and a view can't read what it is drawn on. Outside
-    /// the screen there is no such color, and this is the gray.
+    /// the screen there is no such color, and this is the gray. visionOS doesn't
+    /// read it: the ground there is the system's glass and not the host's.
     ///
     /// For *text* on an opaque ground. A hairline or a decorative glyph has no
     /// contrast bar to meet, and text on glass stays hierarchical, for its
@@ -122,9 +132,12 @@ extension View {
 /// on the composer's capsule, the system blue (#0088FF) at half strength,
 /// 2.66:1, under 3:1 for a glyph as well. In dark mode it clears both on untinted
 /// glass (5.27:1) and on a dark accent's tint, and falls short on a light
-/// one. Increase Contrast takes it to `.primary` always. visionOS keeps
-/// `.secondary`, as `askDeemphasizedText` does: its glass isn't Liquid Glass,
-/// and its tint is a far fainter fill (`AskGlass.visionTintOpacity`).
+/// one. Increase Contrast takes it to `.primary` always.
+///
+/// **visionOS has no estimate**: its glass isn't Liquid Glass, and is as light as
+/// the room behind it. Text is `.primary` there, as `askDeemphasizedText`'s is,
+/// and a glyph keeps `.secondary`, which clears its 3:1, the tint being a far
+/// fainter fill (`AskGlass.visionTintOpacity`).
 nonisolated struct AskGlassForeground: ShapeStyle {
     /// The bar for text a reader has to read.
     static let text = 4.5
@@ -145,7 +158,7 @@ nonisolated struct AskGlassForeground: ShapeStyle {
     func resolve(in environment: EnvironmentValues) -> HierarchicalShapeStyle {
         if environment.colorSchemeContrast == .increased { return .primary }
         #if os(visionOS)
-        return .secondary
+        return minimum < Self.text ? .secondary : .primary
         #else
         let worn = tint.map { AskContrast.Tint($0.resolve(in: environment)) }
         let clears = AskContrast.secondaryClears(minimum, isLight: environment.colorScheme == .light, tint: worn)
@@ -485,10 +498,10 @@ nonisolated struct AskDeemphasizedForeground: ShapeStyle {
     let wash: Color?
 
     func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
-        if environment.colorSchemeContrast == .increased { return AnyShapeStyle(.primary) }
         #if os(visionOS)
-        return AnyShapeStyle(.secondary)
+        return AnyShapeStyle(.primary)
         #else
+        if environment.colorSchemeContrast == .increased { return AnyShapeStyle(.primary) }
         if let color = environment.askQuietTextColor { return AnyShapeStyle(color) }
         guard environment.colorScheme == .light else { return AnyShapeStyle(.secondary) }
         let gray = AskContrast.deemphasizedLight.color

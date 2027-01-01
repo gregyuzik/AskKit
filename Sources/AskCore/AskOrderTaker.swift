@@ -34,7 +34,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         let request = turn.question, desk = self.desk
         if let question, let choice = question.choice(request) {
             report(.skipped(.choice))
-            return goingOn(from: question, to: try await inTime {
+            return turn.goingOn(from: question, to: try await inTime {
                 let step = try await desk.take(choice, for: question)
                 // The action is the reader's own choice, so what it still needs
                 // has a form too, with the rest of what they said in it.
@@ -92,11 +92,11 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         case (.answer, let question?):
             guard let offered = question.offered else {
                 report(.order(question.name))
-                return goingOn(from: question, to: try await inTime { try await desk.take(request, naming: pick.thing, for: question) })
+                return turn.goingOn(from: question, to: try await inTime { try await desk.take(request, naming: pick.thing, for: question) })
             }
             let step = try await inTime { Taken(step: try await desk.take(request, choosingFrom: offered, in: question)) }.step
             report(step == nil ? .question : .skipped(.choice))
-            return step.map { goingOn(from: question, to: $0) }
+            return step.map { turn.goingOn(from: question, to: $0) }
         case (.order(let id?), _) where actions.answersInChat(id): return leave(id, since: started)
         case (.order(let id), _):
             let isKnown = id.map { actions.names.contains($0) || AskPickWords.undoIDs.contains($0) } ?? false
@@ -116,14 +116,20 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         )
     }
 
-    /// `step`, which is what the answer to `question` comes to, with the changes
-    /// that waited for it: they come after this turn now.
-    private func goingOn(from question: AskOrderQuestion, to step: AskOrderStep) -> AskOrderStep {
-        guard let further = question.further else { return step }
-        turn.continuation.yield(.furtherChanges(further))
-        guard case .asks(var asks) = step else { return step }
-        asks.further = further
-        return .asks(asks)
+    /// Reads the request as the answer to what the app asked for, or nil where it
+    /// asked for no value.
+    var answering: AskAnswerReader? { question.flatMap { AskAnswerReader(desk: desk, question: $0, reply: turn.question) } }
+
+    /// What the answer to a value the app asked for comes to where code can read all
+    /// of it (`AskAnswerReader`), and the report of it. Nil for any other request,
+    /// and where the app's lookup takes longer than a request can wait.
+    nonisolated(nonsending) func readAnswer() async throws -> (step: AskOrderStep, report: AskPickReport)? {
+        guard let reader = answering else { return nil }
+        let (started, desk, question) = (setup.clock.now(), self.desk, reader.question)
+        let read = try await AskDeadline.run(until: min(turn.deadline, started + AskTitleReader.limit), on: setup.clock) { await reader.choice() }
+        guard let choice = read ?? nil else { return nil }
+        let report = AskPickReport(outcome: .skipped(.choice), duration: setup.clock.now() - started)
+        return (turn.goingOn(from: question, to: try await inTime { try await desk.take(choice, for: question) }), report)
     }
 
     /// What a request written word for word as the app's cards have it comes to.

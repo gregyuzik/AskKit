@@ -56,6 +56,11 @@ hand-offs say that they were opened, as before.
   action whose card says more, "Lend Dune" for "Lend Dune to Ana". It works with no on-device model and where
   `readsOrders` leaves the reader's language out. `AskPickReport.isByTitle`, and a record's `pick`, say that an order was
   read so.
+- **An answer to what the chat asked for needs no model where it is that value and no more**
+  ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)): "2 hours" or "for 2 hours" to "For how long?", a number, a day, a
+  time, hours, yes or no for a switch, a choice by its title and a thing by its whole title, in all 25 languages. What
+  isn't such a value goes to the model as before. If the model can't be reached the chat asks again in place of an error,
+  and a card the chat's own model offers after such a question is shown only if its value is one the answer says.
 - **A title people type can have a value in it, where each language puts it** (`AskAction.titled(_:)` with two places).
   With "Put %1$@ on hold for %2$@" in the app's catalog, and "%1$@ für %2$@ zurücklegen" in German, "Put Dune on hold for
   two weeks" is that card at once in each language. The value is a length, a day, a time, hours, a number or a choice, and
@@ -322,6 +327,8 @@ hand-offs say that they were opened, as before.
   or `AskDevelopmentPark.setAppOptIn(_:)` took.** Swift wrapped it once more at each read
   (swiftlang/swift#54724), until calling it overflowed the stack: past 5,000 reads on a secondary thread. A
   question reads each ten times or so, so a batch or a long test run could meet it, and hardly a chat.
+- **The quieter text on visionOS can be read over a lit room.** The second lines in the list of actions were 3.3:1 on
+  its glass. They, and the quieter text of every other screen, are now as clear as the titles over them, and smaller.
 
 ## [0.12.0] - 2026-12-26
 

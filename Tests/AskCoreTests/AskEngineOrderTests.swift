@@ -333,7 +333,7 @@ extension AskEngineTests {
             books, [anOrder, picked("return"), checked("return"), picked("answer", "Emma", kind: "order"), checked("sell")], uncovered: books.actions.uncovered
         )
         _ = await record(engine.ask("It is back."))
-        #expect(request(on: await record(engine.ask("Emma.")))?.values == ["book": .text("emma")])
+        #expect(request(on: await record(engine.ask("The Emma one.")))?.values == ["book": .text("emma")])
         #expect(session.formPrompts.withLock { $0 }.count == 4)
     }
 

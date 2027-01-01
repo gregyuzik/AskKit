@@ -83,6 +83,22 @@ nonisolated struct AskDayReader {
         return (named.sorted { $0.start < $1.start }.flatMap(\.days).uniqued(), isUnsure)
     }
 
+    /// Whether the text is a day from its first word to its last, with no more than
+    /// says which it is, a comma and the small words a day comes with, `small` among
+    /// them: "on Saturday", "next Monday", "Saturday, January 3".
+    func isDay(with small: Set<String>) -> Bool {
+        let days = AskDateReader(tokens, lexicon: lexicon).dates().map(\.range)
+            + items.filter { item in
+                // Vietnamese's "trước" is last after a day, and before one it is before.
+                guard item.range.lowerBound > 0 || item.terms.contains(where: \.isDay) || !lexicon.says([.until, .after], at: 0, in: tokens) else { return false }
+                return item.terms.contains(where: \.isOfADay)
+            }
+            .map(\.range)
+        return tokens.indices.allSatisfy { index in
+            days.contains { $0.contains(index) } || tokens[index].kind == .mark(",") || tokens[index].word.map(small.contains) == true
+        }
+    }
+
     /// The parts of the day named, in the text's order.
     func parts() -> [AskPartOfDay] {
         var parts: [AskPartOfDay] = []
@@ -192,6 +208,15 @@ private nonisolated extension AskDayTerm {
         switch self {
         case .weekday(let weekday, _), .weakWeekday(let weekday, _): weekday
         default: nil
+        }
+    }
+
+    /// Whether it names a day or goes with one. "Every" and "the one after next" ask
+    /// for something else.
+    var isOfADay: Bool {
+        switch self {
+        case .weekdayLead, .word(.unread, _), .word(.nothing, _): false
+        default: true
         }
     }
 

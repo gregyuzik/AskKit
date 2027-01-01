@@ -839,17 +839,24 @@ public actor AskEngine<Domain: AskDomain> {
         //    and no one to ask.
         if let chosen = notes.chosen { return settle(.card(chosen.card, about: chosen.titles), of: turn) }
 
-        // 1. An order that is its card's own title, word for word. Code tells it,
-        //    so it waits for no tier, and is a card where none can serve. Before
-        //    the app's own answer, which would otherwise have to tell one too, so
-        //    as to leave it alone. One that leaves something to ask goes on to 4:
-        //    only a model reads the answer.
+        // 1. The answer to a value the app asked for, and then an order that is its
+        //    card's own title, word for word. Code tells each, so it waits for no
+        //    tier, and is a card where none can serve. Before the app's own answer,
+        //    which would otherwise have to tell them too, so as to leave them
+        //    alone. A title that leaves something to ask goes on to 4, for where no
+        //    order is read.
+        if let answered = try await answer(in: turn) {
+            log.pick(answered.report)
+            return settle(answered.step, of: turn)
+        }
         //    From here the turn is about one change, where it asked for several.
         let titled = try await orderByTitle(in: &turn)
         if let titled, !titled.step.isQuestion {
             log.pick(titled.report)
             return settle(titled.step, of: turn)
         }
+        // Any other request can still be the answer, in words only a model reads.
+        if titled == nil, isAnswer(turn) { turn.answering = answerTaker(for: turn)?.answering }
 
         // 2. An answer the app can give without a model. Small talk, and the
         //    starters on a device where nothing can serve.
@@ -910,7 +917,7 @@ public actor AskEngine<Domain: AskDomain> {
             refreshStatusAside()
             let why = askUnavailability(from: states)
             log.routing("no tier can serve — \(why.rawValue)")
-            throw AskError.modelUnavailable(why)
+            return try askAgain(turn, for: AskError.modelUnavailable(why))
         }
         continuation.yield(.tier(tier))
         if let held, held.quotaReached {
@@ -922,7 +929,7 @@ public actor AskEngine<Domain: AskDomain> {
             // the reset the mirror holds. The mirror is refreshed for it.
             log.routing("\(tier.rawValue) is out of quota, with no tier below that can serve — asking nothing until its reset")
             refreshStatusAside()
-            throw AskError.quotaReached(resetDate: await status.resetDate)
+            return try askAgain(turn, for: AskError.quotaReached(resetDate: await status.resetDate))
         }
         if held != nil {
             // A cooldown is asked through: the network that went out may be
@@ -964,6 +971,9 @@ public actor AskEngine<Domain: AskDomain> {
             try await attempt(turn, on: tier)
         } catch let stop as CancellationError {
             throw stopped(stop, turn, on: tier)
+        } catch let unsaid as AskValueUnsaid {
+            refreshStatusAside()
+            return try askAgain(turn, on: tier, for: unsaid)
         } catch let raw {
             // An announced outage on Private Cloud Compute hands the turn
             // down once, and an overflow on the device hands it over once
@@ -982,7 +992,7 @@ public actor AskEngine<Domain: AskDomain> {
             let (error, cools) = failure(raw, on: tier)
             guard let fallback, askHandsOver(error, from: tier) else {
                 refreshStatusAside(notingTransportFailureOn: cools)
-                throw error
+                return try askAgain(turn, for: error)
             }
             let handsOver = tier == .onDevice
             // House rule 5's one exception takes the prose back only for an
@@ -1022,6 +1032,9 @@ public actor AskEngine<Domain: AskDomain> {
                 try await attempt(turn, on: fallback)
             } catch let stop as CancellationError {
                 throw stopped(stop, turn, on: fallback)
+            } catch let unsaid as AskValueUnsaid {
+                refreshStatusAside()
+                return try askAgain(turn, on: fallback, for: unsaid)
             } catch let raw {
                 // Read like the first tier's failures: the fallback builds a
                 // session and plans the same way, and a raw error from either
@@ -1029,7 +1042,7 @@ public actor AskEngine<Domain: AskDomain> {
                 // SDK's own. Nothing is handed down twice.
                 let (error, cools) = failure(raw, on: fallback)
                 refreshStatusAside(notingTransportFailureOn: cools)
-                throw error
+                return try askAgain(turn, for: error)
             }
         }
         // The mirror refreshed beside the turn: the turn is over when its
@@ -1053,6 +1066,41 @@ public actor AskEngine<Domain: AskDomain> {
         if let last = restoredRecord.last?.tail, last.choices != nil, AskPrompt.asked(last.question) == request { restoredRecord.removeLast() }
         warms.forget()
         return (request, asked.further)
+    }
+
+    /// Whether the turn can be the answer to what the app asked: the reader's next
+    /// words in the chat, and no photo.
+    private func isAnswer(_ turn: AskEngineTurn<Row>) -> Bool {
+        asked != nil && turn.mode == .conversation && !turn.notes.isStarter && turn.images.isEmpty && isCurrent(turn.chat)
+    }
+
+    private func answerTaker(for turn: AskEngineTurn<Row>) -> AskOrderTaker<Domain>? {
+        domain.chatActions.map { taker(of: $0, for: turn, after: asked) }
+    }
+
+    /// What the request comes to where all of it is a value the app asked for
+    /// (`AskOrderTaker.readAnswer()`).
+    private func answer(in turn: AskEngineTurn<Row>) async throws -> (step: AskOrderStep, report: AskPickReport)? {
+        isAnswer(turn) ? try await answerTaker(for: turn)?.readAnswer() : nil
+    }
+
+    /// Ends `turn`, whose request could be the answer to a value the app asked for,
+    /// with the question once more: where `error` says that no model could read it,
+    /// or that the card one made of it had a value the answer doesn't say. Throws
+    /// any other error, and each one of a turn that answers nothing.
+    ///
+    /// The prose a model wrote beside such a card goes with it (house rule 5): it
+    /// says what the card did.
+    private func askAgain(_ turn: AskEngineTurn<Row>, on tier: AskTier? = nil, for error: any Error) throws {
+        guard let question = turn.answering?.question else { throw error }
+        if error is AskValueUnsaid {
+            log.routing("a card had a value the answer doesn't say — asking for it again")
+            if let tier, !turn.drawn.prose.isEmpty { turn.restart(on: tier) }
+        } else {
+            guard (error as? AskError)?.leavesTheRequestUnread == true, turn.drawn.prose.isEmpty else { throw error }
+            log.routing("no model could read the answer to what the app asked — asking for it again")
+        }
+        settle(turn.goingOn(from: question, to: .asks(question)), of: turn)
     }
 
     /// What the request comes to where it is the title of one of the domain's

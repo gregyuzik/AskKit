@@ -148,7 +148,7 @@ nonisolated struct AskGeneration<Domain: AskDomain>: Sendable {
             }
         } catch {
             // The card outlives a failure, but not the reader's Stop.
-            if !Task.isCancelled, let card = await card(in: run) { return card }
+            if !Task.isCancelled, let card = try await card(in: run) { return card }
             // A raw SDK error becomes an `AskError` here, where the generation
             // threw it, and not in `AskEngine.turn`: a follow-up is rolled
             // over only on `AskError.contextTooLarge`, so a raw
@@ -176,7 +176,7 @@ nonisolated struct AskGeneration<Domain: AskDomain>: Sendable {
             throw ask
         }
 
-        if let card = await card(in: run) { return card }
+        if let card = try await card(in: run) { return card }
 
         // How the generation was stopped, if it was (`AskRunaway`).
         let stop = run.progress.ranAway
@@ -472,8 +472,16 @@ nonisolated struct AskGeneration<Domain: AskDomain>: Sendable {
     ///
     /// The next question starts a new session seeded with the record: the
     /// session rolled this exchange back.
-    private func card(in run: Run) async -> AskGenerated<Row>? {
-        guard turn.mode.joinsThread, turn.drawn.prose.isEmpty, let proposal = await collector.turnProposal else { return nil }
+    ///
+    /// **After a value the app asked for, one with a value the answer doesn't say is
+    /// no answer**, before the first word or after it: this throws `AskValueUnsaid`.
+    private func card(in run: Run) async throws -> AskGenerated<Row>? {
+        let proposal = await proposal()
+        if proposal == nil, await collector.turnProposal != nil {
+            run.outlet.shut()
+            throw AskValueUnsaid()
+        }
+        guard turn.mode.joinsThread, turn.drawn.prose.isEmpty, let proposal else { return nil }
         // A loop the deadline let go of may still be running.
         run.outlet.shut()
         let rows = await collector.groundingRows
@@ -492,6 +500,13 @@ nonisolated struct AskGeneration<Domain: AskDomain>: Sendable {
         )
         run.outlet.answer(answer)
         return AskGenerated(answer: answer, session: .isLost)
+    }
+
+    /// The card the turn offers, unless it can't be for what the app asked
+    /// (`AskAnswerReader.allows(_:)`).
+    private func proposal() async -> AskProposal? {
+        guard let proposal = await collector.turnProposal, await turn.answering?.allows(proposal) != false else { return nil }
+        return proposal
     }
 
     /// The tiles the question's kind, the model's titles and its prose
@@ -543,7 +558,7 @@ nonisolated struct AskGeneration<Domain: AskDomain>: Sendable {
             tiles: snapshot.followUps == nil ? [] : tiles(chosenBy: snapshot, kind: kind, text: partial, among: rows),
             followUps: [], questionKind: nil, isTruncated: true,
             encodedPayload: await collector.turnPayload,
-            proposal: await collector.turnProposal,
+            proposal: await proposal(),
             grounding: grounding
         )
         // The answer keeps no kind, and a cut yes-or-no still has no line.
@@ -642,7 +657,7 @@ nonisolated struct AskGeneration<Domain: AskDomain>: Sendable {
             followUps: reading.followUps,
             questionKind: kind,
             encodedPayload: await collector.turnPayload,
-            proposal: await collector.turnProposal,
+            proposal: await proposal(),
             grounding: stats.grounding
         )
         answer = answer.replacing(basis: setup.basis(for: answer))

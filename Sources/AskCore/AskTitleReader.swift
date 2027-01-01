@@ -430,11 +430,15 @@ nonisolated struct AskTitleReader: Sendable {
             let around = starts.filter { $0 <= start }.suffix(4).flatMap { start in ends.filter { $0 >= end }.prefix(4).reversed().map { start..<$0 } }
             words = around.first { says($0) && values.words.isLength(String(text[$0])) } ?? words
         }
-        if isTyped {
-            guard let first = text[words].first, first.isLetter || first.isNumber,
-                  text[words].allSatisfy({ $0.isLetter || $0.isNumber || $0.isWhitespace || Self.joints.contains($0) }) else { return nil }
-        }
+        if isTyped, !Self.isTyped(text[words]) { return nil }
         return AskPlainTitle.of(text[..<words.lowerBound] + Self.place + text[words.upperBound...])
+    }
+
+    /// Whether `value` has nothing typed onto it that no value has, as "-5" and "#2
+    /// hours" do.
+    static func isTyped(_ value: some StringProtocol) -> Bool {
+        value.first.map { $0.isLetter || $0.isNumber } == true
+            && value.allSatisfy { $0.isLetter || $0.isNumber || $0.isWhitespace || joints.contains($0) }
     }
 
     /// What can stand in a length, a day or a number, beside letters and digits.

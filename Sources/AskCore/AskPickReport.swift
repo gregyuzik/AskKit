@@ -61,8 +61,8 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
         case noOnDeviceModel
         /// The seam's sessions can't fill a form (`AskSession.fill(_:prompt:maximumTokens:until:)`).
         case unsupported
-        /// It was one of the answers the app had offered, or said that none of
-        /// them was it.
+        /// It was one of the answers the app had offered, said that none of them was
+        /// it, or was all of the value that the app had asked for, which code reads.
         case choice
         /// The app has none read in the reader's language
         /// (`AskChatActions.readsOrders`).

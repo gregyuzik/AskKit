@@ -93,6 +93,8 @@ nonisolated struct AskTimeLexicon: Sendable {
     let language: AskTimeLanguage
     let numericDate: AskNumericDate
     let isGregorian: Bool
+    /// The small words an answer has beside its value, in that language and in English.
+    let answers: (beforeLength: Set<[String]>, afterLength: Set<[String]>, besideDay: Set<String>)
 
     init(calendar: Calendar) {
         // A calendar made from an identifier alone has a locale of no language.
@@ -102,6 +104,11 @@ nonisolated struct AskTimeLexicon: Sendable {
         language = languages[0]
         numericDate = AskNumericDate(locale)
         isGregorian = calendar.identifier == .gregorian
+        let (answers, keepsMarks) = ([AskAnswerWords.of(locale), .english], keepsMarks)
+        func phrases(_ list: KeyPath<AskAnswerWords, String>) -> [[String]] {
+            answers.flatMap { Self.phrases($0[keyPath: list]) }.map { AskTimeText($0.text, keepsMarks: keepsMarks).tokens.compactMap(\.word) }
+        }
+        self.answers = (Set(phrases(\.beforeLength)), Set(phrases(\.afterLength)), Set(phrases(\.besideDay).joined()))
 
         let notEnglish = Set(Self.phrases(languages[0].notEnglish).map(\.text))
         for (index, language) in languages.enumerated() {
