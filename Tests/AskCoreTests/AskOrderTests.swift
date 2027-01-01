@@ -298,11 +298,20 @@ import Testing
         #expect(question.need?.name == "stars" && question.choices.map(\.title) == ["1", "2", "3", "4", "5"])
     }
 
+    /// Where that is all there is to know, no form is run for it.
     @Test func hoursAndLengthsAreReadByCode() async throws {
-        #expect(try await take("quiet", "", "Be quiet from 22:00 to 07:00", forms: [#"{"hours":"22:00 to 07:00"}"#]).values == ["hours": .text("22:00-07:00")])
-        #expect(try await take("remind", "", "Remind me in half an hour", forms: [#"{"length":"half an hour"}"#]).values == ["length": .number(1800)])
-        // The model's words aren't the reader's: theirs are read.
-        #expect(try await take("remind", "", "Erinnere mich in zwei Stunden", forms: [#"{"length":"two hours"}"#], locale: "de_DE").values == ["length": .number(7200)])
+        #expect(try await take("quiet", "", "Be quiet from 22:00 to 07:00").values == ["hours": .text("22:00-07:00")])
+        #expect(try await take("remind", "", "Remind me in half an hour").values == ["length": .number(1800)])
+        #expect(try await take("remind", "", "Erinnere mich in zwei Stunden", locale: "de_DE").values == ["length": .number(7200)])
+    }
+
+    /// A form tells which was meant where the request can mean more than one, or
+    /// has more orders than this. Its words aren't the reader's: theirs are read.
+    @Test func whatCodeIsntSureOfHasAForm() async throws {
+        #expect(try await take("remind", "", "Remind me in two or three hours", forms: [#"{"length":"three hours"}"#]).values == ["length": .number(10_800)])
+        let desk = desk([#"{"length":"two hours"}"#], locale: "de_DE")
+        let pick = AskPick(kind: .order("remind"), thing: "", isFirstOfSeveral: true)
+        #expect(try await desk.take(pick, for: "remind", of: "Erinnere mich in zwei Stunden").values == ["length": .number(7200)])
     }
 
     @Test func aFormThatFailsLeavesTheValuesToAsk() async throws {

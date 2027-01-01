@@ -109,6 +109,19 @@ import Testing
         #expect(try await take("mute", "Slack", "Mute Slack from 22:00 to 07:00", desk(["{}"])).question?.order?.action.id == "mute_service")
     }
 
+    /// Of two that are called "Status", the one its action refuses now isn't
+    /// asked about. Where both are refused the reader is asked as before.
+    @Test(arguments: [(["s3"], "unwatch_part"), (["p3"], "unwatch"), (["s3", "p3"], nil), ([], nil)] as [(Set<String>, String?)])
+    func oneThatIsRefusedIsNotAskedAbout(refused: Set<String>, action: String?) async throws {
+        func refusing(_ need: AskNeed<String>) -> AskNeed<String> { need.refusing { refused.contains($0) ? "It isn't watched." : nil } }
+        let list = AskActionList {
+            Self.action("unwatch", "Stop Watching", "stop_watching", needs: refusing(Self.thing("service", Self.services)))
+            Self.action("unwatch_part", "Stop Watching Part", "stop_watching", needs: refusing(Self.thing("part", Self.parts)))
+        }
+        let step = try await take("stop_watching", "Status", "Stop watching Status", desk(list: list))
+        #expect(step.request?.action == action && step.question?.choices.count == (action == nil ? 2 : nil))
+    }
+
     // MARK: - Nothing named
 
     /// Two services' switches, and one for them all.

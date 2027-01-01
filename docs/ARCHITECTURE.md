@@ -1534,7 +1534,9 @@ none of them does (`AskUncoveredAction`), "none", "undo", "undo_all" and, where 
   and the schema left out (`includeSchemaInPrompt`), a pick came a twentieth of a second sooner and chose worse: 33 of
   47 requests right in German against 43, 40 against 44 in English.
 - **No session is made ready for it.** One prewarmed ahead was slower to its first field than a new one, 0.98 s
-  against 0.75 s.
+  against 0.75 s. So it was again on a Mac busy with other work, for the kind's form, the list's and the next one's: a
+  session prewarmed a second and a half ahead took 0.4 to 1.7 s longer than a new one, also where its instructions did
+  come from the cache (`cachedTokenCount`). A new session has nothing there, though one before it had the same words.
 
 **An order for one of many actions is read twice**, and where the readings differ the reader chooses
 ([below](#two-readings-of-an-order)).
@@ -1551,12 +1553,12 @@ order, which stands: the reader still confirms its card.
 Guin" is an order by its form, so the kind tells it for one, and the pick, which has to choose from the list, takes it
 for what is nearest: a card to sort the library, a choice, or nothing the app can do. An app names it beside what it
 can't do, and no form has a word more than one for that. A pick that says so is enough: the request is the session's
-from there, as a question is. Where the pick has an action and the second reading or the check says so, **the app's own
-lookup decides** (`AskOrderTaker.offer(_:for:or:_:since:)`). An action about something the app has, or about no thing, is
-offered to say yes or no to, and a no is answered by the session. One about something it hasn't got is the session's
-at once. "Pick me something for a rainy evening" is read for an action about "rainy evening", and "write a review of The
-Dispossessed" for one about that book. The check can't tell the two: it has the action and the chat to choose from, and
-chose the action for nearly all of both.
+from there, as a question is. Where the pick has an action and the second reading or the check says so, **the app's
+own lookup decides** (`AskOrderTaker.offer(_:for:or:_:since:)`). An action about something the app has, or about no
+thing, is offered to say yes or no to, and a no is answered by the session. One about something it hasn't got, or that
+can't be done now, is the session's at once. "Pick me something for a rainy evening" is read for an action about
+"rainy evening", and "write a review of The Dispossessed" for one about that book. The check can't tell the two: it
+has the action and the chat to choose from, and chose the action for nearly all of both.
 
 **What it costs a question** is its own time, and on a follow-up some of the thread's cache too. The device keeps few
 prefixes read, and a generation on another session, however short, had the kept session's next request read its
@@ -1597,6 +1599,10 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    date it is part of there is the one. The days are compared and not the words: in "the 2019 pressing, bought May 12"
    the year is no part of a date, and a date on another day says nothing of this one. A number the reader didn't write
    is one the model made up, and is asked for.
+
+   No form is run where a day, a time, hours or a length is all that is left to know, and code reads one in the request,
+   outside the thing's name, that can only be one: "leave Rumours out for two weeks". The form would copy those words
+   for code to read. One that reads two ways, or an order that is the first of several, has its form.
 4. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
    was asked is kept in memory for the next request, which can answer it or be about something else. Only the actions
    a request was offered as are kept with the answer, so a chat opened again can still be told which.
@@ -1680,8 +1686,20 @@ it was told ahead of the first, so it costs what it does with a short list.
   is about, the thing one names and the other leaves out, is the one taken. Two that found different things don't agree.
 - **Where they don't, the answer asks which was meant** (`AskOrderDesk.weigh`), with up to three actions to choose from,
   and a last one that it is none of these: the first reading's, the second's, and what the order is for if it is for
-  neither, which one more form chooses from the actions that are left. Code compares what the model wrote and never the
+  neither, which one more form chooses from the actions that are left. Two that are about one thing of the app's have
+  the order half right, and are enough: that form isn't run for them. Code compares what the model wrote and never the
   reader's words (house rule 7).
+- **What is no choice isn't offered** (`AskOrderDesk.few(of:)`), and one that is left of two readings is the card:
+  - Two actions of one title, for one thing, are one row, and the first of them that can be done is the one it is for.
+    Two of one title for no thing are still two, each with its section.
+  - An action that has no use for the thing it was read with, where the other is about that: a jacket, with the action
+    that sets the quiet hours.
+  - An action that refuses the thing now, where the other doesn't. That tells a thing from its opposite, the star from
+    taking it off, but for a reader who wants what is so already: "take the star off" something with none. The one
+    that can be done is then the opposite of what they said. So it is the card only where one more form, of the two
+    alone, has the order for it. Where it doesn't, the answer says why the other can't be done and asks about this one.
+  - Where all of it is refused there is nothing to choose, and the answer is why, in the action's own words. Of two
+    actions the same form says which, and without it the first reading's is the one.
 - **Each says what its card would**: the thing found for it, and a day, a time or a length where code reads one in the
   request. They are in the button's own words where those say every value, and after the title where they don't. The
   order keeps them, so the card has what its row said and no form is run for them.
@@ -1707,9 +1725,11 @@ it was told ahead of the first, so it costs what it does with a short list.
   nothing by the name in the request, one more form says what it is for if not for that, without the last card too. That
   is offered, and then the same action with its thing left open. Where it says nothing better, the answer is that
   nothing is called that.
-- **They run one after the other.** The device's model serves one request at a time: asked for at once, two readings
-  took nearly what they take in turn, and a question would have paid for the second. A session made ready for the second
-  while the first ran saved an order a fifth of a second, and every question would have made one for nothing.
+- **They run one after the other**, as every generation does ([the generation gate](#the-deadline-and-the-generation-gate)).
+  All of an order's time is the model's: its forms follow each other within 0.02 s, and the app's lookups and checks
+  take less. Asked for at once, the first reading and the first step of the second took 2.1 s in place of 2.9 on a
+  busy Mac. The gate is there for what overlapping can do inside the framework, and that isn't worth those 0.8 s. A
+  session made ready for the second while the first ran made the order no sooner.
 
 On the demo's 18 actions, 12 of them, and 48 with some made up, orders in English and German, once each:
 
@@ -1725,6 +1745,24 @@ reading does: at 12, two wrong cards fewer, which the reader would have said no 
 order that second. Nearly all that was missed was taken for a question, which two readings can't mend, or for nothing
 the app does, where the second's is now offered. Told the parts by names alone, and not by a guide, they agreed on 20
 orders of the 36 and not 23. This was with the kind in the pick's form.
+
+What is no choice, and the values that take no form, were measured on 184 orders, once each, with the same words to
+the model before and after: 84 for the demo's 18 actions in English, German and Japanese, and 100 in the same for a
+list of about 60 with some made up, half of them for one of two opposites.
+
+| | Before | After |
+| --- | --- | --- |
+| The right card | 114 | 119 |
+| The right one to choose | 40 | 31 |
+| Another action's card | 3 | 3 |
+
+The other four are told why it can't be done, which is so: "take the star off Rumours", which has none. With how
+things are now alone to go by, and no form of the two, that was a card to give it one. 30 questions got no card and no
+choice, before or after. A third reading alone had the right action in one order, and there the two weren't about one
+thing. 20 orders ran a form less, four for five, and took the model 7.0 s in place of 8.4 at the median, on a Mac
+where another job had it all the while. One ran a form more, and the rest took what they did. Most choices that are
+left are two actions that both make sense of the words: "Housekeeping was a present from my sister, write that down"
+is a note or a detail.
 
 After a card, on the demo's 18 actions, 30 orders that name nothing and 30 that point back to the card, ten of each in
 English, German and Japanese, once each. One that names nothing was read as a question both ways:

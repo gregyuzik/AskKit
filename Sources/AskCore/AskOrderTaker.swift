@@ -142,17 +142,19 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
 
     /// What an order comes to that one reading has for `id`, an action, and
     /// another for `other`, which the chat answers itself: that action to say yes
-    /// or no to where the app has what it is about, and else the session's.
+    /// or no to where the app has what it is about and it can be done now, and
+    /// else the session's.
     ///
     /// "Show me something for a rainy evening" is a reading for an action about
     /// "rainy evening", which the app has nothing of. "Write a review of Emma" has
     /// its book, and given to the chat it would be an order lost. No to the one
-    /// offered is the chat's answer.
+    /// offered is the chat's answer. "Show me who has Emma", read for lending a
+    /// book that is lent, is no order that could be lost.
     private nonisolated(nonsending) func offer(
         _ pick: AskPick, for id: String, or other: String, _ desk: AskOrderDesk, since started: ContinuousClock.Instant
     ) async throws -> AskOrderStep? {
         let few = try await inTime {
-            try await desk.few(of: [await desk.candidates(pick, for: id, of: turn.question).filter(\.hasItsThing)], or: nil, for: turn.question)
+            try await desk.few(of: [await desk.candidates(pick, for: id, of: turn.question).filter { $0.hasItsThing && $0.refusal == nil }], or: nil, for: turn.question)
         }
         return few.isEmpty ? leave(other, since: started) : try await choice(of: few, desk, since: started)
     }
@@ -206,10 +208,24 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             }
             report(.order(id), after: took)
             return step
+        case .settled(let only): return try await take(only, desk, since: started)
+        case .settledByNow(let only, let refused):
+            // How it is now tells a thing from its opposite, unless what they
+            // want is so already: "take the star off" something with none. So
+            // it is the card where one more reading, of the two alone, has it
+            // for that, and where it doesn't they are told and asked. Where
+            // neither can be done, that reading says whose reason to give.
+            let names = [only, refused].map(\.order.action.name), between = try await reading(among: names, for: again)
+            if only.refusal != nil { return try await take(between?.kind == .order(names[1]) ? refused : only, desk, since: started) }
+            if between?.kind == .order(names[0]) { return try await take(only, desk, since: started) }
+            return try await choice(of: [only], ratherThan: refused, desk, since: started)
         case .unsure(let readings):
             // A second reading that couldn't be made says the model is busy or
-            // won't have the request: the first's is enough to ask about.
-            let other = second == nil ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: again)
+            // won't have the request: the first's is enough to ask about. And
+            // two that are about one thing have the order half right: it is for
+            // one of them.
+            let isEnough = second == nil || AskOrderDesk.areAboutOneThing(readings)
+            let other = isEnough ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: again)
             return try await choice(of: try await inTime { try await desk.few(of: readings, or: other, for: turn.question) }, desk, since: started)
         }
     }
@@ -238,11 +254,27 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         return few.isEmpty ? nil : Taken(step: try await choice(of: few, desk, since: started))
     }
 
-    /// Has the reader choose from `few`, what an order can be for.
-    private nonisolated(nonsending) func choice(
-        of few: [AskOrderDesk.Candidate], _ desk: AskOrderDesk, since started: ContinuousClock.Instant
+    /// Takes `order`, all that is left of what the readings came to, to its card
+    /// or to why it can't be done.
+    private nonisolated(nonsending) func take(
+        _ order: AskOrderDesk.Candidate, _ desk: AskOrderDesk, since started: ContinuousClock.Instant
     ) async throws -> AskOrderStep {
-        let question = try await inTime { await desk.question(offering: few) }
+        let took = setup.clock.now() - started
+        let step = try await inTime { try await desk.start(over: order.order) }
+        report(.order(order.order.action.name), after: took)
+        return step
+    }
+
+    /// Has the reader choose from `few`, what an order can be for. Where none of
+    /// it can be done now, the first says why: there is nothing to choose.
+    ///
+    /// - Parameter refused: what it can be for too and can't be done now, which
+    ///   the question opens by saying.
+    private nonisolated(nonsending) func choice(
+        of few: [AskOrderDesk.Candidate], ratherThan refused: AskOrderDesk.Candidate? = nil, _ desk: AskOrderDesk, since started: ContinuousClock.Instant
+    ) async throws -> AskOrderStep {
+        if let first = few.first, first.refusal != nil { return try await take(first, desk, since: started) }
+        let question = try await inTime { await desk.question(offering: few, ratherThan: refused) }
         report(.unsure(few.map(\.order.action.name).uniqued()), after: setup.clock.now() - started)
         return .asks(question)
     }
@@ -273,9 +305,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     }
 
     /// The order read the other way (`AskPartPicker`), within the time one form
-    /// may take, or nil where it couldn't be. The two run one after the other:
-    /// the on-device model serves one request at a time, so side by side they
-    /// take as long, and a question would pay for both.
+    /// may take, or nil where it couldn't be. The two run one after the other,
+    /// as every generation does (`AskGenerationGate`).
     private nonisolated(nonsending) func second(for prompt: String, isOrder: Bool, isFirstOfSeveral: Bool = false) async throws -> AskPick? {
         let picker = AskPartPicker(actions: actions, parts: parts, locale: setup.locale, isOrder: isOrder)
         let deadline = min(turn.deadline, setup.clock.now() + AskFormFiller.limit)
@@ -291,10 +322,16 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     /// What the order is for if it is for none of `names`, all that two readings
     /// came to: one more to choose from. Nil where it is for nothing else either.
     private nonisolated(nonsending) func other(than names: [String], for prompt: String) async throws -> AskPick? {
-        let rest = actions.names.filter { !names.contains($0) }, picker = AskPartPicker(actions: actions, parts: parts, locale: setup.locale)
-        guard !rest.isEmpty else { return nil }
-        return try await tried("what else an order can be for couldn't be read") {
-            try picker.read(try await filler.fill(try picker.form(among: rest), for: prompt, deadline: turn.deadline), isFirstOfSeveral: false)
+        let rest = actions.names.filter { !names.contains($0) }
+        return rest.isEmpty ? nil : try await reading(among: rest, for: prompt)
+    }
+
+    /// What the order is for with nothing but `names` of the app's to choose
+    /// from, or nil where that couldn't be read.
+    private nonisolated(nonsending) func reading(among names: [String], for prompt: String) async throws -> AskPick? {
+        let picker = AskPartPicker(actions: actions, parts: parts, locale: setup.locale)
+        return try await tried("which of \(names.count) actions an order is for couldn't be read") {
+            try picker.read(try await filler.fill(try picker.form(among: names), for: prompt, deadline: turn.deadline), isFirstOfSeveral: false)
         }
     }
 

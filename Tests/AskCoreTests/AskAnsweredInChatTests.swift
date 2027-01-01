@@ -32,7 +32,7 @@ extension AskEngineTests {
     }
 
     /// The pick, and where that has it for an action about something the app
-    /// hasn't got, the check, the second reading or the third. Where the first came
+    /// hasn't got, or that it refuses now, the check, the second reading or the third. Where the first came
     /// to nothing or couldn't be made, the second and its check. No form is filled
     /// in after the one that says it.
     @Test(arguments: [
@@ -45,6 +45,8 @@ extension AskEngineTests {
         FoundReading(testDescription: "the second alone", forms: [anOrder, picked("none"), part(1), again("find")]),
         FoundReading(testDescription: "the check of the second alone", forms: [anOrder, picked("none"), part(1), again("lend", "Le Guin"), checked("find")]),
         FoundReading(testDescription: "the second, with no first", forms: [anOrder, .failure(URLError(.badServerResponse)), part(1), again("find")]),
+        FoundReading(testDescription: "the second, of what can't be done now", forms: [anOrder, picked("lend", "Emma"), part(1), again("find", "Emma")]),
+        FoundReading(testDescription: "the check, of what can't be done now", forms: [anOrder, picked("lend", "Emma"), checked("find")], isLong: false),
         FoundReading(testDescription: "the third", forms: [anOrder, picked("lend", "Le Guin"), part(1), again("lend", "Le Guin"), again("find", "Le Guin")])
     ])
     func oneReadingThatTheChatAnswersIsEnough(reading: FoundReading) async throws {
@@ -87,18 +89,18 @@ extension AskEngineTests {
         #expect(request(on: await record(carded.ask("Clear the history.")))?.action == "clear" && outcomes(cards) == [.order("clear")])
         let (told, _, tells, _) = makeFinding([anOrder, picked("sell", "Emma")])
         #expect(await record(told.ask("Sell Emma.")).answer?.text == "Selling is done in the shop." && outcomes(tells) == [.uncovered("sell")])
-        let (asked, _, asks, _) = makeFinding([anOrder, picked("lend", "Emma"), part(1), again("return", "Emma"), again("none")])
-        #expect(await record(asked.ask("Emma is with Ana.")).answer?.choices?.map(\.title) == ["Mark as Lent: Emma", "Mark as Returned: Emma"])
-        #expect(outcomes(asks) == [.unsure(["lend", "return"])])
+        let (asked, _, asks, _) = makeFinding([anOrder, picked("rate", "Emma"), part(1), again("return", "Emma")])
+        #expect(await record(asked.ask("Emma is with Ana.")).answer?.choices?.map(\.title) == ["Rate: Emma", "Mark as Returned: Emma"])
+        #expect(outcomes(asks) == [.unsure(["rate", "return"])])
     }
 
     /// Of two actions that the readings have it for, what is left isn't the
     /// chat's for being what is left: "None of these" is there for that.
     @Test func whatIsLeftOfAChoiceIsNotTheChats() async throws {
-        let (engine, _, log, _) = makeFinding([anOrder, picked("lend", "Emma"), part(1), again("return", "Emma"), again("find", "Emma")])
+        let (engine, _, log, _) = makeFinding([anOrder, picked("clear"), part(1), again("return", "Emma"), again("find", "Emma")])
         let answer = try #require(await record(engine.ask("Emma is with Ana.")).answer)
-        #expect(answer.choices?.map(\.title) == ["Mark as Lent: Emma", "Mark as Returned: Emma"])
-        #expect(outcomes(log) == [.unsure(["lend", "return"])])
+        #expect(answer.choices?.map(\.title) == ["Clear the History", "Mark as Returned: Emma"])
+        #expect(outcomes(log) == [.unsure(["clear", "return"])])
     }
 
     /// In an app that reads no orders, or not this reader's, it changes nothing.

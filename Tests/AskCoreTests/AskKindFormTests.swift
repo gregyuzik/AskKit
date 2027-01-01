@@ -223,8 +223,8 @@ extension AskEngineTests {
     }
 
     /// With nothing else it can be for, or only what needs a thing and finds
-    /// none either, it says that nothing is called that.
-    @Test(arguments: [again("none"), again("rate", "Ulysses"), .failure(URLError(.badServerResponse))])
+    /// none either or can't be done now, it says that nothing is called that.
+    @Test(arguments: [again("none"), again("rate", "Ulysses"), again("lend", "Emma"), .failure(URLError(.badServerResponse))])
     func whereNothingElseFitsItSaysSo(other: Result<String, any Error>) async throws {
         let (engine, _, log, _) = makeKinds([anOrder, picked("return", "Ulysses"), part(1), again("return", "Ulysses"), other])
         #expect(await record(engine.ask("Ulysses is back.")).answer?.text == AskOrderLines.notFound("Ulysses"))

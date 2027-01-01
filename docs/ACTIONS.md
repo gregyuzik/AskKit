@@ -350,8 +350,10 @@ an action's card without a line of yours: one you write for other cards calls th
 is the card, and where they don't, the chat asks "Did you mean one of these?" with up to three actions to tap, each with
 the thing it found, and a last one for none of them, which the chat then answers. A day, a time or a length they said is
 on its row too, in the words of your `button:` where those say it, "Hold for 7 days: Dune", and after your title where
-they don't. Tapping one leads to its card, or to its form with what was said filled in. An order's card comes about a
-second later for it, and a question's answer no later. The chat asks as well where only one of the two makes anything of
+they don't. Tapping one leads to its card, or to its form with what was said filled in. What your action's check refuses
+now isn't among them where another can be done, so "take the star off Dune" isn't asked about where only that can be:
+write the check, and the chat has less to ask. An order's card comes about a second later for the second reading, and
+a question's answer no later. The chat asks as well where only one of the two makes anything of
 an order, and where both have it for a thing that nothing is called and it can be for another action.
 
 - **Give the list sections** (`AskActionSection`), of what belongs together to a reader. A list with none is read once.
@@ -390,7 +392,8 @@ What the chat needs of an action:
   that name, and a request read as it goes on to the chat's model as a question does. One line does for all that the
   model finds, counts, lists and suggests. End its guide with "to read here in the chat" where an action of yours opens
   a screen, since "show" can be for either. Where one reading has a request for that and another for an action, the chat
-  offers the action to say yes or no to if it has the thing named, "Write a review: Dune", and answers if it hasn't.
+  offers the action to say yes or no to if it has the thing named and can do it now, "Write a review: Dune", and answers
+  if not.
 
 Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rules-for-tools) from the reader's own words,
 and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too.
