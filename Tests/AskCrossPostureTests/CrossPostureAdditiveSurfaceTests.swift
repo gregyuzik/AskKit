@@ -114,7 +114,7 @@ import AskUI
         #expect(try await SurfaceSession().fill(schema, prompt: "Lend Dune.", maximumTokens: 120, until: { _ in false }) == nil)
         let report = AskPickReport(outcome: .order("lend"), duration: .milliseconds(800))
         #expect(name(report.outcome) == "lend" && report.duration == .milliseconds(800))
-        #expect(name(.unsure(["lend", "return"])) == "lend")
+        #expect(name(.unsure(["lend", "return"])) == "lend" && name(.howTo) == "howTo")
         #expect(name(.skipped(.noOnDeviceModel)) == "noOnDeviceModel" && AskPickReport.Skip.allCases.contains(.starter))
         let sink = SurfaceLineSink()
         sink.pick(report)
@@ -124,6 +124,7 @@ import AskUI
     private func name(_ outcome: AskPickReport.Outcome) -> String? {
         switch outcome {
         case .question: "question"
+        case .howTo: "howTo"
         case .order(let id): id
         case .uncovered(let id): id
         case .unsure(let ids): ids.first

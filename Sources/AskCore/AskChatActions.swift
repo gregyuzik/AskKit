@@ -26,6 +26,15 @@ nonisolated public struct AskChatActions: Sendable {
     /// For which readers a request is read for an order. The list to choose
     /// from is there for every reader, whatever this says.
     public let readsOrders: AskOrderReading
+    /// Whether one of the actions goes and looks at how something is, as
+    /// "Check the Waiting List" does, so that "see if my hold has come in" is
+    /// an order. Where none does, that is a question like any other.
+    public let goesAndLooks: Bool
+    /// Whether one of the actions writes down what the reader tells it, as
+    /// "Mark as Returned" or "Log a Run" does, so that "Dune is back" and "I ran
+    /// five kilometres" are orders. Where none does, each is a remark for the
+    /// chat to answer.
+    public let writesDown: Bool
 
     /// What the chat can do.
     ///
@@ -50,14 +59,23 @@ nonisolated public struct AskChatActions: Sendable {
     ///     selling a book beside lending one. A few will do.
     ///   - readsOrders: for which readers a request is read for an order:
     ///     every one, unless you say otherwise.
+    ///   - goesAndLooks: whether one of the actions goes and looks at how
+    ///     something is, which readers ask for in words close to a question's.
+    ///     Leave it out where none does: "see if" is then a question, and the
+    ///     model has one thing less to choose between.
+    ///   - writesDown: whether one of the actions writes down what the reader
+    ///     did, what happened or how a thing is, which they report and don't ask
+    ///     for. Leave it out where none does, for the same reason.
     public init(
         _ list: AskActionList, inWords words: AskActionList? = nil, uncovered: [AskUncoveredAction] = [],
-        readsOrders: AskOrderReading = .always
+        readsOrders: AskOrderReading = .always, goesAndLooks: Bool = false, writesDown: Bool = false
     ) {
         self.list = list
         self.words = words ?? list
         self.uncovered = uncovered
         self.readsOrders = readsOrders
+        self.goesAndLooks = goesAndLooks
+        self.writesDown = writesDown
     }
 
     /// The list that has the action with this id: the reader's own first.

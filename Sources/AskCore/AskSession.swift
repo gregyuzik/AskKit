@@ -112,11 +112,11 @@ nonisolated public protocol AskSession: Sendable {
     ///
     /// **Why the engine asks.** Where a domain has actions
     /// (`AskDomain.chatActions`), a request is read ahead of the chat's
-    /// session, by one that has no tools and nothing to do but fill in which
-    /// action it asks for. The choices are the app's own list, known only as
-    /// it runs, so the shape is a `GenerationSchema` made for it and no
-    /// `Generable` type. The engine builds such a session for one form, asks
-    /// this once and drops it.
+    /// session, by ones that have no tools and nothing to do but fill in a
+    /// form: what kind of request it is, and then which action it asks for.
+    /// The choices are the app's own list, known only as it runs, so the shape
+    /// is a `GenerationSchema` made for it and no `Generable` type. The engine
+    /// builds such a session for one form, asks this once and drops it.
     ///
     /// A response that reaches the cap throws, as a plan does: what it wrote
     /// can read as finished.

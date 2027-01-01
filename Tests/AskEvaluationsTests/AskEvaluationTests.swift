@@ -81,7 +81,9 @@ import Testing
             undo: { (_: String) in .undone }
         )
     })
-    nonisolated private static let picked = #"{"kind": "order", "action": "lend", "thing": "1984", "second": "none"}"#
+    /// What kind of request it is, which comes first, and then which order.
+    nonisolated private static let anOrder = #"{"kind": "wants_it_done"}"#, aQuestion = #"{"kind": "asks_something"}"#
+    nonisolated private static let picked = #"{"action": "lend", "thing": "1984", "second": "none"}"#
 
     /// An order's record says what it was taken for and how long that took,
     /// and its card what it would do, each held to what was expected. The
@@ -90,21 +92,22 @@ import Testing
         let expected = AskExpectation(card: "lend", values: ["book": .text("b4"), "to": .text("Sam")])
         let sample = AskSample("Lend 1984 to Sam.", expecting: expected)
         var scripted = try await Scripted([sample], domain: ShelfDomain(chatActions: Self.lending)) { request in
-            ScriptedReply(answer: request.number == 0 ? Self.picked : #"{"to": "Sam"}"#)
+            ScriptedReply(answer: [Self.anOrder, Self.picked, #"{"to": "Sam"}"#][request.number])
         }
         scripted.evaluation.clock = AskClock(StillClock())
         let turn = try #require(try await scripted.record(of: sample).turns.first)
         #expect(turn.pick?.isOrder == true && turn.pick?.action == "lend" && turn.pick?.unread == nil)
-        #expect(turn.generations.map(\.purpose) == [.form, .form])
+        #expect(turn.generations.map(\.purpose) == [.form, .form, .form])
         #expect(turn.card?.name == "lend")
         #expect(turn.card?.request == AskActionRequest(action: "lend", values: ["book": .text("b4"), "to": .text("Sam")]))
         #expect(turn.isRight, "\(turn.checks)")
     }
 
-    /// A question says so, and what couldn't be read says why and is the
-    /// session's, as it would be without actions.
+    /// A question says so, one on how to do something like any other, and what
+    /// couldn't be read says why and is the session's, as it would be without
+    /// actions.
     @Test(arguments: [
-        (#"{"kind": "question", "action": "none", "thing": "", "second": "none"}"#, nil),
+        (aQuestion, nil), (#"{"kind": "asks_how"}"#, nil),
         (nil, "failed, ScriptError")
     ] as [(String?, String?)])
     func whatIsntAnOrderIsTheSessions(_ form: String?, _ unread: String?) async throws {
@@ -124,10 +127,10 @@ import Testing
     /// that only asked back shows no card, and one that wasn't read at all is
     /// wrong whatever was expected.
     @Test(arguments: [
-        ([#"{"kind": "question", "action": "none", "thing": "", "second": "none"}"#], AskExpectation.Reading.question, "a question"),
-        ([#"{"kind": "order", "action": "lend", "thing": "", "second": "none"}"#, #"{"action": "lend"}"#], .order, "an order, lend"),
-        ([picked, #"{"action": "sell"}"#], .uncovered, "an order for what it can't do, sell"),
-        ([#"{"kind": "order", "action": "none", "thing": "", "second": "none"}"#], .uncovered, "an order for what it can't do"),
+        ([aQuestion], AskExpectation.Reading.question, "a question"), ([#"{"kind": "asks_how"}"#], .question, "a question"),
+        ([anOrder, #"{"action": "lend", "thing": "", "second": "none"}"#, #"{"action": "lend"}"#], .order, "an order, lend"),
+        ([anOrder, picked, #"{"action": "sell"}"#], .uncovered, "an order for what it can't do, sell"),
+        ([anOrder, #"{"action": "none", "thing": "", "second": "none"}"#], .uncovered, "an order for what it can't do"),
         ([], nil, "failed, ScriptError")
     ] as [([String], AskExpectation.Reading?, String)])
     func aRequestIsHeldToWhatItWasReadAs(_ forms: [String], _ reading: AskExpectation.Reading?, _ what: String) async throws {
@@ -157,8 +160,7 @@ import Testing
             }
         }
         let forms = [
-            #"{"kind": "order", "action": "lend", "thing": "1984", "second": "none"}"#,
-            #"{"kind": "order", "part": "part_2"}"#, #"{"action": "more_2", "thing": ""}"#, #"{"action": "more_1", "thing": ""}"#
+            Self.anOrder, Self.picked, #"{"part": "part_2"}"#, #"{"action": "more_2", "thing": ""}"#, #"{"action": "more_1", "thing": ""}"#
         ]
         let sample = AskSample("Do something with 1984.", expecting: AskExpectation(card: .offeredOrAmongChoices("more_2"), reading: .order))
         var scripted = try await Scripted([sample], domain: ShelfDomain(chatActions: AskChatActions(list))) { request in
@@ -186,12 +188,12 @@ import Testing
         let actions = AskChatActions(Self.lending.list, readsOrders: .in("de"))
         var scripted = try await Scripted([sample], domain: ShelfDomain(chatActions: actions)) { request in
             guard unread == nil else { return .reading("You own four books.") }
-            return ScriptedReply(answer: request.number == 0 ? Self.picked : #"{"to": "Sam"}"#)
+            return ScriptedReply(answer: [Self.anOrder, Self.picked, #"{"to": "Sam"}"#][request.number])
         }
         scripted.evaluation.clock = AskClock(StillClock())
         let turn = try #require(try await scripted.record(of: sample).turns.first)
         #expect(turn.pick?.unread == unread && turn.pick?.isOrder == (unread == nil))
-        #expect(turn.generations.map(\.purpose) == (unread == nil ? [.form, .form] : [.answer]))
+        #expect(turn.generations.map(\.purpose) == (unread == nil ? [.form, .form, .form] : [.answer]))
     }
 
     // MARK: - A question the app asks too

@@ -237,7 +237,7 @@ nonisolated extension AskTurnRecord.Pick {
     init(_ report: AskPickReport) {
         self.init(isOrder: false, seconds: report.duration / .seconds(1))
         switch report.outcome {
-        case .question: break
+        case .question, .howTo: break
         case .order(let id): (isOrder, action) = (true, id)
         case .uncovered(let id): (isOrder, action, cannotBeDone) = (true, id, true)
         case .unsure(let ids): (isOrder, among) = (true, ids)

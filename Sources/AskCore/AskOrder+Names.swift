@@ -178,7 +178,7 @@ nonisolated extension AskOrderDesk {
         if named.allSatisfy({ !$0.things.isEmpty }), Set(found.map(\.1)).count == found.count { return asks(AskOrderLines.which, about: found) }
         // Each is for a thing, and nothing has the one named, or none was.
         if found.isEmpty, orders.allSatisfy({ $0.action.subject != nil }) {
-            if isWritten, let name = orders.first?.thing { return .says(AskOrderLines.notFound(name)) }
+            if isWritten, let name = orders.first?.thing { return .unfound(name) }
             var before: [(AskAnyAction, AskThing)] = []
             for order in orders {
                 guard let need = order.action.subject else { continue }

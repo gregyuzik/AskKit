@@ -194,6 +194,9 @@ import Testing
         #expect(named.id == "place" && AskActionList { named }.actions.map(\.name) == ["put"])
         let some = AskChatActions(chat.list, readsOrders: .in("en", "de"))
         #expect(some.readsOrders == .in([Locale.Language(identifier: "en"), Locale.Language(identifier: "de")]) && some.readsOrders != .never)
+        #expect(!some.goesAndLooks && !some.writesDown)
+        let keeper = AskChatActions(chat.list, goesAndLooks: true, writesDown: true)
+        #expect(keeper.goesAndLooks && keeper.writesDown)
     }
 
     @Test func aSettingIsAnAction() async throws {

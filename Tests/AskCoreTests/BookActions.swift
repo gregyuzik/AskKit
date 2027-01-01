@@ -110,16 +110,24 @@ nonisolated extension BookActions {
     }
 }
 
-/// A pick as the model writes it.
-nonisolated func picked(_ action: String, _ thing: String = "", kind: String = "order", second: String = "none") -> Result<String, any Error> {
-    .success(#"{"kind":"\#(kind)","action":"\#(action)","thing":"\#(thing)","second":"\#(second)"}"#)
+/// The form ahead of a pick as the model writes it: what kind of request it is.
+nonisolated func told(_ kind: AskPickWords.Kind) -> Result<String, any Error> { .success(#"{"kind":"\#(kind.rawValue)"}"#) }
+nonisolated let anOrder = told(.wantsItDone), aQuestion = told(.asksSomething)
+
+/// A pick as the model writes it. It says the kind too where no form ahead has
+/// told an order: for what follows a question of the app's, and for a request to
+/// go and look.
+nonisolated func picked(_ action: String, _ thing: String = "", kind: String? = nil, second: String = "none") -> Result<String, any Error> {
+    .success(#"{\#(field(kind))"action":"\#(action)","thing":"\#(thing)","second":"\#(second)"}"#)
 }
+
+nonisolated private func field(_ kind: String?) -> String { kind.map { #""kind":"\#($0)","# } ?? "" }
 
 /// The two forms of a second reading as the model writes them: the part, by its
 /// place, and the action in it. What an order is for if it is for neither
 /// reading's action is written as the second.
-nonisolated func part(_ number: Int, kind: String = "order") -> Result<String, any Error> {
-    .success(#"{"kind":"\#(kind)","part":"part_\#(number)"}"#)
+nonisolated func part(_ number: Int, kind: String? = nil) -> Result<String, any Error> {
+    .success(#"{\#(field(kind))"part":"part_\#(number)"}"#)
 }
 
 nonisolated func again(_ action: String, _ thing: String = "") -> Result<String, any Error> {

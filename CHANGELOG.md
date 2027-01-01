@@ -62,6 +62,18 @@ hand-offs say that they were opened, as before.
   question is read once, as before. `AskActionSection` takes a `guide` for the model, `AskExpectation.Card` has a case
   for a card or a choice (`offeredOrAmongChoices`) with a metric of its own (`AskMetric.choice`), and
   `AskPickReport.Outcome` one for an order that isn't clear (`unsure`).
+- **What kind of request it is is told before any action is looked for**
+  ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). One short form, with none of the app's actions in it, tells an order
+  from a question. So "How do I lend a book?" goes to the chat's model more often, where it could be taken for the
+  order, and every question gets there sooner. A card comes a little later: 2.5 s in place of 2.2 on the demo's actions.
+  An app says what else its actions are asked for by: `AskChatActions.writesDown` where one writes down what readers
+  report ("Dune is back"), and `goesAndLooks` where one goes and looks ("see if my copy has come in"). Set the first if
+  readers tell your app what they did, since without it most of that is now a question. In the log a question on how to
+  do something is `AskPickReport.Outcome.howTo`. A session of your own that fills in forms (`AskSession.fill`), as a
+  stand-in for a model does, is asked for this one ahead of each request's others.
+- **What only one reading of an order makes something of is offered too**, where a list is long enough to be read twice: an
+  order the first reading has for nothing in the list, or that the guardrails refuse beside all of it. So is what else an
+  order can be for where nothing in the app has the name in it, with the action it was read as.
 - **The words can have a list of their own** (`AskChatActions(_:inWords:uncovered:readsOrders:)`,
   [docs/ACTIONS.md](docs/ACTIONS.md#words-for-fewer-actions-than-the-list)): an action can be on the list to choose from
   and not be offered for words, or be known to the model by another name there.

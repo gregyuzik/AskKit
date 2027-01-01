@@ -44,31 +44,27 @@ nonisolated extension AskChatActions {
 /// they don't, the reader is asked (`AskOrderDesk.weigh(_:_:of:)`). Two of the
 /// same form would: the second repeats the first.
 ///
-/// A question never comes here, since the first reading has told it by its first
-/// field, so it costs no more than it does with one.
+/// A question never comes here, since it is told ahead of the first reading
+/// (`AskKindForm`), so it costs no more than it does with one.
 nonisolated struct AskPartPicker: Sendable {
     let actions: AskChatActions
     let parts: [AskActionPart]
     /// The reader's, as the pick's.
     var locale: Locale?
+    /// It was told for an order ahead of this, as the pick's.
+    var isOrder = false
 
-    /// The first step: an order or a question, once more, and which part of the
-    /// app it is for.
+    /// The first step: which part of the app the order is for, and whether it is
+    /// one, where that hasn't been told.
     func partForm() throws -> AskForm {
-        try form("Request", fields: [
-            .init(
-                name: "kind", description: AskPickWords.kindGuide(for: actions),
-                schema: DynamicGenerationSchema(name: "Kind", anyOf: ["question", "order"])
-            ),
+        try form("Request", fields: (isOrder ? [] : [.kind(for: actions)]) + [
             .init(name: "part", schema: DynamicGenerationSchema(name: "Part", anyOf: parts.map(\.id)))
-        ], by: AskPickWords.partInstructions(for: parts), maximumTokens: 60) {
-            (try? $0.value(String.self, forProperty: "kind")) == "question"
-        }
+        ], by: AskPickWords.partInstructions(for: parts), maximumTokens: 60, until: AskForm.isQuestion)
     }
 
     /// The part chosen in that form, or nil where it read a question.
     func part(in content: GeneratedContent) throws -> AskActionPart? {
-        guard try content.value(String.self, forProperty: "kind") != "question" else { return nil }
+        guard !AskForm.isQuestion(content) else { return nil }
         let id = try content.value(String.self, forProperty: "part")
         return parts.first { $0.id == id }
     }
@@ -99,7 +95,7 @@ nonisolated struct AskPartPicker: Sendable {
 
     private func form(
         _ name: String, fields: [DynamicGenerationSchema.Property], by instructions: String, maximumTokens: Int,
-        isEnough: @escaping @Sendable (GeneratedContent) -> Bool = { _ in false }
+        until isEnough: @escaping @Sendable (GeneratedContent) -> Bool = { _ in false }
     ) throws -> AskForm {
         AskForm(
             instructions: [AskPrompt.localeLine(locale ?? .current), instructions].compactMap(\.self).joined(separator: "\n\n"),

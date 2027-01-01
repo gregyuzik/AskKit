@@ -191,9 +191,13 @@ nonisolated private final class DemoScriptedSession: AskSession {
         } else {
             lent != nil ? "lend" : request.contains("Undo that") ? "undo" : request.contains("Sell ") ? "sell" : "none"
         }
+        // What kind it is comes by itself, ahead of the rest, and with the rest
+        // where the app had just asked something.
+        let isOrder = action != "none"
+        let kind = instructions.contains("wants_it_done: ") ? (isOrder ? "wants_it_done" : "asks_something") : (isOrder ? "order" : "question")
         // One answer for every form: each takes the fields it asked for.
         return GeneratedContent(properties: [
-            "kind": action == "none" ? "question" : "order", "action": action, "thing": away ?? lent ?? "", "second": "none",
+            "kind": kind, "action": action, "thing": away ?? lent ?? "", "second": "none",
             "part": away == nil ? "part_1" : "part_2"
         ])
     }
