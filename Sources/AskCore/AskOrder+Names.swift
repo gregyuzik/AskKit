@@ -33,11 +33,17 @@ nonisolated extension AskOrderDesk {
 
         var named: [Named] = []
         for order in orders { named.append(Named(order, things: await order.action.subject?.things(for: AskThingWords(name, in: said)) ?? [], in: said)) }
-        var left = Self.fitting(named, reader(of: Self.leavingOut(named.flatMap(\.things), called: name, of: all, in: said)))
+        var left = Self.fitting(named, reader(of: Self.leavingOut(named.flatMap(\.things).map(\.title), called: name, of: all, in: said)))
         if named.allSatisfy(\.things.isEmpty), let isForNothing = try await isForNothingNamed(left.map(\.order), called: name, asked: asked),
            // A name the pick made up says nothing against it: it stays a choice.
            isForNothing || isWritten || name.isEmpty {
             left = left.filter { $0.order.action.isForNothingNamed == isForNothing }
+        }
+        if left.count > 1 {
+            // One its action refuses now is nothing to choose where another can be done.
+            var able: [Named] = []
+            for named in left where await refusal(of: named.order, about: named.things) == nil { able.append(named) }
+            if !able.isEmpty { left = able }
         }
         if left.count == 1 {
             var order = left[0].order
@@ -55,14 +61,14 @@ nonisolated extension AskOrderDesk {
         for order in orders {
             named.append(Named(order, things: await order.action.subject?.things(for: AskThingWords(first.thing, in: first.request)) ?? [], in: first.request))
         }
-        return Self.fitting(named, reader(of: Self.leavingOut(named.flatMap(\.things), called: first.thing, of: first.request, in: first.request))).map(\.order)
+        return Self.fitting(named, reader(of: Self.leavingOut(named.flatMap(\.things).map(\.title), called: first.thing, of: first.request, in: first.request))).map(\.order)
     }
 
-    /// `all` they said, less the name of `things`, which can have a time in it:
-    /// "24 Hours". A title is what is left out where the name holds more than
-    /// that, as in "Slack for an hour".
-    static func leavingOut(_ things: [AskThing], called name: String, of all: String, in said: String) -> String {
-        let titles = things.map(\.title).filter { AskMatching.isNamed($0, in: name.isEmpty ? said : name) }
+    /// `all` they said, less the name of its things, by their `titles`, which can
+    /// have a time in it: "24 Hours". A title is what is left out where the name
+    /// holds more than that, as in "Slack for an hour".
+    static func leavingOut(_ titles: [String], called name: String, of all: String, in said: String) -> String {
+        let titles = titles.filter { AskMatching.isNamed($0, in: name.isEmpty ? said : name) }
         return (titles.isEmpty ? [name] : titles).filter { !$0.isEmpty }.reduce(all) { text, title in
             text.replacingOccurrences(of: title, with: " ", options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive])
         }

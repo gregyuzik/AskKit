@@ -16,6 +16,10 @@ nonisolated extension AskOrderDesk {
     enum Weighed: Sendable {
         /// The order, as the reading has it that knows most of what it is about.
         case agreed(AskPick, for: String)
+        /// They differ, and one is all there is to choose of what they came to
+        /// (`standing(_:)`). Or none of it can be done now, and the first says
+        /// why.
+        case settled(Candidate)
         /// What each reading came to, the first one's first.
         case unsure([[Candidate]])
     }
@@ -34,7 +38,9 @@ nonisolated extension AskOrderDesk {
                 if there.isEmpty || here.isSubset(of: there) { return .agreed(first, for: name) }
             }
         }
-        return .unsure([one, two])
+        let left = Self.few(of: [one, two]), isSettled = !one.isEmpty && !two.isEmpty && left.count == 1
+        guard let best = left.first, best.refusal != nil || isSettled && best.hasItsThing else { return .unsure([one, two]) }
+        return .settled(best)
     }
 
     /// The few to choose from, best first: what the readings came to, and what
@@ -104,7 +110,7 @@ nonisolated extension AskOrderDesk {
     /// there are up to three orders here, and one of them at most is wanted.
     private nonisolated(nonsending) func worded(_ candidate: Candidate) async -> (order: AskOrder, row: String) {
         var order = candidate.order
-        let values = values(saidIn: candidate)
+        let values = values(saidIn: order, about: candidate.things.map(\.title))
         for (need, choice) in values { order.values[need.name] = choice.value }
         let things = order.titles.isEmpty ? nil : order.titles.formatted(.list(type: .and))
         guard !values.isEmpty else { return (order, Self.row(order.action.title, about: things)) }
@@ -126,14 +132,13 @@ nonisolated extension AskOrderDesk {
 
     private static func row(_ action: String, about: String?) -> String { about.map { AskOrderLines.choice(action, about: $0) } ?? action }
 
-    /// The values of `candidate`'s order that code can read in the request, a
-    /// day, a time or a length outside the thing's name, each where it can only
+    /// The values of `order` that code can read in the request, a day, a time or
+    /// a length outside the names of its things, `titles`, each where it can only
     /// be one. None where the order is the first of several, since it can be
     /// another's. One said where two are needed is either's, and isn't told.
-    private func values(saidIn candidate: Candidate) -> [(need: AskAnyNeed, choice: AskOrderChoice)] {
-        let order = candidate.order
+    func values(saidIn order: AskOrder, about titles: [String]) -> [(need: AskAnyNeed, choice: AskOrderChoice)] {
         guard !order.isFirstOfSeveral else { return [] }
-        let reader = reader(of: Self.leavingOut(candidate.things, called: order.thing, of: order.request, in: order.request))
+        let reader = reader(of: Self.leavingOut(titles, called: order.thing, of: order.request, in: order.request))
         let said: [(need: AskAnyNeed, choice: AskOrderChoice)] = order.open.compactMap { need in
             guard let readings = reader.readings(of: need, in: reader.said), readings.count == 1 else { return nil }
             return (need, readings[0])
@@ -157,9 +162,7 @@ nonisolated extension AskOrderDesk {
                 form, for: AskPickWords.valuePrompt(request, asked: question.text, answer: reply), deadline: deadline
             ))
             guard let index = ids.firstIndex(of: id) else { return nil }
-            var order = orders[index]
-            order.titles = []
-            return try await start(&order)
+            return try await start(over: orders[index])
         } catch let error where !(error is AskActionFailure) {
             try Task.checkCancellation()
             log.routing("which of the actions offered an answer is for couldn't be told: \(AskTriage.tag(for: error))")
@@ -173,6 +176,9 @@ nonisolated extension AskOrderDesk {
     struct Candidate: Sendable {
         var order: AskOrder
         let things: [AskThing]
+
+        /// Why it can't be done now, to any of them, or nil where it can.
+        let refusal: AskActionFailure?
 
         /// Whether the app has what it is about, or it is about no thing.
         var hasItsThing: Bool { !things.isEmpty || order.action.subject == nil }
@@ -191,7 +197,7 @@ nonisolated extension AskOrderDesk {
                 // Said only of what it is: one thing, or several each by name.
                 if things.count == 1 || need.takesSeveral && Self.names(order.thing, each: things) { order.titles = things.map(\.title) }
             }
-            candidates.append(Candidate(order: order, things: things))
+            candidates.append(Candidate(order: order, things: things, refusal: await refusal(of: order, about: things)))
         }
         return candidates
     }
@@ -200,14 +206,11 @@ nonisolated extension AskOrderDesk {
     /// and one action for one thing once. A reading that has the action and not
     /// the thing says nothing the one that has both doesn't.
     private static func few(of readings: [[Candidate]]) -> [Candidate] {
+        let readings = standing(readings)
         var few: [Candidate] = []
         for place in 0 ..< (readings.map(\.count).max() ?? 0) {
             for candidate in readings.compactMap({ $0.indices.contains(place) ? $0[place] : nil }) {
-                let same = few.firstIndex { other in
-                    other.order.action.id == candidate.order.action.id
-                        && (other.things == candidate.things || other.things.isEmpty || candidate.things.isEmpty)
-                }
-                if let same {
+                if let same = few.firstIndex(where: { $0.isOneRow(with: candidate) }) {
                     if few[same].things.isEmpty { few[same] = candidate }
                 } else {
                     few.append(candidate)
@@ -215,6 +218,48 @@ nonisolated extension AskOrderDesk {
             }
         }
         return Array(few.prefix(maximumReadings))
+    }
+
+    /// `readings` less what is nothing to choose, where something else is.
+    ///
+    /// - **An action that has no use for the thing it was read with**, where
+    ///   another is about that. "Emma" with the action that sets the quiet hours
+    ///   is a reading of the book, and a guess at what to do with it.
+    /// - **What its action refuses now.** To choose it would only say why not.
+    ///   A thing and its opposite are told apart by that: a book on the shelf
+    ///   can be lent and not taken back. Where all that is left is refused it
+    ///   stays, and the refusal is the answer.
+    private static func standing(_ readings: [[Candidate]]) -> [[Candidate]] {
+        let things = readings.joined().flatMap(\.things)
+        let useful = readings.map { reading in
+            reading.filter { candidate in
+                let name = candidate.order.thing
+                return candidate.canUse(name) || !things.contains { AskMatching.isTitle($0.title, named: name) }
+            }
+        }
+        guard useful.joined().contains(where: { $0.refusal == nil }) else { return useful }
+        return useful.map { $0.filter { $0.refusal == nil } }
+    }
+}
+
+private nonisolated extension AskOrderDesk.Candidate {
+    /// Whether the two are one to choose: one action for one thing, or two that
+    /// the app calls the same, done to the same thing.
+    func isOneRow(with other: Self) -> Bool {
+        if order.action.id == other.order.action.id { return things == other.things || things.isEmpty || other.things.isEmpty }
+        return order.action.title == other.order.action.title && !things.isEmpty && things == other.things
+    }
+
+    /// Whether the action needs anything that could be called `name`: a thing,
+    /// words of the reader's own, or a choice of that title.
+    func canUse(_ name: String) -> Bool {
+        order.action.needs.contains { need in
+            switch need.kind {
+            case .onOff, .number, .length, .lengthChoice, .day, .time, .hours: false
+            case .choice(let choices), .choices(let choices): choices.contains { AskMatching.isTitle($0.title, named: name) }
+            default: true
+            }
+        }
     }
 }
 

@@ -162,6 +162,14 @@ nonisolated struct AskOrderDesk: Sendable {
         return try await asked == nil ? goOn(&order) : fillIn(&order, asked: asked)
     }
 
+    /// The first steps of `order`, one that was offered or could have been, with
+    /// the things found for it: they are looked for once more.
+    nonisolated(nonsending) func start(over order: AskOrder) async throws -> AskOrderStep {
+        var order = order
+        order.titles = []
+        return try await start(&order)
+    }
+
     /// A card that takes back the chat's last change still standing, or all of
     /// them, and names each. The reader confirms it like any other: "undo that"
     /// can be heard where nobody meant it, and which change was the last can be
@@ -192,9 +200,7 @@ nonisolated struct AskOrderDesk: Sendable {
             guard let index = question.choices.firstIndex(of: choice), orders.indices.contains(index) else {
                 return .cannot(AskOrderLines.cannot(await possible()))
             }
-            order = orders[index]
-            order.titles = []
-            return try await start(&order)
+            return try await start(over: orders[index])
         }
         guard let need, let value = choice.value else { return try await goOn(&order) }
         if need.isThing {
@@ -335,12 +341,22 @@ nonisolated struct AskOrderDesk: Sendable {
     nonisolated(nonsending) func able(_ things: [AskThing], for need: AskAnyNeed, in order: AskOrder) async -> [AskThing] {
         guard things.count > 1, case .thing = need.kind else { return things }
         var able: [AskThing] = []
+        for thing in things where await refusal(of: order, about: [thing]) == nil { able.append(thing) }
+        return able.isEmpty ? things : able
+    }
+
+    /// Why `order`'s action can't be done now to any of `things`, or with none
+    /// of them why it can't be done at all; nil where it can.
+    nonisolated(nonsending) func refusal(of order: AskOrder, about things: [AskThing]) async -> AskActionFailure? {
+        guard let need = order.action.subject, !things.isEmpty else { return await actions.words.refusal(knowing: order.asRequest) }
+        var first: AskActionFailure?
         for thing in things {
             var asked = order
-            asked.values[need.name] = .text(thing.id)
-            if await actions.words.refusal(knowing: asked.asRequest) == nil { able.append(thing) }
+            asked.values[need.name] = need.takesSeveral ? .list([thing.id]) : .text(thing.id)
+            guard let refusal = await actions.words.refusal(knowing: asked.asRequest) else { return nil }
+            first = first ?? refusal
         }
-        return able.isEmpty ? things : able
+        return first
     }
 
     /// Gives `thing` to `need`, or says why the action can't be done to it.
@@ -382,7 +398,14 @@ nonisolated struct AskOrderDesk: Sendable {
         let open = order.open
         order.isRead = true
         order.unclear = [:]
-        guard !open.isEmpty else { return try await settle(&order) }
+        // A length, a time or a day is read by code from what the form has
+        // copied. Where that is all there is to know, and the request can only
+        // mean one, there is nothing left for a form to tell.
+        let said = asked == nil ? values(saidIn: order, about: order.titles) : []
+        guard said.count < open.count else {
+            for (need, choice) in said { order.values[need.name] = choice.value }
+            return try await settle(&order)
+        }
         let need: AskAnyNeed? = if case .value(let need, _) = asked?.question.subject { need } else { nil }
         let reader = reader(of: [order.request, asked?.reply].compactMap(\.self).joined(separator: "\n"), asked: need?.name)
         var filled: GeneratedContent?

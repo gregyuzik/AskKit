@@ -206,6 +206,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             }
             report(.order(id), after: took)
             return step
+        case .settled(let only): return try await take(only, desk, since: started)
         case .unsure(let readings):
             // A second reading that couldn't be made says the model is busy or
             // won't have the request: the first's is enough to ask about.
@@ -238,10 +239,23 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         return few.isEmpty ? nil : Taken(step: try await choice(of: few, desk, since: started))
     }
 
-    /// Has the reader choose from `few`, what an order can be for.
+    /// Takes `order`, all that is left of what the readings came to, to its card
+    /// or to why it can't be done.
+    private nonisolated(nonsending) func take(
+        _ order: AskOrderDesk.Candidate, _ desk: AskOrderDesk, since started: ContinuousClock.Instant
+    ) async throws -> AskOrderStep {
+        let took = setup.clock.now() - started
+        let step = try await inTime { try await desk.start(over: order.order) }
+        report(.order(order.order.action.name), after: took)
+        return step
+    }
+
+    /// Has the reader choose from `few`, what an order can be for. Where none of
+    /// it can be done now, the first says why: there is nothing to choose.
     private nonisolated(nonsending) func choice(
         of few: [AskOrderDesk.Candidate], _ desk: AskOrderDesk, since started: ContinuousClock.Instant
     ) async throws -> AskOrderStep {
+        if let first = few.first, first.refusal != nil { return try await take(first, desk, since: started) }
         let question = try await inTime { await desk.question(offering: few) }
         report(.unsure(few.map(\.order.action.name).uniqued()), after: setup.clock.now() - started)
         return .asks(question)
