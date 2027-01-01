@@ -95,7 +95,7 @@ extension AskEngineTests {
     /// A new request in an answer's place is that request: by its title, or read by
     /// the model as it ever was. What was asked isn't asked again.
     @Test func aNewRequestIsNoAnswer() async {
-        let (engine, session, _, _) = makeAnswerEngine([picked("return", "Emma", kind: "order"), checked("return"), aQuestion])
+        let (engine, session, _, _) = makeAnswerEngine([picked("return", "Emma", kind: "order"), aQuestion])
         _ = await record(engine.ask("Keep Dune"))
         #expect(request(on: await record(engine.ask("Emma is back"))) == AskActionRequest(action: "return", values: ["book": .text("emma")]))
         #expect(session.formPrompts.withLock { $0 }.isEmpty)
