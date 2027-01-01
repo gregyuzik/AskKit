@@ -69,7 +69,7 @@ struct AskNeedControl: View {
             if let chosen = form.things[need.name], !chosen.isEmpty {
                 Text(chosen.map(\.title), format: .list(type: .and))
             } else {
-                unchosen.foregroundStyle(.secondary)
+                unchosen.askDeemphasizedText()
             }
         }
     }

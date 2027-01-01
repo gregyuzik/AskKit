@@ -444,6 +444,13 @@ last change still standing, or every one this chat made, and a yes to it undoes 
 thread you draw yourself over `AskEngine` hands in what can be undone (`ask(_:mode:images:scope:isStarter:undoable:)`)
 and undoes what the card names (`AskProposal.undoes`).
 
+**An answer to what the chat asked for is read without a model** where all of it is one value, in every language
+AskKit speaks: "2 hours" or "for 2 hours" to "For how long?", a number, a day, a time or hours, yes, no, on or off for a
+switch, a choice by its title, and a thing by its whole title where only one has it. You don't turn this on. Anything
+else is the model's to read, a text (`.text`, `.line`) always, and a new request in an answer's place is that request. If
+the model can't be reached, the chat asks again instead of failing. If the chat's own model gets the answer and offers a
+card for the same action, its value has to be one the answer says, or the chat asks again.
+
 **Reading words needs the on-device model**, whichever model answers the questions. Without it every request goes to
 the chat's model as in a domain with no actions, which offers nothing, and the list below is the way to an action. One
 that is a card's own title [needs no model](#a-request-that-is-a-cards-title), where you turn that on. A
@@ -729,8 +736,8 @@ A request is held against what you have written:
 
 **It works where no words are read too**: for a language `readsOrders` leaves out, under `.never`, and with no on-device
 model. That setting is for how well a model reads each language, and here none does. What you get there is the card, a
-refusal and "Undo". A title with something still to ask for, "Lend Dune", goes to the chat's model there, since the
-answer to "Who to?" would have nobody to read it.
+refusal and "Undo". A title with something still to ask for, "Lend Dune", goes to the chat's model there, since not
+every answer to "Who to?" is one that can be read without a model.
 
 A starter, a photo, "Another pick" and an App Intent's question aren't held against titles, as they aren't read for an
 order.
@@ -774,7 +781,7 @@ nonisolated extension LibraryActions {
 
 It has a switch of its own because a thread you draw yourself has more to do for it (below). Where no order is read
 (`readsOrders`) it works for titles that leave nothing to ask, in each language your app has: the answer to a question
-needs a model to read it. With one that leaves something, "Emma is back and rate Dune", the chat's model has the whole
+can need a model to read it. With one that leaves something, "Emma is back and rate Dune", the chat's model has the whole
 request as it was written. An App Intent's question never has a card, so it has none to go on to.
 
 A thread you draw yourself over `AskEngine` hears of them in `AskTurnEvent.furtherChanges(_:)`, and asks for each once the
