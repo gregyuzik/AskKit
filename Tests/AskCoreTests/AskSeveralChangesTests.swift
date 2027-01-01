@@ -97,8 +97,8 @@ extension AskEngineTests {
 
     // MARK: - Nothing for the others
 
-    /// Off, which it is for an app that says nothing of it, and where no order is
-    /// read, a request is read as it was.
+    /// Off, which it is for an app that says nothing of it, a request is read as it
+    /// was.
     @Test func itIsOffUnlessTheAppSaysSo() async {
         #expect(!AskChatActions(BookActions().titledActions, readsTitles: true).readsSeveral)
         let both = "Emma is back and clear the history"
@@ -107,9 +107,30 @@ extension AskEngineTests {
         #expect(request(on: recording) == Self.emma && recording.answer?.proposal?.isFirstOfSeveral == true)
         #expect(further(recording).isEmpty && session.formPrompts.withLock { $0 }.count == 2 && outcomes(log) == [.order("return")])
 
-        for reading in [AskOrderReading.never, .in("ja")] {
-            let (silent, _, skips) = makeSeveral(reading: reading, locale: Locale(identifier: "en_US"))
-            #expect(further(await record(silent.ask(both))).isEmpty && outcomes(skips) == [.skipped(.language)])
+        let (silent, _, skips) = makeSeveral(readsSeveral: false, reading: .never)
+        #expect(further(await record(silent.ask(both))).isEmpty && outcomes(skips) == [.skipped(.language)])
+    }
+
+    /// Where no order is read a request is still taken apart, each part a card with
+    /// nothing left to ask. Where one would ask, now or once the one before it is
+    /// done, the chat has all of it, in the reader's words.
+    @Test(arguments: [AskOrderReading.never, .in("ja")]) func whereNoOrderIsReadEachHasToBeComplete(reading: AskOrderReading) async {
+        let locale = Locale(identifier: "en_US")
+        let (engine, session, log) = makeSeveral(reading: reading, locale: locale)
+        let first = await record(engine.ask("Emma is back and rate Dune 4"))
+        #expect(request(on: first) == Self.emma && further(first) == [AskFurtherChanges(next: ["rate Dune 4"])])
+        let second = await ask(engine, change: "rate Dune 4")
+        #expect(request(on: second)?.values == ["book": .text("dune"), "stars": .number(4)])
+        #expect(outcomes(log) == [.several(2), .order("return"), .order("rate")])
+        #expect(session.formPrompts.withLock { $0 }.isEmpty && session.prompts.withLock { $0 }.isEmpty)
+        // One that can't be done says so.
+        #expect(further(await record(engine.ask("Emma is back and Dune is back"))) == [AskFurtherChanges(next: ["Dune is back"])])
+
+        for whole in ["Emma is back and rate Dune", "Rate Dune and Emma is back", "Emma is back and lend Emma", "Rate Dune and Emma"] {
+            let (engine, session, log) = makeSeveral(reading: reading, locale: locale)
+            let recording = await record(engine.ask(whole))
+            #expect(recording.answer?.text == "Three of them." && further(recording).isEmpty && outcomes(log) == [.skipped(.language)])
+            #expect(session.prompts.withLock { $0 }.first?.contains(whole) == true && session.formPrompts.withLock { $0 }.isEmpty)
         }
     }
 

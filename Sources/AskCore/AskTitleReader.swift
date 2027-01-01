@@ -96,16 +96,24 @@ nonisolated struct AskTitleReader: Sendable {
             ? request.indices.map { (AskPlainTitle.of(request[..<$0] + Self.place), $0) } : []
     }
 
+    /// Whether a request can be a few titles, one after another.
+    enum Several: Sendable {
+        case never
+        /// Where each is a card with nothing more to say. The answer to a question is
+        /// a model's to read, and no model reads this reader's orders.
+        case whereNothingIsLeftToAsk
+        case always
+    }
+
     /// What the request is by its titles, or nil where it is none, or could be
     /// another.
-    ///
-    /// - Parameter readsSeveral: whether it can be a few of them, one after another.
-    nonisolated(nonsending) func request(readsSeveral: Bool) async -> AskTitledRequest? {
+    nonisolated(nonsending) func request(reading several: Several) async -> AskTitledRequest? {
         var named: [String: [AskThing]] = [:]
         switch await found(naming: &named) {
         case .one(let order): return .order(order)
-        case .none: return readsSeveral ? await AskJoinedTitles(desk: desk, request: request, named: named)?.request() : nil
-        case .unsure: return nil
+        case .none where several != .never:
+            return await AskJoinedTitles(desk: desk, request: request, named: named)?.request(canAsk: several == .always)
+        case .none, .unsure: return nil
         }
     }
 

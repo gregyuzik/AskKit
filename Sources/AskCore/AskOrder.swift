@@ -217,6 +217,19 @@ nonisolated struct AskOrderDesk: Sendable {
         }
     }
 
+    /// Whether `titled` comes to its card with nothing to ask of the reader, and
+    /// would once it can be done, where it can't now: "Emma is back and lend Emma"
+    /// has the borrower still to ask for.
+    nonisolated(nonsending) func leavesNothingToAsk(_ titled: AskTitledOrder) async -> Bool {
+        switch try? await take(titled) {
+        case .card: return true
+        case .asks, nil: return false
+        case .says, .unfound, .cannot:
+            guard case .action(let order, let about) = titled.what else { return true }
+            return !order.open.contains { $0.name != about?.need.name && (!$0.isOptional || $0.clearsWhenLeftOut) }
+        }
+    }
+
     /// Keeps what is there now of each value `order`'s card would take away with
     /// no word of it: its title is the same with the value and without. Where the
     /// app doesn't say what is there, each is still to be asked for.

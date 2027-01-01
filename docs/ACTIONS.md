@@ -747,8 +747,9 @@ nonisolated extension LibraryActions {
   request for the same thing twice, and one with a name that is any words, "Lend Dune to Ana and lend Emma to Sam", since
   only the reader's own sentence says where that ends.
 - **What joins them is what Foundation joins a list with** in the reader's language (`ListFormatStyle`), and its commas:
-  "and" and "&" in English, "、" in Japanese. Other words for it, "と" between two names or "and then", are the model's to
-  read. A name with such a word in it, "War and Peace", is one name.
+  "and" and "&" in English, "、" in Japanese. Japanese and Korean join by "と", and by "와", "과" and "하고", too, right after
+  a name of two characters or more. Other words for it, "and then", are the model's to read. A name with such a word in
+  it, "War and Peace", is one name.
 - **One card at a time, each with a yes of its own.** The first card says which are still to come. Once the reader has
   said yes or no to it, the next comes by itself, under their own words for it. Nothing does them all at once. A card that
   opens a sheet of yours holds the next back until the sheet is gone.
@@ -763,8 +764,9 @@ nonisolated extension LibraryActions {
 - **No model is asked whether it is several**, and nothing it is asked is any different with this on.
 
 It has a switch of its own because a thread you draw yourself has more to do for it (below). Where no order is read
-(`readsOrders`) it does nothing, as a title that leaves something to ask needs its answer read. An App Intent's question
-never has a card, so it has none to go on to.
+(`readsOrders`) it works for titles that leave nothing to ask, in each language your app has: the answer to a question
+needs a model to read it. With one that leaves something, "Emma is back and rate Dune", the chat's model has the whole
+request as it was written. An App Intent's question never has a card, so it has none to go on to.
 
 A thread you draw yourself over `AskEngine` hears of them in `AskTurnEvent.furtherChanges(_:)`, and asks for each once the
 one before it is over (`ask(change:before:scope:undoable:)`).

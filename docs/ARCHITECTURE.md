@@ -1914,6 +1914,10 @@ tried as one title first, so nothing that is a card by itself is ever two.
   and in Hebrew "and" is written onto a Hebrew word and has a hyphen before any other. A comma and the word may stand
   together in every language, since two sentences can have both. What is only a space there, as between the first two of
   three in Thai, joins nothing.
+- **Japanese and Korean have a particle for it that Foundation's list has not**: と, and 와, 과 or 하고. Each is part of
+  other words, and と after a verb is "if", so one joins only where it stands right after a name of the app's with two
+  characters or more, and what comes next is a name in the same title or a whole title. In Korean 와 has to follow a vowel
+  and 과 a consonant: 바나나과 is the banana family. 이랑 and や are the model's.
 - **A joining word inside a name of the app's joins nothing**: "Lend War and Peace" is for one book, and "Lend War and Peace
   and Dune" for two. Arabic and Hebrew write "and" onto the next word, where a lookup that reads words doesn't
   see the name, so there the lookups read the request once more with it set apart.
@@ -1921,6 +1925,9 @@ tried as one title first, so nothing that is a card by itself is ever two.
   of them, and each has to come to the same action with the same values: in "Put Dune and Emma on hold for two weeks" the
   two weeks are for both. An action that takes several things has them on one card, and is no second change.
 - **It is a part of looking for a title**, under the same second, and a request with many commas isn't looked at.
+- **Where no order is read, none may leave something to ask** (`AskOrderDesk.leavesNothingToAsk`), now or once the one
+  before it is done, as "lend Emma" does after "Emma is back". No model reads the answer there. All of the request is then
+  the session's, and not a part of it.
 
 The form that tells an order, the pick and the forms for values are the same to the letter with it on
 (`AskSeveralChangesTests`).
