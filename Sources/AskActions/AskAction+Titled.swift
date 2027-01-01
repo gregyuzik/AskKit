@@ -61,6 +61,10 @@ nonisolated extension AskAction {
     /// its own title, as it stands. Where that needs another form in the sentence,
     /// write the sentence out for each in `summary`.
     ///
+    /// **An empty title is none**, for a request and among the list's `mistakes`. So
+    /// one written for some of the choices alone gives "" for any other value, and for
+    /// the mark that stands for one where a list is checked.
+    ///
     /// It goes beside the title for the thing alone, and isn't needed where
     /// `summary` says the value. Each call adds one here too.
     ///

@@ -65,8 +65,8 @@ hand-offs say that they were opened, as before.
 - **One request can ask for up to three changes** (`AskChatActions.readsSeveral`, off unless you turn it on,
   [docs/ACTIONS.md](docs/ACTIONS.md#several-changes-in-one-request)), where all of it is titles of the app's cards
   (`readsTitles`): "Put Dune on hold and lend Emma", or "Lend Dune, Emma and Persuasion". No model tells them: what joins
-  them is what Foundation joins a list with in the reader's language, and in Japanese と and in Korean 와, 과 and 하고 after
-  a name. Anything else in the request leaves it to be read as one order, as before. Where `readsOrders` leaves the
+  them is what Foundation joins a list with in the reader's language, a comma of any script, and in Japanese と and in
+  Korean 와, 과 and 하고 after a name. Anything else in the request leaves it to be read as one order, as before. Where `readsOrders` leaves the
   reader's language out it works for titles that leave nothing to ask. The first card says what is still to come, and the
   next comes once the reader has said yes or no to it. Each has its own yes and its own Undo. Something else asked in
   between ends the rest, and the thread says what was left out, as it does for those past the third. A thread drawn over
@@ -75,7 +75,10 @@ hand-offs say that they were opened, as before.
   `AskPickReport.Outcome.several`.
 - **An action and a switch can have a few titles that people type.** `AskAction.titled(_:)` and `titled(on:off:)`, and
   `AskSetting`'s, add one with each call, up to four of a kind, so "Stop watching Dune" and "Remove Dune" are both that
-  card at once. Two actions that have one in common are named in `AskActionList.mistakes`.
+  card at once. Two actions that have one in common are named in `AskActionList.mistakes`. An empty title is none, so one
+  can be written for some of an action's choices alone.
+- **The app's own "Which one?" has its answers to tap in a new chat**, in a chat that reads titles (`readsTitles`). The
+  `followUps` of an answer from `deterministicAnswer(for:)` came up only once a model had answered something.
 - **An order is checked beside what the app says it can't do.** Where a domain names some (`AskChatActions.uncovered`),
   each request read as an order for one of its actions is read once more, with that action and those alone to choose
   from, so "put the drill up for sale" is told that it can't be done here in place of a card for whatever came
@@ -96,8 +99,8 @@ hand-offs say that they were opened, as before.
 - **A thing can be found by what people call it** (`AskThingWords.matches(among:)` for `AskCalledThing`,
   [docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)): by some words of its title, by who made it, or by how either sounds
   where the reader writes another script, as カインド・オブ・ブルー for *Kind of Blue*. `AskThingWords.telling(in:)` gives the
-  words of a text that tell one thing from another, for a finder of the app's own. Finding a thing by its title among
-  thousands takes about a third of the time it did.
+  words of a text that tell one thing from another, for a finder of the app's own. A list of thousands is made ready to
+  be found in by title once, and again when a title in it changes, so a request no longer waits for it.
 - **An order for one of many actions is read twice, and where it isn't clear the reader chooses**
   ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). With 16 actions or more, in two sections or more, the second reading
   goes by the sections. Where both come to one action it is the card, as before. Where they don't, the chat asks "Did you

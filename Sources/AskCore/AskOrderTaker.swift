@@ -150,10 +150,9 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         let progress = AskTitleProgress()
         let read = try await AskDeadline.run(
             until: min(turn.deadline, started + AskTitleReader.limit), or: min(turn.deadline, started + AskTitleReader.longestLimit),
-            where: { progress.isNearlyDone }, on: setup.clock
-        ) {
-            await AskTitleReader(desk: desk, request: request, progress: progress)?.request(reading: several)
-        }
+            where: { progress.isNearlyDone }, on: setup.clock,
+            { await AskTitleReader(desk: desk, request: request, progress: progress)?.request(reading: several) }
+        )
         guard let read else {
             setup.log.routing("ran out of time looking for an order by its title")
             return nil

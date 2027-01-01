@@ -1881,7 +1881,8 @@ app's own button or title has it there.
   joined to a letter of its own as in Hebrew and Arabic. So the text is made with a mark in place of the value, the
   request has to be the same on both sides of it, and the reader of values gets what is between. That has to be the value
   to the last letter (`frame(of:for:in:isTyped:)`), with no "about", "not" or "every" beside it, and the only one of its
-  kind that the action needs, so that it can't be another's.
+  kind that the action needs, so that it can't be another's. A choice is no such value: the text is made with each, so one
+  that says nothing for the mark is a title for the choices it has words for.
 - **The thing is the host's lookup's** (`AskNeed.found(by:)`), which gets the whole request, as it gets a message a model
   chose. The card's own title, or that of `titled(_:)`, has to hold the thing's title. Each kind of thing is looked for
   once, and for a second time only where nothing was found and an action with a `titled(_:)` that fits has a lookup of
@@ -1890,7 +1891,18 @@ app's own button or title has it there.
   one in common: both would fit, so neither would get it. `AskActionList.mistakes` says so, as the app runs and in its tests,
   in the language it runs in.
 - **It can't hold up a question.** The lookups are let go of after one second (`AskTitleReader.limit`), and a request
-  with a question mark at its end runs none.
+  with a question mark at its end runs none. The second is for a lookup that hangs, and a busy device can take one over
+  what is soon done: so where a title has been found by then, or no lookup is under way, it has up to three
+  (`AskTitleProgress`, `longestLimit`).
+- **A long list of things is made ready once** (`AskTitleList`, which every match by title goes through). Comparing a
+  request with each of a few thousand titles by the rules for a title is most of what a plain request waits for. So the
+  list keeps the letters of each, and leaves to the rules only the titles whose letters are all in the request, one after
+  another. It is told by its titles, since a lookup is a closure that hands over all of them each time, and a list with
+  any other title is made anew. It holds no language: the letters are the same in each, and the rules for the reader's
+  are read as they match.
+- **What the host asks by itself has its answers in a new chat** (`AskConversationStore.followUps`). A chip a model wrote
+  waits for a conversation, which "those" needs. Under an answer with no tier, in a chat that reads titles, each can be
+  the title of a card, and nothing has to come before it.
 - **From there it is any order**: `AskOrderDesk` checks it, refuses it, or asks for what is missing. What is asked for is
   asked only where the answer will be read.
 - **It comes before the host's own answer** (`deterministicAnswer(for:)`). After it, a host that answers every question on a
@@ -1911,7 +1923,8 @@ is the model's: one part that isn't a title, a question mark, the same order twi
 tried as one title first, so nothing that is a card by itself is ever two.
 
 - **What joins them is Foundation's to say** (`ListFormatStyle`, `.and`), in each of its widths and in the language the chat
-  runs in. It is asked with each word of the request as the next in a list, since in Spanish "y" is "e" before some names,
+  runs in, **and a comma of any script**: Foundation sets "、" in Chinese and Japanese and none in Arabic and Thai, where
+  people type "，", "،" and "," between two sentences. One between two digits is the number's, as in "1,5". It is asked with each word of the request as the next in a list, since in Spanish "y" is "e" before some names,
   and in Hebrew "and" is written onto a Hebrew word and has a hyphen before any other. A comma and the word may stand
   together in every language, since two sentences can have both. What is only a space there, as between the first two of
   three in Thai, joins nothing.
@@ -1919,13 +1932,14 @@ tried as one title first, so nothing that is a card by itself is ever two.
   other words, and と after a verb is "if", so one joins only where it stands right after a name of the app's with two
   characters or more, and what comes next is a name in the same title or a whole title. In Korean 와 has to follow a vowel
   and 과 a consonant: 바나나과 is the banana family. 이랑 and や are the model's.
-- **A joining word inside a name of the app's joins nothing**: "Lend War and Peace" is for one book, and "Lend War and Peace
-  and Dune" for two. Arabic and Hebrew write "and" onto the next word, where a lookup that reads words doesn't
+- **A joining word or a comma inside a name of the app's joins nothing**: "Lend War and Peace" is for one book, and "Lend
+  War and Peace and Dune" for two. A request with a full-width comma is looked through as it was typed too, since a lookup
+  tells it from a plain one. Arabic and Hebrew write "and" onto the next word, where a lookup that reads words doesn't
   see the name, so there the lookups read the request once more with it set apart.
 - **Each part is a whole title, or a title with a few names in its place.** For those, each name is put in the place of all
   of them, and each has to come to the same action with the same values: in "Put Dune and Emma on hold for two weeks" the
   two weeks are for both. An action that takes several things has them on one card, and is no second change.
-- **It is a part of looking for a title**, under the same second, and a request with many commas isn't looked at.
+- **It is a part of looking for a title**, under the same limits, and a request with many commas isn't looked at.
 - **Where no order is read, none may leave something to ask** (`AskOrderDesk.leavesNothingToAsk`), now or once the one
   before it is done, as "lend Emma" does after "Emma is back". No model reads the answer there. All of the request is then
   the session's, and not a part of it.

@@ -51,6 +51,38 @@ extension AskEngineTests {
         #expect(log.picks.withLock { $0 }.map(\.isByTitle) == [false])
     }
 
+    /// Left off, a model is asked what it always was, in the same words, and no lookup
+    /// runs ahead of it: for two titles with a comma between them, a title that only one
+    /// choice has, and one of a long list of things.
+    @Test(arguments: ["Emma is back，Dune is back", "Oldest first", "Book 7 is back"]) func leftOffNothingIsLookedAt(request: String) async {
+        let things = AskTitleReaderTests.things(["Dune", "Emma"] + (0..<200).map { "Book \($0)" }), lookups = CallCount()
+        func asked(titled: Bool) async -> [String] {
+            let book = AskNeed<String>.thing("book").found { words in
+                lookups.record()
+                return words.matches(among: things)
+            }
+            let back = AskTitleReaderTests.action("back", needs: book) { "\(AskTitleReaderTests.title($0, things)) is back" }
+            let sort = AskTitleReaderTests.action("sort", needs: .choice("by", Order.allCases) { $0.rawValue.capitalized }) { _ in nil }
+            var domain = FakeDomain()
+            domain.chatActions = AskChatActions(AskActionList {
+                titled ? back.titled { "\($0) is back" } : back
+                titled ? sort.titled { $0 == "Year" ? "Oldest first" : "" } : sort
+            }, readsSeveral: titled)
+            let (engine, seam, log) = makeEngine(domain: domain, states: [.serving(.onDevice)], warmsBetweenTurns: false)
+            let session = seam.session(for: .onDevice)
+            session.script(grounded("Three of them."))
+            session.forms.withLock { $0 = [aQuestion] }
+            #expect(await record(engine.ask(request)).answer?.text == "Three of them.")
+            #expect(log.picks.withLock { $0 }.map(\.isByTitle) == [false])
+            return session.formPrompts.withLock { $0 } + session.prompts.withLock { $0 }
+        }
+        let prompts = await asked(titled: true)
+        #expect(prompts.count == 2 && prompts.allSatisfy { $0.contains(request) })
+        #expect(await asked(titled: false) == prompts && lookups.recorded == 0)
+    }
+
+    private nonisolated enum Order: String, CaseIterable { case year, title }
+
     /// Where the app has no order read, where the device has no model, and where
     /// nothing can serve at all.
     @Test func aTitleNeedsNoReadingAndNoModel() async {

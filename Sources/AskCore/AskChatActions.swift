@@ -61,8 +61,8 @@ nonisolated public struct AskChatActions: Sendable {
     /// and the chat says so.
     ///
     /// **Only where all of it is titles of the app's cards** (`readsTitles`, which
-    /// this needs), joined as a list is in the reader's language, and told with no
-    /// model. So it works where `readsOrders` leaves their language out too, for
+    /// this needs), joined as a list is in the reader's language or by a comma, and
+    /// told with no model. So it works where `readsOrders` leaves their language out too, for
     /// titles that leave nothing to ask. With a name in it that is any words, "Lend
     /// Dune to Ana and rate Emma", a request is read as one order, as it is where
     /// this is off: the chat takes up the first and says that its card is for one
