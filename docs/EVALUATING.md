@@ -231,7 +231,8 @@ each group by its own metric:
 #expect(result.aggregateValue(.mean(of: AskMetric.right(in: "can't do"))) >= 0.8)
 ```
 
-A record says how the request was read (`AskTurnRecord.pick`): for an order or a question, for which action, by the
+A record says how the request was read (`AskTurnRecord.pick`): for an order or a question, one on how to do something
+included, for which action, by the
 name it has [in the pick](ACTIONS.md#one-verb-for-several-actions), or for something the app can't do, how long that
 took, and why it wasn't read where it wasn't. So where the wrong card came up you see whether the action was
 misread or its thing wasn't found. The generations ahead of the answer are in the record too, as `.form`.

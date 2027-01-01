@@ -115,7 +115,8 @@ nonisolated func told(_ kind: AskPickWords.Kind) -> Result<String, any Error> { 
 nonisolated let anOrder = told(.wantsItDone), aQuestion = told(.asksSomething)
 
 /// A pick as the model writes it. It says the kind too where no form ahead has
-/// told an order: for what follows a question of the app's, and for a check.
+/// told an order: for what follows a question of the app's, and for a request to
+/// go and look.
 nonisolated func picked(_ action: String, _ thing: String = "", kind: String? = nil, second: String = "none") -> Result<String, any Error> {
     .success(#"{\#(field(kind))"action":"\#(action)","thing":"\#(thing)","second":"\#(second)"}"#)
 }

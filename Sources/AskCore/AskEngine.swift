@@ -1032,7 +1032,7 @@ public actor AskEngine<Domain: AskDomain> {
         let question = turn.mode.joinsThread ? asked : nil
         if turn.mode.joinsThread { asked = nil }
         guard let actions = domain.chatActions, !actions.isEmpty else { return nil }
-        // The language the pick's instructions would open with (`AskPicker.instructions`).
+        // The language each form's instructions would open with (`AskPicker.instructions`).
         let language = (setup.locale ?? .current).language
         if let why = AskPickReport.Skip(of: turn, for: actions, language: language, onDevice: onDevice) {
             log.pick(AskPickReport(outcome: .skipped(why), duration: .zero))

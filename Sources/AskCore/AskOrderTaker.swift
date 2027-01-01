@@ -60,8 +60,9 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
                     report(kind == .asksHow ? .howTo : .question)
                     return nil
                 }
-                // "Tell me whether my hold has come in" is told for a check as
-                // "check my hold" is, so the next form tells that one again.
+                // A request to go and look, and a report for the app to write
+                // down, are near to a question: "tell me whether my hold has come
+                // in", "did I lend it to Sam". So the next form tells them again.
                 (told, picker.isOrder) = (kind, kind == .wantsItDone)
             }
             pick = try picker.read(try await filler.fill(try picker.form(), for: prompt, deadline: turn.deadline))
@@ -164,8 +165,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     /// It goes without the last card (`withoutTheCard(_:)`). With no first
     /// reading to hold against it, what the card drew it to would be offered.
     ///
-    /// - Parameter isOrder: it has been told for one. The second reading tells
-    ///   it otherwise, as it does for a check that was told once.
+    /// - Parameter isOrder: it has been told for one, and for one that isn't
+    ///   near to a question. Otherwise the second reading tells it again.
     private nonisolated(nonsending) func readTheOtherWay(
         _ prompt: String, _ desk: AskOrderDesk, isOrder: Bool, since started: ContinuousClock.Instant
     ) async throws -> AskOrderStep? {

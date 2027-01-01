@@ -183,8 +183,9 @@ Each runs on the engine's actor, its caller's, so it can interleave with the eng
    (`AskError.modelUnavailable`). The first event is `.tier`, even the spent tier's.
 
    **Then an order, in a domain with actions** (`AskDomain.chatActions`). One short generation on the
-   device, on a session of its own and whatever tier the turn is on, reads the request: a question goes
-   on to step 6 as it would have, a second or so later, and an order never gets there. Code takes it to a card, or
+   device, on a session of its own and whatever tier the turn is on, tells what kind of request it is: a question goes
+   on to step 6 as it would have, a little later, and an order never gets there. The next ones say which action it is
+   for. Code takes it to a card, or
    to what the app asks or says in place of one, and that is the turn's answer ([An order](#an-order)).
    The wait row says what it says of a turn that hasn't called a tool yet. A domain without actions, or one
    that has no request read in the reader's language, runs nothing here.
@@ -1475,16 +1476,32 @@ A chat can offer everything in an app's list of actions (`AskDomain.chatActions`
 Each request the model would get is read first: a question goes to the session as it always did, and an order
 becomes a card, which the reader still confirms. [ACTIONS.md](ACTIONS.md#from-a-chat) is for the host.
 
-**The pick reads the request ahead of the session** (`AskPicker`): a guided generation with no tools, on a fresh
-session on the device whatever tier answers, through the generation gate like any other. It fills in four fields, in
-this order: `kind`, question or order; `action`, one id of a closed list; `thing`, what it is about in the
-reader's words; and `second`, another id where they asked for two things. The list is the actions' ids with their
-guides, what the app says readers ask for and it can't do (`AskUncoveredAction`), "none", "undo", "undo_all" and,
-where the app has just asked something, "answer".
+**What kind of request it is comes first** (`AskKindForm`): a guided generation with no tools, on a fresh session on
+the device whatever tier answers, through the generation gate like any other. It has one field to fill in, and nothing
+of the app's actions in its prompt.
 
-- **`kind` is first**, so the model settles whether anything was asked for before it chooses from a list of things
-  to do. A question is one whatever action would follow it, since a card nobody asked for is worse than an answer,
-  so the generation is stopped there (`AskSession.fill`).
+- **It is one of three kinds**, or of four: they want something done; they ask how it is done, or whether it can be;
+  they ask anything else; and, in an app that says so (`AskChatActions.goesAndLooks`), they want it to go and look. A
+  question of either kind is the session's from there, and a kind that isn't one of these is a question.
+- **It is a form of its own, and not the pick's first field**, which it was. Beside a list of everything the app can do,
+  a request is taken for one of them: "Can I sort my library?" was an order to sort it. Apple's "Prompting an on-device
+  foundation model" has it the same way: "break up the steps across multiple `LanguageModelSession` instances to focus
+  on one part at a time with a new context window". It spares a question the reading of that list too, which was most of
+  what it waited for.
+- **A request to go and look is told twice.** "See if my copy is back" is close to "is my copy back?", so it is an order only where the
+  next form has it for one too: the pick, or the second reading where the pick failed. That form then has `kind` as its
+  first field, question or order.
+- **It fails to the session.** With the kind not told, nothing says that it is an order, so nothing more is read.
+- **It isn't run where the app has just asked something.** "The first one?" can be an answer, a question or an order,
+  and only the pick knows what was asked. `kind` is then its first field, as it is for a request to look. A question is one whatever
+  action would follow it, since a card nobody asked for is worse than an answer, and the generation is stopped there
+  (`AskSession.fill`).
+
+**The pick then says which order** (`AskPicker`), in a generation like that one. It fills in three fields, in this
+order: `action`, one id of a closed list; `thing`, what it is about in the reader's words; and `second`, another id
+where they asked for two things. The list is the actions' ids with their guides, what the app says readers ask for and
+it can't do (`AskUncoveredAction`), "none", "undo", "undo_all" and, where the app has just asked something, "answer".
+
 - **An action's line ends with its title**, in brackets after the English guide. That is the one place the model sees
   the words a reader of another language asks for it in.
 - **A name can stand for several actions** (`AskAction.known(as:)`), where their ids differ only in the kind of thing
@@ -1495,14 +1512,15 @@ where the app has just asked something, "answer".
   second reading can go without the first two ([below](#two-readings-of-an-order)).
 - **Its output is capped** at 120 tokens. Without a cap one ran on until it had filled the window.
 - **It is never the turn's failure.** One that throws, is refused by the guardrails, hits its cap or takes over 6 s
-  leaves the request to the session, and the log has the error's tag (`AskPickReport`, `AskLogSink.pick(_:)`).
-- **It isn't run** for a starter, which the app wrote and knows for a question, "Another pick", a photo, a one-shot
+  leaves the request to the session, and the log has the error's tag (`AskPickReport`, `AskLogSink.pick(_:)`). With a
+  long list the [second reading](#two-readings-of-an-order) has its turn first, unless the time was up.
+- **Neither is run** for a starter, which the app wrote and knows for a question, "Another pick", a photo, a one-shot
   turn or an answer the app gives without a model.
-- **It isn't run for a reader whose language the app leaves out** (`AskChatActions.readsOrders`), since how well it
+- **Nor for a reader whose language the app leaves out** (`AskChatActions.readsOrders`), since how well it
   reads differs by language and by the app's own actions. The language is the locale's that its instructions open with,
   and never the request's: the engine looks at what language a question is in nowhere else. The turn is then the one a
   domain with no actions has, but for a line in the log (`AskPickReport.Skip.language`). "Undo that" in words goes with
-  the pick, which is what tells it from a question. The list to choose from is there all the same.
+  them, since they are what tells it from a question. The list to choose from is there all the same.
 - **Its schema stays in the prompt**, though it repeats both lists of ids. With its fields told in the instructions
   and the schema left out (`includeSchemaInPrompt`), a pick came a twentieth of a second sooner and chose worse: 33 of
   47 requests right in German against 43, 40 against 44 in English.
@@ -1608,7 +1626,7 @@ the card where they meant all. No other language has been measured.
 A list of many actions is misread more often than a short one, and the pick can't say when it guessed: it writes an id
 as readily either way. So where the words can be for 16 actions or more, in two sections or more
 (`AskChatActions.fewestToReadTwice`), an order is read a second time, another way (`AskPartPicker`). A question isn't:
-the first reading told it by its first field, so it costs what it did.
+it was told ahead of the first, so it costs what it does with a short list.
 
 - **The second reading goes by the app's sections.** One short form chooses the part of the app
   (`AskActionSection`, by its `guide` or by the names of what is in it), and the next one of that part's few actions,
@@ -1627,8 +1645,7 @@ the first reading told it by its first field, so it costs what it did.
   is there for "mute it too". It also draws "no more suggestions" to its own thing, and to an action that takes one, and
   two readings beside it can be drawn alike. Where the one without it comes to the same action, the order is about the
   card's thing, as "and four stars" is. Where it doesn't, the reader chooses. It takes no form more.
-- **The first reading is the one a short list has**, word for word. Asked there for its next best too, it took a question
-  0.13 to 0.2 s longer, though that is told by the first field.
+- **The first reading is the one a short list has**, word for word.
 - **Choosing one does nothing yet.** It is an order from there: a card, or a form for what it still needs
   (`AskAnswer.form`), with what they said filled in. A choice typed and not tapped is told by one short generation.
 - **None of these goes to the session**, with the request as it was written, as if it had never been read for an order.
@@ -1638,7 +1655,14 @@ the first reading told it by its first field, so it costs what it did.
 - **What the app can't do gets neither a card nor a choice.** The first reading can say so, and then there is no
   second. Where the second does, or fails, the check below has the last word.
 - **One reading alone isn't sure.** A second that throws, is refused or takes longer than one form may (6 s for both of
-  its steps) leaves the first's to say yes or no to, with no wait for another.
+  its steps) leaves the first's to say yes or no to, with no wait for another. And where the first has an order for
+  nothing in the list, or couldn't be made, what the second has it for is offered the same way. The guardrails check the
+  whole prompt (Apple's "Improving the safety of generative model output"), so they can refuse the long list and let the
+  short ones by. It goes without the last card, which it would be drawn to with no first reading to hold against it.
+- **A name that nothing has can be a sign of a misread order.** So where both come to one action and the app finds
+  nothing by the name in the request, one more form says what it is for if not for that, without the last card too. That
+  is offered, and then the same action with its thing left open. Where it says nothing better, the answer is that
+  nothing is called that.
 - **They run one after the other.** The device's model serves one request at a time: asked for at once, two readings
   took nearly what they take in turn, and a question would have paid for the second. A session made ready for the second
   while the first ran saved an order a fifth of a second, and every question would have made one for nothing.
@@ -2741,9 +2765,12 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   made it.
 - **order**: a request to do something, not to be told something. In a domain with actions, code takes it to a card
   ([An order](#an-order)).
-- **pick**: the generation that reads a request ahead of the session, a question or an order for one of the app's
-  actions (`AskPicker`). Its **check** is a second, shorter one that looks at an order again beside what the app can't
-  do (`AskPickCheck`), and its **second reading** goes by the app's sections, where the list is long
+- **kind**, of a request: an order, one for the app to go and look, or a question, on how to do something or on
+  anything else. A form of its own tells it ahead of everything (`AskKindForm`). Not a question's kind
+  (`AskQuestionKind`), which the session writes with its answer.
+- **pick**: the generation that says which of the app's actions an order is for, ahead of the session
+  (`AskPicker`). Its **check** is a second, shorter one that looks at the order again beside what the app can't do
+  (`AskPickCheck`), and its **second reading** goes by the app's sections, where the list is long
   (`AskPartPicker`). Not "Another pick", which asks a question again, nor the question kind `pick`.
 - **choices**: the actions an order is offered as where its two readings differ (`AskAnswer.choices`,
   `AskActionChoices`).

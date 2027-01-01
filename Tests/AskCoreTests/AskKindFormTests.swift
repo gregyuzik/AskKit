@@ -13,13 +13,16 @@ import Testing
 /// it.
 extension AskEngineTests {
     /// An engine over the long list, which is read twice, or the short one.
+    ///
+    /// - Parameter near: an action of the app's goes and looks, and one writes
+    ///   down what it is told, so there are the kinds that are near to a question.
     private func makeKinds(
-        _ forms: [Result<String, any Error>], isLong: Bool = true, goesAndLooks: Bool = false, checks: Bool = false, clock: TestClock = TestClock()
+        _ forms: [Result<String, any Error>], isLong: Bool = true, near: Bool = false, checks: Bool = false, clock: TestClock = TestClock()
     ) -> (engine: AskEngine<FakeDomain>, session: FakeSession, log: FakeLogSink, seam: FakeSeam) {
         let books = BookActions()
         var domain = FakeDomain()
         domain.chatActions = AskChatActions(
-            isLong ? books.manyActions : books.actions.list, uncovered: checks ? books.actions.uncovered : [], goesAndLooks: goesAndLooks
+            isLong ? books.manyActions : books.actions.list, uncovered: checks ? books.actions.uncovered : [], goesAndLooks: near, writesDown: near
         )
         let (engine, seam, log) = makeEngine(domain: domain, states: [.serving(.onDevice)], clock: clock, warmsBetweenTurns: false)
         let session = seam.session(for: .onDevice)
@@ -69,20 +72,26 @@ extension AskEngineTests {
         #expect(outcomes(log) == [.order("return")] && fields(session) == [Form.kind, Form.pick])
     }
 
-    // MARK: - Going and looking
+    // MARK: - Near to a question
 
-    /// A check is there to tell only where one of the actions goes and looks.
-    @Test(arguments: [true, false]) func aCheckIsAKindWhereAnActionLooks(goesAndLooks: Bool) {
-        let actions = AskChatActions(BookActions().actions.list, goesAndLooks: goesAndLooks)
-        #expect(AskPickWords.kindInstructions(for: actions).contains("wants_a_check: ") == goesAndLooks)
-        #expect(AskPickWords.Kind.all(in: actions).count == (goesAndLooks ? 4 : 3))
+    /// A request to go and look, and a report to write down, are kinds only where
+    /// one of the actions does that. An app that says neither has the same words
+    /// it would have without them.
+    @Test func whatIsNearToAQuestionIsAKindOnlyWhereTheAppSaysSo() {
+        let list = BookActions().actions.list, plain = AskPickWords.kindInstructions(for: AskChatActions(list))
+        func kinds(_ actions: AskChatActions) -> [String] { AskPickWords.Kind.all(in: actions).map(\.rawValue) }
+        #expect(kinds(AskChatActions(list)) == ["wants_it_done", "asks_how", "asks_something"])
+        #expect(kinds(AskChatActions(list, goesAndLooks: true)) == ["wants_it_done", "wants_a_check", "asks_how", "asks_something"])
+        #expect(kinds(AskChatActions(list, writesDown: true)) == ["wants_it_done", "asks_how", "asks_something", "tells_it"])
+        #expect(AskPickWords.kindInstructions(for: AskChatActions(list, writesDown: true)).hasPrefix(plain + "\ntells_it: "))
     }
 
-    /// It is the nearest to a question, so it is an order once the pick has it
-    /// for one too, and the session's where that says it is a question.
-    @Test(arguments: [true, false]) func aCheckIsToldTwice(isOrder: Bool) async throws {
+    /// Either is an order once the pick has it for one too, and the session's
+    /// where that says it is a question.
+    @Test(arguments: [AskPickWords.Kind.wantsACheck, .tellsIt], [true, false])
+    func whatIsNearToAQuestionIsToldTwice(kind: AskPickWords.Kind, isOrder: Bool) async throws {
         let (engine, session, log, _) = makeKinds(
-            [told(.wantsACheck), picked("return", "Emma", kind: isOrder ? "order" : "question"), part(1), again("return", "Emma")], goesAndLooks: true
+            [told(kind), picked("return", "Emma", kind: isOrder ? "order" : "question"), part(1), again("return", "Emma")], near: true
         )
         let recording = await record(engine.ask("See whether Emma is back."))
         #expect(request(on: recording)?.action == (isOrder ? "return" : nil))
@@ -91,12 +100,13 @@ extension AskEngineTests {
         #expect(fields(session) == [Form.kind, Form.pick.union(Form.kind)] + (isOrder ? [Form.part, Form.again] : []))
     }
 
-    /// Where the pick of a check failed, the other reading tells it the second
-    /// time: a question gets no choice.
-    @Test(arguments: [true, false]) func aCheckIsToldTwiceWithoutThePickToo(isOrder: Bool) async throws {
+    /// Where its pick failed, the other reading tells it the second time: a
+    /// question gets no choice.
+    @Test(arguments: [AskPickWords.Kind.wantsACheck, .tellsIt], [true, false])
+    func whatIsNearToAQuestionIsToldTwiceWithoutThePickToo(kind: AskPickWords.Kind, isOrder: Bool) async throws {
         let (engine, session, log, _) = makeKinds(
-            [told(.wantsACheck), .failure(URLError(.badServerResponse)), part(1, kind: isOrder ? "order" : "question"), again("return", "Emma")],
-            goesAndLooks: true
+            [told(kind), .failure(URLError(.badServerResponse)), part(1, kind: isOrder ? "order" : "question"), again("return", "Emma")],
+            near: true
         )
         let answer = try #require(await record(engine.ask("See whether Emma is back.")).answer)
         #expect(answer.choices?.map(\.title) == (isOrder ? ["Mark as Returned: Emma"] : nil))

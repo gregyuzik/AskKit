@@ -524,12 +524,13 @@ nonisolated struct DemoDomain: AskDomain {
 
     /// What the reader can ask the chat to do. Each card is one of these
     /// actions, which AskKit runs and takes back through the list. And what
-    /// they may well ask for that the library can't do.
+    /// they may well ask for that the library can't do. Much of it writes down
+    /// what they report: "Go is back with me", "I got Abbey Road in May".
     var chatActions: AskChatActions? {
         AskChatActions(actions.all, uncovered: [
             AskUncoveredAction("sell", guide: "sell or give away something they own"),
             AskUncoveredAction("buy", guide: "buy or order something new")
-        ])
+        ], writesDown: true)
     }
 
     /// The folder under Application Support that AskKit keeps the library's

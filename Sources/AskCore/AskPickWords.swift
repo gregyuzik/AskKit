@@ -37,11 +37,23 @@ nonisolated enum AskPickWords {
         case wantsACheck = "wants_a_check"
         case asksHow = "asks_how"
         case asksSomething = "asks_something"
+        /// Only in an app that writes things down (`AskChatActions.writesDown`),
+        /// and last, since ahead of the questions it took more of them. Close to
+        /// a question on the same thing, so told again as the one before is.
+        case tellsIt = "tells_it"
 
-        var isOrder: Bool { self == .wantsItDone || self == .wantsACheck }
+        var isOrder: Bool { self != .asksHow && self != .asksSomething }
 
         /// Those a request to a chat with `actions` can be.
-        static func all(in actions: AskChatActions) -> [Kind] { allCases.filter { $0 != .wantsACheck || actions.goesAndLooks } }
+        static func all(in actions: AskChatActions) -> [Kind] {
+            allCases.filter { kind in
+                switch kind {
+                case .wantsACheck: actions.goesAndLooks
+                case .tellsIt: actions.writesDown
+                default: true
+                }
+            }
+        }
 
         /// What it is, in a line. The examples are few and no app's: the model
         /// "may start to repeat your example" where one is long or complex
@@ -58,6 +70,8 @@ nonisolated enum AskPickWords {
                 "they ask how a thing is done in the app, whether they can do it or it can be done (\"can I\", \"can it\", \"is there a way\"), or what happens if they do it"
             case .asksSomething:
                 "they ask a question: how something is now (\"is it back?\", \"is it broken, or is it just me?\", \"any trouble with it?\"), what happened, when, why, or what a thing means"
+            case .tellsIt:
+                "they tell the app a fact to keep: what they did, what happened, or where or how a thing is now (\"the keys are back\", \"I paid it on Monday\", \"the spare one is upstairs\")"
             }
         }
     }

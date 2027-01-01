@@ -337,9 +337,10 @@ nonisolated extension LibraryActions {
 }
 ```
 
-Each request in words is read on the device before the chat's model sees it. A question goes on to that model as
-it always did. "Lend Dune to Ana" is an order, and becomes a card with your action on it, which the reader still
-confirms. No tool is written for any of it, and the domain's `performWithUndo(_:)` and `undo(_:of:)` run an action's
+Each request in words is read on the device before the chat's model sees it: first for what kind it is, and only an
+order then for which of your actions. A question goes on to that model as it always did, "Can I lend a book?" and "How
+do I lend one?" like any other. "Lend Dune to Ana" is an order, and becomes a card with your action on it, which the
+reader still confirms. No tool is written for any of it, and the domain's `performWithUndo(_:)` and `undo(_:of:)` run an action's
 card without a line of yours: one you write for other cards calls the list for these, as
 [below](#a-tool-that-offers-one).
 
@@ -348,7 +349,8 @@ is the card, and where they don't, the chat asks "Did you mean one of these?" wi
 the thing it found, and a last one for none of them, which the chat then answers. A day, a time or a length they said is
 on its row too, in the words of your `button:` where those say it, "Hold for 7 days: Dune", and after your title where
 they don't. Tapping one leads to its card, or to its form with what was said filled in. An order's card comes about a
-second later for it, and a question's answer no later.
+second later for it, and a question's answer no later. The chat asks as well where only one of the two makes anything of
+an order, and where both have it for a thing that nothing is called and it can be for another action.
 
 - **Give the list sections** (`AskActionSection`), of what belongs together to a reader. A list with none is read once.
 - **Give each a `guide`**, the line the second reading goes by, in English like an action's:
@@ -369,12 +371,15 @@ What the chat needs of an action:
 - **A question for what is missing.** "Lend Dune" has no borrower, so the chat asks for one. `asking(_:)` is your
   question. Without it AskKit asks its own, such as "For how long?", with the choices under it where there are
   only a few.
+- **Say so where one goes and looks**, as "Check the Waiting List" would: `AskChatActions(all, goesAndLooks: true)`.
+  "See if my copy has come in" is then an order for it. It is close to a question, so it is an order only once it has
+  been read as one twice. Leave it out where no action does, and the model has one kind less to choose from.
 - **Name what is close and can't be done.** The model has to choose from a list, and what is nearest to
   the request draws it. With "sell a book" on the list, "sell Dune" is that, and the chat says it can't be done here
   and names some of what can, or says your `line`. Each order is then checked once more beside these alone, which
   catches most of what the reading took for an action, and makes an order's card come about a second later. The second
-  reading of a long list has them on it already, so there it's checked only where that one failed. A question is read
-  once whatever you name, and with a short list and none named so is an order.
+  reading of a long list has them on it already, so there it's checked only where that one failed. A question is told
+  ahead of all this, whatever you name.
 
 Days, times, hours and lengths are read by [`AskTimeWords`](ADOPTING.md#the-rules-for-tools) from the reader's own words,
 and what reads two ways is asked. Nothing is guessed: a number or a name the reader didn't write is asked for too.
