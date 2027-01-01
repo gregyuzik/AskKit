@@ -119,9 +119,9 @@ nonisolated struct AskTitleReader: Sendable {
     /// Whether a request can be a few titles, one after another.
     enum Several: Sendable {
         case never
-        /// Where each is a card with nothing more to say. The answer to a question is
-        /// a model's to read, and no model reads this reader's orders.
-        case whereNothingIsLeftToAsk
+        /// Where each is a card once code has read what it asks for, if anything
+        /// (`AskOrderDesk.needsNoModel(_:)`). No model reads this reader's orders.
+        case whereNoModelIsNeeded
         case always
     }
 
@@ -132,7 +132,7 @@ nonisolated struct AskTitleReader: Sendable {
         switch await found(naming: &named) {
         case .one(let order): return .order(order)
         case .none where several != .never:
-            return await AskJoinedTitles(desk: desk, request: typed, named: named, progress: progress)?.request(canAsk: several == .always)
+            return await AskJoinedTitles(desk: desk, request: typed, named: named, progress: progress)?.request(canNeedAModel: several == .always)
         case .none, .unsure: return nil
         }
     }

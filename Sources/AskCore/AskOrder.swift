@@ -40,6 +40,9 @@ nonisolated struct AskOrder: Sendable {
                 && !leftOut.contains(need.name)
         }
     }
+    /// Whether code can read the answer to all that there has to be before its card
+    /// (`AskAnswerReader`).
+    var isAnsweredByCode: Bool { open.allSatisfy { $0.isOptional && !$0.clearsWhenLeftOut || $0.isAnsweredByCode } }
     /// One card does it to more than one thing: "delete Jaws and Dune" is one
     /// change where the action takes a list.
     var isForSeveralThings: Bool { values.values.contains { if case .list(let ids) = $0 { ids.count > 1 } else { false } } }
@@ -119,6 +122,13 @@ nonisolated enum AskOrderStep: Sendable {
     case cannot(String)
 
     var isQuestion: Bool { if case .asks = self { true } else { false } }
+
+    /// Whether it asks for a value, and code can read the answer to that and to all
+    /// that is asked after it: no model is needed on the way to the card.
+    var isAnsweredByCode: Bool {
+        guard case .asks(let question) = self, case .value(_, of: let order) = question.subject else { return false }
+        return order.isAnsweredByCode
+    }
 }
 
 /// Takes an order from what the pick made of it to its card. Code does all of
@@ -218,16 +228,17 @@ nonisolated struct AskOrderDesk: Sendable {
         }
     }
 
-    /// Whether `titled` comes to its card with nothing to ask of the reader, and
-    /// would once it can be done, where it can't now: "Emma is back and lend Emma"
-    /// has the borrower still to ask for.
-    nonisolated(nonsending) func leavesNothingToAsk(_ titled: AskTitledOrder) async -> Bool {
+    /// Whether `titled` comes to its card with no model, code reading the answer to
+    /// all it asks for, and would once it can be done, where it can't now: "Emma is
+    /// back and lend Emma" has the borrower still to ask for.
+    nonisolated(nonsending) func needsNoModel(_ titled: AskTitledOrder) async -> Bool {
         switch try? await take(titled) {
         case .card: return true
-        case .asks, nil: return false
+        case .asks(let question): return AskOrderStep.asks(question).isAnsweredByCode
+        case nil: return false
         case .says, .unfound, .cannot:
-            guard case .action(let order, let about) = titled.what else { return true }
-            return !order.open.contains { $0.name != about?.need.name && (!$0.isOptional || $0.clearsWhenLeftOut) }
+            guard case .action(let order, _) = titled.what else { return true }
+            return order.isAnsweredByCode
         }
     }
 
@@ -723,6 +734,10 @@ nonisolated extension AskAnyNeed {
     }
 
     var takesSeveral: Bool { if case .things = kind { true } else { false } }
+
+    /// Whether code can read every answer to it (`AskAnswerReader`). A text can be
+    /// any words, and what can be taken away is answered with "none" too.
+    var isAnsweredByCode: Bool { !isText && !clearsWhenLeftOut && (!isThing || canBeFound) }
 
     var isThing: Bool {
         switch kind {

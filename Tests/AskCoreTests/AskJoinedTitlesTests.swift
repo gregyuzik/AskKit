@@ -71,33 +71,41 @@ import Testing
                 #expect(await read(request + ".", in: list, locale: locale) == parts, "“\(request).”")
                 #expect(await read(request, in: list, locale: locale, several: .never) == nil)
                 // None of them leaves anything to ask.
-                #expect(await read(request, in: list, locale: locale, several: .whereNothingIsLeftToAsk) == parts)
+                #expect(await read(request, in: list, locale: locale, several: .whereNoModelIsNeeded) == parts)
             }
         }
     }
 
-    /// Where the answer to a question isn't read, one title that leaves something to
-    /// ask leaves all of them as they are, first or last, by itself or with a few
-    /// names in its place. One with that said is told as the others are.
+    /// Where no order is read, one title that has a text to ask for leaves all of them
+    /// as they are, first or last, by itself or with a few names in its place. One
+    /// whose answer code can read is told as those that ask for nothing are.
     @Test(arguments: Titles.wordings) func oneThatLeavesSomethingToAskIsTakenApartOnlyWhereItCanBe(_ wording: Wording) async {
         let all = Titles.things([wording.title, wording.other]), locale = wording.locale
-        let list = AskActionList {
-            Titles.action("lend", needs: .all(Titles.book(all), .text("borrower"))) { "\(Titles.title($0.0, all)): \($0.1)" }.titled { wording.says(wording.lend, $0) }
-            Titles.action("back", needs: Titles.book(all)) { wording.says(wording.back, Titles.title($0, all)) }
-            Titles.action("hold", needs: .all(Titles.book(all), Titles.days)) {
-                wording.says(wording.hold, Titles.title($0.0, all), Titles.shown($0.1, wording.locale))
+        func lend<Input: Sendable>(_ need: AskNeed<Input>) -> AskAction<(String, Input), Never> {
+            Titles.action("lend", needs: .all(Titles.book(all), need)) { "\(Titles.title($0.0, all)): \($0.1)" }.titled { wording.says(wording.lend, $0) }
+        }
+        func list<Input: Sendable>(_ need: AskNeed<Input>) -> AskActionList {
+            AskActionList {
+                lend(need)
+                Titles.action("back", needs: Titles.book(all)) { wording.says(wording.back, Titles.title($0, all)) }
+                Titles.action("hold", needs: .all(Titles.book(all), Titles.days)) {
+                    wording.says(wording.hold, Titles.title($0.0, all), Titles.shown($0.1, wording.locale))
+                }
             }
         }
+        let withAText = list(.text("borrower")), withAnHour = list(.time("at"))
         let lend = wording.says(wording.lend), back = wording.says(wording.back, wording.other)
         let hold = wording.says(wording.hold, nil, Titles.shown(.seconds(3 * 86_400), locale))
         for (parts, isWhole) in [([lend, back], true), ([back, lend], true), ([hold, back], false)] {
             let request = Self.joined(parts, locale)
-            #expect(await read(request, in: list, locale: locale) == parts, "“\(request)”")
-            #expect(await read(request, in: list, locale: locale, several: .whereNothingIsLeftToAsk) == (isWhole ? nil : parts), "“\(request)”")
+            #expect(await read(request, in: withAText, locale: locale) == parts, "“\(request)”")
+            #expect(await read(request, in: withAText, locale: locale, several: .whereNoModelIsNeeded) == (isWhole ? nil : parts), "“\(request)”")
         }
+        #expect(await read(Self.joined([back, lend], locale), in: withAnHour, locale: locale, several: .whereNoModelIsNeeded) == [back, lend])
         let names = Self.joined([wording.title, wording.other], locale)
-        #expect(await read(wording.says(wording.lend, names), in: list, locale: locale, several: .whereNothingIsLeftToAsk) == nil)
-        #expect(await read(wording.says(wording.back, names), in: list, locale: locale, several: .whereNothingIsLeftToAsk)?.count == 2)
+        #expect(await read(wording.says(wording.lend, names), in: withAText, locale: locale, several: .whereNoModelIsNeeded) == nil)
+        #expect(await read(wording.says(wording.back, names), in: withAText, locale: locale, several: .whereNoModelIsNeeded)?.count == 2)
+        #expect(await read(wording.says(wording.lend, names), in: withAnHour, locale: locale, several: .whereNoModelIsNeeded)?.count == 2)
     }
 
     /// One title with two names in its place, or three, and with a length that is

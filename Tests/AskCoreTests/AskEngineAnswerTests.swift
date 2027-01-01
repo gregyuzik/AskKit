@@ -36,12 +36,17 @@ extension AskEngineTests {
     /// An engine for those, whose on-device model fills in `forms`.
     private func makeAnswerEngine(
         _ forms: [Result<String, any Error>] = [], states: [AskTierState] = [.serving(.onDevice)], reading: AskOrderReading = .always,
-        readsTitles: Bool = true, answer: AskAnswer<FakeRow>? = nil, clock: TestClock = TestClock(), books: BookActions? = nil
+        readsTitles: Bool = true, readsSeveral: Bool = false, answer: AskAnswer<FakeRow>? = nil, clock: TestClock = TestClock(),
+        books: BookActions? = nil, list: AskActionList? = nil, locale: String? = nil
     ) -> (engine: AskEngine<FakeDomain>, session: FakeSession, log: FakeLogSink, seam: FakeSeam) {
         var domain = FakeDomain()
         domain.deterministic = answer
-        domain.chatActions = AskChatActions(Self.keeping(books ?? BookActions()), readsOrders: reading, readsTitles: readsTitles)
-        let (engine, seam, log) = makeEngine(domain: domain, states: states, clock: clock, warmsBetweenTurns: false)
+        domain.chatActions = AskChatActions(
+            list ?? Self.keeping(books ?? BookActions()), readsOrders: reading, readsTitles: readsTitles, readsSeveral: readsSeveral
+        )
+        let (engine, seam, log) = makeEngine(
+            domain: domain, states: states, clock: clock, warmsBetweenTurns: false, locale: locale.map(Locale.init(identifier:))
+        )
         for tier in [AskTier.onDevice, .privateCloud] {
             seam.session(for: tier).seeds.withLock { $0 = true }
             seam.session(for: tier).script(grounded("Three of them."))
@@ -185,7 +190,167 @@ extension AskEngineTests {
         #expect(request(on: await record(engine.ask("well, 2 hours will do")))?.action == "keep")
     }
 
+    // MARK: - Where no order is read
+
+    /// A title for each kind of value, with what is asked in its place.
+    nonisolated private static func oneOfEach(_ books: BookActions) -> AskActionList {
+        func action<Input: Sendable>(_ word: String, _ need: AskNeed<Input>) -> AskAction<(String, Input), String> {
+            books.action(word.lowercased(), word, needs: .all(books.book, need.asking("\(word)?"))) { "\(word): \($0.0), \($0.1)" }.titled { "\(word) \($0)" }
+        }
+        let shelves = AskTitleReaderTests.things(["Sci-Fi", "Poetry"])
+        return AskActionList {
+            action("Keep", .length("value", in: .seconds(3_600) ... .seconds(30 * 86_400)))
+            action("Hold", .length("value", oneOf: [.seconds(3_600), .seconds(7_200)]))
+            action("Count", .number("value", in: 1...9))
+            action("Book", .day("value"))
+            action("Ring", .time("value"))
+            action("Hush", .hours("value"))
+            action("Read", .onOff("value"))
+            action("Change", .choice("value", Mode.allCases) { $0.rawValue })
+            action("Tag", .choices("value", Mode.allCases) { $0.rawValue })
+            action("Shelve", AskNeed<String>.thing("value").found { $0.matches(among: shelves) })
+            action("Lend", .text("value", upTo: 20))
+            action("Price", AskNeed<Int?>.optional(.number("value", in: 1...9), clearsWhenLeftOut: true))
+            books.action("sign", "Sign", needs: .all(books.book, .length("for", in: .seconds(3_600) ... .seconds(86_400)), .line("name"))) { "\($0)" }
+                .titled { "Sign \($0)" }
+            books.action("return", "Mark as Returned", needs: books.book) { "\($0) is back" }.titled { "\($0) is back" }
+        }
+    }
+
+    /// Each kind of value is asked for and read by code alone, in every language, with
+    /// a model and without one. What is near to an answer is the chat's model's, and
+    /// without one it is asked again.
+    @Test(arguments: AskAnswerReaderTests.wordings, [true, false])
+    func whatCodeCanReadIsAskedInEveryLanguage(_ wording: AskAnswerReaderTests.Wording, hasAModel: Bool) async {
+        let two = AskActionValue.length(.seconds(7_200))
+        let cases: [(word: String, near: [String], replies: [String], value: AskActionValue)] = [
+            ("Keep", wording.notTwoHours + [wording.twoHours[0] + "?", wording.request], wording.twoHours, two),
+            ("Hold", [wording.notTwoHours[0]], [wording.twoHours[0]], two),
+            ("Count", ["4?", "400", wording.twoHours[0]], ["4", wording.four], .number(4)),
+            ("Book", wording.notSaturday, [wording.march3], .text("2031-03-03")),
+            ("Ring", [wording.night, wording.nine[0] + "?"], wording.nine, .text("21:00")),
+            ("Hush", [wording.nine[0]], [wording.night], .text("22:00-07:00")),
+            ("Read", [wording.on[0] + "?", wording.request], wording.on, .flag(true)),
+            ("Read", ["4"], wording.off, .flag(false)),
+            ("Change", ["not plain", "Plain?"], ["plain", "Plain."], .text("Plain")),
+            ("Tag", ["not plain"], ["plain"], .list(["Plain"])),
+            ("Shelve", ["Sci-Fi?", "the Poetry one"], ["sci-fi"], .text("b0"))
+        ]
+        for (word, near, replies, value) in cases {
+            let states = [hasAModel ? AskTierState.serving(.onDevice) : .down(.onDevice, .modelNotReady)]
+            let (engine, session, log, _) = makeAnswerEngine(states: states, reading: .never, list: Self.oneOfEach(BookActions()), locale: wording.locale)
+            for reply in replies {
+                let asked = await record(engine.ask("\(word) Dune"))
+                #expect(asked.answer?.text == "\(word)?" && asked.answer?.asksBack == true && asked.tiers.isEmpty)
+                #expect(request(on: await record(engine.ask(reply)))?.values == ["book": .text("dune"), "value": value], "“\(reply)” to “\(word)?”")
+            }
+            #expect(session.prompts.withLock { $0 }.isEmpty && log.picks.withLock { $0 }.map(\.isByTitle) == replies.flatMap { _ in [true, false] })
+            for reply in near {
+                _ = await record(engine.ask("\(word) Dune"))
+                let recording = await record(engine.ask(reply))
+                #expect(recording.error == nil && recording.answer?.text == (hasAModel ? "Three of them." : "\(word)?"), "“\(reply)” to “\(word)?”")
+                #expect(session.prompts.withLock { $0 }.last?.contains(reply) == (hasAModel ? true : nil))
+            }
+            #expect(session.formPrompts.withLock { $0 }.isEmpty)
+        }
+    }
+
+    /// The chat's model has the thread and the answer, and its card has to say what
+    /// that does.
+    @Test(arguments: AskAnswerReaderTests.wordings) func aCardSaysWhatTheAnswerDoesInEveryLanguage(_ wording: AskAnswerReaderTests.Wording) async throws {
+        let (engine, session, _, _) = makeAnswerEngine(reading: .never, list: Self.oneOfEach(BookActions()), locale: wording.locale)
+        let two: [String: AskActionValue] = ["book": .text("dune"), "value": .length(.seconds(7_200))]
+        for (values, isSaid) in [(two.merging(["value": .length(.seconds(14_400))]) { $1 }, false), (two, true)] {
+            _ = await record(engine.ask("Keep Dune"))
+            session.script(try Self.offers(values))
+            let recording = await record(engine.ask(wording.twoHours[0] + " xyz"))
+            #expect(request(on: recording)?.values == (isSaid ? two : nil))
+            #expect(recording.error == nil && (isSaid || recording.answer?.text == "Keep?"))
+        }
+        // Asked again, it can be answered.
+        session.script(try Self.offers(two.merging(["value": .length(.seconds(14_400))]) { $1 }))
+        _ = await record(engine.ask("Keep Dune"))
+        _ = await record(engine.ask(wording.twoHours[0] + " xyz"))
+        #expect(request(on: await record(engine.ask(wording.twoHours[0])))?.values == two)
+        #expect(session.formPrompts.withLock { $0 }.isEmpty)
+    }
+
+    /// Two values in a row, and a request of its own in place of one: a title, one that
+    /// asks among them, or the chat's.
+    @Test(arguments: [true, false]) func aNewRequestTakesTheAnswersPlace(hasAModel: Bool) async {
+        let states = [hasAModel ? AskTierState.serving(.onDevice) : .down(.onDevice, .modelNotReady)]
+        let (engine, session, _, _) = makeAnswerEngine(states: states, reading: .in("ja"), locale: "fr_FR")
+        _ = await record(engine.ask("Keep Dune"))
+        #expect(request(on: await record(engine.ask("Emma is back")))?.action == "return")
+        _ = await record(engine.ask("Keep Dune"))
+        #expect(await record(engine.ask("Keep Emma")).answer?.text == "For how long?")
+        #expect(await record(engine.ask("pendant 2 heures")).answer?.text == "How many?")
+        #expect(request(on: await record(engine.ask("trois")))?.values == ["book": .text("emma"), "for": .length(.seconds(7_200)), "copies": .number(3)])
+        #expect(session.prompts.withLock { $0 }.isEmpty)
+        // A question ends it, where somebody can answer that.
+        _ = await record(engine.ask("Keep Dune"))
+        #expect(await record(engine.ask("Qu’est-ce qui est prêté ?")).answer?.text == (hasAModel ? "Three of them." : "For how long?"))
+        #expect(await record(engine.ask("2 heures")).answer?.text == (hasAModel ? "Three of them." : "How many?"))
+        #expect(session.formPrompts.withLock { $0 }.isEmpty)
+    }
+
+    /// A text can be any words, and what can be taken away is answered with "none" too:
+    /// a title that needs either by the end is the chat's from the start.
+    @Test(arguments: ["Lend Dune", "Sign Dune", "Price Dune"]) func whatCodeCantReadIsNotAsked(request: String) async {
+        let (engine, session, log, seam) = makeAnswerEngine(reading: .never, list: Self.oneOfEach(BookActions()), locale: "fr_FR")
+        #expect(await record(engine.ask(request)).answer?.text == "Three of them.")
+        #expect(session.prompts.withLock { $0 }.count == 1 && log.picks.withLock { $0 }.map(\.outcome) == [.skipped(.language)])
+        seam.set([.down(.onDevice, .modelNotReady)])
+        #expect(await record(engine.ask(request)).askError == .modelUnavailable(.modelNotReady))
+    }
+
+    /// The app's own answer to such a title is still the app's.
+    @Test func theAppsOwnAnswerComesFirst() async {
+        let (engine, _, _, _) = makeAnswerEngine(reading: .never, answer: AskAnswer(text: "From the app."))
+        #expect(await record(engine.ask("Keep Dune")).answer?.text == "From the app.")
+    }
+
+    /// Several changes: the first is asked about, and the next waits for its card. One
+    /// that needs a text leaves all of them to the chat.
+    @Test(arguments: ["Keep Dune et keep Emma", "Keep Dune et Emma"]) func severalAreAskedAboutOneByOne(both: String) async {
+        func further(_ recording: TurnRecording) -> [AskFurtherChanges] {
+            recording.events.compactMap { if case .furtherChanges(let further) = $0 { further } else { nil } }
+        }
+        let (engine, session, log, seam) = makeAnswerEngine(
+            states: [.down(.onDevice, .modelNotReady)], reading: .never, readsSeveral: true, list: Self.oneOfEach(BookActions()), locale: "fr_FR"
+        )
+        let first = await record(engine.ask(both)), next = further(first).first?.next ?? []
+        #expect(first.answer?.text == "Keep?" && next.map { $0.lowercased() } == ["keep emma"])
+        let card = await record(engine.ask("2 heures"))
+        #expect(request(on: card)?.values["book"] == .text("dune") && further(card).first?.next == next)
+        #expect(await record(engine.ask(change: next.first ?? "", before: nil, scope: nil, undoable: nil)).answer?.text == "Keep?")
+        #expect(request(on: await record(engine.ask("1 heure")))?.values == ["book": .text("emma"), "value": .length(.seconds(3_600))])
+        #expect(log.picks.withLock { $0 }.map(\.outcome) == [.several(2), .order("keep"), .skipped(.choice), .order("keep"), .skipped(.choice)])
+        seam.set([.serving(.onDevice)])
+        #expect(further(await record(engine.ask("Keep Dune et lend Emma"))).isEmpty)
+        #expect(session.prompts.withLock { $0 }.count == 1 && session.formPrompts.withLock { $0 }.isEmpty)
+    }
+
     // MARK: - Turned off
+
+    /// Where orders are read a title that asks still needs the model that reads them.
+    @Test func whereOrdersAreReadNothingIsAskedWithoutAModel() async {
+        let (engine, _, _, _) = makeAnswerEngine(states: [.down(.onDevice, .modelNotReady)])
+        #expect(await record(engine.ask("Keep Dune")).askError == .modelUnavailable(.modelNotReady))
+    }
+
+    /// The chat's model is told of what was asked in the words it always was: those it
+    /// gets where orders are read and this is no answer.
+    @Test func noPromptSaysAnythingElse() async {
+        func prompts(_ reading: AskOrderReading) async -> (session: [String], forms: Int) {
+            let (engine, session, _, _) = makeAnswerEngine([aQuestion], reading: reading, locale: "en_US")
+            _ = await record(engine.ask("Keep Dune"))
+            #expect(await record(engine.ask("What is lent?")).answer?.text == "Three of them.")
+            return (session.prompts.withLock { $0 }, session.formPrompts.withLock { $0 }.count)
+        }
+        let (unread, read) = (await prompts(.never), await prompts(.always))
+        #expect(unread.session == read.session && unread.session.count == 1 && (unread.forms, read.forms) == (0, 1))
+    }
 
     /// With no order read and no title, nothing is ever asked, and every request is
     /// the session's, word for word.

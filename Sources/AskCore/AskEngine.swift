@@ -843,8 +843,7 @@ public actor AskEngine<Domain: AskDomain> {
         //    card's own title, word for word. Code tells each, so it waits for no
         //    tier, and is a card where none can serve. Before the app's own answer,
         //    which would otherwise have to tell them too, so as to leave them
-        //    alone. A title that leaves something to ask goes on to 4, for where no
-        //    order is read.
+        //    alone. A title that leaves something to ask comes after that answer.
         if let answered = try await answer(in: turn) {
             log.pick(answered.report)
             return settle(answered.step, of: turn)
@@ -895,6 +894,14 @@ public actor AskEngine<Domain: AskDomain> {
             if mode.joinsThread { asked = nil }
             continuation.yield(.answer(held.replacing(basis: held.basis ?? setup.basis(for: held))))
             return
+        }
+
+        //    Then a title's question, for a reader no order is read for, where code can
+        //    read all of the answers (`AskOrderStep.isAnsweredByCode`): it waits for no
+        //    tier either. Any other goes on to 4.
+        if let titled, titled.step.isAnsweredByCode, domain.chatActions?.readsOrders(in: setup.locale) == false {
+            log.pick(titled.report)
+            return settle(titled.step, of: turn)
         }
 
         // 3. Who can serve, from ONE read, inside the turn's deadline: the read

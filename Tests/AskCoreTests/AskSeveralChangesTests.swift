@@ -111,10 +111,10 @@ extension AskEngineTests {
         #expect(further(await record(silent.ask(both))).isEmpty && outcomes(skips) == [.skipped(.language)])
     }
 
-    /// Where no order is read a request is still taken apart, each part a card with
-    /// nothing left to ask. Where one would ask, now or once the one before it is
-    /// done, the chat has all of it, in the reader's words.
-    @Test(arguments: [AskOrderReading.never, .in("ja")]) func whereNoOrderIsReadEachHasToBeComplete(reading: AskOrderReading) async {
+    /// Where no order is read a request is still taken apart, where code can read all
+    /// that its parts ask for. Where one would ask for a text, now or once the one
+    /// before it is done, the chat has all of it, in the reader's words.
+    @Test(arguments: [AskOrderReading.never, .in("ja")]) func whereNoOrderIsReadNoneMayAskForAText(reading: AskOrderReading) async {
         let locale = Locale(identifier: "en_US")
         let (engine, session, log) = makeSeveral(reading: reading, locale: locale)
         let first = await record(engine.ask("Emma is back and rate Dune 4"))
@@ -126,7 +126,10 @@ extension AskEngineTests {
         // One that can't be done says so.
         #expect(further(await record(engine.ask("Emma is back and Dune is back"))) == [AskFurtherChanges(next: ["Dune is back"])])
 
-        for whole in ["Emma is back and rate Dune", "Rate Dune and Emma is back", "Emma is back and lend Emma", "Rate Dune and Emma"] {
+        for (both, next) in [("Emma is back and rate Emma", "rate Emma"), ("Rate Dune and Emma is back", "Emma is back"), ("Rate Dune and Emma", "Rate Emma")] {
+            #expect(further(await record(engine.ask(both))) == [AskFurtherChanges(next: [next])], "“\(both)”")
+        }
+        for whole in ["Emma is back and lend Dune", "Lend Dune and Emma is back", "Emma is back and lend Emma", "Lend Dune and The Hobbit"] {
             let (engine, session, log) = makeSeveral(reading: reading, locale: locale)
             let recording = await record(engine.ask(whole))
             #expect(recording.answer?.text == "Three of them." && further(recording).isEmpty && outcomes(log) == [.skipped(.language)])

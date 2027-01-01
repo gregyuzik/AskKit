@@ -54,7 +54,8 @@ hand-offs say that they were opened, as before.
   titles your cards have, in the language your app runs in, and only if all of it is one: a word more, a question mark or
   two things of that name, and the model reads it as before. `AskAction.titled(_:)` gives the title people type to an
   action whose card says more, "Lend Dune" for "Lend Dune to Ana". It works with no on-device model and where
-  `readsOrders` leaves the reader's language out. `AskPickReport.isByTitle`, and a record's `pick`, say that an order was
+  `readsOrders` leaves the reader's language out. What such a card still needs is asked for there too, "For how long?",
+  where code can read every answer: anything but a text and a value that can be taken away. `AskPickReport.isByTitle`, and a record's `pick`, say that an order was
   read so.
 - **An answer to what the chat asked for needs no model where it is that value and no more**
   ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)): "2 hours" or "for 2 hours" to "For how long?", a number, a day, a
@@ -72,7 +73,7 @@ hand-offs say that they were opened, as before.
   (`readsTitles`): "Put Dune on hold and lend Emma", or "Lend Dune, Emma and Persuasion". No model tells them: what joins
   them is what Foundation joins a list with in the reader's language, a comma of any script, and in Japanese と and in
   Korean 와, 과 and 하고 after a name. Anything else in the request leaves it to be read as one order, as before. Where `readsOrders` leaves the
-  reader's language out it works for titles that leave nothing to ask. The first card says what is still to come, and the
+  reader's language out it works for titles that need no model: none of them may ask for a text. The first card says what is still to come, and the
   next comes once the reader has said yes or no to it. Each has its own yes and its own Undo. Something else asked in
   between ends the rest, and the thread says what was left out, as it does for those past the third. A thread drawn over
   `AskEngine` hears of them in `AskTurnEvent.furtherChanges(_:)` (`AskFurtherChanges`) and asks for each with

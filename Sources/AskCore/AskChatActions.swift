@@ -39,8 +39,11 @@ nonisolated public struct AskChatActions: Sendable {
     /// app's own answer (`AskDomain.deterministicAnswer(for:)`).
     ///
     /// **Whatever `readsOrders` says**, and with no model on the device, since
-    /// none reads it. Only what a card still needs, such as who it is lent to,
-    /// takes one, so that is asked where requests are read.
+    /// none reads it. What a card still needs is asked there too, "For how long?",
+    /// where code can read the answer to all of it: any value but a text. A title
+    /// that needs a text, such as who it is lent to, is asked about where requests
+    /// are read, and so is one with a value that can be taken away
+    /// (`AskNeed.optional(_:clearsWhenLeftOut:)`), since "none" is an answer too.
     public let readsTitles: Bool
     /// Whether one of the actions goes and looks at how something is, as
     /// "Check the Waiting List" does, so that "see if my hold has come in" is
@@ -63,7 +66,7 @@ nonisolated public struct AskChatActions: Sendable {
     /// **Only where all of it is titles of the app's cards** (`readsTitles`, which
     /// this needs), joined as a list is in the reader's language or by a comma, and
     /// told with no model. So it works where `readsOrders` leaves their language out too, for
-    /// titles that leave nothing to ask. With a name in it that is any words, "Lend
+    /// titles that are asked about there. With a name in it that is any words, "Lend
     /// Dune to Ana and rate Emma", a request is read as one order, as it is where
     /// this is off: the chat takes up the first and says that its card is for one
     /// change. An action that takes several things (`AskNeed.things(_:upTo:)`) has
@@ -127,6 +130,10 @@ nonisolated public struct AskChatActions: Sendable {
         self.writesDown = writesDown
         self.readsSeveral = readsSeveral
     }
+
+    /// Whether a request is read for an order where the reader uses `locale`, or the
+    /// device's own.
+    func readsOrders(in locale: Locale?) -> Bool { readsOrders.covers((locale ?? .current).language) }
 
     /// The list that has the action with this id: the reader's own first.
     package func holding(_ id: String) -> AskActionList { list[id] == nil && words[id] != nil ? words : list }
