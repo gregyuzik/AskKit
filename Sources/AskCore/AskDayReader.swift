@@ -150,7 +150,8 @@ nonisolated struct AskDayReader {
         let between = min(date.upperBound, weekday.upperBound)..<max(date.lowerBound, weekday.lowerBound)
         return between.count <= 2 && between.allSatisfy { index in
             if case .mark(let mark) = tokens[index].kind { return !AskTimeText.dashes.contains(mark) }
-            return tokens[index].word.map { $0.count <= 3 } == true && !lexicon.says([.to, .and, .or], at: index, in: tokens)
+            return tokens[index].word.map { $0.count <= 3 || AskDateReader.dayWords.contains($0) } == true
+                && !lexicon.says([.to, .and, .or], at: index, in: tokens)
         }
     }
 

@@ -43,15 +43,19 @@ nonisolated struct AskDateReader {
     private func named(at index: Int, from start: Int) -> Found? {
         let matches = lexicon.months.matches(at: index, in: tokens)
         guard let count = matches.first?.count, let month = matches.first?.value.month else { return nil }
-        let isLeading = matches.contains { $0.count == count && $0.value.leadsDay }
-        let after = isLeading ? dayAfter(index + count) : nil
+        // Where the day comes first, one after the month is it with a year after
+        // that: "mayo 12, 2027".
+        let next = dayAfter(index + count)
+        let isLeading = matches.contains { $0.count == count && $0.value.leadsDay } || next.flatMap { yearAfter($0.range.upperBound) } != nil
+        let after = isLeading ? next : nil
         // The 9 of "at 9 January 3" is an hour.
         let before = dayBefore(index).flatMap { day in
             day.range.lowerBound < start || after != nil && says([.at], endingAt: day.range.lowerBound) ? nil : day
         }
-        guard let day = after ?? before else {
-            // French's "sept" is seven too.
-            guard isBesideNumber(index, count: count), matches.contains(where: { !$0.value.isShort }) else { return nil }
+        // French's "sept" is seven too.
+        let isMonth = matches.contains { !$0.value.isShort }
+        guard let day = after ?? before ?? (isMonth ? next : nil) else {
+            guard isBesideNumber(index, count: count), isMonth else { return nil }
             return Found(range: index..<index + count, dates: [], isUnsure: true, isNamed: true)
         }
 
@@ -67,14 +71,8 @@ nonisolated struct AskDateReader {
         let isOtherWord = Self.monthsThatAreWords.contains(tokens[index].word ?? "") && isUnknownWord(at: range.upperBound)
         var dates = [DateComponents(year: year, month: month, day: day.value)]
         if after != nil, let before { dates.append(DateComponents(year: year, month: month, day: before.value)) }
-        let isUnsure = dates.count > 1 || day.isOneOfSeveral || isOtherWord || !isLikely(year)
+        let isUnsure = after == nil && before == nil || dates.count > 1 || day.isOneOfSeveral || isOtherWord || !lexicon.isLikely(year)
         return Found(range: range, dates: dates, isUnsure: isUnsure, isNamed: true)
-    }
-
-    /// Whether `year` is one people name in the calendar. The 2200 of "January 3
-    /// 2200" is an hour, and Thai's 2570 is 2027 in another calendar.
-    private func isLikely(_ year: Int?) -> Bool {
-        year.map { !lexicon.isGregorian || (1900...2199).contains($0) } ?? true
     }
 
     private struct Day {
@@ -117,10 +115,12 @@ nonisolated struct AskDateReader {
         return value
     }
 
-    /// The year after a day and its month: "January 3, 2027", "3 de enero de 2027".
+    /// The year after a day and its month: "January 3, 2027", "3 de enero del
+    /// 2027", "3 tháng 1 năm 2027".
     private func yearAfter(_ index: Int) -> (year: Int, end: Int)? {
         guard index < tokens.count else { return nil }
-        let isLinked = [.mark(","), .mark("،")].contains(tokens[index].kind) || Self.dayLinks.contains(tokens[index].word ?? "")
+        let word = tokens[index].word ?? ""
+        let isLinked = [.mark(","), .mark("،")].contains(tokens[index].kind) || Self.dayLinks.contains(word) || Self.yearLinks.contains(word)
         let start = isLinked ? index + 1 : index
         return year(at: start).map { ($0, start + 1) }
     }
@@ -134,6 +134,11 @@ nonisolated struct AskDateReader {
     }
 
     private static let dayLinks: Set<String> = ["of", "de"]
+    /// What stands between a date and its year alone: Spanish's and Italian's "of
+    /// the", and "year" in Vietnamese, Indonesian, Czech, Thai and Arabic.
+    private static let yearLinks: Set<String> = ["del", "năm", "tahun", "roku", "ปี", "عام", "سنة"]
+    /// "Day" and "date" ahead of a date, in Vietnamese and Indonesian.
+    static let dayWords: Set<String> = ["ngày", "tanggal"]
     private static let dayCounters: Set<String> = ["日", "号", "號", "일"]
     private static let yearCounters: Set<String> = ["年", "년"]
     private static let monthsThatAreWords: Set<String> = ["may", "march"]
@@ -149,7 +154,7 @@ nonisolated struct AskDateReader {
             // A period stands in no date that starts with its month.
             let orders = isYearFirst ? [false] : mark == "." ? [true] : [isDayFirst, !isDayFirst]
             let dates = Self.dates(first, second, orders, year: year)
-            return Found(range: index..<index + 1, dates: dates, isUnsure: dates.count != 1 || !isLikely(year))
+            return Found(range: index..<index + 1, dates: dates, isUnsure: dates.count != 1 || !lexicon.isLikely(year))
         // "24/7" is all the time, and "1/2 hour" half of one.
         case .pair(let first, _, "/", let second, _) where (first, second) != (24, 7) && !isAmount(at: index + 1):
             let dates = Self.dates(first, second, [isDayFirst, !isDayFirst])

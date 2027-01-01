@@ -1586,8 +1586,11 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    for one the model came up with, it asks which they mean.
 3. **The values.** One more generation (`AskValueForm`) fills in what the action still needs, on a form with that
    action's needs alone and every field optional, so the model has no other field to fill by mistake. A day, a
-   time, hours or a length comes back as the reader's words, and `AskTimeWords` reads them. A number the reader
-   didn't write is one the model made up, and is asked for.
+   time, hours or a length comes back as the reader's words, and `AskTimeWords` reads them. A day can come back with
+   less of it than they wrote, "May 12" of "I bought it on May 12 2024", so it is looked for in the request too, and the
+   date it is part of there is the one. The days are compared and not the words: in "the 2019 pressing, bought May 12"
+   the year is no part of a date, and a date on another day says nothing of this one. A number the reader didn't write
+   is one the model made up, and is asked for.
 4. **What is missing or can't be told is asked**, with the choices under the question where there are a few. What
    was asked is kept in memory for the next request, which can answer it or be about something else. Only the actions
    a request was offered as are kept with the answer, so a chat opened again can still be told which.

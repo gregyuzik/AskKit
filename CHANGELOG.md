@@ -29,9 +29,10 @@ hand-offs say that they were opened, as before.
   [docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). A domain gives its `AskActionList`, and each request is read on the
   device before the chat's model gets it: a question goes on as before, and "lend Dune to Ana" becomes a card with
   that action on it. AskKit finds the thing by the app's own lookup (`AskNeed.found(by:)`), reads days, times and
-  lengths from the reader's words, asks for what they left out (`AskNeed.asking(_:)`), and says so where the chat
-  can't do it (`AskUncoveredAction`) rather than offer what comes closest. "Undo that" and "undo everything" are one
-  card that names the last change still standing, or all of this chat's (`AskProposal.undoes`), and a yes to it undoes
+  lengths from the reader's words, a day with the year they wrote, asks for what they left out
+  (`AskNeed.asking(_:)`), and says so where the chat can't do it (`AskUncoveredAction`) rather than offer what comes
+  closest. "Undo that" and "undo everything" are one card that names the last change still standing, or all of this
+  chat's (`AskProposal.undoes`), and a yes to it undoes
   them newest first. It needs the on-device model. A domain that gives none runs no extra generation and works as
   before, as do the tools a domain offers cards with.
 - **Everything the chat can do, as a list to choose from, with no model**
@@ -183,7 +184,8 @@ hand-offs say that they were opened, as before.
   `AskReading` keeps what wasn't said apart from what can't be told, with every reading of the latter, so "at 9"
   is 9:00 and 21:00 and the caller asks. The calendar and the time it is now are passed in.
   "Not before 9" is after 9, and "don't call before 9", whose "not" could be either's, can't be told. A date with
-  its month is read as Apple's formatters write it, in words and in numbers.
+  its month is read as Apple's formatters write it, in words and in numbers, and with a year also where the day comes
+  after the month in a language that has it first ("mayo 12, 2027").
   A length can be a whole one ("einen ganzen Tag", "一整天"), the next one with a number or none ("for the next hour",
   "pendant les 8 prochaines heures", "خلال الأربع ساعات القادمة"), a small one ("na godzinkę", "una horita") or have its
   "for" written onto it ("bir saatliğine", "לשעה"). How often is none ("1日3回"), nor is "for next week", a date.

@@ -62,9 +62,11 @@ public nonisolated struct AskTimeWords: Sendable {
     /// Two days are unclear, since which one a request is about isn't in the
     /// words.
     public func day(in text: String) -> AskReading<AskNamedDay> {
-        let named = AskDayReader(lexicon.tokens(text), lexicon: lexicon).days()
+        let named = named(in: text)
         return .of(named.days, isUnsure: named.isUnsure)
     }
+
+    private func named(in text: String) -> (days: [AskNamedDay], isUnsure: Bool) { AskDayReader(lexicon.tokens(text), lexicon: lexicon).days() }
 
     /// Every number in `text`, in digits or in words, whatever it counts and
     /// without its sign. "1,500" is both one and a half and fifteen hundred,
@@ -138,8 +140,24 @@ public nonisolated struct AskTimeWords: Sendable {
     /// The date `text` names, said at `now`.
     ///
     /// Two ways to say one day are one date: "tomorrow, Saturday" on a Friday.
-    public func date(in text: String, now: Date) -> AskReading<DateInterval> {
-        let named = AskDayReader(lexicon.tokens(text), lexicon: lexicon).days()
+    public func date(in text: String, now: Date) -> AskReading<DateInterval> { date(in: text, of: text, now: now) }
+
+    /// The same, where `words` were taken from `text`: a date there that says
+    /// more of the day they name is the one they were taken from.
+    ///
+    /// Asked for the day in "I bought it on May 12 2024", a model can copy "May
+    /// 12", which is the last one and the next. The days are compared, and not
+    /// the words: "the 2019 pressing, bought May 12" has no date with a year, and
+    /// of two dates the one on another day says nothing. A day `text` names as
+    /// `words` do stays as it is, beside a longer one too.
+    func date(in words: String, of text: String, now: Date) -> AskReading<DateInterval> {
+        var named = self.named(in: words)
+        if words != text {
+            let all = self.named(in: text)
+            let longer = named.days.map { day in all.days.contains(day) ? [] : all.days.filter { day.isPart(of: $0) && lexicon.isLikely($0.year) } }
+            if !longer.isEmpty, !longer.contains(where: \.isEmpty) { named.isUnsure = named.isUnsure && all.isUnsure }
+            named.days = zip(named.days, longer).flatMap { $1.isEmpty ? [$0] : $1 }
+        }
         let dates = named.days.flatMap { dates(of: $0, now: now) }.uniqued()
         return .of(dates, isUnsure: named.isUnsure || dates.isEmpty && !named.days.isEmpty)
     }
@@ -246,6 +264,24 @@ private nonisolated extension Locale.Weekday {
     /// `Calendar`'s number for it: 1 is Sunday.
     var number: Int? {
         AskDayReader.weekdays.firstIndex(of: self).map { $0 + 1 }
+    }
+}
+
+private nonisolated extension AskNamedDay {
+    /// The year said with it.
+    var year: Int? { if case .date(let date) = self { date.year } else { nil } }
+
+    /// Whether `other` is this day with more said of it: "May 12" of "May 12
+    /// 2024", and "Sunday" of "Sunday, May 12".
+    func isPart(of other: AskNamedDay) -> Bool {
+        guard case .date(let whole) = other else { return false }
+        switch self {
+        case .date(let date):
+            return date.month == whole.month && date.day == whole.day
+                && (date.year == nil || date.year == whole.year) && (date.weekday == nil || date.weekday == whole.weekday)
+        case .weekday(let weekday, .coming): return whole.weekday != nil && weekday.number == whole.weekday
+        default: return false
+        }
     }
 }
 
