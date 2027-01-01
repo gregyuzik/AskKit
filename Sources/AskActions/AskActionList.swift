@@ -20,8 +20,9 @@ nonisolated public struct AskActionList: Sendable {
     /// What is wrong with the list, in English, for a test to find empty: two
     /// actions with one id, of which the first is kept, two that share a name
     /// and can't be told apart by what a reader names (`AskAction.known(as:)`),
-    /// an action that needs two values of one name, or one that offers choices
-    /// for a text it doesn't need.
+    /// an action that needs two values of one name, one that offers choices for
+    /// a text it doesn't need, or one with a title for a thing it doesn't need
+    /// (`AskAction.titled(_:)`).
     public let mistakes: [String]
 
     /// A list of `actions`, each with an id of its own.
@@ -41,6 +42,9 @@ nonisolated public struct AskActionList: Sendable {
             }
             if action.isForNothingNamed, action.subject != nil {
                 mistakes.append("\(action.id) is for when nothing is named, and needs a thing")
+            }
+            if action.titled != nil, action.subject == nil {
+                mistakes.append("\(action.id) has a title for a thing, and needs none")
             }
             for other in kept where other.name == action.name && other.told == action.told {
                 mistakes.append(
@@ -255,6 +259,9 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
 
     private let words: Words
     let says: Says
+    /// What an order for it about one of the app's things is called, by the
+    /// thing's title, where the app wrote that (`AskAction.titled(_:)`).
+    package internal(set) var titled: (@Sendable (String) -> String)?
     let fits: @Sendable ([String: AskActionValue]) -> Bool
     /// Why it can't be run with these values: all it needs, or, where the flag
     /// is false, those known so far.

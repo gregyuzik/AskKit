@@ -30,12 +30,7 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     nonisolated(nonsending) func run() async throws -> AskOrderStep? {
         let started = setup.clock.now()
         func report(_ outcome: AskPickReport.Outcome) { self.report(outcome, after: setup.clock.now() - started) }
-        let request = turn.question
-        let desk = AskOrderDesk(
-            actions: actions, filler: filler, log: setup.log, locale: setup.locale, deadline: turn.deadline,
-            thread: ([last?.card?.title].compactMap(\.self) + (last?.rowTitles ?? [])).joined(separator: "\n"),
-            undoable: turn.notes.undoable
-        )
+        let request = turn.question, desk = self.desk
         if let question, let choice = question.choice(request) {
             report(.skipped(.choice))
             return try await inTime {
@@ -110,6 +105,34 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             report(.question)
             return nil
         }
+    }
+
+    private var desk: AskOrderDesk {
+        AskOrderDesk(
+            actions: actions, filler: filler, log: setup.log, locale: setup.locale, deadline: turn.deadline,
+            thread: ([last?.card?.title].compactMap(\.self) + (last?.rowTitles ?? [])).joined(separator: "\n"),
+            undoable: turn.notes.undoable
+        )
+    }
+
+    /// What an order written word for word as its card has it comes to, and the
+    /// report of it, with no model: nil for any other request (`AskTitleReader`),
+    /// and where the app's lookups take longer than every request can wait.
+    ///
+    /// Not while the app has asked for a text, which can be any words.
+    nonisolated(nonsending) func readTitle() async throws -> (step: AskOrderStep, report: AskPickReport)? {
+        guard question?.choice(turn.question) == nil, question?.isForText != true else { return nil }
+        let started = setup.clock.now(), desk = self.desk, request = turn.question
+        let read = try await AskDeadline.run(until: min(turn.deadline, started + AskTitleReader.limit), on: setup.clock) {
+            await AskTitleReader(desk: desk, request: request)?.order()
+        }
+        guard let read else {
+            setup.log.routing("ran out of time looking for an order by its title")
+            return nil
+        }
+        guard let titled = read else { return nil }
+        let report = AskPickReport(outcome: .order(titled.name), duration: setup.clock.now() - started, isByTitle: true)
+        return (try await inTime { try await desk.take(titled) }, report)
     }
 
     private nonisolated(nonsending) func kind(of prompt: String) async throws -> AskPickWords.Kind {

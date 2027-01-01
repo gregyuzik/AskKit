@@ -184,6 +184,11 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
         public var isUncovered: Bool { cannotBeDone ?? false }
         /// Nil in a record kept by a version without it, and where it is false.
         private var cannotBeDone: Bool?
+        /// It was told for one by its words being the title of the action's card,
+        /// with no model (`AskChatActions.readsTitles`).
+        public var isByTitle: Bool { toldByTitle ?? false }
+        /// Nil in a record kept by a version without it, and where it is false.
+        private var toldByTitle: Bool?
         /// Why it wasn't read, or how reading it failed. It then went on to
         /// the session, as a question does.
         public var unread: String?
@@ -236,7 +241,7 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
 
 nonisolated extension AskTurnRecord.Pick {
     init(_ report: AskPickReport) {
-        self.init(isOrder: false, seconds: report.duration / .seconds(1))
+        self.init(isOrder: false, toldByTitle: report.isByTitle ? true : nil, seconds: report.duration / .seconds(1))
         switch report.outcome {
         case .question, .howTo: break
         case .order(let id): (isOrder, action) = (true, id)
@@ -258,7 +263,7 @@ nonisolated extension AskTurnRecord.Pick {
         if let unread { return unread }
         guard isOrder else { return action.map { "what the chat answers itself, \($0)" } ?? "a question" }
         if let among { return "an order for one of \(among.joined(separator: ", "))" }
-        return isUncovered ? "an order for what it can't do\(action.map { ", \($0)" } ?? "")" : "an order, \(action ?? "for nothing it has")"
+        return isUncovered ? "an order for what it can't do\(action.map { ", \($0)" } ?? "")" : "an order, \(action ?? "for nothing it has")\(isByTitle ? ", by its title" : "")"
     }
 
     var line: String {

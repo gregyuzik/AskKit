@@ -1,7 +1,8 @@
 /// What came of reading one request ahead of the chat's session, where the
 /// domain has actions (`AskDomain.chatActions`): what it was taken for, how
 /// long that took, or why it wasn't read. The engine hands one to
-/// `AskLogSink.pick(_:)` for each request the model would have got.
+/// `AskLogSink.pick(_:)` for each request the model would have got, and for one
+/// it told by its title.
 nonisolated public struct AskPickReport: Sendable, Equatable {
     /// What the request was taken for.
     ///
@@ -71,11 +72,15 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
     /// (`AskChatActions.uncovered`) and its second reading included, and not
     /// what came after: for an order, its values and its card.
     public let duration: Duration
+    /// Whether it was told for an order by its words being the title of the
+    /// action's card, with no model (`AskChatActions.readsTitles`).
+    public let isByTitle: Bool
 
     /// A report with each field as given.
-    public init(outcome: Outcome, duration: Duration) {
+    public init(outcome: Outcome, duration: Duration, isByTitle: Bool = false) {
         self.outcome = outcome
         self.duration = duration
+        self.isByTitle = isByTitle
     }
 
     /// The `[pick]` line: ids of the app's own and nothing the reader said.
@@ -90,6 +95,6 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
         case .skipped(let why): "skipped, \(why.rawValue)"
         case .failed(let tag): "failed, \(tag)"
         }
-        return "[pick] \(what) in \(duration.wholeMilliseconds)ms"
+        return "[pick] \(what)\(isByTitle ? " by its title" : "") in \(duration.wholeMilliseconds)ms"
     }
 }

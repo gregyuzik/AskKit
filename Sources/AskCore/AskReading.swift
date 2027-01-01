@@ -26,6 +26,9 @@ public nonisolated enum AskReading<Value> {
         }
     }
 
+    /// Whether the words can mean one thing and no other.
+    var isSaid: Bool { if case .said = self { true } else { false } }
+
     /// `values` as a reading: nothing said when there are none, said when
     /// there is one, and unclear when there are more or `isUnsure`.
     static func of(_ values: [Value], isUnsure: Bool = false) -> Self {

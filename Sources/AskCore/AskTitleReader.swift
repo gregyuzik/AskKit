@@ -1,0 +1,321 @@
+#if canImport(FoundationModels) && !os(tvOS)
+
+import AskActions
+import Foundation
+
+/// An order a reader wrote word for word as the app has it on the card: which,
+/// with what it says of the values the action needs.
+nonisolated struct AskTitledOrder: Sendable {
+    nonisolated enum What: Sendable {
+        /// The chat's last change undone, or all of them.
+        case undo(everything: Bool)
+        /// One of the app's actions, about one of its things or about none.
+        case action(AskOrder, about: (need: AskAnyNeed, thing: AskThing)?)
+    }
+
+    let what: What
+
+    /// What the pick calls it.
+    var name: String {
+        switch what {
+        case .undo(let everything): everything ? AskPickWords.undoAll : AskPickWords.undo
+        case .action(let order, _): order.action.name
+        }
+    }
+}
+
+/// Tells whether a request is the title of one card, and nothing besides, with
+/// no model (`AskChatActions.readsTitles`).
+///
+/// **It knows no words.** What a request is held to is what the app itself would
+/// write on the card, in whatever language it is running in: the card's title
+/// for a thing (`summary:`), the one it has for the thing alone
+/// (`AskAction.titled(_:)`), the title of an action that needs nothing, and the
+/// chat's own "Undo". So it takes nothing from the model that house rule 7
+/// leaves to it: with one word more, or one fewer, the model reads the request.
+///
+/// **One action and one thing, or none.** Two that could be meant, a name two
+/// things have, and a thing the app's lookup isn't sure of are all left to the
+/// model, and so is a question mark at the end. What is wrong here looks like an
+/// order understood at once.
+///
+/// **A value is read by what reads it anywhere** (`AskTimeWords`): a length, a
+/// day, a time or a number, where the request can only mean one, and where the
+/// words around it are the app's own. "Mute Dune in 2 hours" isn't the "Mute for
+/// 2 Hours" on its button.
+nonisolated struct AskTitleReader: Sendable {
+    let desk: AskOrderDesk
+    private let request: String
+    /// The request as it is compared (`AskPlainTitle`).
+    private let plain: String
+    private let values: AskValueReader
+    /// The request up to each of its words, as it is compared, with what is left
+    /// of it there.
+    private let openings: [(plain: String, rest: String)]
+
+    /// The longest request looked at: a title of a few words, and a name.
+    static let longest = 200
+    /// How long looking may take, with the app's lookups in it. Every request
+    /// waits for it, and one that isn't told by then is the model's.
+    static let limit = Duration.seconds(1)
+    /// The most cards one action is tried as. One with more choices than that
+    /// is the model's to read.
+    private static let maximumCards = 64
+
+    /// Nil for a request that is no title whatever the app has: a question, by
+    /// its mark, and one too long for it.
+    init?(desk: AskOrderDesk, request: String) {
+        guard request.count <= Self.longest else { return nil }
+        plain = AskPlainTitle.of(request)
+        guard !plain.isEmpty, !AskPlainTitle.asks(plain) else { return nil }
+        self.desk = desk
+        // An app's lookup tells a full-width letter from a plain one, and the
+        // folding leaves the space.
+        let request = request.folding(options: .widthInsensitive, locale: nil).replacing("\u{3000}", with: " ")
+        self.request = request
+        values = desk.reader(of: "")
+        openings = Self.cuts(in: request).filter(\.isStart).dropFirst().map { cut in
+            (AskPlainTitle.of(String(request[..<cut.index]), keepsStop: true), String(request[cut.index...]))
+        }
+    }
+
+    /// The order the request is, or nil where it is none, or could be another.
+    nonisolated(nonsending) func order() async -> AskTitledOrder? {
+        var found: [AskTitledOrder] = []
+        if [AskOrderLines.undoButton, AskOrderLines.undoThis].contains(where: isSaid) { found.append(AskTitledOrder(what: .undo(everything: false))) }
+        if isSaid(AskOrderLines.undoThese) { found.append(AskTitledOrder(what: .undo(everything: true))) }
+        // What the request names, by the kind of thing. Actions on one kind look
+        // in the same things, and each of the app's lookups reads all of them.
+        var named: [String: [AskThing]] = [:]
+        for action in desk.actions.offerable {
+            guard let need = action.subject else {
+                found += await cards(of: action, about: nil)
+                if found.count > 1 { return nil }
+                continue
+            }
+            let kind = switch need.kind {
+            case .thing(let kind), .things(let kind, _): kind
+            default: ""
+            }
+            var things = named[kind] ?? []
+            if things.isEmpty { things = await need.things(for: AskThingWords("", in: request)) }
+            named[kind] = things
+            for thing in things {
+                let cards = await cards(of: action, about: (need, thing))
+                guard !cards.isEmpty else { continue }
+                found += cards
+                // By its name, the lookup has to have this one and no other.
+                let sure = await need.things(for: AskThingWords(thing.title, in: request))
+                guard found.count == 1, sure.map(\.id) == [thing.id] else { return nil }
+            }
+        }
+        return found.count == 1 ? found[0] : nil
+    }
+
+    // MARK: - One action
+
+    private typealias About = (need: AskAnyNeed, thing: AskThing)
+
+    /// The cards of `action`, about one thing or about none, that the request is
+    /// the title of.
+    private nonisolated(nonsending) func cards(of action: AskAnyAction, about: About?) async -> [AskTitledOrder] {
+        let known: [String: AskActionValue] = about.map { [$0.need.name: $0.need.takesSeveral ? .list([$0.thing.id]) : .text($0.thing.id)] } ?? [:]
+        let open = action.needs.filter { $0.name != about?.need.name }
+        func orders(_ all: [[String: AskActionValue]]) -> [AskTitledOrder] {
+            all.uniqued().map { values in
+                var order = AskOrder(action: action, request: request, isFirstOfSeveral: false)
+                order.values = values.filter { known[$0.key] == nil }
+                order.isRead = true
+                return AskTitledOrder(what: .action(order, about: about))
+            }
+        }
+
+        // What its card says, with each value it needs that code can know.
+        let needed = open.filter { !$0.isOptional }
+        let whole = needed.reduce(into: [known]) { all, need in all = adding(possible(need, beside: about), of: need, to: all) }
+        var said: [[String: AskActionValue]] = []
+        for values in whole where await isTitle(ofCardWith: values, of: action, about: about) { said.append(values) }
+        guard said.isEmpty else { return orders(said) }
+        // With one of those it can do without.
+        for need in open where need.isOptional {
+            for values in adding(possible(need, beside: about), of: need, to: whole)
+            where await isTitle(ofCardWith: values, of: action, about: about) { said.append(values) }
+        }
+        guard said.isEmpty else { return orders(said) }
+
+        // What it is called with no more than its thing, and where it needs none
+        // its button. What else the action needs is then asked for, unless it is
+        // what the request ends with.
+        if let about, let titled = action.titled?(about.thing.title), names(about.thing, titled) {
+            if isSaid(titled) { return orders([known]) }
+            said += await ending(titled, with: known, of: action, in: open)
+        } else if about == nil, needed.isEmpty, isSaid(action.title) {
+            return orders([known])
+        }
+        for values in whole {
+            guard let title = await action.summary(with: values), about.map({ names($0.thing, title) }) ?? true else { continue }
+            said += await ending(title, with: values, of: action, in: open)
+        }
+        return orders(said)
+    }
+
+    /// The values `need` can have on a card the request is the title of: each
+    /// there is, for a kind that is a short list, and all that the request can
+    /// say of any other that code reads. None for a text or a second thing, which
+    /// are in no title but by the reader's own words.
+    private func possible(_ need: AskAnyNeed, beside about: About?) -> [AskActionValue] {
+        switch need.kind {
+        case .onOff, .choice: AskValueReader.choices(for: need).compactMap(\.value)
+        case .number: values.words.numbers(in: Self.without(about?.thing, request)).sorted().map(AskActionValue.number).filter(need.takes)
+        default: values.readings(of: need, in: Self.without(about?.thing, request))?.compactMap(\.value) ?? []
+        }
+    }
+
+    private func adding(_ possible: [AskActionValue], of need: AskAnyNeed, to all: [[String: AskActionValue]]) -> [[String: AskActionValue]] {
+        guard all.count * possible.count <= Self.maximumCards else { return [] }
+        return all.flatMap { values in possible.map { values.merging([need.name: $0]) { $1 } } }
+    }
+
+    // MARK: - Comparing
+
+    /// Whether the request is `title`, as the app wrote it.
+    private func isSaid(_ title: String) -> Bool { AskPlainTitle.typed(AskPlainTitle.of(title)).contains(plain) }
+
+    /// Whether `title` names `thing`. One that doesn't says nothing of which is
+    /// meant.
+    private func names(_ thing: AskThing, _ title: String) -> Bool {
+        let name = AskPlainTitle.of(thing.title)
+        return !name.isEmpty && AskPlainTitle.of(title).contains(name)
+    }
+
+    /// Whether the request is what the card with `values` says: word for word, or
+    /// with its one length, day or time written another way, "two weeks" for "2
+    /// weeks". Word for word it is that value where it could be another too: "3日"
+    /// is three days on a card that says so, and the third elsewhere.
+    private nonisolated(nonsending) func isTitle(ofCardWith values: [String: AskActionValue], of action: AskAnyAction, about: About?) async -> Bool {
+        guard let title = await action.summary(with: values), about.map({ names($0.thing, title) }) ?? true else { return false }
+        guard !isSaid(title) else { return true }
+        let timed = action.needs.filter { values[$0.name] != nil && $0.isReadByCode }
+        guard timed.count == 1, let value = values[timed[0].name],
+              let said = frame(of: value, for: timed[0], in: Self.without(about?.thing, request), isTyped: true),
+              let written = frame(of: value, for: timed[0], in: Self.without(about?.thing, title)) else { return false }
+        return AskPlainTitle.typed(written).contains(said)
+    }
+
+    /// The values of the card where the request is `title` and then one value
+    /// more, and nothing else.
+    ///
+    /// One the action can do without is read only where it is a length. "Lend
+    /// Dune tomorrow" has a day in it, and not the one it is due back.
+    private nonisolated(nonsending) func ending(
+        _ title: String, with known: [String: AskActionValue], of action: AskAnyAction, in open: [AskAnyNeed]
+    ) async -> [[String: AskActionValue]] {
+        let titles = AskPlainTitle.typed(AskPlainTitle.of(title, keepsStop: true))
+        var said: [[String: AskActionValue]] = []
+        for (opening, rest) in openings where titles.contains(opening) {
+            for need in open where known[need.name] == nil && (!need.isOptional || need.isLength) {
+                guard let value = value(of: need, in: rest) else { continue }
+                let values = known.merging([need.name: value]) { $1 }
+                if await isAll(rest, of: value, for: need, onCardWith: values, of: action) { said.append(values) }
+            }
+        }
+        return said
+    }
+
+    /// The value that `rest`, the end of a request, says of `need`.
+    private func value(of need: AskAnyNeed, in rest: String) -> AskActionValue? {
+        guard case .number = need.kind else { return values.onlyValue(of: need, in: rest) }
+        let numbers = values.words.numbers(in: rest)
+        guard numbers.count == 1, let number = numbers.first, need.takes(.number(number)) else { return nil }
+        return .number(number)
+    }
+
+    /// Whether `rest` is `value` and nothing else, or has before it only what the
+    /// app writes there, on the card or its button: "for 2 hours", beside "Mute
+    /// for 2 Hours".
+    private nonisolated(nonsending) func isAll(
+        _ rest: String, of value: AskActionValue, for need: AskAnyNeed, onCardWith values: [String: AskActionValue], of action: AskAnyAction
+    ) async -> Bool {
+        guard let said = frame(of: value, for: need, in: rest, isTyped: true) else { return false }
+        guard said != Self.place else { return true }
+        for line in [await action.button(with: values), await action.summary(with: values)] {
+            guard let line, let written = frame(of: value, for: need, in: line) else { continue }
+            let ends = AskPlainTitle.typed(written).contains { text in
+                text.hasSuffix(said) && (text.dropLast(said.count).last.map { $0 == " " || AskScripts.writesWordsWithoutSpaces($0) } ?? true)
+            }
+            if ends { return true }
+        }
+        return false
+    }
+
+    // MARK: - Where a value is
+
+    /// What stands for a value, and for a thing's name, in a text without it.
+    private static let place = "\u{FFFD}", namePlace = "\u{FFFC}"
+
+    /// `text` with something else in place of the thing's name, which can have a
+    /// length or a number in it: "24 Hours".
+    private static func without(_ thing: AskThing?, _ text: String) -> String {
+        let text = AskMatching.plainPunctuation(text)
+        guard let thing else { return text }
+        return text.replacingOccurrences(
+            of: AskMatching.plainPunctuation(thing.title), with: namePlace, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
+        )
+    }
+
+    /// `text` as it is compared, with a place for the words in it that say
+    /// `value`, or nil where it doesn't say that alone.
+    ///
+    /// Those are the fewest that say it: what can go and leave the value is
+    /// beside it, as "for" and "please" are. Where a reader `isTyped` more onto
+    /// them than a number or a word has, as in "-5", it is no value.
+    private func frame(of value: AskActionValue, for need: AskAnyNeed, in text: String, isTyped: Bool = false) -> String? {
+        let cuts = Self.cuts(in: text)
+        func says(_ range: Range<String.Index>) -> Bool { self.value(of: need, in: String(text[range])) == value }
+        guard says(text.startIndex..<text.endIndex),
+              let start = cuts.last(where: { $0.isStart && says($0.index..<text.endIndex) })?.index,
+              let end = cuts.first(where: { !$0.isStart && $0.index > start && says(start..<$0.index) })?.index else { return nil }
+        if isTyped {
+            guard let first = text[start..<end].first, first.isLetter || first.isNumber,
+                  text[start..<end].allSatisfy({ $0.isLetter || $0.isNumber || $0.isWhitespace || Self.joints.contains($0) }) else { return nil }
+        }
+        return AskPlainTitle.of(text[..<start] + Self.place + text[end...])
+    }
+
+    /// What can stand in a length, a day or a number, beside letters and digits.
+    private static let joints: Set<Character> = [".", ",", ":", "'", "-", "٫", "،", "\""]
+
+    /// Where the words of `text` start and end. One of a script that sets none
+    /// apart is each of its characters.
+    private static func cuts(in text: String) -> [(index: String.Index, isStart: Bool)] {
+        var cuts: [(index: String.Index, isStart: Bool)] = [], last: Character?
+        for index in text.indices {
+            let character = text[index], isSpace = character.isWhitespace, wasSpace = last?.isWhitespace ?? true
+            let isApart = !isSpace && !wasSpace && [last, character].compactMap(\.self).contains(where: AskScripts.writesWordsWithoutSpaces)
+            if !wasSpace, isSpace || isApart { cuts.append((index, false)) }
+            if !isSpace, wasSpace || isApart { cuts.append((index, true)) }
+            last = character
+        }
+        if last?.isWhitespace == false { cuts.append((text.endIndex, false)) }
+        return cuts
+    }
+}
+
+nonisolated private extension AskAnyNeed {
+    var isLength: Bool {
+        switch kind {
+        case .length, .lengthChoice: true
+        default: false
+        }
+    }
+
+    /// Whether `AskTimeWords` reads it.
+    var isReadByCode: Bool {
+        switch kind {
+        case .day, .time, .hours: true
+        default: isLength
+        }
+    }
+}
+
+#endif

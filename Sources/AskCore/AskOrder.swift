@@ -75,6 +75,12 @@ nonisolated struct AskOrderQuestion: Sendable {
         }
     }
 
+    /// Whether any words can be the answer.
+    var isForText: Bool {
+        guard case .value(let need, _) = subject, case .text = need.kind else { return false }
+        return true
+    }
+
     /// The choice `reply` is, where it is one of them word for word: a chip
     /// tapped, or the same typed. One typed another way, as "resume" for
     /// "Résumé", is a choice where it can only be that one.
@@ -97,6 +103,8 @@ nonisolated enum AskOrderStep: Sendable {
     /// The same, for what the chat can't do at all: the reply leads to the list
     /// of what it can (`AskAnswer.leadsToActions`).
     case cannot(String)
+
+    var isQuestion: Bool { if case .asks = self { true } else { false } }
 }
 
 /// Takes an order from what the pick made of it to its card. Code does all of
@@ -180,6 +188,17 @@ nonisolated struct AskOrderDesk: Sendable {
         var card = try AskProposal(undoing: everything ? undoable : [undoable[0]])
         if isFirstOfSeveral, !everything { card.isFirstOfSeveral = true }
         return .card(card, about: [])
+    }
+
+    /// An order written word for word as its card has it (`AskTitleReader`), which
+    /// needs no form: what it says of its values has been read.
+    nonisolated(nonsending) func take(_ titled: AskTitledOrder) async throws -> AskOrderStep {
+        switch titled.what {
+        case .undo(let everything): return try undo(everything: everything, isFirstOfSeveral: false)
+        case .action(var order, let about):
+            if let about, let step = await add(about.thing, for: about.need, in: &order) { return step }
+            return try await settle(&order)
+        }
     }
 
     /// The order `question` was about, with one of its choices.
