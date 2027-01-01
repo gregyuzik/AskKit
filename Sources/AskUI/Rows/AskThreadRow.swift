@@ -480,9 +480,9 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
             // done" was drawn over the buttons as they faded.
             if let proposal = turn.answer?.proposal, let proposalPhase {
                 VStack(alignment: .leading, spacing: 8) {
-                    if showsProposalLine {
+                    if showsProposalLine, let words = AskProposalLine.words(over: turn) {
                         AskProposalLine(
-                            proposal: proposal, takesFocus: waitRowHandoff == .card,
+                            words: words, takesFocus: waitRowHandoff == .card,
                             onFocusTaken: { waitRowHandoff = nil },
                             onLineFocused: onEndingHeard
                         )
@@ -504,6 +504,11 @@ struct AskThreadRow<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: View
                     )
                 }
                 .askArrival(footerStep + 2)
+            }
+            // Last of what the turn says for itself. At rest: it comes as
+            // something else does, the next message or the card's answer.
+            if let words = AskFurtherChangesNote.words(under: turn, showsProposalLine: showsProposalLine) {
+                AskFurtherChangesNote(words: words)
             }
             // Under the card that is the whole answer, as under the words of
             // any other: what it read, and the thumbs that rate it.

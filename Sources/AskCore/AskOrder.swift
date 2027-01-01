@@ -76,6 +76,9 @@ nonisolated struct AskOrderQuestion: Sendable {
     /// The form to open on it, where the reader tapped the action
     /// (`AskAnswer.form`).
     var form: AskActionRequest?
+    /// The changes still to come after the one the order is for
+    /// (`AskChatActions.readsSeveral`), which go on once this is answered.
+    var further: AskFurtherChanges?
 
     /// What the pick calls the action the order is for.
     var name: String {
@@ -206,7 +209,9 @@ nonisolated struct AskOrderDesk: Sendable {
         switch titled.what {
         case .undo(let everything): return try undo(everything: everything, isFirstOfSeveral: false)
         case .action(var order, let about):
-            if let about, let step = await add(about.thing, for: about.need, in: &order) { return step }
+            if let about {
+                for thing in about.things { if let step = await add(thing, for: about.need, in: &order) { return step } }
+            }
             await keepWhatIsNotSaid(in: &order)
             return try await settle(&order, isTitle: true)
         }
@@ -694,6 +699,14 @@ nonisolated struct AskOrderDesk: Sendable {
 }
 
 nonisolated extension AskAnyNeed {
+    /// The kind of thing it is, or nothing for a value.
+    var thingKind: String {
+        switch kind {
+        case .thing(let kind), .things(let kind, _): kind
+        default: ""
+        }
+    }
+
     var takesSeveral: Bool { if case .things = kind { true } else { false } }
 
     var isThing: Bool {
@@ -796,10 +809,14 @@ nonisolated package enum AskOrderLines {
             return String(localized: "That can't be done in this chat.", bundle: #bundle,
                           comment: "Answer in Ask when the reader asks the app to do something the chat can't do.")
         }
-        let (opening, closing) = (Locale.current.quotationBeginDelimiter ?? "“", Locale.current.quotationEndDelimiter ?? "”")
-        let list = possible.map { opening + $0 + closing }.formatted(.list(type: .and))
-        return String(localized: "That can't be done in this chat. Some of what can: \(list).", bundle: #bundle,
+        return String(localized: "That can't be done in this chat. Some of what can: \(quoted(possible)).", bundle: #bundle,
                       comment: "Answer in Ask when the reader asks the app to do something the chat can't do. The argument is a list of a few things it can do, each the label of a button in quotation marks, such as “Mark as Lent”, “Write a Review” and “Change Theme”.")
+    }
+
+    /// `lines` as a list, each in the quotation marks of the reader's language.
+    package static func quoted(_ lines: [String]) -> String {
+        let (opening, closing) = (Locale.current.quotationBeginDelimiter ?? "“", Locale.current.quotationEndDelimiter ?? "”")
+        return lines.map { opening + $0 + closing }.formatted(.list(type: .and))
     }
 
     /// What to ask for `need`, where the app wrote nothing.

@@ -43,3 +43,8 @@ API breakage: enumelement AskOrigin.action has been added as a new enum case
 //
 // A card, or a choice with its action in it: a new case of an open enum.
 API breakage: enumelement AskExpectation.Card.offeredOrAmongChoices has been added as a new enum case
+//
+// Several changes in one request: new cases of two open enums, and a
+// requirement of the store's engine protocol with a default.
+API breakage: enumelement AskTurnEvent.furtherChanges has been added as a new enum case
+API breakage: enumelement AskOrigin.furtherChange has been added as a new enum case

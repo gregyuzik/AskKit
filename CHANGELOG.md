@@ -62,6 +62,18 @@ hand-offs say that they were opened, as before.
   only what says that and no more: "about two weeks" is the model's. A switch has two such titles, `titled(on:off:)`, on
   an action and on an `AskSetting`, and an action about no thing one with its value in it, "Switch to %@ mode". In
   Turkish a name takes whichever ending it needs, where the app's text has one.
+- **One request can ask for up to three changes** (`AskChatActions.readsSeveral`, off unless you turn it on,
+  [docs/ACTIONS.md](docs/ACTIONS.md#several-changes-in-one-request)), where all of it is titles of the app's cards
+  (`readsTitles`): "Put Dune on hold and lend Emma", or "Lend Dune, Emma and Persuasion". No model tells them: what joins
+  them is what Foundation joins a list with in the reader's language, and anything else in the request leaves it to be read
+  as one order, as before. The first card says what is still to come, and the next comes once the reader has said yes or no
+  to it. Each has its own yes and its own Undo. Something else asked in between ends the rest, and the thread says what was
+  left out, as it does for those past the third. A thread drawn over `AskEngine` hears of them in
+  `AskTurnEvent.furtherChanges(_:)` (`AskFurtherChanges`) and asks for each with `ask(change:before:scope:undoable:)`. New
+  cases: `AskTurnEvent.furtherChanges`, `AskOrigin.furtherChange` and `AskPickReport.Outcome.several`.
+- **An action and a switch can have a few titles that people type.** `AskAction.titled(_:)` and `titled(on:off:)`, and
+  `AskSetting`'s, add one with each call, up to four of a kind, so "Stop watching Dune" and "Remove Dune" are both that
+  card at once. Two actions that have one in common are named in `AskActionList.mistakes`.
 - **An order is checked beside what the app says it can't do.** Where a domain names some (`AskChatActions.uncovered`),
   each request read as an order for one of its actions is read once more, with that action and those alone to choose
   from, so "put the drill up for sale" is told that it can't be done here in place of a card for whatever came

@@ -32,6 +32,9 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
         /// enough for two: the names of the actions the reader was given to
         /// choose from, best first.
         case unsure([String])
+        /// An order for this many changes (`AskChatActions.readsSeveral`). Each is
+        /// then read as an order of its own, with a report of its own.
+        case several(Int)
         /// It wasn't read, and went on to the session.
         case skipped(Skip)
         /// Reading it failed, with the error's tag (`AskTriage.tag(for:)`), or
@@ -92,6 +95,7 @@ nonisolated public struct AskPickReport: Sendable, Equatable {
         case .uncovered(let id): "order for what isn't covered\(id.map { " (\($0))" } ?? "")"
         case .answeredInChat(let id): "what the chat answers (\(id))"
         case .unsure(let ids): "order for one of \(ids.joined(separator: ", "))"
+        case .several(let count): "order for \(count) changes"
         case .skipped(let why): "skipped, \(why.rawValue)"
         case .failed(let tag): "failed, \(tag)"
         }

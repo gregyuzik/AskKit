@@ -22,13 +22,13 @@ nonisolated public struct AskActionList: Sendable {
     /// and can't be told apart by what a reader names (`AskAction.known(as:)`),
     /// an action that needs two values of one name, one that offers choices for
     /// a text it doesn't need, or one with a title for a thing it doesn't need,
-    /// or for a value that isn't the only one it could be
-    /// (`AskAction.titled(_:)`).
+    /// or for a value that isn't the only one it could be, or with more titles
+    /// than a few, or with one that another action has (`AskAction.titled(_:)`).
     public let mistakes: [String]
 
     /// A list of `actions`, each with an id of its own.
     public init(@AskActionListBuilder _ actions: () -> [AskAnyAction]) {
-        var kept: [AskAnyAction] = [], mistakes: [String] = []
+        var kept: [AskAnyAction] = [], mistakes: [String] = [], claimed: [[String?]: (id: String, isOwn: Bool)] = [:]
         for action in actions() {
             let names = action.needs.map(\.name)
             for name in Set(names).sorted() where names.count(where: { $0 == name }) > 1 {
@@ -44,12 +44,20 @@ nonisolated public struct AskActionList: Sendable {
             if action.isForNothingNamed, action.subject != nil {
                 mistakes.append("\(action.id) is for when nothing is named, and needs a thing")
             }
-            if action.titled != nil, action.subject == nil {
+            if !action.titled.isEmpty, action.subject == nil {
                 mistakes.append("\(action.id) has a title for a thing, and needs none")
             }
-            if action.titledValue != nil, action.placeable.count != 1 {
+            if !action.titledValue.isEmpty, action.placeable.count != 1 {
                 let why = action.placeable.isEmpty ? "none that can be read there" : "more than one that could be it"
                 mistakes.append("\(action.id) has a title with a value in it, and needs \(why)")
+            }
+            if let most = [action.titled.count, action.titledValue.count, action.titledSwitch.count].max(), most > AskAnyAction.mostTitles {
+                mistakes.append("\(action.id) has \(most) titles of one kind, and \(AskAnyAction.mostTitles) are the most")
+            }
+            for claim in action.claims {
+                guard let other = claimed[claim.key] else { claimed[claim.key] = (action.id, claim.isOwn); continue }
+                guard other.id != action.id, other.isOwn || claim.isOwn else { continue }
+                mistakes.append("\(other.id) and \(action.id) are both titled “\(claim.title)”, and no request tells them apart by it")
             }
             for other in kept where other.name == action.name && other.told == action.told {
                 mistakes.append(
@@ -265,13 +273,13 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     private var words: Words
     let says: Says
     /// What an order for it about one of the app's things is called, by the
-    /// thing's title, where the app wrote that (`AskAction.titled(_:)`).
-    package internal(set) var titled: (@Sendable (String) -> String)?
+    /// thing's title, in each way the app wrote (`AskAction.titled(_:)`).
+    package internal(set) var titled: [@Sendable (String) -> String] = []
     /// The same with a place for one value, by the thing's title, or nothing
     /// where it is about none, and the value's words.
-    package internal(set) var titledValue: (@Sendable (_ thing: String, _ value: String) -> String)?
+    package internal(set) var titledValue: [@Sendable (_ thing: String, _ value: String) -> String] = []
     /// What an order to turn it on is called, and one to turn it off.
-    package internal(set) var titledSwitch: (on: String, off: String)?
+    package internal(set) var titledSwitch: [(on: String, off: String)] = []
     let fits: @Sendable ([String: AskActionValue]) -> Bool
     /// Why it can't be run with these values: all it needs, or, where the flag
     /// is false, those known so far.

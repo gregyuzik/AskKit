@@ -203,6 +203,7 @@ import Testing
         #expect(keeper.goesAndLooks && keeper.writesDown)
         let titled = AskChatActions(AskActionList { Self.place(Store()).titled { "Put \($0) away" } }, readsTitles: true)
         #expect(titled.readsTitles && !keeper.readsTitles && titled.list.mistakes.isEmpty)
+        #expect(AskChatActions(chat.list, readsSeveral: true).readsSeveral && !chat.readsSeveral)
     }
 
     /// What a request is held against beside a card's own title, for an action's
@@ -216,11 +217,12 @@ import Testing
         let pick = AskSetting(id: "pick", title: "Daily Pick", isOn: { false }, set: { _ in }).titled(on: "Turn on the daily pick", off: "Turn it off")
         let list = AskActionList {
             rest.titled { "Rest \($0)" }.titled { "Rest \($0) for \($1)" }
-            sort.titled { "Sort by \($0)" }
-            lights.titled(on: "Lights on", off: "Lights off")
+            sort.titled { "Sort by \($0)" }.titled { "Order by \($0)" }
+            lights.titled(on: "Lights on", off: "Lights off").titled(on: "Light it up", off: "Turn the lights off")
             pick.action
         }
         #expect(list.mistakes.isEmpty && list.actions.map(\.id) == ["rest", "sort", "lights", "pick"])
+        #expect(AskActionList { lights.titled(on: "Lights on", off: "Lights off"); pick.titled(on: "lights on", off: "Dark").action }.mistakes.count == 1)
     }
 
     @Test func aSettingIsAnAction() async throws {

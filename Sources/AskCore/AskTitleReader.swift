@@ -9,8 +9,10 @@ nonisolated struct AskTitledOrder: Sendable {
     nonisolated enum What: Sendable {
         /// The chat's last change undone, or all of them.
         case undo(everything: Bool)
-        /// One of the app's actions, about one of its things or about none.
-        case action(AskOrder, about: (need: AskAnyNeed, thing: AskThing)?)
+        /// One of the app's actions, about none of its things or about one. About
+        /// more only for an action that takes several, where the request names them
+        /// one after another (`AskJoinedTitles`).
+        case action(AskOrder, about: (need: AskAnyNeed, things: [AskThing])?)
     }
 
     let what: What
@@ -22,6 +24,14 @@ nonisolated struct AskTitledOrder: Sendable {
         case .action(let order, _): order.action.name
         }
     }
+}
+
+/// What a request comes to by the titles of the app's cards.
+nonisolated enum AskTitledRequest: Sendable {
+    case order(AskTitledOrder)
+    /// A few orders, each as a request of its own in the reader's words
+    /// (`AskJoinedTitles`).
+    case several([String])
 }
 
 /// Tells whether a request is the title of one card, and nothing besides, with
@@ -82,29 +92,51 @@ nonisolated struct AskTitleReader: Sendable {
         openings = Self.cuts(in: request).filter(\.isStart).dropFirst().map { cut in
             (AskPlainTitle.of(String(request[..<cut.index]), keepsStop: true), String(request[cut.index...]))
         }
-        befores = desk.actions.words.actions.contains { $0.titledValue != nil }
+        befores = desk.actions.words.actions.contains { !$0.titledValue.isEmpty }
             ? request.indices.map { (AskPlainTitle.of(request[..<$0] + Self.place), $0) } : []
+    }
+
+    /// What the request is by its titles, or nil where it is none, or could be
+    /// another.
+    ///
+    /// - Parameter readsSeveral: whether it can be a few of them, one after another.
+    nonisolated(nonsending) func request(readsSeveral: Bool) async -> AskTitledRequest? {
+        var named: [String: [AskThing]] = [:]
+        switch await found(naming: &named) {
+        case .one(let order): return .order(order)
+        case .none: return readsSeveral ? await AskJoinedTitles(desk: desk, request: request, named: named)?.request() : nil
+        case .unsure: return nil
+        }
     }
 
     /// The order the request is, or nil where it is none, or could be another.
     nonisolated(nonsending) func order() async -> AskTitledOrder? {
+        var named: [String: [AskThing]] = [:]
+        return if case .one(let order) = await found(naming: &named) { order } else { nil }
+    }
+
+    /// What was found: nothing, one order, or more than one that could be meant, a
+    /// name that the app's lookup isn't sure of among it.
+    enum Found: Sendable { case none, one(AskTitledOrder), unsure }
+
+    /// The one order the request is the title of.
+    ///
+    /// - Parameter named: what the request names, by the kind of thing, or a longer
+    ///   one that it is a part of. Left with what the app's lookups found here.
+    nonisolated(nonsending) func found(naming named: inout [String: [AskThing]]) async -> Found {
         var found: [AskTitledOrder] = []
         if [AskOrderLines.undoButton, AskOrderLines.undoThis].contains(where: isSaid) { found.append(AskTitledOrder(what: .undo(everything: false))) }
         if isSaid(AskOrderLines.undoThese) { found.append(AskTitledOrder(what: .undo(everything: true))) }
         // What the request names, by the kind of thing. Each of the app's lookups
         // reads all there are, so those of one kind are looked for once, and again
         // only for an action that knows its title without one, and has it here.
-        var named: [String: [AskThing]] = [:]
         for action in desk.actions.offerable {
             guard let need = action.subject else {
                 found += await cards(of: action, about: nil)
-                if found.count > 1 { return nil }
+                if found.count > 1 { return .unsure }
                 continue
             }
-            let kind = switch need.kind {
-            case .thing(let kind), .things(let kind, _): kind
-            default: ""
-            }
+            let kind = need.thingKind
             var things = named[kind] ?? []
             if named[kind] == nil || things.isEmpty && fits(action) { things = await need.things(for: AskThingWords("", in: request)) }
             named[kind] = things
@@ -114,10 +146,10 @@ nonisolated struct AskTitleReader: Sendable {
                 found += cards
                 // By its name, the lookup has to have this one and no other.
                 let sure = await need.things(for: AskThingWords(thing.title, in: request))
-                guard found.count == 1, sure.map(\.id) == [thing.id] else { return nil }
+                guard found.count == 1, sure.map(\.id) == [thing.id] else { return .unsure }
             }
         }
-        return found.count == 1 ? found[0] : nil
+        return found.count > 1 ? .unsure : found.first.map(Found.one) ?? .none
     }
 
     // MARK: - One action
@@ -137,7 +169,7 @@ nonisolated struct AskTitleReader: Sendable {
                 // among it.
                 if isWhole { order.leftOut = Set(open.filter { $0.clearsWhenLeftOut && values[$0.name] == nil }.map(\.name)) }
                 order.isRead = true
-                return AskTitledOrder(what: .action(order, about: about))
+                return AskTitledOrder(what: .action(order, about: about.map { ($0.need, [$0.thing]) }))
             }
         }
 
@@ -160,12 +192,10 @@ nonisolated struct AskTitleReader: Sendable {
         // What it is called with no more than its thing, and where it needs none
         // its button. What else the action needs is then asked for, unless it is
         // what the request ends with.
-        if let about, let titled = action.titled?(about.thing.title), names(about.thing, titled) {
-            if isSaid(titled) { return orders(said + [known]) }
-            said += await ending(titled, with: known, of: action, in: open)
-        } else if about == nil, needed.isEmpty, isSaid(action.title) {
-            return orders(said + [known])
-        }
+        let titles = about.map { about in action.titled.map { $0(about.thing.title) }.filter { names(about.thing, $0) } }
+            ?? (needed.isEmpty ? [action.title] : [])
+        if titles.contains(where: isSaid) { return orders(said + [known]) }
+        if about != nil { for title in titles { said += await ending(title, with: known, of: action, in: open) } }
         for values in whole {
             guard let title = await action.summary(with: values), about.map({ names($0.thing, title) }) ?? true else { continue }
             said += await ending(title, with: values, of: action, in: open)
@@ -173,24 +203,24 @@ nonisolated struct AskTitleReader: Sendable {
         return orders(said)
     }
 
-    /// The value `action`'s own title for one has in the request, or for a switch
-    /// the one it is the title of.
+    /// The values `action`'s own titles for one have in the request, or for a
+    /// switch those it is a title of.
     private func placed(in action: AskAnyAction, about: About?) -> [[String: AskActionValue]] {
-        if let titles = action.titledSwitch, let need = action.needs.first(where: { $0.kind == .onOff }) {
-            return [(titles.on, true), (titles.off, false)].filter { isSaid($0.0) }.map { [need.name: .flag($0.1)] }
+        if !action.titledSwitch.isEmpty, let need = action.needs.first(where: { $0.kind == .onOff }) {
+            return action.titledSwitch.flatMap { [($0.on, true), ($0.off, false)] }.filter { isSaid($0.0) }.map { [need.name: .flag($0.1)] }
         }
-        guard let titled = action.titledValue, action.placeable.count == 1, let need = action.placeable.first else { return [] }
-        let name = about?.thing.title ?? "", title = titled(name, Self.place)
-        guard about.map({ names($0.thing, title) }) ?? true else { return [] }
-        let values = if case .choice(let choices) = need.kind {
-            choices.filter { isSaid(titled(name, $0.title)) }.map { AskActionValue.text($0.id) }
-        } else {
-            words(at: title).compactMap { words in
+        guard action.placeable.count == 1, let need = action.placeable.first else { return [] }
+        let name = about?.thing.title ?? ""
+        return action.titledValue.flatMap { titled -> [AskActionValue] in
+            let title = titled(name, Self.place)
+            guard about.map({ names($0.thing, title) }) ?? true else { return [] }
+            if case .choice(let choices) = need.kind { return choices.filter { isSaid(titled(name, $0.title)) }.map { .text($0.id) } }
+            return words(at: title).compactMap { words in
                 guard let value = value(of: need, in: words) else { return values.writtenLength(of: need, in: words) }
                 return frame(of: value, for: need, in: words, isTyped: true) == Self.place ? value : nil
             }
         }
-        return values.uniqued().map { [need.name: $0] }
+        .uniqued().map { [need.name: $0] }
     }
 
     /// What the request has where `title` has the place, and everything round it
@@ -236,7 +266,7 @@ nonisolated struct AskTitleReader: Sendable {
     /// thing's name in it and some value.
     private func fits(_ action: AskAnyAction) -> Bool {
         let said = plain.filter { $0 != " " }
-        return [action.titled?(Self.namePlace), action.titledValue?(Self.namePlace, Self.place)].compactMap(\.self)
+        return (action.titled.map { $0(Self.namePlace) } + action.titledValue.map { $0(Self.namePlace, Self.place) })
             .flatMap { AskPlainTitle.typed(AskPlainTitle.of($0)) }
             .contains { title in
                 let around = title.filter { $0 != " " }.split(omittingEmptySubsequences: false) { [Self.namePlace, Self.place].contains(String($0)) }

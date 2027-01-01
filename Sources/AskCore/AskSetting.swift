@@ -49,7 +49,7 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
     /// so an app's tests can ask its own check.
     public let refusal: (@MainActor @Sendable (Bool) async -> String?)?
     /// What a reader types to turn it on, and to turn it off (`titled(on:off:)`).
-    private var typed: (on: String, off: String)?
+    private var typed: [(on: String, off: String)] = []
 
     /// A setting Ask may offer to change.
     ///
@@ -93,12 +93,12 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
     ///         .titled(on: String(localized: "Turn on the daily pick"), off: String(localized: "Turn off the daily pick"))
     ///
     /// Where a chat reads titles (`AskChatActions.readsTitles`), a request that is
-    /// one of the two is the setting's card at once, with no model. The card is
-    /// still titled with the setting's name. It is `AskAction.titled(on:off:)` on
-    /// the setting's `action`.
+    /// one of the two is the setting's card at once, with no model. Each call adds
+    /// two more. The card is still titled with the setting's name. It is
+    /// `AskAction.titled(on:off:)` on the setting's `action`.
     public func titled(on: String, off: String) -> AskSetting {
         var setting = self
-        setting.typed = (on, off)
+        setting.typed.append((on, off))
         return setting
     }
 
@@ -145,7 +145,7 @@ nonisolated public struct AskSetting: Sendable, Identifiable {
             },
             line: Self.line
         )
-        return typed.map { action.titled(on: $0.on, off: $0.off) } ?? action
+        return typed.reduce(action) { $0.titled(on: $1.on, off: $1.off) }
     }
 
     private static var detail: String {

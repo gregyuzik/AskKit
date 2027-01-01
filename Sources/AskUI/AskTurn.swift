@@ -31,6 +31,9 @@ nonisolated public enum AskOrigin: Sendable, Equatable {
     /// Chosen from the list of what the chat can do (`AskDomain.chatActions`):
     /// the turn is the action's card, and no model was asked.
     case action
+    /// One more of the changes a request asked for (`AskChatActions.readsSeveral`),
+    /// which the chat went on to by itself once the one before it was over.
+    case furtherChange
 
     /// How the engine runs a question from here.
     var mode: AskTurnMode { self == .reroll ? .reroll : .conversation }
@@ -168,6 +171,14 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// been asked, so `proposalOutcome`, and the file, still say that the
     /// change is done, or undone.
     var isUndoWaiting = false
+    /// What the question asked for beside this turn's change
+    /// (`AskTurnEvent.furtherChanges`), until the turn for the next one takes it
+    /// along.
+    var further: AskFurtherChanges?
+    /// The chat goes on to the next of those by itself once this turn is over. In
+    /// memory alone: where anything else was asked, the turn was stopped, or the
+    /// chat was left and opened again, what hadn't come is left out.
+    var goesOn = false
     /// Whether the model answering was sent the photo: the pixels went with the
     /// question to the tier answering, as they go to either tier. Set each
     /// time the tier is, a hand-down's and a hand-over's included, which take
@@ -266,6 +277,21 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
     /// Whether the change was made and then undone.
     var isProposalUndone: Bool { if case .undone = proposalOutcome { true } else { false } }
 
+    /// The changes that come after this one, where the chat goes on to them.
+    var toCome: [String] { goesOn ? further?.next ?? [] : [] }
+
+    /// The changes its question asked for that don't come.
+    var leftOut: [String] { further.map { (goesOn ? [] : $0.next) + $0.leftOut } ?? [] }
+
+    /// Whether there is nothing left to wait for before the next change comes: it
+    /// failed or said something, or its card has been answered and nothing is
+    /// being done for it. One that asks for what its order needs waits for that.
+    var isOver: Bool {
+        guard isComplete else { return false }
+        guard failure == nil, answer?.proposal != nil else { return answer?.asksBack != true }
+        return proposalState.map { !$0.isOut } ?? false
+    }
+
     /// Whether there is anything to ask again: the question's words, or its
     /// photo while this process has the pixels. A photo sent alone and read
     /// back from disk has neither.
@@ -361,6 +387,7 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
         )
         entry.id = id
         entry.proposalState = proposalState
+        entry.further = further
         return entry
     }
 
@@ -399,6 +426,7 @@ nonisolated public struct AskTurn<Row: AskRow>: Identifiable, Sendable {
         proposalOutcome = entry.proposalState?.outcome
         proposalUndo = entry.proposalState?.undo
         answerSawPhoto = entry.answerSawPhoto
+        further = entry.further
         // Re-rendered from the typed error where the thread carries one, so a
         // reader who changed device language doesn't find the old locale's
         // sentence inside a translated screen, and a reworded string reaches
@@ -501,6 +529,8 @@ nonisolated extension AskTurn: Equatable {
             && lhs.proposalUndo == rhs.proposalUndo
             && lhs.isPerformingProposal == rhs.isPerformingProposal
             && lhs.isUndoWaiting == rhs.isUndoWaiting
+            && lhs.further == rhs.further
+            && lhs.goesOn == rhs.goesOn
             && lhs.photo == rhs.photo
             && lhs.photoImage === rhs.photoImage
             && lhs.scope == rhs.scope

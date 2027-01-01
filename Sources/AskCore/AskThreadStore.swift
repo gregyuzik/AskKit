@@ -69,6 +69,11 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
     /// What takes the proposal's change back, and how far its undos and redos
     /// have got. Nil, and out of the file, for a change with no undo.
     private(set) var proposalUndo: AskUndoRecord?
+    /// What the question asked for beside this turn's change, and no turn has
+    /// taken up (`AskFurtherChanges`). Read back, none of it comes by itself, and
+    /// the thread says that it was left out. Nil, and out of the file, for every
+    /// other question.
+    package var further: AskFurtherChanges?
     /// The photo the question was asked with: what it shows and where the
     /// host keeps it, never its pixels.
     public let photo: AskQuestionPhoto?
@@ -125,6 +130,7 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
         self.feedback = feedback
         self.proposalOutcome = proposalOutcome
         proposalUndo = nil
+        further = nil
         self.photo = photo
         self.answerSawPhoto = answerSawPhoto
         replyReader = AskReplyReader.version
@@ -194,6 +200,7 @@ nonisolated public struct AskThreadEntry<Row: AskRow>: Codable, Sendable, Equata
         }
         // `try?`: one that is damaged costs the card its Undo, never the turn.
         proposalUndo = try? container.decodeIfPresent(AskUndoRecord.self, forKey: .proposalUndo)
+        further = try? container.decodeIfPresent(AskFurtherChanges.self, forKey: .further)
         // And again: a photo a newer build described differently costs the
         // thumbnail and the line under the question, never the turn.
         photo = try? container.decodeIfPresent(AskQuestionPhoto.self, forKey: .photo)
@@ -342,6 +349,7 @@ nonisolated extension AskThreadEntry {
         replaced.id = id
         replaced.replyReader = replyReader
         replaced.proposalUndo = proposalUndo
+        replaced.further = further
         return replaced
     }
 

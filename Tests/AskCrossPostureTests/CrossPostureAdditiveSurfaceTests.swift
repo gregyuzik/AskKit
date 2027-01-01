@@ -116,6 +116,7 @@ import AskUI
         #expect(name(report.outcome) == "lend" && report.duration == .milliseconds(800) && !report.isByTitle)
         #expect(AskPickReport(outcome: .order("lend"), duration: .zero, isByTitle: true).isByTitle)
         #expect(name(.unsure(["lend", "return"])) == "lend" && name(.howTo) == "howTo" && name(.answeredInChat("find")) == "find")
+        #expect(name(.several(2)) == "2")
         #expect(name(.skipped(.noOnDeviceModel)) == "noOnDeviceModel" && AskPickReport.Skip.allCases.contains(.starter))
         let sink = SurfaceLineSink()
         sink.pick(report)
@@ -130,6 +131,7 @@ import AskUI
         case .uncovered(let id): id
         case .answeredInChat(let id): id
         case .unsure(let ids): ids.first
+        case .several(let count): count.formatted()
         case .skipped(let why): why.rawValue
         case .failed(let tag): tag
         @unknown default: "new"

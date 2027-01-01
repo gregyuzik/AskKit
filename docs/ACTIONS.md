@@ -428,7 +428,7 @@ action's `guide` and title, so let those say what is on when it is on: "show the
 "Mute it", "and Emma too" and "turn it off again" are about what the last answer or card was about. An order that names
 nothing and doesn't point back, as "I want to rate a book" after a card for Dune, can come to a card for Dune too,
 whose `summary:` says so. Asked for two changes at once, the chat offers the first and says that another takes another
-request.
+request, unless you have it [go on to the next](#several-changes-in-one-request).
 
 **"Undo that" and "undo everything" work with nothing more from you.** The chat answers with a card that names the
 last change still standing, or every one this chat made, and a yes to it undoes each as its own card's Undo does. A
@@ -649,6 +649,7 @@ nonisolated extension LibraryActions {
                 lend.titled { String(localized: "Lend \($0)") }
                 hold
                     .titled { String(localized: "Put \($0) on hold") }
+                    .titled { String(localized: "Reserve \($0)") }
                     .titled { String(localized: "Put \($0) on hold for \($1)") }
                 sortByAuthor.titled(on: String(localized: "Sort by author"), off: String(localized: "Sort by title"))
                 statistics
@@ -678,10 +679,14 @@ A request is held against what you have written:
   "%1$@を%2$@取り置きして". The reader types the value as they like there, "zwei Stunden" or "2 Stunden". An action with two
   such values can't have one, and says so among the list's `mistakes`. Tell your translators that it is an order people
   type and nobody is shown, short, with the name and the value as they stand.
+- **Write a few where people say it in a few ways**: each call adds one, "Put Dune on hold" and "Reserve Dune". Up to four
+  of a kind for one action; more is a mistake, since what has ever more ways to be said is the model's to read. So is a
+  title that two actions about one kind of thing have: neither would get it, and `mistakes` names both. Two about different
+  kinds may share one, "Remove" for a book and for a shelf, as what the reader names tells which.
 - **A choice is there by its own title**, whatever the case: "Switch to \($0) mode" is "Switch to dark mode" for one called
   "Dark". Where a language gives it another ending in the sentence, write each sentence out in `summary:`.
-- **A switch has two**, since "Turn on" and "Turn off" aren't one sentence with a word in it in every language. A setting
-  has them where you list it, and its card is called by its name as before:
+- **A switch has two**, since "Turn on" and "Turn off" aren't one sentence with a word in it in every language, and two
+  more with each further call. A setting has them where you list it, and its card is called by its name as before:
 
   ```text
   AskSetting(id: "quietHours", title: String(localized: "Quiet Hours"), isOn: { … }, set: { … })
@@ -712,6 +717,48 @@ answer to "Who to?" would have nobody to read it.
 
 A starter, a photo, "Another pick" and an App Intent's question aren't held against titles, as they aren't read for an
 order.
+
+#### Several changes in one request
+
+"Put Dune on hold and lend Emma" is two titles. Turn on `readsSeveral` beside `readsTitles`, and the chat takes them one
+after the other, up to three:
+
+```swift
+nonisolated extension LibraryActions {
+    /// "Put Dune on hold and lend Emma" is two cards, one after the other.
+    var severalAtOnce: AskChatActions {
+        AskChatActions(inTheAppsWords.list, uncovered: forChat.uncovered, readsTitles: true, readsSeveral: true)
+    }
+}
+```
+
+- **All of it has to be titles**, each as above and of one card for sure: a few whole ones, or one with a few names in its
+  place, "Lend Dune, Emma and Persuasion", "Put Dune and Emma on hold for two weeks". One word more, a thing that isn't
+  there, a "don't" in one of them or a question mark, and the whole is read as one order, as it is without this. So is a
+  request for the same thing twice, and one with a name that is any words, "Lend Dune to Ana and lend Emma to Sam", since
+  only the reader's own sentence says where that ends.
+- **What joins them is what Foundation joins a list with** in the reader's language (`ListFormatStyle`), and its commas:
+  "and" and "&" in English, "、" in Japanese. Other words for it, "と" between two names or "and then", are the model's to
+  read. A name with such a word in it, "War and Peace", is one name.
+- **One card at a time, each with a yes of its own.** The first card says which are still to come. Once the reader has
+  said yes or no to it, the next comes by itself, under their own words for it. Nothing does them all at once. A card that
+  opens a sheet of yours holds the next back until the sheet is gone.
+- **Each is its own change**: its check, its Undo, and its place in "undo everything". "Undo that", Command-Z and a shake
+  take back the last one.
+- **One that can't be done says so when it comes, and the others still do.** One that lacks something asks for it, and the
+  next waits for the answer.
+- **Something else in between ends the rest.** The thread says which were left out, as it does for those past the third,
+  and for the ones that hadn't come when a chat is opened again later.
+- **An action that takes several things has them on one card**: "Pack the jacket and the boots" for a
+  `.things("thing", upTo: 5)`. Where it takes one, "Lend Dune and Emma" is two cards.
+- **No model is asked whether it is several**, and nothing it is asked is any different with this on.
+
+It has a switch of its own because a thread you draw yourself has more to do for it (below). Where no order is read
+(`readsOrders`) it does nothing, as a title that leaves something to ask needs its answer read. An App Intent's question
+never has a card, so it has none to go on to.
+
+A thread you draw yourself over `AskEngine` hears of them in `AskTurnEvent.furtherChanges(_:)`, and asks for each once the
+one before it is over (`ask(change:before:scope:undoable:)`).
 
 #### A tool that offers one
 

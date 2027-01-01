@@ -26,12 +26,14 @@ nonisolated extension AskChatActions {
             Self.unfindable(in: action).map { "\(action.id) is never offered: nothing finds its \($0.name) by words (AskNeed.found(by:))" }
         }
         let strangers = readsOrders.strangers.map { "readsOrders names \($0), which is no language Foundation knows" }
+        let alone = readsSeveral && (!readsTitles || readsOrders == .never)
+            ? ["readsSeveral does nothing without readsTitles, or where no order is read (readsOrders)"] : []
         // One action, whichever list a request for it came by.
         let changed = words.actions.filter { action in list[action.id].map { $0.needs.map(\.name) != action.needs.map(\.name) } == true }
             .map { "\($0.id) needs something else in the words' own list (AskChatActions.words)" }
         let ids = words.actions.map(\.name).uniqued() + uncovered.map(\.id) + AskPickWords.reservedIDs
         let repeated = Set(ids).filter { id in ids.count { $0 == id } > 1 }.sorted()
-        return unfound + unlisted + strangers + changed + repeated.map { "two things a request can be read as are called \($0)" }
+        return unfound + unlisted + strangers + alone + changed + repeated.map { "two things a request can be read as are called \($0)" }
     }
 
     /// The need of `action`'s that no words can fill.

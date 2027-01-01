@@ -2424,6 +2424,62 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(element(Ids.followUps, in: app).waitForExistence(timeout: turnTimeout), "A question goes on to the session.")
     }
 
+    /// Two changes in one request are two cards, one after the other: the first
+    /// says what comes after it, and the second comes once that is answered, each
+    /// with an Undo of its own. What is asked in between ends the rest, and the
+    /// thread says so.
+    @MainActor
+    func testTwoChangesComeOneCardAtATime() {
+        continueAfterFailure = false
+        let app = launch(with: [DemoLaunchArgument.scriptedStream])
+        ask("Mark The Peregrine as lent and mark Go as lent.", in: app)
+        let line = element(Ids.proposalLine, in: app), confirm = app.buttons[Ids.proposalConfirm]
+        XCTAssertTrue(line.waitForExistence(timeout: turnTimeout), "The first change is a card.")
+        XCTAssertEqual(line.label, "Nothing changes until you choose “Mark as lent”.\nStill to come: “mark Go as lent”.")
+        XCTAssertTrue(confirm.waitForExistence(timeout: uiTimeout))
+        XCTAssertLessThanOrEqual(line.frame.maxY, confirm.frame.minY, "Which is said, and read out, before its button.")
+        XCTAssertEqual(app.buttons.matching(identifier: Ids.proposalConfirm).count, 1, "One live card at a time.")
+        keep("first-of-two", of: app)
+        confirm.tap()
+
+        wait(element(Ids.proposalOutcome, in: app), label: Self.lent)
+        let second = app.descendants(matching: .any).matching(identifier: Ids.question)
+            .matching(NSPredicate(format: "value == 'mark Go as lent'"))
+        XCTAssertTrue(second.firstMatch.waitForExistence(timeout: turnTimeout), "The second comes by itself, in the reader's words.")
+        XCTAssertTrue(confirm.waitForExistence(timeout: turnTimeout), "And waits for a yes of its own.")
+        XCTAssertEqual(line.label, "Nothing changes until you choose “Mark as lent”.", "Nothing comes after it.")
+        XCTAssertFalse(element(Ids.furtherChanges, in: app).exists, "And nothing was left out.")
+        keep("second-of-two", of: app)
+        confirm.tap()
+        let undos = app.buttons.matching(identifier: Ids.proposalUndo)
+        let both = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: undos)
+        XCTAssertEqual(XCTWaiter().wait(for: [both], timeout: turnTimeout), .completed, "Each can be undone by itself.")
+    }
+
+    /// A new message while a card waits is the end of what hadn't come.
+    @MainActor
+    func testWhatHadntComeIsLeftOutOnceSomethingElseIsAsked() {
+        let app = launch(with: [DemoLaunchArgument.scriptedStream])
+        ask("Mark The Peregrine as lent and mark Go as lent.", in: app)
+        XCTAssertTrue(app.buttons[Ids.proposalConfirm].waitForExistence(timeout: turnTimeout))
+        ask("What are my oldest books?", in: app)
+        XCTAssertTrue(element(Ids.followUps, in: app).waitForExistence(timeout: turnTimeout), "It is answered as ever.")
+        XCTAssertEqual(
+            element(Ids.furtherChanges, in: app).label, "Left out: “mark Go as lent”. Ask again for what you still want.", "The thread says so."
+        )
+        XCTAssertFalse(app.buttons[Ids.proposalConfirm].exists, "Neither card is left to tap.")
+        keep("left-out", of: app)
+    }
+
+    /// Keep a picture of the screen with the run.
+    @MainActor
+    private func keep(_ name: String, of app: XCUIApplication) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
     /// Ask for something the two readings of the library's actions each have
     /// another of (`DemoScriptedSeam`), and wait for what it can be.
     @MainActor
@@ -2489,10 +2545,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
             .matching(NSPredicate(format: "label BEGINSWITH 'Undo this change' AND label CONTAINS 'Mark The Peregrine as lent'"))
         XCTAssertTrue(named.firstMatch.exists, "And names the change.")
         XCTAssertEqual(element(Ids.proposalOutcome, in: app).label, Self.lent, "Which stands until then.")
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "undo-that"
-        shot.lifetime = .keepAlways
-        add(shot)
+        keep("undo-that", of: app)
 
         app.buttons[Ids.proposalConfirm].tap()
         let undone = app.descendants(matching: .any).matching(identifier: Ids.proposalOutcome)

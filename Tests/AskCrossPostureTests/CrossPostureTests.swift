@@ -374,9 +374,11 @@ extension CrossPostureTests {
         let events: [AskTurnEvent<CrossPosturePlainRow>] = [
             .tier(.privateCloud), .activity(.searching(scope: nil)), .activityEnded, .rowsRead([row]),
             .restarted(.onDevice), .tier(.onDevice), .summarized, .partial("Two."), .refining,
+            .furtherChanges(AskFurtherChanges(next: ["Rate Dune"], leftOut: ["Sell it"])),
             .answer(AskAnswer(text: "Two.", matches: [row], tiles: [row]))
         ]
-        #expect(events.first == .tier(.privateCloud))
+        #expect(events.first == .tier(.privateCloud) && AskFurtherChanges.most == 3)
+        #expect(events.contains(.furtherChanges(AskFurtherChanges(next: ["Rate Dune"], leftOut: ["Sell it"]))))
         #expect(events.filter { if case .tier = $0 { true } else { false } }.count == 2)
         guard case .answer(let answer) = events.last else {
             Issue.record("the last event is the answer")
@@ -1284,6 +1286,7 @@ extension CrossPostureTests {
         )
         #expect(await asker.recordFeedback(verdict, isLatestTurn: true) == nil)
         for try await _ in asker.ask("How many?", mode: .conversation, images: [], scope: "albums") {}
+        for try await _ in asker.ask(change: "Lend it", before: AskFurtherChanges(next: ["Rate it"]), scope: nil, undoable: nil) {}
         // But a card the reader chose, which is the turn.
         let card = AskProposal(title: "Lend Dune", actionLabel: "Lend")
         var offered: [AskProposal?] = []

@@ -308,12 +308,20 @@ nonisolated extension LibraryActions {
                 lend.titled { String(localized: "Lend \($0)") }
                 hold
                     .titled { String(localized: "Put \($0) on hold") }
+                    .titled { String(localized: "Reserve \($0)") }
                     .titled { String(localized: "Put \($0) on hold for \($1)") }
                 sortByAuthor.titled(on: String(localized: "Sort by author"), off: String(localized: "Sort by title"))
                 statistics
             },
             readsTitles: true
         )
+    }
+}
+
+nonisolated extension LibraryActions {
+    /// "Put Dune on hold and lend Emma" is two cards, one after the other.
+    var severalAtOnce: AskChatActions {
+        AskChatActions(inTheAppsWords.list, uncovered: forChat.uncovered, readsTitles: true, readsSeveral: true)
     }
 }
 

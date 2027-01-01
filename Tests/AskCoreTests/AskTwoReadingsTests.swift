@@ -607,7 +607,10 @@ extension AskEngineTests {
     @Test func aChatOpenedAgainCanStillBeToldWhich() async throws {
         let books = BookActions()
         let (before, _, _, _) = makeTwice([anOrder, picked("rate", "Emma"), part(1), again("return", "Emma")], books: books)
-        let answer = try #require(await record(before.ask("Four for Emma.")).answer)
+        var answer = try #require(await record(before.ask("Four for Emma.")).answer)
+        // For the turn that gave it alone.
+        #expect(answer.asksBack)
+        answer.asksBack = false
         let saved = try JSONDecoder().decode(AskAnswer<FakeRow>.self, from: try JSONEncoder().encode(answer))
         #expect(saved == answer && saved.choices?.count == 2)
 
