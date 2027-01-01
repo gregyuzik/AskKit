@@ -93,7 +93,7 @@ nonisolated struct AskChangesForm: Sendable {
             guard !others.isEmpty else { return together.isSuperset(of: needed) ? .one : .unclear }
             (titles, changes) = ([together] + others.map(\.0), [request] + others.map(\.1))
         }
-        guard changes.allSatisfy({ Self.isSaid($0, in: request) }), needed.allSatisfy({ title in titles.contains { $0.contains(title) } }),
+        guard changes.allSatisfy({ isSaid($0, in: request) }), needed.allSatisfy({ title in titles.contains { $0.contains(title) } }),
               titles.allSatisfy({ $0.intersection(single).count < 2 }) else { return .unclear }
         // In the order they were asked for, where that can be told: now and then the
         // model has the last one first.
@@ -109,13 +109,15 @@ nonisolated struct AskChangesForm: Sendable {
         return String(line.reversed().drop { [".", "。", "।", ",", "、", ";"].contains($0) }.reversed())
     }
 
-    /// Whether `change` is made of what `request` says: most of its letters are of
-    /// words that are there. A few aren't, where a verb stands in another form once
-    /// it is on its own, "verleih" for "verleihe", or a thing is named in place of
-    /// "it".
-    private static func isSaid(_ change: String, in request: String) -> Bool {
+    /// Whether `change` is made of what `request` says: of its letters beside the
+    /// things it names, most are of words that are there. A few aren't, where a verb
+    /// stands in another form once it is on its own, "verleih" for "verleihe". The
+    /// things count for nothing: a title can be longer than all that was made up
+    /// around it, and alone it asks for nothing.
+    private func isSaid(_ change: String, in request: String) -> Bool {
+        let bare = named.things.reduce(change) { AskMatching.leavingOut($1.title, onceOf: $0) }
         // Two letters at a time in a script that sets no words apart.
-        let words = AskMatching.words(of: change).flatMap { word in
+        let words = AskMatching.words(of: bare).flatMap { word in
             word.count > 2 && word.contains(where: AskScripts.writesWordsWithoutSpaces) ? zip(word, word.dropFirst()).map { "\($0)\($1)" } : [word]
         }
         guard !words.isEmpty else { return false }

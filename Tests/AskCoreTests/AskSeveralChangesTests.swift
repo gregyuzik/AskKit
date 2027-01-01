@@ -199,9 +199,7 @@ extension AskEngineTests {
     /// takes several, or needs none at all.
     @Test(arguments: [
         ("Emma is back, and delete The Hobbit.", picked("delete", "The Hobbit"), ["Emma is back", "delete The Hobbit"]),
-        ("Emma is back, and clear the history.", picked("clear"), ["Emma is back", "clear the history"]),
-        // And so is a length of time, a day or an hour it has no use for.
-        ("Emma is back. Remind me of it in two hours.", picked("return", "Emma"), ["Emma is back", "Remind me of it in two hours"])
+        ("Emma is back, and clear the history.", picked("clear"), ["Emma is back", "clear the history"])
     ])
     func aThingThatIsLeftOutIsAnotherChange(request: String, pick: Result<String, any Error>, written: [String]) async throws {
         let (engine, _, _) = makeSeveral([anOrder, pick, changes(written[0], written[1]), picked("return", "Emma", kind: "order")])
@@ -225,6 +223,19 @@ extension AskEngineTests {
         let session = seam.session(for: .onDevice)
         session.forms.withLock { $0 = [anOrder, picked("lend", "Dune"), filled(#"{"borrower":"Sam"}"#)] }
         #expect(request(on: await record(engine.ask("Lend Dune to Sam."))) == Self.dune)
+        #expect(session.formPrompts.withLock { $0 }.count == 3)
+    }
+
+    /// The same action twice, for a second thing that goes on the one card, or for a
+    /// text that has two things in it, is one order.
+    @Test(arguments: [
+        ("Delete Emma and also The Hobbit.", picked("delete", "Emma", second: "delete"), #"{"book":["Emma","The Hobbit"]}"#),
+        ("Lend Dune to Ana and then to Leo.", picked("lend", "Dune", second: "lend"), #"{"borrower":"Ana and then to Leo"}"#)
+    ])
+    func twiceIsOnceWhereOneCardHasBoth(request: String, pick: Result<String, any Error>, values: String) async throws {
+        let (engine, session, _) = makeSeveral([anOrder, pick, filled(values)])
+        let recording = await record(engine.ask(request))
+        #expect(further(recording).isEmpty && recording.answer?.proposal?.isFirstOfSeveral != true && self.request(on: recording) != nil)
         #expect(session.formPrompts.withLock { $0 }.count == 3)
     }
 
@@ -283,10 +294,12 @@ extension AskEngineTests {
         ("Emma is back and lend Go", ["Emma is back", "lend it"], false, false),
         ("Emma and Go are back", ["Emma and Go are back", "Emma is back"], false, true),
         ("Emma and Go are back", ["Emma is back", "Go is back"], true, true),
-        ("Go ahead, Emma is back and clear it", ["Emma is back", "clear it"], true, false)
+        ("Go ahead, Emma is back and clear it", ["Emma is back", "clear it"], true, false),
+        // A long title is no cover for what nobody said.
+        ("And Then There Were None and Go are back", ["What is And Then There Were None about", "Go is back"], false, true)
     ])
     func eachThingIsInAChangeOfItsOwn(request: String, written: [String], isRight: Bool, titled: Bool) {
-        let things = [AskThing("emma", "Emma"), AskThing("go", "Go")]
+        let things = AskMatching.named(in: request, among: [AskThing("none", "And Then There Were None"), AskThing("emma", "Emma"), AskThing("go", "Go")])
         let form = AskChangesForm(named: AskOrderDesk.NamedThings(things: things, single: things))
         #expect(form.read(written, of: request) == (isRight ? .several(written) : .unclear))
         // In the order they were asked for, whichever the model wrote first.

@@ -1901,11 +1901,14 @@ chat takes up to three, one card after another ([ACTIONS.md](ACTIONS.md#several-
 model chose or the app's own lookup found, and never a word: "and" is in "Simon and Garfunkel" too, and no list of such
 words would do for 25 languages (house rule 7). There are three:
 
-- **The pick has a second action**, or the same one twice, in a field that it always had.
-- **The request says something that the order has no place for** (`AskOrderDesk.NamedThings.leavesSomethingOut`): a second
-  book, for an action that takes one, a jacket beside an order about a book, or a day, a time or a length that the action
-  has no use for. An action that takes several things has them all on its card. One that takes a text may have any name or
-  time in it, so there only another thing of its own kind is a reason.
+- **The pick has a second action**, or the same one twice, in a field that it always had. Twice is no reason for an action
+  that takes several things, which go on its one card, nor for one that writes a text down unless a second thing is named:
+  "play side A and then side B" is one note.
+- **The request names a thing that the order has no place for** (`AskOrderDesk.NamedThings.leavesSomethingOut`): a second
+  book, for an action that takes one, or a jacket beside an order about a book. An action that takes several things has
+  them all on its card. One that takes a text may have any name in it, so there another kind of thing is no reason. A time
+  that the order has no use for is none either: a single order read as the wrong one of two actions leaves its time out
+  too, and was torn in two.
 - **Two readings differ** ([above](#two-readings-of-an-order)), about two things or about none, where it would be for the
   reader to choose: each may have one of two changes. Two that differ about one thing are two ways to take one change.
 

@@ -399,11 +399,10 @@ nonisolated struct AskOrderDesk: Sendable {
         /// Those the pick took it to be about where it is for several at once, which
         /// have one card, and there is more than one.
         var together: [AskThing] = []
-        /// Whether the order has no place for something they said: for a second one
-        /// where it takes one, for one that isn't in what the pick wrote, "The
-        /// Dispossessed is back, and pack the jacket", and for a day, a time or a
-        /// length that the action has no use for, "turn on the daily pick and send it
-        /// at 8 am".
+        /// Whether the order has no place for a thing they named: a second one where it
+        /// takes one, or one that isn't in what the pick wrote, "The Dispossessed is
+        /// back, and pack the jacket". A time it has no use for says less: a pick of
+        /// the wrong one of two actions leaves the time of a single order out too.
         var leavesSomethingOut = false
     }
 
@@ -434,22 +433,12 @@ nonisolated struct AskOrderDesk: Sendable {
         // "And Then There Were None" is the one with dots before it.
         let isOut = (canHoldAName ? ofItsKind : things).contains { thing in
             !AskMatching.isNamed(thing.title, in: pick.thing) && !AskMatching.says(thing.title, in: pick.thing)
-        } || !canHoldAName && !meant.isEmpty
-            && saysATime(Self.leavingOut(things.map(\.title) + [pick.thing], called: "", of: request, in: request), unusedBy: meant)
+        }
         let meantToo = AskMatching.named(in: pick.thing, among: ofItsKind), areSeveral = meantToo.count > 1
         return NamedThings(
             things: things, single: single, both: areSeveral && !takesSeveral && !pick.isFirstOfSeveral ? meantToo : [],
             together: areSeveral && takesSeveral ? meantToo : [], leavesSomethingOut: single.count > 1 || isOut
         )
-    }
-
-    /// Whether `text` has a day, a time or a length that none of `actions` takes.
-    private func saysATime(_ text: String, unusedBy actions: [AskAnyAction]) -> Bool {
-        let reader = reader(of: text), needs = actions.flatMap(\.needs)
-        let takesHours = needs.contains { $0.kind == .time || $0.kind == .hours }, takesALength = actions.contains { !$0.lengths.isEmpty }
-        return !takesHours && reader.words.hours(in: text) != .notSaid
-            || !takesALength && reader.words.duration(in: text, now: reader.now) != .notSaid
-            || !needs.contains { $0.kind == .day } && reader.words.date(in: text, now: reader.now) != .notSaid
     }
 
     /// The things the thread was last on, to choose from where the reader named

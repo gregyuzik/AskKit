@@ -239,10 +239,12 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     /// An order for one change has none and waits for nothing. The other reason is
     /// two readings that differ (`readAgain(_:for:_:_:unasked:since:)`).
     private func mayAskForSeveral(_ pick: AskPick, _ named: AskOrderDesk.NamedThings) -> Bool {
-        // An action that takes several things has them all on its one card.
-        pick.isFirstOfSeveral || named.leavesSomethingOut || pick.isTwice && !actions.offerable.contains {
-            pick.kind == .order($0.name) && $0.subject?.takesSeveral == true
-        }
+        guard pick.isTwice else { return pick.isFirstOfSeveral || named.leavesSomethingOut }
+        // Once more for another of its things: an action that takes several has them
+        // all on its one card. And one that writes something down is as readily
+        // written twice for a text with two things in it, "side A and then side B".
+        let subjects = actions.offerable.filter { pick.kind == .order($0.name) }.map { (need: $0.subject, writes: $0.needs.contains(where: \.isText)) }
+        return !subjects.contains { $0.need?.takesSeveral == true } && (named.leavesSomethingOut || !subjects.contains { $0.need != nil && $0.writes })
     }
 
     /// `step`, which is what the answer to `question` comes to, with the changes
