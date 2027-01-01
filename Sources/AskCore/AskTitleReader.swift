@@ -409,10 +409,7 @@ nonisolated struct AskTitleReader: Sendable {
     /// length or a number in it: "24 Hours".
     private static func without(_ thing: AskThing?, _ text: String) -> String {
         guard let thing else { return AskMatching.plainPunctuation(text) }
-        func plain(_ text: String) -> String { AskMatching.plainDigits(AskMatching.plainPunctuation(text)) }
-        return plain(text).replacingOccurrences(
-            of: plain(thing.title), with: namePlace, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
-        )
+        return AskMatching.replacing(AskMatching.plainPunctuation(thing.title), in: AskMatching.plainPunctuation(text), with: namePlace)
     }
 
     /// `text` as it is compared, with a place for the words in it that say

@@ -1,8 +1,8 @@
 import Foundation
 
 /// A request and a card's title in the form they are compared in, whole against
-/// whole: without the case, accents, width, kind of digits, quotation marks and
-/// final stop that a reader leaves out or types another way.
+/// whole: without the case, accents, width, kind of digits, zeros before a number,
+/// quotation marks and final stop that a reader leaves out or types another way.
 ///
 /// Nothing else is taken off. A question mark, a dash or one word more makes it
 /// another text. `AskTitleComparison` is for a title looked for inside a text,
@@ -30,6 +30,7 @@ nonisolated enum AskPlainTitle {
             hasSpace = false
             plain += AskTimeText.digit(character).map(String.init) ?? (hyphens.contains(character) ? "-" : String(character))
         }
+        plain = AskMatching.plainNumbers(plain)
         guard !keepsStop, let stop = Self.stop(endingIn: plain) else { return plain }
         plain.remove(at: stop)
         return plain.last == " " ? String(plain.dropLast()) : plain

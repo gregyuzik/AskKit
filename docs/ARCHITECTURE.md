@@ -1874,7 +1874,7 @@ app's own button or title has it there.
   that an action can do without, unless it is a length.
 - **Titles are made, and not taken apart** (`AskPlainTitle`). Each action's `summary` is asked for with each value that
   code can name, up to 64 for an action, and compared with the request, both folded alike: NFKC, case, accents, quotes,
-  digits and the last full stop. An accent stays in the scripts written without spaces, where it is another
+  digits, the zeros before a number (`AskPlainNumbers`) and the last full stop. An accent stays in the scripts written without spaces, where it is another
   letter.
 - **A value is where the host's text has a place for it** (`AskAction.titled(_:)` with two, and `titled(on:off:)` for a
   switch). Only the host's catalog says where a length goes: after the name, before the verb, with a "für" or a "na", or

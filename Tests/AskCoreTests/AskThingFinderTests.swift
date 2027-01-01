@@ -70,6 +70,41 @@ import Testing
         #expect(AskThingWords("Blink 18", in: "Blink 18").matches(among: [AskCalledThing(AskThing("enema", "Enema"), others: ["Blink 182"])]).isEmpty)
     }
 
+    /// A number is the same however it is written: 1, 01 and ١. Each is a list, a name,
+    /// and what it finds, in order.
+    @Test(arguments: [
+        (["Volume 01"], "Volume 1", ["Volume 01"], ["Volume 01"]), (["Volume 1"], "Volume 01", ["Volume 1"], ["Volume 1"]), (["Volume ٠١"], "volume 1", ["Volume ٠١"], ["Volume ٠١"]),
+        (["Volume 001"], "Volume ١", ["Volume 001"], ["Volume 001"]), (["Volume 10", "Volume 1"], "Volume 010", ["Volume 10"], ["Volume 10"]), (["Volume 010"], "Volume 1", [], []),
+        (["50"], "050", ["50"], ["50"]), (["Room 0"], "Room 00", ["Room 0"], ["Room 0"]), (["iPhone 017", "iPhone 16"], "iPhone17", [], ["iPhone 017"]),
+        (["007 Legends"], "7 legends", ["007 Legends"], ["007 Legends"]), (["Volume 02"], "Volume 1", [], []),
+        // What comes after a point or a colon is a part of a number.
+        (["Windows 1.5"], "Windows 1.05", [], []), (["Windows 1.05"], "Windows 1.05", ["Windows 1.05"], ["Windows 1.05"]), (["Windows 01.05"], "Windows 1.05", ["Windows 01.05"], ["Windows 01.05"]),
+        // The one written as they wrote it, or both where neither is.
+        (["Agent 007", "Agent 7"], "Agent 7", ["Agent 7"], ["Agent 7"]), (["Agent 7", "Agent 007"], "agent 007", ["Agent 007"], ["Agent 007"]), (["Agent 007", "Agent 7"], "Agent ٧", ["Agent 7"], ["Agent 7"]),
+        (["Agent 7", "Agent 007"], "Agent 07", ["Agent 7", "Agent 007"], ["Agent 7", "Agent 007"])
+    ] as [([String], String, [String], [String])])
+    func aNumberIsTheSameHoweverItIsWritten(titles: [String], name: String, byTitle: [String], byAny: [String]) {
+        aNumberIsTheSameNumber(titles: titles, name: name, byTitle: byTitle, byAny: byAny)
+    }
+
+    /// Where a name is a part of both, the one with its number as they wrote it is the
+    /// first.
+    @Test(arguments: [("the agent 7 file", ["Agent 7 File", "Agent 007 File"]), ("the agent 007 file", ["Agent 007 File", "Agent 7 File"])])
+    func theOneWrittenAsTheyWroteItGoesFirst(name: String, titles: [String]) {
+        for name in [name, String(name.dropFirst(4).dropLast(5)) + " file"] {
+            let words = AskThingWords(name, in: "Lend \(name) to Sam")
+            for things in [titles, titles.reversed()] {
+                let found = words.matches(among: things.map { AskCalledThing(AskThing($0, $0)) }).map(\.title)
+                #expect(found.first == titles[0], "“\(name)”")
+            }
+        }
+        let words = AskThingWords("7 agent", in: "Lend 7 agent to Sam")
+        for things in [["Agent 7", "Agent 007"], ["Agent 007", "Agent 7"]] {
+            #expect(words.matches(among: things.map { AskThing($0, $0) }).map(\.title) == ["Agent 7", "Agent 007"])
+            #expect(words.matches(among: things.map { AskCalledThing(AskThing($0, $0)) }).map(\.title) == ["Agent 7", "Agent 007"])
+        }
+    }
+
     /// A name that was written and that nothing has isn't taken for another in the
     /// request. With none, or one that was never written, all of it is looked
     /// through.

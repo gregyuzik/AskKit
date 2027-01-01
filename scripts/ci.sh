@@ -322,16 +322,16 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 3,350 (AskCoreTests 1,722, AskUITests 1,246, AskCrossPostureTests 165,
+#   in: 3,354 (AskCoreTests 1,726, AskUITests 1,246, AskCrossPostureTests 165,
 #   AskEvaluationsTests 102, AskActionsTests 90, AskReadmeApproachableTests 14,
 #   AskIntentsTests 11).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 7,677. The gate's record holds it, and the
+#   runs' count less the skipped: 7,699. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=3350
-SWIFT_TEST_FLOOR=7677
+SWIFT_TEST_FUNCTIONS_FLOOR=3354
+SWIFT_TEST_FLOOR=7699
 
 # The keys the compiler extracted, against the catalogs: with the type of each
 # value a key carries, which scripts/check-strings.py can't read in the source.
@@ -582,15 +582,15 @@ ios_sim() {
 # a known issue as an expected failure, not a pass. One floor a way of counting,
 # as `step_test`'s:
 # - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
-#   test function once: 3,304.
+#   test function once: 3,308.
 # - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart:
-#   7,628.
+#   7,650.
 # Like `step_test`'s, both leave no room and move with the tests.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
-IOS_TEST_FUNCTIONS_FLOOR=3304
-IOS_TEST_FLOOR=7628
+IOS_TEST_FUNCTIONS_FLOOR=3308
+IOS_TEST_FLOOR=7650
 step_build_ios_tests() { # simulator
   local log="$logs/build-ios-tests.log"
   say "AskKit-Package tests, built for iPhone 18 Pro ($1)"

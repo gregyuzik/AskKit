@@ -62,7 +62,7 @@ nonisolated struct AskThingFinder {
             let found = way()
             guard !found.isEmpty else { continue }
             let wanted = found.filter(\.isWanted)
-            return (wanted.isEmpty ? found : wanted).map(\.thing)
+            return AskMatching.asWrittenFirst(wanted.isEmpty ? found : wanted, by: words.name) { [$0.thing.title] + $0.others }.map(\.thing)
         }
         return []
     }
@@ -186,7 +186,7 @@ nonisolated struct AskThingFinder {
     }
 
     private static func plain(_ text: String) -> String {
-        AskMatching.plainDigits(text).folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        AskMatching.plainNumbers(text).folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     }
 
     // MARK: - By its sound

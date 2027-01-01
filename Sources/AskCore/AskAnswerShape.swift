@@ -75,7 +75,7 @@ nonisolated package struct AskAnswerShape: Sendable {
     /// was read still is.
     package func invented(in text: String, read: [String]) -> [String] {
         onlyIfRead.filter { title in
-            !read.contains { AskMatching.isTitle($0, named: title) } && AskMatching.isNamed(title, in: text)
+            !read.contains { AskMatching.isCalled($0, title) } && AskMatching.isNamed(title, in: text)
         }
     }
 }
