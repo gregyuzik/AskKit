@@ -155,6 +155,17 @@ nonisolated enum AskPickWords {
     static let thingGuide = "The thing it is about, as they named it, in their language"
     static let secondGuide = "The second action, if they ask for two; else none"
 
+    // MARK: Several changes
+
+    /// The instructions for writing out each change a request asks for
+    /// (`AskChangesForm`).
+    static let changesInstructions = """
+        A person asks an app to do something, maybe more than one thing. Write each thing they ask for as a request of its own, \
+        in their words and language. What they say once for all of them, such as a name or a time, goes with each. \
+        If they ask for one thing, write that one alone.
+        """
+    static let changesGuide = "Each thing they ask for, in order, as a whole request"
+
     /// What the thread was on, for "mute it" and "the other one too": the card
     /// it last offered, the titles its last answer was about, and what the app
     /// asked, each fenced as the app's data is in every prompt.

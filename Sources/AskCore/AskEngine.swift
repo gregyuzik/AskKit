@@ -617,6 +617,24 @@ public actor AskEngine<Domain: AskDomain> {
         )
     }
 
+    /// Ask for the next change of a request that asked for several
+    /// (`AskTurnEvent.furtherChanges(_:)`), once the turn before it is over.
+    /// `further` are those still to come after it. It is read for an order as any
+    /// request is, but for what kind of request it is, which was told of all of
+    /// them together, and for more changes in it. The stream ends as
+    /// `ask(_:mode:)`'s does.
+    public nonisolated func ask(
+        change: String,
+        before further: AskFurtherChanges?,
+        scope: String?,
+        undoable: [AskProposal]?
+    ) -> AsyncThrowingStream<Event, any Error> {
+        ask(
+            change, mode: .conversation, images: [], scope: scope,
+            notes: AskQuestionNotes(undoable: undoable, isOneOfSeveral: true, further: further), drawn: AskDrawn()
+        )
+    }
+
     /// Put a card on the thread that the reader chose for themselves, from the
     /// list of what the chat can do, with no model asked: the stream is its
     /// `.answer` alone, with no `.tier` before it, and it works where no tier can
@@ -806,11 +824,14 @@ public actor AskEngine<Domain: AskDomain> {
         // As the reader saw it. Everything after this, the prompts, the
         // planner, the tail a recap is made from, takes this question.
         let written = AskPrompt.asked(rawQuestion)
-        let question = mode.joinsThread && notes.chosen == nil ? asksAgain(written) : written
+        let declined = mode.joinsThread && notes.chosen == nil ? asksAgain(written) : nil
+        let question = declined?.request ?? written
+        // The changes that waited on what they declined come after its answer.
+        if let further = declined?.further { continuation.yield(.furtherChanges(further)) }
         // A photo can be the whole question: its words are empty, and nothing
         // is written for the reader in their place.
         guard !question.isEmpty || !images.isEmpty else { throw AskError.couldNotAnswer }
-        let turn = AskEngineTurn(
+        var turn = AskEngineTurn(
             question: question, mode: mode, images: images, scope: scope, chat: chat, started: started,
             deadline: deadline, drawn: drawn, continuation: continuation, notes: notes
         )
@@ -917,8 +938,11 @@ public actor AskEngine<Domain: AskDomain> {
 
         // 4. An order, where the domain has actions: read ahead of the
         //    session and carried to its card by code. Anything else, and
-        //    whatever couldn't be read, goes on to the session.
-        if let step = try await order(in: turn, titled: titled, onDevice: servable.contains(.onDevice)) {
+        //    whatever couldn't be read, goes on to the session. From here the
+        //    turn is about one change, where it asked for several.
+        let step: AskOrderStep?
+        (step, turn) = try await order(in: turn, titled: titled, onDevice: servable.contains(.onDevice))
+        if let step {
             // The device's model read it, whichever tier would have answered.
             if tier != .onDevice { continuation.yield(.tier(.onDevice)) }
             settle(step, of: turn)
@@ -1018,20 +1042,20 @@ public actor AskEngine<Domain: AskDomain> {
 
     // MARK: - An order
 
-    /// The question the thread's turn asks: `question`, or where it says that a
-    /// request was for none of the actions it was offered as, that request. The
-    /// session then answers it as if none had been offered, so the exchange that
-    /// did goes from the record.
-    private func asksAgain(_ question: String) -> String {
-        guard let request = asked?.declined(by: question) else {
+    /// The request the thread's turn asks again, where `question` says that it was
+    /// for none of the actions it was offered as, with the changes that waited on
+    /// it. The session then answers it as if none had been offered, so the exchange
+    /// that did goes from the record. Nil where it says something else.
+    private func asksAgain(_ question: String) -> (request: String, further: AskFurtherChanges?)? {
+        guard let asked, let request = asked.declined(by: question) else {
             if question != declined { declined = nil }
-            return question
+            return nil
         }
-        (asked, declined) = (nil, request)
+        (self.asked, declined) = (nil, request)
         dropSession()
         if let last = restoredRecord.last?.tail, last.choices != nil, AskPrompt.asked(last.question) == request { restoredRecord.removeLast() }
         warms.forget()
-        return request
+        return (request, asked.further)
     }
 
     /// What the request comes to where it is the title of one of the domain's
@@ -1053,34 +1077,40 @@ public actor AskEngine<Domain: AskDomain> {
 
     /// What the request comes to where it is an order (`AskOrderTaker`), or nil
     /// where it is the session's to answer. Nil at once for a domain with no
-    /// actions, and for one that has no order read in the reader's language.
+    /// actions, and for one that has no order read in the reader's language. And
+    /// the turn as it goes on: for a request of several changes, that for the first.
     ///
     /// - Parameter titled: what it came to by its title, with something left to
     ///   ask (`orderByTitle(in:)`): that is then what it comes to.
     private func order(
         in turn: AskEngineTurn<Row>, titled: (step: AskOrderStep, report: AskPickReport)?, onDevice: Bool
-    ) async throws -> AskOrderStep? {
+    ) async throws -> (step: AskOrderStep?, turn: AskEngineTurn<Row>) {
         // What the app asked is asked of the chat's next request alone, however
         // that one is read.
         let question = turn.mode.joinsThread ? asked : nil
         if turn.mode.joinsThread { asked = nil }
-        guard let actions = domain.chatActions, !actions.isEmpty else { return nil }
+        guard let actions = domain.chatActions, !actions.isEmpty else { return (nil, turn) }
         // The language each form's instructions would open with (`AskPicker.instructions`).
         let language = (setup.locale ?? .current).language
         if let why = AskPickReport.Skip(of: turn, for: actions, language: language, onDevice: onDevice) {
             log.pick(AskPickReport(outcome: .skipped(why), duration: .zero))
-            return nil
+            return (nil, turn)
         }
         guard !turn.mode.joinsThread || turn.question != declined else {
             log.pick(AskPickReport(outcome: .skipped(.choice), duration: .zero))
-            return nil
+            return (nil, turn)
         }
         if let titled {
             log.pick(titled.report)
-            return titled.step
+            return (titled.step, turn)
         }
         do {
-            return try await taker(of: actions, for: turn, after: question).run()
+            let step = try await taker(of: actions, for: turn, after: question).run()
+            guard case .several(let changes) = step else { return (step, turn) }
+            // Each can be a card's own title, where the whole wasn't.
+            let first = turn.taking(up: changes)
+            if let further = first.notes.further { first.continuation.yield(.furtherChanges(further)) }
+            return try await order(in: first, titled: try await orderByTitle(in: first), onDevice: onDevice)
         } catch {
             // Stopped or out of time, it is sent again, and Try Again sends the
             // same: it is still the answer to what was asked.
@@ -1103,11 +1133,15 @@ public actor AskEngine<Domain: AskDomain> {
         case .card(let card, let about): (answer, titles) = (AskAnswer(text: "", proposal: card), about)
         case .asks(let asks):
             (answer, question) = (AskAnswer(text: asks.text, followUps: asks.choices.map(\.title)), asks)
-            (answer.choices, answer.form) = (asks.kept, asks.form)
+            (answer.choices, answer.form, answer.asksBack) = (asks.kept, asks.form, true)
             titles = (asks.offered ?? []).flatMap(\.titles).uniqued()
+            question?.whole = turn.notes.whole
+            question?.further = asks.further ?? turn.notes.further
         case .says(let line): answer = AskAnswer(text: line)
         case .unfound(let name): answer = AskAnswer(text: AskOrderLines.notFound(name))
         case .cannot(let line): (answer, answer.leadsToActions) = (AskAnswer(text: line), true)
+        // Taken up before it gets here (`order(in:titled:onDevice:)`).
+        case .several: return
         }
         answer = setup.heldToTheCollectorsLimits(answer, from: "an order's card")
         if isCurrent(turn.chat) {

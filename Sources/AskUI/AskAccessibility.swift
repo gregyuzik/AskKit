@@ -145,6 +145,9 @@ nonisolated public enum AskAccessibility {
     /// The line over the card while it waits for the reader: nothing changes
     /// until they choose its button.
     public static let proposalLine = "ask.proposal.line"
+    /// The note that says which changes of one request were left out, or are still
+    /// to come.
+    public static let furtherChanges = "ask.furtherChanges"
     /// The card's action.
     public static let proposalConfirm = "ask.proposal.confirm"
     /// The card's Not Now.
@@ -250,7 +253,7 @@ nonisolated enum AskAnnouncement {
         // What waits for the reader outranks "ready", and stands beside the
         // photo's line, which is about something else.
         let card = turn.answer.flatMap { answer in
-            answer.choices != nil ? answer.text : answer.isCard ? answer.proposal.map(AskProposalLine.words(for:)) : nil
+            answer.choices != nil ? answer.text : answer.isCard ? AskProposalLine.words(over: turn) : nil
         }
         if turn.answeredWithoutPhoto {
             let ready = String(

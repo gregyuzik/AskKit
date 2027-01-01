@@ -61,6 +61,9 @@ nonisolated struct AskPick: Sendable, Equatable {
     let thing: String
     /// They asked for more than this one change.
     let isFirstOfSeveral: Bool
+    /// The same action was written as the second, as it is for "rate Dune five
+    /// stars and Emma three", and now and then for one change.
+    var isTwice = false
 }
 
 /// The generation that reads an order ahead of the chat's session: which of the
@@ -139,7 +142,7 @@ nonisolated struct AskPicker: Sendable {
         }
         return AskPick(
             kind: kind, thing: try content.value(String.self, forProperty: "thing").trimmingCharacters(in: .whitespacesAndNewlines),
-            isFirstOfSeveral: second != AskPickWords.none && second != action
+            isFirstOfSeveral: second != AskPickWords.none && second != action, isTwice: second == action && actions.names.contains(action)
         )
     }
 }

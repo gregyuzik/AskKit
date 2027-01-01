@@ -324,6 +324,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         var answer: AskAnswer<Domain.Row>?
         var tier: AskTier?
         var rowsRead: [Domain.Row] = []
+        var further: AskFurtherChanges?
         var error: (any Error)?
         var duration: Duration = .zero
     }
@@ -342,6 +343,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
                     asked.rowsRead = []
                 case .rowsRead(let rows): asked.rowsRead = rows
                 case .answer(let answer): asked.answer = answer
+                case .furtherChanges(let further): asked.further = further
                 default: break
                 }
             }
@@ -362,6 +364,7 @@ nonisolated public struct AskEvaluation<Domain: AskDomain>: Evaluation {
         record.secondsToFirstWord = notes.stats?.timeToFirstWord.map { $0 / .seconds(1) }
         record.tier = asked.tier
         record.rowsRead = asked.rowsRead.map(\.displayTitle)
+        record.further = asked.further.map { $0.next + $0.leftOut }
         guard let answer = asked.answer else {
             (record.outcome, record.error) = Self.ending(asked.error)
             return record

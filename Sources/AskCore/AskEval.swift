@@ -314,7 +314,7 @@ nonisolated public struct AskEval<Domain: AskDomain>: Sendable {
                     outcome.proposed = answer.proposal != nil
                     outcome.grounding = answer.grounding
                     outcome.misses = Self.misses(of: answer, against: scenario.shape)
-                case .partial, .rowsRead, .summarized, .refining, .activity, .activityEnded:
+                case .partial, .rowsRead, .summarized, .refining, .activity, .activityEnded, .furtherChanges:
                     break
                 }
             }

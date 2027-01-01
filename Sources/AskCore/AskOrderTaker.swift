@@ -33,23 +33,25 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         let request = turn.question, desk = self.desk
         if let question, let choice = question.choice(request) {
             report(.skipped(.choice))
-            return try await inTime {
+            return goingOn(from: question, to: try await inTime {
                 let step = try await desk.take(choice, for: question)
                 // The action is the reader's own choice, so what it still needs
                 // has a form too, with the rest of what they said in it.
                 guard question.offered != nil, case .asks(var asks) = step else { return step }
                 asks.form = asks.formRequest
                 return .asks(asks)
-            }
+            })
         }
 
         var picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale)
         let prompt = AskPickWords.pickPrompt(request, offered: last?.card?.title, about: last?.rowTitles ?? [], asked: question?.text)
-        // Whether it was told for an order ahead of the pick.
-        var isTold = false
+        // Whether it was told for an order ahead of the pick. One change of
+        // several was, with the others, and the pick says whether it is one by
+        // itself.
+        var isTold = question == nil && turn.notes.isOneOfSeveral
         let pick: AskPick
         do {
-            if question == nil {
+            if question == nil, !isTold {
                 let kind = try await self.kind(of: prompt)
                 isTold = kind == .asksSomething ? try await isAnOrderWithoutTheCard(prompt) : kind.isOrder
                 guard isTold else {
@@ -75,6 +77,10 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             report(AskPickReport.Outcome(failure: error))
             return nil
         }
+        if isTold, let changes = try await changes(in: pick, desk) {
+            report(.several(changes.count))
+            return .several(changes)
+        }
         if isTold, pick.kind == .order(nil), let taken = try await readTheOtherWay(prompt, desk, isOrder: true, since: started) { return taken.step }
         var kind = pick.kind
         if case .order(let id?) = kind, let question,
@@ -91,11 +97,11 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         case (.answer, let question?):
             guard let offered = question.offered else {
                 report(.order(question.name))
-                return try await inTime { try await desk.take(request, naming: pick.thing, for: question) }
+                return goingOn(from: question, to: try await inTime { try await desk.take(request, naming: pick.thing, for: question) })
             }
             let step = try await inTime { Taken(step: try await desk.take(request, choosingFrom: offered, in: question)) }.step
             report(step == nil ? .question : .skipped(.choice))
-            return step
+            return step.map { goingOn(from: question, to: $0) }
         case (.order(let id?), _) where actions.answersInChat(id): return leave(id, since: started)
         case (.order(let id), _):
             let isKnown = id.map { actions.names.contains($0) || AskPickWords.undoIDs.contains($0) } ?? false
@@ -186,6 +192,43 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         let meant = readings.map { $0.filter { $0.isMeant(by: turn.question) } }
         let few = try await inTime { try await desk.few(of: meant, or: nil, for: turn.question) }
         return few.isEmpty ? leave(other, since: started) : try await choice(of: few, desk, since: started)
+    }
+
+    // MARK: - Several changes
+
+    /// The changes the request asks for, each as a request of its own, or nil
+    /// where it asks for one, which is then read as if nobody had looked: a
+    /// writing out that fails, or that isn't what was said, is as good as none.
+    private nonisolated(nonsending) func changes(in pick: AskPick, _ desk: AskOrderDesk) async throws -> [String]? {
+        guard actions.readsSeveral, !turn.notes.isOneOfSeveral, try await mayAskForSeveral(pick, desk) else { return nil }
+        let form = AskChangesForm(locale: setup.locale), request = turn.question
+        let changes = try await tried("the changes an order asks for couldn't be written out") {
+            try form.read(try await filler.fill(try form.form(), for: AskPrompt.fencedQuestion(request), deadline: turn.deadline), of: request)
+        }
+        return changes.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Whether there is a reason to ask what the changes are: the pick has a
+    /// second action, or the same one twice, or the request names more than one of
+    /// the app's things and the action takes one. An order for one change has none
+    /// and waits for nothing.
+    ///
+    /// An action that takes several things has them all on its one card.
+    private nonisolated(nonsending) func mayAskForSeveral(_ pick: AskPick, _ desk: AskOrderDesk) async throws -> Bool {
+        guard case .order(let id) = pick.kind, !pick.isFirstOfSeveral else { return pick.isFirstOfSeveral }
+        let request = turn.question, meant = actions.offerable.filter { $0.name == id }
+        guard !meant.contains(where: { $0.subject?.takesSeveral == true }) else { return false }
+        return pick.isTwice ? true : try await inTime { await desk.namesSeveral(of: meant.compactMap(\.subject), in: request) }
+    }
+
+    /// `step`, which is what the answer to `question` comes to, with the changes
+    /// that waited for it: they come after this turn now.
+    private func goingOn(from question: AskOrderQuestion, to step: AskOrderStep) -> AskOrderStep {
+        guard let further = question.further else { return step }
+        turn.continuation.yield(.furtherChanges(further))
+        guard case .asks(var asks) = step else { return step }
+        asks.further = further
+        return .asks(asks)
     }
 
     private func report(_ outcome: AskPickReport.Outcome, after took: Duration) {

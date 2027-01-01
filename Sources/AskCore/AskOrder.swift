@@ -76,6 +76,11 @@ nonisolated struct AskOrderQuestion: Sendable {
     /// The form to open on it, where the reader tapped the action
     /// (`AskAnswer.form`).
     var form: AskActionRequest?
+    /// The request the order is the first change of, where that asked for several.
+    var whole: String?
+    /// The changes of that request still to come, which go on once this is
+    /// answered.
+    var further: AskFurtherChanges?
 
     /// What the pick calls the action the order is for.
     var name: String {
@@ -113,6 +118,9 @@ nonisolated enum AskOrderStep: Sendable {
     /// The same, for what the chat can't do at all: the reply leads to the list
     /// of what it can (`AskAnswer.leadsToActions`).
     case cannot(String)
+    /// More than one change, each in the reader's words, of which the turn takes
+    /// up the first (`AskEngineTurn.taking(up:)`). None of them has been read yet.
+    case several([String])
 
     var isQuestion: Bool { if case .asks = self { true } else { false } }
 }
@@ -351,6 +359,16 @@ nonisolated struct AskOrderDesk: Sendable {
     /// told apart by it.
     static func names(_ name: String, each things: [AskThing]) -> Bool {
         Set(things.map(\.title)).count == things.count && things.allSatisfy { AskMatching.isNamed($0.title, in: name) }
+    }
+
+    /// Whether `request` names more than one of the things that one of `needs` can
+    /// be, each by its title.
+    nonisolated(nonsending) func namesSeveral(of needs: [AskAnyNeed], in request: String) async -> Bool {
+        for need in needs {
+            let things = await need.things(for: AskThingWords("", in: request))
+            if things.count > 1, Self.names(request, each: things) { return true }
+        }
+        return false
     }
 
     /// The things the thread was last on, to choose from where the reader named
@@ -796,10 +814,14 @@ nonisolated package enum AskOrderLines {
             return String(localized: "That can't be done in this chat.", bundle: #bundle,
                           comment: "Answer in Ask when the reader asks the app to do something the chat can't do.")
         }
-        let (opening, closing) = (Locale.current.quotationBeginDelimiter ?? "“", Locale.current.quotationEndDelimiter ?? "”")
-        let list = possible.map { opening + $0 + closing }.formatted(.list(type: .and))
-        return String(localized: "That can't be done in this chat. Some of what can: \(list).", bundle: #bundle,
+        return String(localized: "That can't be done in this chat. Some of what can: \(quoted(possible)).", bundle: #bundle,
                       comment: "Answer in Ask when the reader asks the app to do something the chat can't do. The argument is a list of a few things it can do, each the label of a button in quotation marks, such as “Mark as Lent”, “Write a Review” and “Change Theme”.")
+    }
+
+    /// `lines` as a list, each in the quotation marks of the reader's language.
+    package static func quoted(_ lines: [String]) -> String {
+        let (opening, closing) = (Locale.current.quotationBeginDelimiter ?? "“", Locale.current.quotationEndDelimiter ?? "”")
+        return lines.map { opening + $0 + closing }.formatted(.list(type: .and))
     }
 
     /// What to ask for `need`, where the app wrote nothing.

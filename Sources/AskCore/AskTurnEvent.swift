@@ -80,6 +80,16 @@ nonisolated public enum AskTurnEvent<Row: AskRow>: Sendable, Equatable {
     /// it: its wait row reads `activity` only until the first words, and the
     /// pass runs after them. A host that shows it reads `AskTurn.activity`.
     case refining
+    /// The request asks for more changes than the one this turn is about
+    /// (`AskChatActions.readsSeveral`): those to come, in the reader's words, and
+    /// those past the most that one request is read for.
+    ///
+    /// Sent as soon as they are known, before the turn has anything to show. A
+    /// listener that means to go on asks for the next one once this turn is over,
+    /// its card answered (`AskEngine.ask(change:before:scope:undoable:)`), and one
+    /// that doesn't says that they were left out. Sent again on the turn that
+    /// answers what one of them needed, which they then go on from.
+    case furtherChanges(AskFurtherChanges)
     /// The answer the turn ends with: a model's answer, finished or cut short
     /// by the deadline (`AskAnswer.isTruncated`), grounded unless the domain's
     /// policy keeps answers nothing grounded (`AskAnswer.grounding` says

@@ -345,7 +345,7 @@ nonisolated extension AskOrderQuestion {
     /// which is what a tap on the row says.
     func declined(by reply: String) -> String? {
         guard let request = offered?.first?.request else { return nil }
-        guard reply == request else { return choice(reply) == choices.last ? request : nil }
+        guard reply == request || reply == whole else { return choice(reply) == choices.last ? request : nil }
         return choices.dropLast().contains { AskPrompt.asked($0.title) == reply } ? nil : request
     }
 
