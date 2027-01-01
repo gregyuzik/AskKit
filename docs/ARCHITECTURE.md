@@ -1618,11 +1618,11 @@ Japanese, once each. The first column is from when the pick told the kind with i
 | Any other question, of 48: left to the session | 47 | 47 | 47 |
 | Something the app can't do, of 21: said so | 18 | 21 | 21 |
 
-Seven of the nine orders in the second column tell the library something to write down, "Go is back with me" and "I got
+Six of the nine orders in the second column tell the library something to write down, "Go is back with me" and "I got
 Abbey Road on 3 May 2025", which is what `writesDown` is for. What is still taken for a question is "I want to write a
-review" in German and in Japanese, and a remark on what a thing is good for. "Can I sort my library?" is still an order
-to sort it in English and in Japanese. At the median, in English and German, a question waited TQ0 s with the kind in
-the pick's form and TQ1 s with a form of its own, and a card was up in TC0 s and TC1 s.
+review" in German and in Japanese, and two remarks in English. "Can I sort my library?" is still an order
+to sort it in English and in Japanese. At the median, in English and German, a question waited 0.9 s with the kind in
+the pick's form and 0.5 s with a form of its own, and a card was up in 2.2 s and 2.5 s.
 
 The check took what the app can't do and was read as an order from 2 of 18 to none, and no order was lost to it. It was
 refused by the guardrails for one action in every language, and those orders stood. "Undo everything" is often read as
@@ -1697,10 +1697,13 @@ English, German and Japanese, once each. One that names nothing was read as a qu
 | --- | --- | --- | --- | --- | --- |
 | Both readings | 10 | 8 | 11 | 25 | 5 |
 | The first alone | 15 | 4 | 10 | 26 | 4 |
+| And what kind it is told first | 13 | 4 | 9 | 22 | 5 |
 
-What is left is nearly all orders for an action that takes a thing ("I want to write a review"): both readings have the
-action right, and the first has the card's thing for it. A short form that asks whether the order points back was tried
-in a dozen wordings. Each missed most of those or took "I want to write a review of it" for one, so there is none.
+Told first, the kind had four of the first 30 for a question and three of the others, five of the seven "I want to
+write a review" or that of it, in every language. What is left on the card is nearly all orders for an action that
+takes a thing ("Mark a book as lent"): both readings have the action right, and the first has the card's thing for it.
+A short form that asks whether the order points back was tried in a dozen wordings. Each missed most of those or took
+"I want to write a review of it" for one, so there is none.
 
 ### An action for an App Intent
 

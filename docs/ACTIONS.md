@@ -340,8 +340,8 @@ nonisolated extension LibraryActions {
 Each request in words is read on the device before the chat's model sees it: first for what kind it is, and only an
 order then for which of your actions. A question goes on to that model as it always did, "Can I lend a book?" and "How
 do I lend one?" like any other. "Lend Dune to Ana" is an order, and becomes a card with your action on it, which the
-reader still confirms. No tool is written for any of it, and the domain's `performWithUndo(_:)` and `undo(_:of:)` run an action's
-card without a line of yours: one you write for other cards calls the list for these, as
+reader still confirms. No tool is written for any of it, and the domain's `performWithUndo(_:)` and `undo(_:of:)` run
+an action's card without a line of yours: one you write for other cards calls the list for these, as
 [below](#a-tool-that-offers-one).
 
 **With 16 actions or more, an order is read twice**, the second time by the list's sections. Where the readings agree it

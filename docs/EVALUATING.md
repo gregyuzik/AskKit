@@ -232,10 +232,10 @@ each group by its own metric:
 ```
 
 A record says how the request was read (`AskTurnRecord.pick`): for an order or a question, one on how to do something
-included, for which action, by the
-name it has [in the pick](ACTIONS.md#one-verb-for-several-actions), or for something the app can't do, how long that
-took, and why it wasn't read where it wasn't. So where the wrong card came up you see whether the action was
-misread or its thing wasn't found. The generations ahead of the answer are in the record too, as `.form`.
+included, for which action, by the name it has [in the pick](ACTIONS.md#one-verb-for-several-actions), or for something
+the app can't do, how long that took, and why it wasn't read where it wasn't. So where the wrong card came up you see
+whether the action was misread or its thing wasn't found. The generations ahead of the answer are in the record too, as
+`.form`.
 
 **Ask in each language before you turn it on there** ([`readsOrders`](ACTIONS.md#the-list-first-and-words-by-language)),
 with the reader's `locale` on each sample, which is what decides whether it is read. Give the evaluation a domain whose
