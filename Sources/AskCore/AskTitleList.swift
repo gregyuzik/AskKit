@@ -10,7 +10,7 @@ import Synchronization
 /// what is left. So what a request names is the same with it as without.
 ///
 /// A title and a request are held to their letters and digits alone, each without
-/// its case, accents and width, and each digit as 0 to 9. What the rules take for the same is the same there,
+/// its case, accents and width, and each number by its value, in the digits 0 to 9. What the rules take for the same is the same there,
 /// a part of a text is a part of it there too, and no language changes it.
 nonisolated final class AskTitleList: Sendable {
     let titles: [String]
@@ -67,6 +67,7 @@ nonisolated final class AskTitleList: Sendable {
     /// Adds the letters and digits of `text`, each by itself, so that those of two
     /// texts are those of the two together.
     private static func add(_ text: String, to letters: inout [UInt8]) {
+        let text = AskMatching.plainNumbers(text)
         // Most titles, a list of them being read whole.
         guard text.utf8.contains(where: { $0 > 0x7F }) else {
             for byte in text.utf8 {
@@ -78,7 +79,7 @@ nonisolated final class AskTitleList: Sendable {
             }
             return
         }
-        for scalar in AskMatching.plainDigits(text).decomposedStringWithCompatibilityMapping.unicodeScalars where isKept(scalar) {
+        for scalar in text.decomposedStringWithCompatibilityMapping.unicodeScalars where isKept(scalar) {
             guard scalar.properties.changesWhenCaseMapped || scalar.properties.changesWhenCaseFolded else {
                 letters.append(contentsOf: String(scalar).utf8)
                 continue

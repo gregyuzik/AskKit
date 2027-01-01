@@ -255,7 +255,9 @@ nonisolated extension AskThingWords {
     /// so, whatever their case and accents, or else those whose title holds
     /// every one of the words ("ring lord"), or else those whose title the
     /// words hold ("the Hobbit book"). A number is one word, and the same number only:
-    /// "Air Max 97" is no Air Max 9.
+    /// "Air Max 97" is no Air Max 9. It is the same however it is written, as 1, 01 and ١
+    /// are, and of two things that differ in that alone the one written as the words
+    /// have it is meant.
     ///
     ///     .thing("book").found { @MainActor words in
     ///         words.matches(among: library.books.map { AskThing($0.id, $0.title) })
@@ -281,15 +283,15 @@ nonisolated extension AskThingWords {
     }
 
     private func named(among things: [AskThing]) -> [AskThing] {
-        let plain = AskMatching.plainDigits(name)
-        let same = AskMatching.those(of: things, holding: name).filter { AskMatching.isTitle(AskMatching.plainDigits($0.title), named: plain) }
-        guard same.isEmpty else { return same }
+        let plain = AskMatching.plainNumbers(name)
+        let same = AskMatching.those(of: things, holding: name).filter { AskMatching.isTitle(AskMatching.plainNumbers($0.title), named: plain) }
+        guard same.isEmpty else { return AskMatching.asWritten(same, in: name) }
         // A number tells one from another though it is a single digit.
         let digits = plain.split { !$0.isLetter && !$0.isNumber }.filter { $0.count == 1 && $0.allSatisfy(\.isNumber) }
         let words = AskMatching.words(of: name) + digits.map { String($0) }
         let holding = words.first.map { first in
             AskMatching.those(of: things, holding: first).filter { thing in words.allSatisfy { AskMatching.opensAWord($0, of: thing.title) } }
         } ?? []
-        return holding.isEmpty ? AskMatching.named(in: name, among: things) : holding
+        return holding.isEmpty ? AskMatching.named(in: name, among: things) : AskMatching.asWrittenFirst(holding, by: name) { [$0.title] }
     }
 }

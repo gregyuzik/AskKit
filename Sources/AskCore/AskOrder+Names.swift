@@ -70,7 +70,7 @@ nonisolated extension AskOrderDesk {
     static func leavingOut(_ titles: [String], called name: String, of all: String, in said: String) -> String {
         let titles = titles.filter { AskMatching.isNamed($0, in: name.isEmpty ? said : name) }
         return (titles.isEmpty ? [name] : titles).filter { !$0.isEmpty }.reduce(all) { text, title in
-            text.replacingOccurrences(of: title, with: " ", options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive])
+            AskMatching.replacing(title, in: text, with: " ")
         }
     }
 
@@ -94,7 +94,7 @@ nonisolated extension AskOrderDesk {
         private static func fit(of title: String, named name: String, in said: String) -> (Int, Int)? {
             func length(_ text: String) -> Int { text.count { $0.isLetter || $0.isNumber } }
             let words = AskMatching.words(of: name)
-            if AskMatching.isTitle(title, named: name) || !words.isEmpty && words.allSatisfy({ AskMatching.opensAWord($0, of: title) }) {
+            if AskMatching.isCalled(title, name) || !words.isEmpty && words.allSatisfy({ AskMatching.opensAWord($0, of: title) }) {
                 return (length(name), length(name) - length(title))
             }
             return [name, said].contains { AskMatching.isNamed(title, in: $0) } ? (length(title), 0) : nil

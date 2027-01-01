@@ -99,7 +99,8 @@ nonisolated struct AskOrderQuestion: Sendable {
     /// "Résumé", is a choice where it can only be that one.
     func choice(_ reply: String) -> AskOrderChoice? {
         if let same = choices.first(where: { AskPrompt.asked($0.title) == reply }) { return same }
-        let alike = choices.filter { AskMatching.isTitle(AskPrompt.asked($0.title), named: reply) }
+        let same = choices.filter { AskMatching.isTitle(AskPrompt.asked($0.title), named: reply) }
+        let alike = same.isEmpty ? choices.filter { AskMatching.isCalled(AskPrompt.asked($0.title), reply) } : same
         return alike.count == 1 ? alike[0] : nil
     }
 }
@@ -530,7 +531,7 @@ nonisolated struct AskOrderDesk: Sendable {
     private static func isNoValue(_ text: String, of need: AskAnyNeed, in order: AskOrder) -> Bool {
         // What nothing was found by is no name: it can be the value itself.
         let names = order.titles.isEmpty ? [] : (order.titles + [order.thing]).filter { !$0.isEmpty }
-        let isName = names.contains { AskMatching.isTitle($0, named: text) }
+        let isName = names.contains { AskMatching.isCalled($0, text) }
         guard isName || need.isShort else { return false }
         if isName || names.contains(where: { AskMatching.isNamed($0, in: text) }) {
             let name = names.first { AskMatching.isNamed($0, in: order.request) }

@@ -889,7 +889,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
     /// - `.alignment` centers a column that fits.
     ///
     /// Neither moves a column for the keyboard, nor takes it back down:
-    /// `AskFirstScreenScrollTarget` does.
+    /// `AskKeyboardScrollTarget` does.
     ///
     /// **Under the keyboard, the column slides up whole.** The scroll view goes
     /// to the column's end, which puts what to ask right over the composer, and
@@ -945,7 +945,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // where one does. A target behavior also decides where a finger's
         // scroll comes to rest.
         #if os(iOS)
-        .scrollTargetBehavior(AskFirstScreenScrollTarget(showsEnd: firstScreenIsMakingRoom))
+        .scrollTargetBehavior(AskKeyboardScrollTarget(showsEnd: firstScreenIsMakingRoom))
         #endif
         // `.always` on iOS, so a drag has travel when the column fits: a drag
         // puts the keyboard away, and a scroll view that won't move for a
@@ -1195,10 +1195,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
 
     /// Takes the thread to its end on a glide, or with `jump` under Reduce
     /// Motion, which takes the position without the travel (house rule 8), and
-    /// for a chat that is opening (`AskScrollFollow.isOpening(at:)`).
+    /// for a chat that is opening (`AskScrollFollow.isOpening`).
     private func glideThread(jump: () -> Void) {
         scrollThreadItself {
-            if reduceMotion || follow.isOpening() { jump() } else { follow.glideToEnd() }
+            if reduceMotion || follow.isOpening { jump() } else { follow.glideToEnd() }
         }
     }
 
@@ -1265,7 +1265,7 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     //
                     // A question just asked is glided to. A chat read back or
                     // opened is there at once, and kept there as its rows are
-                    // measured (`AskScrollFollow.isOpening(at:)`).
+                    // measured (`AskScrollFollow.isOpening`).
                     guard follow.isScrollable else { return }
                     glideThread { proxy.scrollTo(askThreadEnd, anchor: .bottom) }
                 }
@@ -1328,12 +1328,10 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                     scrollThreadItself { proxy.scrollTo(askThreadFoot, anchor: .bottom) }
                 }
                 // **An answered card leaves the thread at its end**
-                // (`AskScrollFollow.cardAnswered(of:)`), and an opening chat is
-                // kept at its own. Instant, and from `onChange` where the
-                // scrolls above are tasks: the row is built already, and a
-                // task's scroll could come a frame after the card moved. To the
-                // stack's bottom, for an opening chat's foot may not be built
-                // (`askThreadEnd`).
+                // (`AskScrollFollow.cardAnswered(of:)`). Instant, and from
+                // `onChange` where the scrolls above are tasks: the row is built
+                // already, and a task's scroll could come a frame after the card
+                // moved.
                 .onChange(of: follow.endRequests) { _, _ in
                     scrollThreadItself { proxy.scrollTo(askThreadEnd, anchor: .bottom) }
                 }
@@ -1448,15 +1446,23 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // `.alignment` puts a thread too short to fill the screen at the top
         // rather than floating it in the middle.
         //
-        // **No `.sizeChanges` anchor, and that is a measurement, not an
-        // omission:** it holds a reader at the thread's end through every
-        // change of size, the keyboard and the rows they open in place
-        // included, and cuts into the glide. So the follow and a tab bar's rise
-        // are glides of the screen's own. What was measured: ARCHITECTURE.md,
-        // Rejected designs.
+        // **No `.sizeChanges` anchor once a chat has opened, and that is a
+        // measurement, not an omission:** it holds a reader at the thread's end
+        // through every change of size, the rows they open in place included,
+        // and cuts into the glide. So the follow and a tab bar's rise are glides
+        // of the screen's own, and the keyboard's is the scroll target's below.
+        // What was measured: ARCHITECTURE.md, Rejected designs.
         .defaultScrollAnchor(.top, for: .alignment)
-        // A chat read back or opened is at its end from its first frame.
+        // A chat read back or opened is at its end from its first frame, and
+        // stays there as its rows go from estimated heights to their own.
         .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(threadHoldsItsEnd ? .bottom : nil, for: .sizeChanges)
+        .task(id: follow.isOpening) {
+            guard follow.isOpening else { return }
+            try? await Task.sleep(for: .seconds(AskScrollFollow.ownGrowthWindow))
+            guard !Task.isCancelled else { return }
+            follow.chatOpened()
+        }
         // **All five numbers, raw**, because two consecutive samples are what
         // say whether the reader moved or the thread grew away from them:
         // `AskThreadGeometry` does the arithmetic and carries the trace for
@@ -1466,8 +1472,11 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
         // `-contentInsets.top`, not at zero. A distance computed without that
         // inset reads 116 pt at the foot of every thread on this screen, which
         // is past the follow boundary.
-        .onScrollGeometryChange(for: AskThreadGeometry.self) { geometry in
-            AskThreadGeometry(
+        //
+        // **None while a chat opens** (`AskScrollFollow.holdsItsEnd`): more of
+        // them come in a frame then than SwiftUI takes.
+        .onScrollGeometryChange(for: AskThreadGeometry?.self) { [threadHoldsItsEnd] geometry in
+            threadHoldsItsEnd ? nil : AskThreadGeometry(
                 contentHeight: geometry.contentSize.height,
                 containerHeight: geometry.containerSize.height,
                 insetTop: geometry.contentInsets.top,
@@ -1475,15 +1484,29 @@ public struct AskScreen<Domain: AskDomain, Mark: View, Tiles: View, Disclosure: 
                 containerWidth: geometry.containerSize.width
             )
         } action: { _, metrics in
-            follow.geometryChanged(metrics)
+            if let metrics { follow.geometryChanged(metrics) }
         }
         // What lets a hand on the thread take it from a glide, and the follow
         // leave a scroll of the reader's alone.
         .onScrollPhaseChange { _, phase in
             follow.scrollPhaseChanged(phase)
         }
+        // **The thread's end comes up with the keyboard**, for a reader who was
+        // left there, and goes back down with it: on the keyboard's own
+        // animation, as the first screen's column does. One who had scrolled up
+        // stays where they are. Only under the composer's own keyboard.
+        #if os(iOS)
+        .scrollTargetBehavior(AskKeyboardScrollTarget(
+            showsEnd: raise.isOverKeyboard && follow.wasLeftAtItsEnd && !follow.isGliding, isOff: threadHoldsItsEnd
+        ))
+        #endif
         .modifier(AskThreadGliding(follow: follow))
         .transition(reduceMotion ? AnyTransition(.opacity) : AnyTransition(.blurReplace))
+    }
+
+    /// Whether a chat is opening, and the scroll view keeps its own end.
+    private var threadHoldsItsEnd: Bool {
+        follow.holdsItsEnd(opening: store.lastShownTurn, streaming: store.isThinking)
     }
 
     /// Edit & Resend: the question goes back in the composer with what it was

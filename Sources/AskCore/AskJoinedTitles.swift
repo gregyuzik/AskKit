@@ -186,7 +186,7 @@ nonisolated struct AskJoinedTitles: Sendable {
         // With nothing for a kind it names no thing of, an action's own lookup is
         // asked: what can be watched no more isn't what can be watched.
         var named = named.mapValues { things in
-            things.filter { !Self.places(of: $0, in: Self.plain(text), locale: desk.locale ?? .current).isEmpty }
+            AskMatching.asWritten(things.filter { !Self.places(of: $0, in: Self.plain(text), locale: desk.locale ?? .current).isEmpty }, in: text)
         }
         guard let found = await AskTitleReader(desk: desk, request: text, progress: progress)?.found(naming: &named) else { return .none }
         if case .one(let order) = found, case .undo = order.what { return .none }
@@ -333,8 +333,10 @@ nonisolated struct AskJoinedTitles: Sendable {
     /// Everywhere `text` has the title of `thing`, whatever its case and accents.
     /// In a longer word too: Arabic and Hebrew write "and" onto a name.
     private static func places(of thing: AskThing, in text: String, locale: Locale) -> [Range<String.Index>] {
-        let title = plain(thing.title).withoutDirections, comparison = AskTitleComparison(locale)
-        return title.isEmpty ? [] : text.ranges { comparison.range(of: title, in: text, within: $0) }.filter { !AskMatching.cutsANumber($0, in: text) }
+        let title = AskMatching.plainNumbers(plain(thing.title).withoutDirections), comparison = AskTitleComparison(locale), numbers = AskPlainNumbers(text)
+        guard !title.isEmpty else { return [] }
+        return numbers.plain.ranges { comparison.range(of: title, in: numbers.plain, within: $0) }
+            .filter { !AskMatching.cutsANumber($0, in: numbers.plain) }.map(numbers.inText)
     }
 
     /// `name` with the quotation marks round it, and the spaces in them.
@@ -354,16 +356,6 @@ nonisolated private extension String {
     /// It without the marks that set the direction of a part of it, which nobody
     /// sees and Foundation sets in a list of both.
     var withoutDirections: String { String(String.UnicodeScalarView(unicodeScalars.filter { !$0.properties.isBidiControl })) }
-
-    /// Every place that `next` finds in it, which has the first in what is left.
-    func ranges(_ next: (Range<Index>) -> Range<Index>?) -> [Range<Index>] {
-        var places: [Range<Index>] = [], start = startIndex
-        while start < endIndex, let place = next(start ..< endIndex), !place.isEmpty {
-            places.append(place)
-            start = index(after: place.lowerBound)
-        }
-        return places
-    }
 }
 
 #endif

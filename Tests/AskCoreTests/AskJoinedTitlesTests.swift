@@ -228,6 +228,16 @@ import Testing
         #expect(await read("Pack Air Max 975 and Emma", in: list) == nil)
     }
 
+    /// And by its value, in the reader's own words.
+    @Test func aNumberInANameIsReadByItsValueHereToo() async {
+        let all = Titles.things(["Volume 01", "Agent 7", "Agent 007", "Emma"])
+        let list = AskActionList { Titles.action("pack", needs: Titles.book(all)) { "Pack \(Titles.title($0, all))" } }
+        #expect(await read("Pack Volume 1 and Emma", in: list) == ["Pack Volume 1", "Pack Emma"])
+        #expect(await read("Pack Emma, Volume 001", in: list) == ["Pack Emma", "Pack Volume 001"])
+        #expect(await read("Pack Agent 007 and Agent 7", in: list) == ["Pack Agent 007", "Pack Agent 7"])
+        #expect(await read("Pack Agent 07 and Emma", in: list) == nil)
+    }
+
     /// "1,5" is a number, and "1, 5" two.
     @Test(arguments: Titles.wordings) func aCommaInANumberJoinsNothing(_ wording: Wording) async {
         let list = Self.list(wording, others: ["1", "5", "٣", "٧"]), locale = wording.locale
