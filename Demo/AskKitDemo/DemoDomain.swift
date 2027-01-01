@@ -431,6 +431,11 @@ nonisolated struct DemoDomain: AskDomain {
             try await Task.sleep(for: .seconds(3600))
             return nil
         }
+        // A question of the app's own, whose answers are titles of its cards, for the
+        // smoke test of them in a new chat.
+        if question.localizedCaseInsensitiveContains("one of them") {
+            return AskAnswer(text: "Which one?", followUps: ["Lend The Peregrine", "Lend Go"])
+        }
         // An answer that offers to do something, for the smoke test of the
         // card: nothing is done until the reader confirms it. No words, and
         // the book the card names on a tile, as a model's turn has it.
@@ -483,9 +488,9 @@ nonisolated struct DemoDomain: AskDomain {
                 + "and \(shown[1].displayTitle).",
             matches: DemoRow.all,
             tiles: shown,
-            // No follow-ups: a deterministic answer never establishes a kept
-            // conversation, and `AskConversationStore.followUps` is empty
-            // without one, so any listed here would be built and never shown.
+            // No follow-ups: an answer of the app's own is in no conversation, so a
+            // question under it would reach a model with nothing to go on. The titles
+            // of cards need none ("Which one?").
             questionKind: AskQuestionKind.lookup
         ))
     }

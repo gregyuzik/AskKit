@@ -54,14 +54,42 @@ nonisolated enum AskPlainTitle {
     /// Its apostrophe is gone where no letter is before it, as after "1984" and
     /// the place for a name.
     static func typed(_ plain: String) -> [String] {
-        if let ending = plain.firstMatch(of: /(\p{L}'|[\p{N}?!.)\x{FFFC}])y?[iu](?=\s|$)/) {
-            return ["i", "u", "yi", "yu"].map { plain.replacingCharacters(in: ending.range, with: ending.1 + $0) }
+        if let ending = turkishEnding(in: plain) {
+            return ["i", "u", "yi", "yu"].map { plain.replacingCharacters(in: ending, with: $0) }
         }
-        guard plain.contains("("), let both = plain.firstMatch(of: /(\p{Script=Hangul})\((\p{Script=Hangul})\)/) else { return [plain] }
-        let rest = typed(String(plain[both.range.upperBound...]))
-        return ["\(both.1)", "\(both.2)", "\(both.1)\(both.2)", "\(both.0)"].flatMap { particle in
-            rest.map { plain[..<both.range.lowerBound] + particle + $0 }
+        guard let both = koreanParticle(in: plain) else { return [plain] }
+        let (before, rest) = (plain[..<both.place.lowerBound], typed(String(plain[both.place.upperBound...])))
+        return [both.first, both.second, both.first + both.second, String(plain[both.place])].flatMap { particle in
+            rest.map { before + particle + $0 }
         }
+    }
+
+    /// The ending a word has after an apostrophe, or after what no letter of it is:
+    /// the "i" of "dune'i" and of "1984i", with a "y" before it or not.
+    private static func turkishEnding(in plain: String) -> Range<String.Index>? {
+        for index in plain.indices where "iu".contains(plain[index]) {
+            let end = plain.index(after: index)
+            guard end == plain.endIndex || plain[end].isWhitespace else { continue }
+            var start = index
+            if start > plain.startIndex, plain[plain.index(before: start)] == "y" { start = plain.index(before: start) }
+            guard start > plain.startIndex else { continue }
+            let mark = plain.index(before: start)
+            let isEnding = plain[mark] == "'" ? mark > plain.startIndex && plain[plain.index(before: mark)].isLetter
+                : plain[mark].isNumber || "?!.)\u{FFFC}".contains(plain[mark])
+            if isEnding { return start ..< end }
+        }
+        return nil
+    }
+
+    /// The first "을(를)", and the two forms in it.
+    private static func koreanParticle(in plain: String) -> (place: Range<String.Index>, first: String, second: String)? {
+        func isHangul(_ character: Character) -> Bool { character.unicodeScalars.first.map { (0xAC00...0xD7A3).contains($0.value) } ?? false }
+        for open in plain.indices where plain[open] == "(" && open > plain.startIndex {
+            let form = plain[plain.index(before: open)], inside = plain[open...].dropFirst().prefix(2)
+            guard isHangul(form), let other = inside.first, isHangul(other), inside.last == ")" else { continue }
+            return (plain.index(before: open) ..< inside.endIndex, String(form), String(other))
+        }
+        return nil
     }
 
     private static let stops: Set<Character> = [".", "。"]

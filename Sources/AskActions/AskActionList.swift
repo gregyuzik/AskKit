@@ -24,7 +24,8 @@ nonisolated public struct AskActionList: Sendable {
     /// a text it doesn't need, one said to open an item that opens nothing or
     /// needs no thing, or one with a title for a thing it doesn't need,
     /// or for a value that isn't the only one it could be, or with more titles
-    /// than a few, or with one that another action has (`AskAction.titled(_:)`).
+    /// than a few, or with one that another action has (`AskAction.titled(_:)`). An
+    /// empty title is none, and no two share it.
     public let mistakes: [String]
 
     /// A list of `actions`, each with an id of its own.

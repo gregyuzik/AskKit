@@ -147,9 +147,12 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         // One that leaves something to ask needs its answer read.
         let several: AskTitleReader.Several = !desk.actions.readsSeveral ? .never
             : desk.actions.readsOrders.covers((setup.locale ?? .current).language) ? .always : .whereNothingIsLeftToAsk
-        let read = try await AskDeadline.run(until: min(turn.deadline, started + AskTitleReader.limit), on: setup.clock) {
-            await AskTitleReader(desk: desk, request: request)?.request(reading: several)
-        }
+        let progress = AskTitleProgress()
+        let read = try await AskDeadline.run(
+            until: min(turn.deadline, started + AskTitleReader.limit), or: min(turn.deadline, started + AskTitleReader.longestLimit),
+            where: { progress.isNearlyDone }, on: setup.clock,
+            { await AskTitleReader(desk: desk, request: request, progress: progress)?.request(reading: several) }
+        )
         guard let read else {
             setup.log.routing("ran out of time looking for an order by its title")
             return nil

@@ -41,6 +41,35 @@ import Testing
     ])
     func whatIsNotThereIsNotFound(name: String) { #expect(found(name).isEmpty) }
 
+    /// A number is one word, and says the same number and no longer or shorter one, in
+    /// any script's digits and written onto the word before it or not. Beside one of
+    /// another number, a thing is found by the same and by none else. Each is a list, a
+    /// name, and what it finds: with its title alone, and by what else it goes by.
+    @Test(arguments: [
+        (["Air Max 9"], "Air Max 97", [], []), (["Air Max 97"], "Air Max 9", [], []), (["Air Max 9", "Air Max 97"], "Air Max 97", ["Air Max 97"], ["Air Max 97"]),
+        (["Air Max 9", "Air Max 97"], "Air Max 9", ["Air Max 9"], ["Air Max 9"]), (["50"], "501", [], []), (["501"], "50", [], []), (["501"], "the blue 501", ["501"], ["501"]),
+        (["Air Max 97"], "Air Max ٩٧", ["Air Max 97"], ["Air Max 97"]), (["Air Max ९७"], "air max 97", ["Air Max ९७"], ["Air Max ९७"]), (["Air Max 9"], "Air Max ٩٧", [], []),
+        (["Toy Story", "Toy Story 3"], "Toy Story 3", ["Toy Story 3"], ["Toy Story 3"]), (["Toy Story", "Toy Story 3"], "Toy Story", ["Toy Story"], ["Toy Story"]),
+        (["Toy Story 2", "Toy Story 4"], "Toy Story 3", [], []), (["iPhone 1", "iPhone1"], "iPhone17", [], []), (["iPhone 17", "iPhone 16"], "iPhone17", [], ["iPhone 17"]),
+        (["iPhone17", "iPhone16"], "iPhone17", ["iPhone17"], ["iPhone17"]), (["Windows 3"], "Windows 3.11", [], []), (["Air Max 97"], "エアマックス97", [], ["Air Max 97"]),
+        (["Air Max 95"], "エアマックス97", [], [])
+    ] as [([String], String, [String], [String])])
+    func aNumberIsTheSameNumber(titles: [String], name: String, byTitle: [String], byAny: [String]) {
+        // In a list long enough to be made ready too.
+        for others in [[], (0..<100).map { "Shelf of \($0 + 1000) Letters" }] {
+            let things = (titles + others).map { AskThing($0, $0) }
+            for (said, request) in [(name, "Lend \(name) to Sam"), ("", "Lend \(name) to Sam")] {
+                let words = AskThingWords(said, in: request)
+                #expect(words.matches(among: things).map(\.title) == byTitle, "“\(said)” in “\(request)”")
+                #expect(words.matches(among: things.map { AskCalledThing($0) }).map(\.title) == (said.isEmpty ? byTitle : byAny), "“\(said)” in “\(request)”")
+            }
+        }
+        // One written onto a word stands for no other, and a title has them in any order.
+        #expect(AskThingWords("U2 War", in: "U2 War").matches(among: [AskThing("war", "War (U2)"), AskThing("two", "War 2")]).map(\.id) == ["war"])
+        // By the name of whoever made it.
+        #expect(AskThingWords("Blink 18", in: "Blink 18").matches(among: [AskCalledThing(AskThing("enema", "Enema"), others: ["Blink 182"])]).isEmpty)
+    }
+
     /// A name that was written and that nothing has isn't taken for another in the
     /// request. With none, or one that was never written, all of it is looked
     /// through.

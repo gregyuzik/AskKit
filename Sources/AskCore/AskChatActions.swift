@@ -61,8 +61,8 @@ nonisolated public struct AskChatActions: Sendable {
     /// and the chat says so.
     ///
     /// **Only where all of it is titles of the app's cards** (`readsTitles`, which
-    /// this needs), joined as a list is in the reader's language, and told with no
-    /// model. So it works where `readsOrders` leaves their language out too, for
+    /// this needs), joined as a list is in the reader's language or by a comma, and
+    /// told with no model. So it works where `readsOrders` leaves their language out too, for
     /// titles that leave nothing to ask. With a name in it that is any words, "Lend
     /// Dune to Ana and rate Emma", a request is read as one order, as it is where
     /// this is off: the chat takes up the first and says that its card is for one
@@ -254,7 +254,8 @@ nonisolated extension AskThingWords {
     /// The things among `things` these words can mean, by title: those named
     /// so, whatever their case and accents, or else those whose title holds
     /// every one of the words ("ring lord"), or else those whose title the
-    /// words hold ("the Hobbit book").
+    /// words hold ("the Hobbit book"). A number is one word, and the same number only:
+    /// "Air Max 97" is no Air Max 9.
     ///
     ///     .thing("book").found { @MainActor words in
     ///         words.matches(among: library.books.map { AskThing($0.id, $0.title) })
@@ -280,10 +281,15 @@ nonisolated extension AskThingWords {
     }
 
     private func named(among things: [AskThing]) -> [AskThing] {
-        let same = things.filter { AskMatching.isTitle($0.title, named: name) }
+        let plain = AskMatching.plainDigits(name)
+        let same = AskMatching.those(of: things, holding: name).filter { AskMatching.isTitle(AskMatching.plainDigits($0.title), named: plain) }
         guard same.isEmpty else { return same }
-        let words = AskMatching.words(of: name)
-        let holding = words.isEmpty ? [] : things.filter { thing in words.allSatisfy { AskMatching.opensAWord($0, of: thing.title) } }
+        // A number tells one from another though it is a single digit.
+        let digits = plain.split { !$0.isLetter && !$0.isNumber }.filter { $0.count == 1 && $0.allSatisfy(\.isNumber) }
+        let words = AskMatching.words(of: name) + digits.map { String($0) }
+        let holding = words.first.map { first in
+            AskMatching.those(of: things, holding: first).filter { thing in words.allSatisfy { AskMatching.opensAWord($0, of: thing.title) } }
+        } ?? []
         return holding.isEmpty ? AskMatching.named(in: name, among: things) : holding
     }
 }

@@ -1,5 +1,6 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
+import AskActions
 import AskCore
 import Foundation
 import SwiftUI
@@ -986,6 +987,38 @@ import Testing
         await store.refresh()
         #expect(store.hasKeptConversation)
         #expect(store.followUps.map(\.text) == ["Which is oldest?"])
+    }
+
+    /// What an app answers by itself is in no conversation, and where its chat reads
+    /// titles, what it offers under that stands by itself: "Which one?", with the
+    /// title of a card for each. So it is there in a new chat, where nothing has
+    /// been kept. Where the chat reads none, and under what a model answered, it
+    /// waits as ever.
+    @Test func aQuestionOfTheAppsOwnHasItsAnswersInANewChat() async {
+        func offered(readsTitles: Bool?, tier: AskTier? = nil, keeps: Bool = false) async -> [String] {
+            var domain = UIDomain()
+            domain.chatActions = readsTitles.map { AskChatActions(AskActionList {}, readsTitles: $0) }
+            let answer = AskTurnEvent<UIRow>.answer(.of("Which one?", followUps: ["Lend Dune", "Lend Emma"]))
+            let asker = ScriptedAsker(.init(events: tier.map { [.tier($0), answer] } ?? [answer]))
+            asker.answersKeepAConversation.withLock { $0 = keeps }
+            let store = makeStore(domain: domain, asker: asker)
+            store.ask("Lend it")
+            await settle(store)
+            #expect(store.hasKeptConversation == keeps)
+            let all = store.followUps
+            // One passed over stays gone here too.
+            if let first = all.first {
+                store.decline(first)
+                #expect(store.followUps == Array(all.dropFirst()))
+            }
+            return all.map(\.text)
+        }
+        #expect(await offered(readsTitles: true) == ["Lend Dune", "Lend Emma"])
+        #expect(await offered(readsTitles: true, keeps: true) == ["Lend Dune", "Lend Emma"])
+        #expect(await offered(readsTitles: false).isEmpty)
+        #expect(await offered(readsTitles: nil).isEmpty)
+        #expect(await offered(readsTitles: true, tier: .onDevice).isEmpty)
+        #expect(await offered(readsTitles: false, tier: .onDevice, keeps: true) == ["Lend Dune", "Lend Emma"])
     }
 
     /// An engine of a host's own that answers on a tier hands the store

@@ -150,6 +150,117 @@ import Testing
         #expect(await read(names, in: list, locale: locale) == [lend, wording.says(wording.lend)], "“\(names)”")
     }
 
+    // MARK: - Commas
+
+    /// A comma as people type one, in whichever script their keyboard has, with a
+    /// space after it and without.
+    private nonisolated static let commas = [",", "，", "،", "، "]
+
+    /// Foundation joins no list with a comma in Arabic and Thai, and with another
+    /// in Chinese and Japanese. People set one between two sentences everywhere.
+    @Test(arguments: Titles.wordings) func aCommaJoinsInEveryLanguage(_ wording: Wording) async {
+        let list = Self.list(wording), locale = wording.locale, length = Titles.shown(.seconds(3 * 86_400), locale)
+        let lend = wording.says(wording.lend), back = wording.says(wording.back, wording.other), last = wording.says(wording.lend, Self.third)
+        let hold = wording.says(wording.hold, nil, length), names = [wording.title, wording.other, Self.third]
+        for comma in Self.commas {
+            for (parts, stop) in [([lend, back], "."), ([hold, back], ""), ([back, hold], "."), ([lend, back, last], "")] {
+                let request = parts.joined(separator: comma) + stop
+                #expect(await read(request, in: list, locale: locale) == parts, "“\(request)”")
+            }
+            #expect(await read(lend + comma + back, in: list, locale: locale, several: .never) == nil)
+            // With the word for "and" before the last, and after the comma.
+            let both = lend + comma + Self.joined([back, last], locale)
+            #expect(await read(both, in: list, locale: locale) == [lend, back, last], "“\(both)”")
+            let held = wording.says(wording.hold, names.joined(separator: comma), length)
+            #expect(await read(held, in: list, locale: locale) == names.map { wording.says(wording.hold, $0, length) }, "“\(held)”")
+        }
+    }
+
+    /// Anything else beside a comma leaves all of it to the model.
+    @Test(arguments: Titles.wordings) func aCommaBesideWhatIsNoTitleJoinsNothing(_ wording: Wording) async {
+        let list = Self.list(wording), locale = wording.locale
+        let lend = wording.says(wording.lend), back = wording.says(wording.back, wording.other), not = wording.says(wording.not, wording.other)
+        for comma in Self.commas {
+            let near = [
+                lend + comma + back + "?", lend + comma + back + "؟", lend + comma + back + "？", lend + comma + not, not + comma + lend,
+                lend + comma + wording.says(wording.back, "Xyzzy"), wording.says(wording.lend, wording.title + comma + "Xyzzy"), lend + comma + lend,
+                wording.says(wording.not, wording.title + comma + wording.other), lend + comma, comma + lend, lend + comma + comma + back,
+                lend + comma + wording.other, wording.title + comma + lend, wording.title + comma + wording.other, lend + comma + back + " xyzzy",
+                lend + comma + "xyzzy " + back, lend + comma + "xyzzy" + comma + back, lend + comma + back + comma, lend + comma + "3"
+            ]
+            for request in near { #expect(await read(request, in: list, locale: locale) == nil, "“\(request)”") }
+        }
+    }
+
+    /// A name with a comma in it is tried as one before it is taken for two, though
+    /// each half is a name as well, and whichever comma the app has in it.
+    @Test(arguments: Titles.wordings) func aCommaInANameJoinsNothing(_ wording: Wording) async {
+        let locale = wording.locale, back = wording.says(wording.back)
+        for comma in Self.commas {
+            let pair = "Alma" + comma + "Otto", list = Self.list(wording, others: [pair, "Alma", "Otto"]), lend = wording.says(wording.lend, pair)
+            #expect(await read(lend, in: list, locale: locale) == ["lend b3"], "“\(lend)”")
+            for request in [lend + comma + back, lend + "，" + back] {
+                #expect(await read(request, in: list, locale: locale) == [lend, back], "“\(request)”")
+            }
+            let names = wording.says(wording.lend, pair + comma + wording.title)
+            #expect(await read(names, in: list, locale: locale) == [lend, wording.says(wording.lend)], "“\(names)”")
+        }
+    }
+
+    /// Whichever of the two commas they type for the one in its name, or the app has
+    /// in it.
+    @Test(arguments: ["人，岁月，生活", "人,岁月,生活"]) func aNameWithCommasIsOneHoweverTheyAreTyped(name: String) async {
+        let all = Titles.things([name, "人", "岁月", "生活", "Dune"])
+        let list = AskActionList { Titles.action("follow", needs: Titles.book(all)) { "关注 \(Titles.title($0, all))" } }
+        for typed in ["人，岁月，生活", "人,岁月,生活"] {
+            #expect(await read("关注 \(typed)", in: list, locale: "zh-Hans") == ["follow b0"])
+            #expect(await read("关注 \(typed)，Dune", in: list, locale: "zh-Hans") == ["关注 \(typed)", "关注 Dune"])
+        }
+        #expect(await read("关注 岁月，生活", in: list, locale: "zh-Hans") == ["关注 岁月", "关注 生活"])
+    }
+
+    /// The start of a longer number names nothing, and so joins nothing.
+    @Test func aNumberInANameIsThatNumberHereToo() async {
+        let all = Titles.things(["Air Max 9", "Air Max 97", "Emma"])
+        let list = AskActionList { Titles.action("pack", needs: Titles.book(all)) { "Pack \(Titles.title($0, all))" } }
+        #expect(await read("Pack Air Max 97 and Air Max 9", in: list) == ["Pack Air Max 97", "Pack Air Max 9"])
+        #expect(await read("Pack Air Max 97, Emma", in: list) == ["Pack Air Max 97", "Pack Emma"])
+        #expect(await read("Pack Air Max 975 and Emma", in: list) == nil)
+    }
+
+    /// "1,5" is a number, and "1, 5" two.
+    @Test(arguments: Titles.wordings) func aCommaInANumberJoinsNothing(_ wording: Wording) async {
+        let list = Self.list(wording, others: ["1", "5", "٣", "٧"]), locale = wording.locale
+        for number in ["1,5", "1，5", "1،5", "٣،٧", "٣,٧", "1,5,1"] {
+            let request = wording.says(wording.lend, number)
+            #expect(await read(request, in: list, locale: locale) == nil, "“\(request)”")
+        }
+        let two = wording.says(wording.lend, "1, 5")
+        #expect(await read(two, in: list, locale: locale) == [wording.says(wording.lend, "1"), wording.says(wording.lend, "5")], "“\(two)”")
+    }
+
+    /// As it is typed in Chinese, Japanese and Arabic, and a number that has one in
+    /// German.
+    @Test(arguments: [
+        ("zh-Hans", "静音 Dune 两小时，关注 Blue", ["静音 Dune 两小时", "关注 Blue"]), ("zh-Hans", "静音Dune两小时，关注Blue。", ["静音Dune两小时", "关注Blue"]),
+        ("zh-Hans", "关注 Dune，Blue", ["关注 Dune", "关注 Blue"]), ("zh-Hans", "关注 Dune，Blue和Emma", ["关注 Dune", "关注 Blue", "关注 Emma"]),
+        ("zh-Hans", "静音Dune 两小时，静音Blue三天", ["静音Dune 两小时", "静音Blue三天"]), ("zh-Hans", "静音 Dune两小时", ["mute b0"]),
+        ("zh-Hans", "静音Dune两小时左右，关注Blue", nil), ("zh-Hans", "静音Dune两小时后，关注Blue", nil),
+        ("zh-Hans", "关注 Dune，静音 Blue 一会儿", nil), ("zh-Hans", "关注 Dune，好吗", nil), ("zh-Hans", "不要关注 Dune，Blue", nil),
+        ("de", "Bewerte Dune mit 4,5", ["rate b0"]), ("de", "Bewerte Dune mit 4,5, bewerte Blue mit 3", ["Bewerte Dune mit 4,5", "bewerte Blue mit 3"]),
+        ("de", "Bewerte Dune mit 4,5,bewerte Blue mit 3", ["Bewerte Dune mit 4,5", "bewerte Blue mit 3"]), ("de", "Bewerte Dune mit 9,5", nil)
+    ] as [(String, String, [String]?)])
+    func aCommaAsItIsTyped(locale: String, request: String, parts: [String]?) async {
+        let all = Titles.things(["Dune", "Blue", "Emma"])
+        let list = AskActionList {
+            Titles.action("mute", needs: .all(Titles.book(all), Titles.days)) { _ in nil }.titled { "静音 \($0) \($1)" }
+            Titles.action("follow", needs: Titles.book(all)) { "关注 \(Titles.title($0, all))" }
+            Titles.action("rate", needs: .all(Titles.book(all), .number("stars", in: 1.0...5.0))) { _ in nil }.titled { "Bewerte \($0) mit \($1)" }
+        }
+        let read = await read(request, in: list, locale: locale)
+        #expect(read == parts)
+    }
+
     // MARK: - In one
 
     nonisolated private static let books = Titles.things(["Dune", "Emma", "Blue", "War and Peace", "Dune Messiah", "U.S.A."])

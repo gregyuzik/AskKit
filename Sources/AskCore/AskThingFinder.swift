@@ -92,6 +92,7 @@ nonisolated struct AskThingFinder {
     private func byWords() -> [AskCalledThing] {
         let said = Self.telling(in: words.name)
         guard !said.isEmpty else { return [] }
+        let things = withItsNumbers()
         let held = things.map { thing in Set(([thing.thing.title] + thing.others).flatMap(Self.tokens)).filter(Self.isTelling) }
         let counts = held.joined().reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
         let scores = held.map { tokens -> Double in
@@ -101,6 +102,17 @@ nonisolated struct AskThingFinder {
         }
         guard let best = scores.max(), best > 0 else { return [] }
         return zip(things, scores).filter { $0.1 > best - 0.001 }.map(\.0)
+    }
+
+    /// Those with each number the name has, and those with none: "iPhone17" is no
+    /// iPhone 16.
+    private func withItsNumbers() -> [AskCalledThing] {
+        let said = AskMatching.numbers(in: words.name)
+        guard !said.isEmpty else { return things }
+        return things.filter { thing in
+            let its = ([thing.thing.title] + thing.others).map(AskMatching.numbers).reduce(into: Set()) { $0.formUnion($1) }
+            return its.isEmpty || said.isSubset(of: its)
+        }
     }
 
     static func telling(in text: String) -> [String] { tokens(text).filter(isTelling) }
@@ -174,7 +186,7 @@ nonisolated struct AskThingFinder {
     }
 
     private static func plain(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+        AskMatching.plainDigits(text).folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
     }
 
     // MARK: - By its sound
@@ -192,6 +204,7 @@ nonisolated struct AskThingFinder {
             let held = texts.filter { Self.isLatin($0) != isLatin }.flatMap(Self.heard)
             return said.flatMap { one in held.map { Self.fit(one, $0) } }.max() ?? 0
         }
+        let things = withItsNumbers()
         let fits = things.map { max(2 * fit([$0.thing.title]), 2 * fit($0.others) - 1) }
         guard let best = fits.max(), best > 0 else { return [] }
         return zip(things, fits).filter { $0.1 == best }.map(\.0)

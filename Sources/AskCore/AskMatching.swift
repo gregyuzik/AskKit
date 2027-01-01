@@ -24,7 +24,19 @@ nonisolated package enum AskMatching {
     /// The things `text` names, in the order it names them, each outside every
     /// longer title it names (`AskAnswer.mentioned(in:among:locale:)`).
     static func named(in text: String, among things: [AskThing]) -> [AskThing] {
-        AskAnswer<AskThingRow>.mentioned(in: text, among: things.map { AskThingRow(thing: $0) }).map(\.thing)
+        let possible = those(of: things) { $0.possible(in: text) }
+        return AskAnswer<AskThingRow>.mentioned(in: plainDigits(text), among: possible.map { AskThingRow(thing: $0) }).map(\.thing)
+    }
+
+    /// Those of `things` whose title could have `text` in it, for a rule to read: all
+    /// it would find are among them (`AskTitleList`).
+    static func those(of things: [AskThing], holding text: String) -> [AskThing] {
+        those(of: things) { $0.possible(holding: text) }
+    }
+
+    private static func those(of things: [AskThing], _ possible: (AskTitleList) -> [Int]) -> [AskThing] {
+        guard things.count >= AskTitleLists.shortest else { return things }
+        return possible(AskTitleLists.shared.list(of: things.map(\.title))).map { things[$0] }
     }
 
     /// Whether `request` can only mean the thing by `title`, which it names. A
@@ -47,7 +59,7 @@ nonisolated package enum AskMatching {
     /// punctuation: what a model says the reader wrote, and what they did.
     static func says(_ text: String, in request: String) -> Bool {
         func letters(_ text: String) -> String {
-            String(text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber })
+            String(plainDigits(text).folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber })
         }
         let text = letters(text)
         return !text.isEmpty && letters(request).contains(text)
@@ -63,15 +75,44 @@ nonisolated package enum AskMatching {
     /// Whether one of `title`'s words starts with `word`, whatever its case and
     /// accents. Anywhere will do in a script that writes its words together.
     static func opensAWord(_ word: String, of title: String) -> Bool {
-        let title = plainPunctuation(title), comparison = AskTitleComparison(.current)
+        let title = plainDigits(plainPunctuation(title)), word = plainDigits(word), comparison = AskTitleComparison(.current)
         var start = title.startIndex
         while start < title.endIndex, let found = comparison.range(of: word, in: title, within: start..<title.endIndex) {
+            if cutsANumber(found, in: title) {
+                start = title.index(after: found.lowerBound)
+                continue
+            }
             guard found.lowerBound > title.startIndex else { return true }
             let before = title[title.index(before: found.lowerBound)]
             if !(before.isLetter || before.isNumber) || writesWordsWithoutSpaces(before) { return true }
             start = title.index(after: found.lowerBound)
         }
         return false
+    }
+
+    /// Whether the place has part of a number at one of its ends, as "Air Max 9" has in
+    /// "Air Max 97" and "Windows 3" in "Windows 3.11". A number is one word, and a part
+    /// of it is another number.
+    static func cutsANumber(_ range: Range<String.Index>, in text: String) -> Bool {
+        func isDigit(_ character: Character?) -> Bool { character.flatMap(AskTimeText.digit) != nil }
+        func goesOn(_ beside: some Sequence<Character>) -> Bool {
+            var next = beside.makeIterator()
+            guard let first = next.next() else { return false }
+            return isDigit(first) || ".,٫".contains(first) && isDigit(next.next())
+        }
+        let place = text[range]
+        return isDigit(place.last) && goesOn(text[range.upperBound...]) || isDigit(place.first) && goesOn(text[..<range.lowerBound].reversed())
+    }
+
+    /// The numbers in `text`, each whole, written onto a word or not.
+    static func numbers(in text: String) -> Set<String> {
+        Set(plainDigits(text).split { AskTimeText.digit($0) == nil }.map(String.init))
+    }
+
+    /// `text` with the digits of every script as 0 to 9, character for character.
+    static func plainDigits(_ text: String) -> String {
+        guard text.utf8.contains(where: { $0 > 0x7F }) else { return text }
+        return String(text.map { character in AskTimeText.digit(character).map { Character("\($0)") } ?? character })
     }
 
     /// Whether more of `name` is in `title` than isn't, by its words: "the
@@ -98,5 +139,5 @@ nonisolated package enum AskMatching {
 nonisolated private struct AskThingRow: AskRow {
     let thing: AskThing
     var id: String { thing.id }
-    var displayTitle: String { thing.title }
+    var displayTitle: String { AskMatching.plainDigits(thing.title) }
 }

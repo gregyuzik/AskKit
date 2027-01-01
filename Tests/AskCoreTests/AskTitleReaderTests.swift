@@ -316,6 +316,22 @@ import Testing
         #expect(await Self.card("Rate Kind of Blue 4", in: list) == "rate b3 stars=4")
     }
 
+    /// A number at the end of a name is that number, and never the start of another.
+    /// After a name with none it is a value, where the action takes one.
+    @Test func aNumberInANameIsThatNumber() async {
+        let all = Self.things(["Air Max 9", "Air Max 97", "Toy Story", "50"])
+        let list = AskActionList {
+            Self.action("pack", needs: Self.book(all)) { "Pack \(Self.title($0, all))" }
+            Self.action("rate", needs: .all(Self.book(all), .number("stars", in: 1...9))) { _ in nil }.titled { "Rate \($0)" }.titled { "Rate \($0) \($1)" }
+        }
+        for (request, card) in [
+            ("Pack Air Max 97", "pack b1"), ("Pack Air Max 9", "pack b0"), ("Pack Air Max ٩٧", "pack b1"), ("Pack Air Max 970", nil), ("Pack 501", nil), ("Pack 50", "pack b3"),
+            ("Rate Toy Story 3", "rate b2 stars=3"), ("Rate Air Max 97 3", "rate b1 stars=3"), ("Rate Air Max ٩٧ 3", "rate b1 stars=3"), ("Pack Toy Story 3", nil)
+        ] as [(String, String?)] {
+            #expect(await Self.card(request, in: list) == card, "“\(request)”")
+        }
+    }
+
     /// Two things of one name are the reader's to choose between, and the name
     /// of one the app finds and doesn't call so is no name of it here.
     @Test func oneThingHasToBeMeant() async {

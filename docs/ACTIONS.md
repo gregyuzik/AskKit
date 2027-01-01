@@ -374,7 +374,8 @@ What the chat needs of an action:
 - **People call a thing by some words of its title, or by who made it**, and in Japanese write カインド・オブ・ブルー for
   *Kind of Blue*. Hand `words.matches(among:)` what else each goes by, `AskCalledThing(thing, others: [artist])`, and
   it finds those too, in `found(by:)`. Looking through 5,000 things took a fifth of a second on a Mac, and half a second
-  for a name in another script than theirs, so read them off the main actor. An action that would change nothing about
+  for a name in another script than theirs, so read them off the main actor. A number in a name is that number whole: "Air Max 97"
+  finds no Air Max 9. An action that would change nothing about
   some of them, as for a book that is lent already, says so with `isWanted: false`: one is found only where no other has
   the name, for your check to say why not.
 - **Say what it is where its id doesn't.** The model chooses from the ids, each with its `guide` and then its title,
@@ -694,6 +695,8 @@ A request is held against what you have written:
   kinds may share one, "Remove" for a book and for a shelf, as what the reader names tells which.
 - **A choice is there by its own title**, whatever the case: "Switch to \($0) mode" is "Switch to dark mode" for one called
   "Dark". Where a language gives it another ending in the sentence, write each sentence out in `summary:`.
+- **An empty title is none.** A `titled { … }` that has a sentence for some of the choices alone gives "" for the rest, and
+  for any other text it is handed: the list tries it with a mark in the value's place to look for `mistakes`.
 - **A switch has two**, since "Turn on" and "Turn off" aren't one sentence with a word in it in every language, and two
   more with each further call. A setting has them where you list it, and its card is called by its name as before:
 
@@ -716,8 +719,13 @@ A request is held against what you have written:
 - **Titles come first**, before `deterministicAnswer(for:)` too, so your own answer has no need to tell one from a question.
   Only a title with something still to ask for comes after it.
 - **Your lookups run for every request** with no question mark, each kind of thing once, before anything else does. One
-  that isn't back within a second is let go of, and the request goes the usual way. Leave `readsTitles` out where a
-  lookup waits for a network.
+  that isn't back within a second is let go of, and the request goes the usual way. Once a title is found and there is only
+  its thing to make sure of, it has up to three, for a device that is busy. Leave `readsTitles` out where a lookup waits
+  for a network.
+- **A long list is made ready once** (`words.matches(among:)`), and again when a title in it changes. With 5,000 things a
+  request took a few thousandths of a second on a Mac.
+- **Ask "Which one?" yourself**, if you like, in `deterministicAnswer(for:)`, with your cards' titles as its `followUps`.
+  They show in a new chat too, where nothing has been answered yet, since each is a card by itself.
 
 **It works where no words are read too**: for a language `readsOrders` leaves out, under `.never`, and with no on-device
 model. That setting is for how well a model reads each language, and here none does. What you get there is the card, a
@@ -746,10 +754,11 @@ nonisolated extension LibraryActions {
   there, a "don't" in one of them or a question mark, and the whole is read as one order, as it is without this. So is a
   request for the same thing twice, and one with a name that is any words, "Lend Dune to Ana and lend Emma to Sam", since
   only the reader's own sentence says where that ends.
-- **What joins them is what Foundation joins a list with** in the reader's language (`ListFormatStyle`), and its commas:
-  "and" and "&" in English, "、" in Japanese. Japanese and Korean join by "と", and by "와", "과" and "하고", too, right after
-  a name of two characters or more. Other words for it, "and then", are the model's to read. A name with such a word in
-  it, "War and Peace", is one name.
+- **What joins them is what Foundation joins a list with** in the reader's language (`ListFormatStyle`), such as "and" and
+  "&" in English and "、" in Japanese, or a comma, which people type between two sentences in every language: ",", "，" or
+  "،". The comma in "1,5" is the number's. Japanese and Korean join by "と", and by "와", "과" and "하고", too, right after
+  a name of two characters or more. Other words for it, "and then", are the model's to read. A name with such a word or a
+  comma in it, "War and Peace", is one name.
 - **One card at a time, each with a yes of its own.** The first card says which are still to come. Once the reader has
   said yes or no to it, the next comes by itself, under their own words for it. Nothing does them all at once. A card that
   opens a sheet of yours holds the next back until the sheet is gone.
