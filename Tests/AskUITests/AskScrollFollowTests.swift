@@ -446,7 +446,7 @@ import Testing
         #expect(follow.threadAppeared(lastTurn: Self.shown(turn.id, in: 3), streaming: false, opens: true, at: 120))
         #expect(follow.isAtFoot)
         #expect(!follow.showsJumpPill)
-        #expect(follow.isOpening(at: 120))
+        #expect(follow.isOpening)
     }
 
     @Test func aSettledThreadComingBackIsNoMoveOfItsOwn() {
@@ -965,44 +965,29 @@ import Testing
 
     // MARK: - A chat opening
 
-    /// The samples of a chat of two turns read back on an iPhone 18 Pro
-    /// simulator, its rows going from the lazy stack's estimates to their
-    /// heights. Each that leaves it off its end, short of it or past it, asks
-    /// for the end at once, and nothing glides.
-    @Test func aChatOpeningIsKeptAtItsEndAsItsRowsAreMeasured() {
-        let now: TimeInterval = 100
-        let follow = onAPhone(at: now)
-        #expect(follow.threadAppeared(lastTurn: Self.shown(), streaming: false, opens: true, at: now))
-        #expect(follow.isOpening(at: now))
-
-        follow.geometryChanged(Self.sample(distanceFromContentFoot: 0, contentHeight: 1704), at: now + 0.01)
-        #expect(follow.endRequests == 0, "there already")
-        follow.geometryChanged(Self.sample(distanceFromContentFoot: -540, contentHeight: 1164), at: now + 0.02)
-        #expect(follow.endRequests == 1)
-        follow.geometryChanged(Self.sample(distanceFromContentFoot: 52, contentHeight: 1216), at: now + 0.1)
-        #expect(follow.endRequests == 2)
-        #expect(!follow.isGliding)
-    }
-
-    @Test func aChatThatHasOpenedIsTheReaders() {
-        let now: TimeInterval = 100
-        let off = Self.sample(distanceFromContentFoot: 200)
-        // A hand takes it at once, and so does a question, which glides.
-        let held = onAPhone(at: now)
-        _ = held.threadAppeared(lastTurn: Self.shown(), streaming: false, opens: true, at: now)
+    /// From its first frame, before it has appeared, until it has opened or something
+    /// else moves it. An answer's growth is the follow's.
+    @Test func anOpeningChatHoldsItsOwnEnd() {
+        let now: TimeInterval = 100, turn = Self.shown()
+        func opening() -> AskScrollFollow {
+            let follow = onAPhone(at: now)
+            #expect(follow.holdsItsEnd(opening: turn, streaming: false))
+            _ = follow.threadAppeared(lastTurn: turn, streaming: false, opens: true, at: now)
+            #expect(follow.isOpening && follow.holdsItsEnd(opening: turn, streaming: false))
+            return follow
+        }
+        let left = opening()
+        left.chatOpened()
+        #expect(!left.holdsItsEnd(opening: turn, streaming: false))
+        let held = opening()
         held.scrollPhaseChanged(.tracking, at: now + 0.1)
-        held.geometryChanged(off, at: now + 0.1)
-        #expect(held.endRequests == 0)
+        #expect(!held.holdsItsEnd(opening: turn, streaming: false))
 
-        let asked = onAPhone(at: now)
-        _ = asked.threadAppeared(lastTurn: Self.shown(), streaming: false, opens: true, at: now)
-        _ = asked.threadAppeared(lastTurn: Self.shown(), streaming: true, at: now + 0.1)
-        #expect(!asked.isOpening(at: now + 0.1))
-
-        let left = onAPhone(at: now)
-        _ = left.threadAppeared(lastTurn: Self.shown(), streaming: false, opens: true, at: now)
-        left.geometryChanged(off, at: now + AskScrollFollow.ownGrowthWindow + 0.1)
-        #expect(left.endRequests == 0)
+        let asked = opening(), question = Self.shown()
+        #expect(!asked.holdsItsEnd(opening: question, streaming: true))
+        _ = asked.threadAppeared(lastTurn: question, streaming: true, at: now + 0.1)
+        #expect(!asked.holdsItsEnd(opening: question, streaming: true) && !asked.holdsItsEnd(opening: question, streaming: false))
+        #expect(!asked.holdsItsEnd(opening: nil, streaming: false))
     }
 
     // MARK: - A resize
@@ -1157,6 +1142,27 @@ import Testing
         follow.geometryChanged(Self.traced(width: 402, container: 376, content: 1657, offset: 871), at: now + 0.01)
         #expect(follow.isAtFoot)
         #expect(follow.footRequests == 0)
+    }
+
+    /// Who goes up with the keyboard: a reader at the end as it comes, in the sample
+    /// where it has taken the room and nothing has scrolled yet. Not one up the thread,
+    /// nor one who opens rows there, which then run on below.
+    @Test func theKeyboardTakesUpAReaderWhoWasLeftAtTheEnd() {
+        let keyboard: CGFloat = 294, now: TimeInterval = 100
+        let follow = AskScrollFollow()
+        #expect(follow.wasLeftAtItsEnd)
+        follow.geometryChanged(Self.upright, at: now)
+        follow.geometryChanged(Self.traced(width: 402, container: 670 - keyboard, content: 1657, offset: 871), at: now + 1)
+        #expect(follow.wasLeftAtItsEnd)
+        follow.geometryChanged(Self.traced(width: 402, container: 670 - keyboard, content: 1657, offset: 871 + keyboard), at: now + 1.01)
+        #expect(follow.wasLeftAtItsEnd)
+        follow.geometryChanged(Self.traced(width: 402, container: 670 - keyboard, content: 1900, offset: 871 + keyboard), at: now + 5)
+        #expect(!follow.wasLeftAtItsEnd)
+
+        let elsewhere = AskScrollFollow()
+        elsewhere.geometryChanged(Self.traced(width: 402, container: 670, content: 1657, offset: 800), at: now)
+        elsewhere.geometryChanged(Self.traced(width: 402, container: 670 - keyboard, content: 1657, offset: 800), at: now + 1)
+        #expect(!elsewhere.wasLeftAtItsEnd)
     }
 
     @Test func aKeyboardsHeightAsThePhoneTurnsIsNoStepFromTheFoot() {
@@ -1509,7 +1515,7 @@ import Testing
     }
 
     /// The bars' new inset is a resize's last step, and a chat being laid out
-    /// is sent to its end by its own samples: each is there at once.
+    /// keeps its own end: each is there at once.
     @Test func barsThatRiseInAResizeOrAnOpeningAreTheirs() {
         let turned = AskScrollFollow()
         turned.geometryChanged(Self.upright, at: 100)
@@ -1520,10 +1526,8 @@ import Testing
         let opened = AskScrollFollow()
         _ = opened.threadAppeared(lastTurn: Self.shown(), streaming: false, opens: true, at: 100)
         opened.geometryChanged(Self.overAMinimizedBar, at: 100.1)
-        let asked = opened.endRequests
         opened.geometryChanged(Self.overAnOpenBar(Self.overAMinimizedBar), at: 100.2)
         #expect(!opened.restsAtItsEnd(at: 100.2))
-        #expect(opened.endRequests == asked + 1)
     }
 
     // MARK: - A resize on a loaded device

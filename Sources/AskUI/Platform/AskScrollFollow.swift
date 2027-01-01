@@ -174,8 +174,7 @@ final class AskScrollFollow {
     private(set) var footRequests = 0
 
     /// How many times the thread has had to be at its end at once: a card
-    /// answered with the thread at rest there (`cardAnswered(of:)`), and each
-    /// sample that shows an opening chat anywhere else (`isOpening(at:)`).
+    /// answered with the thread at rest there (`cardAnswered(of:)`).
     /// `AskScreen` scrolls there, instantly, each time this changes.
     private(set) var endRequests = 0
 
@@ -253,9 +252,19 @@ final class AskScrollFollow {
     /// or a chat's opening, which each keep the foot themselves.
     func restsAtItsEnd(at now: TimeInterval = Date.timeIntervalSinceReferenceDate) -> Bool {
         lastGeometry != nil && scrollPhase == .idle && glide == nil
-            && !isResizeUnderWay(at: now) && !isOpening(at: now)
-            && footDistanceAsLeft <= Self.restingTrailingSpace
+            && !isResizeUnderWay(at: now) && !isOpening
+            && wasLeftAtItsEnd
     }
+
+    /// Whether the reader left the thread with the last turn's end in view
+    /// (`footDistanceAsLeft`): who goes up with the keyboard as it comes, and
+    /// with the composer as it grows over it (`AskKeyboardScrollTarget`).
+    ///
+    /// **Theirs, not where the keyboard leaves them.** The scroll view keeps
+    /// its offset as the keyboard takes the foot, and reports that before it
+    /// is asked where to rest. Rows the reader opens there are a step away
+    /// from the end, and the keyboard then leaves them in place.
+    private(set) var wasLeftAtItsEnd = true
 
     /// The last turn's measured height: the follow's trigger, and nothing
     /// else.
@@ -304,14 +313,21 @@ final class AskScrollFollow {
 
     /// The last turn the thread was last seen to arrive with
     /// (`threadAppeared(lastTurn:streaming:at:)`), so its coming back into
-    /// view isn't taken for an arrival. Ignored by observation for
-    /// `lastGeometry`'s reason.
-    @ObservationIgnored private var arrivedTurn: AskShownTurn?
+    /// view isn't taken for an arrival. Observed, unlike what is beside it:
+    /// `holdsItsEnd(opening:streaming:)` is drawn from it, and it changes once a
+    /// turn.
+    private var arrivedTurn: AskShownTurn?
 
-    /// When a chat read back or opened last appeared, until something else
-    /// moves the thread (`isOpening(at:)`). Ignored by observation for
-    /// `lastGeometry`'s reason.
-    @ObservationIgnored private var openedAt: TimeInterval?
+    /// Whether the chat the thread last appeared with, read back or opened, is still
+    /// being laid out, and so is kept at its end and never glides: for
+    /// `ownGrowthWindow` (`chatOpened()`), or until something else moves the thread.
+    ///
+    /// **Its rows start at the lazy stack's estimates.** Traced on an iPhone 18
+    /// Pro simulator, a chat of two turns came back 1704 pt tall, then 1164,
+    /// then 1216 as its rows were measured, inside 0.1 s. Glided to its end it
+    /// was 540 pt past it and slid back for half a second, and scrolled there
+    /// once it was left 394 pt short.
+    private(set) var isOpening = false
 
     /// Whether the thread was following a streaming answer, the reader at
     /// its foot, as it last went out of view (`threadDisappeared()`). Ignored
@@ -455,17 +471,23 @@ final class AskScrollFollow {
         isStreaming || ownGrowthSince.map { now - $0 < Self.ownGrowthWindow } ?? false
     }
 
-    /// Whether a chat read back or opened is still being laid out at `now`,
-    /// and so is kept at its end by instant scrolls and never glides.
+    /// Whether the scroll view is to keep its own end as its content changes size
+    /// (`defaultScrollAnchor(_:for:)`), `lastTurn` being the thread's last now: for a
+    /// chat read back or opened, from its first frame until it has opened (`isOpening`).
     ///
-    /// **Its rows start at the lazy stack's estimates.** Traced on an iPhone 18
-    /// Pro simulator, a chat of two turns came back 1704 pt tall, then 1164,
-    /// then 1216 as its rows were measured, inside 0.1 s. Glided to its end it
-    /// was 540 pt past it and slid back for half a second, and scrolled there
-    /// once it was left 394 pt short.
-    func isOpening(at now: TimeInterval = Date.timeIntervalSinceReferenceDate) -> Bool {
-        openedAt.map { now - $0 < Self.ownGrowthWindow } ?? false
+    /// **And no sample of its geometry comes here meanwhile.** The rows' heights, the
+    /// bars' insets and the scroll to each new end are four or five in one frame, where
+    /// SwiftUI takes two: it dropped the rest, and logged "OnScrollGeometryChange Modifier
+    /// tried to update multiple times per frame". A scroll to the end asked for at each of
+    /// them is one more.
+    func holdsItsEnd(opening lastTurn: AskShownTurn?, streaming: Bool) -> Bool {
+        guard let lastTurn else { return false }
+        return lastTurn == arrivedTurn ? isOpening : !streaming
     }
+
+    /// The chat has had `ownGrowthWindow` to open in, and from here on what changes
+    /// its size is the reader's doing or an answer's.
+    func chatOpened() { isOpening = false }
 
     /// Whether the thread is inside `resizeWindow` of its width changing
     /// (`resized(to:at:)`).
@@ -626,6 +648,8 @@ final class AskScrollFollow {
         footDistanceAsLeft = lastGeometry.map(geometry.onlyTheContainerHeightChanged(from:)) == true
             ? min(footDistanceAsLeft, geometry.distanceFromContentFoot)
             : geometry.distanceFromContentFoot
+        let leftAtItsEnd = footDistanceAsLeft <= Self.restingTrailingSpace
+        if leftAtItsEnd != wasLeftAtItsEnd { wasLeftAtItsEnd = leftAtItsEnd }
         barMoved(geometry)
         let scrolledUp = (glide.map { $0.velocity > 0 || $0.isAtEnd } ?? true)
             && !isResizing(at: now)
@@ -681,11 +705,6 @@ final class AskScrollFollow {
         if holdsFoot(at: now), atFoot, scrollable, distance > 0 {
             footRequests += 1
         }
-        // An opening chat rests at the thread's end while its rows are
-        // measured, so each sample that finds it anywhere else asks again.
-        if isOpening(at: now), scrollable, !isReaderScrolling, abs(geometry.distanceFromContentFoot) > 1 {
-            endRequests += 1
-        }
         // Set last: the foot's request above, and the step set aside before
         // it, read whether the sample before this one answered the resize.
         resizeAnswered = !scrollable || (distance <= 0 && geometry.distanceFromContentFoot >= -1)
@@ -734,7 +753,7 @@ final class AskScrollFollow {
             // mid-resize.
             endGlide()
             resizeKeepsFoot = false
-            openedAt = nil
+            isOpening = false
             answeredCard = nil
         } else if wasTheReaders, !isReaderScrolling, followsGrowth(at: now), let lastGeometry,
                   lastGeometry.distanceFromContentFoot - Self.restingTrailingSpace > Self.followWithin {
@@ -879,7 +898,7 @@ final class AskScrollFollow {
     /// never outlives its turn.
     ///
     /// `opens` says the last turn came with its answer, a chat read back or
-    /// opened rather than a question just asked (`isOpening(at:)`).
+    /// opened rather than a question just asked (`isOpening`).
     func threadAppeared(
         lastTurn: AskShownTurn, streaming: Bool, opens: Bool = false,
         at now: TimeInterval = Date.timeIntervalSinceReferenceDate
@@ -892,7 +911,11 @@ final class AskScrollFollow {
         leftFollowingAStream = false
         isStreaming = streaming
         jumped(at: now)
-        if opens { openedAt = now }
+        if opens {
+            isOpening = true
+            // Of the chat that was there before.
+            lastGeometry = nil
+        }
         return true
     }
 
@@ -913,7 +936,7 @@ final class AskScrollFollow {
     /// short.
     func jumped(at now: TimeInterval = Date.timeIntervalSinceReferenceDate) {
         resizeKeepsFoot = false
-        openedAt = nil
+        isOpening = false
         isAtFoot = true
         isFar = false
         hasUnseenGrowth = false

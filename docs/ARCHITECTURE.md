@@ -2179,7 +2179,7 @@ inside the keyboard's animation, and `AskKeyboardReader` hears it come and go in
 safe area it changes (`SafeAreaRegions.keyboard`) and not from its notifications, which reach an observer
 after the pass. So whatever the screen changes in answer is laid out there too, and UIKit carries it from
 where it is to where it ends on the keyboard's spring: one start, one curve, and one turn back if the
-reader changes their mind half-way. It carries three things:
+reader changes their mind half-way. It carries four things:
 - **Making room.** A first screen with two halves slides up whole until its end, the starters and the
   disclosure, stands over the composer. Nothing in the column but the mark moves against the rest of it. What
   no longer fits at the top, the words that only inform, fades; where the whole column fits, as on an iPad
@@ -2189,6 +2189,11 @@ reader changes their mind half-way. It carries three things:
   (`AskFirstScreenRoom`), and fades with them where that is too little for it, as with a photo waiting. The
   distance is worked out from sizes alone, since the scroll view settles on its offset a pass later.
 - **The composer rising out of the slot**, from the face's place to the keyboard's top edge, and back.
+- **The end of the thread**, for a reader who was left there (`AskScrollFollow.wasLeftAtItsEnd`): the last
+  answer stays as far over the composer as it was, and goes back down with it. A scroll view shortened by the
+  keyboard keeps its offset, so on an iPad on its side half the last answer was under the keys. A reader who had
+  scrolled up, or whose opened rows run on below, stays where they are. It is the scroll view's own answer to
+  its size changing (`AskKeyboardScrollTarget`), as the first screen's column is, and no glide.
 
 Both of the column's own changes, the mark's move and the words' fade, are UIKit's too (`AskCarried`): each
 is drawn in a hosting controller, whose view is changed in the pass that lays the screen out for the
@@ -2365,7 +2370,8 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
   56 pt more of the thread's foot, in one frame. The scroll view stays where it was, so the last lines ended
   under the face. A reader at rest with the last turn's end in view goes up with the bar; up the thread, or
   with a hand or a scroll already moving it, the tap moves nothing (`AskScrollFollow.restsAtItsEnd(at:)`).
-  The bars are read apart from the keyboard (`AskKeyboardReader`), whose coming up has no part in this.
+  The bars are read apart from the keyboard (`AskKeyboardReader`), which takes the thread's end up on its own
+  animation ([above](#the-screens-parts)).
 - **Coming back.** The thread coming back into view, from a pushed item or another tab, is no new
   question: a reader is where they left it, and only one the follow was taking down a streaming answer
   is taken to its end.
@@ -2378,8 +2384,10 @@ such as a photo still decoding, crosses its placeholder the same way (`AskPictur
   a step from where it had been took the reader back up 222 pt. It is over once two frames running find the
   end in one place, since the growth it was asked for with may reach the scroll view's own report a frame
   late. Under Reduce Motion there is no travel. A chat read back or opened has none either: it starts at its
-  end (`defaultScrollAnchor(_:for:)`, `.initialOffset`) and is put back there as its rows go from estimated
-  heights to their own (`AskScrollFollow.isOpening(at:)`). A resize's scroll is instant, the resize being the
+  end (`defaultScrollAnchor(_:for:)`, `.initialOffset`) and the scroll view keeps it there as its rows go from
+  estimated heights to their own (`.sizeChanges`, only until it has opened: `AskScrollFollow.holdsItsEnd`). The
+  follow reads no geometry meanwhile: the heights, the bars' insets and the scrolls between them are more than
+  the two updates SwiftUI takes in a frame, and it logged a fault at every launch on a saved chat. A resize's scroll is instant, the resize being the
   motion.
 - **The scroll view stays out of the Stage's animation**, which its rows keep. In an animated update a
   scroll view animates its own offset as its content changes size, over whatever it is asked: a follow-up
@@ -2908,7 +2916,7 @@ Each is the obvious thing to try, ruled out for the reason given.
   height, since the scroll view sizes to its content. A `GeometryReader` around the scroll view gave a
   steady 670 pt, keyboard up or down, but defeated the scroll view's keyboard avoidance, making a clipped
   disclosure unreachable. Left alone, the scroll view insets itself correctly, two `defaultScrollAnchor`s
-  say where a column opens and where one that fits stands, and `AskFirstScreenScrollTarget` where it goes
+  say where a column opens and where one that fits stands, and `AskKeyboardScrollTarget` where it goes
   with the keyboard.
 - **Closing the first screen's column up for the keyboard**, to 0.9.2: the sentence and the caveat went and
   the gaps closed from 16 to 10 pt, so the mark and the headline stayed in sight on a tall phone. It was five

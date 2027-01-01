@@ -263,6 +263,13 @@ hand-offs say that they were opened, as before.
 
 ### Fixed
 
+- **The end of the thread comes up with the keyboard.** A reader at the end of a chat who tapped the field had the
+  last answer under the keyboard, half of it or more on an iPad on its side, with no way to see what they were asking
+  about but to scroll. It stays as far over the composer as it was now, on the keyboard's own animation, and goes back
+  down with it. A reader who had scrolled up stays where they are.
+- **Opening a saved chat no longer logs "onScrollGeometryChange tried to update multiple times per frame"**, at
+  launch or from the list of chats. AskKit scrolled to the chat's end once for every height its rows were measured at,
+  and now leaves the scroll view to keep its end by itself.
 - **A keyboard that goes as a sheet over Ask is updated no longer starts the sheet over.** In an app with tabs and
   the composer's slot, going on from a form that was typed in, or from a search of the things, put the card on the
   chat and left the list of actions over it, back at its top.
