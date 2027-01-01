@@ -1902,9 +1902,10 @@ model chose or the app's own lookup found, and never a word: "and" is in "Simon 
 words would do for 25 languages (house rule 7). There are three:
 
 - **The pick has a second action**, or the same one twice, in a field that it always had.
-- **The request names a thing that the order has no place for** (`AskOrderDesk.NamedThings.leavesSomethingOut`): a second
-  book, for an action that takes one, or a jacket beside an order about a book. An action that takes several things has
-  them all on its card. One that takes a text may have any name in it, so there another kind of thing is no reason.
+- **The request says something that the order has no place for** (`AskOrderDesk.NamedThings.leavesSomethingOut`): a second
+  book, for an action that takes one, a jacket beside an order about a book, or a day, a time or a length that the action
+  has no use for. An action that takes several things has them all on its card. One that takes a text may have any name or
+  time in it, so there only another thing of its own kind is a reason.
 - **Two readings differ** ([above](#two-readings-of-an-order)), about two things or about none, where it would be for the
   reader to choose: each may have one of two changes. Two that differ about one thing are two ways to take one change.
 
@@ -1916,7 +1917,9 @@ one order is about, "leave Rumours and Blue out for two weeks", that there are t
 in place of the list.
 
 Code checks that there are two or more, all different, that each is made of words that are in the request, that no thing
-the request names was lost, and that none still has two things where an order is for one. Where that fails, or the form
+the request names was lost, and that none still has two things where an order is for one. It puts them in the order that
+the request names their things in, and where the order is for several things, which go on one card, its change is the
+request itself, whichever way the model split it. Where a check fails, or the form
 does, the request is read as it is without this, and its card says that it is for one change and that another takes another
 request. So a request for one change pays nothing where there is no reason, and one form where there is.
 
@@ -1925,7 +1928,10 @@ has one card, one undo and one place on the thread. The first is the turn that w
 change alone and says what comes after it (`AskTurnEvent.furtherChanges(_:)`). It keeps none of that, but beside a
 question of its own that waits for an answer. The thread's last turn has it (`AskConversationStore`), and is saved with
 it. Once that turn is over the store asks for the next
-(`AskEngine.ask(change:before:scope:undoable:)`), which isn't told for an order again or for more than one.
+(`AskEngine.ask(change:before:scope:undoable:)`), which isn't told for an order again or for more than one. "Rate Dune and
+note that the cover is torn" can be written out with no Dune in the second. Where what nothing is called, "the cover", is a
+part of the text that the action takes, the change is about the thing of the one before (`AskOrderDesk.aboutTheLast`). A
+name asked for by itself, "and lend Ulysses", is still said not to be there.
 
 - **A turn is over** once its card has an answer, when it had none to give, or when it failed or was refused. A card that
   opens the app's sheet is over once the sheet is. A question of the chat's own, "How many stars?", holds the next back,

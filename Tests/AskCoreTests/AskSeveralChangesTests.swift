@@ -167,6 +167,19 @@ extension AskEngineTests {
         #expect(outcomes(log).first == .several(2) && session.formPrompts.withLock { $0 }.count == 4)
     }
 
+    /// "Lend Dune to Sam" alone is told for an order before it is picked. As one of
+    /// several it isn't, and where the pick takes it for a question it is told now.
+    @Test(arguments: [true, false]) func oneTakenForAQuestionIsToldAgain(isAnOrder: Bool) async throws {
+        let (engine, session, _) = makeSeveral([
+            anOrder, picked("lend", "Dune", second: "rate"), changes("Lend Dune to Sam.", "rate Emma five stars"),
+            picked("none", "Dune", kind: "question"), isAnOrder ? anOrder : aQuestion, picked("lend", "Dune"), filled(#"{"borrower":"Sam"}"#)
+        ])
+        let recording = await record(engine.ask("Lend Dune to Sam and rate Emma five stars."))
+        #expect(request(on: recording)?.values == (isAnOrder ? ["book": .text("dune"), "borrower": .text("Sam")] : nil))
+        #expect(further(recording) == [AskFurtherChanges(next: ["rate Emma five stars"])])
+        #expect(session.forms.withLock { $0?.count } == (isAnOrder ? 0 : 2))
+    }
+
     /// Two things on one card, and another change: the first is the request itself,
     /// whichever way the model split it, so both are still on its card.
     @Test(arguments: [["Delete Emma", "delete The Hobbit", "clear the history"], ["Delete Emma and The Hobbit", "clear the history"], ["Delete Emma", "clear the history"]])
@@ -295,7 +308,7 @@ extension AskEngineTests {
     }
 
     @Test func oneThatIsAQuestionIsTheSessions() async throws {
-        let (engine, _, log) = makeSeveral([picked("none", kind: "question")])
+        let (engine, _, log) = makeSeveral([picked("none", kind: "question"), aQuestion])
         let recording = await ask(engine, change: "how many are lent", before: AskFurtherChanges(next: ["Emma is back"]))
         #expect(recording.answer?.text == "Three of them." && outcomes(log) == [.question])
     }

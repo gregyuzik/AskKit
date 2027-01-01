@@ -65,6 +65,13 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
                 picker.isOrder = kind == .wantsItDone
             }
             first = try picker.read(try await filler.fill(try picker.form(), for: prompt, deadline: turn.deadline))
+            // Told with the others, one change of several has had no form of its own
+            // for that. So where the pick takes it for a question, it is told as any
+            // request is, and read again if it is an order.
+            if question == nil, turn.notes.isOneOfSeveral, first.kind == .question, try await self.kind(of: prompt) == .wantsItDone {
+                picker.isOrder = true
+                first = try picker.read(try await filler.fill(try picker.form(), for: prompt, deadline: turn.deadline))
+            }
         } catch {
             // The turn's own stop, and never one from below, which is a
             // failure of the form's.
