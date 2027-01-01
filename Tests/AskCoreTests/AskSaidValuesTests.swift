@@ -40,11 +40,11 @@ import Testing
     private let clock = TestClock()
 
     /// A desk whose forms come to `forms`, in order, and then fail.
-    private func desk(_ forms: [String]) -> (desk: AskOrderDesk, session: FakeSession, seam: FakeSeam) {
+    private func desk(_ forms: [String], _ actions: AskChatActions = Self.actions) -> (desk: AskOrderDesk, session: FakeSession, seam: FakeSeam) {
         let seam = FakeSeam(status: AskModelStatus(), states: [.serving(.onDevice)]), session = seam.session(for: .onDevice)
         session.forms.withLock { $0 = forms.map { .success($0) } }
         let desk = AskOrderDesk(
-            actions: Self.actions, filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
+            actions: actions, filler: AskFormFiller(seam: seam, clock: AskClock(clock)), log: FakeLogSink(),
             locale: Locale(identifier: "en_US"), deadline: clock.now + .seconds(45)
         )
         return (desk, session, seam)
@@ -213,6 +213,33 @@ import Testing
         change: they want to set, add, change or correct it
         take_away: they want it removed, cleared, emptied or forgotten, so that there is none
         """))
+    }
+
+    /// A card's own title says what it leaves out, and no form is run for it. Where
+    /// it says nothing of a value, what is there stays, and a title with no more
+    /// than its thing has the value asked for.
+    @Test(arguments: [
+        ("Dune, stars: none", ["book": .text("dune")]), ("Dune: paid 12", ["book": .text("dune"), "price": .number(12), "shop": .text("Hansen's")]),
+        ("Emma: paid 12", ["book": .text("emma"), "price": .number(12)]), ("Rate Dune", nil)
+    ] as [(String, [String: AskActionValue]?)])
+    func aTitleSaysWhatItLeavesOut(title: String, values: [String: AskActionValue]?) async throws {
+        let stars = AskNeed<Int?>.optional(.number("stars", in: 1...5), clearsWhenLeftOut: true)
+        let list = AskActionList {
+            AskAction<(String, Int?), Never>(
+                id: "stars", title: "Stars", systemImage: "star", needs: .all(Self.book, stars),
+                summary: { "\($0.capitalized), stars: \($1.map(String.init) ?? "none")" }, opens: .page
+            ).titled { "Rate \($0)" }.startingFrom { _ in 3 }
+            AskAction<(String, Int, String?), Never>(
+                id: "bought", title: "Bought", systemImage: "cart",
+                needs: .all(Self.book, .number("price", in: 1...100), .optional(.line("shop", naming: "shop"), clearsWhenLeftOut: true)),
+                summary: { id, price, _ in "\(id.capitalized): paid \(price)" }, opens: .page
+            ).startingFrom { id in id == "dune" ? (9, "Hansen's") : nil }
+        }
+        let (desk, session, _) = desk([], AskChatActions(list, readsTitles: true))
+        let titled = try #require(await AskTitleReader(desk: desk, request: title)?.order())
+        let step = try await desk.take(titled)
+        #expect(step.values == values && (step.question?.need?.name == "stars") == (values == nil))
+        #expect(session.formPrompts.withLock { $0 }.isEmpty)
     }
 
     /// The form to fill in is the same whichever it is.

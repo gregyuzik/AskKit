@@ -122,10 +122,13 @@ nonisolated struct AskTitleReader: Sendable {
     private nonisolated(nonsending) func cards(of action: AskAnyAction, about: About?) async -> [AskTitledOrder] {
         let known: [String: AskActionValue] = about.map { [$0.need.name: $0.need.takesSeveral ? .list([$0.thing.id]) : .text($0.thing.id)] } ?? [:]
         let open = action.needs.filter { $0.name != about?.need.name }
-        func orders(_ all: [[String: AskActionValue]]) -> [AskTitledOrder] {
+        func orders(_ all: [[String: AskActionValue]], isWhole: Bool = false) -> [AskTitledOrder] {
             all.uniqued().map { values in
                 var order = AskOrder(action: action, request: request, isFirstOfSeveral: false)
                 order.values = values.filter { known[$0.key] == nil }
+                // All that its card says is what they want of it, "Stars: none"
+                // among it.
+                if isWhole { order.leftOut = Set(open.filter { $0.clearsWhenLeftOut && values[$0.name] == nil }.map(\.name)) }
                 order.isRead = true
                 return AskTitledOrder(what: .action(order, about: about))
             }
@@ -136,13 +139,13 @@ nonisolated struct AskTitleReader: Sendable {
         let whole = needed.reduce(into: [known]) { all, need in all = adding(possible(need, beside: about), of: need, to: all) }
         var said: [[String: AskActionValue]] = []
         for values in whole where await isTitle(ofCardWith: values, of: action, about: about) { said.append(values) }
-        guard said.isEmpty else { return orders(said) }
+        guard said.isEmpty else { return orders(said, isWhole: true) }
         // With one of those it can do without.
         for need in open where need.isOptional {
             for values in adding(possible(need, beside: about), of: need, to: whole)
             where await isTitle(ofCardWith: values, of: action, about: about) { said.append(values) }
         }
-        guard said.isEmpty else { return orders(said) }
+        guard said.isEmpty else { return orders(said, isWhole: true) }
 
         // What it is called with no more than its thing, and where it needs none
         // its button. What else the action needs is then asked for, unless it is

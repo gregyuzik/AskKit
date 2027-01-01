@@ -201,7 +201,21 @@ nonisolated struct AskOrderDesk: Sendable {
         case .undo(let everything): return try undo(everything: everything, isFirstOfSeveral: false)
         case .action(var order, let about):
             if let about, let step = await add(about.thing, for: about.need, in: &order) { return step }
-            return try await settle(&order)
+            await keepWhatIsNotSaid(in: &order)
+            return try await settle(&order, isTitle: true)
+        }
+    }
+
+    /// Keeps what is there now of each value `order`'s card would take away with
+    /// no word of it: its title is the same with the value and without.
+    private nonisolated(nonsending) func keepWhatIsNotSaid(in order: inout AskOrder) async {
+        guard !order.leftOut.isEmpty, let now = await actions.words.start(for: order.asRequest).now else { return }
+        for name in order.leftOut {
+            guard let value = now[name], order.action.needs.contains(where: { $0.name == name && $0.takes(value) }) else { continue }
+            let kept = await order.action.summary(with: order.values.merging([name: value]) { $1 })
+            guard await order.action.summary(with: order.values) == kept else { continue }
+            order.values[name] = value
+            order.leftOut.remove(name)
         }
     }
 
@@ -553,15 +567,16 @@ nonisolated struct AskOrderDesk: Sendable {
     /// What becomes of `need`, which is taken away when it is left out, where no
     /// value of it was said (`AskNeed.optional(_:clearsWhenLeftOut:)`): left out
     /// where they want that, or there is nothing of it now; what it is now where
-    /// they said something else; and otherwise still to be asked for.
-    private nonisolated(nonsending) func keepOrLeaveOut(_ need: AskAnyNeed, in order: inout AskOrder) async throws {
+    /// they said something else; and otherwise still to be asked for. A card's
+    /// title says what it leaves out (`AskTitledOrder`), so no form is run for it.
+    private nonisolated(nonsending) func keepOrLeaveOut(_ need: AskAnyNeed, in order: inout AskOrder, isTitle: Bool) async throws {
         let isAllSaid = order.values.contains { name, _ in
             !order.action.startsAfter.contains(name) && order.action.needs.contains { $0.name == name && !$0.isThing }
         }
         let now = await actions.words.start(for: order.asRequest).now
         if isAllSaid, order.action.saysWhatIsNow, now?[need.name] == nil {
             order.leftOut.insert(need.name)
-        } else if try await isTakenAway(need, in: order) {
+        } else if !isTitle, try await isTakenAway(need, in: order) {
             order.leftOut.insert(need.name)
         } else if isAllSaid, let value = now?[need.name], need.takes(value) {
             order.values[need.name] = value
@@ -599,10 +614,13 @@ nonisolated struct AskOrderDesk: Sendable {
 
     /// The card, or what the reader is asked first.
     ///
-    /// - Parameter asked: the name of the value they were just asked for.
-    private nonisolated(nonsending) func settle(_ order: inout AskOrder, asked: String? = nil) async throws -> AskOrderStep {
+    /// - Parameters:
+    ///   - asked: the name of the value they were just asked for.
+    ///   - isTitle: whether the request is the title of a card, which no form is
+    ///     run for.
+    private nonisolated(nonsending) func settle(_ order: inout AskOrder, asked: String? = nil, isTitle: Bool = false) async throws -> AskOrderStep {
         for need in order.open where need.clearsWhenLeftOut && need.name != asked && order.unclear[need.name] == nil && order.names[need.name] == nil {
-            try await keepOrLeaveOut(need, in: &order)
+            try await keepOrLeaveOut(need, in: &order, isTitle: isTitle)
         }
         for need in order.open
             where !need.isOptional || need.clearsWhenLeftOut || order.unclear[need.name] != nil || order.names[need.name] != nil {
