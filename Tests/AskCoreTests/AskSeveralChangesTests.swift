@@ -167,6 +167,21 @@ extension AskEngineTests {
         #expect(outcomes(log).first == .several(2) && session.formPrompts.withLock { $0 }.count == 4)
     }
 
+    /// Two things on one card, and another change: the first is the request itself,
+    /// whichever way the model split it, so both are still on its card.
+    @Test(arguments: [["Delete Emma", "delete The Hobbit", "clear the history"], ["Delete Emma and The Hobbit", "clear the history"], ["Delete Emma", "clear the history"]])
+    func whatGoesOnOneCardStaysOnIt(written: [String]) async throws {
+        let request = "Delete Emma and The Hobbit, and clear the history."
+        let list = written.map { "\"\($0)\"" }.joined(separator: ",")
+        let (engine, _, _) = makeSeveral([
+            anOrder, picked("delete", "Emma and The Hobbit", second: "clear"), filled(#"{"count":2,"changes":[\#(list)]}"#),
+            picked("delete", "Emma and The Hobbit", kind: "order", second: "clear"), filled(#"{"book":["Emma","The Hobbit"]}"#)
+        ])
+        let recording = await record(engine.ask(request))
+        #expect(self.request(on: recording)?.values == ["book": .list(["emma", "hobbit"])])
+        #expect(further(recording) == [AskFurtherChanges(next: ["clear the history"])])
+    }
+
     /// A thing the order has no place for is another change, though the action
     /// takes several, or needs none at all.
     @Test(arguments: [

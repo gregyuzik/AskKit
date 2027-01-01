@@ -43,7 +43,7 @@ nonisolated struct AskChangesForm: Sendable {
             )
         } : [
             .init(
-                name: "count", description: AskPickWords.changesCountGuide,
+                name: "count", description: AskPickWords.changesCountGuide(takesSeveral: !named.together.isEmpty),
                 schema: DynamicGenerationSchema(type: Int.self, guides: [.range(1...Self.most)])
             ),
             .init(
@@ -76,14 +76,23 @@ nonisolated struct AskChangesForm: Sendable {
         return read(written, of: request)
     }
 
+    /// The request itself is the first of them where its order is for several
+    /// things, which go on one card: the form has one for each as readily, and what
+    /// is asked of anything else comes after it.
     func read(_ written: [String], of request: String) -> Written {
         let written = written.map(Self.plain).filter { !$0.isEmpty }
         var changes: [String] = []
         for change in written where !changes.contains(where: { AskMatching.isTitle($0, named: change) }) { changes.append(change) }
         guard changes.count > 1 else { return .one }
-        let titles = changes.map { Set(AskMatching.named(in: $0, among: named.things).map(\.title)) }, single = Set(named.single.map(\.title))
+        var titles = changes.map { Set(AskMatching.named(in: $0, among: named.things).map(\.title)) }
+        let together = Set(named.together.map(\.title)), single = Set(named.single.map(\.title))
         // "Go ahead and…" is no thing to miss.
         let needed = named.things.map(\.title).filter { AskMatching.writes($0, in: request) }
+        if !together.isEmpty {
+            let others = zip(titles, changes).filter { together.isDisjoint(with: $0.0) }
+            guard !others.isEmpty else { return together.isSuperset(of: needed) ? .one : .unclear }
+            (titles, changes) = ([together] + others.map(\.0), [request] + others.map(\.1))
+        }
         guard changes.allSatisfy({ Self.isSaid($0, in: request) }), needed.allSatisfy({ title in titles.contains { $0.contains(title) } }),
               titles.allSatisfy({ $0.intersection(single).count < 2 }) else { return .unclear }
         // In the order they were asked for, where that can be told: now and then the

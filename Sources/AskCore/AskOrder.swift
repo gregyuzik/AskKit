@@ -396,6 +396,9 @@ nonisolated struct AskOrderDesk: Sendable {
         /// Those of `single` that the pick took the order to be about, where that is
         /// more than one.
         var both: [AskThing] = []
+        /// Those the pick took it to be about where it is for several at once, which
+        /// have one card, and there is more than one.
+        var together: [AskThing] = []
         /// Whether the order has no place for something they said: for a second one
         /// where it takes one, for one that isn't in what the pick wrote, "The
         /// Dispossessed is back, and pack the jacket", and for a day, a time or a
@@ -420,7 +423,7 @@ nonisolated struct AskOrderDesk: Sendable {
         let things = AskMatching.named(in: request, among: all.values.flatMap(\.self)).filter { titles.insert($0.title).inserted }
         let kinds = Set(meant.compactMap(\.subject).map(\.thingKind))
         let own = Set(kinds.flatMap { all[$0] ?? [] }.map(\.title)), ofItsKind = things.filter { own.contains($0.title) }
-        let single = meant.contains { $0.subject?.takesSeveral == true } ? [] : ofItsKind
+        let takesSeveral = meant.contains { $0.subject?.takesSeveral == true }, single = takesSeveral ? [] : ofItsKind
         let canHoldAName = meant.contains { action in
             action.needs.contains { need in
                 if case .text = need.kind { true } else { need.isThing && need.name != action.subject?.name }
@@ -433,8 +436,11 @@ nonisolated struct AskOrderDesk: Sendable {
             !AskMatching.isNamed(thing.title, in: pick.thing) && !AskMatching.says(thing.title, in: pick.thing)
         } || !canHoldAName && !meant.isEmpty
             && saysATime(Self.leavingOut(things.map(\.title) + [pick.thing], called: "", of: request, in: request), unusedBy: meant)
-        let both = pick.isFirstOfSeveral ? [] : AskMatching.named(in: pick.thing, among: single)
-        return NamedThings(things: things, single: single, both: both.count > 1 ? both : [], leavesSomethingOut: single.count > 1 || isOut)
+        let meantToo = AskMatching.named(in: pick.thing, among: ofItsKind), areSeveral = meantToo.count > 1
+        return NamedThings(
+            things: things, single: single, both: areSeveral && !takesSeveral && !pick.isFirstOfSeveral ? meantToo : [],
+            together: areSeveral && takesSeveral ? meantToo : [], leavesSomethingOut: single.count > 1 || isOut
+        )
     }
 
     /// Whether `text` has a day, a time or a length that none of `actions` takes.

@@ -162,12 +162,15 @@ nonisolated enum AskPickWords {
     static let changesInstructions = """
         A person asks an app to do something, or tells it something to write down, maybe more than one thing at once. \
         Write each one as a request of its own, in their words and language. What they say once for all of them, such as \
-        what to do, a name or a time, goes with each. If there is only one, write that one alone.
+        what to do, a name or a time, goes with each it was said for, and with no other. If there is only one, write that one alone.
         """
     /// Counted first, two are written as two: asked for the list alone, one that
-    /// shares a time came back whole more often.
-    static let changesCountGuide = "How many separate things they ask for or report, where the same for two of their things is two"
-    static let changesGuide = "Each thing they ask for or report, in order, as a whole request"
+    /// shares a time came back whole more often. The same done to two things is two
+    /// but for an action that takes several at once.
+    static func changesCountGuide(takesSeveral: Bool) -> String {
+        "How many separate things they ask for or report, where the same for \(takesSeveral ? "several of their things is one" : "two of their things is two")"
+    }
+    static let changesGuide = "Each thing they ask for or report, in order, as a whole request, with the name of what it is about"
     /// The instructions for writing out what one action comes to for each of a few
     /// things.
     static let changeOfEachInstructions = """
