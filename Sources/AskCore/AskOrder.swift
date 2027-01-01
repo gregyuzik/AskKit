@@ -44,6 +44,12 @@ nonisolated struct AskOrder: Sendable {
     /// change where the action takes a list.
     var isForSeveralThings: Bool { values.values.contains { if case .list(let ids) = $0 { ids.count > 1 } else { false } } }
     var asRequest: AskActionRequest { AskActionRequest(action: action.id, values: values) }
+    /// What is known of what it changes, less what it is about.
+    var changes: [String: AskActionValue] {
+        values.filter { name, _ in !action.startsAfter.contains(name) && action.needs.contains { $0.name == name && !$0.isThing } }
+    }
+    /// They said something of what it changes: a value, or that one is to go.
+    var saysAChange: Bool { !changes.isEmpty || !leftOut.isEmpty }
 }
 
 /// What the app asked the reader before it could offer an order's card, kept
@@ -207,8 +213,10 @@ nonisolated struct AskOrderDesk: Sendable {
     }
 
     /// Keeps what is there now of each value `order`'s card would take away with
-    /// no word of it: its title is the same with the value and without.
+    /// no word of it: its title is the same with the value and without. Where the
+    /// app doesn't say what is there, each is still to be asked for.
     private nonisolated(nonsending) func keepWhatIsNotSaid(in order: inout AskOrder) async {
+        guard order.action.saysWhatIsNow else { return order.leftOut = [] }
         guard !order.leftOut.isEmpty, let now = await actions.words.start(for: order.asRequest).now else { return }
         for name in order.leftOut {
             guard let value = now[name], order.action.needs.contains(where: { $0.name == name && $0.takes(value) }) else { continue }
@@ -460,7 +468,7 @@ nonisolated struct AskOrderDesk: Sendable {
             case .value(.text(let text)) where need.isText && need.name != reader.asked && Self.isNoValue(text, of: need, in: order): break
             case .value(let value):
                 // One of a list is written as readily where they said none.
-                guard try await isSaid(value, of: need, in: order, by: reader) else { break }
+                guard try await isSaid(value, of: need, in: order, by: reader, asked: asked) else { break }
                 order.values[need.name] = value
             case .unclear(let choices): order.unclear[need.name] = choices
             case .notSaid, nil: break
@@ -518,7 +526,8 @@ nonisolated struct AskOrderDesk: Sendable {
     /// as readily where they said none, or all of it: the request says it by its
     /// title, or one more form, of nothing else, has it too.
     private nonisolated(nonsending) func isSaid(
-        _ value: AskActionValue, of need: AskAnyNeed, in order: AskOrder, by reader: AskValueReader
+        _ value: AskActionValue, of need: AskAnyNeed, in order: AskOrder, by reader: AskValueReader,
+        asked: (question: AskOrderQuestion, reply: String)?
     ) async throws -> Bool {
         guard need.isOptional, need.name != reader.asked else { return true }
         let (choices, ids): ([AskChoice], [String]) = switch (need.kind, value) {
@@ -535,7 +544,7 @@ nonisolated struct AskOrderDesk: Sendable {
                 choosing: choices.map(\.id) + [AskPickWords.none], by: AskPickWords.saidInstructions(for: order.action, need, choices), locale: locale
             )
             let id = try AskForm.chosen(in: try await filler.fill(
-                form, for: AskPickWords.valuePrompt(order.request, asked: nil, answer: nil), deadline: deadline
+                form, for: AskPickWords.valuePrompt(order.request, asked: asked?.question.text, answer: asked?.reply), deadline: deadline
             ))
             return ids.contains(id)
         } catch {
@@ -564,22 +573,32 @@ nonisolated struct AskOrderDesk: Sendable {
         }
     }
 
-    /// What becomes of `need`, which is taken away when it is left out, where no
-    /// value of it was said (`AskNeed.optional(_:clearsWhenLeftOut:)`): left out
-    /// where they want that, or there is nothing of it now; what it is now where
-    /// they said something else; and otherwise still to be asked for. A card's
-    /// title says what it leaves out (`AskTitledOrder`), so no form is run for it.
-    private nonisolated(nonsending) func keepOrLeaveOut(_ need: AskAnyNeed, in order: inout AskOrder, isTitle: Bool) async throws {
-        let isAllSaid = order.values.contains { name, _ in
-            !order.action.startsAfter.contains(name) && order.action.needs.contains { $0.name == name && !$0.isThing }
-        }
+    /// What becomes of each of `needs`, which are taken away when they are left
+    /// out, where no value of them was said
+    /// (`AskNeed.optional(_:clearsWhenLeftOut:)`): left out where they want that,
+    /// or there is nothing of it now; what it is now where they said something
+    /// else, another of them to take away included; and otherwise still to be
+    /// asked for. A card's title says what it leaves out (`AskTitledOrder`), so no
+    /// form is run for it.
+    private nonisolated(nonsending) func keepOrLeaveOut(_ needs: [AskAnyNeed], in order: inout AskOrder, isTitle: Bool) async throws {
+        guard !needs.isEmpty else { return }
         let now = await actions.words.start(for: order.asRequest).now
-        if isAllSaid, order.action.saysWhatIsNow, now?[need.name] == nil {
-            order.leftOut.insert(need.name)
-        } else if !isTitle, try await isTakenAway(need, in: order) {
-            order.leftOut.insert(need.name)
-        } else if isAllSaid, let value = now?[need.name], need.takes(value) {
-            order.values[need.name] = value
+        func isNothingNow(_ need: AskAnyNeed) -> Bool { order.action.saysWhatIsNow && now?[need.name] == nil }
+        for need in needs {
+            if order.saysAChange, isNothingNow(need) {
+                order.leftOut.insert(need.name)
+            } else if !isTitle, try await isTakenAway(need, in: order) {
+                order.leftOut.insert(need.name)
+            }
+        }
+        // Only now is it known whether one of them was to be taken away.
+        guard order.saysAChange else { return }
+        for need in needs where !order.leftOut.contains(need.name) {
+            if let value = now?[need.name], need.takes(value) {
+                order.values[need.name] = value
+            } else if isNothingNow(need) {
+                order.leftOut.insert(need.name)
+            }
         }
     }
 
@@ -619,9 +638,8 @@ nonisolated struct AskOrderDesk: Sendable {
     ///   - isTitle: whether the request is the title of a card, which no form is
     ///     run for.
     private nonisolated(nonsending) func settle(_ order: inout AskOrder, asked: String? = nil, isTitle: Bool = false) async throws -> AskOrderStep {
-        for need in order.open where need.clearsWhenLeftOut && need.name != asked && order.unclear[need.name] == nil && order.names[need.name] == nil {
-            try await keepOrLeaveOut(need, in: &order, isTitle: isTitle)
-        }
+        let unsaid = order.open.filter { $0.clearsWhenLeftOut && $0.name != asked && order.unclear[$0.name] == nil && order.names[$0.name] == nil }
+        try await keepOrLeaveOut(unsaid, in: &order, isTitle: isTitle)
         for need in order.open
             where !need.isOptional || need.clearsWhenLeftOut || order.unclear[need.name] != nil || order.names[need.name] != nil {
             if let names = order.names[need.name] {
@@ -653,14 +671,14 @@ nonisolated struct AskOrderDesk: Sendable {
     /// alone: it has what was read from the request.
     private nonisolated(nonsending) func already(_ order: AskOrder) async -> String? {
         // What it is about, a thing and which of its alerts, is no change.
-        let said = order.values.filter { name, _ in
-            !order.action.startsAfter.contains(name) && order.action.needs.contains { $0.name == name && !$0.isThing }
-        }
+        let said = order.changes
         let isOn = order.action.needs.lazy.filter { $0.kind == .onOff }.compactMap { need in
             if case .flag(let isOn) = said[need.name] { isOn } else { nil }
         }.first
         guard let isOn else { return nil }
         let now = await actions.words.valuesNow(for: order.asRequest)
+        // One that is there and is to go is a change too.
+        guard order.leftOut.allSatisfy({ now[$0] == nil }) else { return nil }
         return said.allSatisfy { now[$0.key] == $0.value } ? AskOrderLines.already(order.action.title, isOn: isOn) : nil
     }
 

@@ -22,6 +22,9 @@ import Testing
         words.matches(among: [AskThing("dune", "Dune"), AskThing("emma", "Emma")])
     }
 
+    private nonisolated static let price = AskNeed<Int?>.optional(.number("price", in: 1...100), clearsWhenLeftOut: true)
+    private nonisolated static let shop = AskNeed<String?>.optional(.line("shop", naming: "shop"), clearsWhenLeftOut: true)
+
     /// Dune has three stars and a shop now, and Emma nothing.
     private nonisolated static let actions = AskChatActions(AskActionList {
         action("lend", .all(book, .line("borrower", naming: "person").asking("To whom?")))
@@ -34,6 +37,10 @@ import Testing
         action("bought", .all(book, .number("price", in: 1...100), .optional(.line("shop", naming: "shop"), clearsWhenLeftOut: true)))
             .startingFrom { id in id == "dune" ? (9, "Hansen's") : nil }
         action("paid", .all(book, .number("price", in: 1...100), .optional(.line("shop", naming: "shop"), clearsWhenLeftOut: true)))
+        action("receipt", .all(book, price, shop)).startingFrom { _ in (9, "Hansen's") }
+        action("receipt_shop_first", .all(book, shop, price)).startingFrom { _ in ("Hansen's", 9) }
+        action("reminder", .all(book, .onOff("on"), .optional(.line("words"), clearsWhenLeftOut: true))).startingFrom { _ in (true, "Bring it back") }
+        action("gift", .all(book, .line("borrower", naming: "person"), .optional(.choice("layout", Layout.allCases) { $0.rawValue.capitalized })))
         action("library", .optional(.choice("layout", Layout.allCases) { $0.rawValue.capitalized }))
     })
 
@@ -135,6 +142,17 @@ import Testing
         if value == nil { #expect(step.question?.need?.name == "moods") }
     }
 
+    /// Said in the answer to a question, in other words than its title, it is
+    /// told from that answer too.
+    @Test func itCanBeSaidInAnAnswer() async throws {
+        let (desk, session, _) = desk(["{}", #"{"borrower":"Ana","layout":"list"}"#, #"{"action":"list"}"#])
+        let question = try #require(
+            try await desk.take(AskPick(kind: .order("gift"), thing: "Dune", isFirstOfSeveral: false), for: "gift", of: "Lend Dune").question)
+        let step = try await desk.take("Ana, in rows", naming: "", for: question)
+        #expect(step.values == ["book": .text("dune"), "borrower": .text("Ana"), "layout": .text("list")])
+        #expect(session.formPrompts.withLock { $0.last?.contains("Ana, in rows") } == true)
+    }
+
     /// The words of that form name what there is to choose, and none of it first.
     @Test func theSecondFormIsOfNothingElse() async throws {
         let (desk, _, seam) = desk([#"{"layout":"grid"}"#, #"{"action":"none"}"#])
@@ -201,6 +219,21 @@ import Testing
         #expect(step.values?["price"] == .number(12) && step.values?["shop"] == shop && step.question == nil)
     }
 
+    /// One of two to take away says something of the thing, so the other stays,
+    /// whichever the action has first.
+    @Test(arguments: [("receipt", ["take_away", "change"]), ("receipt_shop_first", ["change", "take_away"])])
+    func takingOneAwayLeavesTheOther(id: String, ways: [String]) async throws {
+        let (step, asked) = try await take(id, "Dune", "Take the price off Dune", ["{}"] + ways.map { #"{"action":"\#($0)"}"# })
+        #expect(step.values == ["book": .text("dune"), "shop": .text("Hansen's")] && step.question == nil && asked == 3)
+    }
+
+    /// A switch that is so already is no reason to leave there what is to go.
+    @Test func whatIsToGoIsAChangeBesideASwitch() async throws {
+        let forms = [#"{"on":"on"}"#, #"{"action":"turn_on"}"#, #"{"action":"take_away"}"#]
+        let (step, asked) = try await take("reminder", "Dune", "Keep the reminder for Dune on but without its words", forms)
+        #expect(step.values == ["book": .text("dune"), "on": .flag(true)] && asked == 3)
+    }
+
     @Test func theWayIsReadBesideTheAction() async throws {
         let (desk, _, seam) = desk(["{}", #"{"action":"take_away"}"#])
         _ = try await desk.take(AskPick(kind: .order("stars"), thing: "Dune", isFirstOfSeveral: false), for: "stars", of: "Take the stars off Dune")
@@ -240,6 +273,20 @@ import Testing
         let step = try await desk.take(titled)
         #expect(step.values == values && (step.question?.need?.name == "stars") == (values == nil))
         #expect(session.formPrompts.withLock { $0 }.isEmpty)
+    }
+
+    /// An app that doesn't say what is there has a value asked for that the title
+    /// has no word of.
+    @Test func aTitleTakesNothingAwayUnsaid() async throws {
+        let list = AskActionList {
+            AskAction<(String, Int, String?), Never>(
+                id: "bought", title: "Bought", systemImage: "cart", needs: .all(Self.book, .number("price", in: 1...100), Self.shop),
+                summary: { id, price, _ in "\(id.capitalized): paid \(price)" }, opens: .page
+            )
+        }
+        let (desk, session, _) = desk([], AskChatActions(list, readsTitles: true))
+        let titled = try #require(await AskTitleReader(desk: desk, request: "Dune: paid 12")?.order())
+        #expect(try await desk.take(titled).question?.need?.name == "shop" && session.formPrompts.withLock { $0 }.isEmpty)
     }
 
     /// The form to fill in is the same whichever it is.

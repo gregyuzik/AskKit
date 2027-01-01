@@ -320,16 +320,16 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 3,230 (AskCoreTests 1,625, AskUITests 1,226, AskCrossPostureTests 164,
-#   AskEvaluationsTests 102, AskActionsTests 88, AskReadmeApproachableTests 14,
+#   in: 3,251 (AskCoreTests 1,645, AskUITests 1,226, AskCrossPostureTests 164,
+#   AskEvaluationsTests 102, AskActionsTests 89, AskReadmeApproachableTests 14,
 #   AskIntentsTests 11).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 6,545. The gate's record holds it, and the
+#   runs' count less the skipped: 6,946. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=3230
-SWIFT_TEST_FLOOR=6545
+SWIFT_TEST_FUNCTIONS_FLOOR=3251
+SWIFT_TEST_FLOOR=6946
 
 # The keys the compiler extracted, against the catalogs: with the type of each
 # value a key carries, which scripts/check-strings.py can't read in the source.
