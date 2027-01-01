@@ -2,6 +2,7 @@
 
 import AskActions
 import Foundation
+import Synchronization
 import Testing
 @testable import AskCore
 
@@ -419,6 +420,37 @@ import Testing
         } else {
             #expect(read == card)
         }
+    }
+
+    /// Every request waits for the lookups, so each kind of thing is looked for
+    /// once. An action that knows its title and finds other things has its own
+    /// looked for where the request could be that.
+    @Test func aKindOfThingIsLookedForOnce() async {
+        let asked = Mutex<[String]>([])
+        func list(titled: Bool) -> AskActionList {
+            func book(_ id: String, _ titles: [String]) -> AskNeed<String> {
+                .thing("book").found { words in
+                    asked.withLock { $0.append(id) }
+                    return words.matches(among: Self.things(titles))
+                }
+            }
+            return AskActionList {
+                Self.action("stop", needs: book("stop", ["Dune"])) { _ in "Stop watching Dune" }
+                for number in 1...5 { Self.action("more\(number)", needs: book("more", ["Dune"])) { _ in nil } }
+                let watch = Self.action("watch", needs: book("watch", ["Dune", "Blue"])) { "Watch \($0 == "b0" ? "Dune" : "Blue")" }
+                titled ? watch.titled { "Watch \($0)" } : watch
+            }
+        }
+        func lookups(_ request: String, titled: Bool) async -> [String] {
+            asked.withLock { $0 = [] }
+            _ = await Self.card(request, in: list(titled: titled))
+            return asked.withLock { $0 }
+        }
+        #expect(await lookups("What is new today", titled: true) == ["stop"])
+        #expect(await lookups("Tell me about Dune", titled: true) == ["stop"])
+        #expect(await lookups("Watch Dune", titled: true) == ["stop", "watch"])
+        #expect(await Self.card("Watch Blue", in: list(titled: true)) == "watch b1")
+        #expect(await Self.card("Watch Blue", in: list(titled: false)) == nil)
     }
 
     /// The app's other words for it are the order without what it still needs,

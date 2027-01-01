@@ -300,6 +300,21 @@ nonisolated extension LibraryActions {
     }
 }
 
+nonisolated extension LibraryActions {
+    /// What a reader types word for word as the app has it is a card at once.
+    var inTheAppsWords: AskChatActions {
+        AskChatActions(
+            AskActionList {
+                lend.titled { String(localized: "Lend \($0)") }
+                hold.titled { String(localized: "Put \($0) on hold") }
+                sortByAuthor
+                statistics
+            },
+            readsTitles: true
+        )
+    }
+}
+
 struct LendButton: View {
     let book: String
     let borrower: String

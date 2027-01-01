@@ -84,8 +84,9 @@ nonisolated struct AskTitleReader: Sendable {
         var found: [AskTitledOrder] = []
         if [AskOrderLines.undoButton, AskOrderLines.undoThis].contains(where: isSaid) { found.append(AskTitledOrder(what: .undo(everything: false))) }
         if isSaid(AskOrderLines.undoThese) { found.append(AskTitledOrder(what: .undo(everything: true))) }
-        // What the request names, by the kind of thing. Actions on one kind look
-        // in the same things, and each of the app's lookups reads all of them.
+        // What the request names, by the kind of thing. Each of the app's lookups
+        // reads all there are, so those of one kind are looked for once, and again
+        // only for an action that knows its title without one, and has it here.
         var named: [String: [AskThing]] = [:]
         for action in desk.actions.offerable {
             guard let need = action.subject else {
@@ -98,7 +99,7 @@ nonisolated struct AskTitleReader: Sendable {
             default: ""
             }
             var things = named[kind] ?? []
-            if things.isEmpty { things = await need.things(for: AskThingWords("", in: request)) }
+            if named[kind] == nil || things.isEmpty && fits(action.titled) { things = await need.things(for: AskThingWords("", in: request)) }
             named[kind] = things
             for thing in things {
                 let cards = await cards(of: action, about: (need, thing))
@@ -180,6 +181,17 @@ nonisolated struct AskTitleReader: Sendable {
 
     /// Whether the request is `title`, as the app wrote it.
     private func isSaid(_ title: String) -> Bool { AskPlainTitle.typed(AskPlainTitle.of(title)).contains(plain) }
+
+    /// Whether the request could be `title` with some thing's name in it.
+    private func fits(_ title: (@Sendable (String) -> String)?) -> Bool {
+        guard let title else { return false }
+        let said = plain.filter { $0 != " " }
+        return AskPlainTitle.typed(AskPlainTitle.of(title(Self.namePlace))).contains { title in
+            let around = title.filter { $0 != " " }.split(separator: Self.namePlace, maxSplits: 1, omittingEmptySubsequences: false)
+            guard around.count == 2, said.hasPrefix(around[0]) else { return false }
+            return around[1].isEmpty || said.dropFirst(around[0].count).contains(around[1])
+        }
+    }
 
     /// Whether `title` names `thing`. One that doesn't says nothing of which is
     /// meant.

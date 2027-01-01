@@ -13,27 +13,14 @@ public import Foundation
 nonisolated public struct AskNeed<Value: Sendable>: Sendable {
     /// Its values, one by one, for code that fills them in without the types.
     public let parts: [AskAnyNeed]
-    private let write: @Sendable (Value) -> [String: AskActionValue]
-    private let read: @Sendable ([String: AskActionValue]) -> Value?
+    fileprivate let write: @Sendable (Value) -> [String: AskActionValue]
+    fileprivate let read: @Sendable ([String: AskActionValue]) -> Value?
     /// What is wrong with the values there are, passing over those there
     /// aren't: one that doesn't fit, or one the app's own check refuses
     /// (`refusing(_:)`).
     private let check: nonisolated(nonsending) @Sendable ([String: AskActionValue]) async -> AskActionFailure?
     /// Several values one by one, or none where there is only one.
-    private var members: [Member] = []
-
-    /// One of several values, with its type gone. It can be several itself.
-    private struct Member: Sendable {
-        let names: Set<String>
-        let write: @Sendable (any Sendable) -> [String: AskActionValue]?
-        let read: @Sendable ([String: AskActionValue]) -> (any Sendable)?
-
-        init<Each>(_ need: AskNeed<Each>) {
-            names = Set(need.parts.map(\.name))
-            write = { ($0 as? Each).map(need.write) }
-            read = { need.read($0) }
-        }
-    }
+    private var members: [AskNeedMember] = []
 
     fileprivate init(
         parts: [AskAnyNeed],
@@ -147,6 +134,23 @@ nonisolated public struct AskNeed<Value: Sendable>: Sendable {
         )
         need.members = members
         return need
+    }
+}
+
+/// One of several values, with its type gone. It can be several itself.
+///
+/// Outside `AskNeed`, whose copies AskCore makes too: one nested in a generic
+/// type takes that type's metadata to copy, which a release build of a host
+/// couldn't link, since nothing outside this file may name it.
+nonisolated private struct AskNeedMember: Sendable {
+    let names: Set<String>
+    let write: @Sendable (any Sendable) -> [String: AskActionValue]?
+    let read: @Sendable ([String: AskActionValue]) -> (any Sendable)?
+
+    init<Value>(_ need: AskNeed<Value>) {
+        names = Set(need.parts.map(\.name))
+        write = { ($0 as? Value).map(need.write) }
+        read = { need.read($0) }
     }
 }
 
@@ -377,7 +381,7 @@ nonisolated extension AskNeed {
                 return await second.check(values)
             }
         )
-        both.members = [Member(first), Member(second)]
+        both.members = [AskNeedMember(first), AskNeedMember(second)]
         return both
     }
 
@@ -399,7 +403,7 @@ nonisolated extension AskNeed {
                 return await third.check(values)
             }
         )
-        all.members = [Member(first), Member(second), Member(third)]
+        all.members = [AskNeedMember(first), AskNeedMember(second), AskNeedMember(third)]
         return all
     }
 }

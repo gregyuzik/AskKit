@@ -11,6 +11,10 @@ nonisolated extension AskAction {
     /// Dune to Ana", or says it in words nobody types, "Mark Dune as lent". A
     /// summary such as "Pack Dune" is that title already.
     ///
+    /// Or for one whose lookup knows other things than that of the actions of its
+    /// kind above it in the list, as "Stop Watching" and "Watch" may: what a
+    /// request names is otherwise looked for once for each kind of thing.
+    ///
     /// Write it as the app's own commands are written, in each language: with
     /// the name as it stands, and with nothing around it that depends on the
     /// name. Two actions of a list with one title here are told apart by a

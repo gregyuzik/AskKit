@@ -66,6 +66,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             },
             undo: { @MainActor (change: DemoLoanChange) in loans.undo(change) }
         )
+        .titled { "Lend \($0)" }
     }
 
     /// Lists the books that are out alone.
@@ -86,6 +87,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             },
             undo: { @MainActor (change: DemoLoanChange) in loans.undo(change) }
         )
+        .titled { "\($0) is back" }
     }
 
     /// Opens the editor (`DemoRoutes`), whose Save says what came of it.
@@ -101,6 +103,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             opens: .sheet,
             undo: { @MainActor (edit: DemoReviewEdit) in reviews.undo(edit) }
         )
+        .titled { "Write a review of \($0)" }
     }
 
     /// Opens a page, and has nothing to undo.
@@ -129,6 +132,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             undo: { @MainActor (change: DemoThingChange<Int>) in choices.undo(change.value, of: \.ratings[change.thing]) }
         )
         .startingFrom { @MainActor id in choices.values.ratings[id] }
+        .titled { "Rate \($0)" }
     }
 
     var note: AskAction<(String, String), DemoThingChange<String>> {
@@ -143,6 +147,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             undo: { @MainActor (change: DemoThingChange<String>) in choices.undo(change.value, of: \.notes[change.thing]) }
         )
         .startingFrom { @MainActor id in choices.values.notes[id] }
+        .titled { "Add a note to \($0)" }
     }
 
     /// One of a thing's details, chosen after the thing: what is there now
@@ -187,6 +192,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             undo: { @MainActor (change: DemoThingChange<DemoChoices.Purchase>) in choices.undo(change.value, of: \.purchases[change.thing]) }
         )
         .startingFrom { @MainActor id in choices.values.purchases[id].map { ($0.day, $0.shop) } }
+        .titled { "I bought \($0)" }
     }
 
     /// Several of a list, or none of it. Titled with its field too.
@@ -220,6 +226,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             },
             undo: { @MainActor (change: DemoThingChange<Date>) in choices.undo(change.value, of: \.rests[change.thing]) }
         )
+        .titled { "Leave \($0) out" }
     }
 
     /// Several things on one card.
@@ -239,6 +246,7 @@ nonisolated struct DemoLibraryActions: Sendable {
             },
             undo: { @MainActor (bag: AskRewrite<[String]>) in choices.undo(bag, of: \.bag) }
         )
+        .titled { "Put \($0) in the bag" }
     }
 
     /// Text and one of many, with no thing to choose first.
