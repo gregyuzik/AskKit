@@ -36,7 +36,7 @@ final class BookActions {
 
     private func shelf() async -> [AskThing] { books.map { AskThing($0.id, $0.title, detail: $0.year) } }
 
-    nonisolated private func action<Input: Sendable>(
+    nonisolated func action<Input: Sendable>(
         _ id: String, _ title: String, needs: AskNeed<Input>, _ summary: @escaping @Sendable (Input) -> String
     ) -> AskAction<Input, String> {
         AskAction(
@@ -54,7 +54,7 @@ final class BookActions {
         )
     }
 
-    nonisolated private var book: AskNeed<String> { .thing("book").found { [self] in await find($0) }.listed(by: shelf) }
+    nonisolated var book: AskNeed<String> { .thing("book").found { [self] in await find($0) }.listed(by: shelf) }
 
     private nonisolated enum Shelf: String, CaseIterable { case art, fiction, poetry }
 

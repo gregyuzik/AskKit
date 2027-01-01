@@ -526,13 +526,14 @@ nonisolated struct DemoDomain: AskDomain {
     /// actions, which AskKit runs and takes back through the list. And what
     /// they may well ask for that the library can't do, and what the chat's model
     /// does for them from the demo's tool. Much of it writes down what they
-    /// report: "Go is back with me", "I got Abbey Road in May".
+    /// report: "Go is back with me", "I got Abbey Road in May". What is the title
+    /// of a card and no more, "Lend Go", is that card with no model asked.
     var chatActions: AskChatActions? {
         AskChatActions(actions.all, uncovered: [
             AskUncoveredAction("sell", guide: "sell or give away something they own"),
             AskUncoveredAction("buy", guide: "buy or order something new"),
             .answeredInChat("find", guide: "show, list, count, find or suggest some of their things, to read here in the chat")
-        ], writesDown: true)
+        ], readsTitles: true, writesDown: true)
     }
 
     /// The folder under Application Support that AskKit keeps the library's

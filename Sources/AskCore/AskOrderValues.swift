@@ -3,6 +3,7 @@
 import AskActions
 import Foundation
 import FoundationModels
+import Synchronization
 
 /// One of the values an order can be settled with, as the reader is offered it.
 nonisolated struct AskOrderChoice: Sendable, Equatable {
@@ -79,9 +80,21 @@ nonisolated struct AskValueReader: Sendable {
         self.asked = asked
         var calendar = Calendar.current
         if let locale { calendar.locale = locale }
-        words = AskTimeWords(calendar: calendar)
+        words = Self.words(for: calendar)
         self.now = now
         self.said = said
+    }
+
+    /// The words of each calendar read by so far, which is one for most readers:
+    /// their lists take longer to make than a request takes to read, and an order
+    /// is read several times.
+    private static let made = Mutex<[Calendar: AskTimeWords]>([:])
+
+    private static func words(for calendar: Calendar) -> AskTimeWords {
+        if let words = made.withLock({ $0[calendar] }) { return words }
+        let words = AskTimeWords(calendar: calendar)
+        made.withLock { $0[calendar] = words }
+        return words
     }
 
     /// `need`'s value in a form. Things aren't read here: their names are for
@@ -125,6 +138,19 @@ nonisolated struct AskValueReader: Sendable {
         if choices.count == 1, let value = choices[0].value { return .value(value) }
         if choices.isEmpty, case .lengthChoice = need.kind { return .unclear(Self.choices(for: need)) }
         return .unclear(choices)
+    }
+
+    /// The one value of `need` that all of `text` can say, for the same kinds, or
+    /// nil where it says nothing of it or leaves anything open.
+    func onlyValue(of need: AskAnyNeed, in text: String) -> AskActionValue? {
+        let isSaid = switch need.kind {
+        case .day: words.date(in: text, now: now).isSaid
+        case .time, .hours: words.hours(in: text).isSaid
+        case .length, .lengthChoice: words.duration(in: text, now: now).isSaid
+        default: false
+        }
+        guard isSaid, case .value(let value) = value(of: need, in: text) else { return nil }
+        return value
     }
 
     /// What `text` can say of `need`, for the same kinds, each as a reader is

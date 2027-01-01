@@ -199,6 +199,8 @@ import Testing
         #expect(!some.goesAndLooks && !some.writesDown)
         let keeper = AskChatActions(chat.list, goesAndLooks: true, writesDown: true)
         #expect(keeper.goesAndLooks && keeper.writesDown)
+        let titled = AskChatActions(AskActionList { Self.place(Store()).titled { "Put \($0) away" } }, readsTitles: true)
+        #expect(titled.readsTitles && !keeper.readsTitles && titled.list.mistakes.isEmpty)
     }
 
     @Test func aSettingIsAnAction() async throws {

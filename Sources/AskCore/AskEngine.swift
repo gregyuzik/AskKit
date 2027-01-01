@@ -858,7 +858,17 @@ public actor AskEngine<Domain: AskDomain> {
             return
         }
 
-        // 2. Who can serve, from ONE read, inside the turn's deadline: the read
+        // 2. An order that is its card's own title, word for word. Code tells it,
+        //    so it waits for no tier, and is a card where none can serve. One
+        //    that leaves something to ask goes on to 4: only a model reads the
+        //    answer.
+        let titled = try await orderByTitle(in: turn)
+        if let titled, !titled.step.isQuestion {
+            log.pick(titled.report)
+            return settle(titled.step, of: turn)
+        }
+
+        // 3. Who can serve, from ONE read, inside the turn's deadline: the read
         //    can wait on Private Cloud Compute's availability, and on a
         //    stalled network that wait has no end of its own.
         let seam = self.seam
@@ -904,10 +914,10 @@ public actor AskEngine<Domain: AskDomain> {
             )
         }
 
-        // 3. An order, where the domain has actions: read ahead of the
+        // 4. An order, where the domain has actions: read ahead of the
         //    session and carried to its card by code. Anything else, and
         //    whatever couldn't be read, goes on to the session.
-        if let step = try await order(in: turn, onDevice: servable.contains(.onDevice)) {
+        if let step = try await order(in: turn, titled: titled, onDevice: servable.contains(.onDevice)) {
             // The device's model read it, whichever tier would have answered.
             if tier != .onDevice { continuation.yield(.tier(.onDevice)) }
             settle(step, of: turn)
@@ -915,7 +925,7 @@ public actor AskEngine<Domain: AskDomain> {
             return
         }
 
-        // 4. The question, on the tier.
+        // 5. The question, on the tier.
         //
         // The tier a failure hands the turn on to, once (`askHandsOver`): up to
         // Private Cloud Compute when the device's window can't hold the turn,
@@ -1023,10 +1033,32 @@ public actor AskEngine<Domain: AskDomain> {
         return request
     }
 
+    /// What the request comes to where it is the title of one of the domain's
+    /// cards (`AskOrderTaker.readTitle()`), in a domain that has them told so
+    /// (`AskChatActions.readsTitles`). Nil for a turn that isn't read for an
+    /// order for the kind of turn it is (`AskPickReport.Skip`).
+    private func orderByTitle(in turn: AskEngineTurn<Row>) async throws -> (step: AskOrderStep, report: AskPickReport)? {
+        guard turn.mode == .conversation, !turn.notes.isStarter, turn.images.isEmpty, turn.question != declined,
+              let actions = domain.chatActions, actions.readsTitles else { return nil }
+        return try await taker(of: actions, for: turn, after: asked).readTitle()
+    }
+
+    private func taker(of actions: AskChatActions, for turn: AskEngineTurn<Row>, after question: AskOrderQuestion?) -> AskOrderTaker<Domain> {
+        AskOrderTaker(
+            setup: setup, turn: turn, actions: actions, parts: actions.parts(), filler: filler, question: question,
+            last: threadRecord.last?.tail
+        )
+    }
+
     /// What the request comes to where it is an order (`AskOrderTaker`), or nil
     /// where it is the session's to answer. Nil at once for a domain with no
     /// actions, and for one that has no order read in the reader's language.
-    private func order(in turn: AskEngineTurn<Row>, onDevice: Bool) async throws -> AskOrderStep? {
+    ///
+    /// - Parameter titled: what it came to by its title, with something left to
+    ///   ask (`orderByTitle(in:)`): that is then what it comes to.
+    private func order(
+        in turn: AskEngineTurn<Row>, titled: (step: AskOrderStep, report: AskPickReport)?, onDevice: Bool
+    ) async throws -> AskOrderStep? {
         // What the app asked is asked of the chat's next request alone, however
         // that one is read.
         let question = turn.mode.joinsThread ? asked : nil
@@ -1042,12 +1074,12 @@ public actor AskEngine<Domain: AskDomain> {
             log.pick(AskPickReport(outcome: .skipped(.choice), duration: .zero))
             return nil
         }
-        let taker = AskOrderTaker(
-            setup: setup, turn: turn, actions: actions, parts: actions.parts(), filler: filler, question: question,
-            last: threadRecord.last?.tail
-        )
+        if let titled {
+            log.pick(titled.report)
+            return titled.step
+        }
         do {
-            return try await taker.run()
+            return try await taker(of: actions, for: turn, after: question).run()
         } catch {
             // Stopped or out of time, it is sent again, and Try Again sends the
             // same: it is still the answer to what was asked.

@@ -113,7 +113,8 @@ import AskUI
         let schema = AskProseReply.generationSchema
         #expect(try await SurfaceSession().fill(schema, prompt: "Lend Dune.", maximumTokens: 120, until: { _ in false }) == nil)
         let report = AskPickReport(outcome: .order("lend"), duration: .milliseconds(800))
-        #expect(name(report.outcome) == "lend" && report.duration == .milliseconds(800))
+        #expect(name(report.outcome) == "lend" && report.duration == .milliseconds(800) && !report.isByTitle)
+        #expect(AskPickReport(outcome: .order("lend"), duration: .zero, isByTitle: true).isByTitle)
         #expect(name(.unsure(["lend", "return"])) == "lend" && name(.howTo) == "howTo" && name(.answeredInChat("find")) == "find")
         #expect(name(.skipped(.noOnDeviceModel)) == "noOnDeviceModel" && AskPickReport.Skip.allCases.contains(.starter))
         let sink = SurfaceLineSink()

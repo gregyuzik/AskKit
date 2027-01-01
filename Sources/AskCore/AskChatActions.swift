@@ -28,6 +28,19 @@ nonisolated public struct AskChatActions: Sendable {
     /// For which readers a request is read for an order. The list to choose
     /// from is there for every reader, whatever this says.
     public let readsOrders: AskOrderReading
+    /// Whether a request that is word for word the title of a card is that card
+    /// at once, with no model: "Pack Dune", "Undo". Which titles those are, and
+    /// what to add to an action that has none people type, `AskAction.titled(_:)`
+    /// says.
+    ///
+    /// **It goes by the app's own words**, in the language it runs in, and by
+    /// nothing else. With one word more, a question mark, or a name that two
+    /// things have, the request is read as any other is.
+    ///
+    /// **Whatever `readsOrders` says**, and with no model on the device, since
+    /// none reads it. Only what a card still needs, such as who it is lent to,
+    /// takes one, so that is asked where requests are read.
+    public let readsTitles: Bool
     /// Whether one of the actions goes and looks at how something is, as
     /// "Check the Waiting List" does, so that "see if my hold has come in" is
     /// an order. Where none does, that is a question like any other.
@@ -63,6 +76,10 @@ nonisolated public struct AskChatActions: Sendable {
     ///     everything by Le Guin", with `AskUncoveredAction.answeredInChat(_:guide:)`.
     ///   - readsOrders: for which readers a request is read for an order:
     ///     every one, unless you say otherwise.
+    ///   - readsTitles: whether a request that is the title of a card, and
+    ///     nothing more, is that card with no model asked. The app's lookups
+    ///     (`AskNeed.found(by:)`) then run for every request, a question too, so
+    ///     leave it out where one of them waits for a network.
     ///   - goesAndLooks: whether one of the actions goes and looks at how
     ///     something is, which readers ask for in words close to a question's.
     ///     Leave it out where none does: "see if" is then a question, and the
@@ -72,12 +89,13 @@ nonisolated public struct AskChatActions: Sendable {
     ///     for. Leave it out where none does, for the same reason.
     public init(
         _ list: AskActionList, inWords words: AskActionList? = nil, uncovered: [AskUncoveredAction] = [],
-        readsOrders: AskOrderReading = .always, goesAndLooks: Bool = false, writesDown: Bool = false
+        readsOrders: AskOrderReading = .always, readsTitles: Bool = false, goesAndLooks: Bool = false, writesDown: Bool = false
     ) {
         self.list = list
         self.words = words ?? list
         self.uncovered = uncovered
         self.readsOrders = readsOrders
+        self.readsTitles = readsTitles
         self.goesAndLooks = goesAndLooks
         self.writesDown = writesDown
     }
@@ -104,7 +122,8 @@ nonisolated public struct AskChatActions: Sendable {
 /// **Where a request isn't read**, the turn is what it is in a chat with no
 /// actions, and the model is told of none. "Undo that" in words goes with it,
 /// since that same reading is what tells it from a question: each card keeps
-/// its Undo.
+/// its Undo. What is a card by its title alone is one all the same
+/// (`AskChatActions.readsTitles`).
 nonisolated public struct AskOrderReading: Sendable, Equatable {
     /// The languages to read requests in, or nil for all.
     let languages: [Locale.Language]?
