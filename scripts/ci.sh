@@ -322,16 +322,16 @@ project_files() {
 # - Without PREPUSH_LIB, SWIFT_TEST_FUNCTIONS_FLOOR, on the tests the test
 #   targets' runs report, summed: a test function once, however many arguments
 #   it takes, and a skipped one included, so it is the count of what compiled
-#   in: 3,313 (AskCoreTests 1,687, AskUITests 1,245, AskCrossPostureTests 165,
-#   AskEvaluationsTests 102, AskActionsTests 89, AskReadmeApproachableTests 14,
+#   in: 3,329 (AskCoreTests 1,702, AskUITests 1,245, AskCrossPostureTests 165,
+#   AskEvaluationsTests 102, AskActionsTests 90, AskReadmeApproachableTests 14,
 #   AskIntentsTests 11).
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 7,370. The gate's record holds it, and the
+#   runs' count less the skipped: 7,513. The gate's record holds it, and the
 #   gate fails a run under it.
-SWIFT_TEST_FUNCTIONS_FLOOR=3313
-SWIFT_TEST_FLOOR=7370
+SWIFT_TEST_FUNCTIONS_FLOOR=3329
+SWIFT_TEST_FLOOR=7513
 
 # The keys the compiler extracted, against the catalogs: with the type of each
 # value a key carries, which scripts/check-strings.py can't read in the source.
@@ -582,15 +582,15 @@ ios_sim() {
 # a known issue as an expected failure, not a pass. One floor a way of counting,
 # as `step_test`'s:
 # - Without PREPUSH_LIB, IOS_TEST_FUNCTIONS_FLOOR, on the summary's count, a
-#   test function once: 3,267.
+#   test function once: 3,283.
 # - With it, IOS_TEST_FLOOR, each argument of a parameterized test apart:
-#   7,321.
+#   7,464.
 # Like `step_test`'s, both leave no room and move with the tests.
 #
 # The bundle keeps each failure, so a failure collects no sysdiagnose: on a CI
 # runner that took ten minutes and timed out.
-IOS_TEST_FUNCTIONS_FLOOR=3267
-IOS_TEST_FLOOR=7321
+IOS_TEST_FUNCTIONS_FLOOR=3283
+IOS_TEST_FLOOR=7464
 step_build_ios_tests() { # simulator
   local log="$logs/build-ios-tests.log"
   say "AskKit-Package tests, built for iPhone 18 Pro ($1)"

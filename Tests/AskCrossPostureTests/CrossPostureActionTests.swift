@@ -182,6 +182,10 @@ import Testing
 
         let words = AskThingWords("Top", in: "Dust Top")
         #expect(words.name == "Top" && words.request == "Dust Top" && words.matches(among: shelves).map(\.id) == ["1"])
+        var called = AskCalledThing(shelves[0], others: ["Oak"], isWanted: false)
+        (called.thing, called.others, called.isWanted) = (shelves[0], called.others + ["Hall"], true)
+        #expect(Set([called, AskCalledThing(shelves[1])]).count == 2 && AskThingWords.telling(in: "the oak shelf") == ["shelf"])
+        #expect(AskThingWords("the hall shelf", in: "Dust the hall shelf").matches(among: [called, AskCalledThing(shelves[1])]).map(\.id) == ["1"])
         let chat = AskChatActions(AskActionList { Self.place(Store()) }, uncovered: [AskUncoveredAction("sell", guide: "sell a shelf", line: "No.")])
         #expect(chat.list.actions.count == 1 && chat.uncovered.first?.id == "sell")
         #expect(chat.uncovered.first?.guide == "sell a shelf" && chat.uncovered.first?.line == "No.")
@@ -196,6 +200,8 @@ import Testing
         #expect(named.id == "place" && AskActionList { named }.actions.map(\.name) == ["put"])
         let spoken = AskActionList { chat.list.actions.map { $0.known(as: "put", guide: "put a shelf somewhere") } }.actions.first
         #expect(spoken?.id == "place" && spoken?.name == "put" && spoken?.guide == "put a shelf somewhere")
+        let page = AskAction<ShelfID, Never>(id: "page", title: "Open", systemImage: "book", needs: .thing("shelf"), opens: .page).openingOneItem()
+        #expect(AskActionList { [page.erased.known(as: "open").openingOneItem()] }.mistakes.isEmpty)
         let some = AskChatActions(chat.list, readsOrders: .in("en", "de"))
         #expect(some.readsOrders == .in([Locale.Language(identifier: "en"), Locale.Language(identifier: "de")]) && some.readsOrders != .never)
         #expect(!some.goesAndLooks && !some.writesDown)

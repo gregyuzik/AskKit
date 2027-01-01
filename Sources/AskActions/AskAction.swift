@@ -299,6 +299,22 @@ nonisolated extension AskAction {
         action.erased = erased.known(as: name, whenNothingIsNamed: whenNothingIsNamed)
         return action
     }
+
+    /// The same, as an action that opens the page of one item, and not that of a
+    /// kind or a collection of them:
+    ///
+    ///     openBook.known(as: "open").openingOneItem()
+    ///     openShelf.known(as: "open")
+    ///
+    /// It says how much was meant by what was named, where a chat has something
+    /// of its own for the same request (`AskUncoveredAction.answeredInChat(_:guide:)`).
+    /// "Open Dune" names one book, so its page is offered. "Show me my novels"
+    /// names a shelf, and what is on it is for the chat to answer.
+    public func openingOneItem() -> AskAction {
+        var action = self
+        action.erased = erased.openingOneItem()
+        return action
+    }
 }
 
 nonisolated extension AskAction where Undo == Never {

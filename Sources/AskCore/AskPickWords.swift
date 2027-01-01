@@ -222,8 +222,7 @@ nonisolated enum AskPickWords {
         """
     }
 
-    /// The instructions for telling which of `choices` they said of `need`, which
-    /// `action` can do without.
+    /// The instructions for telling which of `choices` they said of `need`, if any.
     static func saidInstructions(for action: AskAnyAction, _ need: AskAnyNeed, _ choices: [AskChoice]) -> String {
         """
         The person asks the app for this: \(action.guide ?? action.title).

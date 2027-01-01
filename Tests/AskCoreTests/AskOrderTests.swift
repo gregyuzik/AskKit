@@ -533,10 +533,9 @@ import Testing
         let list = books.actions.list
         #expect(AskChatActions(list, readsOrders: .in("en", "de-AT", "pt-BR", "zh-Hant", "no")).mistakes.isEmpty)
         #expect(AskChatActions(list, readsOrders: .in("ja", "jp")).mistakes == ["readsOrders names jp, which is no language Foundation knows"])
-        for alone in [AskChatActions(list, readsSeveral: true), AskChatActions(list, readsOrders: .never, readsTitles: true, readsSeveral: true)] {
-            #expect(alone.mistakes == ["readsSeveral does nothing without readsTitles, or where no order is read (readsOrders)"])
-        }
+        #expect(AskChatActions(list, readsSeveral: true).mistakes == ["readsSeveral does nothing without readsTitles"])
         #expect(AskChatActions(list, readsTitles: true, readsSeveral: true).mistakes.isEmpty)
+        #expect(AskChatActions(list, readsOrders: .never, readsTitles: true, readsSeveral: true).mistakes.isEmpty)
     }
 
     // MARK: - What the pick wrote

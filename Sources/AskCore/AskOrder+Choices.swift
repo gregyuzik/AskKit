@@ -209,7 +209,10 @@ nonisolated extension AskOrderDesk {
         ///   something a wide lookup came back with.
         /// - One that opens a thing is what the chat's answer does for "my
         ///   records" too, whose tiles open. It counts for a title in more than
-        ///   one word, which is no kind of thing.
+        ///   one word, which is no kind of thing. One that opens an item, by the
+        ///   app's word for it (`AskAction.openingOneItem()`), counts for the one
+        ///   item that its title was named by, whole or in part. Not by who made
+        ///   it: "everything by Le Guin" finds the one book of hers there is.
         /// - One that is asked about first, as what deletes is, never counts, nor
         ///   does one that can't be done now.
         func isMeant(by request: String) -> Bool {
@@ -218,9 +221,18 @@ nonisolated extension AskOrderDesk {
             guard order.action.subject != nil else { return AskMatching.isMostly(name, in: order.action.title) }
             return things.contains { thing in
                 let isNamed = [name, request].contains { AskMatching.isNamed(thing.title, in: $0) }
-                guard order.action.opens == nil else { return isNamed && thing.title.contains { $0.isWhitespace || $0.isPunctuation } }
+                guard order.action.opens == nil else {
+                    return isNamed && thing.title.contains { $0.isWhitespace || $0.isPunctuation }
+                        || order.action.opensOneItem && things.count == 1 && (isNamed || Self.goes(thing, by: name))
+                }
                 return isNamed || AskMatching.words(of: name).contains { AskMatching.opensAWord($0, of: thing.title) }
             }
+        }
+
+        /// Whether `thing` would be found by `name` with nothing known of it but
+        /// its title.
+        private static func goes(_ thing: AskThing, by name: String) -> Bool {
+            !AskThingWords(name, in: name).matches(among: [AskCalledThing(AskThing(thing.id, thing.title))]).isEmpty
         }
     }
 

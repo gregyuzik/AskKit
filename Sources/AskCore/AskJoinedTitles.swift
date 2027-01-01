@@ -18,6 +18,11 @@ import Foundation
 /// of our own would be one for every language. A word that stands in the name of
 /// one of the app's things joins nothing there, as in "War and Peace".
 ///
+/// **Japanese and Korean join two names by a word that Foundation has in no
+/// list** (`particles(after:locale:)`): と, and 와, 과 or 하고. Each is part of other
+/// words too, and と after a verb is "if". So it joins only what stands right after
+/// one of the app's names, with a name or a whole title after it.
+///
 /// **Once, or not at all.** Where the request can be taken apart in two ways, or
 /// has the same order twice, it is the model's too.
 nonisolated struct AskJoinedTitles: Sendable {
@@ -81,13 +86,17 @@ nonisolated struct AskJoinedTitles: Sendable {
         end = AskPlainTitle.stop(endingIn: plain).flatMap { stop in names.contains { $0.contains(stop) } ? nil : stop } ?? plain.endIndex
     }
 
-    nonisolated(nonsending) func request() async -> AskTitledRequest? {
+    /// - Parameter canAsk: whether one of a few may leave something to ask. Where it
+    ///   may not, all of the request is left as it is for one that does.
+    nonisolated(nonsending) func request(canAsk: Bool) async -> AskTitledRequest? {
         var known: [String.Index: Reading] = [:]
         guard case .one(let parts) = await reading(from: plain.startIndex, &known) else { return nil }
         let orders = parts.flatMap(\.orders)
         guard Set(orders.map(Key.init)).count == orders.count else { return nil }
         let requests = parts.flatMap(\.requests)
-        return requests.count > 1 ? .several(requests) : orders.first.map(AskTitledRequest.order)
+        guard requests.count > 1 else { return orders.first.map(AskTitledRequest.order) }
+        if !canAsk { for order in orders where await !desk.leavesNothingToAsk(order) { return nil } }
+        return .several(requests)
     }
 
     /// What tells one order from another.
@@ -242,7 +251,32 @@ nonisolated struct AskJoinedTitles: Sendable {
                 .map { Joint(start: comma.start, end: $0.end, isWrittenOn: $0.isWrittenOn) }
         }
         found.formUnion(both)
+        for name in names where text[name].count > 1 {
+            let name = quoted(name, in: text), particles = particles(after: text[name], locale: locale)
+            let rest = text[name.upperBound...].drop(while: \.isWhitespace)
+            guard let particle = particles.first(where: rest.hasPrefix), let end = text.index(rest.startIndex, offsetBy: particle.count, limitedBy: text.endIndex),
+                  !names.contains(where: { $0.contains(rest.startIndex) }) else { continue }
+            let next = text[end...].drop(while: \.isWhitespace)
+            if !next.isEmpty { found.insert(Joint(start: name.upperBound, end: next.startIndex, isWrittenOn: false)) }
+        }
         return found.filter { joint in !found.contains { $0.start < joint.start && joint.start < $0.end } }.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
+    }
+
+    /// What people write onto `name` to join another to it, where Foundation's list
+    /// has another word: 、 in Japanese, 및 in Korean.
+    ///
+    /// 와 comes after a vowel and 과 after a consonant, so 바나나과 is the banana family
+    /// and no banana and something else. A name in other letters can be read either
+    /// way.
+    private static func particles(after name: Substring, locale: Locale) -> [String] {
+        switch locale.language.languageCode {
+        case .japanese: return ["と"]
+        case .korean:
+            let last = name.last { $0.isLetter || $0.isNumber }.map { String($0).precomposedStringWithCanonicalMapping.unicodeScalars.first?.value ?? 0 } ?? 0
+            guard (0xAC00...0xD7A3).contains(last) else { return ["하고", "와", "과"] }
+            return ["하고", (last - 0xAC00) % 28 == 0 ? "와" : "과"]
+        default: return []
+        }
     }
 
     private static func isWord(_ character: Character?) -> Bool {

@@ -115,14 +115,23 @@ extension AskEngineTests {
         // A thing of that name, or one a wide lookup came back with.
         ("lend", "hobbit", "hobbit is with Ana", true), ("lend", "anything by Austen", "Anything by Austen?", false),
         // Its page is what the answer leads to as well, but for a title.
-        ("open", "blue dune", "blue dune's page, please", true), ("open", "fiction", "List my fiction", false),
+        ("open", "blue dune", "blue dune's page, please", true), ("open", "fiction", "List my fiction", false), ("open", "emma", "Open Emma", false),
+        // By the app's word for it, one item is meant by its title, or a part of
+        // that, in its own script or another.
+        ("open_item", "emma", "Open Emma", true), ("open_item", "the hobbit one", "Go to the hobbit one", true), ("open_item", "", "Pull up Emma", true),
+        ("open_item", "ブルー・デューン", "ブルー・デューンのページを開いて", true), ("open_item", "blue dune", "blue dune's page, please", true),
+        // Not by who made it, nor what has several, nor by nothing.
+        ("open_item", "Austen", "Show me everything by Austen", false), ("open_item", "dune", "Anything like dune?", false),
+        ("open_item", "novels", "Show me my novels", false), ("open_item", "", "Show me something good", false),
         // Never what is asked about first.
         ("erase", "blue dune", "Erase blue dune", false)
     ])
     func whatWasNamedSaysWhetherAnActionWasMeant(id: String, name: String, request: String, isMeant: Bool) async throws {
-        let things = [AskThing("blue", "Blue Dune"), AskThing("hobbit", "The Hobbit"), AskThing("fiction", "Fiction"), AskThing("emma", "Emma")]
+        let things = [
+            AskThing("blue", "Blue Dune"), AskThing("hobbit", "The Hobbit"), AskThing("fiction", "Fiction"), AskThing("emma", "Emma"), AskThing("dunes", "Sand Dunes")
+        ]
         let book = AskNeed<String>.thing("book").found { words in
-            words.name.contains("Austen") ? [things[3]] : words.matches(among: things)
+            words.matches(among: things.map { AskCalledThing($0, others: $0.id == "emma" ? ["Jane Austen"] : []) })
         }
         let list = AskActionList {
             AskAction<Void, Never>(id: "clear", title: "Clear the History", systemImage: "book", needs: .nothing, opens: .sheet)
@@ -130,6 +139,7 @@ extension AskEngineTests {
                 id: "lend", title: "Lend", systemImage: "book", needs: book, change: { _ in .changed("Lent.", undo: "") }, undo: { (_: String) in .undone }
             )
             AskAction<String, Never>(id: "open", title: "Open", systemImage: "book", needs: book, opens: .page)
+            AskAction<String, Never>(id: "open_item", title: "Open", systemImage: "book", needs: book, opens: .page).openingOneItem()
             AskAction(
                 id: "erase", title: "Erase", systemImage: "book", isConfirmedFirst: true, needs: book,
                 change: { _ in .changed("Erased.", undo: "") }, undo: { (_: String) in .undone }

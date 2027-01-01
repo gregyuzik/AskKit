@@ -65,12 +65,14 @@ hand-offs say that they were opened, as before.
 - **One request can ask for up to three changes** (`AskChatActions.readsSeveral`, off unless you turn it on,
   [docs/ACTIONS.md](docs/ACTIONS.md#several-changes-in-one-request)), where all of it is titles of the app's cards
   (`readsTitles`): "Put Dune on hold and lend Emma", or "Lend Dune, Emma and Persuasion". No model tells them: what joins
-  them is what Foundation joins a list with in the reader's language, and anything else in the request leaves it to be read
-  as one order, as before. The first card says what is still to come, and the next comes once the reader has said yes or no
-  to it. Each has its own yes and its own Undo. Something else asked in between ends the rest, and the thread says what was
-  left out, as it does for those past the third. A thread drawn over `AskEngine` hears of them in
-  `AskTurnEvent.furtherChanges(_:)` (`AskFurtherChanges`) and asks for each with `ask(change:before:scope:undoable:)`. New
-  cases: `AskTurnEvent.furtherChanges`, `AskOrigin.furtherChange` and `AskPickReport.Outcome.several`.
+  them is what Foundation joins a list with in the reader's language, and in Japanese と and in Korean 와, 과 and 하고 after
+  a name. Anything else in the request leaves it to be read as one order, as before. Where `readsOrders` leaves the
+  reader's language out it works for titles that leave nothing to ask. The first card says what is still to come, and the
+  next comes once the reader has said yes or no to it. Each has its own yes and its own Undo. Something else asked in
+  between ends the rest, and the thread says what was left out, as it does for those past the third. A thread drawn over
+  `AskEngine` hears of them in `AskTurnEvent.furtherChanges(_:)` (`AskFurtherChanges`) and asks for each with
+  `ask(change:before:scope:undoable:)`. New cases: `AskTurnEvent.furtherChanges`, `AskOrigin.furtherChange` and
+  `AskPickReport.Outcome.several`.
 - **An action and a switch can have a few titles that people type.** `AskAction.titled(_:)` and `titled(on:off:)`, and
   `AskSetting`'s, add one with each call, up to four of a kind, so "Stop watching Dune" and "Remove Dune" are both that
   card at once. Two actions that have one in common are named in `AskActionList.mistakes`.
@@ -87,6 +89,15 @@ hand-offs say that they were opened, as before.
   Where readings differ on whether a request is that or an action, the action is offered only where what was named says
   that it was meant: a thing of that name to change, a title of more than one word to open, or an action that needs no
   thing and has the name in its own title. One that is asked about first (`isConfirmedFirst`) never is.
+- **An app can say which of its actions opens one item** (`AskAction.openingOneItem()`, and `AskAnyAction`'s), and not a
+  shelf or a kind. "Open Dune" and "go to the page for the Peregrine" are then offered as that where a reading had the
+  request for the chat to answer, and "show me my novels" and "everything by Le Guin" are still the chat's. An app that
+  doesn't say is read as it was.
+- **A thing can be found by what people call it** (`AskThingWords.matches(among:)` for `AskCalledThing`,
+  [docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)): by some words of its title, by who made it, or by how either sounds
+  where the reader writes another script, as カインド・オブ・ブルー for *Kind of Blue*. `AskThingWords.telling(in:)` gives the
+  words of a text that tell one thing from another, for a finder of the app's own. Finding a thing by its title among
+  thousands takes about a third of the time it did.
 - **An order for one of many actions is read twice, and where it isn't clear the reader chooses**
   ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). With 16 actions or more, in two sections or more, the second reading
   goes by the sections. Where both come to one action it is the card, as before. Where they don't, the chat asks "Did you
@@ -122,9 +133,10 @@ hand-offs say that they were opened, as before.
 - **A text can name a kind of thing** (`AskNeed.line(_:naming:upTo:)`): a person, a shop, a place. In words the model is
   asked for one of those, and gives the name where it gave the sentence.
 - **What wasn't said of a value isn't on the card.** The sentence that has the thing's own name in it, "Chloé has Dune
-  right now", is no borrower of Dune, and is asked for. And an order that fills an `.optional(.choice(…))` or
-  `.optional(.choices(…))` whose title it doesn't say now runs one short generation more, about a second, and leaves the
-  value off the card unless that has it too. No app has to ask for either, and no form on screen changes.
+  right now", is no borrower of Dune, and is asked for. And an order that fills a `.choice(…)` or `.choices(…)` whose
+  title it doesn't say now runs one short generation more, about a second. Unless that has it too, one the action can do
+  without is left off the card, and one it needs is asked for, as in "can I change the theme?". No app has to ask for
+  either, and no form on screen changes.
 - **The words can have a list of their own** (`AskChatActions(_:inWords:uncovered:readsOrders:)`,
   [docs/ACTIONS.md](docs/ACTIONS.md#words-for-fewer-actions-than-the-list)): an action can be on the list to choose from
   and not be offered for words, or be known to the model by another name there. An action taken from the list, its types

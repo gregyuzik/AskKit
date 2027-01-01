@@ -217,6 +217,19 @@ nonisolated struct AskOrderDesk: Sendable {
         }
     }
 
+    /// Whether `titled` comes to its card with nothing to ask of the reader, and
+    /// would once it can be done, where it can't now: "Emma is back and lend Emma"
+    /// has the borrower still to ask for.
+    nonisolated(nonsending) func leavesNothingToAsk(_ titled: AskTitledOrder) async -> Bool {
+        switch try? await take(titled) {
+        case .card: return true
+        case .asks, nil: return false
+        case .says, .unfound, .cannot:
+            guard case .action(let order, let about) = titled.what else { return true }
+            return !order.open.contains { $0.name != about?.need.name && (!$0.isOptional || $0.clearsWhenLeftOut) }
+        }
+    }
+
     /// Keeps what is there now of each value `order`'s card would take away with
     /// no word of it: its title is the same with the value and without. Where the
     /// app doesn't say what is there, each is still to be asked for.
@@ -527,14 +540,15 @@ nonisolated struct AskOrderDesk: Sendable {
     }
 
     /// Whether `value`, which a form has for `need`, was said at all. Only what is
-    /// of a list and can be left out is in doubt, since a form writes one of a list
-    /// as readily where they said none, or all of it: the request says it by its
-    /// title, or one more form, of nothing else, has it too.
+    /// of a list is in doubt, since a form writes one of a list as readily where
+    /// they said none, or all of it: the request says it by its title, or one more
+    /// form, of nothing else, has it too. Where that can't be made, what the action
+    /// can't do without stands, which the card shows.
     private nonisolated(nonsending) func isSaid(
         _ value: AskActionValue, of need: AskAnyNeed, in order: AskOrder, by reader: AskValueReader,
         asked: (question: AskOrderQuestion, reply: String)?
     ) async throws -> Bool {
-        guard need.isOptional, need.name != reader.asked else { return true }
+        guard need.name != reader.asked else { return true }
         let (choices, ids): ([AskChoice], [String]) = switch (need.kind, value) {
         case (.choice(let choices), .text(let id)): (choices, [id])
         case (.choices(let choices), .list(let ids)): (choices, ids)
@@ -555,7 +569,7 @@ nonisolated struct AskOrderDesk: Sendable {
         } catch {
             try Task.checkCancellation()
             log.routing("whether an order says its \(need.name) couldn't be told: \(AskTriage.tag(for: error))")
-            return false
+            return !need.isOptional
         }
     }
 

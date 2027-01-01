@@ -1270,6 +1270,8 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// each for it, so an answer that copies `7″` still names the row titled
     /// `7"`.
     static func plainPunctuation(_ text: String) -> String {
+        // Most titles have none, and a lookup makes each of thousands plain.
+        guard text.unicodeScalars.contains(where: { (0x2013...0x2033).contains($0.value) }) else { return text }
         var out = text
         for (fancy, plain) in [("…", "..."), ("’", "'"), ("‘", "'"), ("“", "\""), ("”", "\""), ("″", "\""), ("—", "-"), ("–", "-")] {
             out = out.replacingOccurrences(of: fancy, with: plain)

@@ -259,6 +259,7 @@ nonisolated extension LibraryActions {
                 systemImage: "book", needs: book, opens: .page
             )
             .known(as: "show")
+            .openingOneItem()
             AskAction(
                 id: "showBorrower", title: String(localized: "Show Borrower"),
                 systemImage: "person", needs: AskNeed<String>.thing("person").found(among: people), opens: .page
