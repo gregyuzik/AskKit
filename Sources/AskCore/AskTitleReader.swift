@@ -59,9 +59,11 @@ nonisolated enum AskTitledRequest: Sendable {
 nonisolated struct AskTitleReader: Sendable {
     let desk: AskOrderDesk
     private let request: String
-    /// The same with the full-width commas it was typed with, where it has any: one
-    /// can be in the name of a thing, and the app's lookup tells it from a plain one.
-    private let withWideCommas: String?
+    /// The same with the full-width commas it was typed with.
+    private let typed: String
+    /// The same with each comma full-width, whichever was typed, where one could be in
+    /// the name of a thing: the app's lookup tells it from a plain one.
+    private let inWideCommas: String?
     private let progress: AskTitleProgress
     /// The request as it is compared (`AskPlainTitle`).
     private let plain: String
@@ -100,8 +102,9 @@ nonisolated struct AskTitleReader: Sendable {
             part.folding(options: .widthInsensitive, locale: nil).replacing("\u{3000}", with: " ")
         }
         let request = parts.joined(separator: ",")
-        self.request = request
-        withWideCommas = parts.count > 1 ? parts.joined(separator: "，") : nil
+        (self.request, typed) = (request, parts.joined(separator: "，"))
+        let canHaveOne = parts.count > 1 || request.contains(",") && request.contains(where: AskScripts.writesWordsWithoutSpaces)
+        inWideCommas = canHaveOne ? request.replacing(",", with: "，") : nil
         self.progress = progress
         values = desk.reader(of: "")
         openings = Self.cuts(in: request).filter(\.isStart).dropFirst().map { cut in
@@ -129,7 +132,7 @@ nonisolated struct AskTitleReader: Sendable {
         switch await found(naming: &named) {
         case .one(let order): return .order(order)
         case .none where several != .never:
-            return await AskJoinedTitles(desk: desk, request: withWideCommas ?? request, named: named, progress: progress)?.request(canAsk: several == .always)
+            return await AskJoinedTitles(desk: desk, request: typed, named: named, progress: progress)?.request(canAsk: several == .always)
         case .none, .unsure: return nil
         }
     }
@@ -165,8 +168,8 @@ nonisolated struct AskTitleReader: Sendable {
             var things = named[kind] ?? []
             if named[kind] == nil || things.isEmpty && fits(action) {
                 things = await progress.lookingUp { await need.things(for: AskThingWords("", in: request)) }
-                if let withWideCommas {
-                    things = (things + (await progress.lookingUp { await need.things(for: AskThingWords("", in: withWideCommas)) })).uniqued()
+                if let inWideCommas {
+                    things = (things + (await progress.lookingUp { await need.things(for: AskThingWords("", in: inWideCommas)) })).uniqued()
                 }
             }
             named[kind] = things

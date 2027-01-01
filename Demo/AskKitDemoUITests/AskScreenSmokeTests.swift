@@ -2424,6 +2424,25 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
         XCTAssertTrue(element(Ids.followUps, in: app).waitForExistence(timeout: turnTimeout), "A question goes on to the session.")
     }
 
+    /// What the app asks by itself has its answers under it in a new chat, where no
+    /// model has answered, and each is a card by its title.
+    @MainActor
+    func testTheAppsOwnQuestionHasItsAnswersInANewChat() {
+        continueAfterFailure = false
+        let app = launchScripted()
+        ask("Mark one of them as lent", in: app)
+        XCTAssertTrue(element(Ids.answer, in: app).waitForExistence(timeout: turnTimeout), "The app asks which.")
+        let answers = element(Ids.followUps, in: app)
+        XCTAssertTrue(answers.waitForExistence(timeout: uiTimeout), "With those it means to tap.")
+        XCTAssertEqual(answers.buttons.count, 2)
+        keep("which-one", of: app)
+        answers.buttons.element(boundBy: 1).tap()
+        let confirm = app.buttons[Ids.proposalConfirm]
+        XCTAssertTrue(confirm.waitForExistence(timeout: turnTimeout), "One is its card, with no model.")
+        confirm.tap()
+        wait(element(Ids.proposalOutcome, in: app), label: "Marked Go as lent.")
+    }
+
     /// Two changes in one request are two cards, one after the other: the first
     /// says what comes after it, and the second comes once that is answered, each
     /// with an Undo of its own. What is asked in between ends the rest, and the

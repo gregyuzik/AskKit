@@ -431,6 +431,11 @@ nonisolated struct DemoDomain: AskDomain {
             try await Task.sleep(for: .seconds(3600))
             return nil
         }
+        // A question of the app's own, whose answers are titles of its cards, for the
+        // smoke test of them in a new chat.
+        if question.localizedCaseInsensitiveContains("one of them") {
+            return AskAnswer(text: "Which one?", followUps: ["Lend The Peregrine", "Lend Go"])
+        }
         // An answer that offers to do something, for the smoke test of the
         // card: nothing is done until the reader confirms it. No words, and
         // the book the card names on a tile, as a model's turn has it.

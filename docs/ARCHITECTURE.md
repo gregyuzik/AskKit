@@ -1933,8 +1933,8 @@ tried as one title first, so nothing that is a card by itself is ever two.
   characters or more, and what comes next is a name in the same title or a whole title. In Korean 와 has to follow a vowel
   and 과 a consonant: 바나나과 is the banana family. 이랑 and や are the model's.
 - **A joining word or a comma inside a name of the app's joins nothing**: "Lend War and Peace" is for one book, and "Lend
-  War and Peace and Dune" for two. A request with a full-width comma is looked through as it was typed too, since a lookup
-  tells it from a plain one. Arabic and Hebrew write "and" onto the next word, where a lookup that reads words doesn't
+  War and Peace and Dune" for two. A request with a comma in Chinese or Japanese, or with a full-width one, is looked
+  through with each kind, since a lookup tells one from the other and a name can have either. Arabic and Hebrew write "and" onto the next word, where a lookup that reads words doesn't
   see the name, so there the lookups read the request once more with it set apart.
 - **Each part is a whole title, or a title with a few names in its place.** For those, each name is put in the place of all
   of them, and each has to come to the same action with the same values: in "Put Dune and Emma on hold for two weeks" the

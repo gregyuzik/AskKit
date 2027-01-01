@@ -207,6 +207,18 @@ import Testing
         }
     }
 
+    /// Whichever of the two commas they type for the one in its name, or the app has
+    /// in it.
+    @Test(arguments: ["人，岁月，生活", "人,岁月,生活"]) func aNameWithCommasIsOneHoweverTheyAreTyped(name: String) async {
+        let all = Titles.things([name, "人", "岁月", "生活", "Dune"])
+        let list = AskActionList { Titles.action("follow", needs: Titles.book(all)) { "关注 \(Titles.title($0, all))" } }
+        for typed in ["人，岁月，生活", "人,岁月,生活"] {
+            #expect(await read("关注 \(typed)", in: list, locale: "zh-Hans") == ["follow b0"])
+            #expect(await read("关注 \(typed)，Dune", in: list, locale: "zh-Hans") == ["关注 \(typed)", "关注 Dune"])
+        }
+        #expect(await read("关注 岁月，生活", in: list, locale: "zh-Hans") == ["关注 岁月", "关注 生活"])
+    }
+
     /// "1,5" is a number, and "1, 5" two.
     @Test(arguments: Titles.wordings) func aCommaInANumberJoinsNothing(_ wording: Wording) async {
         let list = Self.list(wording, others: ["1", "5", "٣", "٧"]), locale = wording.locale
