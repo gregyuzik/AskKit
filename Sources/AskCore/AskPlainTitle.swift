@@ -45,9 +45,11 @@ nonisolated enum AskPlainTitle {
     /// In Korean an app writes both forms of a particle, "을(를)", and a reader the
     /// one the name takes. In Turkish it writes one of the eight, "%@'i", and a
     /// reader the one that goes with the name's last vowel, "Dune'u", "Emma'yı".
+    /// Its apostrophe is gone where no letter is before it, as after "1984" and
+    /// the place for a name.
     static func typed(_ plain: String) -> [String] {
-        if let ending = plain.firstMatch(of: /'y?[iu](?=\s|$)/) {
-            return ["'i", "'u", "'yi", "'yu"].map { plain.replacingCharacters(in: ending.range, with: $0) }
+        if let ending = plain.firstMatch(of: /(\p{L}'|[\p{N}?!.)\x{FFFC}])y?[iu](?=\s|$)/) {
+            return ["i", "u", "yi", "yu"].map { plain.replacingCharacters(in: ending.range, with: ending.1 + $0) }
         }
         guard plain.contains("("), let both = plain.firstMatch(of: /(\p{Script=Hangul})\((\p{Script=Hangul})\)/) else { return [plain] }
         let rest = typed(String(plain[both.range.upperBound...]))

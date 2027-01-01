@@ -328,10 +328,10 @@ project_files() {
 # - With it, SWIFT_TEST_FLOOR, on the tests that passed, each argument of a
 #   parameterized test counted apart, as Xcode counts them: the gate's own
 #   count (`lib_count`), from Swift Testing's event stream, and never under the
-#   runs' count less the skipped: 7,138. The gate's record holds it, and the
+#   runs' count less the skipped: 7,143. The gate's record holds it, and the
 #   gate fails a run under it.
 SWIFT_TEST_FUNCTIONS_FLOOR=3264
-SWIFT_TEST_FLOOR=7138
+SWIFT_TEST_FLOOR=7143
 
 # The keys the compiler extracted, against the catalogs: with the type of each
 # value a key carries, which scripts/check-strings.py can't read in the source.

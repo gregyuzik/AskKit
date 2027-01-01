@@ -279,11 +279,15 @@ import Testing
     /// for all of them.
     @Test(arguments: [
         ("Dune'u 2 saat ayır", "hold b0 for=7200"), ("dune’yi iki saat ayır.", "hold b0 for=7200"), ("Kürk Mantolu Madonna’yı 2 saat ayır", "hold b1 for=7200"),
-        ("Dune'ı 2 saat ayır", "hold b0 for=7200"), ("Dune'da 2 saat ayır", nil), ("Dune'dan 2 saat ayır", nil), ("Dune 2 saat ayır", nil), ("Dune'un 2 saat ayır", nil)
+        ("Dune'ı 2 saat ayır", "hold b0 for=7200"), ("Dune'da 2 saat ayır", nil), ("Dune'dan 2 saat ayır", nil), ("Dune 2 saat ayır", nil), ("Dune'un 2 saat ayır", nil),
+        ("1984'ü 2 saat ayır", "hold b2 for=7200"), ("1984’i 2 saat ayır", "hold b2 for=7200"), ("1984'e 2 saat ayır", nil), ("1984 ü 2 saat ayır", nil),
+        ("Nereye?'yi 2 saat ayır", "hold b3 for=7200")
     ] as [(String, String?)])
     func aNamesEndingInTurkish(request: String, card: String?) async {
-        let all = Titles.things(["Dune", "Kürk Mantolu Madonna"])
+        let all = Titles.things(["Dune", "Kürk Mantolu Madonna", "1984", "Nereye?"])
         let list = AskActionList {
+            // Its lookup finds none, so the next one's is asked too.
+            Titles.action("sell", needs: Titles.book([])) { "Sell \($0)" }
             Titles.action("hold", needs: .all(Titles.book(all), Titles.days)) { "Hold \(Titles.title($0.0, all))" }.titled { "\($0)'i \($1) ayır" }
         }
         #expect(await Titles.card(request, in: list, locale: "tr") == card)
