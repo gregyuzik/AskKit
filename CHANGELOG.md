@@ -92,7 +92,9 @@ hand-offs say that they were opened, as before.
 - **The last card draws fewer orders to its own thing.** Where an order is read twice and names nothing, the second
   reading is made without the card: after one for Dune, "no more suggestions" can't be taken for Dune's by both, and
   where they differ the chat asks which was meant. "Lend it too" is about Dune as before, and no order takes longer. An
-  order for an action that takes a thing, and names none ("I want to rate a book"), can still get the card's.
+  order for an action that takes a thing, and names none ("I want to rate a book"), can still get the card's. Nor does
+  the card make a question of an order: "I want to write a review of it" is told once more without it, as any question
+  right after a card is, which waits as long again for that as it did to be told.
 - **An order to turn on what is on already says so**, in place of a card that changes nothing.
 - **Which way an order turns a switch is read twice.** Where the two readings differ, the chat asks "On or off?" with
   both to tap, in place of a card for one of them that can be the wrong one. That takes one short generation more, for

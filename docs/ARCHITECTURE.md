@@ -1493,6 +1493,12 @@ of the app's actions in its prompt.
   reading of that list too, which was most of what it waited for.
 - **Those two are told twice.** Each is an order only where the next form has it for one too: the pick, or the second
   reading where the pick failed. That form then has `kind` as its first field, question or order.
+- **A question right after a card is told again without the card.** The form sees the card, so that "it" is something,
+  and beside it "I want to write a review of it" was told for a question about the card's thing in each language
+  measured. Without it that is an order, and of 36 questions after a card each was still one. So where the two differ
+  the pick tells it once more, as it does those two. Only a question after a card about one of the app's things waits
+  for it, and as long again as for the first: 1.1 s each at the median, on a device busy with other work. One on how
+  something is done doesn't.
 - **It fails to the session.** With the kind not told, nothing says that it is an order, so nothing more is read.
 - **It isn't run where the app has just asked something.** "The first one?" can be an answer, a question or an order,
   and only the pick knows what was asked. `kind` is then its first field, as it is for those two. A question is one
@@ -1728,9 +1734,12 @@ English, German and Japanese, once each. One that names nothing was read as a qu
 | Both readings | 10 | 8 | 11 | 25 | 5 |
 | The first alone | 15 | 4 | 10 | 26 | 4 |
 | And what kind it is told first | 13 | 4 | 9 | 22 | 5 |
+| And a question told again without it | 14 | 2 | 13 | 29 | 0 |
 
 Told first, the kind had four of the first 30 for a question and three of the others, five of the seven "I want to
-write a review" or that of it, in every language. What is left on the card is nearly all orders for an action that
+write a review" or that of it, in every language. Told again without the card, one of the 60 is a question: a note to
+"ask the shop about the price". "I want to write a review", which names no book, is now a card for the card's. Of those
+that point back, one was asked what the note should say. What is left on the card is nearly all orders for an action that
 takes a thing ("Mark a book as lent"): both readings have the action right, and the first has the card's thing for it.
 A short form that asks whether the order points back was tried in a dozen wordings. Each missed most of those or took
 "I want to write a review of it" for one, so there is none.

@@ -50,21 +50,22 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
 
         var picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale)
         let prompt = AskPickWords.pickPrompt(request, offered: last?.card?.title, about: last?.rowTitles ?? [], asked: question?.text)
-        // What it was told for ahead of the pick, if it was.
-        var told: AskPickWords.Kind?
+        // Whether it was told for an order ahead of the pick.
+        var isTold = false
         let pick: AskPick
         do {
             if question == nil {
-                let form = AskKindForm(actions: actions, locale: setup.locale)
-                let kind = try form.read(try await filler.fill(try form.form(), for: prompt, deadline: turn.deadline))
-                guard kind.isOrder else {
+                let kind = try await self.kind(of: prompt)
+                isTold = kind == .asksSomething ? try await isAnOrderWithoutTheCard(prompt) : kind.isOrder
+                guard isTold else {
                     report(kind == .asksHow ? .howTo : .question)
                     return nil
                 }
                 // A request to go and look, and a report for the app to write
                 // down, are near to a question: "tell me whether my hold has come
-                // in", "did I lend it to Sam". So the next form tells them again.
-                (told, picker.isOrder) = (kind, kind == .wantsItDone)
+                // in", "did I lend it to Sam". So the next form tells them again,
+                // and what is a question only beside the last card.
+                picker.isOrder = kind == .wantsItDone
             }
             pick = try picker.read(try await filler.fill(try picker.form(), for: prompt, deadline: turn.deadline))
         } catch {
@@ -74,12 +75,12 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             // The guardrails check all that a prompt holds, so they can refuse
             // the long list and not the short ones. Where the kind itself
             // couldn't be told, nothing says that it is an order.
-            if let told, !(error is AskFormFiller.Failure),
-               let taken = try await readTheOtherWay(prompt, desk, isOrder: told == .wantsItDone, since: started) { return taken.step }
+            if isTold, !(error is AskFormFiller.Failure),
+               let taken = try await readTheOtherWay(prompt, desk, isOrder: picker.isOrder, since: started) { return taken.step }
             report(AskPickReport.Outcome(failure: error))
             return nil
         }
-        if told != nil, pick.kind == .order(nil), let taken = try await readTheOtherWay(prompt, desk, isOrder: true, since: started) { return taken.step }
+        if isTold, pick.kind == .order(nil), let taken = try await readTheOtherWay(prompt, desk, isOrder: true, since: started) { return taken.step }
         var kind = pick.kind
         if case .order(let id?) = kind, let question,
            try await inTime({ await desk.isAnswer(pick, for: id, in: request, to: question) }) { kind = .answer }
@@ -109,6 +110,23 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             report(.question)
             return nil
         }
+    }
+
+    private nonisolated(nonsending) func kind(of prompt: String) async throws -> AskPickWords.Kind {
+        let form = AskKindForm(actions: actions, locale: setup.locale)
+        return try form.read(try await filler.fill(try form.form(), for: prompt, deadline: turn.deadline))
+    }
+
+    /// Whether a request told for a question beside the last card is an order
+    /// without it. Not where there is no card, nor where it couldn't be told again.
+    ///
+    /// The card is there so that "it" has something to be. Beside it, "I want to
+    /// write a review of it" is told for a question about the card's thing.
+    private nonisolated(nonsending) func isAnOrderWithoutTheCard(_ prompt: String) async throws -> Bool {
+        let bare = withoutTheCard(prompt)
+        guard bare != prompt else { return false }
+        let kind = try await tried("what a request is without the last card couldn't be told") { try await self.kind(of: bare) }
+        return kind?.isOrder == true
     }
 
     /// What came of a typed answer to a few actions, or of a second reading
