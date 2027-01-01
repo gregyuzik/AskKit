@@ -2444,7 +2444,7 @@ nonisolated final class AskScreenSmokeTests: XCTestCase {
 
         wait(element(Ids.proposalOutcome, in: app), label: Self.lent)
         let second = app.descendants(matching: .any).matching(identifier: Ids.question)
-            .matching(NSPredicate(format: "label CONTAINS 'mark Go as lent' AND NOT label CONTAINS 'Peregrine'"))
+            .matching(NSPredicate(format: "value == 'mark Go as lent'"))
         XCTAssertTrue(second.firstMatch.waitForExistence(timeout: turnTimeout), "The second comes by itself, in the reader's words.")
         XCTAssertTrue(confirm.waitForExistence(timeout: turnTimeout), "And waits for a yes of its own.")
         XCTAssertEqual(line.label, "Nothing changes until you choose “Mark as lent”.", "Nothing comes after it.")

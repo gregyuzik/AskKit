@@ -184,7 +184,9 @@ nonisolated private final class DemoScriptedSession: AskSession {
     func fill(
         _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
     ) async throws -> GeneratedContent? {
-        let request = prompt.split(separator: "\n").last ?? ""
+        // The last line, out of its fence.
+        let line = prompt.split(separator: "\n").last ?? ""
+        let request = line.firstMatch(of: /<user_request>(.*)<\/user_request>/)?.1 ?? line
         let lent = request.firstMatch(of: /Mark (.+?) as lent/).map { String($0.1) }
         let changes = request.components(separatedBy: " and mark ").map { $0.hasPrefix("Mark ") ? $0 : "mark \($0)" }
         let away = request.firstMatch(of: /Put (.+) away for now/).map { String($0.1) }
