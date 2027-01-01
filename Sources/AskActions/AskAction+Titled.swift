@@ -1,3 +1,5 @@
+import Foundation
+
 /// What an action about one of the app's things is called, and what it says of
 /// some values, for a chat that reads a request by its title
 /// (`AskChatActions.readsTitles` in AskCore).
@@ -17,8 +19,17 @@ nonisolated extension AskAction {
     ///
     /// Write it as the app's own commands are written, in each language: with
     /// the name as it stands, and with nothing around it that depends on the
-    /// name. Two actions of a list with one title here are told apart by a
-    /// model, as if neither had it.
+    /// name.
+    ///
+    /// **Each call adds one**, for an action that people ask for in a few ways:
+    ///
+    ///     unwatch.titled { String(localized: "Stop watching \($0)") }
+    ///         .titled { String(localized: "Remove \($0)") }
+    ///
+    /// A few, and no more than `AskActionList.mistakes` lets by: what is said in
+    /// ever more ways is a model's to read. It tells of two actions about one kind
+    /// of thing that have a title in common too, which a model then tells apart as
+    /// if neither had it.
     ///
     /// **Where the action is about no thing, it is for the one value it needs**,
     /// with a place for it, as the title with two has (below):
@@ -31,9 +42,9 @@ nonisolated extension AskAction {
     public func titled(_ title: @escaping @Sendable (String) -> String) -> AskAction {
         var action = self
         if erased.subject == nil, !erased.placeable.isEmpty {
-            action.erased.titledValue = { _, value in title(value) }
+            action.erased.titledValue.append { _, value in title(value) }
         } else {
-            action.erased.titled = title
+            action.erased.titled.append(title)
         }
         return action
     }
@@ -51,7 +62,7 @@ nonisolated extension AskAction {
     /// write the sentence out for each in `summary`.
     ///
     /// It goes beside the title for the thing alone, and isn't needed where
-    /// `summary` says the value.
+    /// `summary` says the value. Each call adds one here too.
     ///
     /// - Parameter title: the title, for the title of the first thing the
     ///   action needs and the words for the value, both of which have to be in it.
@@ -61,7 +72,7 @@ nonisolated extension AskAction {
         var action = self
         // About no thing it is a mistake, which the list names as it does for
         // any title with a place for one.
-        if erased.subject == nil { action.erased.titled = { title($0, "") } } else { action.erased.titledValue = title }
+        if erased.subject == nil { action.erased.titled.append { title($0, "") } } else { action.erased.titledValue.append(title) }
         return action
     }
 
@@ -71,16 +82,33 @@ nonisolated extension AskAction {
     ///     dailyPick.titled(on: String(localized: "Turn on the daily pick"), off: String(localized: "Turn off the daily pick"))
     ///
     /// Two sentences, since a language can say one of them another way. It isn't
-    /// needed where `summary` says both. AskCore's `AskSetting` takes the two
-    /// itself, for the action it gives.
+    /// needed where `summary` says both. Each call adds two more, "Show the daily
+    /// pick" and "Hide the daily pick". AskCore's `AskSetting` takes them itself,
+    /// for the action it gives.
     public func titled(on: String, off: String) -> AskAction where Input == Bool {
         var action = self
-        action.erased.titledSwitch = (on, off)
+        action.erased.titledSwitch.append((on, off))
         return action
     }
 }
 
 nonisolated extension AskAnyAction {
+    /// The most titles of one kind an action has.
+    static let mostTitles = 4
+
+    /// What a request can be the title of it by, as another action's is compared
+    /// with it: a mark where the thing's name goes and another for the value, and
+    /// the kind of thing, which tells two that share a title. `isOwn` is false for
+    /// a button's words, which two actions in different sections may share.
+    var claims: [(title: String, key: [String?], isOwn: Bool)] {
+        let name = "\u{FFFC}", value = "\u{FFFD}", kind = told.kind
+        let own = titled.map { $0(name) } + titledValue.map { $0(name, value) } + titledSwitch.flatMap { [$0.on, $0.off] }
+        let button = subject == nil && needs.allSatisfy(\.isOptional) ? [title] : []
+        return (own.map { ($0, true) } + button.map { ($0, false) }).map { title, isOwn in
+            (title, [kind, title.folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)], isOwn)
+        }
+    }
+
     /// The values a title can have a place for (`AskAction.titled(_:)`), which
     /// has to be one: each that code reads from a request, and a choice.
     package var placeable: [AskAnyNeed] {

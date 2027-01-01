@@ -82,7 +82,7 @@ nonisolated struct AskTitleReader: Sendable {
         openings = Self.cuts(in: request).filter(\.isStart).dropFirst().map { cut in
             (AskPlainTitle.of(String(request[..<cut.index]), keepsStop: true), String(request[cut.index...]))
         }
-        befores = desk.actions.words.actions.contains { $0.titledValue != nil }
+        befores = desk.actions.words.actions.contains { !$0.titledValue.isEmpty }
             ? request.indices.map { (AskPlainTitle.of(request[..<$0] + Self.place), $0) } : []
     }
 
@@ -160,12 +160,10 @@ nonisolated struct AskTitleReader: Sendable {
         // What it is called with no more than its thing, and where it needs none
         // its button. What else the action needs is then asked for, unless it is
         // what the request ends with.
-        if let about, let titled = action.titled?(about.thing.title), names(about.thing, titled) {
-            if isSaid(titled) { return orders(said + [known]) }
-            said += await ending(titled, with: known, of: action, in: open)
-        } else if about == nil, needed.isEmpty, isSaid(action.title) {
-            return orders(said + [known])
-        }
+        let titles = about.map { about in action.titled.map { $0(about.thing.title) }.filter { names(about.thing, $0) } }
+            ?? (needed.isEmpty ? [action.title] : [])
+        if titles.contains(where: isSaid) { return orders(said + [known]) }
+        if about != nil { for title in titles { said += await ending(title, with: known, of: action, in: open) } }
         for values in whole {
             guard let title = await action.summary(with: values), about.map({ names($0.thing, title) }) ?? true else { continue }
             said += await ending(title, with: values, of: action, in: open)
@@ -173,24 +171,24 @@ nonisolated struct AskTitleReader: Sendable {
         return orders(said)
     }
 
-    /// The value `action`'s own title for one has in the request, or for a switch
-    /// the one it is the title of.
+    /// The values `action`'s own titles for one have in the request, or for a
+    /// switch those it is a title of.
     private func placed(in action: AskAnyAction, about: About?) -> [[String: AskActionValue]] {
-        if let titles = action.titledSwitch, let need = action.needs.first(where: { $0.kind == .onOff }) {
-            return [(titles.on, true), (titles.off, false)].filter { isSaid($0.0) }.map { [need.name: .flag($0.1)] }
+        if !action.titledSwitch.isEmpty, let need = action.needs.first(where: { $0.kind == .onOff }) {
+            return action.titledSwitch.flatMap { [($0.on, true), ($0.off, false)] }.filter { isSaid($0.0) }.map { [need.name: .flag($0.1)] }
         }
-        guard let titled = action.titledValue, action.placeable.count == 1, let need = action.placeable.first else { return [] }
-        let name = about?.thing.title ?? "", title = titled(name, Self.place)
-        guard about.map({ names($0.thing, title) }) ?? true else { return [] }
-        let values = if case .choice(let choices) = need.kind {
-            choices.filter { isSaid(titled(name, $0.title)) }.map { AskActionValue.text($0.id) }
-        } else {
-            words(at: title).compactMap { words in
+        guard action.placeable.count == 1, let need = action.placeable.first else { return [] }
+        let name = about?.thing.title ?? ""
+        return action.titledValue.flatMap { titled -> [AskActionValue] in
+            let title = titled(name, Self.place)
+            guard about.map({ names($0.thing, title) }) ?? true else { return [] }
+            if case .choice(let choices) = need.kind { return choices.filter { isSaid(titled(name, $0.title)) }.map { .text($0.id) } }
+            return words(at: title).compactMap { words in
                 guard let value = value(of: need, in: words) else { return values.writtenLength(of: need, in: words) }
                 return frame(of: value, for: need, in: words, isTyped: true) == Self.place ? value : nil
             }
         }
-        return values.uniqued().map { [need.name: $0] }
+        .uniqued().map { [need.name: $0] }
     }
 
     /// What the request has where `title` has the place, and everything round it
@@ -236,7 +234,7 @@ nonisolated struct AskTitleReader: Sendable {
     /// thing's name in it and some value.
     private func fits(_ action: AskAnyAction) -> Bool {
         let said = plain.filter { $0 != " " }
-        return [action.titled?(Self.namePlace), action.titledValue?(Self.namePlace, Self.place)].compactMap(\.self)
+        return (action.titled.map { $0(Self.namePlace) } + action.titledValue.map { $0(Self.namePlace, Self.place) })
             .flatMap { AskPlainTitle.typed(AskPlainTitle.of($0)) }
             .contains { title in
                 let around = title.filter { $0 != " " }.split(omittingEmptySubsequences: false) { [Self.namePlace, Self.place].contains(String($0)) }

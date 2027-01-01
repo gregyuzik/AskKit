@@ -62,6 +62,9 @@ hand-offs say that they were opened, as before.
   only what says that and no more: "about two weeks" is the model's. A switch has two such titles, `titled(on:off:)`, on
   an action and on an `AskSetting`, and an action about no thing one with its value in it, "Switch to %@ mode". In
   Turkish a name takes whichever ending it needs, where the app's text has one.
+- **An action and a switch can have a few titles that people type.** `AskAction.titled(_:)` and `titled(on:off:)`, and
+  `AskSetting`'s, add one with each call, up to four of a kind, so "Stop watching Dune" and "Remove Dune" are both that
+  card at once. Two actions that have one in common are named in `AskActionList.mistakes`.
 - **An order is checked beside what the app says it can't do.** Where a domain names some (`AskChatActions.uncovered`),
   each request read as an order for one of its actions is read once more, with that action and those alone to choose
   from, so "put the drill up for sale" is told that it can't be done here in place of a card for whatever came

@@ -1877,6 +1877,9 @@ app's own button or title has it there.
   chose. The card's own title, or that of `titled(_:)`, has to hold the thing's title. Each kind of thing is looked for
   once, and for a second time only where nothing was found and an action with a `titled(_:)` that fits has a lookup of
   its own.
+- **An action can have a few titles of a kind**, each call adding one, and no two actions about one kind of thing may have
+  one in common: both would fit, so neither would get it. `AskActionList.mistakes` says so, as the app runs and in its tests,
+  in the language it runs in.
 - **It can't hold up a question.** The lookups are let go of after one second (`AskTitleReader.limit`), and a request
   with a question mark at its end runs none.
 - **From there it is any order**: `AskOrderDesk` checks it, refuses it, or asks for what is missing. What is asked for is

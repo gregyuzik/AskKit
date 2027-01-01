@@ -363,10 +363,32 @@ import Testing
             Titles.action("rest", needs: .all(Titles.book(all), Titles.days)) { _ in nil }.titled { "Keep \($0) for \($1)" }
         }
         #expect(await Titles.card("Keep Dune for 2 hours", in: twice) == nil)
+        #expect(twice.mistakes == ["hold and rest are both titled “Keep \u{FFFC} for \u{FFFD}”, and no request tells them apart by it"])
         // One that doesn't say which thing, or has no place for the value.
         let vague = AskActionList { hold.titled { _, length in "Keep it for \(length)" } }, short = AskActionList { hold.titled { name, _ in "Keep \(name) a while" } }
         #expect(await Titles.card("Keep it for 2 hours", in: vague) == nil)
         #expect(await Titles.card("Keep Dune a while", in: short) == nil)
+    }
+
+    /// Each of a few that people type is the same card, with the value where it
+    /// has one.
+    @Test(arguments: [
+        ("Stop watching Dune", "watch b0"), ("remove dune", "watch b0"), ("Take Dune off my list", "watch b0"), ("Dune is mine for 2 weeks", "hold b0 for=1209600"),
+        ("Keep Dune aside for 2 weeks", "hold b0 for=1209600"), ("Remove Dune aside", nil), ("Stop Dune", nil),
+        ("Show covers", "covers on=true"), ("Hide covers", "covers on=false"), ("covers on", "covers on=true"), ("Covers off.", "covers on=false"), ("Covers", nil)
+    ] as [(String, String?)])
+    func aFewTitlesAreOneCard(request: String, card: String?) async {
+        let all = Titles.things(["Dune", "Blue"])
+        let list = AskActionList {
+            Titles.action("watch", needs: Titles.book(all)) { _ in nil }
+                .titled { "Stop watching \($0)" }.titled { "Remove \($0)" }.titled { "Take \($0) off my list" }
+            Titles.action("hold", needs: .all(Titles.book(all), Titles.days)) { _ in nil }
+                .titled { "Keep \($0) aside for \($1)" }.titled { "\($0) is mine for \($1)" }
+            AskSetting(id: "covers", title: "Covers", isOn: { false }, set: { _ in })
+                .titled(on: "Show covers", off: "Hide covers").titled(on: "Covers on", off: "Covers off").action
+        }
+        #expect(list.mistakes.isEmpty)
+        #expect(await Titles.card(request, in: list) == card)
     }
 
     // MARK: - Switches
@@ -405,6 +427,29 @@ import Testing
             "lend has a title with a value in it, and needs none that can be read there", "plan has a title with a value in it, and needs more than one that could be it",
             "rest has a title for a thing, and needs none",
             "quiet has a title with a value in it, and needs more than one that could be it"
+        ])
+    }
+
+    /// One text for two actions is a model's to tell, and more than a few are too
+    /// many. Two about different kinds of thing may share one.
+    @Test func aTitleIsOneActions() {
+        func named(_ id: String, _ kind: String, _ titles: [String]) -> AskAction<String, Never> {
+            let action = Titles.action(id, needs: AskNeed<String>.thing(kind).found { _ in [] }) { _ in nil }
+            return titles.reduce(action) { action, title in action.titled { "\(title) \($0)" } }
+        }
+        let list = AskActionList {
+            named("unwatch", "book", ["Stop watching", "Remove"])
+            named("delete", "book", ["Delete", "remove"])
+            named("take", "shelf", ["Remove"])
+            named("many", "book", ["One", "Two", "Three", "Four", "Five"])
+            Titles.action("list", needs: .nothing) { _ in nil }
+            Titles.action("sort", needs: .onOff()) { _ in nil }.titled(on: "List", off: "Sort by title")
+            Titles.action("again", needs: .onOff()) { _ in nil }.titled(on: "Sort by author", off: "SORT by title")
+        }
+        #expect(list.mistakes == [
+            "unwatch and delete are both titled “remove \u{FFFC}”, and no request tells them apart by it", "many has 5 titles of one kind, and 4 are the most",
+            "list and sort are both titled “List”, and no request tells them apart by it",
+            "sort and again are both titled “SORT by title”, and no request tells them apart by it"
         ])
     }
 }

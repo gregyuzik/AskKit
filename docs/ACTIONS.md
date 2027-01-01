@@ -649,6 +649,7 @@ nonisolated extension LibraryActions {
                 lend.titled { String(localized: "Lend \($0)") }
                 hold
                     .titled { String(localized: "Put \($0) on hold") }
+                    .titled { String(localized: "Reserve \($0)") }
                     .titled { String(localized: "Put \($0) on hold for \($1)") }
                 sortByAuthor.titled(on: String(localized: "Sort by author"), off: String(localized: "Sort by title"))
                 statistics
@@ -678,10 +679,14 @@ A request is held against what you have written:
   "%1$@を%2$@取り置きして". The reader types the value as they like there, "zwei Stunden" or "2 Stunden". An action with two
   such values can't have one, and says so among the list's `mistakes`. Tell your translators that it is an order people
   type and nobody is shown, short, with the name and the value as they stand.
+- **Write a few where people say it in a few ways**: each call adds one, "Put Dune on hold" and "Reserve Dune". Up to four
+  of a kind for one action; more is a mistake, since what has ever more ways to be said is the model's to read. So is a
+  title that two actions about one kind of thing have: neither would get it, and `mistakes` names both. Two about different
+  kinds may share one, "Remove" for a book and for a shelf, as what the reader names tells which.
 - **A choice is there by its own title**, whatever the case: "Switch to \($0) mode" is "Switch to dark mode" for one called
   "Dark". Where a language gives it another ending in the sentence, write each sentence out in `summary:`.
-- **A switch has two**, since "Turn on" and "Turn off" aren't one sentence with a word in it in every language. A setting
-  has them where you list it, and its card is called by its name as before:
+- **A switch has two**, since "Turn on" and "Turn off" aren't one sentence with a word in it in every language, and two
+  more with each further call. A setting has them where you list it, and its card is called by its name as before:
 
   ```text
   AskSetting(id: "quietHours", title: String(localized: "Quiet Hours"), isOn: { … }, set: { … })
