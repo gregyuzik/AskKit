@@ -41,13 +41,16 @@ import Testing
     ])
     func whatIsNotThereIsNotFound(name: String) { #expect(found(name).isEmpty) }
 
-    /// Where the name finds nothing, a title that the rest of the request has is
-    /// it, but not one of a single character, which is in other words too.
-    @Test func theRestOfTheRequestIsLookedThroughLast() {
+    /// A name that was written and that nothing has isn't taken for another in the
+    /// request. With none, or one that was never written, all of it is looked
+    /// through.
+    @Test func aNameThatWasWrittenIsTheOnlyOneLookedFor() {
         let books = Self.things + [AskCalledThing(AskThing("books", "本"))]
-        #expect(found("Sam", in: "Sam brought Abbey Road back") == ["road"])
-        #expect(found("", in: "Lend Abbey Road to Sam") == ["road"])
+        #expect(found("Nevermind", in: "Lend Nevermind and Abbey Road").isEmpty)
+        #expect(found("Nevermind", in: "Lend Nevermind to Akira's friend, not Thriller").isEmpty)
         #expect(found("メタリカ", among: books, in: "メタリカ、全部で6本").isEmpty)
+        #expect(found("", in: "Lend Abbey Road to Sam") == ["road"])
+        #expect(found("The Abbey", in: "Lend Abbey Road to Sam") == ["road"])
         #expect(found("本", among: books) == ["books"])
     }
 

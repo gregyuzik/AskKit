@@ -63,10 +63,11 @@ nonisolated public struct AskChatActions: Sendable {
     /// **Only where all of it is titles of the app's cards** (`readsTitles`, which
     /// this needs), joined as a list is in the reader's language, and told with no
     /// model. So it works where `readsOrders` leaves their language out too, for
-    /// titles that leave nothing to ask. With a name in it that is any words, "Lend Dune to Ana and rate
-    /// Emma", a request is read as one order, as it is where this is off: the chat
-    /// takes up the first and says that its card is for one change. An action that
-    /// takes several things (`AskNeed.things(_:upTo:)`) has them on one card.
+    /// titles that leave nothing to ask. With a name in it that is any words, "Lend
+    /// Dune to Ana and rate Emma", a request is read as one order, as it is where
+    /// this is off: the chat takes up the first and says that its card is for one
+    /// change. An action that takes several things (`AskNeed.things(_:upTo:)`) has
+    /// them on one card.
     ///
     /// **Off unless you turn it on**, apart from `readsTitles`, since a thread that
     /// an app draws itself over `AskEngine` has to ask for each of the others
@@ -238,8 +239,8 @@ nonisolated public struct AskUncoveredAction: Sendable, Identifiable {
     /// chat. An action that needs no thing counts by its title, one that opens a
     /// thing by a title of more than one word, or by any word of it where the app
     /// says that it opens one item (`AskAction.openingOneItem()`), and one that is
-    /// asked about first (`isConfirmedFirst`) never does. One of these is enough for all the chat
-    /// reads, lists and suggests.
+    /// asked about first (`isConfirmedFirst`) never does. One of these is enough for
+    /// all the chat reads, lists and suggests.
     ///
     /// - Parameter guide: what it is, in a short English phrase that says it is
     ///   to read in the chat: an app with an action that opens a screen of theirs

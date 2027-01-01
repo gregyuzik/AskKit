@@ -32,9 +32,13 @@ nonisolated extension AskThingWords {
     ///
     /// **Each way is tried only where the one before it finds nothing**: by title,
     /// as `matches(among:)` finds a thing that has no other name; by the words that
-    /// it shares with title and maker; by the maker; by sound; and last by any
-    /// title that the whole request names. Empty where none finds it, and never the
-    /// nearest.
+    /// it shares with title and maker; by the maker; and by sound. Empty where none
+    /// finds it, and never the nearest.
+    ///
+    /// Nor is a name they wrote that nothing has taken for another in the request:
+    /// in "lend Ulysses to Emma", Emma is no book of theirs. Where a model often
+    /// takes the wrong name, as Sam in "Sam brought Rumours back", a finder of one
+    /// thing can look through all of it next: `AskThingWords("", in: words.request)`.
     public func matches(among things: [AskCalledThing]) -> [AskThing] { AskThingFinder(words: self, things: things).found() }
 
     /// The words of `text` that can tell one thing from another: not "the" or の,
@@ -54,7 +58,7 @@ nonisolated struct AskThingFinder {
     let things: [AskCalledThing]
 
     func found() -> [AskThing] {
-        for way in [byTitle, byWords, byMaker, bySound, inTheRequest] {
+        for way in [byTitle, byWords, byMaker, bySound] {
             let found = way()
             guard !found.isEmpty else { continue }
             let wanted = found.filter(\.isWanted)
@@ -71,13 +75,6 @@ nonisolated struct AskThingFinder {
         guard !isUnnamed else { return [] }
         let name = AskThingWords(words.name, in: words.name)
         return those(name.matches(among: things.flatMap { thing in thing.others.map { AskThing(thing.thing.id, $0) } }))
-    }
-
-    /// "Sam brought Rumours back" can be read as about Sam, and "add Nevermind to
-    /// my vinyl" names the shelf second. Not a title of one character, which is in
-    /// other words too: 本, in "6本".
-    private func inTheRequest() -> [AskCalledThing] {
-        those(AskThingWords("", in: words.request).matches(among: things.map(\.thing).filter { $0.title.count > 1 }))
     }
 
     private var isUnnamed: Bool { words.name.allSatisfy(\.isWhitespace) }
@@ -207,7 +204,7 @@ nonisolated struct AskThingFinder {
     private static func heard(_ text: String) -> [[Character]] {
         let tokens = tokens(text), words = sounds(of: tokens)
         let short = tokens.filter { isTelling($0) && !$0.contains(where: \.isNumber) }.map(bare).joined()
-        let all = sounds(of: [short]).joined()
+        let all = sounds(of: self.tokens(short)).joined()
         var whole: [[Character]] = []
         if all.count == 2 {
             let vowels: [Character: Character] = ["a": "a", "i": "i", "y": "i", "o": "o", "u": "o", "w": "o"], spelled = latin(short)
