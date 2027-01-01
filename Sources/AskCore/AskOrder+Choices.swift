@@ -39,11 +39,11 @@ nonisolated extension AskOrderDesk {
 
     /// The few to choose from, best first: what the readings came to, and what
     /// the order is for if it is for none of that, as `other` has it.
-    nonisolated(nonsending) func few(of readings: [[Candidate]], or other: AskPick?, for request: String) async throws -> [AskOrder] {
+    nonisolated(nonsending) func few(of readings: [[Candidate]], or other: AskPick?, for request: String) async throws -> [Candidate] {
         var readings = readings
         if let other, case .order(let name?) = other.kind { readings.append(await candidates(other, for: name, of: request)) }
         for index in readings.indices { readings[index] = try await scoped(readings[index]) }
-        return Self.few(of: readings).map(\.order)
+        return Self.few(of: readings)
     }
 
     /// One reading's `candidates`, where nothing was found by the name it has
@@ -60,20 +60,67 @@ nonisolated extension AskOrderDesk {
         return isForNothing ? kept : candidates.filter { !$0.order.action.isForNothingNamed } + kept
     }
 
-    /// The question that offers `orders` to choose from, best first, and a last
-    /// answer that it is none of them.
-    static func question(offering orders: [AskOrder]) -> AskOrderQuestion {
-        let rows = orders.map { order in
-            let about = order.titles.isEmpty ? nil : order.titles.formatted(.list(type: .and))
-            return AskThing(
-                order.action.id, about.map { AskOrderLines.choice(order.action.title, about: $0) } ?? order.action.title, detail: order.action.section
-            )
+    /// The question that offers `candidates` to choose from, best first, and a
+    /// last answer that it is none of them.
+    nonisolated(nonsending) func question(offering candidates: [Candidate]) async -> AskOrderQuestion {
+        var orders: [AskOrder] = [], rows: [AskThing] = []
+        for candidate in candidates {
+            let (order, row) = await worded(candidate)
+            orders.append(order)
+            rows.append(AskThing(order.action.id, row, detail: order.action.section))
         }
-        let choices = zip(choices(among: rows), orders).map { AskOrderChoice(title: $0.title, value: nil, action: $1.action.id) }
+        let choices = zip(Self.choices(among: rows), orders).map { AskOrderChoice(title: $0.title, value: nil, action: $1.action.id) }
         return AskOrderQuestion(
             subject: .reading(orders), text: orders.count == 1 ? AskOrderLines.didYouMeanThis : AskOrderLines.didYouMean,
             choices: choices + [AskOrderChoice(title: AskOrderLines.none(of: orders.count), value: nil)]
         )
+    }
+
+    /// `candidate`'s order with what code can read of its values, and what its
+    /// row says: the action in the words of its card's button where those say
+    /// each value read, "Mute for 2 Hours: Slack", and by its title with the
+    /// values after it where they don't.
+    ///
+    /// The order keeps the values, so the card has what the row said. The rest,
+    /// such as a rating, take a generation to read, and the row leaves them out:
+    /// there are up to three orders here, and one of them at most is wanted.
+    private nonisolated(nonsending) func worded(_ candidate: Candidate) async -> (order: AskOrder, row: String) {
+        var order = candidate.order
+        let values = values(saidIn: candidate)
+        for (need, choice) in values { order.values[need.name] = choice.value }
+        let things = order.titles.isEmpty ? nil : order.titles.formatted(.list(type: .and))
+        guard !values.isEmpty else { return (order, Self.row(order.action.title, about: things)) }
+
+        var known = order.values
+        if things != nil, let need = order.action.subject {
+            known[need.name] = need.takesSeveral ? .list(candidate.things.map(\.id)) : .text(candidate.things[0].id)
+        }
+        if let button = await actions.words.button(of: AskActionRequest(action: order.action.id, values: known)) {
+            let read = reader(of: button)
+            if values.allSatisfy({ read.value(of: $0.need, in: button) == $0.choice.value.map(AskValueReader.Reading.value) }) {
+                let isNamed = order.titles.allSatisfy { AskMatching.isNamed($0, in: button) }
+                return (order, Self.row(button, about: isNamed ? nil : things))
+            }
+        }
+        let said = values.map(\.choice.title).formatted(.list(type: .and))
+        return (order, Self.row(order.action.title, about: things.map { "\($0) (\(said))" } ?? said))
+    }
+
+    private static func row(_ action: String, about: String?) -> String { about.map { AskOrderLines.choice(action, about: $0) } ?? action }
+
+    /// The values of `candidate`'s order that code can read in the request, a
+    /// day, a time or a length outside the thing's name, each where it can only
+    /// be one. None where the order is the first of several, since it can be
+    /// another's. One said where two are needed is either's, and isn't told.
+    private func values(saidIn candidate: Candidate) -> [(need: AskAnyNeed, choice: AskOrderChoice)] {
+        let order = candidate.order
+        guard !order.isFirstOfSeveral else { return [] }
+        let reader = reader(of: Self.leavingOut(candidate.things, called: order.thing, of: order.request, in: order.request))
+        let said: [(need: AskAnyNeed, choice: AskOrderChoice)] = order.open.compactMap { need in
+            guard let readings = reader.readings(of: need, in: reader.said), readings.count == 1 else { return nil }
+            return (need, readings[0])
+        }
+        return said.filter { one in said.count { $0.choice.value == one.choice.value } == 1 }
     }
 
     /// The order the reader means by `reply`, of those they were offered, typed
@@ -162,7 +209,7 @@ nonisolated extension AskOrderQuestion {
             zip(orders, choices).map { order, choice in
                 AskActionChoice(
                     title: choice.title, systemImage: order.action.systemImage, action: order.action.id, thing: order.thing,
-                    isFirstOfSeveral: order.isFirstOfSeveral
+                    isFirstOfSeveral: order.isFirstOfSeveral, values: order.values.isEmpty ? nil : order.values
                 )
             }
         }
@@ -175,7 +222,9 @@ nonisolated extension AskOrderQuestion {
         guard !there.isEmpty else { return nil }
         self.init(
             subject: .reading(there.map { choice, action in
-                AskOrder(action: action, request: request, isFirstOfSeveral: choice.isFirstOfSeveral, thing: choice.thing)
+                AskOrder(
+                    action: action, request: request, isFirstOfSeveral: choice.isFirstOfSeveral, thing: choice.thing, values: choice.values ?? [:]
+                )
             }),
             text: there.count == 1 ? AskOrderLines.didYouMeanThis : AskOrderLines.didYouMean,
             choices: there.map { AskOrderChoice(title: $0.title, value: nil, action: $1.id) }

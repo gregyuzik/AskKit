@@ -107,7 +107,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         _ pick: AskPick, for id: String, _ prompt: String, _ desk: AskOrderDesk,
         since started: ContinuousClock.Instant
     ) async throws -> AskOrderStep? {
-        let second = try await second(pick, for: prompt)
+        let again = try await promptAgain(pick, for: id, prompt, desk)
+        let second = try await second(pick, for: again)
         let isUncovered = if case .order(let other?) = second?.kind { actions.uncovered.contains { $0.id == other } } else { false }
         let found = second == nil || isUncovered ? try await checked(id, for: prompt) : id
         let took = setup.clock.now() - started
@@ -122,11 +123,26 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         case .unsure(let readings):
             // A second reading that couldn't be made says the model is busy or
             // won't have the request: the first's is enough to ask about.
-            let other = second == nil ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: prompt)
-            let orders = try await inTime { try await desk.few(of: readings, or: other, for: turn.question) }
-            report(.unsure(orders.map(\.action.name).uniqued()), after: setup.clock.now() - started)
-            return .asks(AskOrderDesk.question(offering: orders))
+            let other = second == nil ? nil : try await other(than: readings.joined().map(\.order.action.name) + [id], for: again)
+            let question = try await inTime { await desk.question(offering: try await desk.few(of: readings, or: other, for: turn.question)) }
+            report(.unsure((question.offered ?? []).map(\.action.name).uniqued()), after: setup.clock.now() - started)
+            return .asks(question)
         }
+    }
+
+    /// The prompt for reading an order again that `pick` read as one for `id`:
+    /// the first reading's `prompt`, or that without the last card where the
+    /// request names nothing and the card is about something.
+    ///
+    /// The card is there for "mute it too". But it draws an order that names
+    /// nothing to its own thing, and to an action that goes with one, and two
+    /// readings beside it can be drawn alike. Without it the second has only
+    /// what was said: where that comes to the same action, the order is about the
+    /// card's thing as before, and where it doesn't, the reader chooses.
+    private nonisolated(nonsending) func promptAgain(_ pick: AskPick, for id: String, _ prompt: String, _ desk: AskOrderDesk) async throws -> String {
+        guard let last, last.card != nil, !last.rowTitles.isEmpty,
+              try await inTime({ await desk.namesNothing(pick, for: id, in: turn.question) }) else { return prompt }
+        return AskPickWords.pickPrompt(turn.question, offered: nil, about: [], asked: question?.text)
     }
 
     /// The order read the other way (`AskPartPicker`), within the time one form

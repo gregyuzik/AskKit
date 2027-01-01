@@ -1491,7 +1491,8 @@ where the app has just asked something, "answer".
   or in a length: "mute a service" and "mute a part of one". The list then has one line for the name, with each
   action's guide and title in it, and which action is meant is code's to tell, below.
 - **It sees what the thread was on**, for "mute it" and "the other one too": the last card's title, the titles the
-  last answer was about, and what the app asked, each fenced as data (house rule 3), with the request after them.
+  last answer was about, and what the app asked, each fenced as data (house rule 3), with the request after them. A
+  second reading can go without the first two ([below](#two-readings-of-an-order)).
 - **Its output is capped** at 120 tokens. Without a cap one ran on until it had filled the window.
 - **It is never the turn's failure.** One that throws, is refused by the guardrails, hits its cap or takes over 6 s
   leaves the request to the session, and the log has the error's tag (`AskPickReport`, `AskLogSink.pick(_:)`).
@@ -1616,9 +1617,16 @@ the first reading told it by its first field, so it costs what it did.
 - **Where both come to one action, it is the order**, and goes on as any does. The reading that knows more of what it
   is about, the thing one names and the other leaves out, is the one taken. Two that found different things don't agree.
 - **Where they don't, the answer asks which was meant** (`AskOrderDesk.weigh`), with up to three actions to choose from,
-  each with the thing found for it, and a last one that it is none of these: the first reading's, the second's, and
-  what the order is for if it is for neither, which one more form chooses from the actions that are left. Code compares
-  what the model wrote and never the reader's words (house rule 7).
+  and a last one that it is none of these: the first reading's, the second's, and what the order is for if it is for
+  neither, which one more form chooses from the actions that are left. Code compares what the model wrote and never the
+  reader's words (house rule 7).
+- **Each says what its card would**: the thing found for it, and a day, a time or a length where code reads one in the
+  request. They are in the button's own words where those say every value, and after the title where they don't. The
+  order keeps them, so the card has what its row said and no form is run for them.
+- **The second has no card beside it where the order names nothing** (`AskOrderDesk.namesNothing(_:for:in:)`). The card
+  is there for "mute it too". It also draws "no more suggestions" to its own thing, and to an action that takes one, and
+  two readings beside it can be drawn alike. Where the one without it comes to the same action, the order is about the
+  card's thing, as "and four stars" is. Where it doesn't, the reader chooses. It takes no form more.
 - **The first reading is the one a short list has**, word for word. Asked there for its next best too, it took a question
   0.13 to 0.2 s longer, though that is told by the first field.
 - **Choosing one does nothing yet.** It is an order from there: a card, or a form for what it still needs
@@ -1649,6 +1657,18 @@ card nor a choice. At the median an order took 2.5 s in place of 1.6, and a ques
 tap and every order that second. What two readings can't mend is an order the first takes for a question or for nothing
 the app does, which is nearly all that was missed. Told the parts by names alone, and not by a guide, they agreed on 20
 orders of the 36 and not 23.
+
+After a card, on the demo's 18 actions, 30 orders that name nothing and 30 that point back to the card, ten of each in
+English, German and Japanese, once each. One that names nothing was read as a question both ways:
+
+| The card is beside | Names nothing: the card's thing not in it | In a row to choose | On the card or form | Points back: right card | Right one to choose |
+| --- | --- | --- | --- | --- | --- |
+| Both readings | 10 | 8 | 11 | 25 | 5 |
+| The first alone | 15 | 4 | 10 | 26 | 4 |
+
+What is left is nearly all orders for an action that takes a thing ("I want to write a review"): both readings have the
+action right, and the first has the card's thing for it. A short form that asks whether the order points back was tried
+in a dozen wordings. Each missed most of those or took "I want to write a review of it" for one, so there is none.
 
 ### An action for an App Intent
 

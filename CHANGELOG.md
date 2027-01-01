@@ -57,7 +57,8 @@ hand-offs say that they were opened, as before.
   ([docs/ACTIONS.md](docs/ACTIONS.md#from-a-chat)). With 16 actions or more, in two sections or more, the second reading
   goes by the sections. Where both come to one action it is the card, as before. Where they don't, the chat asks "Did you
   mean one of these?", with up to three actions to tap and a last one for none of them, which the chat then answers. One
-  that is tapped leads to its card, or to its form with what was said filled in, and nothing is done by the tap. A
+  that is tapped leads to its card, or to its form with what was said filled in, and nothing is done by the tap. Each
+  says the day, the time or the length that was asked for, as its card's button will: "Hold for 7 days: Dune". A
   question is read once, as before. `AskActionSection` takes a `guide` for the model, `AskExpectation.Card` has a case
   for a card or a choice (`offeredOrAmongChoices`) with a metric of its own (`AskMetric.choice`), and
   `AskPickReport.Outcome` one for an order that isn't clear (`unsure`).
@@ -70,6 +71,10 @@ hand-offs say that they were opened, as before.
   said, or it asks which. The id stays what a saved card keeps. `AskActionList.mistakes`, and so the test kit, names two
   that nothing tells apart. One of them can be for when nothing is named (`known(as:whenNothingIsNamed:)`), so "stop
   watching everything" isn't asked which, nor offered with the one for a single thing where two readings differ.
+- **The last card draws fewer orders to its own thing.** Where an order is read twice and names nothing, the second
+  reading is made without the card: after one for Dune, "no more suggestions" can't be taken for Dune's by both, and
+  where they differ the chat asks which was meant. "Lend it too" is about Dune as before, and no order takes longer. An
+  order for an action that takes a thing, and names none ("I want to rate a book"), can still get the card's.
 - **An order to turn on what is on already says so**, in place of a card that changes nothing.
 - **Which way an order turns a switch is read twice.** Where the two readings differ, the chat asks "On or off?" with
   both to tap, in place of a card for one of them that can be the wrong one. That takes one short generation more, for
