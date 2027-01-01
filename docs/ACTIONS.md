@@ -371,6 +371,12 @@ What the chat needs of an action:
   reader called the thing and all they said, and returns what that can be. One found is put on the card, a few are
   offered to choose from, and with none the chat says it couldn't find it. So never return the nearest. An action
   with a thing that can't be found is left out of the chat, and the log says so.
+- **People call a thing by some words of its title, or by who made it**, and in Japanese write カインド・オブ・ブルー for
+  *Kind of Blue*. Hand `words.matches(among:)` what else each goes by, `AskCalledThing(thing, others: [artist])`, and
+  it finds those too, in `found(by:)`. Looking through 5,000 things took a fifth of a second on a Mac, and half a second
+  for a name in another script than theirs, so read them off the main actor. An action that would change nothing about
+  some of them, as for a book that is lent already, says so with `isWanted: false`: one is found only where no other has
+  the name, for your check to say why not.
 - **Say what it is where its id doesn't.** The model chooses from the ids, each with its `guide` and then its title,
   which has the words your readers ask for it in. "mark a book as lent" is a good guide: a few plain English words, and
   none that name another action.
@@ -397,7 +403,9 @@ What the chat needs of an action:
   action is offered to say yes or no to only where what was named says that it was meant, and else the chat answers:
   - One that changes a thing is, where that goes by the name: "Write a review: Dune".
   - One that opens a thing is, for a title in more than one word. The chat's answer shows "my records" too, and its
-    tiles open them.
+    tiles open them. Say `.openingOneItem()` of an action that opens the page of one item, and not a shelf's or a
+    kind's, and it is for a title of one word and a part of one too: "open Dune", "go to the Peregrine". Only the title
+    counts, and only where it finds one item: "everything by Le Guin" is the chat's with one book of hers there.
   - One that needs no thing is only by a name that's in its title: "lay the library out as a list" and "Show the
     Library". "Sort everything by kind" names nothing that title has, and goes to the chat. So title it with the words
     your readers use for it.
@@ -408,11 +416,11 @@ and what reads two ways is asked. Nothing is guessed: a number or a name the rea
 a name that comes back with the whole sentence in it, as "Dune is with Chloé" for the borrower of Dune, which
 `.line("borrower", naming: "person")` has less often than `.line("borrower")`.
 
-**An `.optional(.choice(…))` or `.optional(.choices(…))` can cost an order one short form more**, and you don't turn this
-on. A model chooses one of a list as readily where none was said. So where the order's form has one whose title the
-request doesn't say, the chat asks the model again, for that value alone, and leaves it off the card unless it gets the
-same. That took 1.1 s at the median on a Mac, for each such value. One that is said by its title costs nothing, nor does
-one the action needs, and a card from a form or a button is as it was.
+**A `.choice(…)` or `.choices(…)` can cost an order one short form more**, and you don't turn this on. A model chooses one
+of a list as readily where none was said. So where the order's form has one whose title the request doesn't say, the chat
+asks the model again, for that value alone. Unless it gets the same, one the action can do without is left off the card,
+and one it needs is asked for: "can I change the theme?" gets the themes to choose from. That took 1.1 s at the median on
+a Mac, for each such value. One that is said by its title costs nothing, and a card from a form or a button is as it was.
 
 **Say which values are taken away by leaving them out**: `.optional(_:clearsWhenLeftOut: true)`. Your `change:` gets nil
 for a price the reader never said, as it does for one they want gone, and "correct what I paid for Dune" would be a card
@@ -463,6 +471,7 @@ nonisolated extension LibraryActions {
                 systemImage: "book", needs: book, opens: .page
             )
             .known(as: "show")
+            .openingOneItem()
             AskAction(
                 id: "showBorrower", title: String(localized: "Show Borrower"),
                 systemImage: "person", needs: AskNeed<String>.thing("person").found(among: people), opens: .page

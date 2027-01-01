@@ -182,4 +182,20 @@ struct AskActionListTests {
             AskAction(id: "mute", title: "Mute", systemImage: "bell", needs: .nothing, opens: .page)
         }.mistakes.count == 1)
     }
+
+    /// What opens one item opens something, about a thing.
+    @Test func anItemIsOpenedByWhatOpensAThing() {
+        let book = AskNeed<String>.thing("book")
+        let list = AskActionList {
+            AskAction<String, Never>(id: "book", title: "Open", systemImage: "book", needs: book, opens: .page).openingOneItem()
+            AskAction<Void, Never>(id: "shelves", title: "Shelves", systemImage: "book", needs: .nothing, opens: .page).openingOneItem()
+            AskAction(id: "lend", title: "Lend", systemImage: "book", needs: book, change: { _ in .changed("Lent.", undo: "") }, undo: { (_: String) in .undone })
+                .openingOneItem()
+        }
+        #expect(list.mistakes == ["shelves is said to open one item, and needs no thing", "lend is said to open one item, and opens nothing"])
+        #expect(list.actions.map(\.opensOneItem) == [true, true, true])
+        // For one taken from a list, and whatever it is known as.
+        let taken = AskAction<String, Never>(id: "page", title: "Open", systemImage: "book", needs: book, opens: .page).erased
+        #expect(!taken.opensOneItem && taken.openingOneItem().known(as: "open").opensOneItem)
+    }
 }

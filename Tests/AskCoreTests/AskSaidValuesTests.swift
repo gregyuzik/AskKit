@@ -42,6 +42,8 @@ import Testing
         action("reminder", .all(book, .onOff("on"), .optional(.line("words"), clearsWhenLeftOut: true))).startingFrom { _ in (true, "Bring it back") }
         action("gift", .all(book, .line("borrower", naming: "person"), .optional(.choice("layout", Layout.allCases) { $0.rawValue.capitalized })))
         action("library", .optional(.choice("layout", Layout.allCases) { $0.rawValue.capitalized }))
+        action("theme", .choice("layout", Layout.allCases) { $0.rawValue.capitalized })
+        action("tag", .all(book, .choices("moods", Mood.allCases) { $0.rawValue.capitalized }))
     })
 
     private let clock = TestClock()
@@ -114,7 +116,7 @@ import Testing
         #expect(guide(.text("borrower")) == "The borrower, in their words. Only if they say it.")
     }
 
-    // MARK: - One of a list that can be left out
+    // MARK: - One of a list
 
     /// Said by its title it is taken, with no more forms. Otherwise one more, of
     /// nothing else, has to have it too, and where that fails it wasn't said.
@@ -128,6 +130,41 @@ import Testing
     func oneOfAListIsToldTwice(request: String, forms: [String], value: AskActionValue?, count: Int) async throws {
         let (step, asked) = try await take("library", "", request, forms)
         #expect(step.values == value.map { ["layout": $0] } ?? [:] && asked == count)
+    }
+
+    /// One that the action can't do without is told so too, and asked for with
+    /// what there is to choose where it wasn't said. Only where the second form
+    /// can't be made does the first stand, for the card to show.
+    @Test(arguments: [
+        ("Show books as a list", [#"{"layout":"list"}"#], AskActionValue.text("list"), 1),
+        ("Show books in rows", [#"{"layout":"list"}"#, #"{"action":"list"}"#], .text("list"), 2),
+        ("Can I change the layout?", [#"{"layout":"grid"}"#, #"{"action":"none"}"#], nil, 2),
+        ("Can I change the layout?", [#"{"layout":"grid"}"#, #"{"action":"list"}"#], nil, 2),
+        ("Show books in rows", [#"{"layout":"list"}"#], .text("list"), 2), ("Can I change the layout?", ["{}"], nil, 1)
+    ] as [(String, [String], AskActionValue?, Int)])
+    func oneThatIsNeededIsToldTwice(request: String, forms: [String], value: AskActionValue?, count: Int) async throws {
+        let (step, asked) = try await take("theme", "", request, forms)
+        #expect(step.values == value.map { ["layout": $0] } && asked == count)
+        if value == nil { #expect(step.question?.choices.map(\.title) == ["Grid", "List"]) }
+    }
+
+    /// Asked for it, whatever they answer is taken for it, by one form.
+    @Test func theAnswerToWhichIsToldOnce() async throws {
+        let (desk, session, _) = desk([#"{"layout":"grid"}"#, #"{"action":"none"}"#, #"{"layout":"list"}"#])
+        let question = try #require(
+            try await desk.take(AskPick(kind: .order("theme"), thing: "", isFirstOfSeveral: false), for: "theme", of: "Can I change the layout?").question)
+        #expect(try await desk.take("the one in rows", naming: "", for: question).values == ["layout": .text("list")])
+        #expect(session.formPrompts.withLock { $0 }.count == 3)
+    }
+
+    /// Several that are needed are told as several that can be left out.
+    @Test(arguments: [
+        ("Tag Emma for a party", [#"{"moods":["loud"]}"#, #"{"action":"loud"}"#], AskActionValue.list(["loud"]), 2),
+        ("Tag Emma", [#"{"moods":["loud"]}"#, #"{"action":"none"}"#], nil, 2), ("Tag Emma", [#"{"moods":["calm","loud","odd"]}"#], nil, 1)
+    ] as [(String, [String], AskActionValue?, Int)])
+    func severalThatAreNeededAreToldTwice(request: String, forms: [String], value: AskActionValue?, count: Int) async throws {
+        let (step, asked) = try await take("tag", "Emma", request, forms)
+        #expect(step.values?["moods"] == value && asked == count && (step.question?.need?.name == "moods") == (value == nil))
     }
 
     /// Of several too, and all of the list is what a form writes of none.

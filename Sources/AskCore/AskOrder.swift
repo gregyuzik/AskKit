@@ -527,14 +527,15 @@ nonisolated struct AskOrderDesk: Sendable {
     }
 
     /// Whether `value`, which a form has for `need`, was said at all. Only what is
-    /// of a list and can be left out is in doubt, since a form writes one of a list
-    /// as readily where they said none, or all of it: the request says it by its
-    /// title, or one more form, of nothing else, has it too.
+    /// of a list is in doubt, since a form writes one of a list as readily where
+    /// they said none, or all of it: the request says it by its title, or one more
+    /// form, of nothing else, has it too. Where that can't be made, what the action
+    /// can't do without stands, which the card shows.
     private nonisolated(nonsending) func isSaid(
         _ value: AskActionValue, of need: AskAnyNeed, in order: AskOrder, by reader: AskValueReader,
         asked: (question: AskOrderQuestion, reply: String)?
     ) async throws -> Bool {
-        guard need.isOptional, need.name != reader.asked else { return true }
+        guard need.name != reader.asked else { return true }
         let (choices, ids): ([AskChoice], [String]) = switch (need.kind, value) {
         case (.choice(let choices), .text(let id)): (choices, [id])
         case (.choices(let choices), .list(let ids)): (choices, ids)
@@ -555,7 +556,7 @@ nonisolated struct AskOrderDesk: Sendable {
         } catch {
             try Task.checkCancellation()
             log.routing("whether an order says its \(need.name) couldn't be told: \(AskTriage.tag(for: error))")
-            return false
+            return !need.isOptional
         }
     }
 

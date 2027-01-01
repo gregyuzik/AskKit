@@ -1566,7 +1566,11 @@ knows of the action and of the name can:
 - **It changes a thing that goes by the name**: "write a review of The Dispossessed". Not one that an app's wide lookup
   came back with, for "anything by Austen".
 - **It opens a thing by a title of more than one word.** A title of one word is as often a kind of thing, "my records",
-  and what the answer shows of those opens from its tiles.
+  and what the answer shows of those opens from its tiles. Which of its actions opens an item, and which a kind or a
+  collection of them, is the app's to say (`AskAction.openingOneItem()`). Such a one counts where the name finds one item
+  and that goes by it, in its title alone: a word of it, or how it sounds in another script. Not by who made it or
+  what it looks like: by those, "everything by Le Guin" would be a question back wherever there is one book of hers, as
+  "the Le Guin" is then the chat's too.
 - **It needs no thing, and what was named is in its own title**: "lay the library out as a list" for "Show the Library".
   It has nothing to be found, so the lookup used to let all of these by: "list the chisels I own" offered to open a page.
 - **Never one that is asked about first**, as what deletes is, nor one that can't be done now.
@@ -1621,8 +1625,11 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
    thing (`AskNeed.line(_:naming:upTo:)`) is asked for as the thing's own name is, "The person (borrower), as they named
    it", and came back as the sentence far less often.
 
-   One of a list that can be left out is written as readily where none was said. Where the request doesn't have its title,
-   one short form more, of that list and "none", has to have it too. All of a list at once is what a form writes of none.
+   One of a list is written as readily where none was said. Where the request doesn't have its title, one short form more,
+   of that list and "none", has to have it too. All of a list at once is what a form writes of none. One that can be left
+   out is then off the card, and one the action needs is asked for. In 96 orders in English, German and Japanese, each of
+   33 that named none had a card with a guess before, and 24 are asked which now. Of 43 that said it in other words than
+   its title and had the right card, 4 are asked too, as are 5 that had a wrong one.
 4. **A value is taken away only where they asked for that** (`AskNeed.optional(_:clearsWhenLeftOut:)`). To an app that
    says so, a card without the value takes it away, and a request that doesn't say it isn't one for that. So where none
    was read, a short form tells whether they want it changed or gone (`AskOrderDesk.keepOrLeaveOut`). Gone, it is left

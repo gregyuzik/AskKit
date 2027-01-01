@@ -21,7 +21,8 @@ nonisolated public struct AskActionList: Sendable {
     /// actions with one id, of which the first is kept, two that share a name
     /// and can't be told apart by what a reader names (`AskAction.known(as:)`),
     /// an action that needs two values of one name, one that offers choices for
-    /// a text it doesn't need, or one with a title for a thing it doesn't need,
+    /// a text it doesn't need, one said to open an item that opens nothing or
+    /// needs no thing, or one with a title for a thing it doesn't need,
     /// or for a value that isn't the only one it could be, or with more titles
     /// than a few, or with one that another action has (`AskAction.titled(_:)`).
     public let mistakes: [String]
@@ -43,6 +44,9 @@ nonisolated public struct AskActionList: Sendable {
             }
             if action.isForNothingNamed, action.subject != nil {
                 mistakes.append("\(action.id) is for when nothing is named, and needs a thing")
+            }
+            if action.opensOneItem, action.opens == nil || action.subject == nil {
+                mistakes.append("\(action.id) is said to open one item, and \(action.opens == nil ? "opens nothing" : "needs no thing")")
             }
             if !action.titled.isEmpty, action.subject == nil {
                 mistakes.append("\(action.id) has a title for a thing, and needs none")
@@ -211,6 +215,9 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
     public internal(set) var name: String
     /// Whether it is the one of its name for a request that names nothing.
     package internal(set) var isForNothingNamed = false
+    /// Whether what it opens is one item, and no kind or collection of them
+    /// (`AskAction.openingOneItem()`).
+    package internal(set) var opensOneItem = false
     /// What its button or command says, in the reader's language.
     public var title: String { words.title }
     /// One line on what follows from it.
@@ -337,6 +344,14 @@ nonisolated public struct AskAnyAction: Sendable, Identifiable {
         action.name = name
         action.isForNothingNamed = whenNothingIsNamed
         if let guide { action.words.guide = guide }
+        return action
+    }
+
+    /// The same, as an action that opens one item, and no kind or collection of
+    /// them: `AskAction.openingOneItem()`, for an action taken from a list.
+    public func openingOneItem() -> AskAnyAction {
+        var action = self
+        action.opensOneItem = true
         return action
     }
 }
