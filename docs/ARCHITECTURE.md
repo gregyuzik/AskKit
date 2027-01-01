@@ -1534,7 +1534,9 @@ none of them does (`AskUncoveredAction`), "none", "undo", "undo_all" and, where 
   and the schema left out (`includeSchemaInPrompt`), a pick came a twentieth of a second sooner and chose worse: 33 of
   47 requests right in German against 43, 40 against 44 in English.
 - **No session is made ready for it.** One prewarmed ahead was slower to its first field than a new one, 0.98 s
-  against 0.75 s.
+  against 0.75 s. So it was again on a Mac busy with other work, for the kind's form, the list's and the next one's: a
+  session prewarmed a second and a half ahead took 0.4 to 1.7 s longer than a new one, also where its instructions did
+  come from the cache (`cachedTokenCount`). A new session has nothing there, though one before it had the same words.
 
 **An order for one of many actions is read twice**, and where the readings differ the reader chooses
 ([below](#two-readings-of-an-order)).
@@ -1687,7 +1689,7 @@ it was told ahead of the first, so it costs what it does with a short list.
   neither, which one more form chooses from the actions that are left. Two that are about one thing of the app's have
   the order half right, and are enough: that form isn't run for them. Code compares what the model wrote and never the
   reader's words (house rule 7).
-- **What is no choice isn't offered** (`AskOrderDesk.standing(_:)`), and one that is left of two readings is the card:
+- **What is no choice isn't offered** (`AskOrderDesk.few(of:)`), and one that is left of two readings is the card:
   - Two actions of one title, for one thing, are one row, and the first of them that can be done is the one it is for.
     Two of one title for no thing are still two, each with its section.
   - An action that has no use for the thing it was read with, where the other is about that: a jacket, with the action
@@ -1696,7 +1698,8 @@ it was told ahead of the first, so it costs what it does with a short list.
     taking it off, but for a reader who wants what is so already: "take the star off" something with none. The one
     that can be done is then the opposite of what they said. So it is the card only where one more form, of the two
     alone, has the order for it. Where it doesn't, the answer says why the other can't be done and asks about this one.
-  - Where all of it is refused, the first says why, in the action's own words, and there is nothing to choose.
+  - Where all of it is refused there is nothing to choose, and the answer is why, in the action's own words. Of two
+    actions the same form says which, and without it the first reading's is the one.
 - **Each says what its card would**: the thing found for it, and a day, a time or a length where code reads one in the
   request. They are in the button's own words where those say every value, and after the title where they don't. The
   order keeps them, so the card has what its row said and no form is run for them.
@@ -1722,9 +1725,11 @@ it was told ahead of the first, so it costs what it does with a short list.
   nothing by the name in the request, one more form says what it is for if not for that, without the last card too. That
   is offered, and then the same action with its thing left open. Where it says nothing better, the answer is that
   nothing is called that.
-- **They run one after the other.** The device's model serves one request at a time: asked for at once, two readings
-  took nearly what they take in turn, and a question would have paid for the second. A session made ready for the second
-  while the first ran saved an order a fifth of a second, and every question would have made one for nothing.
+- **They run one after the other**, as every generation does ([the generation gate](#the-deadline-and-the-generation-gate)).
+  All of an order's time is the model's: its forms follow each other within 0.02 s, and the app's lookups and checks
+  take less. Asked for at once, the first reading and the first step of the second took 2.1 s in place of 2.9 on a
+  busy Mac. The gate is there for what overlapping can do inside the framework, and that isn't worth those 0.8 s. A
+  session made ready for the second while the first ran made the order no sooner.
 
 On the demo's 18 actions, 12 of them, and 48 with some made up, orders in English and German, once each:
 
@@ -1740,6 +1745,24 @@ reading does: at 12, two wrong cards fewer, which the reader would have said no 
 order that second. Nearly all that was missed was taken for a question, which two readings can't mend, or for nothing
 the app does, where the second's is now offered. Told the parts by names alone, and not by a guide, they agreed on 20
 orders of the 36 and not 23. This was with the kind in the pick's form.
+
+What is no choice, and the values that take no form, were measured on 184 orders, once each, with the same words to the
+model before and after: 84 for the demo's 18 actions in English, German and Japanese, and 100 in the same for a
+list of about 60 with some made up, half of them for one of two opposites.
+
+| | Before | After |
+| --- | --- | --- |
+| The right card | 114 | 119 |
+| The right one to choose | 40 | 31 |
+| Another action's card | 3 | 3 |
+
+The other four are told why it can't be done, which is so: "take the star off Rumours", which has none. With how things
+are now alone to go by, and no form of the two, that was a card to give it one. 30 questions got no card and no choice,
+before or after. A third reading alone had the right action in one order, and there the two weren't about one
+thing. 20 orders ran a form less, four for five, and took the model 7.0 s in place of 8.4 at the
+median, on a Mac where another job had it all the while. The rest took what they did. Most choices that are left are two
+actions that both make sense of the words: "Housekeeping was a present from my sister, write that down" is a note or a
+detail.
 
 After a card, on the demo's 18 actions, 30 orders that name nothing and 30 that point back to the card, ten of each in
 English, German and Japanese, once each. One that names nothing was read as a question both ways:

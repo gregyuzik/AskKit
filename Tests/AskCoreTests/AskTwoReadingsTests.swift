@@ -211,18 +211,23 @@ extension AskEngineTests {
         #expect(request(on: await record(engine.ask("Mark as Returned: Emma")))?.action == "return")
     }
 
-    /// Where nothing it can be for can be done, the first says why, in the app's
-    /// own words: of two readings, or of one that is all there is.
-    @Test(arguments: [
-        [picked("lend", "Emma"), part(1), again("return", "Dune Messiah")], [picked("lend", "Emma"), .failure(URLError(.badServerResponse))],
-        [picked("none"), part(1), again("lend", "Emma")]
-    ])
-    func whatIsAllRefusedSaysWhy(forms: [Result<String, any Error>]) async throws {
-        let (engine, session, log, _) = makeTwice([anOrder] + forms)
+    /// Where nothing it can be for can be done, the answer is why, in the app's
+    /// own words. Of two, a reading of those alone says for which.
+    @Test(arguments: [(again("lend", "Emma"), "lend"), (again("return", "Dune Messiah"), "return"), (again("none"), "lend"), (.failure(URLError(.badServerResponse)), "lend")])
+    func whatIsAllRefusedSaysWhy(third: Result<String, any Error>, action: String) async throws {
+        let (engine, session, log, _) = makeTwice([anOrder, picked("lend", "Emma"), part(1), again("return", "Dune Messiah"), third])
         let answer = try #require(await record(engine.ask("Emma goes to Sam, and Dune Messiah is back.")).answer)
+        #expect(answer.text == (action == "lend" ? "Ana has it." : "Dune Messiah isn't lent.") && answer.choices == nil && answer.proposal == nil)
+        #expect(outcomes(log) == [.order(action)] && session.formPrompts.withLock { $0 }.count == 5)
+    }
+
+    /// So it is for one reading that is all there is.
+    @Test(arguments: [[picked("lend", "Emma"), .failure(URLError(.badServerResponse))], [picked("none"), part(1), again("lend", "Emma")]])
+    func whatOneReadingHasAndIsRefusedSaysWhy(forms: [Result<String, any Error>]) async throws {
+        let (engine, session, log, _) = makeTwice([anOrder] + forms)
+        let answer = try #require(await record(engine.ask("Emma goes to Sam.")).answer)
         #expect(answer.text == "Ana has it." && answer.choices == nil && answer.proposal == nil)
-        #expect(outcomes(log) == [.order("lend")])
-        #expect(session.formPrompts.withLock { $0 }.count == forms.count + 1)
+        #expect(outcomes(log) == [.order("lend")] && session.formPrompts.withLock { $0 }.count == forms.count + 1)
     }
 
     /// One reading alone isn't sure, though the other came to nothing: what is

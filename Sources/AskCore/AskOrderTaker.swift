@@ -211,9 +211,11 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
             // How it is now tells a thing from its opposite, unless what they
             // want is so already: "take the star off" something with none. So
             // it is the card where one more reading, of the two alone, has it
-            // for that, and where it doesn't they are told and asked.
-            let name = only.order.action.name, between = try await reading(among: [name, refused.order.action.name], for: again)
-            if between?.kind == .order(name) { return try await take(only, desk, since: started) }
+            // for that, and where it doesn't they are told and asked. Where
+            // neither can be done, that reading says whose reason to give.
+            let names = [only, refused].map(\.order.action.name), between = try await reading(among: names, for: again)
+            if only.refusal != nil { return try await take(between?.kind == .order(names[1]) ? refused : only, desk, since: started) }
+            if between?.kind == .order(names[0]) { return try await take(only, desk, since: started) }
             return try await choice(of: [only], ratherThan: refused, desk, since: started)
         case .unsure(let readings):
             // A second reading that couldn't be made says the model is busy or
@@ -301,9 +303,8 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
     }
 
     /// The order read the other way (`AskPartPicker`), within the time one form
-    /// may take, or nil where it couldn't be. The two run one after the other:
-    /// the on-device model serves one request at a time, so side by side they
-    /// take as long, and a question would pay for both.
+    /// may take, or nil where it couldn't be. The two run one after the other,
+    /// as every generation does (`AskGenerationGate`).
     private nonisolated(nonsending) func second(for prompt: String, isOrder: Bool, isFirstOfSeveral: Bool = false) async throws -> AskPick? {
         let picker = AskPartPicker(actions: actions, parts: parts, locale: setup.locale, isOrder: isOrder)
         let deadline = min(turn.deadline, setup.clock.now() + AskFormFiller.limit)

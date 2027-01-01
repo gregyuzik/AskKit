@@ -17,11 +17,11 @@ nonisolated extension AskOrderDesk {
         /// The order, as the reading has it that knows most of what it is about.
         case agreed(AskPick, for: String)
         /// They differ, and one is all there is to choose of what they came to
-        /// (`standing(_:)`). Or none of it can be done now, and the first says
-        /// why.
+        /// (`useful(_:)`), or is the one action there is and says why it can't be
+        /// done now.
         case settled(Candidate)
-        /// They differ, and of what they came to the one can be done now and the
-        /// other can't.
+        /// They differ, and of what they came to only the first here can be done
+        /// now, or neither can.
         case settledByNow(Candidate, over: Candidate)
         /// What each reading came to, the first one's first.
         case unsure([[Candidate]])
@@ -41,11 +41,10 @@ nonisolated extension AskOrderDesk {
                 if there.isEmpty || here.isSubset(of: there) { return .agreed(first, for: name) }
             }
         }
-        let left = Self.few(of: [one, two]), isSettled = !one.isEmpty && !two.isEmpty && left.count == 1
+        let useful = Self.useful([one, two]), left = Self.few(of: useful), isSettled = !one.isEmpty && !two.isEmpty && left.count == 1
         guard let best = left.first, best.refusal != nil || isSettled && best.hasItsThing else { return .unsure([one, two]) }
-        let refused = (one + two).first { $0.refusal != nil && $0.order.action.name != best.order.action.name && !$0.isOneRow(with: best) }
-        guard best.refusal == nil, let refused else { return .settled(best) }
-        return .settledByNow(best, over: refused)
+        let refused = useful.joined().first { $0.refusal != nil && $0.order.action.name != best.order.action.name && !$0.isOneRow(with: best) }
+        return refused.map { .settledByNow(best, over: $0) } ?? .settled(best)
     }
 
     /// Whether `readings` all found the same for what the order is about, and
@@ -221,7 +220,7 @@ nonisolated extension AskOrderDesk {
     /// and one action for one thing once. A reading that has the action and not
     /// the thing says nothing the one that has both doesn't.
     private static func few(of readings: [[Candidate]]) -> [Candidate] {
-        let readings = standing(readings)
+        let readings = possible(useful(readings))
         var few: [Candidate] = []
         for place in 0 ..< (readings.map(\.count).max() ?? 0) {
             for candidate in readings.compactMap({ $0.indices.contains(place) ? $0[place] : nil }) {
@@ -235,25 +234,26 @@ nonisolated extension AskOrderDesk {
         return Array(few.prefix(maximumReadings))
     }
 
-    /// `readings` less what is nothing to choose, where something else is.
-    ///
-    /// - **An action that has no use for the thing it was read with**, where
-    ///   another is about that. "Emma" with the action that sets the quiet hours
-    ///   is a reading of the book, and a guess at what to do with it.
-    /// - **What its action refuses now.** To choose it would only say why not.
-    ///   A thing and its opposite are told apart by that: a book on the shelf
-    ///   can be lent and not taken back. Where all that is left is refused it
-    ///   stays, and the refusal is the answer.
-    private static func standing(_ readings: [[Candidate]]) -> [[Candidate]] {
+    /// `readings` less each action that has no use for the thing it was read
+    /// with, where another is about that. "Emma" with the action that sets the
+    /// quiet hours is a reading of the book, and a guess at what to do with it.
+    private static func useful(_ readings: [[Candidate]]) -> [[Candidate]] {
         let things = readings.joined().flatMap(\.things)
-        let useful = readings.map { reading in
+        return readings.map { reading in
             reading.filter { candidate in
                 let name = candidate.order.thing
                 return candidate.canUse(name) || !things.contains { AskMatching.isTitle($0.title, named: name) }
             }
         }
-        guard useful.joined().contains(where: { $0.refusal == nil }) else { return useful }
-        return useful.map { $0.filter { $0.refusal == nil } }
+    }
+
+    /// `readings` less what its action refuses now, where something else can be
+    /// done: to choose it would only say why not. A thing and its opposite are
+    /// told apart by that, since a book on the shelf can be lent and not taken
+    /// back. Where all of it is refused it stays, and a refusal is the answer.
+    private static func possible(_ readings: [[Candidate]]) -> [[Candidate]] {
+        guard readings.joined().contains(where: { $0.refusal == nil }) else { return readings }
+        return readings.map { $0.filter { $0.refusal == nil } }
     }
 }
 
