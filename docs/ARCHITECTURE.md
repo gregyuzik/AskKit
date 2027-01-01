@@ -166,13 +166,14 @@ Each runs on the engine's actor, its caller's, so it can interleave with the eng
 4. **The question.** It loses what draws nothing, as a link's does, then is trimmed and clamped to 500
    characters of at most 16 Unicode scalars each; an empty one with no photo fails at once. A photo
    alone is a question, with its words empty and nothing written for the reader in their place, and the
-   domain's answer without a model isn't asked about it. A domain's answer without
+   domain's answer without a model isn't asked about it. Where the domain's chat reads titles, a request
+   that is one of a card's is that card, and the whole turn ([by its title](#an-order-by-its-title)). That is
+   first, so that the domain's own answer doesn't have to know a title from a question. A domain's answer without
    a model (`deterministicAnswer(for:)`: small talk, or a starter where nothing can serve) is the whole
    turn, and so is a throw from it, which asks no model and reads, cools and hands down no tier: an
    `AskError` is the turn's error, a cancellation a stop, and anything else is logged by its tag
    (`AskTriage.tag(for:)`) and fails the turn as `.model(tag:)`, which Try Again retries, as a failed
-   domain search does. Then, where the domain's chat reads titles, a request that is one of a card's is that card,
-   the whole turn too ([by its title](#an-order-by-its-title)).
+   domain search does.
 5. **The tier.** The engine reads every tier's state once (`AskModelSeam.tierStates()`). A servable tier
    is available, speaks the answer language, has quota left and isn't cooling down. The on-device model,
    listed first, serves whenever it can, a question with a photo included, since it reads images too.
@@ -1866,6 +1867,12 @@ app's own button or title has it there.
   code can name, up to 64 for an action, and compared with the request, both folded alike: NFKC, case, accents, quotes,
   digits and the last full stop. An accent stays in the scripts written without spaces, where it is another
   letter.
+- **A value is where the host's text has a place for it** (`AskAction.titled(_:)` with two, and `titled(on:off:)` for a
+  switch). Only the host's catalog says where a length goes: after the name, before the verb, with a "für" or a "na", or
+  joined to a letter of its own as in Hebrew and Arabic. So the text is made with a mark in place of the value, the
+  request has to be the same on both sides of it, and the reader of values gets what is between. That has to be the value
+  to the last letter (`frame(of:for:in:isTyped:)`), with no "about", "not" or "every" beside it, and the only one of its
+  kind that the action needs, so that it can't be another's.
 - **The thing is the host's lookup's** (`AskNeed.found(by:)`), which gets the whole request, as it gets a message a model
   chose. The card's own title, or that of `titled(_:)`, has to hold the thing's title. Each kind of thing is looked for
   once, and for a second time only where nothing was found and an action with a `titled(_:)` that fits has a lookup of
@@ -1874,6 +1881,9 @@ app's own button or title has it there.
   with a question mark at its end runs none.
 - **From there it is any order**: `AskOrderDesk` checks it, refuses it, or asks for what is missing. What is asked for is
   asked only where the answer will be read.
+- **It comes before the host's own answer** (`deterministicAnswer(for:)`). After it, a host that answers every question on a
+  device with no model would have to tell a title first, to leave it alone. A title that leaves something to ask waits
+  until after that answer, since a model has to read what is said to it.
 - **It runs for a reader `readsOrders` leaves out, and with no on-device model.** Both are about how well a model reads,
   and here none reads. So a chat that only has its list still gives a card to whoever types one of its rows out.
 - **The log says so** (`AskPickReport.isByTitle`), since such an order says nothing of how well the model reads.

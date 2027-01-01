@@ -35,7 +35,8 @@ nonisolated public struct AskChatActions: Sendable {
     ///
     /// **It goes by the app's own words**, in the language it runs in, and by
     /// nothing else. With one word more, a question mark, or a name that two
-    /// things have, the request is read as any other is.
+    /// things have, the request is read as any other is. It comes before the
+    /// app's own answer (`AskDomain.deterministicAnswer(for:)`).
     ///
     /// **Whatever `readsOrders` says**, and with no model on the device, since
     /// none reads it. Only what a card still needs, such as who it is lent to,

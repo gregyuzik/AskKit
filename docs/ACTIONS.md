@@ -693,8 +693,8 @@ A request is held against what you have written:
 - **One action and one thing.** Two books called Dune, or two actions with one title, and it goes the usual way.
 - **A value left over at the end is read with no line of yours**, by the code that reads it from any order, where it stands
   alone or after the words your own button or title has before it: "Keep Dune 2 weeks", and "for 2 weeks" where the button
-  says "Keep for 2 weeks". What the action still needs is asked for, as ever: "Lend Dune" asks who to. Something it can do without is
-  read there only if it is a length, so "Lend Dune tomorrow" is the model's.
+  says "Keep for 2 weeks". What the action still needs is asked for, as ever: "Lend Dune" asks who to. Something it can do
+  without is read there only if it is a length, so "Lend Dune tomorrow" is the model's.
 - **Your checks run as ever**, and a refusal is said as ever. It is a card, and nothing is done until they tap it.
 - **It is matched in the language your app is running in**, the one your titles are in, and no other. Where a language
   changes the name itself, as Polish and Czech do, a request with the name changed goes to the model. Turkish sets the
