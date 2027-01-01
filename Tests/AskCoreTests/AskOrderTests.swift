@@ -599,6 +599,7 @@ nonisolated extension AskOrderStep {
     var said: String? {
         switch self {
         case .says(let line), .cannot(let line): line
+        case .unfound(let name): AskOrderLines.notFound(name)
         default: nil
         }
     }

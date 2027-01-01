@@ -91,6 +91,9 @@ nonisolated enum AskOrderStep: Sendable {
     case card(AskProposal, about: [String])
     case asks(AskOrderQuestion)
     case says(String)
+    /// The same, where nothing the app has is called what the reader wrote, which
+    /// this is.
+    case unfound(String)
     /// The same, for what the chat can't do at all: the reply leads to the list
     /// of what it can (`AskAnswer.leadsToActions`).
     case cannot(String)
@@ -269,7 +272,7 @@ nonisolated struct AskOrderDesk: Sendable {
             case 0:
                 // Said only of a name they wrote. One the model came up with
                 // is as good as none.
-                guard !AskMatching.says(name, in: said) else { return .says(AskOrderLines.notFound(name)) }
+                guard !AskMatching.says(name, in: said) else { return .unfound(name) }
                 guard !need.isOptional else { break }
                 return .asks(AskOrderQuestion(
                     subject: .value(need, of: order), text: need.question ?? AskOrderLines.which,

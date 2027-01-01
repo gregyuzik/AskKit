@@ -59,12 +59,13 @@ nonisolated struct AskPick: Sendable, Equatable {
     let isFirstOfSeveral: Bool
 }
 
-/// The generation that reads a request ahead of the chat's session: a
-/// question, or an order, and then which of the app's actions and for what.
+/// The generation that reads an order ahead of the chat's session: which of the
+/// app's actions it is for, and for what.
 ///
-/// **`kind` comes first**, so the model settles whether it was asked for
-/// anything before it reads down a list of things to do. With the list alone
-/// it finds one for a question too.
+/// **`kind` comes first, where the form has it**, so the model settles whether
+/// it was asked for anything before it reads down a list of things to do. With
+/// the list alone it finds one for a question too. It has it where no form
+/// ahead of it has settled that (`AskKindForm`).
 ///
 /// **A generation of its own, with no tool.** A session's tools are an offer
 /// the model weighs against answering, and one that proposes any of forty
@@ -77,6 +78,9 @@ nonisolated struct AskPicker: Sendable {
     /// The reader's, which the instructions open with as a session's do
     /// (`AskPrompt.localeLine(_:)`). Nil for the device's.
     var locale: Locale?
+    /// It was told for an order ahead of this (`AskKindForm`), so the form
+    /// doesn't ask.
+    var isOrder = false
 
     /// The most tokens the form may take. Without a cap one ran on until it
     /// had filled the window.
@@ -90,11 +94,7 @@ nonisolated struct AskPicker: Sendable {
     func form() throws -> AskForm {
         let ids = ([AskPickWords.none] + (asked == nil ? [] : [AskPickWords.answer])
             + actions.names + actions.uncovered.map(\.id) + [AskPickWords.undo, AskPickWords.undoAll]).uniqued()
-        let root = DynamicGenerationSchema(name: "Request", properties: [
-            .init(
-                name: "kind", description: AskPickWords.kindGuide(for: actions),
-                schema: DynamicGenerationSchema(name: "Kind", anyOf: ["question", "order"])
-            ),
+        let root = DynamicGenerationSchema(name: "Request", properties: (isOrder ? [] : [.kind(for: actions)]) + [
             .init(name: "action", schema: DynamicGenerationSchema(name: "Action", anyOf: ids)),
             .init(name: "thing", description: AskPickWords.thingGuide, schema: DynamicGenerationSchema(type: String.self)),
             .init(name: "second", description: AskPickWords.secondGuide, schema: DynamicGenerationSchema(name: "Second", anyOf: ids))
@@ -111,7 +111,7 @@ nonisolated struct AskPicker: Sendable {
     private var isQuestion: @Sendable (GeneratedContent) -> Bool {
         let isAnswering = asked != nil
         return { form in
-            guard (try? form.value(String.self, forProperty: "kind")) == "question" else { return false }
+            guard AskForm.isQuestion(form) else { return false }
             guard isAnswering else { return true }
             return (try? form.value(String.self, forProperty: "thing")) != nil && (try? form.value(String.self, forProperty: "action")) != AskPickWords.answer
         }
@@ -137,6 +137,40 @@ nonisolated struct AskPicker: Sendable {
             kind: kind, thing: try content.value(String.self, forProperty: "thing").trimmingCharacters(in: .whitespacesAndNewlines),
             isFirstOfSeveral: second != AskPickWords.none && second != action
         )
+    }
+}
+
+// MARK: - The kind
+
+/// The generation ahead of the pick that tells an order from a question: one
+/// field, and none of the app's actions beside it.
+///
+/// **Two short requests, and not one field more in the pick's.** Apple's
+/// "Prompting an on-device foundation model" says to "break up the steps across
+/// multiple `LanguageModelSession` instances to focus on one part at a time"
+/// where one request isn't reliable. As the first field of the pick's form it
+/// was told over a list of everything the app can do, and "Can I sort my
+/// library?" was an order to sort it. It costs an order its time, and spares a
+/// question the reading of that list, which is most of what it waited for.
+///
+/// Not where the app has just asked something: an answer can read as a question
+/// or as an order, so that is the pick's to tell, which has what was asked
+/// (`AskPicker.asked`).
+nonisolated struct AskKindForm: Sendable {
+    let actions: AskChatActions
+    /// The reader's, as the pick's.
+    var locale: Locale?
+
+    func form() throws -> AskForm {
+        try AskForm(
+            choosing: AskPickWords.Kind.all(in: actions).map(\.rawValue), as: "kind", by: AskPickWords.kindInstructions(for: actions), locale: locale
+        )
+    }
+
+    /// The kind told in that form. One this doesn't know is a question's: a card
+    /// nobody asked for is worse than an answer.
+    func read(_ content: GeneratedContent) throws -> AskPickWords.Kind {
+        AskPickWords.Kind(rawValue: try content.value(String.self, forProperty: "kind")) ?? .asksSomething
     }
 }
 
@@ -170,11 +204,26 @@ nonisolated struct AskPickCheck: Sendable {
     }
 }
 
+nonisolated extension DynamicGenerationSchema.Property {
+    /// The field that tells an order from a question where the app's actions are
+    /// in the form with it.
+    static func kind(for actions: AskChatActions) -> Self {
+        Self(
+            name: "kind", description: AskPickWords.kindGuide(for: actions),
+            schema: DynamicGenerationSchema(name: "Kind", anyOf: ["question", "order"])
+        )
+    }
+}
+
 nonisolated extension AskForm {
-    /// A form with one field, which of `ids` an order is for.
-    init(choosing ids: [String], by instructions: String, locale: Locale?) throws {
+    /// Whether that field says so, in a form finished or not. One without the
+    /// field is no question's.
+    static func isQuestion(_ content: GeneratedContent) -> Bool { (try? content.value(String.self, forProperty: "kind")) == "question" }
+
+    /// A form with one field, `field`: which of `ids` a request is, or is for.
+    init(choosing ids: [String], as field: String = "action", by instructions: String, locale: Locale?) throws {
         let root = DynamicGenerationSchema(name: "Request", properties: [
-            .init(name: "action", schema: DynamicGenerationSchema(name: "Action", anyOf: ids))
+            .init(name: field, schema: DynamicGenerationSchema(name: field.capitalized, anyOf: ids))
         ])
         self.init(
             instructions: [AskPrompt.localeLine(locale ?? .current), instructions].compactMap(\.self).joined(separator: "\n\n"),
@@ -183,7 +232,7 @@ nonisolated extension AskForm {
         )
     }
 
-    /// The id chosen in such a form.
+    /// The id chosen in such a form, where the field is an action's.
     static func chosen(in content: GeneratedContent) throws -> String { try content.value(String.self, forProperty: "action") }
 }
 

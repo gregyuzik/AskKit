@@ -711,6 +711,8 @@ nonisolated final class FakeSession: AskSession, @unchecked Sendable {
     let forms = Mutex<[Result<String, any Error>]?>(nil)
     /// The prompt of each form asked for, in order.
     let formPrompts = Mutex<[String]>([])
+    /// The fields of each, beside its prompt.
+    let formFields = Mutex<[Set<String>]>([])
     /// Where a form can be made to wait: a slow one, or one that was let go of.
     let formHold = CancellableHold()
 
@@ -789,7 +791,9 @@ nonisolated final class FakeBuiltSession: AskSession, @unchecked Sendable {
     func fill(
         _ schema: GenerationSchema, prompt: String, maximumTokens: Int, until isEnough: @escaping @Sendable (GeneratedContent) -> Bool
     ) async throws -> GeneratedContent? {
-        try await base.fill(prompt: prompt)
+        let written = try JSONSerialization.jsonObject(with: JSONEncoder().encode(schema)) as? [String: Any]
+        base.formFields.withLock { $0.append(Set((written?["properties"] as? [String: Any] ?? [:]).keys)) }
+        return try await base.fill(prompt: prompt)
     }
 
     func prewarm(promptPrefix: String) async {

@@ -1073,6 +1073,7 @@ public actor AskEngine<Domain: AskDomain> {
             (answer.choices, answer.form) = (asks.kept, asks.form)
             titles = (asks.offered ?? []).flatMap(\.titles).uniqued()
         case .says(let line): answer = AskAnswer(text: line)
+        case .unfound(let name): answer = AskAnswer(text: AskOrderLines.notFound(name))
         case .cannot(let line): (answer, answer.leadsToActions) = (AskAnswer(text: line), true)
         }
         answer = setup.heldToTheCollectorsLimits(answer, from: "an order's card")

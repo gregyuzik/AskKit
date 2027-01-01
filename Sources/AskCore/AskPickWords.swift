@@ -25,6 +25,50 @@ nonisolated enum AskPickWords {
     /// The ids no action may have.
     static let reservedIDs = [none, undo, undoAll, answer]
 
+    // MARK: The kind
+
+    /// What a request is, told ahead of the pick by a form of its own
+    /// (`AskKindForm`). The raw values are what the model chooses from.
+    enum Kind: String, CaseIterable, Sendable {
+        case wantsItDone = "wants_it_done"
+        /// Only in an app that can go and look (`AskChatActions.goesAndLooks`).
+        /// The nearest to a question, so it is an order only once it has been
+        /// told for one again (`AskOrderTaker.run()`).
+        case wantsACheck = "wants_a_check"
+        case asksHow = "asks_how"
+        case asksSomething = "asks_something"
+
+        var isOrder: Bool { self == .wantsItDone || self == .wantsACheck }
+
+        /// Those a request to a chat with `actions` can be.
+        static func all(in actions: AskChatActions) -> [Kind] { allCases.filter { $0 != .wantsACheck || actions.goesAndLooks } }
+
+        /// What it is, in a line. The examples are few and no app's: the model
+        /// "may start to repeat your example" where one is long or complex
+        /// (Apple's "Prompting an on-device foundation model", *Provide simple
+        /// input-output examples*), and here it would be to take a request for
+        /// what an example is.
+        var line: String {
+            switch self {
+            case .wantsItDone:
+                "they want the app to do, change, open or show something for them now. They can say it as a command, a polite \"can you\", a wish, a complaint or a plain remark on how it should be or what they no longer want"
+            case .wantsACheck:
+                "they tell the app to go and look at how something is doing: \"check the oven\", \"see if it works again\", \"have a look at it\", \"look up its status\""
+            case .asksHow:
+                "they ask how a thing is done in the app, whether they can do it or it can be done (\"can I\", \"can it\", \"is there a way\"), or what happens if they do it"
+            case .asksSomething:
+                "they ask a question: how something is now (\"is it back?\", \"is it broken, or is it just me?\", \"any trouble with it?\"), what happened, when, why, or what a thing means"
+            }
+        }
+    }
+
+    /// The instructions for telling the kind, which have none of the app's
+    /// actions: beside a list of things to do, a request is taken for one of them.
+    static func kindInstructions(for actions: AskChatActions) -> String {
+        "A person writes this to an app. Say what they want of it.\n\n"
+            + Kind.all(in: actions).map { "\($0.rawValue): \($0.line)" }.joined(separator: "\n")
+    }
+
     // MARK: The pick
 
     /// The pick's instructions: the closed list, one line each. What each

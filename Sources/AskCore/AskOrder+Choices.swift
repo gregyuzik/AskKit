@@ -46,6 +46,24 @@ nonisolated extension AskOrderDesk {
         return Self.few(of: readings).map(\.order)
     }
 
+    /// The few to choose from where both readings have an order for `name`, and
+    /// nothing has the name they wrote for its thing: what `other` has it for,
+    /// and then the same action, for a thing to be chosen in a list. Nil where
+    /// `other` is no better: it needs a thing too, and found none.
+    ///
+    /// A name nothing has can say that the order was misread, "no more
+    /// suggestions every day" as leaving out something called that, as well as
+    /// that the app doesn't know what they call it.
+    nonisolated(nonsending) func few(besides pick: AskPick, for name: String, or other: AskPick, of request: String) async -> [AskOrder]? {
+        guard case .order(let found?) = other.kind else { return nil }
+        let others = await candidates(other, for: found, of: request).filter { !$0.things.isEmpty || $0.order.action.subject == nil }
+        guard !others.isEmpty else { return nil }
+        // Without the name, or to choose it would only say once more that
+        // nothing has it.
+        let unnamed = AskPick(kind: pick.kind, thing: "", isFirstOfSeveral: pick.isFirstOfSeveral)
+        return Self.few(of: [others, await candidates(unnamed, for: name, of: request)]).map(\.order)
+    }
+
     /// One reading's `candidates`, where nothing was found by the name it has
     /// and the app keeps one of them for nothing named: that one alone where
     /// the name was "everything", and last where it was somebody's or something's
@@ -113,7 +131,7 @@ nonisolated extension AskOrderDesk {
     /// `pick` as an order for each action it can be for: one, or those of a
     /// name that its thing and its time leave (`tell(_:asked:naming:)`), which
     /// here is no question of its own.
-    private nonisolated(nonsending) func candidates(_ pick: AskPick, for name: String, of request: String) async -> [Candidate] {
+    nonisolated(nonsending) func candidates(_ pick: AskPick, for name: String, of request: String) async -> [Candidate] {
         let orders = orders(for: name, from: pick, of: request)
         var candidates: [Candidate] = []
         for order in orders.count > 1 ? await fitting(orders) : orders {
