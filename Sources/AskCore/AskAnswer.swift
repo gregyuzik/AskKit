@@ -127,6 +127,9 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
     /// in, where the answer asks for the rest. For the screen they are on, so
     /// it isn't saved.
     package var form: AskActionRequest?
+    /// Whether the answer asks what an order still needs, so that what the reader
+    /// writes next may be its answer. For the turn that gave it, so it isn't saved.
+    package var asksBack = false
 
     /// An answer with each field as given and no payload. The engine builds
     /// one per turn; a domain builds one for a deterministic answer
@@ -208,7 +211,7 @@ nonisolated public struct AskAnswer<Row: AskRow>: Sendable, Equatable, Codable {
         self.grounding = grounding
     }
 
-    /// What is saved: all of it but `form`.
+    /// What is saved: all of it but `form` and `asksBack`.
     private enum CodingKeys: String, CodingKey {
         case text, matches, tiles, followUps, questionKind, isTruncated, basis, payload, proposal, grounding, leadsToActions, choices
     }

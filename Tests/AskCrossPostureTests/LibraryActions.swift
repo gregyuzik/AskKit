@@ -318,6 +318,13 @@ nonisolated extension LibraryActions {
     }
 }
 
+nonisolated extension LibraryActions {
+    /// "Put Dune on hold and lend Emma" is two cards, one after the other.
+    var severalAtOnce: AskChatActions {
+        AskChatActions(inTheAppsWords.list, uncovered: forChat.uncovered, readsTitles: true, readsSeveral: true)
+    }
+}
+
 struct LendButton: View {
     let book: String
     let borrower: String

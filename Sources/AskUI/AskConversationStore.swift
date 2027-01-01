@@ -1,5 +1,6 @@
 #if os(iOS) || os(macOS) || os(visionOS)
 
+import AskActions
 // SPI for `AskPrompt.clampQuestion`, which `prefill` clamps a host's question with.
 @_spi(AskKitInternal) public import AskCore
 public import CoreGraphics
@@ -105,6 +106,11 @@ nonisolated public protocol AskAnswering<Row>: Sendable {
         isStarter: Bool,
         undoable: [AskProposal]?
     ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error>
+    /// Ask for the next of the changes an earlier question asked for
+    /// (`AskTurnEvent.furtherChanges`), with `further` still to come after it.
+    /// The store asks for it once the turn before it is over. Defaulted to asking
+    /// it as any question, for an engine that tells of none.
+    func ask(change: String, before further: AskFurtherChanges?, scope: String?, undoable: [AskProposal]?) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error>
     /// Put a card on the thread that the reader chose from the list of what the
     /// chat can do, with no model asked: one `.answer` that is the card, and no
     /// `.tier`. `titles` are the things it is about, and `question` what the
@@ -195,6 +201,11 @@ nonisolated extension AskAnswering {
         undoable: [AskProposal]?
     ) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error> {
         ask(question, mode: mode, images: images, scope: scope)
+    }
+
+    /// Asks it as any other question.
+    public func ask(change: String, before further: AskFurtherChanges?, scope: String?, undoable: [AskProposal]?) -> AsyncThrowingStream<AskTurnEvent<Row>, any Error> {
+        ask(change, mode: .conversation, images: [], scope: scope, isStarter: false, undoable: undoable)
     }
 
     /// The card as the turn's answer, and nothing kept of it.
@@ -742,7 +753,8 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         photo: AskQuestionPhoto?,
         image: CGImage?,
         scope: String?,
-        emptyingTheComposer: Bool = false
+        emptyingTheComposer: Bool = false,
+        further: AskFurtherChanges? = nil
     ) -> Bool {
         let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || image != nil else { return false }
@@ -763,6 +775,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         // still waiting has no turn to keep it, and goes back to the composer.
         returnTheWaitingQuestion()
         if settleTurnInFlight(byReader: true) { keeper.save(from: self) }
+        leaveTheFurtherChanges(butForAnAnswer: true)
 
         // A question can come before the saved thread has been read: an entry
         // point that sends as it opens Ask gets here ahead of the screen.
@@ -792,11 +805,11 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
                 await self?.readyForAQuestion()
                 guard !Task.isCancelled else { return }
                 self?.waitingQuestion = nil
-                self?.begin(trimmed, origin: origin, photo: photo, image: image, scope: scope)
+                self?.begin(trimmed, origin: origin, photo: photo, image: image, scope: scope, further: further)
             }
             return true
         }
-        begin(trimmed, origin: origin, photo: photo, image: image, scope: scope)
+        begin(trimmed, origin: origin, photo: photo, image: image, scope: scope, further: further)
         return true
     }
 
@@ -868,7 +881,11 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         letTheOutcomesFocusGo()
         returnTheWaitingQuestion()
         if settleTurnInFlight(byReader: true) { keeper.save(from: self) }
-        let id = begin(card.title, origin: .action, photo: nil, image: nil, scope: nil, card: (card, titles))
+        // From the form of what the last turn asked for, it is the answer to that.
+        let isAnAnswer = card.payload(as: AskActionRequest.self).map { $0.action == turns.last?.answer?.form?.action } ?? false
+        let further = isAnAnswer ? passOnTheFurtherChanges() : nil
+        leaveTheFurtherChanges()
+        let id = begin(card.title, origin: .action, photo: nil, image: nil, scope: nil, card: (card, titles), further: further)
         await task?.value
         guard let last = turns.last, last.id == id, last.answer?.proposal?.id == card.id else { return nil }
         return last
@@ -898,9 +915,11 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         photo: AskQuestionPhoto?,
         image: CGImage?,
         scope: String?,
-        card: (proposal: AskProposal, titles: [String])? = nil
+        card: (proposal: AskProposal, titles: [String])? = nil,
+        further: AskFurtherChanges? = nil
     ) -> UUID {
-        let turn = Turn(question: trimmed, origin: origin, photo: photo, photoImage: image, scope: scope)
+        var turn = Turn(question: trimmed, origin: origin, photo: photo, photoImage: image, scope: scope)
+        (turn.further, turn.goesOn) = (further, further != nil)
         turns.append(turn)
         isThinking = true
         let id = turn.id
@@ -911,11 +930,20 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
 
         task = Task { [weak self] in
             guard let self else { return }
-            let events = card.map { self.engine.offer($0.proposal, about: $0.titles, for: trimmed) }
-                ?? self.engine.ask(
-                    trimmed, mode: origin.mode, images: images, scope: scope, isStarter: origin == .starter,
-                    undoable: self.undoableTurns.compactMap { $0.answer?.proposal }
-                )
+            // Asked as the card before it is answered, so what came of that is
+            // told first.
+            if origin == .furtherChange {
+                await self.toldTheEngine?.value
+                if Task.isCancelled { return }
+            }
+            let undoable = self.undoableTurns.compactMap { $0.answer?.proposal }
+            let events = if let card {
+                self.engine.offer(card.proposal, about: card.titles, for: trimmed)
+            } else if origin == .furtherChange {
+                self.engine.ask(change: trimmed, before: further, scope: scope, undoable: undoable)
+            } else {
+                self.engine.ask(trimmed, mode: origin.mode, images: images, scope: scope, isStarter: origin == .starter, undoable: undoable)
+            }
             do {
                 for try await event in events {
                     if Task.isCancelled { return }
@@ -971,10 +999,67 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
             guard self.turns.last?.id == id else { return }
             self.isThinking = false
             self.task = nil
+            self.leaveTheFurtherChanges(before: id)
             self.keeper.save(from: self)
             self.forgetChunksOnceSettled(id)
+            self.goOn()
         }
         return id
+    }
+
+    // MARK: Several changes
+
+    /// Ask for the next of the changes a request asked for, once the turn before
+    /// it is over (`AskTurn.isOver`) and nothing it opened is up: one card at a
+    /// time, each with its own yes.
+    ///
+    /// The turn is under the reader's own words for that change, and everything
+    /// else of it is any turn's: its card, its Undo, Try Again, and what is saved.
+    /// What came of the card before keeps VoiceOver's focus, since nobody asked
+    /// for this one just now, and this one's ending is spoken after it.
+    private func goOn() {
+        guard !isThinking, !questionWaits, !isChangingChat, let last = turns.last, last.isOver, handOffs[last.id] == nil,
+              let next = last.toCome.first else { return }
+        let rest = Array(last.toCome.dropFirst()), leftOut = last.further?.leftOut ?? []
+        update(last.id) { ($0.further, $0.goesOn) = (leftOut.isEmpty ? nil : AskFurtherChanges(next: [], leftOut: leftOut), false) }
+        begin(
+            next, origin: .furtherChange, photo: nil, image: nil, scope: last.scope,
+            further: rest.isEmpty ? nil : AskFurtherChanges(next: rest)
+        )
+    }
+
+    /// What was still to come is left out, and the thread says so under the turn
+    /// it would have come after: something else was asked, or the turn was
+    /// stopped.
+    ///
+    /// - Parameters:
+    ///   - butForAnAnswer: whether it waits where the last turn asked something,
+    ///     since what the reader writes next may be the answer. Only the engine
+    ///     knows, and sends the changes again where it was.
+    ///   - id: only for the turns before this one, which has ended and would have
+    ///     taken them along (`takeAlong(_:for:)`).
+    private func leaveTheFurtherChanges(butForAnAnswer: Bool = false, before id: UUID? = nil) {
+        if butForAnAnswer, let last = turns.last, last.goesOn, last.isComplete, last.failure == nil, last.answer?.asksBack == true { return }
+        for index in turns.indices where turns[index].goesOn && turns[index].id != id { turns[index].goesOn = false }
+    }
+
+    /// The changes still to come after the last turn, which asks for something, for
+    /// the one that answers it to go on with. Nil where there are none.
+    private func passOnTheFurtherChanges() -> AskFurtherChanges? {
+        guard let last = turns.last, last.goesOn, last.answer?.asksBack == true else { return nil }
+        update(last.id) { ($0.further, $0.goesOn) = (nil, false) }
+        return last.further
+    }
+
+    /// The engine says what comes after the turn `id`: what its own question asked
+    /// for, or what waited for it to answer the turn before, which then has
+    /// nothing left to wait for.
+    private func takeAlong(_ further: AskFurtherChanges, for id: UUID) {
+        if let index = turns.firstIndex(where: { $0.id == id }), index > 0, turns[index - 1].answer?.asksBack == true,
+           turns[index - 1].further == further {
+            (turns[index - 1].further, turns[index - 1].goesOn) = (nil, false)
+        }
+        update(id) { ($0.further, $0.goesOn) = (further, true) }
     }
 
     /// Drop a finished turn's arrival stamps once the last of them has faded:
@@ -1060,8 +1145,10 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
               last.canAskAgain else {
             return
         }
-        if !last.hasContent { turns.removeLast() }
-        start(turn.question, origin: turn.origin, photo: turn.photo, image: turn.photoImage, scope: turn.scope)
+        // One of several changes still has those after it, which go along.
+        let further = turn.origin == .furtherChange ? last.further : nil
+        if !last.hasContent { turns.removeLast() } else if further != nil { update(last.id) { $0.further = nil } }
+        start(turn.question, origin: turn.origin, photo: turn.photo, image: turn.photoImage, scope: turn.scope, further: further)
     }
 
     /// Ask again: the same question over the thread as it stands, as a new
@@ -1622,6 +1709,9 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         weak var undoManager: UndoManager?
         /// Whether it has said anything.
         var hasSpoken = false
+        /// Whether the card listens to it no more, as another has finished. It is
+        /// kept until it has gone, for what waits for that (`goOn()`).
+        var isIgnored = false
         /// The last word waiting to be heard, where one waits for an undo value
         /// to be written to its file (`listen(to:from:)`).
         var hearing: Task<Void, Never>?
@@ -1715,7 +1805,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// `came` is what the change it finished came to.
     private func hear(_ word: AskHandOffReport.Word, from handOff: HandOff, finishing came: AskProposalState?) {
         let id = handOff.asked.turn.id
-        let isTheLast = handOffs[id] === handOff
+        let isTheLast = handOffs[id] === handOff && !handOff.isIgnored
         switch word {
         case .finished:
             guard let came else { return }
@@ -1723,8 +1813,11 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
                 logger.error("a hand-off opened more than once finished more than once, and its card says only what the first one did")
                 return keeper.doneWithUndo(of: handOff.asked.state, into: came, for: self)
             }
+            if !isTheLast {
+                let open = handOffs[id] ?? handOff
+                (open.isIgnored, handOffs[id]) = (true, open)
+            }
             settle(handOff, with: came, announcing: !isTheLast)
-            if !isTheLast { handOffs[id] = nil }
             // On the stack of the window it was opened from, as a perform's is.
             if let undoManager = handOff.undoManager, turn(id)?.canUndoProposal == true {
                 undoStack.add(id, named: handOff.asked.proposal.actionLabel, on: undoManager)
@@ -1739,6 +1832,10 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
                 proposalOutcomeFocus = id
             }
             if let state = turn(id)?.proposalState { announce(state) }
+            goOn()
+        case .gone where handOffs[id] === handOff:
+            handOffs[id] = nil
+            goOn()
         case .failed, .cancelled, .gone: break
         }
     }
@@ -1826,6 +1923,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         keeper.save(from: self)
         if let proposal = turn(id)?.answer?.proposal { tellTheEngine(state.outcome, of: proposal) }
         if announcing { announce(state, bySystem: bySystem) }
+        goOn()
     }
 
     private func announce(_ state: AskProposalState, bySystem: Bool = false) {
@@ -1907,12 +2005,14 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
                 turn.summarizedBefore = true
             case .refining:
                 turn.activity = .custom(AskActivity.refiningKey)
+            case .furtherChanges: break
             case .answer(let answer):
                 if turn.answer != nil { turn.revision += 1 }
                 turn.settle(answer, at: now)
                 turn.activity = nil
             }
         }
+        if case .furtherChanges(let further) = event { takeAlong(further, for: id) }
         if case .answer = event { noteTerminal(id, at: now) }
     }
 
@@ -2070,7 +2170,9 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
             await previous?.value
             guard let self else { return }
             await change(self)
-            if self.chatChangesQueued == mine { self.changingChat = nil }
+            guard self.chatChangesQueued == mine else { return }
+            self.changingChat = nil
+            self.goOn()
         }
         changingChat = next
         return next
@@ -2104,6 +2206,7 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
         // included: the task that would have saved it returns on the
         // cancellation.
         if !last.isComplete { markStopped(last.id, byReader: byReader) }
+        leaveTheFurtherChanges()
         return true
     }
 
@@ -2128,6 +2231,8 @@ public final class AskConversationStore<Domain: AskDomain>: AskChatScreen {
     /// `byReader` is whether the reader asked for the stop (`AskTurn.stopped`).
     private func markStopped(_ id: UUID, byReader: Bool) {
         guard let stopped = turn(id), !stopped.isComplete else { return }
+        // Whoever stopped it, what comes after it was stopped with it.
+        leaveTheFurtherChanges()
         if stopped.hasContent {
             // The text it had written is its answer. The rows it had read stay
             // with it as `matches`, so the evidence line can still say what the

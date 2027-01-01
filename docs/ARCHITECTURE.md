@@ -1256,8 +1256,8 @@ its reply: one read back from disk, which keeps no calls, or one whose tool word
 
 **AskKit's line stands over the card while it waits** (`AskProposalLine`): nothing changes until the reader
 chooses its button, which the line names, or, for a hand-off, just by opening what it opens. Where the turn
-asked for a second card it adds that another change takes another question. It goes once the reader has
-answered or asked something else, and it is never saved, so a chat opened again shows it over a card still
+asked for a second card it adds that another change takes another question, or that more are
+[still to come](#several-changes-in-one-request). It goes once the reader has answered or asked something else, and it is never saved, so a chat opened again shows it over a card still
 waiting. An answer with words of its own has none: one saved before the card was the whole answer, or one
 the app gave itself.
 
@@ -1643,7 +1643,8 @@ with the domain's tools, so a domain whose tools only read offers nothing there,
 8. **A switch that is so already has no card** (`AskOrderDesk.already`): the answer says that it is on, or off, which
    also tells a reader who was misread. The way it is now never decides what a card says.
 9. **The card** is the one the action makes anywhere else, and the turn's whole answer
-   ([Proposals](#proposals)). Asked for two changes, it says that it is for the first.
+   ([Proposals](#proposals)). Asked for two changes, it says that it is for the first, or the next one comes after it
+   ([below](#several-changes-in-one-request)).
 
 **What the chat can't do, it says**, with a few of the things it can. The nearest action is never offered.
 
@@ -1890,6 +1891,51 @@ app's own button or title has it there.
 - **It runs for a reader `readsOrders` leaves out, and with no on-device model.** Both are about how well a model reads,
   and here none reads. So a chat that only has its list still gives a card to whoever types one of its rows out.
 - **The log says so** (`AskPickReport.isByTitle`), since such an order says nothing of how well the model reads.
+
+#### Several changes in one request
+
+"Put Dune on hold and lend Emma" is two titles. Where a chat turns it on (`AskChatActions.readsSeveral`), the chat takes up
+to three, one card after another ([ACTIONS.md](ACTIONS.md#several-changes-in-one-request)).
+
+**All of it has to be titles** (`AskJoinedTitles`), as the section above has them, and no model is asked. A request taken
+apart wrong would offer what nobody asked for, and one left whole is only read as it always was, so here as there a doubt
+is the model's: one part that isn't a title, a question mark, the same order twice, or two ways to take it apart. It is
+tried as one title first, so nothing that is a card by itself is ever two.
+
+- **What joins them is Foundation's to say** (`ListFormatStyle`, `.and`), in each of its widths and in the language the chat
+  runs in. It is asked with each word of the request as the next in a list, since in Spanish "y" is "e" before some names,
+  and in Hebrew "and" is written onto a Hebrew word and has a hyphen before any other. A comma and the word may stand
+  together in every language, since two sentences can have both. What is only a space there, as between the first two of
+  three in Thai, joins nothing.
+- **A joining word inside a name of the app's joins nothing**: "Lend War and Peace" is for one book, and "Lend War and Peace
+  and Dune" for two. Arabic and Hebrew write "and" onto the next word, where a lookup that reads words doesn't
+  see the name, so there the lookups read the request once more with it set apart.
+- **Each part is a whole title, or a title with a few names in its place.** For those, each name is put in the place of all
+  of them, and each has to come to the same action with the same values: in "Put Dune and Emma on hold for two weeks" the
+  two weeks are for both. An action that takes several things has them on one card, and is no second change.
+- **It is a part of looking for a title**, under the same second, and a request with many commas isn't looked at.
+
+The form that tells an order, the pick and the forms for values are the same to the letter with it on
+(`AskSeveralChangesTests`).
+
+**Each change is a turn of its own**, under the reader's words for it (`AskOrigin.furtherChange`), because a turn is what
+has one card, one undo and one place on the thread. The first is the turn that was asked. The engine reads the first
+change alone and says what comes after it (`AskTurnEvent.furtherChanges(_:)`). It keeps none of that, but beside a
+question of its own that waits for an answer. The thread's last turn has it (`AskConversationStore`), and is saved with
+it. Once that turn is over the store asks for the next (`AskEngine.ask(change:before:scope:undoable:)`), which is read as
+any request is, its title first: what it names may be lent by then, or gone.
+
+- **A turn is over** once its card has an answer, when it had none to give, or when it failed or was refused. A card that
+  opens the app's sheet is over once the sheet is. A question of the chat's own, "How many stars?", holds the next back,
+  and the answer to it takes them along.
+- **Anything else the reader asks ends them**, as does a stop. The turn then says what was left out, and so it
+  does for what was past the third. It is the reader's own words in the locale's quotes, with no count to agree with.
+- **Nothing is done for having been asked for together.** There is no yes to all: a request taken apart wrong would do two
+  wrong things in place of one.
+- **A chat opened again doesn't go on.** A card that waited is as any saved card is, and those that hadn't come are said to
+  have been left out.
+- **VoiceOver hears it with the card**: the line over the card says which are to come, and is what is announced. What was
+  left out is a line under the turn, in reading order after its card (`AskFurtherChangesNote`).
 
 ### An action for an App Intent
 
@@ -2973,6 +3019,8 @@ Each term has one meaning in AskKit's docs and comments; a comment using it othe
   (`AskPartPicker`). Not "Another pick", which asks a question again, nor the question kind `pick`.
 - **choices**: the actions an order is offered as where its two readings differ (`AskAnswer.choices`,
   `AskActionChoices`).
+- **further changes**: what one request asks for besides its first change (`AskFurtherChanges`): those that come one turn
+  at a time, and those left out.
 - **bank**: chips laid out together (`AskChipRow`), the first screen's starters on glass in their own
   container and the thread's follow-ups and coaching on fills, or the tiles under an answer
   (`AskTileGrid`). Each tile is the host's view; the bank is AskKit's.

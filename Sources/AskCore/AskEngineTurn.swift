@@ -8,7 +8,9 @@ import Synchronization
 /// turn, so they share it, its deadline above all.
 nonisolated struct AskEngineTurn<Row: AskRow>: Sendable {
     /// The question as it is asked: what the reader could see of it, clamped.
-    let question: String
+    /// Where a request asks for several changes, the one the turn is about
+    /// (`taking(up:)`).
+    private(set) var question: String
     let mode: AskTurnMode
     /// The photos the reader attached, as the host handed them.
     let images: [AskImageAttachment]
@@ -22,6 +24,16 @@ nonisolated struct AskEngineTurn<Row: AskRow>: Sendable {
     let continuation: AsyncThrowingStream<AskTurnEvent<Row>, any Error>.Continuation
     /// What the screen said of the question beside its words.
     var notes = AskQuestionNotes()
+
+    /// The same turn for the first of `changes`, what a request of several asks
+    /// for, with the others to come after it.
+    func taking(up changes: [String]) -> Self {
+        var turn = self
+        turn.question = changes[0]
+        turn.notes.isOneOfSeveral = true
+        turn.notes.further = AskFurtherChanges(after: changes)
+        return turn
+    }
 
     /// The attempt that drew what is on screen is thrown away, and `tier`
     /// answers in its place.
@@ -180,6 +192,10 @@ nonisolated struct AskQuestionNotes: Sendable {
     /// can do, and the things it is about: with one there is nothing to read
     /// and nobody to ask (`AskEngine.offer(_:about:for:)`).
     var chosen: (card: AskProposal, titles: [String])?
+    /// It is one change of a request for several, so it isn't read for more.
+    var isOneOfSeveral = false
+    /// The changes still to come after this one.
+    var further: AskFurtherChanges?
 }
 
 #endif

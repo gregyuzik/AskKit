@@ -52,6 +52,26 @@ nonisolated public struct AskChatActions: Sendable {
     /// chat to answer.
     public let writesDown: Bool
 
+    /// Whether one request can ask for a few changes, up to three: "Put Dune on
+    /// hold and lend Emma", "Lend Dune, Emma and Persuasion".
+    ///
+    /// Each comes on a card of its own, one at a time: the next once the reader has
+    /// said yes or no to the one before. Nothing is done without its own yes, and
+    /// each has its own Undo. Anything else they write ends what hasn't come yet,
+    /// and the chat says so.
+    ///
+    /// **Only where all of it is titles of the app's cards** (`readsTitles`, which
+    /// this needs), joined as a list is in the reader's language, and told with no
+    /// model. With a name in it that is any words, "Lend Dune to Ana and rate
+    /// Emma", a request is read as one order, as it is where this is off: the chat
+    /// takes up the first and says that its card is for one change. An action that
+    /// takes several things (`AskNeed.things(_:upTo:)`) has them on one card.
+    ///
+    /// **Off unless you turn it on**, apart from `readsTitles`, since a thread that
+    /// an app draws itself over `AskEngine` has to ask for each of the others
+    /// (`AskTurnEvent.furtherChanges(_:)`).
+    public let readsSeveral: Bool
+
     /// What the chat can do.
     ///
     /// **The words can have a list of their own**, where what serves a reader
@@ -88,9 +108,13 @@ nonisolated public struct AskChatActions: Sendable {
     ///   - writesDown: whether one of the actions writes down what the reader
     ///     did, what happened or how a thing is, which they report and don't ask
     ///     for. Leave it out where none does, for the same reason.
+    ///   - readsSeveral: whether one request can ask for up to three changes by
+    ///     their titles, which then come one after another. It does nothing without
+    ///     `readsTitles`, or where orders aren't read.
     public init(
         _ list: AskActionList, inWords words: AskActionList? = nil, uncovered: [AskUncoveredAction] = [],
-        readsOrders: AskOrderReading = .always, readsTitles: Bool = false, goesAndLooks: Bool = false, writesDown: Bool = false
+        readsOrders: AskOrderReading = .always, readsTitles: Bool = false, goesAndLooks: Bool = false, writesDown: Bool = false,
+        readsSeveral: Bool = false
     ) {
         self.list = list
         self.words = words ?? list
@@ -99,6 +123,7 @@ nonisolated public struct AskChatActions: Sendable {
         self.readsTitles = readsTitles
         self.goesAndLooks = goesAndLooks
         self.writesDown = writesDown
+        self.readsSeveral = readsSeveral
     }
 
     /// The list that has the action with this id: the reader's own first.

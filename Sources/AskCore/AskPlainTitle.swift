@@ -30,9 +30,15 @@ nonisolated enum AskPlainTitle {
             hasSpace = false
             plain += AskTimeText.digit(character).map(String.init) ?? (hyphens.contains(character) ? "-" : String(character))
         }
-        guard !keepsStop, let stop = plain.last, stops.contains(stop), plain.dropLast().last != stop else { return plain }
-        plain.removeLast()
+        guard !keepsStop, let stop = Self.stop(endingIn: plain) else { return plain }
+        plain.remove(at: stop)
         return plain.last == " " ? String(plain.dropLast()) : plain
+    }
+
+    /// Where `text` has its final stop, if it ends with one and doesn't break off.
+    static func stop(endingIn text: String) -> String.Index? {
+        guard let stop = text.last, stops.contains(stop), text.dropLast().last != stop else { return nil }
+        return text.index(before: text.endIndex)
     }
 
     /// Whether a text in that form ends as a question does.
@@ -60,7 +66,12 @@ nonisolated enum AskPlainTitle {
 
     private static let stops: Set<Character> = [".", "。"]
     private static let hyphens: Set<Character> = ["\u{2010}", "\u{2212}"]
+    /// Those that are a letter's inside a word.
+    private static let quotes: Set<Character> = ["'", "\"", "׳", "״", "′"]
     private static let brackets: Set<Character> = ["«", "»", "‹", "›", "„", "‚", "‟", "‛", "「", "」", "『", "』", "《", "》", "〈", "〉", "〝", "〞", "〟"]
+
+    /// Whether `character` is a quotation mark, or one that can be a letter's too.
+    static func isQuotation(_ character: Character) -> Bool { brackets.contains(character) || quotes.contains(character) }
 
     /// Whether the character there is a quotation mark round something, and no
     /// letter's: an apostrophe inside a word and the mark of a Hebrew acronym
@@ -68,7 +79,7 @@ nonisolated enum AskPlainTitle {
     private static func isQuote(at index: Int, in characters: [Character]) -> Bool {
         let character = characters[index]
         guard !brackets.contains(character) else { return true }
-        guard ["'", "\"", "׳", "״", "′"].contains(character) else { return false }
+        guard quotes.contains(character) else { return false }
         guard index > 0, index + 1 < characters.count else { return true }
         return ![characters[index - 1], characters[index + 1]].allSatisfy { $0.isLetter && !AskScripts.writesWordsWithoutSpaces($0) }
     }

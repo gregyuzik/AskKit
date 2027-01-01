@@ -57,6 +57,11 @@ nonisolated public struct AskTurnRecord: Codable, Sendable {
     /// request was read twice and the readings don't agree
     /// (`AskDomain.chatActions`). Nil in every other answer.
     public var choices: [Choice]?
+    /// What the request asked for beside what this turn is about, in the reader's
+    /// words, where the app has one request ask for several changes
+    /// (`AskChatActions.readsSeveral`): those to come, and then those past the most
+    /// it is read for. Nil for a request that asks for one.
+    public var further: [String]?
     /// The answer's payload, as text.
     public var payload: String?
     /// What grounded the answer.
@@ -248,6 +253,8 @@ nonisolated extension AskTurnRecord.Pick {
         case .uncovered(let id): (isOrder, action, cannotBeDone) = (true, id, true)
         case .answeredInChat(let id): action = id
         case .unsure(let ids): (isOrder, among) = (true, ids)
+        // The first of them has a report of its own, which comes after.
+        case .several: isOrder = true
         case .skipped(let why): unread = "skipped, \(why.rawValue)"
         case .failed(let tag): unread = "failed, \(tag)"
         }
@@ -323,6 +330,7 @@ nonisolated extension AskTurnRecord {
             if !followUps.isEmpty { lines.append("  offered   " + followUps.joined(separator: " · ")) }
         }
         if let pick { lines.append("  read as   \(pick.line)") }
+        if let further { lines.append("  and then  " + further.joined(separator: " · ")) }
         // Not `tierChoice`, which every turn has and which explains no answer.
         lines += log.map { "  logged    \($0)" }
         switch outcome {

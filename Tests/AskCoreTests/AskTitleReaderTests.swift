@@ -65,12 +65,12 @@ import Testing
             case .list(let list): "\(name)=\(list.joined(separator: "+"))"
             }
         }
-        return ([order.action.id] + [about?.thing.id].compactMap(\.self) + values).joined(separator: " ")
+        return ([order.action.id] + (about?.things.map(\.id) ?? []) + values).joined(separator: " ")
     }
 
     // MARK: - In every language
 
-    nonisolated private static let wordings: [Wording] = [
+    nonisolated static let wordings: [Wording] = [
         .init(
             locale: "en", title: "Dune", other: "The Peregrine",
             lend: "Mark %@ as lent", back: "%@ is back",

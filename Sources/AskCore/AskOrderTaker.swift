@@ -1,6 +1,7 @@
 #if canImport(FoundationModels) && !os(tvOS)
 
 import AskActions
+import Foundation
 
 /// Reads one request ahead of the chat's session, and takes an order to its
 /// card.
@@ -33,14 +34,14 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         let request = turn.question, desk = self.desk
         if let question, let choice = question.choice(request) {
             report(.skipped(.choice))
-            return try await inTime {
+            return goingOn(from: question, to: try await inTime {
                 let step = try await desk.take(choice, for: question)
                 // The action is the reader's own choice, so what it still needs
                 // has a form too, with the rest of what they said in it.
                 guard question.offered != nil, case .asks(var asks) = step else { return step }
                 asks.form = asks.formRequest
                 return .asks(asks)
-            }
+            })
         }
 
         var picker = AskPicker(actions: actions, asked: question?.text, locale: setup.locale)
@@ -91,11 +92,11 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         case (.answer, let question?):
             guard let offered = question.offered else {
                 report(.order(question.name))
-                return try await inTime { try await desk.take(request, naming: pick.thing, for: question) }
+                return goingOn(from: question, to: try await inTime { try await desk.take(request, naming: pick.thing, for: question) })
             }
             let step = try await inTime { Taken(step: try await desk.take(request, choosingFrom: offered, in: question)) }.step
             report(step == nil ? .question : .skipped(.choice))
-            return step
+            return step.map { goingOn(from: question, to: $0) }
         case (.order(let id?), _) where actions.answersInChat(id): return leave(id, since: started)
         case (.order(let id), _):
             let isKnown = id.map { actions.names.contains($0) || AskPickWords.undoIDs.contains($0) } ?? false
@@ -115,24 +116,52 @@ nonisolated struct AskOrderTaker<Domain: AskDomain>: Sendable {
         )
     }
 
-    /// What an order written word for word as its card has it comes to, and the
-    /// report of it, with no model: nil for any other request (`AskTitleReader`),
-    /// and where the app's lookups take longer than every request can wait.
+    /// `step`, which is what the answer to `question` comes to, with the changes
+    /// that waited for it: they come after this turn now.
+    private func goingOn(from question: AskOrderQuestion, to step: AskOrderStep) -> AskOrderStep {
+        guard let further = question.further else { return step }
+        turn.continuation.yield(.furtherChanges(further))
+        guard case .asks(var asks) = step else { return step }
+        asks.further = further
+        return .asks(asks)
+    }
+
+    /// What a request written word for word as the app's cards have it comes to.
+    enum Titled: Sendable {
+        /// One order, and what it comes to.
+        case order(AskOrderStep)
+        /// A few (`AskChatActions.readsSeveral`), each as a request of its own. None
+        /// has been taken up yet.
+        case several([String])
+    }
+
+    /// What an order written word for word as its card has it comes to, or a few of
+    /// them in one request, and the report of it, with no model: nil for any other
+    /// request (`AskTitleReader`, `AskJoinedTitles`), and where the app's lookups
+    /// take longer than every request can wait.
     ///
     /// Not while the app has asked for a text, which can be any words.
-    nonisolated(nonsending) func readTitle() async throws -> (step: AskOrderStep, report: AskPickReport)? {
+    nonisolated(nonsending) func readTitle() async throws -> (titled: Titled, report: AskPickReport)? {
         guard question?.choice(turn.question) == nil, question?.isForText != true else { return nil }
         let started = setup.clock.now(), desk = self.desk, request = turn.question
+        // One that leaves something to ask needs its answer read.
+        let readsSeveral = desk.actions.readsSeveral && desk.actions.readsOrders.covers((setup.locale ?? .current).language)
         let read = try await AskDeadline.run(until: min(turn.deadline, started + AskTitleReader.limit), on: setup.clock) {
-            await AskTitleReader(desk: desk, request: request)?.order()
+            await AskTitleReader(desk: desk, request: request)?.request(readsSeveral: readsSeveral)
         }
         guard let read else {
             setup.log.routing("ran out of time looking for an order by its title")
             return nil
         }
-        guard let titled = read else { return nil }
-        let report = AskPickReport(outcome: .order(titled.name), duration: setup.clock.now() - started, isByTitle: true)
-        return (try await inTime { try await desk.take(titled) }, report)
+        let took = setup.clock.now() - started
+        switch read {
+        case .order(let titled):
+            return (.order(try await inTime { try await desk.take(titled) }), AskPickReport(outcome: .order(titled.name), duration: took, isByTitle: true))
+        // One change of several is one.
+        case .several(let changes) where !turn.notes.isOneOfSeveral:
+            return (.several(changes), AskPickReport(outcome: .several(changes.count), duration: took, isByTitle: true))
+        case .several, nil: return nil
+        }
     }
 
     private nonisolated(nonsending) func kind(of prompt: String) async throws -> AskPickWords.Kind {
